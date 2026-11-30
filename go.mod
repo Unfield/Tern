@@ -24,7 +24,7 @@ require (
 	golang.org/x/tools v0.53.0
 	golang.org/x/vuln v1.10.0
 	modernc.org/quickjs v0.27.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 	rsc.io/qr v0.2.0
 )
 

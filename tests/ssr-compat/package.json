@@ -9,7 +9,7 @@
   "devDependencies": {
     "@floating-ui/dom": "^1.8.0",
     "@lucide/svelte": "^1.77.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tanstack/svelte-query": "^6.4.5",
     "@ternkit/tern": "workspace:*",
     "bits-ui": "^2.22.0",

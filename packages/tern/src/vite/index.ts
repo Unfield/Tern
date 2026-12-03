@@ -261,8 +261,11 @@ export function tern(options: TernOptions = {}): Plugin[] {
 					if (res?.code) out.push(res.code);
 					return;
 				}
-				// Dependencies' JavaScript has no stylesheets of the app's.
-				if (mod.url.includes('/node_modules/')) return;
+				// Dependencies Vite bundled ahead have no stylesheets of the
+				// app's. Svelte libraries, @ternkit/tern/ui among them, aren't
+				// bundled ahead and import their components' styles, so the
+				// rest of node_modules is walked.
+				if (mod.url.includes('/node_modules/.vite/')) return;
 				if (!mod.transformResult) await client.transformRequest(mod.url);
 			} catch (err) {
 				// The browser will report it; the page is styled when it loads.

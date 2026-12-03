@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Under `tern dev`, the first response of a page includes the styles of components from Svelte libraries in `node_modules`, Tern UI among them, when the library is installed as a copy rather than linked. Before, those components were unstyled until the page's JavaScript loaded.
+
 ## [1.20.0] - 2026-11-28
 
 A build output for hosting platforms, and a Content-Security-Policy for prerendered pages. No upgrade steps.

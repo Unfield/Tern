@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A click on the backdrop of a Tern UI `Dialog`, `Sheet` or `Drawer` no longer closes it once something in it has been edited (an `input` or `change` event inside it since it opened), so a stray click doesn't lose a half-filled form. Escape, the close button, the dialog's own buttons and dragging a drawer down still close it. `dismissable` takes `'always'` for the old behaviour; `false` still never closes on the backdrop. The phone sheet of `Sidebar` is navigation and keeps closing on any outside tap.
+
+### Fixed
+
+- A press that starts inside a `Dialog` and ends on the backdrop, such as selecting text in a field and letting go outside, no longer closes it.
+
 ## [1.20.1] - 2026-12-03
 
 ### Fixed

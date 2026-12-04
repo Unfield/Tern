@@ -189,3 +189,62 @@ test('sheets and drawers are modal and close by dragging', async ({ page }) => {
 	await expect(drawer).toBeHidden();
 	await expect(page.getByTestId('open-drawer')).toBeFocused();
 });
+
+test('a backdrop click closes a dialog until something in it is edited', async ({ page }) => {
+	await page.goto('/overlays');
+	const dialog = page.getByRole('dialog', { name: 'Rename the project' });
+	const field = dialog.getByLabel('New name');
+	const outside = () => page.mouse.click(5, 5);
+	// Untouched: a click outside closes it.
+	await page.getByTestId('open-edit').click();
+	await expect(dialog).toBeVisible();
+	await outside();
+	await expect(dialog).toBeHidden();
+	// After typing, it stays open with what was typed.
+	await page.getByTestId('open-edit').click();
+	await field.fill('acme-two');
+	await outside();
+	await expect(dialog).toBeVisible();
+	await expect(field).toHaveValue('acme-two');
+	// Escape still closes it.
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	// Opening it again starts untouched.
+	await page.getByTestId('open-edit').click();
+	await expect(dialog).toBeVisible();
+	await outside();
+	await expect(dialog).toBeHidden();
+	// The close button closes an edited dialog.
+	await page.getByTestId('open-edit').click();
+	await field.fill('x');
+	await dialog.getByRole('button', { name: 'Close' }).click();
+	await expect(dialog).toBeHidden();
+});
+
+test('a press that starts inside the dialog and ends outside does not close it', async ({ page }) => {
+	await page.goto('/overlays');
+	await page.getByTestId('open-edit').click();
+	const dialog = page.getByRole('dialog', { name: 'Rename the project' });
+	const f = (await dialog.getByLabel('New name').boundingBox())!;
+	await page.mouse.move(f.x + 10, f.y + f.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(5, 5, { steps: 4 });
+	await page.mouse.up();
+	await expect(dialog).toBeVisible();
+});
+
+test("dismissable 'always' closes an edited dialog, false never closes on the backdrop", async ({ page }) => {
+	await page.goto('/overlays');
+	const dialog = page.getByRole('dialog', { name: 'Rename the project' });
+	const field = dialog.getByLabel('New name');
+	await page.getByTestId('open-edit-always').click();
+	await field.fill('acme-two');
+	await page.mouse.click(5, 5);
+	await expect(dialog).toBeHidden();
+	await page.getByTestId('open-edit-never').click();
+	await expect(dialog).toBeVisible();
+	await page.mouse.click(5, 5);
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+});

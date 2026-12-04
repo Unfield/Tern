@@ -9,6 +9,8 @@
 		description?: string;
 		/** The edge it slides in from. */
 		side?: 'left' | 'right' | 'top' | 'bottom';
+		/** Close on a backdrop click: true until something in it is edited, false never, 'always' even after an edit. */
+		dismissable?: boolean | 'always';
 		class?: string;
 		children?: Snippet;
 		footer?: Snippet;

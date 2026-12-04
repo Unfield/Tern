@@ -10,8 +10,14 @@
 		title: string;
 		/** A sentence under the title, read when the dialog opens. */
 		description?: string;
-		/** Close when the backdrop is clicked. Escape always closes. */
-		dismissable?: boolean;
+		/**
+		 * Close when the backdrop is clicked. true closes until something in the
+		 * dialog is edited (an input or change event inside it), so a stray click
+		 * doesn't lose what was typed; false never closes on a backdrop click;
+		 * 'always' closes even after an edit. Escape, the close button and the
+		 * dialog's own buttons always close.
+		 */
+		dismissable?: boolean | 'always';
 		size?: 'sm' | 'md' | 'lg';
 		/** center for a dialog; an edge slides it in from there, as Sheet and Drawer do. */
 		side?: 'center' | 'left' | 'right' | 'top' | 'bottom';
@@ -48,12 +54,19 @@
 
 	const uid = $props.id();
 	let dialog = $state<HTMLDialogElement>();
+	// Set by the first edit inside the dialog, cleared each time it opens.
+	let dirty = false;
+	// Whether the press that ends in a click started on the backdrop. A press
+	// that starts in the panel, such as selecting text in a field, and ends
+	// outside it fires its click on the dialog too, but isn't a backdrop click.
+	let pressedBackdrop = false;
 
 	// The native dialog makes the page inert, closes on Escape and returns
 	// focus to what opened it.
 	$effect(() => {
 		if (!dialog) return;
 		if (open && !dialog.open) {
+			dirty = false;
 			dialog.showModal();
 			const el = initialFocus?.();
 			if (el) el.focus();
@@ -90,9 +103,14 @@
 		open = false;
 		onclose?.();
 	}}
+	onpointerdown={(e) => (pressedBackdrop = e.target === dialog)}
 	onclick={(e) => {
-		if (dismissable && e.target === dialog) open = false;
+		const backdrop = e.target === dialog && pressedBackdrop;
+		pressedBackdrop = false;
+		if (backdrop && (dismissable === 'always' || (dismissable && !dirty))) open = false;
 	}}
+	oninput={() => (dirty = true)}
+	onchange={() => (dirty = true)}
 	onkeydown={(e) => dialog && trapTab(dialog, e)}
 >
 	<div class="panel" style:translate={drag ? `0 ${drag}px` : undefined}>

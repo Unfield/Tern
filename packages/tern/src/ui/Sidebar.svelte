@@ -127,7 +127,8 @@
 	<div class="main">{@render children()}</div>
 </div>
 
-<Dialog bind:open={mobileOpen} title={tb('tern.ui.sidebar.title')} side="left" class="tern-sidebar-sheet">
+<!-- Navigation, not a form: a tap outside always closes it. -->
+<Dialog bind:open={mobileOpen} title={tb('tern.ui.sidebar.title')} side="left" dismissable="always" class="tern-sidebar-sheet">
 	{@render nav(false)}
 	{#if footer || user}
 		<div class="footer">

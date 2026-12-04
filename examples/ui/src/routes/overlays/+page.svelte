@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AlertDialog, Avatar, Button, ContextMenu, Drawer, Field, HoverCard, Input, Menu, Menubar, Popover, Sheet, Switch, toast, type MenuItem } from '@ternkit/tern/ui';
+	import { AlertDialog, Avatar, Button, ContextMenu, Dialog, Drawer, Field, HoverCard, Input, Menu, Menubar, Popover, Sheet, Switch, toast, type MenuItem } from '@ternkit/tern/ui';
 
 	let sheetOpen = $state(false);
 	let drawerOpen = $state(false);
@@ -14,6 +14,14 @@
 	let deleteOpen = $state(false);
 	let typed = $state('');
 	let deleted = $state(false);
+	let editOpen = $state(false);
+	let editDismissable = $state<boolean | 'always'>(true);
+	let editName = $state('');
+	function openEdit(mode: boolean | 'always') {
+		editDismissable = mode;
+		editName = '';
+		editOpen = true;
+	}
 
 	const viewItems: MenuItem[] = $derived([
 		{ heading: 'Show' },
@@ -113,7 +121,20 @@
 		<Button variant="danger" onclick={() => (deleteOpen = true)} data-testid="open-delete">Delete project</Button>
 		{#if deleted}<span data-testid="deleted">Project deleted.</span>{/if}
 	</div>
+	<div class="row">
+		<Button variant="secondary" onclick={() => openEdit(true)} data-testid="open-edit">Rename project</Button>
+		<Button variant="secondary" onclick={() => openEdit('always')} data-testid="open-edit-always">Rename (closes on any outside click)</Button>
+		<Button variant="secondary" onclick={() => openEdit(false)} data-testid="open-edit-never">Rename (never closes on outside clicks)</Button>
+	</div>
 </section>
+
+<Dialog bind:open={editOpen} title="Rename the project" dismissable={editDismissable}>
+	<Field label="New name"><Input bind:value={editName} autocomplete="off" /></Field>
+	{#snippet footer()}
+		<Button variant="secondary" onclick={() => (editOpen = false)}>Cancel</Button>
+		<Button onclick={() => (editOpen = false)}>Save</Button>
+	{/snippet}
+</Dialog>
 
 <Sheet bind:open={sheetOpen} title="Filters" description="Narrow down what the list shows.">
 	<Switch checked>Only active projects</Switch>

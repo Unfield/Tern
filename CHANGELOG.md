@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-04
+
+Dialogs keep what was typed: a stray click on the backdrop no longer closes one that has been edited. No upgrade steps; pass `dismissable="always"` for the old behaviour.
+
 ### Changed
 
 - A click on the backdrop of a Tern UI `Dialog`, `Sheet` or `Drawer` no longer closes it once something in it has been edited (an `input` or `change` event inside it since it opened), so a stray click doesn't lose a half-filled form. Escape, the close button, the dialog's own buttons and dragging a drawer down still close it. `dismissable` takes `'always'` for the old behaviour; `false` still never closes on the backdrop. The phone sheet of `Sidebar` is navigation and keeps closing on any outside tap.
@@ -597,7 +601,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.20.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.21.0...HEAD
+[1.21.0]: https://github.com/Unfield/Tern/releases/tag/v1.21.0
 [1.20.1]: https://github.com/Unfield/Tern/releases/tag/v1.20.1
 [1.20.0]: https://github.com/Unfield/Tern/releases/tag/v1.20.0
 [1.19.1]: https://github.com/Unfield/Tern/releases/tag/v1.19.1

@@ -1,0 +1,64 @@
+name: Runner canary
+
+# Runs a light job and a job with service containers on a runner chosen by
+# label, to try a runner before LINUX_RUNNER sends all of CI to it. Started
+# by hand only, so it never runs pull request code.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label
+        required: true
+        default: ubuntu-latest
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go vet and govulncheck
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: nproc && free -h && df -h . && uname -a
+      - run: go vet ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck ./...
+
+  services:
+    name: PostgreSQL and Redis
+    runs-on: ${{ inputs.runner }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tern
+          POSTGRES_PASSWORD: tern
+          POSTGRES_DB: tern
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U tern"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Test the database and cache packages against PostgreSQL and Redis
+        env:
+          TERN_TEST_POSTGRES: postgres://tern:tern@localhost:5432/tern?sslmode=disable
+          TERN_TEST_REDIS: redis://localhost:6379/0
+        run: go test -count=1 ./sqldb/ ./jobs/ ./cache/...

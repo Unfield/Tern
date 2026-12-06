@@ -43,16 +43,16 @@ Optional variables: `RUNNER_NAME`, `RUNNER_LABELS`, `RUNNER_USER`, `RUNNER_DIR`,
 
 ## 3. Turn it on
 
-Jobs only move to the runner when the repository variable `SELF_HOSTED_RUNNER` is `true`:
+Jobs only move to the runner when the repository variable `LINUX_RUNNER` holds its label. Any runner works that way, this one or a hosted runner service that starts runners by label:
 
 ```sh
-gh variable set SELF_HOSTED_RUNNER --body true --repo Unfield/Tern
+gh variable set LINUX_RUNNER --body hetzner --repo Unfield/Tern
 ```
 
-This is also the **off switch**. If the server is down, jobs targeting it would wait in the queue forever; set the variable to `false` and CI falls back to GitHub-hosted runners immediately:
+This is also the **off switch**. If the runner is down, jobs targeting it would wait in the queue forever; delete the variable and CI falls back to GitHub-hosted runners immediately:
 
 ```sh
-gh variable set SELF_HOSTED_RUNNER --body false --repo Unfield/Tern
+gh variable delete LINUX_RUNNER --repo Unfield/Tern
 ```
 
 Forks never have this variable, so CI on forks always uses GitHub-hosted runners.

@@ -12,14 +12,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Runner routing is ci.yml's: the self-hosted runner only for pushes, when
-# the repository variable SELF_HOSTED_RUNNER is "true". See
+# Runner routing is ci.yml's: the runner labelled LINUX_RUNNER only for
+# pushes, when that repository variable is set. See
 # infra/github-runner/README.md.
 
 jobs:
   renders:
     name: Render benchmarks against the commit before
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +46,7 @@ jobs:
       contents: read
       # To read the results of the last run on main, to compare.
       actions: read
-    runs-on: ${{ vars.SELF_HOSTED_RUNNER == 'true' && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.LINUX_RUNNER != '' && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

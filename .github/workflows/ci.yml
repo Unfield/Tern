@@ -14,8 +14,10 @@ concurrency:
 
 # Runner routing
 #
-# Linux jobs run on the self-hosted Hetzner runner only when ALL of these hold:
-#   - the repository variable SELF_HOSTED_RUNNER is "true" (forks never have it)
+# Linux jobs run on a self-hosted or hosted runner of our own only when ALL of
+# these hold:
+#   - the repository variable LINUX_RUNNER names the runner's label, such as
+#     "hetzner" (forks never have it)
 #   - the event is a push, which only maintainers can trigger
 # Pull requests always run on GitHub-hosted runners, because their code is
 # untrusted. Do not change this without reading infra/github-runner/README.md.
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   go:
     name: Go ${{ matrix.go }} / ${{ matrix.os }}
-    runs-on: ${{ (matrix.os == 'ubuntu-latest' && vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || matrix.os }}
+    runs-on: ${{ (matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +94,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -104,7 +106,7 @@ jobs:
 
   vulns:
     name: Known vulnerabilities
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -124,7 +126,7 @@ jobs:
 
   client:
     name: Client package and example types
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -158,7 +160,7 @@ jobs:
             flags: -ui
           - template: blog
             flags: -ui
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -175,7 +177,7 @@ jobs:
 
   dev:
     name: tern dev integration
-    runs-on: ${{ (vars.SELF_HOSTED_RUNNER == 'true' && github.event_name == 'push') && fromJSON('["self-hosted", "linux", "hetzner"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (vars.LINUX_RUNNER != '' && github.event_name == 'push') && vars.LINUX_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

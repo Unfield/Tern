@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `tern deploy` for hosting platforms ([ADR 0030](docs/adr/0030-deploy-for-platforms.md)). A target with `"build": "output"` is built with `tern build -out` before its provider runs, which gets the directory. A target with `"previews": true` takes `tern deploy <target> -preview [name]` and `-preview -remove`, for a deployment per branch at its own URL. External providers get `"protocol": 2`.
+
+### Changed
+
+- Dependencies: regexp2 2.14.0, go-oidc 3.22.0, modernc.org/sqlite 1.64.0, @sveltejs/vite-plugin-svelte 7.3.3, and the dev dependencies.
+
 ## [1.21.0] - 2026-12-04
 
 Dialogs keep what was typed: a stray click on the backdrop no longer closes one that has been edited. No upgrade steps; pass `dismissable="always"` for the old behaviour.

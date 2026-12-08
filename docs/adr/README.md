@@ -33,6 +33,7 @@ An ADR captures one significant decision: the context, what was decided, and the
 | [0027](0027-secure-by-default.md) | Secure by default | Accepted |
 | [0028](0028-typed-sql.md) | Typed SQL from .sql files | Accepted |
 | [0029](0029-build-output.md) | A build output for hosting platforms | Accepted |
+| [0030](0030-deploy-for-platforms.md) | tern deploy for hosting platforms | Accepted |
 
 ## Template
 

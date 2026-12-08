@@ -47,13 +47,24 @@ type target struct {
 	// Domains are served over HTTPS by the app itself, with certificates
 	// from Let's Encrypt, where the provider supports it.
 	Domains []string `json:"domains"`
+	// Build is "output" for a target whose provider takes tern build
+	// -out's directory (ADR 0030), built for GOOS/GOARCH.
+	Build  string `json:"build"`
+	GOOS   string `json:"goos"`
+	GOARCH string `json:"goarch"`
+	// Previews says the provider deploys previews per branch.
+	Previews bool `json:"previews"`
 	// raw is the whole entry, for the provider's own fields.
 	raw json.RawMessage
 }
 
 // deployment is what a provider is given.
 type deployment struct {
-	Action  string            `json:"action"` // deploy, rollback, releases or logs
+	// Protocol is the version of this JSON for external providers.
+	Protocol int `json:"protocol"`
+	// Action is deploy, rollback, releases, logs, preview or
+	// preview-remove.
+	Action  string            `json:"action"`
 	Target  string            `json:"target"`
 	Name    string            `json:"name"`
 	Root    string            `json:"root"`
@@ -61,10 +72,22 @@ type deployment struct {
 	Env     map[string]string `json:"env"`
 	Domains []string          `json:"domains"`
 	Config  json.RawMessage   `json:"config"`
+	// Output is tern build -out's directory, for a target with "build":
+	// "output".
+	Output string `json:"output,omitempty"`
+	// Preview is the preview deployed or removed.
+	Preview *preview `json:"preview,omitempty"`
 
 	ui     *ui.Printer
 	stdout io.Writer
 	stderr io.Writer
+}
+
+// preview names a deployment of a branch next to the target's own.
+type preview struct {
+	Name   string `json:"name"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
 }
 
 // provider deploys to one kind of target.
@@ -83,6 +106,9 @@ type (
 	}
 	logFollower interface {
 		logs(ctx context.Context, d *deployment) error
+	}
+	previewer interface {
+		preview(ctx context.Context, d *deployment) error
 	}
 )
 
@@ -155,11 +181,13 @@ func cmdDeploy(args []string, stdout, stderr io.Writer) int {
 	rollback := fl.Bool("rollback", false, "go back to the release before the current one")
 	releases := fl.Bool("releases", false, "list the target's releases")
 	logs := fl.Bool("logs", false, "follow the app's logs on the target")
+	doPreview := fl.Bool("preview", false, "deploy a preview of this branch, or of the name after the target, where the target has \"previews\": true")
+	remove := fl.Bool("remove", false, "with -preview: take the preview down")
 	host := fl.String("host", "", "deploy over SSH to this host, such as root@203.0.113.5, without a target in tern.json")
 	var domains stringList
 	fl.Var(&domains, "domain", "with -host: a domain to serve over HTTPS (repeatable)")
 	fl.Usage = func() {
-		fmt.Fprintln(stderr, "usage: tern deploy [target] [-rollback | -releases | -logs]\n       tern deploy -host user@server [-domain example.com]")
+		fmt.Fprintln(stderr, "usage: tern deploy [target] [-rollback | -releases | -logs]\n       tern deploy [target] -preview [name] [-remove]\n       tern deploy -host user@server [-domain example.com]")
 		fl.PrintDefaults()
 	}
 	// Flags may come after the target's name.
@@ -185,7 +213,12 @@ func cmdDeploy(args []string, stdout, stderr io.Writer) int {
 		e.Error(err)
 		return 1
 	}
-	if len(rest) > 1 {
+	// With -preview, a second name is the preview's.
+	var previewName string
+	if *doPreview && len(rest) == 2 {
+		previewName, rest = rest[1], rest[:1]
+	}
+	if len(rest) > 1 || *remove && !*doPreview {
 		fl.Usage()
 		return 2
 	}
@@ -221,7 +254,7 @@ func cmdDeploy(args []string, stdout, stderr io.Writer) int {
 		e.Error(err)
 		return 1
 	}
-	d := &deployment{Action: "deploy", Target: name, Name: t.Name, Root: root, Domains: t.Domains, Config: t.raw, ui: ui.New(stdout), stdout: stdout, stderr: stderr}
+	d := &deployment{Protocol: 2, Action: "deploy", Target: name, Name: t.Name, Root: root, Domains: t.Domains, Config: t.raw, ui: ui.New(stdout), stdout: stdout, stderr: stderr}
 	if d.Name == "" {
 		d.Name = appName(root)
 	}
@@ -230,6 +263,33 @@ func cmdDeploy(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	d.Version = releaseVersion(root)
+	if *doPreview {
+		if !t.Previews {
+			e.Error(fmt.Errorf(`the %s target has no previews: add "previews": true to it in %s if its provider deploys them`, name, codegen.ConfigFile))
+			return 1
+		}
+		if _, ok := p.(previewer); !ok {
+			e.Error(fmt.Errorf("the %s provider doesn't deploy previews", t.Provider))
+			return 1
+		}
+		if d.Preview, err = previewFor(root, previewName); err != nil {
+			e.Error(err)
+			return 1
+		}
+	}
+	switch t.Build {
+	case "":
+	case "output":
+		if !*rollback && !*releases && !*logs && !*remove {
+			if d.Output, err = buildOutput(d, name, t); err != nil {
+				e.Error(err)
+				return 1
+			}
+		}
+	default:
+		e.Error(fmt.Errorf(`the %s target's "build" is %q; the only kind is "output"`, name, t.Build))
+		return 1
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -259,6 +319,13 @@ func cmdDeploy(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		err = l.logs(ctx, d)
+	case *doPreview:
+		d.Action = "preview"
+		if *remove {
+			d.Action = "preview-remove"
+		}
+		pr.Printf("\n  %s %s %s\n\n", pr.Brand(pr.Bold("tern deploy")), pr.Bold(name+" · preview "+d.Preview.Name), pr.Dim(t.Provider+" · "+d.Version))
+		err = p.(previewer).preview(ctx, d)
 	default:
 		start := time.Now()
 		pr.Printf("\n  %s %s %s\n\n", pr.Brand(pr.Bold("tern deploy")), pr.Bold(name), pr.Dim(t.Provider+" · "+d.Version))
@@ -421,3 +488,68 @@ func (x *externalProvider) deploy(ctx context.Context, d *deployment) error   { 
 func (x *externalProvider) rollback(ctx context.Context, d *deployment) error { return x.call(ctx, d) }
 func (x *externalProvider) releases(ctx context.Context, d *deployment) error { return x.call(ctx, d) }
 func (x *externalProvider) logs(ctx context.Context, d *deployment) error     { return x.call(ctx, d) }
+func (x *externalProvider) preview(ctx context.Context, d *deployment) error  { return x.call(ctx, d) }
+
+// previewFor names this branch's preview, or the one named.
+func previewFor(root, name string) (*preview, error) {
+	git := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		out, _ := cmd.Output()
+		return strings.TrimSpace(string(out))
+	}
+	p := &preview{Branch: git("rev-parse", "--abbrev-ref", "HEAD"), Commit: git("rev-parse", "HEAD")}
+	if p.Branch == "HEAD" {
+		p.Branch = ""
+	}
+	if name == "" {
+		name = p.Branch
+	}
+	if p.Name = previewName(name); p.Name == "" {
+		return nil, errors.New("which preview? Name it after the target, or run this on a git branch")
+	}
+	return p, nil
+}
+
+// previewName makes name fit in a host name: lowercase letters, digits
+// and dashes, at most 40 characters.
+func previewName(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	s := strings.Trim(b.String(), "-")
+	if len(s) > 40 {
+		s = strings.TrimRight(s[:40], "-")
+	}
+	return s
+}
+
+// buildOutput runs tern build -out for the target, into
+// .tern/deploy/<target>, and returns the directory.
+func buildOutput(d *deployment, name string, t target) (string, error) {
+	goos, goarch := t.GOOS, t.GOARCH
+	if goos == "" {
+		goos = "linux"
+	}
+	if goarch == "" {
+		goarch = "amd64"
+	}
+	dir := filepath.Join(d.Root, ".tern", "deploy", previewName(name))
+	restore := setEnv(map[string]string{"GOOS": goos, "GOARCH": goarch, "CGO_ENABLED": "0"})
+	defer restore()
+	buildRunHint = false
+	defer func() { buildRunHint = true }()
+	if code := buildCmd([]string{"-out", dir}, d.stdout, d.stderr); code != 0 {
+		return "", errors.New("the build failed")
+	}
+	return dir, nil
+}
+
+// buildCmd is tern build; tests replace it.
+var buildCmd = cmdBuild

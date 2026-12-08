@@ -301,7 +301,7 @@ Planned, in no fixed order yet. Tell us in the issues which you need first.
 - [x] `tern add` for plugins, and a list of community plugins on tern.land ([tern.land/plugins](https://tern.land/plugins))
 
 **Hosting**
-- [ ] Hosting platforms as `tern deploy` providers, with what they add: previews per branch, logs and traces in one place, and managed databases. Tern stays deployable anywhere; no feature depends on a platform
+- [x] Hosting platforms as `tern deploy` providers, with what they add: previews per branch, logs and traces in one place, and managed databases. Tern stays deployable anywhere; no feature depends on a platform ([ADR 0029](adr/0029-build-output.md), [ADR 0030](adr/0030-deploy-for-platforms.md))
 
 **Learning**
 - [x] A tutorial on tern.land that builds a complete app, one step per page

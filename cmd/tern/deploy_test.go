@@ -276,3 +276,83 @@ func contains(list []string, seq ...string) bool {
 	}
 	return false
 }
+
+func TestDeployPreviewAndOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script")
+	}
+	bin := t.TempDir()
+	got := filepath.Join(bin, "got.json")
+	script := "#!/bin/sh\ncat > " + got + "\necho https://preview.example\n"
+	if err := os.WriteFile(filepath.Join(bin, "tern-deploy-acme"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	root := t.TempDir()
+	t.Chdir(root)
+	_ = os.WriteFile("tern.json", []byte(`{"deploy": {
+		"prod": {"provider": "acme", "build": "output", "previews": true, "goarch": "arm64"},
+		"plain": {"provider": "acme"}
+	}}`), 0o644)
+
+	var built []string
+	buildCmd = func(args []string, _, _ io.Writer) int {
+		built = append(built, strings.Join(args, " ")+" "+os.Getenv("GOOS")+"/"+os.Getenv("GOARCH"))
+		return 0
+	}
+	t.Cleanup(func() { buildCmd = cmdBuild })
+
+	sent := func() map[string]any {
+		t.Helper()
+		b, _ := os.ReadFile(got)
+		var m map[string]any
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(string(b), err)
+		}
+		return m
+	}
+	var out, errb bytes.Buffer
+	if code := cmdDeploy([]string{"prod", "-preview", "Fix/Login_Form"}, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	m := sent()
+	p, _ := m["preview"].(map[string]any)
+	if m["action"] != "preview" || m["protocol"] != float64(2) || p["name"] != "fix-login-form" {
+		t.Errorf("sent %v", m)
+	}
+	want := filepath.Join(root, ".tern", "deploy", "prod")
+	if m["output"] != want || len(built) != 1 || built[0] != "-out "+want+" linux/arm64" {
+		t.Errorf("output %v, built %v", m["output"], built)
+	}
+
+	if code := cmdDeploy([]string{"prod", "-preview", "x", "-remove"}, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	if m := sent(); m["action"] != "preview-remove" || m["output"] != nil || len(built) != 1 {
+		t.Errorf("remove sent %v, built %v", m, built)
+	}
+
+	errb.Reset()
+	if code := cmdDeploy([]string{"plain", "-preview", "x"}, &out, &errb); code == 0 || !strings.Contains(errb.String(), `"previews": true`) {
+		t.Errorf("preview without previews: %d %s", code, errb.String())
+	}
+	if code := cmdDeploy([]string{"plain"}, &out, &errb); code != 0 {
+		t.Fatal(errb.String())
+	}
+	if m := sent(); m["action"] != "deploy" || m["output"] != nil || len(built) != 1 {
+		t.Errorf("plain deploy sent %v, built %v", m, built)
+	}
+}
+
+func TestPreviewName(t *testing.T) {
+	for in, want := range map[string]string{
+		"feature/Login":           "feature-login",
+		"--x--":                   "x",
+		"":                        "",
+		strings.Repeat("ab-", 20): "ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-a",
+	} {
+		if got := previewName(in); got != want {
+			t.Errorf("previewName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

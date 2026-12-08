@@ -97,6 +97,7 @@ Any other `provider` value runs a program named `tern-deploy-<provider>` from th
 
 ```json
 {
+  "protocol": 2,
   "action": "deploy",
   "target": "production",
   "name": "my-app",
@@ -108,10 +109,31 @@ Any other `provider` value runs a program named `tern-deploy-<provider>` from th
 }
 ```
 
-- `action` is `deploy`, `rollback`, `releases` or `logs`.
+- `action` is `deploy`, `rollback`, `releases`, `logs`, `preview` or `preview-remove`.
 - `config` is the target's entry from `tern.json`, with any fields the provider wants.
-- The program builds the app as it needs. `GOOS=linux GOARCH=amd64 go tool tern build -o …` cross-compiles, or it can use the Dockerfile.
+- The program builds the app as it needs. `GOOS=linux GOARCH=amd64 go tool tern build -o …` cross-compiles, or it can use the Dockerfile. A target with `"build": "output"` is built by Tern instead; see below.
 - A nonzero exit status fails the deploy.
+- `protocol` is 2. Fields are only added within a version, so a provider ignores those it doesn't know.
+
+#### The build output
+
+A provider for a platform that serves static files without starting the app wants [the build output](#build-output-for-hosting-platforms). With `"build": "output"` on the target, `tern deploy` runs `tern build -out .tern/deploy/<target>` before calling the provider, for `goos` and `goarch` (`linux` and `amd64` unless the target sets them), and passes the directory as `"output"`:
+
+```json
+"production": { "provider": "acme", "build": "output", "goarch": "arm64" }
+```
+
+#### Previews
+
+A provider that deploys a branch next to the target, at its own URL, gets the target's `"previews": true`. Then:
+
+```sh
+go tool tern deploy production -preview            # this branch's preview
+go tool tern deploy production -preview fix-login  # a preview of that name
+go tool tern deploy production -preview -remove    # take this branch's preview down
+```
+
+The provider is called with `action` `preview` or `preview-remove`, and `"preview": {"name": "fix-login", "branch": "fix/login", "commit": "…"}`. `name` fits in a host name: lowercase letters, digits and dashes, at most 40 characters. The provider prints the preview's URL. Without `"previews": true`, `-preview` is refused, since a provider written before previews would take the call for a deploy. The built-in providers have no previews. See [ADR 0030](adr/0030-deploy-for-platforms.md).
 
 ## Before you deploy: tern doctor
 

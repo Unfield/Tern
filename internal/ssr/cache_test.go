@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 type countingRenderer struct {
@@ -95,5 +96,32 @@ func TestCacheEvicts(t *testing.T) {
 	_, _ = c.Render(context.Background(), []byte(big), "a")
 	if got := r.calls.Load() - before; got != 1 {
 		t.Errorf("renders after eviction = %d, want 1", got)
+	}
+}
+
+type sharingRenderer struct{ buf []byte }
+
+func (r *sharingRenderer) Render(context.Context, []byte, string) (Result, error) {
+	// A body that covers the start of a buffer with room after it, as
+	// native rendering's concatenation leaves.
+	return Result{Body: unsafe.String(&r.buf[0], 10)}, nil
+}
+
+func TestCacheCopiesRenders(t *testing.T) {
+	r := &sharingRenderer{buf: make([]byte, 1<<20)}
+	copy(r.buf, "0123456789")
+	c := NewCache(r, 64<<20)
+	if _, err := c.Render(context.Background(), []byte("p"), "/x"); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := c.Render(context.Background(), []byte("p"), "/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cached.Body != "0123456789" {
+		t.Fatalf("body %q", cached.Body)
+	}
+	if unsafe.StringData(cached.Body) == &r.buf[0] {
+		t.Error("the cache keeps the render's whole buffer alive")
 	}
 }

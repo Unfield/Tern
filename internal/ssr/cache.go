@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"crypto/sha256"
+	"strings"
 	"sync"
 
 	"golang.org/x/sync/singleflight"
@@ -80,6 +81,9 @@ func (c *Cache) add(key [32]byte, res Result) {
 	if size > c.maxBytes/8 {
 		return // one huge page should not evict everything else
 	}
+	// A render's strings can share a larger buffer: native rendering
+	// builds them with room to append. Copies hold only what is counted.
+	res.Head, res.Body = strings.Clone(res.Head), strings.Clone(res.Body)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.items[key]; ok {

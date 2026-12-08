@@ -260,7 +260,7 @@ Faster pages that can't come from a cache, smaller binaries and less memory, eac
 
 **Memory**
 
-- [ ] Less memory on data-heavy pages (about 110 MB resident for the items benchmark, with four workers): a heap profile of where it goes, and the biggest uses cut
+- [x] Less memory on data-heavy pages (about 110 MB resident for the items benchmark, with four workers): a heap profile of where it goes, and the biggest uses cut. The render cache held pages in buffers twice their size; it now keeps exact copies (live heap under uncached load 73 → 62 MB)
 
 ## v1.16: Secure by default, and typed SQL (released)
 

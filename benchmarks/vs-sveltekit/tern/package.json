@@ -7,7 +7,7 @@
   },
   "devDependencies": {
     "@ternkit/tern": "file:../../../packages/tern",
-    "svelte": "5.57.3",
+    "svelte": "5.60.2",
     "vite": "^8.3.7"
   }
 }

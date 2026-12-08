@@ -97,6 +97,14 @@ func cmdBuild(args []string, stdout, stderr io.Writer) int {
 	native := cfg.NativeEnabled() && os.Getenv("TERN_NATIVE") != "0"
 	var gen *codegen.Result
 	compile := func(log io.Writer) (string, error) {
+		// The binary embeds the compressed copies of the assets that have
+		// them, without the files themselves; the client output keeps
+		// both.
+		restore, err := packAssets(codegen.ClientOut)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = restore() }()
 		goBuild := func(w io.Writer) error { return goBuildTo(w, *out, native, nil) }
 		var first bytes.Buffer
 		if err := goBuild(&first); err != nil {
@@ -526,6 +534,75 @@ func runViteEnv(out io.Writer, env []string, args ...string) error {
 var compressible = map[string]bool{
 	".js": true, ".mjs": true, ".css": true, ".html": true, ".svg": true, ".json": true,
 	".txt": true, ".xml": true, ".wasm": true, ".map": true, ".webmanifest": true, ".ico": true,
+}
+
+// packAssets moves every file in dir that has a .gz sibling aside, into
+// dir+"-raw", and lists them in .vite/tern-packed.txt, so a binary built
+// now embeds only the compressed copies. kit serves those, and
+// decompresses the gzip one for a client that accepts neither. restore
+// puts the files back.
+func packAssets(dir string) (restore func() error, err error) {
+	aside := dir + "-raw"
+	if err := os.RemoveAll(aside); err != nil {
+		return nil, err
+	}
+	var moved []string
+	restore = func() error {
+		var first error
+		for _, rel := range moved {
+			if err := os.Rename(filepath.Join(aside, rel), filepath.Join(dir, rel)); err != nil && first == nil {
+				first = err
+			}
+		}
+		moved = nil
+		_ = os.Remove(filepath.Join(dir, ".vite", "tern-packed.txt"))
+		_ = os.RemoveAll(aside)
+		return first
+	}
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".vite" {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if strings.HasSuffix(p, ".gz") || strings.HasSuffix(p, ".br") {
+			return nil
+		}
+		if _, err := os.Stat(p + ".gz"); err != nil {
+			return nil //nolint:nilerr // no compressed copy: embedded as it is
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		to := filepath.Join(aside, rel)
+		if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(p, to); err != nil {
+			return err
+		}
+		moved = append(moved, rel)
+		return nil
+	})
+	if err == nil && len(moved) > 0 {
+		var list strings.Builder
+		for _, rel := range moved {
+			list.WriteString(filepath.ToSlash(rel) + "\n")
+		}
+		if err = os.MkdirAll(filepath.Join(dir, ".vite"), 0o755); err == nil {
+			err = os.WriteFile(filepath.Join(dir, ".vite", "tern-packed.txt"), []byte(list.String()), 0o644)
+		}
+	}
+	if err != nil {
+		_ = restore()
+		return nil, err
+	}
+	return restore, nil
 }
 
 // precompress writes a .gz and a .br next to every compressible asset

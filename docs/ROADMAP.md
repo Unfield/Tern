@@ -256,7 +256,7 @@ Faster pages that can't come from a cache, smaller binaries and less memory, eac
 **Binary size** (the dashboard example: 37.4 MB, 11 MB of it the compiled renderer)
 
 - [ ] Generated code that shares more: common call and property-access sequences as runtime helpers instead of inline code
-- [ ] Static assets kept only compressed, decompressed for the rare client that doesn't accept gzip
+- [x] Static assets kept only compressed, decompressed for the rare client that doesn't accept gzip (tern.land: 29.8 → 20.9 MB)
 
 **Memory**
 

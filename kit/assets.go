@@ -2,6 +2,7 @@ package kit
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -37,11 +38,19 @@ type assetFile struct {
 	etag string
 	gzip string // path of a precompressed .gz sibling, or ""
 	br   string // path of a precompressed .br sibling, or ""
+	// packed is set when tern build kept only the compressed copies: the
+	// file itself isn't in fsys, and is decompressed from gzip for a
+	// client that accepts neither encoding.
+	packed bool
 	// page is set for a page Tern prerendered, whose inline scripts are
 	// allowed by their hashes.
 	page   bool
 	hashes []string // 'sha256-…' of each inline script that runs
 }
+
+// packedList names the files tern build embedded only compressed, one
+// per line, as paths in the client output.
+const packedList = ".vite/tern-packed.txt"
 
 // ternPage marks the HTML of a page Tern rendered: its data script.
 const ternPage = `id="__tern_data"`
@@ -103,6 +112,16 @@ func loadAssets(fsys fs.FS, entry string) (*assets, error) {
 		return nil, fmt.Errorf("kit: client entry %q is missing from .vite/manifest.json", entry)
 	}
 
+	// tern build lists the files it kept only compressed.
+	packed := map[string]bool{}
+	if b, err := fs.ReadFile(fsys, packedList); err == nil {
+		for _, name := range strings.Split(string(b), "\n") {
+			if name != "" {
+				packed[name] = true
+			}
+		}
+	}
+
 	err = fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -113,25 +132,34 @@ func loadAssets(fsys fs.FS, entry string) (*assets, error) {
 			}
 			return nil
 		}
-		if strings.HasSuffix(name, ".gz") || strings.HasSuffix(name, ".br") {
+		if strings.HasSuffix(name, ".br") {
 			return nil
 		}
-		f := assetFile{name: name}
-		if !strings.HasPrefix("/"+name, immutablePrefix) {
-			sum, err := hashFile(fsys, name)
-			if err != nil {
-				return err
+		if gz, ok := strings.CutSuffix(name, ".gz"); ok {
+			// A .gz is the sibling of a file, unless the build kept only
+			// the compressed copies; then it stands for the file.
+			if !packed[gz] {
+				return nil
 			}
-			f.etag = `"` + sum + `"`
+			name = gz
 		}
+		f := assetFile{name: name}
 		if _, err := fs.Stat(fsys, name+".gz"); err == nil {
 			f.gzip = name + ".gz"
 		}
 		if _, err := fs.Stat(fsys, name+".br"); err == nil {
 			f.br = name + ".br"
 		}
+		f.packed = packed[name] && f.gzip != ""
+		if !strings.HasPrefix("/"+name, immutablePrefix) {
+			sum, err := hashFile(fsys, f.stored())
+			if err != nil {
+				return err
+			}
+			f.etag = `"` + sum + `"`
+		}
 		if strings.HasSuffix(name, ".html") {
-			raw, err := fs.ReadFile(fsys, name)
+			raw, err := f.read(fsys)
 			if err != nil {
 				return err
 			}
@@ -146,6 +174,31 @@ func loadAssets(fsys fs.FS, entry string) (*assets, error) {
 		return nil, fmt.Errorf("kit: indexing client assets: %w", err)
 	}
 	return a, nil
+}
+
+// stored is the file's path in fsys: its own, or its .gz when packed.
+func (f assetFile) stored() string {
+	if f.packed {
+		return f.gzip
+	}
+	return f.name
+}
+
+// read returns the file's content, decompressed when packed.
+func (f assetFile) read(fsys fs.FS) ([]byte, error) {
+	if !f.packed {
+		return fs.ReadFile(fsys, f.name)
+	}
+	file, err := fsys.Open(f.gzip)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	zr, err := gzip.NewReader(file)
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(zr)
 }
 
 func hashFile(fsys fs.FS, name string) (string, error) {
@@ -203,6 +256,17 @@ func (a *assets) serve(w http.ResponseWriter, r *http.Request) bool {
 		}
 	}
 
+	if name == f.name && f.packed {
+		// A client that accepts neither encoding: rare enough to
+		// decompress for each request.
+		b, err := f.read(a.fsys)
+		if err != nil {
+			http.Error(w, "Internal Error", http.StatusInternalServerError)
+			return true
+		}
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+		return true
+	}
 	file, err := a.fsys.Open(name)
 	if err != nil {
 		http.Error(w, "Internal Error", http.StatusInternalServerError)

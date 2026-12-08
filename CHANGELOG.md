@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Binaries are smaller: an asset or prerendered page that has a compressed copy is embedded only compressed, and decompressed for the rare client that accepts neither brotli nor gzip. tern.land's binary went from 29.8 to 20.9 MB. The client output in `.tern/output/client` and `tern build -out` keep every file.
 - Dependencies: regexp2 2.14.0, go-oidc 3.22.0, modernc.org/sqlite 1.64.0, @sveltejs/vite-plugin-svelte 7.3.3, and the dev dependencies.
 
 ## [1.21.0] - 2026-12-04

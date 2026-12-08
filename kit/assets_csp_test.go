@@ -1,6 +1,8 @@
 package kit
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
@@ -87,6 +89,48 @@ func TestBrotliFirst(t *testing.T) {
 		a.serve(w, r)
 		if w.Body.String() != want || w.Header().Get("Vary") != "Accept-Encoding" {
 			t.Errorf("Accept-Encoding %q: got %q (Vary %q), want %q", accept, w.Body.String(), w.Header().Get("Vary"), want)
+		}
+	}
+}
+
+func TestPackedAssets(t *testing.T) {
+	page := `<!doctype html><script>go()</script><script type="application/json" id="__tern_data">{}</script>`
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(page))
+	_ = zw.Close()
+	fsys := fstest.MapFS{
+		".vite/manifest.json":      {Data: []byte(`{"src/client.ts":{"file":"_app/immutable/client.js","isEntry":true}}`)},
+		".vite/tern-packed.txt":    {Data: []byte("docs/index.html\n")},
+		"_app/immutable/client.js": {Data: []byte(`x`)},
+		"docs/index.html.gz":       {Data: gz.Bytes()},
+		"docs/index.html.br":       {Data: []byte(`br`)},
+		// Not listed: a file of its own, not served.
+		"archive.tar.gz": {Data: []byte(`tar`)},
+	}
+	a, err := loadAssets(fsys, "src/client.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.csp, a.cspName = "script-src 'self'", "Content-Security-Policy"
+	if _, ok := a.files["/archive.tar"]; ok {
+		t.Error("an unlisted .gz stands for a file")
+	}
+	for accept, want := range map[string]string{"br": "br", "gzip": gz.String(), "": page} {
+		r := httptest.NewRequest(http.MethodGet, "/docs/", nil)
+		r.Header.Set("Accept-Encoding", accept)
+		w := httptest.NewRecorder()
+		if !a.serve(w, r) {
+			t.Fatalf("%q: not served", accept)
+		}
+		if w.Body.String() != want {
+			t.Errorf("Accept-Encoding %q: got %q", accept, w.Body.String())
+		}
+		if !strings.Contains(w.Header().Get("Content-Security-Policy"), "sha256-") {
+			t.Errorf("Accept-Encoding %q: the packed page's scripts weren't hashed: %q", accept, w.Header().Get("Content-Security-Policy"))
+		}
+		if w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("ETag") == "" {
+			t.Errorf("Accept-Encoding %q: headers %v", accept, w.Header())
 		}
 	}
 }

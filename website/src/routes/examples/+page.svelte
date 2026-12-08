@@ -7,7 +7,7 @@
 
 <svelte:head>
 	<title>Examples · Tern</title>
-	<meta name="description" content="Complete apps built with Tern: a status page, web analytics, accounts, a dashboard and more, with their source." />
+	<meta name="description" content="Complete apps built with Tern: a status page, web analytics, accounts, a dashboard and more, with their source, and apps in production." />
 </svelte:head>
 
 <section class="container page">
@@ -32,6 +32,31 @@
 			</a>
 		{/each}
 	</div>
+
+	<section class="live" aria-labelledby="live">
+		<h2 id="live">In production</h2>
+		<p class="lead">Apps running on Tern today.</p>
+		<div class="grid">
+			{#each data.live as l (l.url)}
+				<article class="card">
+					<div class="top">
+						<h3><a href={l.url}>{l.name}</a></h3>
+						<Icon name="external" size={16} />
+					</div>
+					<p>{l.about}</p>
+					<ul class="tags" aria-label="Uses">
+						{#each l.uses as u (u)}<li>{u}</li>{/each}
+					</ul>
+					{#if l.source}<a class="source" href={l.source}>Source</a>{/if}
+				</article>
+			{/each}
+			<a class="card add" href={data.addLive}>
+				<h3>Built something with Tern?</h3>
+				<p>Add it with a pull request: its name, its URL, a sentence on what it does, and what of Tern it uses.</p>
+				<span class="source">Edit the list</span>
+			</a>
+		</div>
+	</section>
 
 	<aside class="run">
 		<h2>Run one</h2>
@@ -93,10 +118,49 @@ cd examples/status && go tool tern dev</code></pre>
 		justify-content: space-between;
 		color: var(--text-3);
 	}
-	h2 {
+	h2,
+	h3 {
 		color: var(--text);
 		font-size: 19px;
 		font-weight: 640;
+	}
+	h3 a {
+		color: inherit;
+	}
+	/* The whole card is the link's target. */
+	h3 a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+	article.card {
+		position: relative;
+	}
+	.live {
+		margin-top: var(--s-20);
+	}
+	.live > h2 {
+		font-size: 24px;
+	}
+	.lead {
+		margin-top: var(--s-3);
+		color: var(--text-2);
+	}
+	.live .grid {
+		margin-top: var(--s-8);
+	}
+	.source {
+		position: relative;
+		z-index: 1;
+		margin-top: var(--s-6);
+		color: var(--accent);
+		font-size: 13.5px;
+		font-weight: 560;
+	}
+	.add {
+		border-style: dashed;
+		background: transparent;
 	}
 	.card p {
 		flex: 1;

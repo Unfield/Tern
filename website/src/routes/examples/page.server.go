@@ -17,8 +17,27 @@ type Example struct {
 	URL   string   `json:"url"`
 }
 
+// Live is an app in production built with Tern.
+type Live struct {
+	Name   string   `json:"name"`
+	URL    string   `json:"url"`
+	Source string   `json:"source"`
+	About  string   `json:"about"`
+	Uses   []string `json:"uses"`
+}
+
 type Examples struct {
 	Examples []Example `json:"examples"`
+	Live     []Live    `json:"live"`
+	// AddLive is where to propose an app for the list.
+	AddLive string `json:"addLive"`
+}
+
+// live lists apps in production. Add yours with a pull request that
+// edits this list: a name, its URL, a sentence on what it does, and
+// what of Tern it uses.
+var live = []Live{
+	{Name: "tern.land", URL: "https://tern.land", Source: "website", About: "This site: the docs with search, the step-by-step tutorial and the plugin list. Every page is prerendered and served by one Go binary, with a Content-Security-Policy by hash.", Uses: []string{"Prerendering", "Content collections", "Search"}},
 }
 
 var list = []Example{
@@ -38,5 +57,12 @@ func Load(ctx *kit.Ctx) (Examples, error) {
 		e.URL = docs.RepoURL + "/tree/main/examples/" + e.Dir
 		out[i] = e
 	}
-	return Examples{Examples: out}, nil
+	ls := make([]Live, len(live))
+	for i, l := range live {
+		if l.Source != "" {
+			l.Source = docs.RepoURL + "/tree/main/" + l.Source
+		}
+		ls[i] = l
+	}
+	return Examples{Examples: out, Live: ls, AddLive: docs.RepoURL + "/edit/main/website/src/routes/examples/page.server.go"}, nil
 }

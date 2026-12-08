@@ -305,4 +305,4 @@ Planned, in no fixed order yet. Tell us in the issues which you need first.
 
 **Learning**
 - [x] A tutorial on tern.land that builds a complete app, one step per page
-- [ ] A showcase of apps built with Tern
+- [x] A showcase of apps built with Tern, on [tern.land/examples](https://tern.land/examples#live)

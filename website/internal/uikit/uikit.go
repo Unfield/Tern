@@ -78,6 +78,7 @@ var categories = []struct {
 		{"Select", "A native select, styled."},
 		{"SelectMenu", "A select-only combobox for options with descriptions and groups."},
 		{"Combobox", "A text field that filters options, or searches a server as you type."},
+		{"FilterBar", "Faceted filters as chips, posted as a GET query.", "new"},
 		{"TagsInput", "Several values under one name, posted as []string.", "new"},
 		{"Checkbox", "A native checkbox with a description and an indeterminate state."},
 		{"RadioGroup", "A fieldset of native radio buttons."},
@@ -132,6 +133,7 @@ var categories = []struct {
 		{"Badge", "A short label in a tone."},
 		{"StatusDot", "A state with its label, never color alone.", "new"},
 		{"Progress", "Progress, known or not."},
+		{"UsageMeter", "Quota usage, with near and over limit said in words.", "new"},
 		{"Spinner", "Something is loading."},
 		{"Skeleton", "A placeholder while content loads."},
 		{"Avatar", "A picture or initials."},
@@ -147,6 +149,7 @@ var categories = []struct {
 		{"DonutChart", "Parts of a whole."},
 		{"Stat", "A number with its change and a trend."},
 		{"Sparkline", "A trend in a line of text."},
+		{"Heatmap", "Activity by day over a year, as a keyboard grid.", "new"},
 	}},
 	{"Developer tools", "For dashboards that show developers their own systems.", [][3]string{
 		{"CodeBlock", "Code highlighted on the server, with line numbers, marked lines and copying.", "new"},

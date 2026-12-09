@@ -137,6 +137,38 @@ const items: MenuItem[] = [
 
 Outside a `Form`, pass `error` to a `Field` yourself.
 
+## Developer tools
+
+For dashboards that show developers their own systems, such as deployments, logs and settings ([ADR 0031](adr/0031-tern-ui-for-developer-tools.md)):
+
+| Component | |
+|---|---|
+| `CodeBlock` | code highlighted on the server for Go, JavaScript and TypeScript, JSON, YAML, shell, SQL, HTML, Svelte and CSS, with `lineNumbers`, `marked` lines (`'3-5,8'`), a `title` and a copy button. It is a focusable scrolling region |
+| `CopyButton` | copies `text`, or what a function returns, and says "Copied" to screen readers. It works on pages served without HTTPS too |
+| `Diff` | the lines that changed between `before` and `after`, highlighted like `CodeBlock`, as `<ins>` and `<del>` that screen readers hear as added and removed. Unchanged runs fold away, with a button to show them |
+| `StatusDot` | a state with its label, never color alone. `pulse` for something in progress; `hideLabel` keeps the label for screen readers only |
+| `Timeline` | the steps of a process as an ordered list: done, current (`aria-current="step"`), error, pending or skipped, read out with each step. `horizontal` lays them side by side |
+| `NumberInput` | a native number input, so arrow keys, `min`, `max` and `step` work and it posts without JavaScript, with buttons that step and keep stepping while held, and a `unit` |
+| `TagsInput` | several values under one `name`, which Go reads as `[]string`. Enter or a comma adds one, Backspace takes the last one back, pasting a list adds each, and adds and removals are announced |
+| `FileUpload` | a drop zone around a native file input, so picking and dropping work without JavaScript. It lists the files with previews of images, checks `accept`, `maxSize` and `maxFiles`, and removes files from what posts. Check them again in Go with `storage.Receive` |
+| `KeyValueEditor` | pairs such as environment variables, posted as `name_key` and `name_value` in the same order. `masked` hides values behind a show button, keys are checked against `keyPattern`, and pasting a `.env` file into a key adds every line |
+| `VirtualList` | renders only the rows in view, for lists of thousands. Rows have one height, `rowHeight`. `follow` keeps it at the end as rows are added, until the user scrolls up |
+| `LogViewer` | a `VirtualList` of log lines with ANSI colors, line numbers, times, levels, a search that narrows the lines and marks matches, Follow, "Jump to latest" and copying |
+| `Tree` | the ARIA tree view: arrow keys, Home and End, type-ahead, `*` to open a level, and a roving tabindex. Items with `href` open their page; `meta` shows a size or count |
+
+```svelte
+<LogViewer title="Build output" lines={data.lines} />
+<KeyValueEditor label="Environment variables" name="env" masked bind:value={env} />
+```
+
+```go
+type Settings struct {
+	Keys    []string `form:"env_key"`
+	Values  []string `form:"env_value"`
+	Domains []string `form:"domains"`
+}
+```
+
 ## Blocks
 
 Whole screens, wired to Tern's plugins:

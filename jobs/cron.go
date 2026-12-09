@@ -168,17 +168,25 @@ func (c *cron) dayMatches(t time.Time) bool {
 func (c *cron) Next(t time.Time) time.Time {
 	t = t.In(c.loc).Truncate(time.Minute).Add(time.Minute)
 	limit := t.AddDate(5, 0, 0)
+	// Around a daylight saving change, time.Date may put a wall time that
+	// doesn't exist before t; then step to the next hour on the clock.
+	to := func(next time.Time) time.Time {
+		if next.After(t) {
+			return next
+		}
+		return t.Add(time.Hour - time.Duration(t.Minute())*time.Minute)
+	}
 	for t.Before(limit) {
 		if c.month&(1<<int(t.Month())) == 0 {
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, c.loc)
+			t = to(time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, c.loc))
 			continue
 		}
 		if !c.dayMatches(t) {
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, c.loc)
+			t = to(time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, c.loc))
 			continue
 		}
 		if c.hour&(1<<t.Hour()) == 0 {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, c.loc)
+			t = to(time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, c.loc))
 			continue
 		}
 		if c.minute&(1<<t.Minute()) == 0 {

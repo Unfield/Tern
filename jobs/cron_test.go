@@ -54,3 +54,46 @@ func TestBadSchedules(t *testing.T) {
 		}
 	}
 }
+
+// Around daylight saving changes, time.Date may put a wall time that
+// doesn't exist before the time Next started from; Next must still move
+// forward and end.
+func TestSchedulesAcrossDaylightSaving(t *testing.T) {
+	for _, tt := range []struct {
+		spec, zone, from, want string
+	}{
+		// Spring forward: 02:00 doesn't exist on these days.
+		{"@daily", "America/New_York", "2027-03-14T05:00:00Z", "2027-03-15T00:00:00-04:00"},
+		{"@hourly", "America/New_York", "2027-03-14T06:30:00Z", "2027-03-14T03:00:00-04:00"},
+		{"0 3 * * *", "America/New_York", "2027-03-14T05:00:00Z", "2027-03-14T03:00:00-04:00"},
+		{"30 2 * * *", "America/New_York", "2027-03-14T05:00:00Z", "2027-03-15T02:30:00-04:00"},
+		{"@daily", "Europe/Berlin", "2027-03-27T23:00:00Z", "2027-03-29T00:00:00+02:00"},
+		{"*/20 * * * *", "Europe/Berlin", "2027-03-28T00:50:00Z", "2027-03-28T03:00:00+02:00"},
+		// Fall back: 01:00 to 02:00 happens twice.
+		{"@hourly", "America/New_York", "2027-11-07T05:30:00Z", "2027-11-07T01:00:00-05:00"},
+		{"0 4 * * *", "America/New_York", "2027-11-07T04:00:00Z", "2027-11-07T04:00:00-05:00"},
+		// Midnight doesn't exist on spring-forward days here, so that day has no run.
+		{"@daily", "America/Santiago", "2027-09-04T12:00:00Z", "2027-09-06T00:00:00-03:00"},
+	} {
+		loc, err := time.LoadLocation(tt.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := ParseSchedule(tt.spec, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		from, _ := time.Parse(time.RFC3339, tt.from)
+		done := make(chan time.Time, 1)
+		go func() { done <- s.Next(from) }()
+		select {
+		case got := <-done:
+			want, _ := time.Parse(time.RFC3339, tt.want)
+			if !got.Equal(want) {
+				t.Errorf("%s in %s from %s: got %s, want %s", tt.spec, tt.zone, tt.from, got.Format(time.RFC3339), tt.want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s in %s from %s: Next didn't return", tt.spec, tt.zone, tt.from)
+		}
+	}
+}

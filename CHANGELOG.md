@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A cron schedule in a time zone with daylight saving no longer hangs the scheduler on the day the clocks go forward: `cron.Next` looped forever when the next wall time fell in the skipped hour (such as `@daily` in America/New_York on March 14, 2027).
 - Dates and numbers in Tern UI (`Calendar`, `DatePicker`, charts, `Stat`, billing and account screens) follow the app's locale, or English, instead of the browser's: the server rendered them in English and the browser then switched them to its own language, so a German browser showed "128.400" and German month names on an English page. `uiLocale()` gives the locale they use.
 - Menus, popovers, hover cards, tooltips and the lists of `SelectMenu` and `Combobox` no longer take the text styles of the element their trigger sits in: a menu in a right-aligned, uppercase or nowrap table cell showed its items that way too.
 - `PasswordInput`'s show button fills the field's end on hover, inside its border, instead of a smaller box that left the field showing beside it.

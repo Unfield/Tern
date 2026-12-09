@@ -58,13 +58,130 @@ function hasModuleSyntax(ast: Program, code: string): boolean {
 	return meta;
 }
 
-/** Whether code names module or exports, which a CommonJS module's does. */
-function usesCommonJS(ast: Program): boolean {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyNode = any;
+
+/** The names a binding pattern declares. */
+function patternNames(p: AnyNode, out: Set<string>): void {
+	if (!p) return;
+	switch (p.type) {
+		case 'Identifier':
+			out.add(p.name);
+			break;
+		case 'ObjectPattern':
+			for (const prop of p.properties) patternNames(prop.type === 'RestElement' ? prop.argument : prop.value, out);
+			break;
+		case 'ArrayPattern':
+			for (const e of p.elements) patternNames(e, out);
+			break;
+		case 'RestElement':
+			patternNames(p.argument, out);
+			break;
+		case 'AssignmentPattern':
+			patternNames(p.left, out);
+			break;
+	}
+}
+
+const isFunction = (n: AnyNode) => n.type === 'FunctionDeclaration' || n.type === 'FunctionExpression' || n.type === 'ArrowFunctionExpression';
+
+/** The var declarations and nested function declarations of a function's body, which are hoisted to it. */
+function hoisted(body: AnyNode, out: Set<string>): void {
+	const walk = (n: AnyNode) => {
+		if (!n || typeof n !== 'object') return;
+		if (Array.isArray(n)) return n.forEach(walk);
+		if (n.type === 'VariableDeclaration' && n.kind === 'var') for (const d of n.declarations) patternNames(d.id, out);
+		if (n.type === 'FunctionDeclaration') {
+			if (n.id) out.add(n.id.name);
+			return;
+		}
+		if (isFunction(n) || n.type === 'ClassExpression' || n.type === 'ClassBody') return;
+		for (const k in n) if (k !== 'type' && n[k] && typeof n[k] === 'object') walk(n[k]);
+	};
+	walk(body);
+}
+
+/** The let, const and class declarations a block's statements make. */
+function lexical(statements: AnyNode[], out: Set<string>): void {
+	for (const s of statements) {
+		const d = s.type === 'ExportNamedDeclaration' ? s.declaration : s;
+		if (!d) continue;
+		if (d.type === 'VariableDeclaration' && d.kind !== 'var') for (const v of d.declarations) patternNames(v.id, out);
+		if ((d.type === 'ClassDeclaration' || d.type === 'FunctionDeclaration') && d.id) out.add(d.id.name);
+	}
+}
+
+/**
+ * Walks a module, calling visit with each node and whether a name is free
+ * there: declared nowhere in the scopes around it, so it is the module
+ * system's (module, exports, require) or a global.
+ */
+function walkScoped(ast: Program, visit: (n: AnyNode, free: (name: string) => boolean) => void): void {
+	type Scope = { names: Set<string>; parent: Scope | null };
+	const free = (scope: Scope | null) => (name: string) => {
+		for (let s = scope; s; s = s.parent) if (s.names.has(name)) return false;
+		return true;
+	};
+	const walk = (n: AnyNode, scope: Scope): void => {
+		if (!n || typeof n !== 'object') return;
+		if (Array.isArray(n)) return n.forEach((c) => walk(c, scope));
+		if (typeof n.type !== 'string') return;
+		visit(n, free(scope));
+		if (isFunction(n)) {
+			const names = new Set<string>();
+			if (n.type === 'FunctionExpression' && n.id) names.add(n.id.name);
+			for (const p of n.params) patternNames(p, names);
+			names.add('arguments');
+			if (n.body.type === 'BlockStatement') {
+				hoisted(n.body.body, names);
+				lexical(n.body.body, names);
+			}
+			const inner = { names, parent: scope };
+			for (const p of n.params) walk(p, inner);
+			walk(n.body.type === 'BlockStatement' ? n.body.body : n.body, inner);
+			return;
+		}
+		let inner = scope;
+		if (n.type === 'BlockStatement' || n.type === 'StaticBlock') {
+			inner = { names: new Set(), parent: scope };
+			lexical(n.body, inner.names);
+		} else if (n.type === 'SwitchStatement') {
+			inner = { names: new Set(), parent: scope };
+			for (const c of n.cases) lexical(c.consequent, inner.names);
+		} else if (n.type === 'ForStatement' || n.type === 'ForInStatement' || n.type === 'ForOfStatement') {
+			inner = { names: new Set(), parent: scope };
+			const init = n.type === 'ForStatement' ? n.init : n.left;
+			if (init?.type === 'VariableDeclaration' && init.kind !== 'var') lexical([init], inner.names);
+		} else if (n.type === 'CatchClause') {
+			inner = { names: new Set(), parent: scope };
+			patternNames(n.param, inner.names);
+		} else if (n.type === 'ClassExpression' && n.id) {
+			inner = { names: new Set([n.id.name]), parent: scope };
+		}
+		for (const k in n) {
+			if (k === 'type') continue;
+			const v = n[k];
+			// Names that aren't references: x.name, { name: … }, labels.
+			if ((k === 'property' || k === 'key') && !n.computed && v?.type === 'Identifier') continue;
+			if (k === 'label' || (n.type === 'MetaProperty' && (k === 'meta' || k === 'property'))) continue;
+			if (v && typeof v === 'object') walk(v, inner);
+		}
+	};
+	const top = new Set<string>();
+	hoisted(ast.body, top);
+	lexical(ast.body, top);
+	walk(ast.body, { names: top, parent: null });
+}
+
+/**
+ * Whether code refers to a module or exports it doesn't declare, which a
+ * CommonJS module does. As Rolldown decides, a name declared in scope, a
+ * property's name or an object key doesn't count.
+ */
+export function usesCommonJS(ast: Program): boolean {
 	let found = false;
-	JSON.stringify(ast, (k, v) => {
-		// An identifier, but not a property's name (x.module, { exports: … }).
-		if (v && v.type === 'Identifier' && (v.name === 'module' || v.name === 'exports') && k !== 'property' && k !== 'key') found = true;
-		return typeof v === 'bigint' ? null : v;
+	walkScoped(ast, (n, free) => {
+		if (!found && n.type === 'Identifier' && (n.name === 'module' || n.name === 'exports') && free(n.name)) found = true;
 	});
 	return found;
 }
@@ -72,7 +189,8 @@ function usesCommonJS(ast: Program): boolean {
 /**
  * Parses a module as the bundler reads it: an ES module, or CommonJS, which
  * is a script that may return at its top level. Rolldown takes a module
- * without import or export that names module or exports, or a .cjs file,
+ * without import or export that refers to a module or exports it doesn't
+ * declare, or a .cjs file,
  * as CommonJS.
  */
 export function parseModule(code: string, file: string): { ast: Program; cjs: boolean } {
@@ -89,16 +207,15 @@ export function parseModule(code: string, file: string): { ast: Program; cjs: bo
 	return { ast, cjs: true };
 }
 
-/** The specifiers of require('…') calls with a string. */
+/** The specifiers of require('…') calls with a string, where require is the module system's, not a binding of the code's own. */
 export function requireSpecifiers(ast: Program, code: string): string[] {
 	const out: string[] = [];
 	if (!code.includes('require')) return out;
-	JSON.stringify(ast, (_k, v) => {
-		if (v && v.type === 'CallExpression' && v.callee?.type === 'Identifier' && v.callee.name === 'require' && v.arguments.length === 1) {
-			const a = v.arguments[0];
+	walkScoped(ast, (n, free) => {
+		if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'require' && n.arguments.length === 1 && free('require')) {
+			const a = n.arguments[0];
 			if (a.type === 'Literal' && typeof a.value === 'string') out.push(a.value);
 		}
-		return typeof v === 'bigint' ? null : v;
 	});
 	return out;
 }

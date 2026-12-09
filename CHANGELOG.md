@@ -6,8 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-09
+
 ### Added
 
+- More Tern UI for platforms ([ADR 0032](docs/adr/0032-tern-ui-for-platforms.md)). Time: `DateRangePicker` with presets, `RelativeTime` that keeps itself current, `Duration`, and `CronInput`, which checks and describes a schedule as `jobs` reads it and shows its next runs. Dashboards: `FilterBar`, whose filters post as a GET query, `UsageMeter` with limit warnings, and a `Heatmap` of activity by day. Inspecting: `JsonViewer`, `TraceWaterfall`, `Snippet` with package manager tabs, and `Terminal`, a command line with history and ANSI colors. Flows: `Stepper`, `Checklist` and a dismissible `Banner` that stays dismissed without a flash. Each works with the keyboard, passes axe in both themes and renders on the server in Go.
 - `CodeEditor`, from `@ternkit/tern/ui/editor`, edits code with CodeMirror 6 ([ADR 0032](docs/adr/0032-tern-ui-for-platforms.md)): Go, JavaScript and TypeScript, JSON, YAML, SQL, CSS, HTML, Svelte, Markdown, shell, `.env`, TOML and Dockerfile, each loaded when first used. It posts like a `<textarea>`, which it is without JavaScript and until CodeMirror loads, takes its label from a `Field`, marks `diagnostics` by line and column, and its keyboard isn't trapped: Escape, then Tab, moves focus on. Apps that don't import it bundle none of CodeMirror.
 - Tern UI for developer tools and dashboards ([ADR 0031](docs/adr/0031-tern-ui-for-developer-tools.md)): `CodeBlock` with highlighting on the server for Go, JavaScript and TypeScript, JSON, YAML, shell, SQL, HTML, Svelte and CSS; `CopyButton`; `Diff`; `StatusDot`; `Timeline`; `NumberInput`; `TagsInput`, which posts a `[]string`; `FileUpload`, a drop zone that still posts without JavaScript; `KeyValueEditor` for environment variables, with masked values and pasting of `.env` files; `VirtualList`; `LogViewer` with ANSI colors, search and following new lines; and `Tree`, the ARIA tree view. They follow the WAI-ARIA patterns and pass axe in light and dark mode. The theme has `--tern-code-*` colors for code. `LogViewer` takes `level` for its title's heading, like `Card`. `Menu` takes `label` to name a button whose content is only an icon.
 - Native rendering compiles CommonJS modules: `require`, `module.exports`, `exports.x` and top-level `this` and `return`, in packages and in an app's own code. ES modules import them as the bundle does, with module.exports as the default export in Node's mode (a `.mjs` file or a `"type": "module"` package) and `exports.default` for a module marked `__esModule` otherwise; `require()` of an ES module gets its exports. Pages that used a CommonJS package rendered with the JavaScript engine before. `svelte/compiler` recorded module by module now compiles natively, its CommonJS dependencies included, the first step of a `tern build` without Node ([ADR 0026](docs/adr/0026-svelte-compiler-in-go.md)).
@@ -631,7 +634,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.22.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.23.0...HEAD
+[1.23.0]: https://github.com/Unfield/Tern/releases/tag/v1.23.0
 [1.22.0]: https://github.com/Unfield/Tern/releases/tag/v1.22.0
 [1.21.0]: https://github.com/Unfield/Tern/releases/tag/v1.21.0
 [1.20.1]: https://github.com/Unfield/Tern/releases/tag/v1.20.1

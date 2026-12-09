@@ -63,6 +63,12 @@
 	--tern-code-property: oklch(0.5 0.15 15);
 	--tern-code-added: oklch(0.95 0.045 155);
 	--tern-code-removed: oklch(0.95 0.035 20);
+	/* Heatmap steps, from nothing to the most; each step after the first is at least 3:1 against the surface. */
+	--tern-heat-0: oklch(0.95 0.006 220);
+	--tern-heat-1: oklch(0.65 0.1 205);
+	--tern-heat-2: oklch(0.55 0.1 205);
+	--tern-heat-3: oklch(0.45 0.09 210);
+	--tern-heat-4: oklch(0.35 0.07 215);
 	--tern-duration: 140ms;
 }
 
@@ -110,6 +116,11 @@
 		--tern-code-property: oklch(0.78 0.11 20);
 		--tern-code-added: oklch(0.29 0.06 155);
 		--tern-code-removed: oklch(0.29 0.06 20);
+		--tern-heat-0: oklch(0.27 0.016 240);
+		--tern-heat-1: oklch(0.51 0.09 205);
+		--tern-heat-2: oklch(0.62 0.11 203);
+		--tern-heat-3: oklch(0.74 0.11 200);
+		--tern-heat-4: oklch(0.86 0.09 195);
 	}
 }
 
@@ -156,6 +167,11 @@
 	--tern-code-property: oklch(0.78 0.11 20);
 	--tern-code-added: oklch(0.29 0.06 155);
 	--tern-code-removed: oklch(0.29 0.06 20);
+	--tern-heat-0: oklch(0.27 0.016 240);
+	--tern-heat-1: oklch(0.51 0.09 205);
+	--tern-heat-2: oklch(0.62 0.11 203);
+	--tern-heat-3: oklch(0.74 0.11 200);
+	--tern-heat-4: oklch(0.86 0.09 195);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-09
+
 ### Changed
 
 - `Page`'s `width` is the content column's: `narrow` gives a 48rem column and `default` a 72rem one, with the padding outside. Before, the padding was taken from that width, so the column was 3rem narrower than its name said.
@@ -668,7 +670,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.25.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.26.0...HEAD
+[1.26.0]: https://github.com/Unfield/Tern/releases/tag/v1.26.0
 [1.25.1]: https://github.com/Unfield/Tern/releases/tag/v1.25.1
 [1.25.0]: https://github.com/Unfield/Tern/releases/tag/v1.25.0
 [1.24.0]: https://github.com/Unfield/Tern/releases/tag/v1.24.0

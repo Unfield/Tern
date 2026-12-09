@@ -224,6 +224,7 @@
 		max-height: 20rem;
 		overflow: auto;
 		padding: 0.3rem;
+		position: relative;
 	}
 	.item {
 		display: flex;

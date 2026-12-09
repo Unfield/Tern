@@ -279,6 +279,7 @@
 		font-family: var(--tern-font-mono);
 		font-size: 0.8125rem;
 		line-height: 1.6;
+		position: relative;
 	}
 	.line {
 		display: flex;

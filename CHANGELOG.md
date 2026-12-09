@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `Page`'s `width` is the content column's: `narrow` gives a 48rem column and `default` a 72rem one, with the padding outside. Before, the padding was taken from that width, so the column was 3rem narrower than its name said.
+
+### Fixed
+
+- Visually hidden text inside a scrolling box, such as a table in a `flush` `Section`, a `DataTable` or a `Table`, no longer widens the page on phones. Every scrolling container in Tern UI now contains its absolutely positioned content.
+
 ## [1.25.1] - 2026-12-09
 
 ### Fixed

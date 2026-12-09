@@ -417,6 +417,7 @@
 		overflow-x: auto;
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
+		position: relative;
 	}
 	.tern-admin-table {
 		width: 100%;

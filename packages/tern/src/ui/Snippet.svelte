@@ -114,6 +114,7 @@
 		background: var(--tern-surface);
 		overflow-x: auto;
 		scrollbar-width: none;
+		position: relative;
 	}
 	[role='tab'] {
 		position: relative;
@@ -172,6 +173,7 @@
 		color: var(--tern-fg);
 		white-space: pre;
 		scrollbar-width: thin;
+		position: relative;
 	}
 	pre:focus-visible {
 		outline: 2px solid var(--tern-ring);

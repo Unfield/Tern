@@ -28,13 +28,16 @@
 	.vertical {
 		overflow-y: auto;
 		overflow-x: hidden;
+		position: relative;
 	}
 	.horizontal {
 		overflow-x: auto;
 		overflow-y: hidden;
+		position: relative;
 	}
 	.both {
 		overflow: auto;
+		position: relative;
 	}
 	.tern-scroll:focus-visible {
 		outline: 2px solid var(--tern-ring);

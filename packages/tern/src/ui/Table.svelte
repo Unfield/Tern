@@ -51,6 +51,7 @@
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		background: var(--tern-surface);
+		position: relative;
 	}
 	caption {
 		padding: 0.75rem;

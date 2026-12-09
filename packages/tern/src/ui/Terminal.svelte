@@ -240,6 +240,7 @@
 		padding: 0.625rem 0.875rem 0;
 		overflow: auto;
 		overscroll-behavior: contain;
+		position: relative;
 	}
 	.out:focus-visible {
 		outline: 2px solid var(--tern-ring);

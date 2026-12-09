@@ -69,6 +69,7 @@
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
+		position: relative;
 	}
 	.list::-webkit-scrollbar {
 		display: none;

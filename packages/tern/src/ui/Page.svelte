@@ -10,7 +10,7 @@
 		lead?: string;
 		/** The pages above this one; the title follows as the current page. */
 		crumbs?: { label: string; href?: string }[];
-		/** narrow (48rem) for settings and forms, default (72rem), or full. */
+		/** The content column's width, without the padding: narrow (48rem) for settings and forms, default (72rem), or full. */
 		width?: 'narrow' | 'default' | 'full';
 		/** The element to render; main when the layout has none. */
 		as?: 'div' | 'main' | 'article';
@@ -39,23 +39,28 @@
 </svelte:element>
 
 <style>
+	/* The width is the content column's; the padding goes outside it. */
 	.tern-page {
+		--width: 72rem;
+		--pad-x: 1.5rem;
 		box-sizing: border-box;
 		width: 100%;
-		max-width: 72rem;
+		max-width: calc(var(--width) + 2 * var(--pad-x));
 		margin-inline: auto;
-		padding: 1.75rem 1.5rem 4rem;
+		padding: 1.75rem var(--pad-x) 4rem;
 		color: var(--tern-fg);
 	}
 	.narrow {
-		max-width: 48rem;
+		--width: 48rem;
 	}
 	.full {
 		max-width: none;
 	}
 	@media (max-width: 40rem) {
 		.tern-page {
-			padding: 1.25rem 1rem 3rem;
+			--pad-x: 1rem;
+			padding-top: 1.25rem;
+			padding-bottom: 3rem;
 		}
 	}
 	.head {

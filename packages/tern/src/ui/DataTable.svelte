@@ -206,6 +206,7 @@
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		transition: opacity var(--tern-duration);
+		position: relative;
 	}
 	.loading {
 		opacity: 0.55;

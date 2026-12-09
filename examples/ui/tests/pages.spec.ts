@@ -75,3 +75,25 @@ test('a flush section puts its table against the edges', async ({ page }) => {
 	expect(Math.abs(table!.x - s!.x)).toBeLessThanOrEqual(2);
 	expect(Math.abs(table!.x + table!.width - (s!.x + s!.width))).toBeLessThanOrEqual(2);
 });
+
+test('a page width is its content column, with the padding outside', async ({ page }) => {
+	await page.setViewportSize({ width: 1200, height: 900 });
+	await page.goto('/pages');
+	const body = page.locator('.tern-page > .body');
+	expect(Math.round((await body.boundingBox())!.width)).toBe(768);
+});
+
+test('hidden text in a scrolling section does not widen the page', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await page.goto('/pages');
+	// A table wider than the phone, with visually hidden text at its far end.
+	await page.getByTestId('domains').locator('table').evaluate((t) => {
+		t.style.minWidth = '700px';
+		const last = t.querySelector('tbody tr td:last-child')!;
+		const s = document.createElement('span');
+		s.className = 'tern-sr-only';
+		s.textContent = 'hidden';
+		last.append(s);
+	});
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

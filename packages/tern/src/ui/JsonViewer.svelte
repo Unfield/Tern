@@ -299,6 +299,7 @@
 		overflow: auto;
 		font-family: var(--tern-font-mono);
 		font-size: 0.78rem;
+		position: relative;
 	}
 	li {
 		outline: none;

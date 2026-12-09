@@ -80,6 +80,7 @@
 	}
 	.flush > .body {
 		overflow-x: auto;
+		position: relative;
 	}
 	header {
 		display: flex;

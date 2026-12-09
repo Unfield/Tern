@@ -112,6 +112,7 @@
 		line-height: 1.6;
 		color: var(--tern-fg);
 		tab-size: 4;
+		position: relative;
 	}
 	pre:focus-visible {
 		outline: 2px solid var(--tern-ring);

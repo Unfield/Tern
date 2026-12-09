@@ -242,6 +242,7 @@
 	}
 	.scroll {
 		overflow-x: auto;
+		position: relative;
 	}
 	.ruler,
 	.row {

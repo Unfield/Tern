@@ -116,6 +116,7 @@
 		scroll-snap-type: x mandatory;
 		scrollbar-width: none;
 		border-radius: var(--tern-radius);
+		position: relative;
 	}
 	.track:focus-visible {
 		outline: 2px solid var(--tern-ring);

@@ -189,6 +189,7 @@
 		/* Room for the focus ring. */
 		padding: 3px;
 		margin: -3px;
+		position: relative;
 	}
 	/* The weeks share the width: cells grow to fill it, up to a size, and
 	   below their smallest the grid scrolls. */

@@ -130,6 +130,7 @@
 	}
 	.scroll {
 		overflow-x: auto;
+		position: relative;
 	}
 	.scroll:focus-visible {
 		outline: 2px solid var(--tern-ring);

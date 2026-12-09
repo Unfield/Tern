@@ -445,6 +445,7 @@
 		font-size: 0.875rem;
 		outline: none;
 		animation: tern-filter-in var(--tern-duration) ease-out;
+		position: relative;
 	}
 	.tern-filterbar-values:focus-visible {
 		box-shadow:

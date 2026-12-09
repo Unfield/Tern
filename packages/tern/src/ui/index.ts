@@ -117,6 +117,7 @@ export type { Option } from './options.js';
 export type { AdminField, AdminPage } from './admin.js';
 export type { SearchItem, Segment } from './search.js';
 export type { ISODate } from './dates.js';
+export { uiLocale } from './dates.js';
 export type { DateRange } from './Calendar.svelte';
 export type { CommandItem } from './Command.svelte';
 export type { PopoverTrigger } from './Popover.svelte';

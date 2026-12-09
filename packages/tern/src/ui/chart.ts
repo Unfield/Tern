@@ -1,3 +1,4 @@
+import { uiLocale } from './dates.js';
 // Scales, ticks and formatting shared by the charts.
 
 export type XValue = number | string | Date;
@@ -41,7 +42,7 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
 
 /** 1,284 in full under 10,000; 12K, 4.2M above. */
 export function formatNumber(n: number, compact = Math.abs(n) >= 10_000): string {
-	return new Intl.NumberFormat(undefined, compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }).format(n);
+	return new Intl.NumberFormat(uiLocale(), compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 }).format(n);
 }
 
 const DAY = 86_400_000;
@@ -50,7 +51,7 @@ const DAY = 86_400_000;
 export function timeTicks(min: number, max: number, count = 6): { ticks: number[]; format: (t: number) => string } {
 	const span = max - min;
 	const fmt = (o: Intl.DateTimeFormatOptions) => {
-		const f = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o });
+		const f = new Intl.DateTimeFormat(uiLocale(), { timeZone: 'UTC', ...o });
 		return (t: number) => f.format(new Date(t));
 	};
 	if (span <= 2 * DAY) {
@@ -85,7 +86,7 @@ export function formatX(v: XValue, time: boolean): string {
 	const t = v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v.length === 10 ? v + 'T00:00:00Z' : v);
 	const d = new Date(t);
 	const hasTime = d.getUTCHours() || d.getUTCMinutes();
-	return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', dateStyle: 'medium', ...(hasTime ? { timeStyle: 'short' } : {}) }).format(d);
+	return new Intl.DateTimeFormat(uiLocale(), { timeZone: 'UTC', dateStyle: 'medium', ...(hasTime ? { timeStyle: 'short' } : {}) }).format(d);
 }
 
 /** An estimate of how wide a label is, for margins; the charts' text is 12px. */

@@ -1,5 +1,6 @@
 // Calendar dates as ISO strings ("2026-11-10"), done in UTC so time zones
 // and daylight saving never move a day.
+import { i18n } from '../runtime/i18n.svelte.js';
 
 export type ISODate = string;
 
@@ -59,7 +60,7 @@ export function monthGrid(date: ISODate, weekStart: number): ISODate[][] {
 /** The first day of the week for a locale, from Intl where the browser knows it. */
 export function localeWeekStart(locale?: string): number {
 	try {
-		const loc = new Intl.Locale(locale ?? navigator.language) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
+		const loc = new Intl.Locale(uiLocale(locale)) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
 		const info = loc.getWeekInfo?.() ?? loc.weekInfo;
 		if (info) return info.firstDay % 7;
 		return ['US', 'CA', 'JP', 'BR', 'IL', 'MX', 'PH', 'KR', 'TW', 'IN'].includes(loc.maximize().region ?? '') ? 0 : 1;
@@ -68,6 +69,15 @@ export function localeWeekStart(locale?: string): number {
 	}
 }
 
+/**
+ * The locale for dates and numbers: the one given, else the app's (from
+ * src/locales), else English. Not the browser's: the server renders the
+ * page first and doesn't know it, so the text would change as it loads.
+ */
+export function uiLocale(locale?: string): string {
+	return locale || i18n.locale || i18n.defaultLocale || 'en';
+}
+
 export function format(date: ISODate, locale: string | undefined, options: Intl.DateTimeFormatOptions): string {
-	return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(parse(date));
+	return new Intl.DateTimeFormat(uiLocale(locale), { timeZone: 'UTC', ...options }).format(parse(date));
 }

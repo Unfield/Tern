@@ -15,7 +15,7 @@
 		max?: ISODate;
 		/** Other days that can't be picked, such as weekends. */
 		isDisabled?: (date: ISODate) => boolean;
-		/** The locale for month and day names; the browser's by default. */
+		/** The locale for month and day names; the app's by default (see uiLocale). */
 		locale?: string;
 		/** The first day of the week, 0 for Sunday; the locale's by default. */
 		weekStart?: number;

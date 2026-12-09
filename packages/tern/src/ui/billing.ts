@@ -1,4 +1,5 @@
 // Shared by the billing screens. Internal: not exported.
+import { uiLocale } from './dates.js';
 import { i18n, tb } from '../runtime/i18n.svelte.js';
 
 export type Interval = 'month' | 'year';
@@ -34,11 +35,11 @@ export type BillingSubscription = {
 export function money(amount: number, currency = 'usd'): string {
 	const code = currency.toUpperCase();
 	try {
-		const f = new Intl.NumberFormat(i18n.locale || undefined, { style: 'currency', currency: code });
+		const f = new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: code });
 		const digits = f.resolvedOptions().maximumFractionDigits ?? 2;
 		const value = amount / 10 ** digits;
 		// Whole amounts without the cents: $19, not $19.00.
-		return new Intl.NumberFormat(i18n.locale || undefined, { style: 'currency', currency: code, maximumFractionDigits: Number.isInteger(value) ? 0 : digits }).format(value);
+		return new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: code, maximumFractionDigits: Number.isInteger(value) ? 0 : digits }).format(value);
 	} catch {
 		return `${(amount / 100).toFixed(2)} ${code}`;
 	}
@@ -50,7 +51,7 @@ export function day(iso: string | null | undefined): string {
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return '';
 	try {
-		return new Intl.DateTimeFormat(i18n.locale || undefined, { dateStyle: 'medium' }).format(d);
+		return new Intl.DateTimeFormat(uiLocale(), { dateStyle: 'medium' }).format(d);
 	} catch {
 		return d.toISOString().slice(0, 10);
 	}

@@ -113,6 +113,7 @@
 				bind:this={grid}
 				role="grid"
 				aria-label={label}
+				style:--weeks={weeks.length}
 				{onkeydown}
 				onfocusin={(e) => {
 					const cell = cellOf(e.target);
@@ -138,7 +139,7 @@
 			>
 				<thead aria-hidden="true">
 					<tr>
-						<td></td>
+						<td class="corner"></td>
 						{#each runs as run, i (i)}<td class="month" colspan={run.span}>{run.label}</td>{/each}
 					</tr>
 				</thead>
@@ -189,12 +190,21 @@
 		padding: 3px;
 		margin: -3px;
 	}
+	/* The weeks share the width: cells grow to fill it, up to a size, and
+	   below their smallest the grid scrolls. */
 	table {
+		width: calc(100% + 6px);
+		min-width: calc(2.25rem + var(--weeks) * (0.5rem + 3px));
+		max-width: calc(2.25rem + var(--weeks) * (1rem + 3px));
+		table-layout: fixed;
 		border-collapse: separate;
 		border-spacing: 3px;
 		margin: -3px;
 		font-size: 0.75rem;
 		line-height: 1;
+	}
+	.corner {
+		width: 2rem;
 	}
 	td {
 		padding: 0;
@@ -202,6 +212,7 @@
 	.month {
 		height: 1rem;
 		padding-bottom: 0.15rem;
+		overflow: visible;
 		color: var(--tern-muted);
 		text-align: start;
 		vertical-align: bottom;
@@ -214,9 +225,6 @@
 	}
 	.cell {
 		display: table-cell;
-		width: 0.75rem;
-		min-width: 0.75rem;
-		height: 0.75rem;
 		box-sizing: border-box;
 		border-radius: 2px;
 		box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--tern-fg) 8%, transparent);
@@ -252,8 +260,16 @@
 		font-size: 0.75rem;
 		color: var(--tern-muted);
 	}
+	/* Square: the padding is a share of the cell's own width. */
+	td.cell::before {
+		content: '';
+		display: block;
+		padding-top: 100%;
+	}
 	.legend .cell {
 		display: inline-block;
+		width: 0.75rem;
+		height: 0.75rem;
 	}
 	.legend .cell:first-child {
 		margin-inline-start: 0.25rem;

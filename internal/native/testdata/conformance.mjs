@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 
 const require = createRequire(path.resolve('../../packages/tern/package.json'));
 const { parse } = require('acorn');
+// The Vite plugin's own reading of modules, ES or CommonJS (Node strips its types).
+const { parseModule, requireSpecifiers } = await import(pathToFileURL(path.resolve('../../packages/tern/src/vite/native.ts')).href);
 const dir = 'testdata/conformance';
 const cases = [];
 // A directory is a case of several modules, entered at main.js.
@@ -15,10 +17,10 @@ for (const name of fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, 
 	const sub = path.join(dir, name);
 	const modules = [];
 	// Every .js file under the case's directory, by its path in it.
-	const files = fs.readdirSync(sub, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => f.split(path.sep).join('/')).sort();
+	const files = fs.readdirSync(sub, { recursive: true }).filter((f) => /\.c?js$/.test(f)).map((f) => f.split(path.sep).join('/')).sort();
 	for (const file of files) {
 		const code = fs.readFileSync(path.join(sub, file), 'utf8');
-		const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+		const { ast, cjs } = parseModule(code, file);
 		const imports = {};
 		const add = (spec) => (imports[spec] = path.posix.join(path.posix.dirname(file), spec));
 		JSON.stringify(ast, (k, v) => {
@@ -27,7 +29,9 @@ for (const name of fs.readdirSync(dir).filter((f) => fs.statSync(path.join(dir, 
 			}
 			return typeof v === 'bigint' ? null : v;
 		});
-		modules.push({ id: file, imports, ast, code });
+		for (const spec of requireSpecifiers(ast, code)) add(spec);
+		// Node imports CommonJS in its own mode: the default export is module.exports.
+		modules.push({ id: file, imports, ast, code, ...(cjs ? { format: 'cjs' } : { nodeMode: true }) });
 	}
 	delete globalThis.out;
 	await import(pathToFileURL(path.resolve(sub, 'main.js')).href);

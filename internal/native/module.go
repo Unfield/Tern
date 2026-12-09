@@ -14,10 +14,12 @@ type binding struct {
 }
 
 type importRef struct {
-	from   *module
-	shaken bool   // the module was left out of the bundle
-	name   string // export name, or "*" for the namespace
-	spec   string
+	// importer is the module importing; from the one imported, or nil.
+	importer *module
+	from     *module
+	shaken   bool   // the module was left out of the bundle
+	name     string // export name, or "*" for the namespace
+	spec     string
 }
 
 type scope struct {
@@ -98,7 +100,15 @@ func (c *Compiler) declareModule(m *module) {
 			m.scope.names[name] = &binding{expr: m.goVar + "." + goIdent(name), kind: kind, assign: true}
 		}
 	}
+	if m.cjs {
+		c.declareCommonJS(m, field)
+	}
 	for _, n := range m.ast.List("body") {
+		if src := n.Child("source"); src != nil {
+			if dep := c.resolveModule(m, src.Str("value")); dep != nil && dep.cjs {
+				c.interopFor(m, dep)
+			}
+		}
 		decl := n
 		if n.Type == "ExportNamedDeclaration" || n.Type == "ExportDefaultDeclaration" {
 			if d := n.Child("declaration"); d != nil {
@@ -123,7 +133,7 @@ func (c *Compiler) declareModule(m *module) {
 			dep := c.resolveModule(m, spec)
 			for _, s := range n.List("specifiers") {
 				local := s.Child("local").Str("name")
-				ref := &importRef{from: dep, spec: spec, shaken: c.isShaken(m, spec)}
+				ref := &importRef{importer: m, from: dep, spec: spec, shaken: c.isShaken(m, spec)}
 				switch s.Type {
 				case "ImportDefaultSpecifier":
 					ref.name = "default"
@@ -180,6 +190,15 @@ func (c *Compiler) importExpr(ref *importRef) string {
 		}
 		return fmt.Sprintf("js.Get(%s, %s)", ns, quote(ref.name))
 	}
+	if ref.from.cjs {
+		// An ES module's view of a CommonJS module, made when the importer
+		// runs: its exports are the properties module.exports has then.
+		ns := c.interopFor(ref.importer, ref.from)
+		if ref.name == "*" {
+			return ns
+		}
+		return fmt.Sprintf("js.Get(%s, %s)", ns, quote(ref.name))
+	}
 	if ref.name == "*" {
 		return fmt.Sprintf("r.ns%d()", ref.from.index)
 	}
@@ -217,16 +236,25 @@ func (c *Compiler) resolveExports(m *module, seen map[*module]bool) {
 				}
 				spec := src.Str("value")
 				dep := c.resolveModule(m, spec)
-				m.exports[exported] = c.importExpr(&importRef{from: dep, name: local, spec: spec, shaken: c.isShaken(m, spec)})
+				m.exports[exported] = c.importExpr(&importRef{importer: m, from: dep, name: local, spec: spec, shaken: c.isShaken(m, spec)})
 			}
 		case "ExportAllDeclaration":
 			spec := n.Child("source").Str("value")
 			dep := c.resolveModule(m, spec)
 			if ex := n.Child("exported"); ex != nil {
-				m.exports[moduleExportName(ex)] = c.importExpr(&importRef{from: dep, name: "*", spec: spec, shaken: c.isShaken(m, spec)})
+				m.exports[moduleExportName(ex)] = c.importExpr(&importRef{importer: m, from: dep, name: "*", spec: spec, shaken: c.isShaken(m, spec)})
 				continue
 			}
 			if dep == nil {
+				continue
+			}
+			if dep.cjs {
+				// Which names a CommonJS module exports is known only when it
+				// has run: importing them falls back to the engine.
+				cur := c.cur
+				c.cur = m
+				c.problem(n, "export * from a CommonJS module")
+				c.cur = cur
 				continue
 			}
 			c.resolveExports(dep, seen)
@@ -285,6 +313,12 @@ func (c *Compiler) compileModule(m *module) string {
 	w := &writer{}
 	w.indent = 1
 	body := m.ast.List("body")
+	if m.cjs {
+		c.commonJSPrelude(w, m)
+	}
+	for _, dep := range m.interopOrder {
+		w.line("%s = js.ToESM(%s, %t)", m.interop[dep], cjsExports(dep), m.nodeMode)
+	}
 	c.hoistFunctions(w, m.scope, body)
 	for _, n := range body {
 		c.moduleItem(w, m, n)

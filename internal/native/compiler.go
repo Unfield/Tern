@@ -63,9 +63,19 @@ type module struct {
 	starFrom []*module
 	// zero is the module struct's initial value: every binding undefined.
 	zero string
-	// deps are the modules it imports, in order; dynamic those it import()s.
-	deps, dynamic []*module
-	resolved      bool
+	// deps are the modules it imports, in order; dynamic those it
+	// import()s; required those it require()s.
+	deps, dynamic, required []*module
+	resolved                bool
+	// cjs marks a CommonJS module; nodeMode an ES module that imports
+	// CommonJS as Node does (see IR).
+	cjs, nodeMode bool
+	// isRequired is set when some module require()s it.
+	isRequired bool
+	// interop holds, for each CommonJS module it imports, the field with
+	// its ES module view (js.ToESM), made in that order when it runs.
+	interop      map[*module]string
+	interopOrder []*module
 }
 
 // Compiler turns the IR into Go.
@@ -105,7 +115,7 @@ func Compile(ir *IR, opts Options) (*Result, error) {
 	}
 	c := &Compiler{ir: ir, mods: map[string]*module{}, opts: opts}
 	for i, m := range ir.Modules {
-		c.mods[m.ID] = &module{id: m.ID, index: i, ast: m.AST, imports: m.Imports, goType: c.name("m" + strconv.Itoa(i)), goVar: "r.M" + strconv.Itoa(i)}
+		c.mods[m.ID] = &module{id: m.ID, index: i, ast: m.AST, imports: m.Imports, goType: c.name("m" + strconv.Itoa(i)), goVar: "r.M" + strconv.Itoa(i), cjs: m.Format == "cjs", nodeMode: m.NodeMode}
 	}
 	entry, ok := c.mods[ir.Entry]
 	if !ok {
@@ -113,9 +123,13 @@ func Compile(ir *IR, opts Options) (*Result, error) {
 	}
 	seen := map[*module]bool{}
 	c.visit(entry, seen)
-	// Modules only imported dynamically come after, loaded when imported.
+	// Modules only imported dynamically or required come after, loaded
+	// when imported or required.
 	for i := 0; i < len(c.order); i++ {
 		for _, dep := range c.order[i].dynamic {
+			c.visit(dep, seen)
+		}
+		for _, dep := range c.order[i].required {
 			c.visit(dep, seen)
 		}
 	}
@@ -167,6 +181,11 @@ func Compile(ir *IR, opts Options) (*Result, error) {
 		}
 		fmt.Fprintf(&mods, "\tr.init%d()\n}\n\n", m.index)
 	}
+	for _, m := range c.order {
+		if m.isRequired {
+			mods.WriteString(c.requireFunc(m))
+		}
+	}
 	if opts.Register != "" {
 		fmt.Fprintf(&b, "func init() { %s = %s }\n\n", opts.Register, newFunc)
 	}
@@ -216,6 +235,12 @@ func (c *Compiler) visit(m *module, seen map[*module]bool) {
 		}
 	}
 	walkNodes(m.ast, func(n *Node) {
+		if spec, ok := requireSpec(n); ok {
+			if dep := c.resolveModule(m, spec); dep != nil {
+				dep.isRequired = true
+				m.required = append(m.required, dep)
+			}
+		}
 		if n.Type == "ImportExpression" {
 			if src := n.Child("source"); src != nil && src.Type == "Literal" {
 				if dep := c.resolveModule(m, src.Str("value")); dep != nil {

@@ -279,6 +279,9 @@ func (c *Compiler) expr(s *scope, n *Node) string {
 	case "ImportExpression":
 		if src := n.Child("source"); src != nil && src.Type == "Literal" {
 			if dep := c.resolveModule(c.cur, src.Str("value")); dep != nil {
+				if dep.cjs {
+					return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.load%d()\nreturn js.ToESM(%s, %t)\n}))", dep.index, cjsExports(dep), c.cur.nodeMode)
+				}
 				return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.load%d()\nreturn r.ns%d()\n}))", dep.index, dep.index)
 			}
 		}
@@ -418,8 +421,11 @@ func (c *Compiler) thisExpr(s *scope, _ *Node) string {
 	for f != nil && f.arrow {
 		f = f.parent
 	}
-	if f == nil || f.module {
+	if f == nil {
 		return "js.Undefined"
+	}
+	if f.module {
+		return f.this // undefined in an ES module, exports in CommonJS
 	}
 	if f.thisVar != "" {
 		return fmt.Sprintf("js.CheckThis(%s)", f.thisVar)

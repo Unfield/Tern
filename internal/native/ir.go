@@ -31,6 +31,14 @@ type IR struct {
 		AST     *Node              `json:"ast"`
 		// Code is the module's source, for functions' toString.
 		Code string `json:"code"`
+		// Format is "cjs" for a CommonJS module; ES modules leave it out.
+		// A CommonJS module's imports include the specifiers it require()s.
+		Format string `json:"format,omitempty"`
+		// NodeMode is set on an ES module that imports CommonJS as Node
+		// does, its default export being module.exports: a .mjs file, or
+		// one in a package of "type": "module". Otherwise a CommonJS
+		// module marked __esModule gives its exports.default.
+		NodeMode bool `json:"nodeMode,omitempty"`
 	} `json:"modules"`
 }
 

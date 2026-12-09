@@ -114,6 +114,8 @@ var categories = []struct {
 		{"Tabs", "The ARIA tabs pattern."},
 		{"Accordion", "Sections that open and close under headings."},
 		{"Collapsible", "One section that opens and closes."},
+		{"Stepper", "Progress through a wizard, with Back and Next and jumps back to done steps.", "new"},
+		{"Checklist", "An onboarding checklist that counts what's done and points to what's next.", "new"},
 		{"NavigationMenu", "Site navigation with dropdown panels."},
 		{"Breadcrumb", "Where a page sits, with long trails folded."},
 		{"Pagination", "Pages as links or buttons."},
@@ -126,6 +128,7 @@ var categories = []struct {
 	}},
 	{"Feedback", "State, progress and messages.", [][3]string{
 		{"Alert", "A message in a tone, announced when it appears."},
+		{"Banner", "A notice across the page that stays dismissed on later visits.", "new"},
 		{"Badge", "A short label in a tone."},
 		{"StatusDot", "A state with its label, never color alone.", "new"},
 		{"Progress", "Progress, known or not."},

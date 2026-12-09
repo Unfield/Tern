@@ -34,6 +34,8 @@
 	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// Items split into groups at each heading, so screen readers announce them.
+	// The check column is there only when something in this list can be checked.
+	const checkable = $derived(items.some((i) => !!i.type));
 	const groups = $derived.by(() => {
 		const out: { heading?: string; entries: { item: MenuItem; index: number }[] }[] = [{ entries: [] }];
 		items.forEach((item, index) => {
@@ -152,6 +154,7 @@
 <div
 	bind:this={menu}
 	class="tern-menu-list {klass}"
+	class:checkable
 	role="menu"
 	{id}
 	aria-labelledby={labelledby}
@@ -189,13 +192,13 @@
 						onpointerenter={(e: PointerEvent) => hover(item, index, e.currentTarget as HTMLElement)}
 						onpointerleave={() => clearTimeout(hoverTimer)}
 					>
-						<span class="check" aria-hidden="true">
+						{#if checkable}<span class="check" aria-hidden="true">
 							{#if item.type === 'checkbox' && item.checked}
 								<svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
 							{:else if item.type === 'radio' && item.checked}
 								<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3" fill="currentColor" /></svg>
 							{/if}
-						</span>
+						</span>{/if}
 						<span class="label">{item.label}</span>
 						{#if item.shortcut}<kbd class="shortcut">{item.shortcut}</kbd>{/if}
 						{#if item.items}
@@ -252,7 +255,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.4rem 0.6rem 0.4rem 0.35rem;
+		padding: 0.4rem 0.6rem;
 		border-radius: calc(var(--tern-radius-sm) - 2px);
 		color: var(--tern-fg);
 		text-decoration: none;
@@ -275,6 +278,12 @@
 		cursor: not-allowed;
 		background: none;
 	}
+	.checkable .item {
+		padding-inline-start: 0.35rem;
+	}
+	.checkable .heading {
+		padding-inline-start: 1.85rem;
+	}
 	.check {
 		display: inline-flex;
 		width: 1rem;
@@ -294,7 +303,7 @@
 		color: var(--tern-muted);
 	}
 	.heading {
-		padding: 0.45rem 0.6rem 0.25rem 1.85rem;
+		padding: 0.45rem 0.6rem 0.25rem;
 		font-size: 0.75rem;
 		font-weight: 600;
 		color: var(--tern-muted);

@@ -263,3 +263,18 @@ test('an open menu does not take the text styles of the cell its button sits in'
 	expect(style).toEqual({ align: 'start', transform: 'none', space: 'normal', spacing: 'normal', weight: '400' });
 	await page.keyboard.press('Escape');
 });
+
+test('menus keep a check column only when something in them can be checked', async ({ page }) => {
+	await page.goto('/overlays');
+	await page.getByRole('button', { name: 'View options' }).click();
+	const checkable = page.getByRole('menu');
+	await expect(checkable.locator('.check').first()).toBeAttached();
+	await page.keyboard.press('Escape');
+
+	await page.getByRole('button', { name: 'Actions for logs/2026-12-09.txt' }).click();
+	const plain = page.getByRole('menu');
+	await expect(plain.getByRole('menuitem').first()).toBeVisible();
+	await expect(plain.locator('.check')).toHaveCount(0);
+	const [item, label] = [await plain.getByRole('menuitem').first().boundingBox(), await plain.locator('.label').first().boundingBox()];
+	expect(label!.x - item!.x).toBeLessThan(14);
+});

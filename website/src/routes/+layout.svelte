@@ -26,9 +26,9 @@
 <a class="skip" href="#main">Skip to content</a>
 {#if navigating.current}<div class="progress" aria-hidden="true"></div>{/if}
 <Header version={data.version} repo={data.repo} />
-<div id="main">
+<main id="main">
 	{@render children()}
-</div>
+</main>
 <Footer repo={data.repo} version={data.version} />
 
 <style>

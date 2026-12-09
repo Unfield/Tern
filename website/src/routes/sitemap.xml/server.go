@@ -9,6 +9,7 @@ import (
 	"github.com/Unfield/Tern/kit"
 
 	"github.com/Unfield/Tern/website/internal/docs"
+	"github.com/Unfield/Tern/website/internal/uikit"
 )
 
 const Prerender = true
@@ -28,8 +29,11 @@ type loc struct {
 
 func GET(ctx *kit.Ctx) error {
 	set := urlset{NS: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-	for _, p := range []string{"/", "/examples", "/plugins"} {
+	for _, p := range []string{"/", "/examples", "/plugins", "/ui"} {
 		set.URLs = append(set.URLs, loc{Origin + p})
+	}
+	for _, slug := range uikit.Slugs() {
+		set.URLs = append(set.URLs, loc{Origin + "/ui/" + slug})
 	}
 	nav, err := docs.Nav()
 	if err != nil {

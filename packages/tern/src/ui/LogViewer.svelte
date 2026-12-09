@@ -18,6 +18,8 @@
 		lines: (string | LogLine)[];
 		/** Labels the log, and is shown above it. */
 		title: string;
+		/** The title's heading level, to fit the page's outline. */
+		level?: 2 | 3 | 4;
 		height?: string;
 		lineNumbers?: boolean;
 		/** Shows a search field that narrows the lines. */
@@ -28,8 +30,7 @@
 		empty?: string;
 		class?: string;
 	};
-	let { lines, title, height = '24rem', lineNumbers = true, search = true, follow = $bindable(true), empty, class: klass = '' }: Props = $props();
-	const uid = $props.id();
+	let { lines, title, level = 3, height = '24rem', lineNumbers = true, search = true, follow = $bindable(true), empty, class: klass = '' }: Props = $props();
 	const rowHeight = 20;
 
 	let list = $state<VirtualList<Row>>();
@@ -69,7 +70,7 @@
 
 <div class="tern-log {klass}">
 	<header>
-		<h3 id="tern-log-{uid}">{title}</h3>
+		<svelte:element this={`h${level}`} class="title">{title}</svelte:element>
 		<div class="tools">
 			{#if search}
 				<input type="search" class="search" placeholder={tb('tern.ui.log.search')} aria-label={tb('tern.ui.log.search')} bind:value={query} />
@@ -138,7 +139,7 @@
 		border-bottom: 1px solid var(--tern-border);
 		background: var(--tern-surface);
 	}
-	h3 {
+	.title {
 		margin: 0;
 		font-size: 0.8125rem;
 		font-weight: 600;

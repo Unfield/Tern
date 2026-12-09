@@ -9,6 +9,7 @@
 
 	const links = [
 		{ href: '/docs', label: 'Docs', match: (p: string) => p.startsWith('/docs') && !p.startsWith('/docs/benchmarks') && !p.startsWith('/docs/changelog') },
+		{ href: '/ui', label: 'UI', match: (p: string) => p === '/ui' || p.startsWith('/ui/') },
 		{ href: '/examples', label: 'Examples', match: (p: string) => p.startsWith('/examples') },
 		{ href: '/plugins', label: 'Plugins', match: (p: string) => p.startsWith('/plugins') },
 		{ href: '/docs/benchmarks', label: 'Benchmarks', match: (p: string) => p.startsWith('/docs/benchmarks') },
@@ -50,10 +51,10 @@
 		</nav>
 
 		<div class="tools">
-			<button class="search-btn" type="button" onclick={() => search?.show()} aria-label="Search the docs">
+			<button class="search-btn" type="button" onclick={() => search?.show()}>
 				<Icon name="search" />
 				<span class="search-label">Search docs</span>
-				<kbd>⌘K</kbd>
+				<kbd aria-hidden="true">⌘K</kbd>
 			</button>
 			<!-- Both icons are in the HTML, and the theme on <html> picks one:
 			     the server doesn't know the reader's theme, and a swap after
@@ -263,9 +264,17 @@
 			background: transparent;
 			border-color: transparent;
 		}
-		.search-label,
 		kbd {
 			display: none;
+		}
+		/* The icon shows; the words stay for screen readers. */
+		.search-label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
 		}
 	}
 	@media (max-width: 760px) {

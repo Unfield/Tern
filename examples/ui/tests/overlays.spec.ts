@@ -248,3 +248,18 @@ test("dismissable 'always' closes an edited dialog, false never closes on the ba
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 });
+
+test('an open menu does not take the text styles of the cell its button sits in', async ({ page }) => {
+	await page.goto('/overlays');
+	await page.getByRole('button', { name: 'Actions for logs/2026-12-09.txt' }).click();
+	const item = page.getByRole('menuitem', { name: /Copy key/ });
+	await expect(item).toBeVisible();
+	const style = await item.evaluate((el) => {
+		const s = getComputedStyle(el.closest('[role=menu]')!);
+		const label = el.querySelector('.label') ?? el;
+		const l = getComputedStyle(label);
+		return { align: l.textAlign, transform: s.textTransform, space: s.whiteSpace, spacing: s.letterSpacing, weight: s.fontWeight };
+	});
+	expect(style).toEqual({ align: 'start', transform: 'none', space: 'normal', spacing: 'normal', weight: '400' });
+	await page.keyboard.press('Escape');
+});

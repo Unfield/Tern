@@ -97,6 +97,25 @@
 		/>
 		<Menu items={viewItems}>View options</Menu>
 	</div>
+	<table class="cell-menu">
+		<caption>Files</caption>
+		<thead><tr><th scope="col">Key</th><th scope="col">Actions</th></tr></thead>
+		<tbody>
+			<tr>
+				<td>logs/2026-12-09.txt</td>
+				<!-- A cell whose text styles an open menu must not inherit. -->
+				<td class="end">
+					<Menu
+						label="Actions for logs/2026-12-09.txt"
+						items={[
+							{ label: 'Copy key, then show where it was copied to', onselect: () => (last = 'Copy key') },
+							{ label: 'Delete', danger: true, onselect: () => (last = 'Delete') }
+						]}>⋮</Menu
+					>
+				</td>
+			</tr>
+		</tbody>
+	</table>
 	<ContextMenu
 		label="Card actions"
 		items={[
@@ -217,5 +236,26 @@
 	}
 	a {
 		color: var(--tern-accent);
+	}
+	.cell-menu {
+		margin-top: 1rem;
+		border-collapse: collapse;
+	}
+	.cell-menu caption {
+		text-align: start;
+		font-weight: 600;
+	}
+	.cell-menu th,
+	.cell-menu td {
+		padding: 0.25rem 0.75rem;
+		text-align: start;
+	}
+	.cell-menu .end {
+		width: 16rem;
+		text-align: right;
+		text-transform: uppercase;
+		white-space: nowrap;
+		letter-spacing: 0.1em;
+		font-weight: 700;
 	}
 </style>

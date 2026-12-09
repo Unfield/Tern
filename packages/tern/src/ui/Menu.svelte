@@ -11,9 +11,11 @@
 		/** Opens to the start or end edge of the button. */
 		align?: 'start' | 'end';
 		variant?: 'secondary' | 'ghost';
+		/** Names the button when its content says too little, such as an icon: "Actions for invoice-42.pdf". */
+		label?: string;
 		class?: string;
 	};
-	let { items, children, align = 'start', variant = 'secondary', class: klass = '' }: Props = $props();
+	let { items, children, align = 'start', variant = 'secondary', label, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
@@ -32,6 +34,7 @@
 		type="button"
 		class="trigger {variant}"
 		id="tern-menu-{uid}-button"
+		aria-label={label}
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? `tern-menu-${uid}` : undefined}

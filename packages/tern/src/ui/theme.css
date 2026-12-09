@@ -173,6 +173,32 @@
 	-webkit-font-smoothing: antialiased;
 }
 
+/* Overlays open in the top layer but sit inside their trigger in the DOM,
+   so they would inherit its text styles: a menu in a right-aligned,
+   uppercase, nowrap table cell would be all three. Reset what inherits.
+   :where keeps this at zero specificity, under each overlay's own rules. */
+:where(
+	.tern-menu-list,
+	.tern-selectmenu-list,
+	.tern-popover,
+	.tern-hovercard,
+	.tern-tooltip [popover],
+	.tern-combobox [popover],
+	.tern-navmenu [popover]
+) {
+	font-family: var(--tern-font);
+	font-style: normal;
+	font-weight: 400;
+	line-height: 1.5;
+	letter-spacing: normal;
+	text-align: start;
+	text-indent: 0;
+	text-transform: none;
+	text-decoration: none;
+	white-space: normal;
+	word-spacing: normal;
+}
+
 /* Semantic tables: <table class="tern-table">. */
 .tern-table {
 	width: 100%;

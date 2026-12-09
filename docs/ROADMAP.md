@@ -247,10 +247,10 @@ Every page rendered by Go, and smaller binaries.
 
 Faster pages that can't come from a cache, smaller binaries and less memory, each change measured with `benchmarks/compare.sh` and the Tern vs SvelteKit run in CI.
 
-**Uncached renders** (`/items` takes about 250 µs, most of it calls between compiled functions and allocating values)
+**Uncached renders** (`/items` takes about 270 µs. A profile on 2026-12-09: allocating values and the GC about a fifth, converting the load's data to JavaScript a tenth, the page's own code most of the rest; the call protocol itself, entering a function and copying its arguments, about 5%)
 
-- [ ] Reuse the arguments slices of calls, where the callee doesn't keep them (`arguments`, rest parameters and `bind` copy first)
-- [ ] Direct calls between compiled functions when the callee is known at compile time, without the generic call protocol
+- [x] Reuse the arguments slices of calls, where the callee doesn't keep them: arguments go on the realm's stack, reused call after call (`arguments`, rest parameters and `bind` copy first). The profile shows no allocation for them
+- [ ] Direct calls between compiled functions when the callee is known at compile time, without the generic call protocol. At about 5% of `/items`, it waits behind cheaper conversion of load data
 - [ ] Revisit unboxed values ([ADR 0022](adr/0022-keep-boxed-values.md)) only with a profile from a real app that shows boxing as the main cost
 
 **Binary size** (the dashboard example: 37.4 MB, 11 MB of it the compiled renderer)

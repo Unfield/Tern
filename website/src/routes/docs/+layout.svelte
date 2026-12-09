@@ -68,7 +68,10 @@
 		font-weight: 600;
 		letter-spacing: 0;
 	}
+	/* A gap keeps a hovered link apart from the current one. */
 	ul {
+		display: grid;
+		gap: 2px;
 		margin: 0;
 		padding: 0;
 		list-style: none;

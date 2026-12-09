@@ -178,10 +178,16 @@
 </ul>
 
 <style>
+	/* A gap keeps a hovered row apart from the selected one. */
 	ul {
+		display: grid;
+		gap: 2px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	ul[role='group'] {
+		margin-top: 2px;
 	}
 	.tern-tree {
 		font-size: 0.875rem;
@@ -199,7 +205,9 @@
 		border-radius: var(--tern-radius-sm);
 		cursor: pointer;
 	}
-	li:hover > .row {
+	/* The row, not the item: an item holds its children, so li:hover would
+	   light up every folder above the pointer too. */
+	.row:hover {
 		background: var(--tern-surface-2);
 	}
 	li:focus-visible > .row {

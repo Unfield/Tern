@@ -106,18 +106,21 @@
 		opacity: 0.6;
 		cursor: not-allowed;
 	}
+	/* Flush inside the field's border: its hover fill neither covers the
+	   border nor leaves a strip of the field showing. */
 	.toggle {
 		position: absolute;
-		right: 0.3rem;
+		top: 1px;
+		right: 1px;
+		bottom: 1px;
 		display: grid;
 		place-items: center;
-		width: 1.875rem;
-		height: 1.875rem;
+		width: 2.25rem;
 		padding: 0;
 		color: var(--tern-muted);
 		background: transparent;
 		border: 0;
-		border-radius: calc(var(--tern-radius-sm) - 2px);
+		border-radius: 0 calc(var(--tern-radius-sm) - 1px) calc(var(--tern-radius-sm) - 1px) 0;
 		cursor: pointer;
 	}
 	.toggle:hover:not(:disabled) {
@@ -126,7 +129,7 @@
 	}
 	.toggle:focus-visible {
 		outline: 2px solid var(--tern-ring);
-		outline-offset: 0;
+		outline-offset: -2px;
 	}
 	.toggle:disabled {
 		opacity: 0.5;

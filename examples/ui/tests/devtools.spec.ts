@@ -54,7 +54,8 @@ test('the log renders only what is in view, searches and follows', async ({ page
 	await expect(page.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'false');
 	await expect(log.getByText('go tool tern build -out')).toBeVisible();
 	await page.getByRole('button', { name: 'Stream new lines' }).click();
-	await expect(page.getByText('308 lines')).toBeVisible();
+	// A line arrives every 400ms: any count past the 307 it started with.
+	await expect(page.getByText(/^3(0[89]|[1-9]\d) lines$/)).toBeVisible();
 	await expect(log.getByText('/health')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Jump to latest' }).click();
 	await expect(log.getByText('/health').first()).toBeVisible();

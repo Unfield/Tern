@@ -293,17 +293,18 @@
 		color: var(--tern-muted);
 		cursor: pointer;
 	}
-	/* Inside the field: inset, so its hover fill stays clear of the field's border. */
+	/* Flush inside the field's border: its hover fill neither covers the
+	   border nor leaves a strip of the field showing. */
 	.value .icon {
 		position: absolute;
-		top: calc((var(--tern-control-height) - 1.875rem) / 2);
-		right: 0.3rem;
-		width: 1.875rem;
-		height: 1.875rem;
-		border-radius: calc(var(--tern-radius-sm) - 2px);
+		top: 1px;
+		right: 1px;
+		width: 2.25rem;
+		height: calc(var(--tern-control-height) - 2px);
+		border-radius: 0 calc(var(--tern-radius-sm) - 1px) calc(var(--tern-radius-sm) - 1px) 0;
 	}
 	.value .icon:focus-visible {
-		outline-offset: 0;
+		outline-offset: -2px;
 	}
 	.icon:hover:not(:disabled) {
 		color: var(--tern-fg);

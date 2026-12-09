@@ -113,6 +113,9 @@ var categories = []struct {
 		{"Toaster", "Notifications, announced to screen readers, that pause on hover."},
 	}},
 	{"Layout", "Structure for pages and panels.", [][3]string{
+		{"Page", "A page's frame: title, breadcrumbs, actions and a width, with its sections stacked.", "new"},
+		{"Section", "A panel of a page with a heading, actions that wrap, a footer, and a danger tone.", "new"},
+		{"KeyValueList", "Labels and values, such as IDs with a copy button, stacked on phones.", "new"},
 		{"Card", "A surface with a heading, actions and a footer."},
 		{"Tabs", "The ARIA tabs pattern."},
 		{"Accordion", "Sections that open and close under headings."},

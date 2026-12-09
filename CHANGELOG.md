@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Page`, `Section` and `KeyValueList` with `KeyValueItem`: the frame of an app's pages. `Page` has the title, breadcrumbs, actions and a width (`narrow`, `default`, `full`) and stacks its sections; `Section` is a named panel with a description, actions that wrap under the heading, a footer, a `danger` tone and `flush` for tables; `KeyValueList` lists labels and values with optional copy buttons, side by side or stacked on phones.
+
+### Fixed
+
+- `Checklist`'s buttons are centered on their row instead of sitting at the top of a two-line item.
+
 ## [1.23.0] - 2026-12-09
 
 ### Added

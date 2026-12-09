@@ -260,8 +260,10 @@
 	.next .detail {
 		color: var(--tern-fg);
 	}
+	/* The marker stays with the title; the button is centered on the row. */
 	li :global(.action) {
 		position: relative;
 		flex: none;
+		align-self: center;
 	}
 </style>

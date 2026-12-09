@@ -285,6 +285,7 @@
 	"tern.ui.json.items": "{n, plural, one {# item} other {# items}}",
 	"tern.ui.json.keys": "{n, plural, one {# key} other {# keys}}",
 	"tern.ui.json.more": "Show {n} more",
+	"tern.ui.keyValueItem.copy": "Copy {label}",
 	"tern.ui.keyvalue.add": "Add another",
 	"tern.ui.keyvalue.badKey": "Use letters, digits and underscores, not starting with a digit.",
 	"tern.ui.keyvalue.duplicate": "This key is already used.",

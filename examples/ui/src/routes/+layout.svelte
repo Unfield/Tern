@@ -24,6 +24,7 @@
 		<a href="/flows" aria-current={page.url.pathname === '/flows' ? 'page' : undefined}>Flows</a>
 		<a href="/dashboards" aria-current={page.url.pathname === '/dashboards' ? 'page' : undefined}>Dashboards</a>
 		<a href="/inspect" aria-current={page.url.pathname === '/inspect' ? 'page' : undefined}>Inspect</a>
+		<a href="/time" aria-current={page.url.pathname === '/time' ? 'page' : undefined}>Time</a>
 		<a href="/auth/signin" aria-current={page.url.pathname.startsWith('/auth') ? 'page' : undefined}>Auth</a>
 		<a href="/form" aria-current={page.url.pathname === '/form' ? 'page' : undefined}>Form</a>
 		<a href="/editor" aria-current={page.url.pathname === '/editor' ? 'page' : undefined}>Editor</a>

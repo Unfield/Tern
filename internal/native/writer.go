@@ -56,6 +56,7 @@ type fnCtx struct {
 	args     string // Go name of the arguments slice
 	arrow    bool
 	module   bool
+	cjs      bool // a CommonJS module's top level, which can return
 	tryDepth int
 	targets  []*target
 	// usesArguments is set when the body reads arguments.

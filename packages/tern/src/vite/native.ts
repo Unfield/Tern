@@ -15,6 +15,10 @@ interface NativeModule {
 	imports: Record<string, string | null>;
 	ast: Program;
 	code: string;
+	/** 'cjs' for a CommonJS module, whose imports include what it require()s. */
+	format?: 'cjs';
+	/** An ES module that imports CommonJS as Node does, its default being module.exports. */
+	nodeMode?: true;
 }
 
 export const NATIVE_IR = '.tern/native/ir.json';
@@ -40,8 +44,100 @@ function require_resolve(spec: string, root: string): string {
 	}
 }
 
+/** Whether a module has import or export declarations, or import.meta. */
+function hasModuleSyntax(ast: Program, code: string): boolean {
+	for (const node of ast.body) {
+		if (node.type === 'ImportDeclaration' || node.type.startsWith('Export')) return true;
+	}
+	if (!code.includes('import.meta')) return false;
+	let meta = false;
+	JSON.stringify(ast, (_k, v) => {
+		if (v && v.type === 'MetaProperty' && v.meta?.name === 'import') meta = true;
+		return typeof v === 'bigint' ? null : v;
+	});
+	return meta;
+}
+
+/** Whether code names module or exports, which a CommonJS module's does. */
+function usesCommonJS(ast: Program): boolean {
+	let found = false;
+	JSON.stringify(ast, (k, v) => {
+		// An identifier, but not a property's name (x.module, { exports: … }).
+		if (v && v.type === 'Identifier' && (v.name === 'module' || v.name === 'exports') && k !== 'property' && k !== 'key') found = true;
+		return typeof v === 'bigint' ? null : v;
+	});
+	return found;
+}
+
+/**
+ * Parses a module as the bundler reads it: an ES module, or CommonJS, which
+ * is a script that may return at its top level. Rolldown takes a module
+ * without import or export that names module or exports, or a .cjs file,
+ * as CommonJS.
+ */
+export function parseModule(code: string, file: string): { ast: Program; cjs: boolean } {
+	const cjsFile = /\.c[jt]s$/.test(file);
+	if (!cjsFile) {
+		try {
+			const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+			if (hasModuleSyntax(ast, code) || !usesCommonJS(ast)) return { ast, cjs: false };
+		} catch {
+			// Not an ES module: CommonJS may be sloppy-mode code.
+		}
+	}
+	const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: true });
+	return { ast, cjs: true };
+}
+
+/** The specifiers of require('…') calls with a string. */
+export function requireSpecifiers(ast: Program, code: string): string[] {
+	const out: string[] = [];
+	if (!code.includes('require')) return out;
+	JSON.stringify(ast, (_k, v) => {
+		if (v && v.type === 'CallExpression' && v.callee?.type === 'Identifier' && v.callee.name === 'require' && v.arguments.length === 1) {
+			const a = v.arguments[0];
+			if (a.type === 'Literal' && typeof a.value === 'string') out.push(a.value);
+		}
+		return typeof v === 'bigint' ? null : v;
+	});
+	return out;
+}
+
+/**
+ * Whether an ES module imports CommonJS as Node does, as Rolldown decides:
+ * a .mjs or .mts file, or one whose package.json has "type": "module".
+ */
+function nodeModeOf(file: string, types: Map<string, string>): boolean {
+	file = file.replace(/[?#].*$/, '');
+	if (/\.m[jt]s$/.test(file)) return true;
+	if (/\.c[jt]s$/.test(file)) return false;
+	const seen: string[] = [];
+	let dir = path.dirname(file);
+	let type = '';
+	for (;;) {
+		const known = types.get(dir);
+		if (known !== undefined) {
+			type = known;
+			break;
+		}
+		seen.push(dir);
+		try {
+			type = (JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).type as string) ?? '';
+			break;
+		} catch {
+			// No package.json here: look further up.
+		}
+		const up = path.dirname(dir);
+		if (up === dir) break;
+		dir = up;
+	}
+	for (const d of seen) types.set(d, type);
+	return type === 'module';
+}
+
 export function nativePlugin(getRoot: () => string, entry: string): Plugin {
 	const modules = new Map<string, NativeModule>();
+	const packageTypes = new Map<string, string>();
 	let active = false;
 	let env: Record<string, unknown> = {};
 	let base = '/';
@@ -71,9 +167,10 @@ export function nativePlugin(getRoot: () => string, entry: string): Plugin {
 			const query = id.includes('?');
 			if ((!query && !/\.(svelte|[cm]?[jt]s|[jt]sx|json)$/.test(file)) || native(file)) return null;
 			try {
-				const ast = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+				const { ast, cjs } = parseModule(code, file);
 				const imports: Record<string, string | null> = {};
 				const sources: string[] = [];
+				const required = requireSpecifiers(ast, code);
 				for (const node of ast.body) {
 					if (node.type === 'ImportDeclaration' || node.type === 'ExportAllDeclaration' || (node.type === 'ExportNamedDeclaration' && node.source)) {
 						sources.push(node.source!.value as string);
@@ -88,13 +185,18 @@ export function nativePlugin(getRoot: () => string, entry: string): Plugin {
 					for (const v of Object.values(node)) if (v && typeof v === 'object') walk(v);
 				};
 				walk(ast.body);
-				for (const source of sources) {
-					if (source in imports) continue;
-					const resolved = await this.resolve(source, id, { ssr: true } as never);
+				const record = async (source: string, kind?: 'require-call') => {
+					if (source in imports) return;
+					const resolved = await this.resolve(source, id, { ssr: true, kind } as never);
 					const target = resolved && !resolved.external && !resolved.id.startsWith('\0') ? resolved.id : null;
 					imports[source] = target && !native(target) ? rel(target) : null;
-				}
-				modules.set(file, { id: rel(file), imports, ast, code });
+				};
+				for (const source of sources) await record(source);
+				for (const source of required) await record(source, 'require-call');
+				const m: NativeModule = { id: rel(file), imports, ast, code };
+				if (cjs) m.format = 'cjs';
+				else if (nodeModeOf(file, packageTypes)) m.nodeMode = true;
+				modules.set(file, m);
 				for (const m of code.matchAll(/import\.meta\.((?:ROLLDOWN|ROLLUP|VITE)_FILE_URL_([\w$]+))/g)) fileRefs.add(m[1]!);
 			} catch {
 				// Not JavaScript we can read: the module stays unrecorded, so

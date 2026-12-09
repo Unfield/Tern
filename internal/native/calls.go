@@ -88,6 +88,9 @@ func (c *Compiler) call(s *scope, n *Node) string {
 	if callee.Type == "Super" {
 		return c.superCall(s, n)
 	}
+	if e, ok := c.requireCall(s, n); ok {
+		return e
+	}
 	return c.callWith(s, callee, nil, true, n.List("arguments")...)
 }
 
@@ -149,7 +152,7 @@ func (c *Compiler) namespaceMember(s *scope, n *Node) (expr, ns string, ok bool)
 		}
 	}
 	b := s.lookup(obj.Str("name"))
-	if name == "" || b == nil || b.lazyImp == nil || b.lazyImp.name != "*" || b.lazyImp.from == nil {
+	if name == "" || b == nil || b.lazyImp == nil || b.lazyImp.name != "*" || b.lazyImp.from == nil || b.lazyImp.from.cjs {
 		return "", "", false
 	}
 	from := b.lazyImp.from

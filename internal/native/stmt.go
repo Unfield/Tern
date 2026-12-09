@@ -110,6 +110,16 @@ func (c *Compiler) statement(w *writer, s *scope, n *Node) {
 		if a := n.Child("argument"); a != nil {
 			v = c.expr(s, a)
 		}
+		if s.fn.module && s.fn.cjs {
+			// A CommonJS module's code is a function's body.
+			if s.fn.tryDepth > 0 {
+				w.line("return js.CtlReturn, %s", v)
+			} else {
+				w.line("_ = %s", v)
+				w.line("return")
+			}
+			return
+		}
 		if s.fn.module {
 			c.problem(n, "return at the top level")
 			return
@@ -550,6 +560,9 @@ func (c *Compiler) replayControl(w *writer, s *scope, ctl, val string) {
 	case !f.module: // a module's top level has nothing to return from
 		w.line("case js.CtlReturn:")
 		w.line("\treturn %s", val)
+	case f.cjs: // except a CommonJS module's, whose value goes unused
+		w.line("case js.CtlReturn:")
+		w.line("\treturn")
 	}
 	for _, t := range f.targets {
 		if t.id == 0 {

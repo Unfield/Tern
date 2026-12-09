@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Native rendering compiles CommonJS modules: `require`, `module.exports`, `exports.x` and top-level `this` and `return`, in packages and in an app's own code. ES modules import them as the bundle does, with module.exports as the default export in Node's mode (a `.mjs` file or a `"type": "module"` package) and `exports.default` for a module marked `__esModule` otherwise; `require()` of an ES module gets its exports. Pages that used a CommonJS package rendered with the JavaScript engine before. `svelte/compiler` recorded module by module now compiles natively, its CommonJS dependencies included, the first step of a `tern build` without Node ([ADR 0026](docs/adr/0026-svelte-compiler-in-go.md)).
+
 ## [1.22.0] - 2026-12-08
 
 `tern deploy` for hosting platforms, smaller binaries, and a render cache that keeps to its size. No upgrade steps.

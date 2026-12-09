@@ -23,6 +23,7 @@
 		<a href="/devtools" aria-current={page.url.pathname === '/devtools' ? 'page' : undefined}>Dev tools</a>
 		<a href="/auth/signin" aria-current={page.url.pathname.startsWith('/auth') ? 'page' : undefined}>Auth</a>
 		<a href="/form" aria-current={page.url.pathname === '/form' ? 'page' : undefined}>Form</a>
+		<a href="/editor" aria-current={page.url.pathname === '/editor' ? 'page' : undefined}>Editor</a>
 	</nav>
 	<Button variant="ghost" size="sm" onclick={() => (dark = !dark)} aria-pressed={dark} data-testid="theme">{dark ? 'Light' : 'Dark'} mode</Button>
 </header>

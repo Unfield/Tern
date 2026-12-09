@@ -169,6 +169,25 @@ type Settings struct {
 }
 ```
 
+### Code editor
+
+`CodeEditor` edits code with [CodeMirror 6](https://codemirror.net) ([ADR 0032](adr/0032-tern-ui-for-platforms.md)). It comes from its own entry, so apps that don't edit code bundle none of CodeMirror, and it loads in the browser only on pages that have one:
+
+```svelte
+<script>
+	import { Field } from '@ternkit/tern/ui';
+	import { CodeEditor } from '@ternkit/tern/ui/editor';
+</script>
+
+<Field label="tern.json" name="config" error={form?.errors?.config}>
+	<CodeEditor language="json" bind:value={config} diagnostics={form?.problems} />
+</Field>
+```
+
+| Component | |
+|---|---|
+| `CodeEditor` | a `<textarea>` that posts the code, with the code highlighted beside it on the server; CodeMirror takes over in the browser, and without JavaScript the textarea edits. Its editable element takes the Field's label and description. Tab indents; Escape, then Tab, moves focus on, which a hint tells screen readers. Search (⌘F / Ctrl+F), folding, bracket matching and ⌘/ to comment. `diagnostics` mark problems by line and column, underlined and listed for screen readers. Languages: Go, JavaScript, TypeScript, JSON, YAML, SQL, CSS, HTML, Svelte, Markdown, shell, `.env`, TOML and Dockerfile, each loaded when first used |
+
 ## Blocks
 
 Whole screens, wired to Tern's plugins:

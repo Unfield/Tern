@@ -153,6 +153,7 @@ var categories = []struct {
 		{"VirtualList", "Thousands of rows, rendering only those in view.", "new"},
 		{"Timeline", "The steps of a process, with the current one marked.", "new"},
 		{"Tree", "The ARIA tree view, for files and nested resources.", "new"},
+		{"CodeEditor", "Editing code, on CodeMirror, that posts like a textarea.", "new"},
 	}},
 }
 
@@ -207,7 +208,12 @@ func Get(slug string) (*Page, error) {
 		if c.Slug != slug {
 			continue
 		}
-		p := &Page{Component: c, Import: "import { " + c.Name + " } from '@ternkit/tern/ui';"}
+		from := "@ternkit/tern/ui"
+		if c.Name == "CodeEditor" {
+			// Apart from the rest, so only apps that edit code bundle CodeMirror.
+			from = "@ternkit/tern/ui/editor"
+		}
+		p := &Page{Component: c, Import: "import { " + c.Name + " } from '" + from + "';"}
 		if i > 0 {
 			p.Prev = &list[i-1]
 		}

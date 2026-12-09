@@ -35,6 +35,7 @@ An ADR captures one significant decision: the context, what was decided, and the
 | [0029](0029-build-output.md) | A build output for hosting platforms | Accepted |
 | [0030](0030-deploy-for-platforms.md) | tern deploy for hosting platforms | Accepted |
 | [0031](0031-tern-ui-for-developer-tools.md) | Tern UI for developer tools and dashboards | Accepted |
+| [0032](0032-tern-ui-for-platforms.md) | Tern UI for platform dashboards, and a code editor | Accepted |
 
 ## Template
 

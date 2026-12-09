@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-09
+
 ### Added
 
 - `Page`, `Section` and `KeyValueList` with `KeyValueItem`: the frame of an app's pages. `Page` has the title, breadcrumbs, actions and a width (`narrow`, `default`, `full`) and stacks its sections; `Section` is a named panel with a description, actions that wrap under the heading, a footer, a `danger` tone and `flush` for tables; `KeyValueList` lists labels and values with optional copy buttons, side by side or stacked on phones.
@@ -642,7 +644,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.23.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.24.0...HEAD
+[1.24.0]: https://github.com/Unfield/Tern/releases/tag/v1.24.0
 [1.23.0]: https://github.com/Unfield/Tern/releases/tag/v1.23.0
 [1.22.0]: https://github.com/Unfield/Tern/releases/tag/v1.22.0
 [1.21.0]: https://github.com/Unfield/Tern/releases/tag/v1.21.0

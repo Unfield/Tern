@@ -160,6 +160,10 @@ var categories = []struct {
 		{"Timeline", "The steps of a process, with the current one marked.", "new"},
 		{"Tree", "The ARIA tree view, for files and nested resources.", "new"},
 		{"CodeEditor", "Editing code, on CodeMirror, that posts like a textarea.", "new"},
+		{"JsonViewer", "A JSON value as a tree that opens level by level, with copying of values and paths.", "new"},
+		{"TraceWaterfall", "The spans of a trace on a shared time axis, nested by parent.", "new"},
+		{"Snippet", "A shell command with copying, and tabs for its variants such as package managers.", "new"},
+		{"Terminal", "A command line with history, streaming output and ANSI colors.", "new"},
 	}},
 }
 

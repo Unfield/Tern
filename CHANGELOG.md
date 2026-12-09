@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Sidebar` takes `current`, the href to mark as where the user is, for pages whose URL sits under no link, such as a project's service at `/services/svc_1` under `/projects/prj_1`.
+
+### Fixed
+
+- `Sidebar` marks the link a page belongs to, not only the link whose href is the page: on `/audit/42` it marks Audit with `aria-current="true"` and keeps its group of sub-links open, and the most specific link wins. Before, pages under a link left the sidebar without a current item.
+
 ## [1.24.0] - 2026-12-09
 
 ### Added

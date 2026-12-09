@@ -4,6 +4,7 @@
 	import { page } from '../runtime/state.svelte.js';
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
+	import { sameHref, sidebarCurrent, sidebarMatch } from './sidebar.js';
 
 	export type SidebarLink = {
 		label: string;
@@ -31,17 +32,25 @@
 		collapsed?: boolean;
 		/** Names the navigation. */
 		label?: string;
+		/**
+		 * The href to treat as where the user is, for pages whose URL sits
+		 * under no link, such as a project's service at /services/svc_1 under
+		 * the project's /projects/prj_1. The current URL by default.
+		 */
+		current?: string;
 		/** The page's content, next to the sidebar. */
 		children: Snippet;
 		class?: string;
 	};
-	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), label: labelProp, children, class: klass = '' }: Props = $props();
+	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), label: labelProp, current, children, class: klass = '' }: Props = $props();
 	const label = $derived(labelProp ?? tb('tern.ui.sidebar.label'));
 
 	let mobileOpen = $state(false);
 	const path = $derived(page.url?.pathname ?? '');
-	const isCurrent = (href: string) => path === href;
-	const inSection = (l: SidebarLink) => isCurrent(l.href) || !!l.items?.some((s) => path === s.href || path.startsWith(s.href + '/'));
+	// The one link where the user is; current overrides the URL.
+	const match = $derived(sidebarMatch(groups.flatMap((g) => g.items.flatMap((l) => [l.href, ...(l.items?.map((s) => s.href) ?? [])])), current ?? path));
+	const currentOf = (href: string) => sidebarCurrent(href, match, path);
+	const inSection = (l: SidebarLink) => !!match && (sameHref(l.href, match) || !!l.items?.some((s) => sameHref(s.href, match)));
 
 	// Close the mobile sheet after navigating.
 	$effect(() => {
@@ -58,7 +67,7 @@
 				<ul aria-labelledby={group.label && !compact ? `tern-sidebar-group-${gi}` : undefined}>
 					{#each group.items as link (link.href)}
 						<li>
-							<a href={link.href} class="link" aria-current={isCurrent(link.href) ? 'page' : undefined} aria-label={compact ? link.label : undefined} title={compact ? link.label : undefined}>
+							<a href={link.href} class="link" aria-current={currentOf(link.href)} aria-label={compact ? link.label : undefined} title={compact ? link.label : undefined}>
 								{#if link.icon}<span class="icon" aria-hidden="true">{@render link.icon()}</span>{/if}
 								{#if !compact}
 									<span class="label">{link.label}</span>
@@ -68,7 +77,7 @@
 							{#if link.items && !compact && inSection(link)}
 								<ul class="sub">
 									{#each link.items as sub (sub.href)}
-										<li><a href={sub.href} class="link" aria-current={isCurrent(sub.href) ? 'page' : undefined}>{sub.label}</a></li>
+										<li><a href={sub.href} class="link" aria-current={currentOf(sub.href)}>{sub.label}</a></li>
 									{/each}
 								</ul>
 							{/if}
@@ -237,7 +246,7 @@
 		color: var(--tern-fg);
 		background: var(--tern-surface-2);
 	}
-	.link[aria-current='page'] {
+	.link[aria-current] {
 		color: var(--tern-fg);
 		background: var(--tern-accent-soft);
 		font-weight: 600;

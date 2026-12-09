@@ -259,7 +259,7 @@
 			box-shadow var(--tern-duration);
 	}
 	.value input {
-		padding-right: 2.25rem;
+		padding-right: 2.5rem;
 	}
 	input::placeholder {
 		color: var(--tern-muted);
@@ -293,11 +293,17 @@
 		color: var(--tern-muted);
 		cursor: pointer;
 	}
+	/* Inside the field: inset, so its hover fill stays clear of the field's border. */
 	.value .icon {
 		position: absolute;
-		top: 0;
-		right: 0.125rem;
-		height: var(--tern-control-height);
+		top: calc((var(--tern-control-height) - 1.875rem) / 2);
+		right: 0.3rem;
+		width: 1.875rem;
+		height: 1.875rem;
+		border-radius: calc(var(--tern-radius-sm) - 2px);
+	}
+	.value .icon:focus-visible {
+		outline-offset: 0;
 	}
 	.icon:hover:not(:disabled) {
 		color: var(--tern-fg);

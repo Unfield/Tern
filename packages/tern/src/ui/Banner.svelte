@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
-	import { bannerKey, bannerScript } from './flows.js';
+	import { bannerKey, bannerScript, focusAfterRemoving, focusMain } from './flows.js';
 
 	type Props = {
 		tone?: 'info' | 'success' | 'warning' | 'danger';
@@ -41,7 +41,10 @@
 		}
 	});
 
-	function dismiss() {
+	let root = $state<HTMLElement>();
+
+	async function dismiss() {
+		const next = focusAfterRemoving(root);
 		dismissed = true;
 		if (remembered && id) {
 			try {
@@ -51,6 +54,8 @@
 			}
 		}
 		ondismiss?.();
+		await tick();
+		if (next) (next.isConnected ? next : focusMain())?.focus();
 	}
 </script>
 
@@ -59,7 +64,7 @@
 </svelte:head>
 
 {#if !dismissed}
-	<div class="tern-banner {tone} {klass}" data-tern-banner={remembered ? id : undefined} role={announce ? 'status' : undefined}>
+	<div bind:this={root} class="tern-banner {tone} {klass}" data-tern-banner={remembered ? id : undefined} role={announce ? 'status' : undefined}>
 		<div class="inner">
 			<svg class="icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
 				<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4" />

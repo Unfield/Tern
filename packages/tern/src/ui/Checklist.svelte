@@ -12,10 +12,11 @@
 </script>
 
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import Button from './Button.svelte';
 	import Progress from './Progress.svelte';
-	import { checklistProgress } from './flows.js';
+	import { checklistProgress, focusAfterRemoving, focusMain } from './flows.js';
 
 	type Props = {
 		items: ChecklistItem[];
@@ -36,10 +37,19 @@
 	const progress = $derived(checklistProgress(items));
 	const complete = $derived(progress.total > 0 && progress.done === progress.total);
 	let dismissed = $state(false);
+	let root = $state<HTMLElement>();
+
+	async function dismiss() {
+		const next = focusAfterRemoving(root);
+		dismissed = true;
+		ondismiss?.();
+		await tick();
+		if (next) (next.isConnected ? next : focusMain())?.focus();
+	}
 </script>
 
 {#if !dismissed}
-	<section class="tern-checklist {klass}" aria-labelledby="tern-checklist-{uid}-title">
+	<section bind:this={root} class="tern-checklist {klass}" aria-labelledby="tern-checklist-{uid}-title">
 		<header>
 			<svelte:element this={`h${level}`} class="title">
 				<button type="button" id="tern-checklist-{uid}-title" aria-expanded={open} aria-controls="tern-checklist-{uid}-items" onclick={() => (open = !open)}>
@@ -51,10 +61,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					onclick={() => {
-						dismissed = true;
-						ondismiss?.();
-					}}>{tb('tern.ui.checklist.dismiss')}</Button
+					onclick={dismiss}>{tb('tern.ui.checklist.dismiss')}</Button
 				>
 			{/if}
 		</header>

@@ -97,6 +97,8 @@ test('the checklist counts, collapses and is dismissed when done', async ({ page
 	await card.getByRole('button', { name: 'Dismiss' }).click();
 	await expect(card).toHaveCount(0);
 	await expect(page.getByTestId('checklist-gone')).toBeVisible();
+	// Focus moves on to what follows the checklist, not to <body>.
+	await expect(page.getByRole('link', { name: 'Billing' })).toBeFocused();
 });
 
 test('a dismissed banner stays dismissed after a reload', async ({ page }) => {
@@ -106,6 +108,7 @@ test('a dismissed banner stays dismissed after a reload', async ({ page }) => {
 	await expect(banner).not.toHaveAttribute('role');
 	await banner.getByRole('button', { name: 'Dismiss' }).click();
 	await expect(banner).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/^(BODY|HTML)$/);
 	expect(await page.evaluate(() => localStorage.getItem('tern.banner.flows-maintenance'))).toBe('1');
 
 	// The server still renders it; the script in <head> hides it before paint.
@@ -130,4 +133,7 @@ test('an announced banner is a status message', async ({ page }) => {
 	await expect(status).toBeVisible();
 	await status.getByRole('button', { name: 'Dismiss' }).click();
 	await expect(status).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/^(BODY|HTML)$/);
+	// Nothing focusable follows it, so focus goes back to the closest one before.
+	await expect(page.getByRole('button', { name: 'Save settings' })).toBeFocused();
 });

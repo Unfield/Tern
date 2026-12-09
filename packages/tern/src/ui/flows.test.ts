@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { bannerKey, bannerScript, checklistProgress, clampStep, stepStatus } from './flows.js';
+import { bannerKey, bannerScript, checklistProgress, clampStep, focusTarget, stepStatus, type Place } from './flows.js';
+
+describe('focus after removing', () => {
+	const places: Record<string, Place> = { a: 'before', b: 'before', c: 'inside', d: 'after', e: 'after' };
+	const place = (c: string) => places[c] ?? 'after';
+	it('picks the next element after, else the closest one before', () => {
+		expect(focusTarget(['a', 'b', 'c', 'd', 'e'], place)).toBe('d');
+		expect(focusTarget(['a', 'b', 'c'], place)).toBe('b');
+		expect(focusTarget(['c'], place)).toBeUndefined();
+		expect(focusTarget([], place)).toBeUndefined();
+	});
+});
 
 describe('stepper', () => {
 	it('derives a status from the current step', () => {

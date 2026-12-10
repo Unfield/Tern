@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-10
+
 ### Added
 
 - Every control has a size: `sm`, `md` or `lg`, set by its `size` prop or once for a whole row with the `tern-size-sm`, `tern-size-md` or `tern-size-lg` class. This covers Button, Menu, Toggle, ToggleGroup, ButtonGroup, Input, Select, SelectMenu, Combobox, DatePicker, DateRangePicker, NumberInput, PasswordInput, InputGroup, TagsInput, SearchBox and FilterBar. Controls without a `size` take their row's, so a toolbar of small controls lines up. See [Sizes](docs/ui.md#sizes).
@@ -703,7 +705,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.27.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.28.0...HEAD
+[1.28.0]: https://github.com/Unfield/Tern/releases/tag/v1.28.0
 [1.27.0]: https://github.com/Unfield/Tern/releases/tag/v1.27.0
 [1.26.0]: https://github.com/Unfield/Tern/releases/tag/v1.26.0
 [1.25.1]: https://github.com/Unfield/Tern/releases/tag/v1.25.1

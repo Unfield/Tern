@@ -40,6 +40,12 @@ check: vet lint test ## Run everything CI runs
 	go mod tidy -diff
 	for d in examples/*/; do (cd $$d && go mod tidy -diff) || exit 1; done
 
+.PHONY: ui-snapshots
+ui-snapshots: ## Retake examples/ui's screenshot baselines (Linux only)
+	@if [ "$$(uname -s)" != Linux ]; then echo "The baselines are Linux screenshots: run the UI snapshots workflow (see CONTRIBUTING.md)."; exit 1; fi
+	rm -rf examples/ui/tests/__screenshots__
+	cd examples/ui && pnpm exec playwright test tests/visual.spec.ts --update-snapshots=all
+
 .PHONY: clean
 clean: ## Remove build output
 	rm -rf bin dist

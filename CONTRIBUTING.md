@@ -35,6 +35,22 @@ make lint    # golangci-lint + TypeScript typecheck
 make fmt     # format Go code
 ```
 
+### Screenshot tests
+
+`examples/ui/tests/visual.spec.ts` screenshots every region of the UI gallery in light and dark mode at desktop and phone width, and CI fails when one changes. Fonts render differently on macOS, so the baselines in `examples/ui/tests/__screenshots__` come from Linux and the tests skip elsewhere.
+
+When a change to a component is meant to change how it looks, retake the baselines:
+
+1. Push your branch and run the **UI snapshots** workflow on it (Actions tab, or `gh workflow run ui-snapshots.yml --ref <branch>`).
+2. Download the screenshots into place and commit them:
+
+   ```sh
+   rm -rf examples/ui/tests/__screenshots__
+   gh run download <run-id> -n ui-snapshots -D examples/ui/tests/__screenshots__
+   ```
+
+On Linux, `make ui-snapshots` does the same locally. When a test fails in CI, the `playwright-report-ui` artifact has the expected, actual and diff images.
+
 ## Repository layout
 
 ```

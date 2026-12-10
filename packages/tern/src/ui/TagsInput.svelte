@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** The values; bind it. */
 		value?: string[];
 		/** Posts every value under this name, which Go reads as []string. */
@@ -31,6 +34,7 @@
 		normalize = (t) => t.trim() || null,
 		separators = ',',
 		disabled = false,
+		size,
 		class: klass = '',
 		onchange
 	}: Props = $props();
@@ -112,7 +116,7 @@
 </script>
 
 <div
-	class="tern-tags {klass}"
+	class="tern-tags {sizeClass(size)} {klass}"
 	class:disabled={off}
 	class:invalid={field?.invalid}
 	role="presentation"
@@ -178,7 +182,8 @@
 		gap: 0.3rem;
 		min-height: var(--tern-control-height);
 		box-sizing: border-box;
-		padding: 0.25rem 0.4rem;
+		/* One line of tags is as tall as an Input of the same size. */
+		padding: calc(var(--tern-control-height) / 6 - 1px) 0.4rem;
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border-strong);
 		border-radius: var(--tern-radius-sm);
@@ -213,7 +218,7 @@
 		align-items: center;
 		gap: 0.15rem;
 		max-width: 100%;
-		height: 1.5rem;
+		height: calc(var(--tern-control-height) * 2 / 3);
 		padding: 0 0.15rem 0 0.5rem;
 		border-radius: 999px;
 		background: var(--tern-accent-soft);
@@ -257,13 +262,13 @@
 	input:not([type='hidden']) {
 		flex: 1;
 		min-width: 6rem;
-		height: 1.5rem;
+		height: calc(var(--tern-control-height) * 2 / 3);
 		padding: 0 0.3rem;
 		border: 0;
 		background: transparent;
 		color: var(--tern-fg);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 	}
 	input::placeholder {
 		color: var(--tern-muted);

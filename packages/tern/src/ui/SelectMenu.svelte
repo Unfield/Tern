@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
@@ -6,6 +7,8 @@
 	import { grouped, type Option } from './options.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		options: Option[];
 		/** The chosen value; bind it. */
 		value?: string | null;
@@ -20,7 +23,7 @@
 		onchange?: (value: string, option: Option) => void;
 	};
 	const field = getField();
-	let { options, value = $bindable(field?.value ?? null), placeholder: placeholderProp, label, name: nameProp, disabled = false, class: klass = '', onchange }: Props = $props();
+	let { options, value = $bindable(field?.value ?? null), placeholder: placeholderProp, label, name: nameProp, disabled = false, size, class: klass = '', onchange }: Props = $props();
 	const placeholder = $derived(placeholderProp ?? tb('tern.ui.selectMenu.placeholder'));
 	const name = $derived(nameProp ?? field?.name);
 
@@ -141,7 +144,7 @@
 <button
 	bind:this={button}
 	type="button"
-	class="tern-selectmenu {klass}"
+	class="tern-selectmenu {sizeClass(size)} {klass}"
 	role="combobox"
 	id={field?.id ?? id}
 	aria-haspopup="listbox"
@@ -211,9 +214,9 @@
 		gap: 0.5rem;
 		width: 100%;
 		height: var(--tern-control-height);
-		padding: 0 0.6rem 0 0.75rem;
+		padding: 0 calc(var(--tern-field-pad) * 0.8) 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		text-align: start;
 		background: var(--tern-surface);

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { sizeClass, type ControlSize } from './size.js';
 	import type { DateRange } from './Calendar.svelte';
 
 	/** A quick choice beside the calendar: the last days up to today, or a range of its own. */
@@ -14,6 +15,8 @@
 	import { getField } from './field.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** The chosen range as ISO dates; bind it. */
 		value?: DateRange;
 		/** Replaces the presets: Today, Last 7, 30 and 90 days by default. An empty list shows the calendar alone. */
@@ -45,6 +48,7 @@
 		locale,
 		weekStart,
 		disabled = false,
+		size,
 		class: klass = '',
 		onchange
 	}: Props = $props();
@@ -113,7 +117,7 @@
 	{#snippet trigger(props)}
 		<button
 			type="button"
-			class="tern-daterange {klass}"
+			class="tern-daterange {sizeClass(size)} {klass}"
 			class:invalid={field?.invalid}
 			{...props}
 			onclick={() => {
@@ -158,9 +162,9 @@
 		gap: 0.5rem;
 		width: 100%;
 		height: var(--tern-control-height);
-		padding: 0 0.75rem;
+		padding: 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		text-align: start;
 		background: var(--tern-surface);

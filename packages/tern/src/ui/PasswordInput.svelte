@@ -1,16 +1,19 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { getField } from './field.js';
 
-	type Props = Omit<HTMLInputAttributes, 'type'> & {
+	type Props = Omit<HTMLInputAttributes, 'type' | 'size'> & {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		value?: string;
 		/** Whether the password is shown; bind it. */
 		visible?: boolean;
 		/** current-password on sign-in forms, new-password where it's set, so password managers help. */
 		autocomplete?: 'current-password' | 'new-password';
 	};
-	let { value = $bindable(''), visible = $bindable(false), autocomplete = 'current-password', class: klass = '', ...rest }: Props = $props();
+	let { value = $bindable(''), visible = $bindable(false), autocomplete = 'current-password', size, class: klass = '', ...rest }: Props = $props();
 
 	const uid = $props.id();
 	const field = getField();
@@ -18,7 +21,7 @@
 	let input = $state<HTMLInputElement>();
 </script>
 
-<div class="tern-password {klass}">
+<div class="tern-password {sizeClass(size)} {klass}">
 	<input
 		bind:this={input}
 		class="input"
@@ -75,9 +78,9 @@
 		width: 100%;
 		box-sizing: border-box;
 		height: var(--tern-control-height);
-		padding: 0 2.5rem 0 0.75rem;
+		padding: 0 2.5rem 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border-strong);

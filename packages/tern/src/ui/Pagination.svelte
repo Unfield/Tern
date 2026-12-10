@@ -75,12 +75,12 @@
 	button {
 		display: inline-grid;
 		place-items: center;
-		min-width: 2.25rem;
-		height: 2.25rem;
+		min-width: var(--tern-control-height);
+		height: var(--tern-control-height);
 		padding: 0 0.6rem;
 		box-sizing: border-box;
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		font-variant-numeric: tabular-nums;
 		color: var(--tern-fg);

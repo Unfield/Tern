@@ -1,25 +1,27 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Common = {
 		/** primary for the main action, secondary for the others, ghost for toolbars, danger for destructive actions */
 		variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-		size?: 'sm' | 'md' | 'lg';
+		/** Without one, it takes the size of the toolbar or form it is in: md unless that sets another. */
+		size?: ControlSize;
 		/** Shows a spinner and blocks clicks, while staying focusable. */
 		loading?: boolean;
 		children?: Snippet;
 	};
 	type Props = Common & ((HTMLButtonAttributes & { href?: undefined }) | (HTMLAnchorAttributes & { href: string }));
 
-	let { variant = 'primary', size = 'md', loading = false, children, class: klass = '', ...rest }: Props = $props();
+	let { variant = 'primary', size, loading = false, children, class: klass = '', ...rest }: Props = $props();
 </script>
 
 {#if rest.href !== undefined}
-	<a class="tern-btn {variant} {size} {klass}" {...rest as HTMLAnchorAttributes}>{@render children?.()}</a>
+	<a class="tern-btn {variant} {sizeClass(size)} {klass}" {...rest as HTMLAnchorAttributes}>{@render children?.()}</a>
 {:else}
 	<button
-		class="tern-btn {variant} {size} {klass}"
+		class="tern-btn {variant} {sizeClass(size)} {klass}"
 		type="button"
 		{...rest as HTMLButtonAttributes}
 		aria-busy={loading || undefined}
@@ -46,11 +48,11 @@
 		justify-content: center;
 		gap: 0.5em;
 		height: var(--tern-control-height);
-		padding: 0 1rem;
+		padding: 0 var(--tern-control-pad);
 		border-radius: var(--tern-radius-sm);
 		border: 1px solid transparent;
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		line-height: 1;
 		white-space: nowrap;
@@ -77,16 +79,6 @@
 	}
 	.tern-btn[aria-busy='true'] {
 		cursor: progress;
-	}
-	.sm {
-		height: calc(var(--tern-control-height) - 0.5rem);
-		padding: 0 0.7rem;
-		font-size: 0.8125rem;
-	}
-	.lg {
-		height: calc(var(--tern-control-height) + 0.5rem);
-		padding: 0 1.35rem;
-		font-size: 0.9375rem;
 	}
 	.primary {
 		background: var(--tern-accent);

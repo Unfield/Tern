@@ -5,8 +5,11 @@
 	import { announce } from './announce.js';
 	import { filterLabels, toggleFilter, type Filter, type FilterValue } from './filters.js';
 	import { float } from './floating.js';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** The fields to filter by, each with the values it can take. */
 		filters: Filter[];
 		/** The chosen values by filter key; bind it. Each value posts as a field named by its filter's key. */
@@ -23,7 +26,7 @@
 		class?: string;
 		onchange?: (value: FilterValue) => void;
 	};
-	let { filters, value = $bindable({}), search = false, query = $bindable(''), searchName = 'q', searchPlaceholder, label, class: klass = '', onchange }: Props = $props();
+	let { filters, value = $bindable({}), search = false, query = $bindable(''), searchName = 'q', searchPlaceholder, label, size, class: klass = '', onchange }: Props = $props();
 
 	const uid = $props.id();
 	const id = `tern-filterbar-${uid}`;
@@ -161,7 +164,7 @@
 	});
 </script>
 
-<div class="tern-filterbar {klass}" role="group" aria-label={label ?? tb('tern.ui.filterBar.label')} use:announce={value}>
+<div class="tern-filterbar {sizeClass(size)} {klass}" role="group" aria-label={label ?? tb('tern.ui.filterBar.label')} use:announce={value}>
 	{#if search}
 		<div class="search">
 			<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5l3 3" /></svg>
@@ -310,11 +313,11 @@
 	}
 	.search input {
 		width: 100%;
-		height: 2rem;
+		height: var(--tern-control-height);
 		box-sizing: border-box;
 		padding: 0 0.6rem 0 2rem;
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border-strong);
@@ -341,7 +344,7 @@
 	.chip {
 		display: inline-flex;
 		align-items: stretch;
-		height: 2rem;
+		height: var(--tern-control-height);
 		box-sizing: border-box;
 		max-width: 100%;
 		border: 1px solid var(--tern-border-strong);
@@ -355,7 +358,7 @@
 		margin: 0;
 		border: 0;
 		font: inherit;
-		font-size: 0.8125rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		background: transparent;
 		cursor: pointer;
@@ -377,7 +380,7 @@
 	}
 	.chip .remove {
 		justify-content: center;
-		width: 1.75rem;
+		width: calc(var(--tern-control-height) - 0.25rem);
 		padding: 0;
 		border-inline-start: 1px solid var(--tern-border);
 		border-radius: 0 calc(var(--tern-radius-sm) - 1px) calc(var(--tern-radius-sm) - 1px) 0;
@@ -399,10 +402,10 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		height: 2rem;
+		height: var(--tern-control-height);
 		padding: 0 0.7rem 0 0.6rem;
 		font: inherit;
-		font-size: 0.8125rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		color: var(--tern-fg);
 		background: transparent;

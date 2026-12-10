@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLSelectAttributes } from 'svelte/elements';
 	import { getField } from './field.js';
 
 	type Option = { value: string; label: string; disabled?: boolean };
-	type Props = HTMLSelectAttributes & {
+	type Props = Omit<HTMLSelectAttributes, 'size'> & {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		value?: unknown;
 		/** The options, or pass <option> elements as children. */
 		options?: Option[];
@@ -13,10 +16,10 @@
 		children?: Snippet;
 	};
 	const field = getField();
-	let { value = $bindable(field?.value), options, placeholder, class: klass = '', children, ...rest }: Props = $props();
+	let { value = $bindable(field?.value), options, placeholder, size, class: klass = '', children, ...rest }: Props = $props();
 </script>
 
-<span class="tern-select {klass}">
+<span class="tern-select {sizeClass(size)} {klass}">
 	<select
 		id={field?.id}
 		aria-describedby={field?.describedBy}
@@ -45,9 +48,9 @@
 		appearance: none;
 		width: 100%;
 		height: var(--tern-control-height);
-		padding: 0 2.25rem 0 0.75rem;
+		padding: 0 2.25rem 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border-strong);

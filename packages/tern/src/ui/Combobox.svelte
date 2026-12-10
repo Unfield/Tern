@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
@@ -7,6 +8,8 @@
 	import Spinner from './Spinner.svelte';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** The options. With onsearch, the options for the current query. */
 		options: Option[];
 		/** The chosen option's value; bind it. */
@@ -37,6 +40,7 @@
 		onsearch,
 		debounce = 200,
 		disabled = false,
+		size,
 		class: klass = '',
 		onchange
 	}: Props = $props();
@@ -175,7 +179,7 @@
 	const activeIndex = $derived(shown.findIndex((o) => o.value === active));
 </script>
 
-<div class="tern-combobox {klass}">
+<div class="tern-combobox {sizeClass(size)} {klass}">
 	<input
 		bind:this={input}
 		class="input"
@@ -260,9 +264,9 @@
 		width: 100%;
 		box-sizing: border-box;
 		height: var(--tern-control-height);
-		padding: 0 2rem 0 0.75rem;
+		padding: 0 2rem 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border-strong);

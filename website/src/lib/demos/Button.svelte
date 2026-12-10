@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@ternkit/tern/ui';
+	import { Button, Input, Menu } from '@ternkit/tern/ui';
 
 	let deploying = $state(false);
 
@@ -21,6 +21,12 @@
 	<Button size="lg">Large</Button>
 	<Button variant="secondary" disabled>Disabled</Button>
 </div>
+<!-- A small toolbar: the size is set once, and every control in it follows. -->
+<div class="row tern-size-sm">
+	<div class="search"><Input type="search" aria-label="Search deployments" placeholder="Search deployments" /></div>
+	<Menu items={[{ label: 'Production' }, { label: 'Preview' }]}>Environment</Menu>
+	<Button variant="secondary">Redeploy</Button>
+</div>
 
 <style>
 	.row {
@@ -28,6 +34,9 @@
 		flex-wrap: wrap;
 		gap: 0.75rem;
 		align-items: center;
+	}
+	.search {
+		width: 12rem;
 	}
 	.row + .row {
 		margin-top: 0.75rem;

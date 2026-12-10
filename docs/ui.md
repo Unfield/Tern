@@ -242,6 +242,26 @@ func Load(ctx *kit.Ctx) (oidc.Consent, error) { return provider.ConsentRequest(c
 
 `ConsentRequest` checks the client and its redirect address, sends signed-out users to sign in, and stops other sites from framing the page.
 
+## Sizes
+
+Controls come in three sizes: `sm` (28px), `md` (36px, the default) and `lg` (44px). That covers Button, Menu, Toggle, ToggleGroup, ButtonGroup, Input, Select, SelectMenu, Combobox, DatePicker, DateRangePicker, NumberInput, PasswordInput, InputGroup, TagsInput, SearchBox, FilterBar and Pagination. A size sets the height, the text and the padding, so controls of one size line up in a row.
+
+Set the size once on the row, not on each control:
+
+```svelte
+<div class="toolbar tern-size-sm">
+	<Input type="search" aria-label="Search deployments" />
+	<Menu items={actions}>More</Menu>
+	<Button>Redeploy</Button>
+</div>
+```
+
+- **One control:** pass `size`, such as `<Button size="sm">`. It wins over the row's size.
+- **Groups:** `ButtonGroup` and `ToggleGroup` take `size` for everything in them.
+- **Overlays:** a Dialog or Popover opened from a small toolbar starts at `md` again.
+- **Your own controls:** use `--tern-control-height`, `--tern-control-font`, `--tern-control-pad` and `--tern-field-pad`, and they follow the size too. `--tern-control-height-sm`, `-md` and `-lg` change the scale.
+- **Input and Select:** their `size` is the control size, not HTML's width-in-characters or rows. Set a width with CSS.
+
 ## Sticky and fixed bars
 
 A header, sidebar or toolbar with `position: sticky` or `fixed` twitches by a pixel while the page scrolls when it or anything in it sits between pixels. Browsers round such a bar to the screen's pixels differently from frame to frame. It happens with sizes that don't come out whole: `padding: 0.6rem` is 9.6px, `font-size: 0.95rem` with `line-height: 1.5` makes a 22.8px line.

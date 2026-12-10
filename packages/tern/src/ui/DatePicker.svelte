@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import Calendar, { type DateRange } from './Calendar.svelte';
@@ -7,6 +8,8 @@
 	import { getField } from './field.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		mode?: 'single' | 'range';
 		/** The chosen day (single) or { start, end } (range), as ISO dates; bind it. */
 		value?: ISODate | null | DateRange;
@@ -40,6 +43,7 @@
 		weekStart,
 		display = { year: 'numeric', month: 'short', day: 'numeric' },
 		disabled = false,
+		size,
 		class: klass = '',
 		onchange
 	}: Props = $props();
@@ -63,7 +67,7 @@
 	{#snippet trigger(props)}
 		<button
 			type="button"
-			class="tern-datepicker {klass}"
+			class="tern-datepicker {sizeClass(size)} {klass}"
 			{...props}
 			aria-labelledby="{field?.labelId ?? `tern-datepicker-${uid}-label`} tern-datepicker-{uid}-value"
 			aria-describedby={field?.describedBy}
@@ -106,9 +110,9 @@
 		gap: 0.5rem;
 		width: 100%;
 		height: var(--tern-control-height);
-		padding: 0 0.75rem;
+		padding: 0 var(--tern-field-pad);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		color: var(--tern-fg);
 		text-align: start;
 		background: var(--tern-surface);

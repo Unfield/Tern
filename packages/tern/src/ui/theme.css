@@ -41,7 +41,16 @@
 	--tern-radius-sm: 7px;
 	--tern-shadow: 0 1px 2px oklch(0.24 0.02 240 / 0.06), 0 1px 1px oklch(0.24 0.02 240 / 0.04);
 	--tern-shadow-lg: 0 12px 32px -8px oklch(0.24 0.02 240 / 0.18), 0 2px 6px oklch(0.24 0.02 240 / 0.08);
-	--tern-control-height: 2.25rem;
+	/* Controls come in three sizes. The --tern-control-* values are the
+	   current size; a tern-size-sm, -md or -lg class sets them for an element
+	   and everything inside it. */
+	--tern-control-height-sm: 1.75rem;
+	--tern-control-height-md: 2.25rem;
+	--tern-control-height-lg: 2.75rem;
+	--tern-control-height: var(--tern-control-height-md);
+	--tern-control-font: 0.875rem;
+	--tern-control-pad: 1rem;
+	--tern-field-pad: 0.75rem;
 	/* Chart series, in order; validated for color vision deficiencies on these surfaces. */
 	--tern-chart-1: #2a78d6;
 	--tern-chart-2: #eb6834;
@@ -178,6 +187,37 @@
 	:root {
 		--tern-duration: 0ms;
 	}
+}
+
+/* Sizes for controls: Button, Input, Select, Menu and the rest. Set on a
+   control through its size prop, or on a container, such as a toolbar, so
+   every control in it matches. */
+.tern-size-sm {
+	--tern-control-height: var(--tern-control-height-sm);
+	--tern-control-font: 0.8125rem;
+	--tern-control-pad: 0.7rem;
+	--tern-field-pad: 0.6rem;
+}
+.tern-size-md {
+	--tern-control-height: var(--tern-control-height-md);
+	--tern-control-font: 0.875rem;
+	--tern-control-pad: 1rem;
+	--tern-field-pad: 0.75rem;
+}
+.tern-size-lg {
+	--tern-control-height: var(--tern-control-height-lg);
+	--tern-control-font: 0.9375rem;
+	--tern-control-pad: 1.35rem;
+	--tern-field-pad: 0.9rem;
+}
+
+/* A dialog or popover opened from a small toolbar is its own surface,
+   so its controls start at the default size again. */
+:where(dialog, [popover]) {
+	--tern-control-height: var(--tern-control-height-md);
+	--tern-control-font: 0.875rem;
+	--tern-control-pad: 1rem;
+	--tern-field-pad: 0.75rem;
 }
 
 /* Base styles, opt-in with class="tern" on <body> or any container. */

@@ -2,12 +2,14 @@
 	import { announce } from './announce.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Props = Omit<HTMLButtonAttributes, 'value'> & {
 		/** Whether it's on; bind it. */
 		pressed?: boolean;
 		variant?: 'secondary' | 'ghost';
-		size?: 'sm' | 'md';
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** Posts value (or "on") under this name while pressed. */
 		name?: string;
 		value?: string;
@@ -15,13 +17,13 @@
 		children: Snippet;
 		onchange?: (pressed: boolean) => void;
 	};
-	let { pressed = $bindable(false), variant = 'secondary', size = 'md', name, value = 'on', class: klass = '', children, onchange, ...rest }: Props = $props();
+	let { pressed = $bindable(false), variant = 'secondary', size, name, value = 'on', class: klass = '', children, onchange, ...rest }: Props = $props();
 </script>
 
 <button
 	use:announce={pressed}
 	type="button"
-	class="tern-toggle {variant} {size} {klass}"
+	class="tern-toggle {variant} {sizeClass(size)} {klass}"
 	aria-pressed={pressed}
 	{...rest}
 	onclick={() => {
@@ -41,9 +43,9 @@
 		gap: 0.4rem;
 		height: var(--tern-control-height);
 		min-width: var(--tern-control-height);
-		padding: 0 0.7rem;
+		padding: 0 calc(var(--tern-control-pad) * 0.7);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		color: var(--tern-muted);
 		border: 1px solid transparent;
@@ -57,12 +59,6 @@
 	.secondary {
 		border-color: var(--tern-border-strong);
 		background: var(--tern-surface);
-	}
-	.sm {
-		height: calc(var(--tern-control-height) - 0.5rem);
-		min-width: calc(var(--tern-control-height) - 0.5rem);
-		padding: 0 0.5rem;
-		font-size: 0.8125rem;
 	}
 	.tern-toggle:hover:not(:disabled) {
 		color: var(--tern-fg);

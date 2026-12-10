@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sizeClass, type ControlSize } from './size.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { goto } from '../runtime/router.svelte.js';
 	import Highlight from './Highlight.svelte';
@@ -6,6 +7,8 @@
 	import type { SearchItem } from './search.js';
 
 	type Props = {
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** The results page the form goes to on Enter, such as "/search"; without JavaScript, the only way. */
 		action?: string;
 		/** The query's name in the results page's address. */
@@ -37,6 +40,7 @@
 		label: labelProp,
 		placeholder: placeholderProp,
 		onselect,
+		size,
 		class: klass = ''
 	}: Props = $props();
 	const label = $derived(labelProp ?? tb('tern.ui.search.label'));
@@ -144,7 +148,7 @@
 	});
 </script>
 
-<form bind:this={form} class="tern-search {klass}" role="search" method="GET" {action} onsubmit={(e) => !action && e.preventDefault()}>
+<form bind:this={form} class="tern-search {sizeClass(size)} {klass}" role="search" method="GET" {action} onsubmit={(e) => !action && e.preventDefault()}>
 	<span class="glass" aria-hidden="true">
 		{#if searching}<Spinner size="0.875rem" />{:else}<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>{/if}
 	</span>
@@ -244,7 +248,7 @@
 		background: var(--tern-bg);
 		color: var(--tern-fg);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 	}
 	input::-webkit-search-cancel-button {
 		-webkit-appearance: none;

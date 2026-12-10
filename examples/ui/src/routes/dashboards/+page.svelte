@@ -78,7 +78,7 @@
 	<h2 id="filters">Filters</h2>
 	<form method="get" action="/dashboards" class="filters">
 		<FilterBar {filters} bind:value bind:query search searchPlaceholder="Search deployments" />
-		<Button type="submit" variant="secondary" size="sm">Apply</Button>
+		<Button type="submit" variant="secondary">Apply</Button>
 	</form>
 	<ul class="list" aria-label="Deployments">
 		{#each shown as d (d.id)}

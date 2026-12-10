@@ -2,6 +2,7 @@
 	import { announce } from './announce.js';
 	import type { Snippet } from 'svelte';
 	import { getField } from './field.js';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Option = { value: string; label: string; disabled?: boolean; icon?: Snippet };
 	type Props = {
@@ -16,13 +17,14 @@
 		iconsOnly?: boolean;
 		/** Posts the chosen values under this name. */
 		name?: string;
-		size?: 'sm' | 'md';
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		disabled?: boolean;
 		class?: string;
 		onchange?: (value: string | string[] | null) => void;
 	};
 	const field = getField();
-	let { options, type = 'single', value = $bindable(type === 'multiple' ? [] : null), label, iconsOnly = false, name: nameProp, size = 'md', disabled = false, class: klass = '', onchange }: Props = $props();
+	let { options, type = 'single', value = $bindable(type === 'multiple' ? [] : null), label, iconsOnly = false, name: nameProp, size, disabled = false, class: klass = '', onchange }: Props = $props();
 	const name = $derived(nameProp ?? field?.name);
 
 	field?.custom();
@@ -60,7 +62,7 @@
 
 <div
 	use:announce={value}
-	class="tern-toggle-group {size} {klass}"
+	class="tern-toggle-group {sizeClass(size)} {klass}"
 	role={type === 'single' ? 'radiogroup' : 'group'}
 	aria-label={field ? undefined : label}
 	aria-labelledby={field?.labelId}
@@ -91,10 +93,14 @@
 {/if}
 
 <style>
+	/* As tall as a Button of the same size; the options fill it. */
 	.tern-toggle-group {
+		box-sizing: border-box;
 		display: inline-flex;
+		align-items: stretch;
 		gap: 0.125rem;
-		padding: 0.2rem;
+		height: var(--tern-control-height);
+		padding: 0.15rem;
 		background: var(--tern-surface-2);
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
@@ -105,11 +111,10 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.4rem;
-		height: calc(var(--tern-control-height) - 0.4rem);
-		min-width: calc(var(--tern-control-height) - 0.4rem);
-		padding: 0 0.7rem;
+		min-width: calc(var(--tern-control-height) - 0.3rem - 2px);
+		padding: 0 calc(var(--tern-control-pad) * 0.7);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		color: var(--tern-muted);
 		background: transparent;
@@ -119,11 +124,6 @@
 		transition:
 			background-color var(--tern-duration),
 			color var(--tern-duration);
-	}
-	.sm button {
-		height: calc(var(--tern-control-height) - 0.8rem);
-		padding: 0 0.5rem;
-		font-size: 0.8125rem;
 	}
 	button:hover:not(:disabled) {
 		color: var(--tern-fg);

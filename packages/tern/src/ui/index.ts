@@ -119,6 +119,7 @@ export { default as TraceWaterfall } from './TraceWaterfall.svelte';
 export { default as Tree } from './Tree.svelte';
 export { default as VirtualList } from './VirtualList.svelte';
 export { dismiss, toast, toasts, type Toast, type Tone } from './toast.svelte.js';
+export { sizeClass, type ControlSize } from './size.js';
 export type { MenuItem } from './menu.js';
 export type { Align, Side } from './floating.js';
 export type { Option } from './options.js';

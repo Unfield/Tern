@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Every control has a size: `sm`, `md` or `lg`, set by its `size` prop or once for a whole row with the `tern-size-sm`, `tern-size-md` or `tern-size-lg` class. This covers Button, Menu, Toggle, ToggleGroup, ButtonGroup, Input, Select, SelectMenu, Combobox, DatePicker, DateRangePicker, NumberInput, PasswordInput, InputGroup, TagsInput, SearchBox and FilterBar. Controls without a `size` take their row's, so a toolbar of small controls lines up. See [Sizes](docs/ui.md#sizes).
+- `--tern-control-font`, `--tern-control-pad`, `--tern-field-pad` and `--tern-control-height-sm`, `-md` and `-lg` tokens, for controls of your own that follow the size.
+
+### Changed
+
+- `Button`, `Menu`, `Toggle` and `ToggleGroup` no longer default to `md`: without a `size` they take their row's, which is `md` unless a container sets another.
+- `size` on `Input`, `Select`, `NumberInput` and `PasswordInput` is the control size; HTML's `size` attribute (width in characters, or rows of a list) is no longer passed through.
+- `FilterBar` and `Pagination` are as tall as the other controls: 36px at the default size, up from 32px for FilterBar's chips.
+- `ToggleGroup` is as tall as a Button of the same size; it was 2px taller.
+
 ## [1.27.0] - 2026-12-10
 
 ### Added

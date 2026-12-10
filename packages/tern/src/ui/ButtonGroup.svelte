@@ -1,18 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Props = {
 		/** Names the group for screen readers, such as "Text alignment". */
 		label: string;
 		orientation?: 'horizontal' | 'vertical';
+		/** The size of every control in the group. */
+		size?: ControlSize;
 		class?: string;
 		/** Buttons, Menus or Inputs, drawn as one joined control. */
 		children: Snippet;
 	};
-	let { label, orientation = 'horizontal', class: klass = '', children }: Props = $props();
+	let { label, orientation = 'horizontal', size, class: klass = '', children }: Props = $props();
 </script>
 
-<div class="tern-button-group {orientation} {klass}" role="group" aria-label={label}>
+<div class="tern-button-group {orientation} {sizeClass(size)} {klass}" role="group" aria-label={label}>
 	{@render children()}
 </div>
 

@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import MenuList from './MenuList.svelte';
 	import type { MenuItem } from './menu.js';
+	import { sizeClass, type ControlSize } from './size.js';
 
 	type Props = {
 		/** The items. Items can have submenus, checkboxes, shortcuts and group headings. */
@@ -11,13 +12,13 @@
 		/** Opens to the start or end edge of the button. */
 		align?: 'start' | 'end';
 		variant?: 'secondary' | 'ghost';
-		/** sm matches a small Button beside it. */
-		size?: 'sm' | 'md';
+		/** Without one, it takes the size of the toolbar or form it is in. */
+		size?: ControlSize;
 		/** Names the button when its content says too little, such as an icon: "Actions for invoice-42.pdf". */
 		label?: string;
 		class?: string;
 	};
-	let { items, children, align = 'start', variant = 'secondary', size = 'md', label, class: klass = '' }: Props = $props();
+	let { items, children, align = 'start', variant = 'secondary', size, label, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
@@ -34,7 +35,7 @@
 	<button
 		bind:this={button}
 		type="button"
-		class="trigger {variant} {size}"
+		class="trigger {variant} {sizeClass(size)}"
 		id="tern-menu-{uid}-button"
 		aria-label={label}
 		aria-haspopup="menu"
@@ -80,19 +81,13 @@
 		align-items: center;
 		gap: 0.4rem;
 		height: var(--tern-control-height);
-		padding: 0 0.75rem 0 0.9rem;
+		padding: 0 calc(var(--tern-control-pad) * 0.75) 0 calc(var(--tern-control-pad) * 0.9);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-control-font);
 		font-weight: 550;
 		color: var(--tern-fg);
 		border-radius: var(--tern-radius-sm);
 		cursor: pointer;
-	}
-	.sm {
-		height: calc(var(--tern-control-height) - 0.5rem);
-		padding: 0 0.55rem 0 0.7rem;
-		gap: 0.3rem;
-		font-size: 0.8125rem;
 	}
 	.secondary {
 		background: var(--tern-surface);

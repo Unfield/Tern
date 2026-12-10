@@ -77,7 +77,8 @@
 		padding-inline-start: 0.4rem;
 	}
 	.addon :global(.tern-btn) {
-		height: calc(var(--tern-control-height) - 0.6rem);
+		min-height: calc(var(--tern-control-height) - 0.6rem);
+		padding-block: 0;
 	}
 	.end:has(:global(.tern-btn)) {
 		padding-inline-end: 0.25rem;

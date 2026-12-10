@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A focused `ScrollArea` draws its ring inside its edge, so a `Resizable` pane or a card that clips its content no longer cuts the ring off.
 - `Resizable` fits its container: its border was added to its width and height, so it stuck out 2px on each axis.
 - A `Banner`'s action row on a phone no longer sticks out past the banner's padding.
+- A `Button` whose label is too long for its container, such as on a phone, wraps its label instead of sticking out. It is never wider than its container; a label that fits stays on one line at the control height.
 
 ## [1.27.0] - 2026-12-10
 

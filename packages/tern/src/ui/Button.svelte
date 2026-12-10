@@ -47,15 +47,19 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.5em;
-		height: var(--tern-control-height);
-		padding: 0 var(--tern-control-pad);
+		/* One line at the control height; a label too long for its container,
+		   such as on a phone, wraps instead of sticking out. */
+		flex-shrink: 0;
+		max-width: 100%;
+		min-height: var(--tern-control-height);
+		padding: 0.25rem var(--tern-control-pad);
 		border-radius: var(--tern-radius-sm);
 		border: 1px solid transparent;
 		font: inherit;
 		font-size: var(--tern-control-font);
 		font-weight: 550;
-		line-height: 1;
-		white-space: nowrap;
+		line-height: 1.2;
+		text-align: center;
 		text-decoration: none;
 		cursor: pointer;
 		user-select: none;

@@ -76,7 +76,7 @@
 			</div>
 			<div class="head-actions">
 				<Button variant="secondary" size="sm" onclick={() => toast('Opening the preview')}>Visit</Button>
-				<Menu items={actions} align="end">More</Menu>
+				<Menu items={actions} align="end" size="sm">More</Menu>
 			</div>
 		</div>
 		<Tabs

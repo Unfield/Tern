@@ -21,7 +21,9 @@
 </div>
 
 <style>
+	/* border-box, so the group is as tall as an Input beside it. */
 	.tern-input-group {
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		height: var(--tern-control-height);

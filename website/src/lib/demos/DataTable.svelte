@@ -27,7 +27,7 @@
 	]}
 >
 	{#snippet toolbar(keys)}
-		<Button size="sm" variant="secondary" disabled={!keys.length} onclick={() => toast(`Redeploying ${keys.length} projects`)}>Redeploy</Button>
+		<Button variant="secondary" disabled={!keys.length} onclick={() => toast(`Redeploying ${keys.length} projects`)}>Redeploy</Button>
 	{/snippet}
 </DataTable>
 

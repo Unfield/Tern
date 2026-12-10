@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Menu` takes `size="sm"`, so its button matches a small `Button` beside it, such as in a page's header.
+
+### Fixed
+
+- A `Button` with `href` is as tall as one without: the link was 2px taller, so a link and a button side by side didn't line up.
+- `InputGroup` is as tall as an `Input`; it was 2px taller.
+
 ## [1.26.0] - 2026-12-09
 
 ### Changed

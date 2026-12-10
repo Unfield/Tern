@@ -19,7 +19,7 @@
 <Page title="Settings" lead="How the web project builds and where it is served." crumbs={[{ label: 'Projects', href: '/pages' }, { label: 'web', href: '/pages' }]} width="narrow">
 	{#snippet actions()}
 		<Button variant="secondary" size="sm">Visit</Button>
-		<Menu label="More actions" items={[{ label: 'Redeploy' }, { label: 'Copy URL' }]} align="end">More</Menu>
+		<Menu label="More actions" items={[{ label: 'Redeploy' }, { label: 'Copy URL' }]} align="end" size="sm">More</Menu>
 	{/snippet}
 
 	<Section title="General" description="Shown to your team." data-testid="general">

@@ -11,11 +11,13 @@
 		/** Opens to the start or end edge of the button. */
 		align?: 'start' | 'end';
 		variant?: 'secondary' | 'ghost';
+		/** sm matches a small Button beside it. */
+		size?: 'sm' | 'md';
 		/** Names the button when its content says too little, such as an icon: "Actions for invoice-42.pdf". */
 		label?: string;
 		class?: string;
 	};
-	let { items, children, align = 'start', variant = 'secondary', label, class: klass = '' }: Props = $props();
+	let { items, children, align = 'start', variant = 'secondary', size = 'md', label, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
@@ -32,7 +34,7 @@
 	<button
 		bind:this={button}
 		type="button"
-		class="trigger {variant}"
+		class="trigger {variant} {size}"
 		id="tern-menu-{uid}-button"
 		aria-label={label}
 		aria-haspopup="menu"
@@ -85,6 +87,12 @@
 		color: var(--tern-fg);
 		border-radius: var(--tern-radius-sm);
 		cursor: pointer;
+	}
+	.sm {
+		height: calc(var(--tern-control-height) - 0.5rem);
+		padding: 0 0.55rem 0 0.7rem;
+		gap: 0.3rem;
+		font-size: 0.8125rem;
 	}
 	.secondary {
 		background: var(--tern-surface);

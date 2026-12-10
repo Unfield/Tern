@@ -9,7 +9,7 @@
 <div class="row">
 	<Toggle bind:pressed={follow}>Follow logs</Toggle>
 	<Toggle bind:pressed={wrap} variant="ghost">Wrap lines</Toggle>
-	<Toggle bind:pressed={bold} size="sm" aria-label="Bold"><strong>B</strong></Toggle>
+	<Toggle bind:pressed={bold} aria-label="Bold"><strong>B</strong></Toggle>
 	<Toggle disabled>Timestamps</Toggle>
 </div>
 

@@ -155,7 +155,7 @@
 		<span data-testid="last-action">{lastAction || 'Nothing chosen'}</span>
 		<Tooltip text="Copies the link to this project">
 			{#snippet children(props)}
-				<Button variant="secondary" size="sm" {...props}>Copy link</Button>
+				<Button variant="secondary" {...props}>Copy link</Button>
 			{/snippet}
 		</Tooltip>
 		<span class="muted">Press <Kbd>⌘</Kbd> <Kbd>K</Kbd> to search</span>

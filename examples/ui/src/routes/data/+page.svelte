@@ -69,7 +69,7 @@
 	]}
 >
 	{#snippet toolbar(keys)}
-		<Button size="sm" variant="secondary" disabled={!keys.length} onclick={() => toast(`Exported ${keys.length} pages`)}>Export selected</Button>
+		<Button variant="secondary" disabled={!keys.length} onclick={() => toast(`Exported ${keys.length} pages`)}>Export selected</Button>
 	{/snippet}
 </DataTable>
 <p data-testid="selected">Selected: {selected.join(', ') || 'none'}</p>

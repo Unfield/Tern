@@ -222,3 +222,10 @@ test('the command palette filters and runs, inline and with ⌘K', async ({ page
 	await page.keyboard.press('Escape');
 	await expect(palette).toBeHidden();
 });
+
+test('an input group is as tall as an input', async ({ page }) => {
+	await page.goto('/inputs');
+	const group = await page.locator('.tern-input-group').first().evaluate((e) => e.getBoundingClientRect().height);
+	const input = await page.locator('input.tern-input').filter({ hasNot: page.locator('xpath=ancestor::*[contains(@class,"tern-input-group")]') }).first().evaluate((e) => e.getBoundingClientRect().height);
+	expect(group).toBe(input);
+});

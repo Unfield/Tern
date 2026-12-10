@@ -38,7 +38,9 @@
 {/if}
 
 <style>
+	/* border-box, so a link button is as tall as a button. */
 	.tern-btn {
+		box-sizing: border-box;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

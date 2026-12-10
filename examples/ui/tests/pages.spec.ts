@@ -97,3 +97,11 @@ test('hidden text in a scrolling section does not widen the page', async ({ page
 	});
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('a small menu button matches a small button beside it', async ({ page }) => {
+	await page.goto('/pages');
+	const visit = await page.getByRole('button', { name: 'Visit' }).boundingBox();
+	const more = await page.getByRole('button', { name: 'More actions' }).boundingBox();
+	expect(more!.height).toBe(visit!.height);
+	expect(more!.y).toBe(visit!.y);
+});

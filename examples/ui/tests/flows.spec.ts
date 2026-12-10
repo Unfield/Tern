@@ -137,3 +137,18 @@ test('an announced banner is a status message', async ({ page }) => {
 	// Nothing focusable follows it, so focus goes back to the closest one before.
 	await expect(page.getByRole('button', { name: 'Save settings' })).toBeFocused();
 });
+
+test('a link button is as tall as a button', async ({ page }) => {
+	await page.goto('/flows');
+	const banner = page.locator('.tern-banner').first();
+	const link = await banner.getByRole('link', { name: 'Details' }).evaluate((e) => e.getBoundingClientRect().height);
+	// A small button: the same size as the banner's action.
+	const button = await page.evaluate(() => {
+		const b = document.createElement('button');
+		b.className = document.querySelector('.tern-banner .tern-btn')!.className;
+		document.querySelector('.tern-banner')!.append(b);
+		b.textContent = 'x';
+		return b.getBoundingClientRect().height;
+	});
+	expect(link).toBe(button);
+});

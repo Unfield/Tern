@@ -52,7 +52,8 @@
 
 <section aria-labelledby="buttons">
 	<h2 id="buttons">Buttons</h2>
-	<div class="row">
+	<!-- Shows the sizes side by side on purpose. -->
+	<div class="row" data-mixed-sizes>
 		<Button onclick={save} loading={saving} data-testid="save">Save changes</Button>
 		<Button variant="secondary" onclick={() => toast('Draft kept')}>Keep draft</Button>
 		<Button variant="ghost">Cancel</Button>

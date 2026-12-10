@@ -181,6 +181,8 @@ test('cron presets fill the input from a menu', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Presets' }).focus();
 	await page.keyboard.press('ArrowDown');
+	// The menu opens on the next frame; keys before that go to the button.
+	await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
 	await page.keyboard.press('End');
 	await page.keyboard.press('Enter');
 	await expect(input).toHaveValue('0 0 1 * *');

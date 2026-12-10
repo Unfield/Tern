@@ -26,6 +26,7 @@ const pages: { path: string; name: string; extra?: Target[]; mask?: (page: Page)
 	{ path: '/', name: 'components', extra: [{ name: 'site-header', at: (p) => p.locator('body header').first() }] },
 	{ path: '/inputs', name: 'inputs' },
 	{ path: '/layout', name: 'layout' },
+	{ path: '/sizes', name: 'sizes' },
 	{
 		path: '/data',
 		name: 'data',

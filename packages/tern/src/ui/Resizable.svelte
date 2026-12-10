@@ -69,6 +69,7 @@
 		width: 100%;
 		height: 100%;
 		min-height: 0;
+		box-sizing: border-box;
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		overflow: hidden;

@@ -39,8 +39,9 @@
 		overflow: auto;
 		position: relative;
 	}
+	/* Inside, so a pane or card that clips its edges still shows it. */
 	.tern-scroll:focus-visible {
 		outline: 2px solid var(--tern-ring);
-		outline-offset: 2px;
+		outline-offset: -2px;
 	}
 </style>

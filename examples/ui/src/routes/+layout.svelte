@@ -71,6 +71,9 @@
 		min-width: 0;
 		overflow-x: auto;
 		scrollbar-width: none;
+		/* Room for the focus ring, which the scroller would cut off. */
+		padding: 4px;
+		margin: -4px;
 	}
 	nav a {
 		flex: none;

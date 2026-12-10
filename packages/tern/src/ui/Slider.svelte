@@ -163,9 +163,13 @@
 		outline: none;
 		transition: box-shadow var(--tern-duration);
 	}
-	.thumb:focus-visible,
 	.thumb.active {
 		box-shadow: 0 0 0 4px color-mix(in oklch, var(--tern-ring) 35%, transparent);
+	}
+	/* A solid ring: the soft halo alone is too faint to find the thumb by. */
+	.thumb:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
 	}
 	.value {
 		position: absolute;

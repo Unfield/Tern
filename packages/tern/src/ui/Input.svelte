@@ -52,7 +52,10 @@
 		border-color: var(--tern-danger);
 	}
 	.tern-input[aria-invalid='true']:focus-visible {
-		box-shadow: 0 0 0 3px color-mix(in oklch, var(--tern-danger) 25%, transparent);
+		/* The border is red already; a second red line marks focus. */
+		box-shadow:
+			0 0 0 1px var(--tern-danger),
+			0 0 0 4px color-mix(in oklch, var(--tern-danger) 25%, transparent);
 	}
 	.tern-input:disabled {
 		opacity: 0.6;

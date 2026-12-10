@@ -26,7 +26,8 @@
 		<svg viewBox="0 0 16 16"><path class="tick" d="M3.5 8.5l3 3 6-7" /><path class="dash" d="M4 8h8" /></svg>
 	</span>
 	<span class="text">
-		{@render children?.()}
+		<!-- One line box, so a label with a link in it reads as one sentence. -->
+		{#if children}<span>{@render children()}</span>{/if}
 		{#if description}<span class="description" id="tern-check-{uid}">{description}</span>{/if}
 		{#if error}<span class="error" id="tern-check-{uid}-error" role="alert">{error}</span>{/if}
 	</span>

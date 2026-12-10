@@ -18,6 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `FilterBar` and `Pagination` are as tall as the other controls: 36px at the default size, up from 32px for FilterBar's chips.
 - `ToggleGroup` is as tall as a Button of the same size; it was 2px taller.
 
+### Fixed
+
+- A `Checkbox` label with a link in it, such as `SignUp`'s "I agree to the terms", reads as one sentence; the link was put on a line of its own.
+- A focused `Input` or `CronInput` that holds an error now shows it is focused: its border was red already, and the faint red glow was hard to see. A second red line now marks focus.
+- A focused `Slider` thumb shows a solid ring; the soft glow around it was too faint to find.
+- A focused `ScrollArea` draws its ring inside its edge, so a `Resizable` pane or a card that clips its content no longer cuts the ring off.
+- `Resizable` fits its container: its border was added to its width and height, so it stuck out 2px on each axis.
+- A `Banner`'s action row on a phone no longer sticks out past the banner's padding.
+
 ## [1.27.0] - 2026-12-10
 
 ### Added

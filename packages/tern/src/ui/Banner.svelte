@@ -159,6 +159,7 @@
 		.action {
 			order: 3;
 			flex-basis: 100%;
+			box-sizing: border-box;
 			padding-left: calc(18px + 0.75rem);
 		}
 	}

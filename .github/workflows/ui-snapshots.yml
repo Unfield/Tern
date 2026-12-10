@@ -1,0 +1,37 @@
+# Regenerates the screenshot baselines of examples/ui (tests/visual.spec.ts)
+# on the same Linux runner and browser as the e2e job, and uploads them as
+# the ui-snapshots artifact. See "Screenshot tests" in CONTRIBUTING.md.
+name: UI snapshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshots:
+    name: Regenerate UI screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        working-directory: examples/ui
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Take the screenshots
+        run: make ui-snapshots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ui-snapshots
+          path: examples/ui/tests/__screenshots__
+          if-no-files-found: error
+          retention-days: 7

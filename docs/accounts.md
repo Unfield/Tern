@@ -143,6 +143,24 @@ Past a limit, the method returns `ErrTooManyAttempts`, which `FormError` shows a
 
 Sessions live in the database, so `acc.Sessions(ctx)` lists the devices a user is signed in on: a description such as "Firefox on macOS", the IP address, and when it was last used. The current one comes first. `acc.Revoke(ctx, id)` signs one out and `acc.SignOutOthers(ctx)` all but this one. The cookie holds a random token and the database only its SHA-256 hash, so a copy of the database can't sign anyone in.
 
+## Signing in native apps
+
+A native app signs in through the browser, as RFC 8252 recommends: it opens the site's sign-in in a browser sheet (`ASWebAuthenticationSession` on iOS, Custom Tabs on Android), so every way of signing in works there, passkeys and two-step included. Then the site hands the app a session of its own:
+
+1. The app makes a random PKCE verifier and opens a page of the site with its S256 challenge, such as `/app/signed-in?challenge=…`. Signed out, the page sends the user to sign in first.
+2. The page calls `acc.HandOff(ctx, challenge)` and redirects to the app with the code, such as `myapp://signed-in?code=…`.
+3. The app posts the code and its verifier to an endpoint that calls `acc.TakeHandOff(ctx, code, verifier)`. That starts a session for the app's own cookie jar and returns the user.
+
+```go
+code, err := acc.HandOff(ctx, ctx.Request.URL.Query().Get("challenge"))
+if err != nil {
+	return nil, err
+}
+return nil, kit.Redirect(http.StatusSeeOther, "myapp://signed-in?code="+url.QueryEscape(code))
+```
+
+A code works once, for two minutes, and only with the verifier whose challenge it was made for, so another app that catches the redirect can't use it. A wrong verifier uses the code up. Every failure is `ErrInvalidCredentials`, and attempts count as sign-ins for the rate limits. Two-step sign-in isn't asked again, since the handing session passed it. The app's session shows under Devices by the app's User-Agent, and the audit log records it as `user.signed_in` with `via: handoff`.
+
 ## Passkeys
 
 Passkeys sign users in with a fingerprint, face or screen lock: nothing to remember or type, and nothing a phishing site can use. They're WebAuthn discoverable credentials, so signing in needs no email.

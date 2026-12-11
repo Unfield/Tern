@@ -114,6 +114,11 @@ func newHarnessDB(t *testing.T, db *sql.DB, opts ...func(*Options)) *harness {
 			{ID: "/with", Endpoint: post(func(c *kit.Ctx) (any, error) {
 				return acc.SignInWith(c, Identity{Provider: form(c, "provider"), Subject: form(c, "subject"), Email: form(c, "email"), EmailVerified: form(c, "verified") == "1", Name: "X"})
 			})},
+			{ID: "/handoff", Endpoint: post(func(c *kit.Ctx) (any, error) {
+				code, err := acc.HandOff(c, form(c, "challenge"))
+				return map[string]any{"code": code}, err
+			})},
+			{ID: "/handoff/take", Endpoint: post(func(c *kit.Ctx) (any, error) { return acc.TakeHandOff(c, form(c, "code"), form(c, "verifier")) })},
 			{ID: "/identities", Endpoint: post(func(c *kit.Ctx) (any, error) { return acc.Identities(c) })},
 			{ID: "/unlink", Endpoint: post(func(c *kit.Ctx) (any, error) { return nil, acc.Unlink(c, form(c, "provider")) })},
 			{ID: "/delete", Endpoint: post(func(c *kit.Ctx) (any, error) { return nil, acc.DeleteAccount(c) })},

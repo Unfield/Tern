@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-11
+
+### Added
+
+- accounts: `HandOff` and `TakeHandOff` give a signed-in session to a native app that signed in through the browser (RFC 8252), with a one-time code bound to a PKCE S256 challenge. See "Signing in native apps" in docs/accounts.md.
+
 ### Security
 
 - golang.org/x/net is v0.64.0, which fixes GO-2026-7051: an autocert host whitelist could spend too much CPU on a crafted host name.
@@ -709,7 +715,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.28.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.29.0...HEAD
+[1.29.0]: https://github.com/Unfield/Tern/releases/tag/v1.29.0
 [1.28.0]: https://github.com/Unfield/Tern/releases/tag/v1.28.0
 [1.27.0]: https://github.com/Unfield/Tern/releases/tag/v1.27.0
 [1.26.0]: https://github.com/Unfield/Tern/releases/tag/v1.26.0

@@ -34,6 +34,12 @@ const lastSeenEvery = 5 * time.Minute
 const shortSession = 24 * time.Hour
 
 func (a *Accounts) startSession(c *kit.Ctx, u *User, remember bool) error {
+	return a.startSessionVia(c, u, remember, "")
+}
+
+// startSessionVia starts a session, noting in the audit log how it was
+// started when that's not a sign-in, such as "handoff".
+func (a *Accounts) startSessionVia(c *kit.Ctx, u *User, remember bool, via string) error {
 	token, id := newToken()
 	now := time.Now()
 	length := shortSession
@@ -63,7 +69,11 @@ func (a *Accounts) startSession(c *kit.Ctx, u *User, remember bool) error {
 	st.teamMu.Lock()
 	st.teamID, st.team, st.teamLoaded = 0, nil, false
 	st.teamMu.Unlock()
-	a.Audit(c, Event{Action: "user.signed_in"})
+	ev := Event{Action: "user.signed_in"}
+	if via != "" {
+		ev.Data = map[string]string{"via": via}
+	}
+	a.Audit(c, ev)
 	a.noteDevice(c, u)
 	return nil
 }

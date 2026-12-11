@@ -147,6 +147,18 @@ func TestTagsAndTTL(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
+		// The last fetch may have started another refresh; wait until the
+		// newest value is stored, so no write races the test's cleanup.
+		for {
+			e, ok, err := c.Lookup(ctx, k2)
+			if err == nil && ok && string(e.Value) == fmt.Sprintf("v%d", n.Load()) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the background refresh never settled")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 	})
 }
 

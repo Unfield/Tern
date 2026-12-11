@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- golang.org/x/net is v0.64.0, which fixes GO-2026-7051: an autocert host whitelist could spend too much CPU on a crafted host name.
+
 ## [1.28.0] - 2026-12-10
 
 ### Added

@@ -329,7 +329,7 @@ func (rt *Realm) setupArray() {
 	}
 	reduce("reduce", false)
 	reduce("reduceRight", true)
-	rt.method(p, "fill", 1, func(this Value, args []Value) Value {
+	rt.method(p, "fill", 1, rt.onCopy(func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		start := relIndex(Arg(args, 1), len(a), 0)
@@ -338,7 +338,7 @@ func (rt *Realm) setupArray() {
 			a[i] = Arg(args, 0)
 		}
 		return o
-	})
+	}))
 	var flatten func(out, a []Value, depth float64) []Value
 	flatten = func(out, a []Value, depth float64) []Value {
 		for _, v := range a {
@@ -408,15 +408,15 @@ func (rt *Realm) setupArray() {
 		return Join(rt.elems(this), ",")
 	})
 	rt.method(p, "toLocaleString", 0, func(this Value, _ []Value) Value { return Join(rt.elems(this), ",") })
-	rt.arrayPush = rt.method(p, "push", 1, func(this Value, args []Value) Value {
+	rt.arrayPush = rt.method(p, "push", 1, rt.onCopy(func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		if o.frozen {
 			panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
 		}
 		*o.array = append(*o.array, args...)
 		return float64(len(*o.array))
-	})
-	rt.method(p, "pop", 0, func(this Value, _ []Value) Value {
+	}))
+	rt.method(p, "pop", 0, rt.onCopy(func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if len(a) == 0 {
@@ -425,8 +425,8 @@ func (rt *Realm) setupArray() {
 		v := a[len(a)-1]
 		*o.array = a[:len(a)-1]
 		return v
-	})
-	rt.method(p, "shift", 0, func(this Value, _ []Value) Value {
+	}))
+	rt.method(p, "shift", 0, rt.onCopy(func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if len(a) == 0 {
@@ -435,12 +435,12 @@ func (rt *Realm) setupArray() {
 		v := a[0]
 		*o.array = append([]Value(nil), a[1:]...)
 		return v
-	})
-	rt.method(p, "unshift", 1, func(this Value, args []Value) Value {
+	}))
+	rt.method(p, "unshift", 1, rt.onCopy(func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		*o.array = append(append([]Value(nil), args...), *o.array...)
 		return float64(len(*o.array))
-	})
+	}))
 	rt.method(p, "slice", 2, func(this Value, args []Value) Value {
 		a := rt.rawElems(this)
 		start := relIndex(Arg(args, 0), len(a), 0)
@@ -467,27 +467,27 @@ func (rt *Realm) setupArray() {
 		kept = append(append(append([]Value(nil), a[:start]...), items...), a[start+del:]...)
 		return kept, removed
 	}
-	rt.method(p, "splice", 2, func(this Value, args []Value) Value {
+	rt.method(p, "splice", 2, rt.onCopy(func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		kept, removed := splice(*o.array, args)
 		*o.array = kept
 		return rt.NewArray(removed)
-	})
+	}))
 	rt.method(p, "toSpliced", 2, func(this Value, args []Value) Value {
 		kept, _ := splice(rt.elems(this), args)
 		return rt.NewArray(kept)
 	})
-	rt.method(p, "reverse", 0, func(this Value, _ []Value) Value {
+	rt.method(p, "reverse", 0, rt.onCopy(func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		slices.Reverse(*o.array)
 		return o
-	})
+	}))
 	rt.method(p, "toReversed", 0, func(this Value, _ []Value) Value {
 		a := append([]Value(nil), rt.elems(this)...)
 		slices.Reverse(a)
 		return rt.NewArray(a)
 	})
-	rt.method(p, "sort", 1, func(this Value, args []Value) Value {
+	rt.method(p, "sort", 1, rt.onCopy(func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if o.holes {
@@ -510,7 +510,7 @@ func (rt *Realm) setupArray() {
 		}
 		rt.sortValues(a, Arg(args, 0))
 		return o
-	})
+	}))
 	rt.method(p, "toSorted", 1, func(this Value, args []Value) Value {
 		a := append([]Value(nil), rt.elems(this)...)
 		rt.sortValues(a, Arg(args, 0))
@@ -741,4 +741,32 @@ func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 	}
 	*o.array = append(*o.array, x)
 	return true
+}
+
+// onCopy makes a mutating method work on array-likes and proxies, such as
+// Svelte's $state arrays in the client runtime: the method runs on a copy
+// of the elements, which are then written back through the object's own
+// [[Get]] and [[Set]]. Real arrays take the fast path.
+func (rt *Realm) onCopy(fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
+	return func(this Value, args []Value) Value {
+		o, ok := this.(*Object)
+		if !ok || o.array != nil {
+			return fn(this, args)
+		}
+		old := ListFromArrayLike(o)
+		tmp := rt.NewArray(old)
+		r := fn(tmp, args)
+		elems := tmp.Elems()
+		for i, v := range elems {
+			o.Set(Itoa(i), v)
+		}
+		for i := len(elems); i < len(old); i++ {
+			o.Delete(Itoa(i))
+		}
+		o.Set("length", float64(len(elems)))
+		if r == Value(tmp) {
+			return o // reverse, sort and fill return this
+		}
+		return r
+	}
 }

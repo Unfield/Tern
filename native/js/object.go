@@ -417,6 +417,12 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 	if !ok {
 		panic(TypeErrorf("Cannot create property '%s' on %s", keyName(key), Typeof(receiver)))
 	}
+	if r.proxy != nil && r.proxy.trap("defineProperty") == nil {
+		// Receiver.[[DefineOwnProperty]] on a proxy without the trap is
+		// its target's: new Proxy([], {}) then p[0] = v writes the array.
+		r.proxy.target.SetFrom(key, v, r.proxy.target)
+		return
+	}
 	if i := r.find(key); i >= 0 {
 		r.slots[i] = v
 		r.touched()

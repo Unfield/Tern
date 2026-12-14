@@ -1,0 +1,6 @@
+┌─ Heute ─────────────────────────┐
+│ 1 von 1 offen                   │
+│ [ ] Neu 1                       │
+│ [Filter: all] [Neu] [Aufräumen] │
+└─────────────────────────────────┘
+[{"view":"VStack","props":{"title":"Heute"},"children":[{"view":"Text","props":{"bold":""},"label":"1 von 1 offen"},{"view":"HStack","children":[{"view":"Button","props":{"id":"t101"},"label":" ","events":["click"]},{"view":"Text","label":"Neu 1"}]},{"view":"HStack","children":[{"view":"Button","props":{"id":"filter"},"label":"Filter: all","events":["click"]},{"view":"Button","props":{"id":"add"},"label":"Neu","events":["click"]},{"view":"Button","props":{"id":"clear"},"label":"Aufräumen","events":["click"]}]}]}]

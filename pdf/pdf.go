@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // Units for page sizes and margins, which are in points (1/72 inch).
@@ -102,17 +104,48 @@ func Render(src string, opts Options) ([]byte, error) {
 
 // Write lays out the HTML document src and writes it to w as a PDF.
 func Write(w io.Writer, src string, opts Options) error {
-	fonts, err := newFontSet(opts.Fonts)
+	fonts := make([]layout.Font, len(opts.Fonts))
+	for i, f := range opts.Fonts {
+		fonts[i] = layout.Font(f)
+	}
+	lo := layout.Options{PageSize: layout.Size(opts.PageSize), Fonts: fonts, Images: opts.Images}
+	if opts.Margins != nil {
+		m := layout.Margins(*opts.Margins)
+		lo.Margins = &m
+	}
+	fs, err := layout.NewFontSet(fonts)
 	if err != nil {
 		return err
 	}
-	d, err := parseDocument(src, &opts, fonts)
+	d, err := layout.ParseDocument(src, &lo, fs)
 	if err != nil {
 		return err
 	}
-	pages := d.layout()
-	if _, err := w.Write(d.write(pages)); err != nil {
+	doc := &document{Document: d, opts: &opts}
+	if _, err := w.Write(doc.write(d.Paginate())); err != nil {
 		return fmt.Errorf("pdf: %w", err)
 	}
 	return nil
 }
+
+// Font is a TrueType font for documents to use by its family name in
+// font-family.
+type Font struct {
+	// Family is the name CSS uses, such as "Inter". Names match without
+	// regard to case.
+	Family string
+	// Weight is the CSS weight: 400 is regular, 700 bold. Zero means 400.
+	Weight int
+	// Italic marks an italic or oblique face.
+	Italic bool
+	// Data is the font file: TrueType outlines (.ttf, or .otf with glyf
+	// tables). Fonts with CFF outlines are not supported.
+	Data []byte
+}
+
+// The families of the built-in Go fonts. DefaultFamily is used for text
+// whose font-family names no registered family.
+const (
+	DefaultFamily = "Go"
+	MonoFamily    = "Go Mono"
+)

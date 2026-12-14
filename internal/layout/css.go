@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"strconv"

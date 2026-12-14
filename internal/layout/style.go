@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"cmp"
@@ -38,20 +38,20 @@ var displays = map[string]display{
 	"table-column": dNone, "table-column-group": dNone,
 }
 
-type borderSide struct {
-	width    float64
-	style    string // solid, dashed, dotted, or "" for none
-	color    rgba
+type BorderSide struct {
+	Width    float64
+	Style    string // solid, dashed, dotted, or "" for none
+	Color    Rgba
 	colorSet bool // false means currentcolor
 }
 
-// visible reports whether the border is drawn.
-func (b borderSide) visible() bool { return b.style != "" && b.width > 0 }
+// Visible reports whether the border is drawn.
+func (b BorderSide) Visible() bool { return b.Style != "" && b.Width > 0 }
 
 // used returns the border's color, given the element's text color.
-func (b borderSide) used(text rgba) rgba {
+func (b BorderSide) used(text Rgba) Rgba {
 	if b.colorSet {
-		return b.color
+		return b.Color
 	}
 	return text
 }
@@ -68,7 +68,7 @@ type style struct {
 	fontSize      float64
 	weight        int
 	italic        bool
-	color         rgba
+	color         Rgba
 	lineHeight    lineHeight
 	textAlign     string // left, right, center, justify
 	whiteSpace    string // normal, nowrap, pre, pre-wrap, pre-line
@@ -85,12 +85,12 @@ type style struct {
 	display                                  display
 	decoration                               string // underline, line-through
 	margin, padding                          [4]length
-	border                                   [4]borderSide
+	border                                   [4]BorderSide
 	radius                                   [4]float64 // tl, tr, br, bl
 	width, height                            length
 	minWidth, maxWidth, minHeight, maxHeight length
 	borderBox                                bool
-	bg                                       rgba
+	bg                                       Rgba
 	direction                                string // row, column (flex)
 	wrap                                     bool
 	justify, alignItems, alignSelf           string
@@ -105,10 +105,10 @@ type style struct {
 
 // Sides index margin, padding and border.
 const (
-	top = iota
-	right
-	bottom
-	left
+	Top = iota
+	Right
+	Bottom
+	Left
 )
 
 func initialStyle() *style {
@@ -116,7 +116,7 @@ func initialStyle() *style {
 		families:   []string{DefaultFamily},
 		fontSize:   12,
 		weight:     400,
-		color:      rgba{0, 0, 0, 1},
+		color:      Rgba{0, 0, 0, 1},
 		lineHeight: lineHeight{v: 0}, // normal
 		textAlign:  "left",
 		whiteSpace: "normal",
@@ -154,14 +154,14 @@ func inherit(parent *style) *style {
 }
 
 // lineHeightPt is the used line height.
-func (s *style) lineHeightPt(f *face) float64 {
+func (s *style) lineHeightPt(f *Face) float64 {
 	switch {
 	case s.lineHeight.factor:
 		return s.lineHeight.v * s.fontSize
 	case s.lineHeight.v > 0:
 		return s.lineHeight.v
 	}
-	return (f.ascent + f.descent + f.lineGap) * s.fontSize
+	return (f.Ascent + f.Descent + f.lineGap) * s.fontSize
 }
 
 func (s *style) maxW() (length, bool) { return s.maxWidth, s.maxWidth.v >= 0 || s.maxWidth.u == uPct }
@@ -496,32 +496,32 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		case strings.HasSuffix(name, "-width"):
 			switch lower {
 			case "thin":
-				b.width = 0.75
+				b.Width = 0.75
 			case "medium":
-				b.width = 2.25
+				b.Width = 2.25
 			case "thick":
-				b.width = 3.75
+				b.Width = 3.75
 			default:
 				if l, ok := lengthOf(v); ok && l.fixed() && l.v >= 0 {
-					b.width = l.v
+					b.Width = l.v
 				}
 			}
 		case strings.HasSuffix(name, "-style"):
 			switch lower {
 			case "none", "hidden":
-				b.style = ""
+				b.Style = ""
 			case "dashed", "dotted":
-				b.style = lower
+				b.Style = lower
 			default:
 				if borderStyles[lower] {
-					b.style = "solid"
+					b.Style = "solid"
 				}
 			}
 		case strings.HasSuffix(name, "-color"):
 			if lower == "currentcolor" {
-				b.color, b.colorSet = rgba{}, false
+				b.Color, b.colorSet = Rgba{}, false
 			} else if c, ok := parseColor(v, s.color); ok {
-				b.color, b.colorSet = c, true
+				b.Color, b.colorSet = c, true
 			}
 		}
 		return
@@ -771,11 +771,11 @@ func (s *style) copyProp(name string, src *style) {
 		case "padding-" + sd:
 			s.padding[i] = src.padding[i]
 		case "border-" + sd + "-width":
-			s.border[i].width = src.border[i].width
+			s.border[i].Width = src.border[i].Width
 		case "border-" + sd + "-style":
-			s.border[i].style = src.border[i].style
+			s.border[i].Style = src.border[i].Style
 		case "border-" + sd + "-color":
-			s.border[i].color, s.border[i].colorSet = src.border[i].color, src.border[i].colorSet
+			s.border[i].Color, s.border[i].colorSet = src.border[i].Color, src.border[i].colorSet
 		}
 	}
 }

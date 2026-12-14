@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"fmt"
@@ -23,7 +23,7 @@ input { display: inline-block; padding: 1px 2px; border: 2px solid #767676; back
 // A Layout lays out element trees with a stylesheet. It is not safe for
 // concurrent use.
 type Layout struct {
-	fonts *fontSet
+	fonts *FontSet
 	ua    stylesheet
 	css   stylesheet
 	opts  Options
@@ -74,7 +74,7 @@ type FontFile struct {
 
 // NewLayout parses css, the app's stylesheet.
 func NewLayout(css string, opts Options) (*Layout, error) {
-	fonts, err := newFontSet(opts.Fonts)
+	fonts, err := NewFontSet(opts.Fonts)
 	if err != nil {
 		return nil, err
 	}
@@ -97,18 +97,18 @@ func (lt *Layout) Fonts() []FontFile {
 	var out []FontFile
 	for _, faces := range lt.fonts.families {
 		for _, f := range faces {
-			out = append(out, FontFile{Key: faceKey(f), Data: f.data})
+			out = append(out, FontFile{Key: faceKey(f), Data: f.Data})
 		}
 	}
 	return out
 }
 
-func faceKey(f *face) string {
+func faceKey(f *Face) string {
 	style := "normal"
-	if f.italic {
+	if f.Italic {
 		style = "italic"
 	}
-	return fmt.Sprintf("%s/%d/%s", f.family, f.weight, style)
+	return fmt.Sprintf("%s/%d/%s", f.Family, f.Weight, style)
 }
 
 const ptToPx = 1 / pxToPt
@@ -152,10 +152,10 @@ func structural(rules []rule) bool {
 // wide, and returns the items in paint order and the page's height and
 // background.
 func (lt *Layout) Lay(root *html.Node, width float64) (items []LayoutItem, height float64, bg [4]float64) {
-	d := &document{opts: &lt.opts, fonts: lt.fonts, images: map[string]*bitmap{}}
+	d := &Document{Opts: &lt.opts, Fonts: lt.fonts, images: map[string]*Bitmap{}}
 	st := &styler{ua: lt.ua, author: lt.css, cache: lt.styles}
 	cw := width * pxToPt
-	d.size = Size{cw, 1e9}
+	d.Size = Size{cw, 1e9}
 	b := &builder{d: d, st: st}
 	d.root = b.element(root, lt.root)
 	if d.root == nil {
@@ -163,38 +163,38 @@ func (lt *Layout) Lay(root *html.Node, width float64) (items []LayoutItem, heigh
 	}
 	pageBG := d.root.st.bg
 	for _, c := range d.root.children {
-		if c.tag == "body" && !pageBG.visible() {
+		if c.tag == "body" && !pageBG.Visible() {
 			pageBG = c.st.bg
 		}
 	}
-	l := &layouter{d: d, faces: map[*style]*face{}, c: &canvas{items: make([]item, 0, lt.items+lt.items/4)}, keepBoxes: true}
+	l := &layouter{d: d, faces: map[*style]*Face{}, c: &canvas{items: make([]Item, 0, lt.items+lt.items/4)}, keepBoxes: true}
 	rm := d.root.st.marginsOf(cw)
-	total := rm[top] + l.block(d.root, 0, rm[top], cw, blockOpts{noCollapse: true}) + rm[bottom]
+	total := rm[Top] + l.block(d.root, 0, rm[Top], cw, blockOpts{noCollapse: true}) + rm[Bottom]
 
 	lt.items = len(l.c.items)
-	col := func(c rgba) [4]float64 { return [4]float64{c.r, c.g, c.b, c.a} }
+	col := func(c Rgba) [4]float64 { return [4]float64{c.R, c.G, c.B, c.A} }
 	items = make([]LayoutItem, 0, len(l.c.items))
 	for _, it := range l.c.items {
-		out := LayoutItem{Node: it.node, X: it.x * ptToPx, Y: it.y * ptToPx, W: it.w * ptToPx, H: it.h * ptToPx, Color: col(it.color)}
-		switch it.kind {
-		case iBox:
+		out := LayoutItem{Node: it.node, X: it.X * ptToPx, Y: it.Y * ptToPx, W: it.W * ptToPx, H: it.H * ptToPx, Color: col(it.Color)}
+		switch it.Kind {
+		case IBox:
 			out.Kind = "box"
 			for i := range 4 {
-				out.Radius[i] = it.radius[i] * ptToPx
+				out.Radius[i] = it.Radius[i] * ptToPx
 				out.Padding[i] = it.pad[i] * ptToPx
-				if s := it.border[i]; s.visible() {
-					out.Border[i] = LayoutBorder{Width: s.width * ptToPx, Color: col(s.color)}
+				if s := it.Border[i]; s.Visible() {
+					out.Border[i] = LayoutBorder{Width: s.Width * ptToPx, Color: col(s.Color)}
 				}
 			}
-		case iText:
+		case IText:
 			out.Kind = "text"
-			out.Text = it.text
-			out.Font = faceKey(it.face)
-			out.Size = it.size * ptToPx
-			out.Baseline = it.y * ptToPx
-			out.Y = (it.y - it.face.ascent*it.size) * ptToPx
-			out.H = (it.face.ascent + it.face.descent) * it.size * ptToPx
-		case iRect:
+			out.Text = it.Text
+			out.Font = faceKey(it.Face)
+			out.Size = it.Size * ptToPx
+			out.Baseline = it.Y * ptToPx
+			out.Y = (it.Y - it.Face.Ascent*it.Size) * ptToPx
+			out.H = (it.Face.Ascent + it.Face.Descent) * it.Size * ptToPx
+		case IRect:
 			out.Kind = "rect"
 		default:
 			continue

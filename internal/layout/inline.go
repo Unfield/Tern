@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"math"
@@ -74,9 +74,9 @@ func (c *collector) node(b *box) {
 			c.href = b.href
 		}
 		m, bd, pd := b.st.marginsOf(c.cw), b.st.borders(), b.st.paddingsOf(c.cw)
-		c.out = append(c.out, piece{kind: pOpen, st: b.st, box: b, href: c.href, w: m[left] + bd[left] + pd[left]})
+		c.out = append(c.out, piece{kind: pOpen, st: b.st, box: b, href: c.href, w: m[Left] + bd[Left] + pd[Left]})
 		c.children(b)
-		c.out = append(c.out, piece{kind: pClose, st: b.st, box: b, href: c.href, w: m[right] + bd[right] + pd[right]})
+		c.out = append(c.out, piece{kind: pClose, st: b.st, box: b, href: c.href, w: m[Right] + bd[Right] + pd[Right]})
 		c.href = saved
 	default:
 		var w, h float64
@@ -102,7 +102,7 @@ func wraps(st *style) bool {
 
 func (c *collector) text(s string, st *style) {
 	f := c.l.face(st)
-	fonts := c.l.d.fonts
+	fonts := c.l.d.Fonts
 	width := func(t string) float64 {
 		return fonts.measure(f, t)*st.fontSize + st.letterSpacing*float64(utf8.RuneCountInString(t))
 	}
@@ -184,7 +184,7 @@ func (l *layouter) atomicSize(b *box, cw float64) (w, h float64) {
 	m := b.st.marginsOf(cw)
 	bw := l.shrinkWidth(b, cw)
 	h = l.measure(func() float64 { return l.block(b, 0, 0, cw, blockOpts{width: bw, noCollapse: true}) })
-	return bw + m[left] + m[right], h + m[top] + m[bottom]
+	return bw + m[Left] + m[Right], h + m[Top] + m[Bottom]
 }
 
 // shrinkWidth is the border-box width of a box sized to its content, as
@@ -200,8 +200,8 @@ func (l *layouter) shrinkWidth(b *box, cw float64) float64 {
 		return math.Max(st.clampWidth(w, cw), st.frameX(cw))
 	}
 	minW, maxW := l.intrinsic(b)
-	avail := cw - m[left] - m[right]
-	w := math.Min(math.Max(minW, avail), maxW) - m[left] - m[right]
+	avail := cw - m[Left] - m[Right]
+	w := math.Min(math.Max(minW, avail), maxW) - m[Left] - m[Right]
 	return math.Max(st.clampWidth(w, cw), st.frameX(cw))
 }
 
@@ -233,7 +233,7 @@ func (l *layouter) lines(ps []piece, avail, indent float64) []line {
 		if n := len(cur.pieces); n > 0 && !forced {
 			if p := &cur.pieces[n-1]; p.shy {
 				p.text += "-"
-				p.w += l.d.fonts.measure(l.face(p.st), "-") * p.st.fontSize
+				p.w += l.d.Fonts.measure(l.face(p.st), "-") * p.st.fontSize
 			}
 		}
 		cur.forced = forced
@@ -333,7 +333,7 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 		f := l.face(q.st)
 		fit, w := 0, 0.0
 		for idx, r := range q.text {
-			rw := l.d.fonts.measure(f, string(r))*q.st.fontSize + q.st.letterSpacing
+			rw := l.d.Fonts.measure(f, string(r))*q.st.fontSize + q.st.letterSpacing
 			if *total+w+rw > room+eps && (fit > 0 || *total > 0) {
 				break
 			}
@@ -351,7 +351,7 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 		if tail.text == "" {
 			return k + 1
 		}
-		tail.w = l.d.fonts.measure(f, tail.text)*q.st.fontSize + q.st.letterSpacing*float64(utf8.RuneCountInString(tail.text))
+		tail.w = l.d.Fonts.measure(f, tail.text)*q.st.fontSize + q.st.letterSpacing*float64(utf8.RuneCountInString(tail.text))
 		ps[k] = tail
 		return k
 	}
@@ -362,7 +362,7 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 func (l *layouter) metrics(p piece) (above, below float64) {
 	if p.kind == pAtomic {
 		if p.box.st.valign == "middle" {
-			x := l.face(p.st).ascent * p.st.fontSize * 0.25
+			x := l.face(p.st).Ascent * p.st.fontSize * 0.25
 			return p.h/2 + x, p.h/2 - x
 		}
 		return p.h, 0
@@ -374,7 +374,7 @@ func (l *layouter) metrics(p piece) (above, below float64) {
 // baseline: the font's ascent and descent plus half the leading each.
 func (l *layouter) strut(st *style) (above, below float64) {
 	f := l.face(st)
-	a, d := f.ascent*st.fontSize, f.descent*st.fontSize
+	a, d := f.Ascent*st.fontSize, f.Descent*st.fontSize
 	half := (st.lineHeightPt(f) - a - d) / 2
 	return a + half, d + half
 }
@@ -463,7 +463,7 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		extra = free / float64(gaps)
 	}
 
-	var deco, fg []item
+	var deco, fg []Item
 	starts := map[*box]float64{}
 	for _, b := range open {
 		starts[b] = x
@@ -474,14 +474,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		bst := b.st
 		f := l.face(bst)
 		bd, pd := bst.borders(), bst.paddingsOf(avail)
-		t := baseline - f.ascent*bst.fontSize - pd[top] - bd[top]
-		bot := baseline + f.descent*bst.fontSize + pd[bottom] + bd[bottom]
-		if it := boxItem(bst, x0, t, x1-x0, bot-t); it.kind != iNone {
+		t := baseline - f.Ascent*bst.fontSize - pd[Top] - bd[Top]
+		bot := baseline + f.Descent*bst.fontSize + pd[Bottom] + bd[Bottom]
+		if it := boxItem(bst, x0, t, x1-x0, bot-t); it.Kind != INone {
 			deco = append(deco, it)
 		}
 	}
 	px := x
-	var run *item
+	var run *Item
 	runHref := ""
 	flush := func() {
 		if run == nil {
@@ -489,7 +489,7 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		}
 		fg = append(fg, *run)
 		if runHref != "" {
-			fg = append(fg, item{kind: iLink, x: run.x, y: y, w: run.w, h: ln.above + ln.below, href: runHref})
+			fg = append(fg, Item{Kind: ILink, X: run.X, Y: y, W: run.W, H: ln.above + ln.below, Href: runHref})
 		}
 		run = nil
 	}
@@ -498,14 +498,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		case pOpen:
 			flush()
 			m := p.st.marginsOf(avail)
-			starts[p.box] = px + m[left]
+			starts[p.box] = px + m[Left]
 			open = append(open, p.box)
 			px += p.w
 		case pClose:
 			flush()
 			m := p.st.marginsOf(avail)
 			if s, ok := starts[p.box]; ok {
-				spanDeco(p.box, s, px+p.w-m[right])
+				spanDeco(p.box, s, px+p.w-m[Right])
 				delete(starts, p.box)
 			}
 			for k := len(open) - 1; k >= 0; k-- {
@@ -525,15 +525,15 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 				continue
 			}
 			f := l.face(p.st)
-			if run != nil && (run.face != f || run.size != p.st.fontSize || run.color != p.st.color || run.spacing != p.st.letterSpacing || runHref != p.href || run.deco != p.st.decoration) {
+			if run != nil && (run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
 				flush()
 			}
 			if run == nil {
-				run = &item{kind: iText, x: px, y: baseline, face: f, size: p.st.fontSize, color: p.st.color, spacing: p.st.letterSpacing, deco: p.st.decoration}
+				run = &Item{Kind: IText, X: px, Y: baseline, Face: f, Size: p.st.fontSize, Color: p.st.color, Spacing: p.st.letterSpacing, Deco: p.st.decoration}
 				runHref = p.href
 			}
-			run.text += p.text
-			run.w += p.w
+			run.Text += p.text
+			run.W += p.w
 			px += p.w
 			if p.kind == pSpace && justify {
 				flush()
@@ -543,15 +543,15 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			flush()
 			ab := p.box
 			m := ab.st.marginsOf(avail)
-			bw := p.w - m[left] - m[right]
+			bw := p.w - m[Left] - m[Right]
 			above, _ := l.metrics(p)
-			ty := baseline - above + m[top]
+			ty := baseline - above + m[Top]
 			saved := l.c.band
 			l.c.band = 0
-			l.block(ab, px+m[left], ty, avail, blockOpts{width: bw, noCollapse: true})
+			l.block(ab, px+m[Left], ty, avail, blockOpts{width: bw, noCollapse: true})
 			l.c.band = saved
 			if p.href != "" {
-				fg = append(fg, item{kind: iLink, x: px + m[left], y: ty, w: bw, h: p.h - m[top] - m[bottom], href: p.href})
+				fg = append(fg, Item{Kind: ILink, X: px + m[Left], Y: ty, W: bw, H: p.h - m[Top] - m[Bottom], Href: p.href})
 			}
 			px += p.w
 		}
@@ -565,7 +565,7 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 	}
 	for _, it := range fg {
 		l.emit(it)
-		if it.kind == iText && it.deco != "" {
+		if it.Kind == IText && it.Deco != "" {
 			l.emit(decorationLine(it))
 		}
 	}
@@ -573,12 +573,12 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 }
 
 // decorationLine is the underline or line-through of a text run.
-func decorationLine(t item) item {
-	f := t.face
-	thick := math.Max(0.5, t.size*f.underlineThickness)
-	y := t.y + t.size*f.underlinePosition
-	if t.deco == "line-through" {
-		y = t.y - t.size*f.capHeight*0.45 - thick/2
+func decorationLine(t Item) Item {
+	f := t.Face
+	thick := math.Max(0.5, t.Size*f.underlineThickness)
+	y := t.Y + t.Size*f.underlinePosition
+	if t.Deco == "line-through" {
+		y = t.Y - t.Size*f.CapHeight*0.45 - thick/2
 	}
-	return item{kind: iRect, x: t.x, y: y, w: t.w, h: thick, color: t.color}
+	return Item{Kind: IRect, X: t.X, Y: y, W: t.W, H: thick, Color: t.Color}
 }

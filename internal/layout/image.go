@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"bytes"
@@ -16,22 +16,22 @@ import (
 	_ "golang.org/x/image/webp" // WebP images
 )
 
-// bitmap is a decoded image, ready to embed.
-type bitmap struct {
-	w, h int // pixels
-	// dct holds a JPEG file, embedded as it is.
-	dct        []byte
-	colorSpace string // DeviceRGB, DeviceGray or DeviceCMYK
-	samples    []byte // 8 bits per component, when not dct
-	alpha      []byte // 8-bit alpha, or nil when opaque
-	invert     bool   // Adobe CMYK JPEGs store inverted values
+// Bitmap is a decoded image, ready to embed.
+type Bitmap struct {
+	W, H int // pixels
+	// Dct holds a JPEG file, embedded as it is.
+	Dct        []byte
+	ColorSpace string // DeviceRGB, DeviceGray or DeviceCMYK
+	Samples    []byte // 8 bits per component, when not dct
+	Alpha      []byte // 8-bit alpha, or nil when opaque
+	Invert     bool   // Adobe CMYK JPEGs store inverted values
 }
 
 // maxImagePixels bounds the size of an image, so a small file can't
 // demand gigabytes of memory.
 const maxImagePixels = 50_000_000
 
-func (d *document) image(src string) (*bitmap, error) {
+func (d *Document) image(src string) (*Bitmap, error) {
 	if img, ok := d.images[src]; ok {
 		return img, nil
 	}
@@ -47,7 +47,7 @@ func (d *document) image(src string) (*bitmap, error) {
 	return img, nil
 }
 
-func (d *document) loadImage(src string) ([]byte, error) {
+func (d *Document) loadImage(src string) ([]byte, error) {
 	if src == "" {
 		return nil, errors.New("pdf: an <img> has no src")
 	}
@@ -71,10 +71,10 @@ func (d *document) loadImage(src string) ([]byte, error) {
 		}
 		return []byte(s), nil
 	}
-	if d.opts.Images == nil {
+	if d.Opts.Images == nil {
 		return nil, fmt.Errorf("pdf: image %s: set Options.Images to load images that aren't data: URLs", shortSrc(src))
 	}
-	b, err := d.opts.Images(src)
+	b, err := d.Opts.Images(src)
 	if err != nil {
 		return nil, fmt.Errorf("pdf: image %s: %w", shortSrc(src), err)
 	}
@@ -95,7 +95,7 @@ func shortSrc(src string) string {
 	return src
 }
 
-func decodeImage(data []byte) (*bitmap, error) {
+func decodeImage(data []byte) (*Bitmap, error) {
 	cfg, format, err := stdimage.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -104,14 +104,14 @@ func decodeImage(data []byte) (*bitmap, error) {
 		return nil, fmt.Errorf("unsupported size %dx%d", cfg.Width, cfg.Height)
 	}
 	if format == "jpeg" {
-		img := &bitmap{w: cfg.Width, h: cfg.Height, dct: data}
+		img := &Bitmap{W: cfg.Width, H: cfg.Height, Dct: data}
 		switch cfg.ColorModel {
 		case color.GrayModel:
-			img.colorSpace = "DeviceGray"
+			img.ColorSpace = "DeviceGray"
 		case color.CMYKModel:
-			img.colorSpace, img.invert = "DeviceCMYK", true
+			img.ColorSpace, img.Invert = "DeviceCMYK", true
 		default:
-			img.colorSpace = "DeviceRGB"
+			img.ColorSpace = "DeviceRGB"
 		}
 		return img, nil
 	}
@@ -120,7 +120,7 @@ func decodeImage(data []byte) (*bitmap, error) {
 		return nil, err
 	}
 	b := m.Bounds()
-	img := &bitmap{w: b.Dx(), h: b.Dy()}
+	img := &Bitmap{W: b.Dx(), H: b.Dy()}
 	gray := true
 	opaque := true
 	switch m.(type) {
@@ -128,23 +128,23 @@ func decodeImage(data []byte) (*bitmap, error) {
 	default:
 		gray = false
 	}
-	n := img.w * img.h
+	n := img.W * img.H
 	comps := 3
 	if gray {
 		comps = 1
-		img.colorSpace = "DeviceGray"
+		img.ColorSpace = "DeviceGray"
 	} else {
-		img.colorSpace = "DeviceRGB"
+		img.ColorSpace = "DeviceRGB"
 	}
-	img.samples = make([]byte, 0, n*comps)
+	img.Samples = make([]byte, 0, n*comps)
 	alpha := make([]byte, 0, n)
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := color.NRGBAModel.Convert(m.At(x, y)).(color.NRGBA)
 			if gray {
-				img.samples = append(img.samples, c.R)
+				img.Samples = append(img.Samples, c.R)
 			} else {
-				img.samples = append(img.samples, c.R, c.G, c.B)
+				img.Samples = append(img.Samples, c.R, c.G, c.B)
 			}
 			alpha = append(alpha, c.A)
 			if c.A != 0xff {
@@ -153,7 +153,7 @@ func decodeImage(data []byte) (*bitmap, error) {
 		}
 	}
 	if !opaque {
-		img.alpha = alpha
+		img.Alpha = alpha
 	}
 	return img, nil
 }

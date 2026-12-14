@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import "math"
 
@@ -83,11 +83,11 @@ func collapseBorders(g *tgrid) {
 		var prev *style
 		for _, c := range r.cells {
 			st := *c.b.st
-			if prev != nil && prev.border[right].visible() {
-				st.border[left] = borderSide{}
+			if prev != nil && prev.border[Right].Visible() {
+				st.border[Left] = BorderSide{}
 			}
-			if a := above[c.col]; a != nil && a.border[bottom].visible() {
-				st.border[top] = borderSide{}
+			if a := above[c.col]; a != nil && a.border[Bottom].Visible() {
+				st.border[Top] = BorderSide{}
 			}
 			c.b.st = &st
 			prev = &st
@@ -332,9 +332,9 @@ func (l *layouter) table(b *box, x, y, w float64) float64 {
 }
 
 // rowItem is the background of a row or row group.
-func rowItem(st *style, x, y, w, h float64) item {
-	if !st.bg.visible() || st.hidden {
-		return item{}
+func rowItem(st *style, x, y, w, h float64) Item {
+	if !st.bg.Visible() || st.hidden {
+		return Item{}
 	}
-	return item{kind: iBox, x: x, y: y, w: w, h: h, color: st.bg}
+	return Item{Kind: IBox, X: x, Y: y, W: w, H: h, Color: st.bg}
 }

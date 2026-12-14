@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"math"
@@ -12,47 +12,47 @@ import (
 // it would cross a boundary. Boxes that span pages are drawn on each,
 // clipped to the band.
 
-type itemKind uint8
+type ItemKind uint8
 
 const (
-	iNone   itemKind = iota // a reserved slot that stayed empty
-	iBox                    // background and borders
-	iText                   // a run of text on a baseline
-	iRect                   // a filled rectangle: underlines, rules
-	iImage                  //
-	iLink                   // a link annotation
-	iAnchor                 // a link target, from an id
+	INone   ItemKind = iota // a reserved slot that stayed empty
+	IBox                    // background and borders
+	IText                   // a run of text on a baseline
+	IRect                   // a filled rectangle: underlines, rules
+	IImage                  //
+	ILink                   // a link annotation
+	IAnchor                 // a link target, from an id
 )
 
-type item struct {
-	kind       itemKind
-	x, y, w, h float64 // y is the top; for text, the baseline
-	color      rgba
-	radius     [4]float64
-	border     [4]borderSide
-	text       string
-	face       *face
-	size       float64
-	spacing    float64 // letter spacing
-	deco       string  // text: underline or line-through
-	img        *bitmap
-	href       string     // iLink; iAnchor: the id
+type Item struct {
+	Kind       ItemKind
+	X, Y, W, H float64 // y is the top; for text, the baseline
+	Color      Rgba
+	Radius     [4]float64
+	Border     [4]BorderSide
+	Text       string
+	Face       *Face
+	Size       float64
+	Spacing    float64 // letter spacing
+	Deco       string  // text: underline or line-through
+	Img        *Bitmap
+	Href       string     // iLink; iAnchor: the id
 	node       *html.Node // the element whose layout drew the item, for LayoutTree
 	pad        edges      // iBox: the element's padding, for LayoutTree
 }
 
 // canvas collects what layout draws.
 type canvas struct {
-	items []item
+	items []Item
 	// band is the height of a page's body; 0 turns pagination off.
 	band    float64
 	discard bool
 }
 
 type layouter struct {
-	d      *document
+	d      *Document
 	c      *canvas
-	faces  map[*style]*face
+	faces  map[*style]*Face
 	marker *pendingMarker
 	// page and pages are what counters show in headers and footers.
 	page, pages int
@@ -69,8 +69,8 @@ type pendingMarker struct {
 
 const eps = 0.01
 
-func (l *layouter) emit(it item) {
-	if !l.c.discard && it.kind != iNone {
+func (l *layouter) emit(it Item) {
+	if !l.c.discard && it.Kind != INone {
 		if it.node == nil {
 			it.node = l.owner
 		}
@@ -83,11 +83,11 @@ func (l *layouter) reserve() int {
 	if l.c.discard {
 		return -1
 	}
-	l.c.items = append(l.c.items, item{})
+	l.c.items = append(l.c.items, Item{})
 	return len(l.c.items) - 1
 }
 
-func (l *layouter) fill(i int, it item) {
+func (l *layouter) fill(i int, it Item) {
 	if i >= 0 {
 		l.c.items[i] = it
 	}
@@ -130,11 +130,11 @@ func (l *layouter) measure(f func() float64) float64 {
 	return h
 }
 
-func (l *layouter) face(st *style) *face {
+func (l *layouter) face(st *style) *Face {
 	if f, ok := l.faces[st]; ok {
 		return f
 	}
-	f := l.d.fonts.pick(st.families, st.weight, st.italic)
+	f := l.d.Fonts.Pick(st.families, st.weight, st.italic)
 	l.faces[st] = f
 	return f
 }
@@ -162,8 +162,8 @@ func (st *style) paddingsOf(cw float64) edges {
 func (st *style) borders() edges {
 	var e edges
 	for i, b := range st.border {
-		if b.visible() {
-			e[i] = b.width
+		if b.Visible() {
+			e[i] = b.Width
 		}
 	}
 	return e
@@ -172,12 +172,12 @@ func (st *style) borders() edges {
 // frame is the horizontal border and padding of a box.
 func (st *style) frameX(cw float64) float64 {
 	b, p := st.borders(), st.paddingsOf(cw)
-	return b[left] + b[right] + p[left] + p[right]
+	return b[Left] + b[Right] + p[Left] + p[Right]
 }
 
 func (st *style) frameY(cw float64) float64 {
 	b, p := st.borders(), st.paddingsOf(cw)
-	return b[top] + b[bottom] + p[top] + p[bottom]
+	return b[Top] + b[Bottom] + p[Top] + p[Bottom]
 }
 
 // clampWidth applies min-width and max-width to a border-box width.
@@ -253,33 +253,33 @@ type blockOpts struct {
 func (l *layouter) usedWidth(b *box, cw float64) (w, ml float64) {
 	st := b.st
 	m := st.marginsOf(cw)
-	autoL, autoR := st.margin[left].isAuto(), st.margin[right].isAuto()
+	autoL, autoR := st.margin[Left].isAuto(), st.margin[Right].isAuto()
 	sized := true
 	switch {
 	case b.kind == kImage:
 		iw, _ := l.imageSize(b, cw)
 		w = iw + st.frameX(cw)
 	case st.display == dTable && st.width.isAuto():
-		w = l.tableWidth(b, cw-m[left]-m[right])
+		w = l.tableWidth(b, cw-m[Left]-m[Right])
 	default:
 		if sw, ok := st.specWidth(cw); ok {
 			w = sw
 		} else {
-			w = cw - m[left] - m[right]
+			w = cw - m[Left] - m[Right]
 			sized = false
 		}
 	}
 	w = math.Max(st.clampWidth(w, cw), st.frameX(cw))
-	if sized || w < cw-m[left]-m[right]-eps {
-		free := cw - w - m[left] - m[right]
+	if sized || w < cw-m[Left]-m[Right]-eps {
+		free := cw - w - m[Left] - m[Right]
 		switch {
 		case autoL && autoR:
-			m[left] += free / 2
+			m[Left] += free / 2
 		case autoL:
-			m[left] += free
+			m[Left] += free
 		}
 	}
-	return w, m[left]
+	return w, m[Left]
 }
 
 // block lays out a block-level box whose border box starts at y, in a
@@ -317,9 +317,9 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		if st.avoidBreakInside || b.kind == kImage {
 			h := l.measure(func() float64 { return l.block(b, x, 0, cw, o) })
 			by = l.fit(by, h)
-		} else if bd[top]+pd[top] > 0 || st.bg.visible() {
+		} else if bd[Top]+pd[Top] > 0 || st.bg.Visible() {
 			// Don't leave the top of a box alone at the bottom of a page.
-			by = l.fit(by, bd[top]+pd[top]+st.fontSize*1.2)
+			by = l.fit(by, bd[Top]+pd[Top]+st.fontSize*1.2)
 		}
 	}
 	deco := l.reserve()
@@ -329,11 +329,11 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		defer func() { l.owner = saved }()
 	}
 	if b.id != "" {
-		l.emit(item{kind: iAnchor, y: by, href: b.id})
+		l.emit(Item{Kind: IAnchor, Y: by, Href: b.id})
 	}
-	cx := bx + bd[left] + pd[left]
-	cw2 := math.Max(0, w-bd[left]-bd[right]-pd[left]-pd[right])
-	cy := by + bd[top] + pd[top] + o.shift
+	cx := bx + bd[Left] + pd[Left]
+	cw2 := math.Max(0, w-bd[Left]-bd[Right]-pd[Left]-pd[Right])
+	cy := by + bd[Top] + pd[Top] + o.shift
 	if b.marker != "" && st.display == dListItem {
 		l.marker = &pendingMarker{text: b.marker, st: st}
 	}
@@ -343,7 +343,7 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	case b.kind == kImage:
 		iw, ih := l.imageSize(b, cw)
 		if !st.hidden {
-			l.emit(item{kind: iImage, x: cx, y: cy, w: iw, h: ih, img: b.img})
+			l.emit(Item{Kind: IImage, X: cx, Y: cy, W: iw, H: ih, Img: b.img})
 		}
 		ch = ih
 	case st.isFlex():
@@ -357,20 +357,20 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	if mine != nil && l.marker == mine {
 		// A list item without text: its marker goes on its first line.
-		l.drawMarker(cx, cy+l.face(st).ascent*st.fontSize)
+		l.drawMarker(cx, cy+l.face(st).Ascent*st.fontSize)
 	}
 	ch += o.shift
-	h := bd[top] + pd[top] + ch + pd[bottom] + bd[bottom]
+	h := bd[Top] + pd[Top] + ch + pd[Bottom] + bd[Bottom]
 	if sh, ok := st.specHeight(cw); ok && b.kind != kImage {
 		h = sh
 	}
 	h = math.Max(st.clampHeight(h, cw), o.minH)
 	if b.href != "" && !l.c.discard {
-		l.emit(item{kind: iLink, x: bx, y: by, w: w, h: h, href: b.href})
+		l.emit(Item{Kind: ILink, X: bx, Y: by, W: w, H: h, Href: b.href})
 	}
 	it := boxItem(st, bx, by, w, h)
-	if it.kind == iNone && l.keepBoxes && b.src != nil && !st.hidden {
-		it = item{kind: iBox, x: bx, y: by, w: w, h: h}
+	if it.Kind == INone && l.keepBoxes && b.src != nil && !st.hidden {
+		it = Item{Kind: IBox, X: bx, Y: by, W: w, H: h}
 	}
 	it.node, it.pad = b.src, pd
 	l.fill(deco, it)
@@ -378,17 +378,17 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 }
 
 // boxItem is the background and border of a box, or an empty slot.
-func boxItem(st *style, x, y, w, h float64) item {
-	it := item{kind: iBox, x: x, y: y, w: w, h: h, color: st.bg, radius: st.radius}
-	any := st.bg.visible()
+func boxItem(st *style, x, y, w, h float64) Item {
+	it := Item{Kind: IBox, X: x, Y: y, W: w, H: h, Color: st.bg, Radius: st.radius}
+	any := st.bg.Visible()
 	for i, b := range st.border {
-		if b.visible() {
-			it.border[i] = borderSide{width: b.width, style: b.style, color: b.used(st.color), colorSet: true}
+		if b.Visible() {
+			it.Border[i] = BorderSide{Width: b.Width, Style: b.Style, Color: b.used(st.color), colorSet: true}
 			any = true
 		}
 	}
 	if !any || st.hidden {
-		return item{}
+		return Item{}
 	}
 	return it
 }
@@ -409,18 +409,18 @@ func collapse(a, b float64) float64 {
 func collapsesTop(b *box) bool {
 	st := b.st
 	return b.kind == kBlock && b.blockKids && len(b.children) > 0 && (st.display == dBlock || st.display == dListItem) &&
-		st.borders()[top] == 0 && st.padding[top].v == 0
+		st.borders()[Top] == 0 && st.padding[Top].v == 0
 }
 
 func collapsesBottom(b *box) bool {
 	st := b.st
 	return b.kind == kBlock && b.blockKids && len(b.children) > 0 && (st.display == dBlock || st.display == dListItem) &&
-		st.borders()[bottom] == 0 && st.padding[bottom].v == 0 && st.height.isAuto() && st.minHeight.isAuto()
+		st.borders()[Bottom] == 0 && st.padding[Bottom].v == 0 && st.height.isAuto() && st.minHeight.isAuto()
 }
 
 // marginTop is a box's top margin with the margins it collapses with.
 func marginTop(b *box, cw float64) float64 {
-	m := b.st.margin[top].of(cw)
+	m := b.st.margin[Top].of(cw)
 	if collapsesTop(b) {
 		m = collapse(m, marginTop(b.children[0], cw))
 	}
@@ -428,7 +428,7 @@ func marginTop(b *box, cw float64) float64 {
 }
 
 func marginBottom(b *box, cw float64) float64 {
-	m := b.st.margin[bottom].of(cw)
+	m := b.st.margin[Bottom].of(cw)
 	if collapsesBottom(b) {
 		m = collapse(m, marginBottom(b.children[len(b.children)-1], cw))
 	}
@@ -501,7 +501,7 @@ func lastChild(b *box) *box {
 // imageSize returns the content size of an image box.
 func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	st := b.st
-	nw, nh := float64(b.img.w)*pxToPt, float64(b.img.h)*pxToPt
+	nw, nh := float64(b.img.W)*pxToPt, float64(b.img.H)*pxToPt
 	frame := 0.0
 	if st.borderBox {
 		frame = st.frameX(cw)
@@ -551,6 +551,6 @@ func (l *layouter) drawMarker(x, baseline float64) {
 		return
 	}
 	f := l.face(m.st)
-	w := l.d.fonts.measure(f, m.text) * m.st.fontSize
-	l.emit(item{kind: iText, x: x - w - m.st.fontSize*0.5, y: baseline, text: m.text, face: f, size: m.st.fontSize, color: m.st.color})
+	w := l.d.Fonts.measure(f, m.text) * m.st.fontSize
+	l.emit(Item{Kind: IText, X: x - w - m.st.fontSize*0.5, Y: baseline, Text: m.text, Face: f, Size: m.st.fontSize, Color: m.st.color})
 }

@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"math"
@@ -62,7 +62,7 @@ func expand(name, value string) []decl {
 		// Only the color: the last token that parses as one.
 		col := "transparent"
 		for _, f := range fields(value) {
-			if _, ok := parseColor(f, rgba{}); ok {
+			if _, ok := parseColor(f, Rgba{}); ok {
 				col = f
 			}
 		}
@@ -385,16 +385,16 @@ func isLength(s string) bool {
 
 // Colors.
 
-type rgba struct {
-	r, g, b, a float64 // 0..1
+type Rgba struct {
+	R, G, B, A float64 // 0..1
 }
 
-var transparent = rgba{}
+var transparent = Rgba{}
 
-func (c rgba) visible() bool { return c.a > 0 }
+func (c Rgba) Visible() bool { return c.A > 0 }
 
 // parseColor parses a CSS color; current is currentcolor.
-func parseColor(s string, current rgba) (rgba, bool) {
+func parseColor(s string, current Rgba) (Rgba, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	switch s {
 	case "transparent":
@@ -409,13 +409,13 @@ func parseColor(s string, current rgba) (rgba, bool) {
 		fn := s[:open]
 		args := strings.FieldsFunc(s[open+1:len(s)-1], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(args) < 3 || len(args) > 4 {
-			return rgba{}, false
+			return Rgba{}, false
 		}
 		alpha := 1.0
 		if len(args) == 4 {
 			a, ok := parseAlpha(args[3])
 			if !ok {
-				return rgba{}, false
+				return Rgba{}, false
 			}
 			alpha = a
 		}
@@ -425,47 +425,47 @@ func parseColor(s string, current rgba) (rgba, bool) {
 			for i := range 3 {
 				v, ok := parseChannel(args[i])
 				if !ok {
-					return rgba{}, false
+					return Rgba{}, false
 				}
 				c[i] = v
 			}
-			return rgba{c[0], c[1], c[2], alpha}, true
+			return Rgba{c[0], c[1], c[2], alpha}, true
 		case "hsl", "hsla":
 			h, err := strconv.ParseFloat(strings.TrimSuffix(args[0], "deg"), 64)
 			sat, ok1 := parsePercent(args[1])
 			lig, ok2 := parsePercent(args[2])
 			if err != nil || !ok1 || !ok2 {
-				return rgba{}, false
+				return Rgba{}, false
 			}
 			r, g, b := hslToRGB(h, sat, lig)
-			return rgba{r, g, b, alpha}, true
+			return Rgba{r, g, b, alpha}, true
 		}
-		return rgba{}, false
+		return Rgba{}, false
 	}
 	if c, ok := namedColors[s]; ok {
-		return rgba{float64(c>>16&0xff) / 255, float64(c>>8&0xff) / 255, float64(c&0xff) / 255, 1}, true
+		return Rgba{float64(c>>16&0xff) / 255, float64(c>>8&0xff) / 255, float64(c&0xff) / 255, 1}, true
 	}
-	return rgba{}, false
+	return Rgba{}, false
 }
 
-func parseHex(h string) (rgba, bool) {
+func parseHex(h string) (Rgba, bool) {
 	v, err := strconv.ParseUint(h, 16, 64)
 	if err != nil {
-		return rgba{}, false
+		return Rgba{}, false
 	}
 	nib := func(shift uint) float64 { return float64(v>>shift&0xf) * 17 / 255 }
 	byt := func(shift uint) float64 { return float64(v>>shift&0xff) / 255 }
 	switch len(h) {
 	case 3:
-		return rgba{nib(8), nib(4), nib(0), 1}, true
+		return Rgba{nib(8), nib(4), nib(0), 1}, true
 	case 4:
-		return rgba{nib(12), nib(8), nib(4), nib(0)}, true
+		return Rgba{nib(12), nib(8), nib(4), nib(0)}, true
 	case 6:
-		return rgba{byt(16), byt(8), byt(0), 1}, true
+		return Rgba{byt(16), byt(8), byt(0), 1}, true
 	case 8:
-		return rgba{byt(24), byt(16), byt(8), byt(0)}, true
+		return Rgba{byt(24), byt(16), byt(8), byt(0)}, true
 	}
-	return rgba{}, false
+	return Rgba{}, false
 }
 
 func parseChannel(s string) (float64, bool) {

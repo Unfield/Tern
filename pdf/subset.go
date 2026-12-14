@@ -3,16 +3,18 @@ package pdf
 import (
 	"encoding/binary"
 	"slices"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // subset returns a TrueType file with only the outlines of the glyphs
 // used (and the glyphs they are composed of). Glyph IDs are kept, so the
 // PDF can use them as CIDs; unused glyphs are empty, and the glyphs after
 // the last used one are dropped.
-func (f *face) subset(used map[uint16]bool) []byte {
-	head, loca, glyf := f.tables["head"], f.tables["loca"], f.tables["glyf"]
+func subset(f *layout.Face, used map[uint16]bool) []byte {
+	head, loca, glyf := f.Tables["head"], f.Tables["loca"], f.Tables["glyf"]
 	long := binary.BigEndian.Uint16(head[50:]) != 0
-	n := f.numGlyphs
+	n := f.NumGlyphs
 	offset := func(g int) (int, int) {
 		var a, b int
 		if long {
@@ -76,11 +78,11 @@ func (f *face) subset(used map[uint16]bool) []byte {
 	binary.BigEndian.PutUint32(newHead[8:], 0) // checkSumAdjustment, set below
 	binary.BigEndian.PutUint16(newHead[50:], 1)
 
-	maxp := slices.Clone(f.tables["maxp"])
+	maxp := slices.Clone(f.Tables["maxp"])
 	binary.BigEndian.PutUint16(maxp[4:], uint16(count))
 
-	hhea := slices.Clone(f.tables["hhea"])
-	hmtx := f.tables["hmtx"]
+	hhea := slices.Clone(f.Tables["hhea"])
+	hmtx := f.Tables["hmtx"]
 	numH := int(binary.BigEndian.Uint16(hhea[34:]))
 	numH = min(numH, len(hmtx)/4)
 	newNumH := min(numH, count)
@@ -96,14 +98,14 @@ func (f *face) subset(used map[uint16]bool) []byte {
 	binary.BigEndian.PutUint16(hhea[34:], uint16(newNumH))
 
 	tables := map[string][]byte{"head": newHead, "hhea": hhea, "maxp": maxp, "hmtx": newHmtx, "loca": newLoca, "glyf": newGlyf, "cmap": emptyCmap}
-	if post := f.tables["post"]; len(post) >= 32 {
+	if post := f.Tables["post"]; len(post) >= 32 {
 		// Version 3: the metrics without glyph names.
 		p := slices.Clone(post[:32])
 		binary.BigEndian.PutUint32(p, 0x00030000)
 		tables["post"] = p
 	}
 	for _, t := range []string{"cvt ", "fpgm", "prep"} {
-		if b := f.tables[t]; len(b) > 0 {
+		if b := f.Tables[t]; len(b) > 0 {
 			tables[t] = b
 		}
 	}

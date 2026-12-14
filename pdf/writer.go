@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // pdfWriter assembles a PDF file from numbered objects.
@@ -74,19 +76,19 @@ func (w *pdfWriter) bytes(root, info int) []byte {
 // fontUse is a face a document uses, with the glyphs it shows.
 type fontUse struct {
 	name  string
-	face  *face
+	face  *layout.Face
 	runes map[uint16][]rune
 }
 
 type resources struct {
-	fonts   map[*face]*fontUse
+	fonts   map[*layout.Face]*fontUse
 	order   []*fontUse
-	images  map[*bitmap]string
-	imgList []*bitmap
+	images  map[*layout.Bitmap]string
+	imgList []*layout.Bitmap
 	alphas  map[float64]string
 }
 
-func (r *resources) font(f *face) *fontUse {
+func (r *resources) font(f *layout.Face) *fontUse {
 	if u, ok := r.fonts[f]; ok {
 		return u
 	}
@@ -96,7 +98,7 @@ func (r *resources) font(f *face) *fontUse {
 	return u
 }
 
-func (r *resources) image(img *bitmap) string {
+func (r *resources) image(img *layout.Bitmap) string {
 	if n, ok := r.images[img]; ok {
 		return n
 	}
@@ -117,10 +119,10 @@ func (r *resources) alpha(a float64) string {
 }
 
 // write produces the PDF file.
-func (d *document) write(pages []page) []byte {
+func (d *document) write(pages []layout.Page) []byte {
 	w := &pdfWriter{}
 	catalog, pagesObj, info, resObj := w.alloc(), w.alloc(), w.alloc(), w.alloc()
-	res := &resources{fonts: map[*face]*fontUse{}, images: map[*bitmap]string{}, alphas: map[float64]string{}}
+	res := &resources{fonts: map[*layout.Face]*fontUse{}, images: map[*layout.Bitmap]string{}, alphas: map[float64]string{}}
 
 	pageObjs := make([]int, len(pages))
 	for i := range pages {
@@ -133,45 +135,45 @@ func (d *document) write(pages []page) []byte {
 	}
 	dests := map[string]dest{}
 	for i, p := range pages {
-		for _, it := range p.body {
-			if it.kind == iAnchor {
-				if _, ok := dests[it.href]; !ok {
-					dests[it.href] = dest{i, it.y}
+		for _, it := range p.Body {
+			if it.Kind == layout.IAnchor {
+				if _, ok := dests[it.Href]; !ok {
+					dests[it.Href] = dest{i, it.Y}
 				}
 			}
 		}
 	}
 
-	H := d.size.Height
+	H := d.Size.Height
 	for i, p := range pages {
-		c := &contentWriter{res: res, fonts: d.fonts, h: H}
-		if d.pageBG.visible() {
-			c.fillRect(0, 0, d.size.Width, H, d.pageBG)
+		c := &contentWriter{res: res, fonts: d.Fonts, h: H}
+		if d.PageBG.Visible() {
+			c.fillRect(0, 0, d.Size.Width, H, d.PageBG)
 		}
-		for _, it := range p.running {
+		for _, it := range p.Running {
 			c.item(it)
 		}
-		c.printf("q 0 %s %s %s re W n\n", num(H-p.clipBottom), num(d.size.Width), num(p.clipBottom-p.clipTop))
-		for _, it := range p.body {
+		c.printf("q 0 %s %s %s re W n\n", num(H-p.ClipBottom), num(d.Size.Width), num(p.ClipBottom-p.ClipTop))
+		for _, it := range p.Body {
 			c.item(it)
 		}
 		c.printf("Q\n")
 
 		var annots []string
-		for _, it := range append(slices.Clone(p.running), p.body...) {
-			if it.kind != iLink || it.href == "" || it.w <= 0 || it.h <= 0 {
+		for _, it := range append(slices.Clone(p.Running), p.Body...) {
+			if it.Kind != layout.ILink || it.Href == "" || it.W <= 0 || it.H <= 0 {
 				continue
 			}
-			rect := fmt.Sprintf("/Rect [%s %s %s %s]", num(it.x), num(H-it.y-it.h), num(it.x+it.w), num(H-it.y))
+			rect := fmt.Sprintf("/Rect [%s %s %s %s]", num(it.X), num(H-it.Y-it.H), num(it.X+it.W), num(H-it.Y))
 			var action string
-			if id, ok := strings.CutPrefix(it.href, "#"); ok {
+			if id, ok := strings.CutPrefix(it.Href, "#"); ok {
 				dst, ok := dests[id]
 				if !ok {
 					continue
 				}
 				action = fmt.Sprintf("/Dest [%d 0 R /XYZ 0 %s null]", pageObjs[dst.page], num(H-dst.y))
 			} else {
-				action = "/A << /S /URI /URI " + pdfString(uriASCII(it.href)) + " >>"
+				action = "/A << /S /URI /URI " + pdfString(uriASCII(it.Href)) + " >>"
 			}
 			n := w.alloc()
 			w.set(n, "<< /Type /Annot /Subtype /Link "+rect+" /Border [0 0 0] "+action+" >>")
@@ -180,7 +182,7 @@ func (d *document) write(pages []page) []byte {
 		content := w.alloc()
 		w.stream(content, "", c.b.Bytes(), false)
 		dict := fmt.Sprintf("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %s %s] /Resources %d 0 R /Contents %d 0 R",
-			pagesObj, num(d.size.Width), num(H), resObj, content)
+			pagesObj, num(d.Size.Width), num(H), resObj, content)
 		if len(annots) > 0 {
 			dict += " /Annots [" + strings.Join(annots, " ") + "]"
 		}
@@ -226,8 +228,8 @@ func (d *document) write(pages []page) []byte {
 	w.set(resObj, rb.String())
 
 	cat := fmt.Sprintf("<< /Type /Catalog /Pages %d 0 R /ViewerPreferences << /DisplayDocTitle true >>", pagesObj)
-	if d.lang != "" {
-		cat += " /Lang " + pdfString(d.lang)
+	if d.Lang != "" {
+		cat += " /Lang " + pdfString(d.Lang)
 	}
 	w.set(catalog, cat+" >>")
 
@@ -237,7 +239,7 @@ func (d *document) write(pages []page) []byte {
 	}
 	title := d.opts.Title
 	if title == "" {
-		title = d.title
+		title = d.Title
 	}
 	var ib strings.Builder
 	ib.WriteString("<<")
@@ -343,11 +345,11 @@ func (d *document) writeFont(w *pdfWriter, u *fontUse) int {
 		gids = append(gids, g)
 	}
 	slices.Sort(gids)
-	sub := f.subset(used)
+	sub := subset(f, used)
 
 	// The subset's tag comes from the glyphs, so output is reproducible.
 	sum := md5.New()
-	sum.Write([]byte(f.family))
+	sum.Write([]byte(f.Family))
 	for _, g := range gids {
 		sum.Write([]byte{byte(g >> 8), byte(g)})
 	}
@@ -360,19 +362,19 @@ func (d *document) writeFont(w *pdfWriter, u *fontUse) int {
 	font, cid, desc, file, cmap := w.alloc(), w.alloc(), w.alloc(), w.alloc(), w.alloc()
 	w.stream(file, fmt.Sprintf(" /Length1 %d", len(sub)), sub, false)
 	flags := 32
-	if f.mono {
+	if f.Mono {
 		flags |= 1
 	}
-	if f.italic {
+	if f.Italic {
 		flags |= 64
 	}
 	stemV := 80
-	if f.weight >= 600 {
+	if f.Weight >= 600 {
 		stemV = 140
 	}
 	w.set(desc, fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%s %s %s %s] /ItalicAngle %s /Ascent %s /Descent %s /CapHeight %s /StemV %d /FontFile2 %d 0 R >>",
-		name, flags, num(f.bbox[0]), num(f.bbox[1]), num(f.bbox[2]), num(f.bbox[3]), num(f.italicAngle),
-		num(f.ascent*1000), num(-f.descent*1000), num(f.capHeight*1000), stemV, file))
+		name, flags, num(f.Bbox[0]), num(f.Bbox[1]), num(f.Bbox[2]), num(f.Bbox[3]), num(f.ItalicAngle),
+		num(f.Ascent*1000), num(-f.Descent*1000), num(f.CapHeight*1000), stemV, file))
 
 	var widths strings.Builder
 	for i := 0; i < len(gids); {
@@ -382,7 +384,7 @@ func (d *document) writeFont(w *pdfWriter, u *fontUse) int {
 			if j > i {
 				widths.WriteByte(' ')
 			}
-			widths.WriteString(num(f.advance(gids[j]) * 1000))
+			widths.WriteString(num(f.Advance(gids[j]) * 1000))
 			j++
 		}
 		widths.WriteString("] ")
@@ -397,9 +399,9 @@ func (d *document) writeFont(w *pdfWriter, u *fontUse) int {
 }
 
 // psName is a PostScript name for a face: letters and digits only.
-func psName(f *face) string {
+func psName(f *layout.Face) string {
 	var b strings.Builder
-	for _, r := range f.family {
+	for _, r := range f.Family {
 		if r < 0x80 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
 			b.WriteRune(r)
 		}
@@ -408,14 +410,14 @@ func psName(f *face) string {
 		b.WriteString("Font")
 	}
 	switch {
-	case f.weight >= 600 && f.italic:
+	case f.Weight >= 600 && f.Italic:
 		b.WriteString("-BoldItalic")
-	case f.weight >= 600:
+	case f.Weight >= 600:
 		b.WriteString("-Bold")
-	case f.italic:
+	case f.Italic:
 		b.WriteString("-Italic")
-	case f.weight != 400:
-		b.WriteString("-W" + strconv.Itoa(f.weight))
+	case f.Weight != 400:
+		b.WriteString("-W" + strconv.Itoa(f.Weight))
 	}
 	return b.String()
 }
@@ -447,21 +449,27 @@ func toUnicode(gids []uint16, runes map[uint16][]rune) []byte {
 	return b.Bytes()
 }
 
-func writeImage(w *pdfWriter, img *bitmap) int {
+func writeImage(w *pdfWriter, img *layout.Bitmap) int {
 	n := w.alloc()
-	dict := fmt.Sprintf(" /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8", img.w, img.h, img.colorSpace)
-	if img.dct != nil {
-		if img.invert {
+	dict := fmt.Sprintf(" /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8", img.W, img.H, img.ColorSpace)
+	if img.Dct != nil {
+		if img.Invert {
 			dict += " /Decode [1 0 1 0 1 0 1 0]"
 		}
-		w.stream(n, dict+" /Filter /DCTDecode", img.dct, true)
+		w.stream(n, dict+" /Filter /DCTDecode", img.Dct, true)
 		return n
 	}
-	if img.alpha != nil {
+	if img.Alpha != nil {
 		mask := w.alloc()
-		w.stream(mask, fmt.Sprintf(" /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8", img.w, img.h), img.alpha, false)
+		w.stream(mask, fmt.Sprintf(" /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8", img.W, img.H), img.Alpha, false)
 		dict += fmt.Sprintf(" /SMask %d 0 R", mask)
 	}
-	w.stream(n, dict, img.samples, false)
+	w.stream(n, dict, img.Samples, false)
 	return n
+}
+
+// document is a laid-out document and the options it is written with.
+type document struct {
+	*layout.Document
+	opts *Options
 }

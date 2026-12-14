@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import "math"
 
@@ -11,14 +11,14 @@ func (l *layouter) intrinsic(b *box) (minW, maxW float64) {
 	}
 	st := b.st
 	m := st.marginsOf(0)
-	outer := m[left] + m[right]
+	outer := m[Left] + m[Right]
 	switch {
 	case b.kind == kImage:
-		w := float64(b.img.w) * pxToPt
+		w := float64(b.img.W) * pxToPt
 		if st.width.fixed() {
 			w = st.width.v
-		} else if st.height.fixed() && b.img.h > 0 {
-			w = st.height.v * float64(b.img.w) / float64(b.img.h)
+		} else if st.height.fixed() && b.img.H > 0 {
+			w = st.height.v * float64(b.img.W) / float64(b.img.H)
 		}
 		minW = w + st.frameX(0)
 		maxW = minW

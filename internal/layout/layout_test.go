@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"math"
@@ -8,20 +8,20 @@ import (
 )
 
 // lay parses and lays out a document.
-func lay(t *testing.T, src string, opts Options) []page {
+func lay(t *testing.T, src string, opts Options) []Page {
 	t.Helper()
-	d, err := parseDocument(src, &opts, mustFonts(t))
+	d, err := ParseDocument(src, &opts, mustFonts(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return d.layout()
+	return d.Paginate()
 }
 
 // texts returns the text runs of a page, in order.
-func texts(items []item) []item {
-	var out []item
+func texts(items []Item) []Item {
+	var out []Item
 	for _, it := range items {
-		if it.kind == iText {
+		if it.Kind == IText {
 			out = append(out, it)
 		}
 	}
@@ -31,7 +31,7 @@ func texts(items []item) []item {
 func near(a, b float64) bool { return math.Abs(a-b) < 0.5 }
 
 func TestLineBreaking(t *testing.T) {
-	l := &layouter{d: &document{fonts: mustFonts(t)}, faces: map[*style]*face{}, c: &canvas{discard: true}}
+	l := &layouter{d: &Document{Fonts: mustFonts(t)}, faces: map[*style]*Face{}, c: &canvas{discard: true}}
 	st := initialStyle()
 	st.fontSize = 10
 	collect := func(s *style, text string) []piece {
@@ -55,7 +55,7 @@ func TestLineBreaking(t *testing.T) {
 		}
 		return out
 	}
-	width := func(s string) float64 { return l.d.fonts.measure(l.face(st), s) * st.fontSize }
+	width := func(s string) float64 { return l.d.Fonts.measure(l.face(st), s) * st.fontSize }
 
 	// Words wrap where the next doesn't fit; spaces collapse and trailing
 	// ones hang.
@@ -114,19 +114,19 @@ func TestTextAlignAndJustify(t *testing.T) {
 	</body></html>`
 	m := Margins{}
 	pages := lay(t, src, Options{PageSize: Size{200, 400}, Margins: &m})
-	tx := texts(pages[0].body)
-	if !near(tx[0].x+tx[0].w, 200) {
-		t.Errorf("right: ends at %v", tx[0].x+tx[0].w)
+	tx := texts(pages[0].Body)
+	if !near(tx[0].X+tx[0].W, 200) {
+		t.Errorf("right: ends at %v", tx[0].X+tx[0].W)
 	}
-	if !near(tx[1].x, (200-tx[1].w)/2) {
-		t.Errorf("center: starts at %v", tx[1].x)
+	if !near(tx[1].X, (200-tx[1].W)/2) {
+		t.Errorf("center: starts at %v", tx[1].X)
 	}
 	// The first justified line ends at the right edge.
-	first := tx[2].y
+	first := tx[2].Y
 	end := 0.0
 	for _, it := range tx[2:] {
-		if it.y == first {
-			end = math.Max(end, it.x+it.w)
+		if it.Y == first {
+			end = math.Max(end, it.X+it.W)
 		}
 	}
 	if !near(end, 200) {
@@ -148,17 +148,17 @@ func TestPagination(t *testing.T) {
 		t.Fatalf("got %d pages, want 13", len(pages))
 	}
 	for i, p := range pages[:12] {
-		tx := texts(p.body)
+		tx := texts(p.Body)
 		if len(tx) != 10 {
 			t.Errorf("page %d has %d lines", i+1, len(tx))
 		}
 		for _, it := range tx {
-			if it.y < p.clipTop || it.y > p.clipBottom {
-				t.Errorf("page %d: a line at %v is outside the body", i+1, it.y)
+			if it.Y < p.ClipTop || it.Y > p.ClipBottom {
+				t.Errorf("page %d: a line at %v is outside the body", i+1, it.Y)
 			}
 		}
 	}
-	if tx := texts(pages[12].body); len(tx) != 1 || tx[0].text != "after the break" {
+	if tx := texts(pages[12].Body); len(tx) != 1 || tx[0].Text != "after the break" {
 		t.Errorf("the last page: %+v", tx)
 	}
 }
@@ -170,8 +170,8 @@ func TestOrphans(t *testing.T) {
 		<p style="margin: 0; width: 60pt">first second third</p></body></html>`
 	m := Margins{}
 	pages := lay(t, src, Options{PageSize: Size{200, 200}, Margins: &m})
-	if len(pages) != 2 || len(texts(pages[0].body)) != 0 {
-		t.Fatalf("got %d pages, %d lines on the first", len(pages), len(texts(pages[0].body)))
+	if len(pages) != 2 || len(texts(pages[0].Body)) != 0 {
+		t.Fatalf("got %d pages, %d lines on the first", len(pages), len(texts(pages[0].Body)))
 	}
 }
 
@@ -189,16 +189,16 @@ func TestRunningHeaderAndFooter(t *testing.T) {
 	}
 	for i, p := range pages {
 		var run []string
-		for _, it := range texts(p.running) {
-			run = append(run, it.text)
+		for _, it := range texts(p.Running) {
+			run = append(run, it.Text)
 		}
 		want := "Title|Page " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(pages))
 		if strings.Join(run, "|") != want {
 			t.Errorf("page %d: %q, want %q", i+1, run, want)
 		}
 		// The body starts below the header.
-		if p.clipTop < 20*Millimeter+30 {
-			t.Errorf("page %d: the body starts at %v, inside the header", i+1, p.clipTop)
+		if p.ClipTop < 20*Millimeter+30 {
+			t.Errorf("page %d: the body starts at %v, inside the header", i+1, p.ClipTop)
 		}
 	}
 }
@@ -216,17 +216,17 @@ func TestTable(t *testing.T) {
 		t.Fatalf("%d pages", len(pages))
 	}
 	for i, p := range pages {
-		tx := texts(p.body)
-		if tx[0].text != "Name" {
-			t.Errorf("page %d doesn't start with the header row: %q", i+1, tx[0].text)
+		tx := texts(p.Body)
+		if tx[0].Text != "Name" {
+			t.Errorf("page %d doesn't start with the header row: %q", i+1, tx[0].Text)
 		}
 		// A row's cells are on one page: every "item" has its "1".
 		items, qty := 0, 0
 		for _, it := range tx {
-			if strings.HasPrefix(it.text, "item") {
+			if strings.HasPrefix(it.Text, "item") {
 				items++
 			}
-			if it.text == "1" {
+			if it.Text == "1" {
 				qty++
 			}
 		}
@@ -235,9 +235,9 @@ func TestTable(t *testing.T) {
 		}
 	}
 	// The fixed column is 100pt wide; the rest share what's left.
-	tx := texts(pages[0].body)
-	if !near(tx[1].x-tx[0].x, 100) {
-		t.Errorf("the second column starts %vpt after the first", tx[1].x-tx[0].x)
+	tx := texts(pages[0].Body)
+	if !near(tx[1].X-tx[0].X, 100) {
+		t.Errorf("the second column starts %vpt after the first", tx[1].X-tx[0].X)
 	}
 }
 
@@ -268,16 +268,16 @@ func TestFlex(t *testing.T) {
 	</body></html>`
 	m := Margins{}
 	pages := lay(t, src, Options{Margins: &m})
-	tx := texts(pages[0].body)
+	tx := texts(pages[0].Body)
 	// 310 - 20 gap - 60 = 230: a gets a third, b two thirds.
-	if !near(tx[1].x, 230.0/3+10) || !near(tx[2].x, 230+20) {
-		t.Errorf("grow: b at %v, c at %v", tx[1].x, tx[2].x)
+	if !near(tx[1].X, 230.0/3+10) || !near(tx[2].X, 230+20) {
+		t.Errorf("grow: b at %v, c at %v", tx[1].X, tx[2].X)
 	}
-	if !near(tx[4].x+tx[4].w, 300) {
-		t.Errorf("space-between: right ends at %v", tx[4].x+tx[4].w)
+	if !near(tx[4].X+tx[4].W, 300) {
+		t.Errorf("space-between: right ends at %v", tx[4].X+tx[4].W)
 	}
-	if !near(tx[5].x, (300-tx[5].w)/2) {
-		t.Errorf("align-items center: at %v", tx[5].x)
+	if !near(tx[5].X, (300-tx[5].W)/2) {
+		t.Errorf("align-items center: at %v", tx[5].X)
 	}
 }
 
@@ -285,11 +285,11 @@ func TestMarginCollapse(t *testing.T) {
 	src := `<html><body><p style="margin: 0 0 20pt">a</p><div><p style="margin: 30pt 0">b</p></div></body></html>`
 	m := Margins{}
 	pages := lay(t, src, Options{Margins: &m})
-	tx := texts(pages[0].body)
+	tx := texts(pages[0].Body)
 	// The 20pt and 30pt margins collapse to 30pt, through the div: the
 	// baselines are a line and 30pt apart.
 	lineH := 12 * 1.2
-	if gap := tx[1].y - tx[0].y; gap < 30+lineH-3 || gap > 30+lineH+3 {
+	if gap := tx[1].Y - tx[0].Y; gap < 30+lineH-3 || gap > 30+lineH+3 {
 		t.Errorf("baselines %vpt apart, want about %v", gap, 30+lineH)
 	}
 }
@@ -298,8 +298,8 @@ func TestListMarkers(t *testing.T) {
 	src := `<html><body><ol start="3"><li>c</li><li>d</li></ol><ul><li>x</li></ul><ol style="list-style-type: upper-roman"><li>i</li></ol></body></html>`
 	pages := lay(t, src, Options{})
 	var got []string
-	for _, it := range texts(pages[0].body) {
-		got = append(got, it.text)
+	for _, it := range texts(pages[0].Body) {
+		got = append(got, it.Text)
 	}
 	if strings.Join(got, " ") != "3. c 4. d • x I. i" {
 		t.Errorf("markers: %q", got)
@@ -317,9 +317,9 @@ func TestImages(t *testing.T) {
 	if loads != 1 {
 		t.Errorf("the image loaded %d times", loads)
 	}
-	var imgs []item
-	for _, it := range pages[0].body {
-		if it.kind == iImage {
+	var imgs []Item
+	for _, it := range pages[0].Body {
+		if it.Kind == IImage {
 			imgs = append(imgs, it)
 		}
 	}
@@ -328,13 +328,14 @@ func TestImages(t *testing.T) {
 	}
 	// 400px is 300pt; max-width scales it to the 100pt body, keeping its
 	// aspect ratio.
-	if !near(imgs[0].w, 100) || !near(imgs[0].h, 50) {
-		t.Errorf("max-width: %vx%v", imgs[0].w, imgs[0].h)
+	if !near(imgs[0].W, 100) || !near(imgs[0].H, 50) {
+		t.Errorf("max-width: %vx%v", imgs[0].W, imgs[0].H)
 	}
-	if !near(imgs[1].w, 15) || !near(imgs[1].h, 7.5) {
-		t.Errorf("width attribute: %vx%v", imgs[1].w, imgs[1].h)
+	if !near(imgs[1].W, 15) || !near(imgs[1].H, 7.5) {
+		t.Errorf("width attribute: %vx%v", imgs[1].W, imgs[1].H)
 	}
-	if _, err := Render(`<img src="/missing.png">`, Options{}); err == nil || !strings.Contains(err.Error(), "Options.Images") {
+	fs := mustFonts(t)
+	if _, err := ParseDocument(`<img src="/missing.png">`, &Options{}, fs); err == nil || !strings.Contains(err.Error(), "Options.Images") {
 		t.Errorf("an image without a loader: %v", err)
 	}
 }

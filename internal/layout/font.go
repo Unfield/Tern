@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"encoding/binary"
@@ -44,26 +44,26 @@ const (
 	MonoFamily    = "Go Mono"
 )
 
-// face is a parsed font. Faces are shared between renders, so the caches
+// Face is a parsed font. Faces are shared between renders, so the caches
 // are guarded by mu; what a render uses is tracked by the render.
-type face struct {
-	family string
-	weight int
-	italic bool
-	mono   bool
+type Face struct {
+	Family string
+	Weight int
+	Italic bool
+	Mono   bool
 
-	data   []byte
+	Data   []byte
 	f      *sfnt.Font
-	tables map[string][]byte
-	upem   float64
+	Tables map[string][]byte
+	Upem   float64
 
 	// In ems.
-	ascent, descent, lineGap, capHeight float64
-	italicAngle                         float64
+	Ascent, Descent, lineGap, CapHeight float64
+	ItalicAngle                         float64
 	underlinePosition                   float64 // below the baseline
 	underlineThickness                  float64
-	bbox                                [4]float64 // in 1000ths of an em
-	numGlyphs                           int
+	Bbox                                [4]float64 // in 1000ths of an em
+	NumGlyphs                           int
 
 	mu   sync.Mutex
 	buf  sfnt.Buffer
@@ -71,7 +71,7 @@ type face struct {
 	advs map[uint16]float64 // in ems
 }
 
-func parseFace(family string, weight int, italic bool, data []byte) (*face, error) {
+func parseFace(family string, weight int, italic bool, data []byte) (*Face, error) {
 	f, err := sfnt.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("pdf: font %q: %w", family, err)
@@ -94,9 +94,9 @@ func parseFace(family string, weight int, italic bool, data []byte) (*face, erro
 	if weight == 0 {
 		weight = 400
 	}
-	fc := &face{family: family, weight: weight, italic: italic, data: data, f: f, tables: tables,
-		upem: float64(f.UnitsPerEm()), gids: map[rune]uint16{}, advs: map[uint16]float64{}, numGlyphs: f.NumGlyphs()}
-	if fc.upem <= 0 {
+	fc := &Face{Family: family, Weight: weight, Italic: italic, Data: data, f: f, Tables: tables,
+		Upem: float64(f.UnitsPerEm()), gids: map[rune]uint16{}, advs: map[uint16]float64{}, NumGlyphs: f.NumGlyphs()}
+	if fc.Upem <= 0 {
 		return nil, fmt.Errorf("pdf: font %q has no units per em", family)
 	}
 	ppem := fixed.Int26_6(f.UnitsPerEm()) << 6
@@ -104,28 +104,28 @@ func parseFace(family string, weight int, italic bool, data []byte) (*face, erro
 	if err != nil {
 		return nil, fmt.Errorf("pdf: font %q: %w", family, err)
 	}
-	em := func(v fixed.Int26_6) float64 { return float64(v) / 64 / fc.upem }
-	fc.ascent, fc.descent = em(m.Ascent), em(m.Descent)
-	fc.lineGap = em(m.Height) - fc.ascent - fc.descent
+	em := func(v fixed.Int26_6) float64 { return float64(v) / 64 / fc.Upem }
+	fc.Ascent, fc.Descent = em(m.Ascent), em(m.Descent)
+	fc.lineGap = em(m.Height) - fc.Ascent - fc.Descent
 	if fc.lineGap < 0 {
 		fc.lineGap = 0
 	}
-	fc.capHeight = em(m.CapHeight)
-	if fc.capHeight <= 0 {
-		fc.capHeight = fc.ascent * 0.7
+	fc.CapHeight = em(m.CapHeight)
+	if fc.CapHeight <= 0 {
+		fc.CapHeight = fc.Ascent * 0.7
 	}
 	fc.underlinePosition, fc.underlineThickness = 0.1, 0.05
 	if p := f.PostTable(); p != nil {
-		fc.italicAngle = p.ItalicAngle
-		fc.mono = p.IsFixedPitch
+		fc.ItalicAngle = p.ItalicAngle
+		fc.Mono = p.IsFixedPitch
 		if p.UnderlineThickness > 0 {
-			fc.underlinePosition = -float64(p.UnderlinePosition) / fc.upem
-			fc.underlineThickness = float64(p.UnderlineThickness) / fc.upem
+			fc.underlinePosition = -float64(p.UnderlinePosition) / fc.Upem
+			fc.underlineThickness = float64(p.UnderlineThickness) / fc.Upem
 		}
 	}
 	head := tables["head"]
 	for i := range 4 {
-		fc.bbox[i] = float64(int16(binary.BigEndian.Uint16(head[36+2*i:]))) * 1000 / fc.upem
+		fc.Bbox[i] = float64(int16(binary.BigEndian.Uint16(head[36+2*i:]))) * 1000 / fc.Upem
 	}
 	return fc, nil
 }
@@ -152,8 +152,8 @@ func readTables(data []byte) (map[string][]byte, error) {
 	return out, nil
 }
 
-// glyph returns the glyph for r, or 0 when the font has none.
-func (f *face) glyph(r rune) uint16 {
+// Glyph returns the Glyph for r, or 0 when the font has none.
+func (f *Face) Glyph(r rune) uint16 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if g, ok := f.gids[r]; ok {
@@ -168,8 +168,8 @@ func (f *face) glyph(r rune) uint16 {
 	return g
 }
 
-// advance returns a glyph's advance width in ems.
-func (f *face) advance(g uint16) float64 {
+// Advance returns a glyph's Advance width in ems.
+func (f *Face) Advance(g uint16) float64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if a, ok := f.advs[g]; ok {
@@ -178,24 +178,24 @@ func (f *face) advance(g uint16) float64 {
 	adv, err := f.f.GlyphAdvance(&f.buf, sfnt.GlyphIndex(g), fixed.Int26_6(f.f.UnitsPerEm())<<6, font.HintingNone)
 	a := 0.0
 	if err == nil {
-		a = float64(adv) / 64 / f.upem
+		a = float64(adv) / 64 / f.Upem
 	}
 	f.advs[g] = a
 	return a
 }
 
-// fontSet is the faces a render may use.
-type fontSet struct {
-	families map[string][]*face // by lower-case family
+// FontSet is the faces a render may use.
+type FontSet struct {
+	families map[string][]*Face // by lower-case family
 }
 
 var (
 	builtinOnce  sync.Once
-	builtinFaces []*face
+	builtinFaces []*Face
 	builtinErr   error
 )
 
-func builtins() ([]*face, error) {
+func builtins() ([]*Face, error) {
 	builtinOnce.Do(func() {
 		for _, b := range []struct {
 			family string
@@ -225,14 +225,14 @@ func builtins() ([]*face, error) {
 	return builtinFaces, builtinErr
 }
 
-func newFontSet(fonts []Font) (*fontSet, error) {
+func NewFontSet(fonts []Font) (*FontSet, error) {
 	faces, err := builtins()
 	if err != nil {
 		return nil, err
 	}
-	fs := &fontSet{families: map[string][]*face{}}
+	fs := &FontSet{families: map[string][]*Face{}}
 	for _, f := range faces {
-		key := strings.ToLower(f.family)
+		key := strings.ToLower(f.Family)
 		fs.families[key] = append(fs.families[key], f)
 	}
 	for _, f := range fonts {
@@ -257,7 +257,7 @@ var genericMono = map[string]bool{
 }
 
 // pick returns the face for a font-family list, weight and style.
-func (fs *fontSet) pick(families []string, weight int, italic bool) *face {
+func (fs *FontSet) Pick(families []string, weight int, italic bool) *Face {
 	for _, name := range families {
 		key := strings.ToLower(name)
 		if faces, ok := fs.families[key]; ok {
@@ -272,14 +272,14 @@ func (fs *fontSet) pick(families []string, weight int, italic bool) *face {
 
 // bestFace picks a face by style, then by weight as CSS does: for bold
 // requests the nearest heavier face, for light ones the nearest lighter.
-func bestFace(faces []*face, weight int, italic bool) *face {
-	var best *face
-	score := func(f *face) int {
+func bestFace(faces []*Face, weight int, italic bool) *Face {
+	var best *Face
+	score := func(f *Face) int {
 		s := 0
-		if f.italic != italic {
+		if f.Italic != italic {
 			s += 10000
 		}
-		d := f.weight - weight
+		d := f.Weight - weight
 		switch {
 		case d == 0:
 		case weight >= 500 && d > 0, weight < 500 && d < 0:
@@ -307,16 +307,16 @@ func abs(v int) int {
 // fallback returns a face that has r: f itself, or another face of the
 // set, preferring the same weight and style. It returns f when no face
 // has the glyph.
-func (fs *fontSet) fallback(f *face, r rune) (*face, uint16) {
-	if g := f.glyph(r); g != 0 {
+func (fs *FontSet) fallback(f *Face, r rune) (*Face, uint16) {
+	if g := f.Glyph(r); g != 0 {
 		return f, g
 	}
 	if r < 0x20 {
 		return f, 0
 	}
-	var cands []*face
+	var cands []*Face
 	for _, faces := range fs.families {
-		if b := bestFace(faces, f.weight, f.italic); b != f && b.glyph(r) != 0 {
+		if b := bestFace(faces, f.Weight, f.Italic); b != f && b.Glyph(r) != 0 {
 			cands = append(cands, b)
 		}
 	}
@@ -326,43 +326,43 @@ func (fs *fontSet) fallback(f *face, r rune) (*face, uint16) {
 	// Deterministic: the built-in family first, then by name.
 	best := cands[0]
 	for _, c := range cands[1:] {
-		if c.family == DefaultFamily || (best.family != DefaultFamily && c.family < best.family) {
+		if c.Family == DefaultFamily || (best.Family != DefaultFamily && c.Family < best.Family) {
 			best = c
 		}
 	}
-	return best, best.glyph(r)
+	return best, best.Glyph(r)
 }
 
-// shaped is a run of glyphs in one face.
-type shaped struct {
-	face  *face
-	gids  []uint16
-	runes [][]rune // the text each glyph stands for
-	width float64  // in ems
+// Shaped is a run of glyphs in one face.
+type Shaped struct {
+	Face  *Face
+	Gids  []uint16
+	Runes [][]rune // the text each glyph stands for
+	Width float64  // in ems
 }
 
-// shape maps text to glyph runs, switching faces where f lacks a glyph.
-func (fs *fontSet) shape(f *face, text string) []shaped {
-	var out []shaped
+// Shape maps text to glyph runs, switching faces where f lacks a glyph.
+func (fs *FontSet) Shape(f *Face, text string) []Shaped {
+	var out []Shaped
 	for _, r := range text {
 		fc, g := fs.fallback(f, r)
-		if len(out) == 0 || out[len(out)-1].face != fc {
-			out = append(out, shaped{face: fc})
+		if len(out) == 0 || out[len(out)-1].Face != fc {
+			out = append(out, Shaped{Face: fc})
 		}
 		s := &out[len(out)-1]
-		s.gids = append(s.gids, g)
-		s.runes = append(s.runes, []rune{r})
-		s.width += fc.advance(g)
+		s.Gids = append(s.Gids, g)
+		s.Runes = append(s.Runes, []rune{r})
+		s.Width += fc.Advance(g)
 	}
 	return out
 }
 
 // measure returns the width of text in ems.
-func (fs *fontSet) measure(f *face, text string) float64 {
+func (fs *FontSet) measure(f *Face, text string) float64 {
 	w := 0.0
 	for _, r := range text {
 		fc, g := fs.fallback(f, r)
-		w += fc.advance(g)
+		w += fc.Advance(g)
 	}
 	return w
 }

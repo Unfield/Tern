@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import "math"
 
@@ -55,9 +55,9 @@ func (l *layouter) flexItems(b *box, w float64) []*flexItem {
 	for _, c := range b.children {
 		st := c.st
 		it := &flexItem{b: c, m: st.marginsOf(w), grow: st.grow, shrink: st.shrink,
-			autoL: st.margin[left].isAuto(), autoR: st.margin[right].isAuto()}
+			autoL: st.margin[Left].isAuto(), autoR: st.margin[Right].isAuto()}
 		mn, mx := l.intrinsic(c)
-		outer := it.m[left] + it.m[right]
+		outer := it.m[Left] + it.m[Right]
 		switch {
 		case !st.basis.isAuto():
 			it.base = st.basis.of(w)
@@ -183,7 +183,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 	var cur []*flexItem
 	used := 0.0
 	for _, it := range items {
-		outer := it.hyp + it.m[left] + it.m[right]
+		outer := it.hyp + it.m[Left] + it.m[Right]
 		if st.wrap && len(cur) > 0 && used+gap+outer > w+eps {
 			lines = append(lines, cur)
 			cur, used = nil, 0
@@ -201,7 +201,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 	for li, ln := range lines {
 		space := w - gap*float64(len(ln)-1)
 		for _, it := range ln {
-			space -= it.m[left] + it.m[right]
+			space -= it.m[Left] + it.m[Right]
 		}
 		free := resolve(ln, space)
 		// Auto margins take the free space, then justify-content.
@@ -219,10 +219,10 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 			share := free / float64(autos)
 			for _, it := range ln {
 				if it.autoL {
-					it.m[left] += share
+					it.m[Left] += share
 				}
 				if it.autoR {
-					it.m[right] += share
+					it.m[Right] += share
 				}
 			}
 		} else if free > 0 {
@@ -234,7 +234,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 			it.cross = l.measure(func() float64 {
 				return l.block(it.b, 0, 0, w, blockOpts{width: it.main, noCollapse: true})
 			})
-			lineCross = math.Max(lineCross, it.cross+it.m[top]+it.m[bottom])
+			lineCross = math.Max(lineCross, it.cross+it.m[Top]+it.m[Bottom])
 		}
 		if definite && len(lines) == 1 {
 			lineCross = math.Max(lineCross, innerH)
@@ -249,16 +249,16 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 			switch alignOf(it.b.st, st) {
 			case "stretch":
 				if !specH {
-					o.minH = lineCross - it.m[top] - it.m[bottom]
+					o.minH = lineCross - it.m[Top] - it.m[Bottom]
 				}
 			case "center":
-				off = (lineCross - it.cross - it.m[top] - it.m[bottom]) / 2
+				off = (lineCross - it.cross - it.m[Top] - it.m[Bottom]) / 2
 			case "end":
-				off = lineCross - it.cross - it.m[top] - it.m[bottom]
+				off = lineCross - it.cross - it.m[Top] - it.m[Bottom]
 			}
-			h := l.block(it.b, ix+it.m[left], ly+it.m[top]+off, w, o)
-			advance = math.Max(advance, off+h+it.m[top]+it.m[bottom])
-			ix += it.m[left] + it.main + it.m[right] + gap + between
+			h := l.block(it.b, ix+it.m[Left], ly+it.m[Top]+off, w, o)
+			advance = math.Max(advance, off+h+it.m[Top]+it.m[Bottom])
+			ix += it.m[Left] + it.main + it.m[Right] + gap + between
 		}
 		ly += advance
 		if li < len(lines)-1 {
@@ -317,12 +317,12 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 		off := 0.0
 		switch align {
 		case "center":
-			off = (w - bw - m[left] - m[right]) / 2
+			off = (w - bw - m[Left] - m[Right]) / 2
 		case "end":
-			off = w - bw - m[left] - m[right]
+			off = w - bw - m[Left] - m[Right]
 		}
-		if c.st.margin[left].isAuto() && c.st.margin[right].isAuto() {
-			off = (w - bw - m[left] - m[right]) / 2
+		if c.st.margin[Left].isAuto() && c.st.margin[Right].isAuto() {
+			off = (w - bw - m[Left] - m[Right]) / 2
 		}
 		items = append(items, colItem{b: c, m: m, width: bw, off: off})
 	}
@@ -339,7 +339,7 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 			if bs := it.b.st.basis; bs.fixed() {
 				it.h = math.Max(it.h, bs.v)
 			}
-			used += it.h + it.m[top] + it.m[bottom]
+			used += it.h + it.m[Top] + it.m[Bottom]
 			grow += it.b.st.grow
 		}
 		free := innerH - used
@@ -354,9 +354,9 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 	}
 	cur := y + start
 	for i, it := range items {
-		cur += it.m[top]
-		h := l.block(it.b, x+it.off+it.m[left], cur, w, blockOpts{width: it.width, minH: it.minH, noCollapse: true})
-		cur += h + it.m[bottom]
+		cur += it.m[Top]
+		h := l.block(it.b, x+it.off+it.m[Left], cur, w, blockOpts{width: it.width, minH: it.minH, noCollapse: true})
+		cur += h + it.m[Bottom]
 		if i < len(items)-1 {
 			cur += gap + between
 		}

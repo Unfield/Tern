@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"strings"
@@ -124,7 +124,7 @@ func TestCascade(t *testing.T) {
 	body := st.compute(n.Parent, root)
 	s := st.compute(n, body)
 
-	if s.color != (rgba{0, 128.0 / 255, 0, 1}) {
+	if s.color != (Rgba{0, 128.0 / 255, 0, 1}) {
 		t.Errorf("color: got %+v, want green from !important", s.color)
 	}
 	if !s.italic || s.weight != 700 || s.fontSize != 15 || s.families[0] != "Inter" {
@@ -133,13 +133,13 @@ func TestCascade(t *testing.T) {
 	if s.lineHeight != (lineHeight{v: 1.5, factor: true}) {
 		t.Errorf("line-height: %+v", s.lineHeight)
 	}
-	if s.margin[top] != pt(15) || s.margin[right] != pt(15) || !s.margin[left].isAuto() {
+	if s.margin[Top] != pt(15) || s.margin[Right] != pt(15) || !s.margin[Left].isAuto() {
 		t.Errorf("margins: %+v", s.margin)
 	}
-	if s.padding[top] != pt(3) || s.padding[right] != pt(6) {
+	if s.padding[Top] != pt(3) || s.padding[Right] != pt(6) {
 		t.Errorf("padding from var(): %+v", s.padding)
 	}
-	if b := s.border[top]; b.width != 1.5 || b.style != "dashed" || b.color != (rgba{1, 0, 0, 1}) {
+	if b := s.border[Top]; b.Width != 1.5 || b.Style != "dashed" || b.Color != (Rgba{1, 0, 0, 1}) {
 		t.Errorf("border from @media print and var(): %+v", b)
 	}
 }
@@ -159,7 +159,7 @@ func TestValues(t *testing.T) {
 			t.Errorf("%q parsed", bad)
 		}
 	}
-	for in, want := range map[string]rgba{
+	for in, want := range map[string]Rgba{
 		"#fff":                {1, 1, 1, 1},
 		"#00000080":           {0, 0, 0, 128.0 / 255},
 		"rgb(255, 0, 0)":      {1, 0, 0, 1},
@@ -168,31 +168,31 @@ func TestValues(t *testing.T) {
 		"RebeccaPurple":       {0x66 / 255.0, 0x33 / 255.0, 0x99 / 255.0, 1},
 		"transparent":         {},
 	} {
-		got, ok := parseColor(in, rgba{})
+		got, ok := parseColor(in, Rgba{})
 		if !ok || got != want {
 			t.Errorf("%s: got %+v %v, want %+v", in, got, ok, want)
 		}
 	}
-	if _, ok := parseColor("nonsense", rgba{}); ok {
+	if _, ok := parseColor("nonsense", Rgba{}); ok {
 		t.Error("an unknown color parsed")
 	}
 }
 
 func TestPageRule(t *testing.T) {
-	d, err := parseDocument(`<html><style>@page { size: letter landscape; margin: 1in 0.5in }</style><body>x</body></html>`, &Options{PageSize: A5}, mustFonts(t))
+	d, err := ParseDocument(`<html><style>@page { size: letter landscape; margin: 1in 0.5in }</style><body>x</body></html>`, &Options{PageSize: A5}, mustFonts(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.size != Letter.Landscape() {
-		t.Errorf("size: %+v", d.size)
+	if d.Size != Letter.Landscape() {
+		t.Errorf("size: %+v", d.Size)
 	}
 	if d.margin != (Margins{72, 36, 72, 36}) {
 		t.Errorf("margins: %+v", d.margin)
 	}
 }
 
-func mustFonts(t testing.TB) *fontSet {
-	fs, err := newFontSet(nil)
+func mustFonts(t testing.TB) *FontSet {
+	fs, err := NewFontSet(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

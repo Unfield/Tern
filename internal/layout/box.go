@@ -1,4 +1,4 @@
-package pdf
+package layout
 
 import (
 	"strconv"
@@ -25,7 +25,7 @@ type box struct {
 	tag      string
 	children []*box
 	text     string // kText; kCounter: "page" or "pages"
-	img      *bitmap
+	img      *Bitmap
 	href     string // a link: on the <a> box
 	id       string
 	colspan  int
@@ -49,28 +49,28 @@ type heightKey struct {
 	o  blockOpts
 }
 
-// document is a parsed HTML document ready for layout.
-type document struct {
-	opts   *Options
-	fonts  *fontSet
+// Document is a parsed HTML Document ready for layout.
+type Document struct {
+	Opts   *Options
+	Fonts  *FontSet
 	root   *box
 	header *box
 	footer *box
-	title  string
-	lang   string
-	size   Size
+	Title  string
+	Lang   string
+	Size   Size
 	margin Margins
-	pageBG rgba
-	images map[string]*bitmap
+	PageBG Rgba
+	images map[string]*Bitmap
 	err    error
 }
 
-func parseDocument(src string, opts *Options, fonts *fontSet) (*document, error) {
+func ParseDocument(src string, opts *Options, fonts *FontSet) (*Document, error) {
 	n, err := html.Parse(strings.NewReader(src))
 	if err != nil {
 		return nil, err
 	}
-	d := &document{opts: opts, fonts: fonts, images: map[string]*bitmap{}}
+	d := &Document{Opts: opts, Fonts: fonts, images: map[string]*Bitmap{}}
 	st := &styler{}
 	st.ua.parse(uaCSS)
 	var htmlEl *html.Node
@@ -80,14 +80,14 @@ func parseDocument(src string, opts *Options, fonts *fontSet) (*document, error)
 			switch n.Data {
 			case "html":
 				htmlEl = n
-				d.lang = attr(n, "lang")
+				d.Lang = attr(n, "lang")
 			case "style":
 				if m := attr(n, "media"); m == "" || mediaApplies(m) {
 					st.author.parse(textContent(n))
 				}
 			case "title":
-				if d.title == "" {
-					d.title = strings.Join(strings.Fields(textContent(n)), " ")
+				if d.Title == "" {
+					d.Title = strings.Join(strings.Fields(textContent(n)), " ")
 				}
 			}
 		}
@@ -101,9 +101,9 @@ func parseDocument(src string, opts *Options, fonts *fontSet) (*document, error)
 		st.author.rules[i].order = i
 	}
 
-	d.size = A4
+	d.Size = A4
 	if opts.PageSize.Width > 0 && opts.PageSize.Height > 0 {
-		d.size = opts.PageSize
+		d.Size = opts.PageSize
 	}
 	m := 20 * Millimeter
 	d.margin = Margins{m, m, m, m}
@@ -126,11 +126,11 @@ func parseDocument(src string, opts *Options, fonts *fontSet) (*document, error)
 		d.root = &box{kind: kBlock, st: rootStyle, blockKids: true}
 	}
 	// The root's and body's backgrounds paint the whole page.
-	d.pageBG = d.root.st.bg
+	d.PageBG = d.root.st.bg
 	d.root.st.bg = transparent
 	for _, c := range d.root.children {
-		if c.tag == "body" && !d.pageBG.visible() {
-			d.pageBG = c.st.bg
+		if c.tag == "body" && !d.PageBG.Visible() {
+			d.PageBG = c.st.bg
 			c.st.bg = transparent
 		}
 	}
@@ -144,7 +144,7 @@ func (e pdfError) Error() string { return string(e) }
 const errNoHTML = pdfError("pdf: the document has no html element")
 
 // pageRule applies @page size and margin.
-func (d *document) pageRule(decls []decl) {
+func (d *Document) pageRule(decls []decl) {
 	for _, dc := range decls {
 		v := strings.ToLower(dc.value)
 		switch {
@@ -157,19 +157,19 @@ func (d *document) pageRule(decls []decl) {
 			}
 			switch dc.name {
 			case "margin-top":
-				d.margin.Top = l.of(d.size.Height)
+				d.margin.Top = l.of(d.Size.Height)
 			case "margin-right":
-				d.margin.Right = l.of(d.size.Width)
+				d.margin.Right = l.of(d.Size.Width)
 			case "margin-bottom":
-				d.margin.Bottom = l.of(d.size.Height)
+				d.margin.Bottom = l.of(d.Size.Height)
 			case "margin-left":
-				d.margin.Left = l.of(d.size.Width)
+				d.margin.Left = l.of(d.Size.Width)
 			}
 		}
 	}
 }
 
-func (d *document) pageSize(v string) {
+func (d *Document) pageSize(v string) {
 	f := strings.Fields(v)
 	landscape := false
 	var named *Size
@@ -197,14 +197,14 @@ func (d *document) pageSize(v string) {
 	}
 	switch {
 	case named != nil:
-		d.size = *named
+		d.Size = *named
 	case len(dims) == 1:
-		d.size = Size{dims[0], dims[0]}
+		d.Size = Size{dims[0], dims[0]}
 	case len(dims) == 2:
-		d.size = Size{dims[0], dims[1]}
+		d.Size = Size{dims[0], dims[1]}
 	}
 	if landscape {
-		d.size = d.size.Landscape()
+		d.Size = d.Size.Landscape()
 	}
 }
 
@@ -224,7 +224,7 @@ func textContent(n *html.Node) string {
 }
 
 type builder struct {
-	d  *document
+	d  *Document
 	st *styler
 }
 

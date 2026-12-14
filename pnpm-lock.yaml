@@ -142,9 +142,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
         version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
-      acorn:
-        specifier: ^8.19.0
-        version: 8.19.0
+      '@ternkit/tern':
+        specifier: workspace:*
+        version: link:../../packages/tern
       svelte:
         specifier: ^5.60.2
         version: 5.60.2

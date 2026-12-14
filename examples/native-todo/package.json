@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "acorn": "^8.19.0",
+    "@ternkit/tern": "workspace:*",
     "svelte": "^5.60.2",
     "vite": "^8.4.1"
   }

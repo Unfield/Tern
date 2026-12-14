@@ -31,9 +31,9 @@ Ein Spike, kein Feature. Die Frage: Kann ganz normales Svelte 5 (HTML-Elemente u
                                                                            └──▶ Go (synchron, Main-Thread)
 ```
 
-- `src/renderer.js`: ein Custom Renderer (`svelte/renderer`, Svelte 5.60.2) mit einfachen Objekten als Knoten. Er protokolliert jede Änderung als Operation; Go liest sie nach jedem `flushSync` ab. Er lässt Ereignisse wie im DOM aufsteigen.
-- `src/native.js`: was Go aufruft (`mount`, `event`). `src/web.js` + `index.html`: dieselbe Komponente im Browser (`pnpm dev`).
-- `build.mjs`/`gen.sh`: Vite baut das Bundle mit `experimental.customRenderer`, Terns Compiler macht daraus `core/bundle/native.go` (0 Probleme), das scoped CSS landet in `core/app.css`.
+- `@ternkit/tern/native` (`packages/tern/src/native/renderer.ts`): ein Custom Renderer (`svelte/renderer`, Svelte 5.60.2) mit einfachen Objekten als Knoten. Er protokolliert jede Änderung als Operation; Go liest sie nach jedem `flushSync` ab. Er lässt Ereignisse wie im DOM aufsteigen.
+- `src/native.js`: was Go aufruft (`mount`, `event`, `unmount`), drei Zeilen mit `createNativeApp`. `src/web.js` + `index.html`: dieselbe Komponente im Browser (`pnpm dev`).
+- `build.mjs`/`gen.sh`: `buildNative` aus `@ternkit/tern/native/build` baut das Bundle mit Vite und `experimental.customRenderer` (`bind:value`/`bind:checked`/`bind:group` schreibt ein Präprozessor in Attribut plus Handler um), Terns Compiler macht daraus `core/bundle/native.go` (0 Probleme), das scoped CSS landet in `core/app.css`.
 - `core/`: Spiegelbaum aus `html.Node`, Layout über `pdf.Layout` (neu, `pdf/native.go`), Views, Diff, Patches. `cmd/headless` treibt alles ohne Telefon und misst.
 - `mobile/`: die gomobile-Schnittstelle (`Start`, `Event`, `Stats`, Fonts).
 - `ios/`: XcodeGen-Projekt und drei Swift-Dateien plus `Demo.swift`. `ios/build.sh` baut alles (gen.sh, `go tool gomobile bind`, xcodegen, xcodebuild).

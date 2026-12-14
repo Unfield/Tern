@@ -322,8 +322,8 @@ importers:
         specifier: ^7.3.3
         version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
       acorn:
-        specifier: ^8.19.0
-        version: 8.19.0
+        specifier: ^8.19.2
+        version: 8.19.2
     devDependencies:
       '@sveltejs/package':
         specifier: ^3.0.3
@@ -1196,6 +1196,11 @@ packages:
 
   acorn@8.19.0:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -2633,6 +2638,8 @@ snapshots:
   '@vitest/spy@5.1.2': {}
 
   acorn@8.19.0: {}
+
+  acorn@8.19.2: {}
 
   aria-query@5.3.1: {}
 

@@ -50,6 +50,11 @@
       "svelte": "./dist/pdf/index.js",
       "default": "./dist/pdf/index.js"
     },
+    "./email": {
+      "types": "./dist/email/index.d.ts",
+      "svelte": "./dist/email/index.js",
+      "default": "./dist/email/index.js"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "svelte": "./dist/server/index.js",

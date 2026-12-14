@@ -12,6 +12,8 @@
 </script>
 
 <script lang="ts">
+	import { Button, Email, Heading, Link, Section, Text } from '@ternkit/tern/email';
+
 	let {
 		name,
 		target,
@@ -24,72 +26,26 @@
 	const down = $derived(status === 'down');
 </script>
 
-<svelte:head>
-	<title>{down ? `🔴 ${name} is down` : `🟢 ${name} is back up`}</title>
-</svelte:head>
-
-<div class="wrap">
-	<div class="card">
-		<p class="badge" class:down>{down ? 'Down' : 'Up'}</p>
-		<h1>{name} {down ? 'is down' : 'is back up'}</h1>
-		<p>
+<Email
+	subject={down ? `🔴 ${name} is down` : `🟢 ${name} is back up`}
+	preview={down ? `${target}: ${message}` : `${target} answers again${downtime ? ` after ${downtime}` : ''}.`}
+	width={520}
+>
+	<Section>
+		<!-- Colors that read on white and in dark mode. -->
+		<Text size={13} weight={700} color={down ? '#dc2626' : '#16a34a'} margin="0 0 4px">{down ? 'DOWN' : 'UP'}</Text>
+		<Heading size={22}>{name} {down ? 'is down' : 'is back up'}</Heading>
+		<Text>
 			{#if down}
-				Our checks of <a href={target}>{target}</a> failed: <strong>{message}</strong>.
+				Our checks of <Link href={target}>{target}</Link> failed: <strong>{message}</strong>.
 			{:else}
-				<a href={target}>{target}</a> answers again{downtime ? ` after ${downtime}` : ''}.
+				<Link href={target}>{target}</Link> answers again{downtime ? ` after ${downtime}` : ''}.
 			{/if}
-		</p>
-		<p class="muted">{at}</p>
-		<p><a class="button" href={statusPage}>Open the status page</a></p>
-	</div>
-	<p class="muted footer">You get this because this address is a notification channel of the status page.</p>
-</div>
-
-<style>
-	.wrap {
-		font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-		background: #f4f4f5;
-		padding: 24px;
-		color: #18181b;
-	}
-	.card {
-		max-width: 520px;
-		margin: 0 auto;
-		background: #fff;
-		border-radius: 12px;
-		padding: 24px;
-	}
-	h1 {
-		font-size: 20px;
-		margin: 8px 0 12px;
-	}
-	.badge {
-		display: inline-block;
-		margin: 0;
-		padding: 2px 10px;
-		border-radius: 999px;
-		font-size: 12px;
-		font-weight: 600;
-		background: #dcfce7;
-		color: #166534;
-	}
-	.badge.down {
-		background: #fee2e2;
-		color: #991b1b;
-	}
-	.muted {
-		color: #71717a;
-		font-size: 13px;
-	}
-	.button {
-		display: inline-block;
-		background: #18181b;
-		color: #fff;
-		text-decoration: none;
-		padding: 8px 16px;
-		border-radius: 8px;
-	}
-	.footer {
-		text-align: center;
-	}
-</style>
+		</Text>
+		<Text muted size={13}>{at}</Text>
+		<Button href={statusPage}>Open the status page</Button>
+	</Section>
+	<Section background="transparent" padding="8px 24px">
+		<Text muted size={13} align="center" margin="0">You get this because this address is a notification channel of the status page.</Text>
+	</Section>
+</Email>

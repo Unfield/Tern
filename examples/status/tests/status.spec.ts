@@ -191,10 +191,16 @@ test('email notifications are rendered from a Svelte template', async ({ page })
 		expect(raw).toContain('To: <ops@example.test>');
 		expect(raw).toMatch(/Subject: =\?utf-8\?q\?.*Test_monitor_is_down/i);
 		expect(raw).toContain('multipart/alternative');
-		// The HTML part comes from src/emails/MonitorAlert.svelte, with its styles.
+		// The HTML part comes from src/emails/MonitorAlert.svelte, laid out
+		// by the email components: tables, Outlook's button padding and the
+		// dark mode styles.
 		const decoded = raw.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 		expect(decoded).toContain('Open the status page');
-		expect(decoded).toContain('<style');
+		expect(decoded).toContain('<html lang="en" dir="ltr"');
+		expect(decoded).toContain('<table role="presentation"');
+		expect(decoded).toContain('mso-padding-alt:12px 24px');
+		expect(decoded).toContain('<!--[if mso]>');
+		expect(decoded).toContain('prefers-color-scheme:dark');
 		expect(decoded).toContain('this is a test notification');
 		// The plain-text part is made from the HTML.
 		expect(decoded).toMatch(/text\/plain[\s\S]*Test monitor is down/);

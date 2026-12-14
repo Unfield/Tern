@@ -1141,7 +1141,7 @@ Schedules take five-field cron expressions (`*/5 * * * *`, `0 9 * * mon-fri`), `
 
 ## Email
 
-Write emails as Svelte components in `src/emails/`. They render on the server with the same engine as pages. Their styles are included in the HTML, since mail clients can't load your stylesheets. The `<title>` becomes the subject:
+Write emails as Svelte components in `src/emails/`. They render on the server with the same engine as pages. The components in `@ternkit/tern/email` lay them out so they show the same in Outlook, Gmail and Apple Mail, in light and dark mode; see [Email layout](email.md). The subject is `Email`'s `subject`, or the `<title>`:
 
 ```svelte
 <!-- src/emails/Welcome.svelte -->
@@ -1150,18 +1150,21 @@ Write emails as Svelte components in `src/emails/`. They render on the server wi
 </script>
 
 <script lang="ts">
+	import { Button, Email, Heading, Section, Text } from '@ternkit/tern/email';
+
 	let { name, link }: { name: string; link: string } = $props();
 </script>
 
-<svelte:head><title>Welcome, {name}</title></svelte:head>
-
-<h1>Welcome, {name}!</h1>
-<p><a href={link}>Confirm your email address</a> to get started.</p>
-
-<style>
-	h1 { font-family: system-ui, sans-serif; }
-</style>
+<Email subject="Welcome, {name}" preview="Confirm your address to get started.">
+	<Section>
+		<Heading>Welcome, {name}!</Heading>
+		<Text>Confirm your email address to get started.</Text>
+		<Button href={link}>Confirm my address</Button>
+	</Section>
+</Email>
 ```
+
+Plain HTML works as well. A component's `<style>` is included in the HTML, since mail clients can't load your stylesheets, but some clients remove `<style>` blocks: the components put their styles inline.
 
 Render and send it from Go with the `mail` package:
 
@@ -1195,6 +1198,7 @@ msg.HTML += `<img src="cid:` + cid + `" alt="Visits this month">`
 **Development:**
 - Use `&mail.Log{}` as the transport to print messages instead of sending them.
 - `/__tern/emails` lists every template, and `/__tern/emails/<Name>` previews one with its `preview` props. Add `?text` for the text version.
+- The preview shows the size of the HTML, since Gmail cuts emails over 102 KB off, and warns about HTML and CSS that common mail clients don't show as written, such as flexbox, SVG or images without `alt` text.
 - Previews update as you edit the templates.
 
 **Retries:** send in the background with `mail.Job`:

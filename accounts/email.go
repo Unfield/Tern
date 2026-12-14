@@ -26,7 +26,9 @@ type Email struct {
 	Link    string `json:"link"`
 	Subject string `json:"subject"`
 	Text    string `json:"text"`
-	HTML    string `json:"html"`
+	// HTML is a whole document made from Text, laid out for mail clients
+	// as the @ternkit/tern/email components do, with the link as a button.
+	HTML string `json:"html"`
 }
 
 // SendWith sends the emails with mailer, in the background through q, so
@@ -117,17 +119,67 @@ func (a *Accounts) sendWith(c *kit.Ctx, kind string, u *User, link string, param
 		Subject: c.TB(key+".subject", p),
 		Text:    c.TB(key+".text", p),
 	}
-	paras := strings.Split(e.Text, "\n\n")
-	var b strings.Builder
-	for _, para := range paras {
-		para = html.EscapeString(para)
-		if link != "" {
-			para = strings.ReplaceAll(para, html.EscapeString(link), fmt.Sprintf(`<a href="%s">%s</a>`, html.EscapeString(link), html.EscapeString(c.TB(key+".button", p))))
-		}
-		fmt.Fprintf(&b, "<p>%s</p>\n", strings.ReplaceAll(para, "\n", "<br>"))
+	button := ""
+	if link != "" {
+		button = c.TB(key+".button", p)
 	}
-	e.HTML = b.String()
+	e.HTML = emailHTML(c.Locale(), e.Subject, e.Text, link, button)
 	return a.opts.Send(c.Request.Context(), e)
+}
+
+// Colors and fonts of the account emails, as the @ternkit/tern/email
+// components have them.
+const (
+	emailFont = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
+	emailText = "#18181b"
+	emailBack = "#f4f4f5"
+	// layout is the start of every layout table.
+	layout = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`
+)
+
+// emailHTML lays out an account email the way the @ternkit/tern/email
+// components do, so it shows the same in Outlook, Gmail and Apple Mail:
+// a centered card made of tables with inline styles. A line of text that
+// is the link becomes a button; the link elsewhere in the text becomes a
+// link labeled button.
+func emailHTML(lang, subject, text, link, button string) string {
+	esc := html.EscapeString
+	var b strings.Builder
+	fmt.Fprintf(&b, `<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`+
+		`<meta name="color-scheme" content="light only"><meta name="x-apple-disable-message-reformatting"><title>%s</title>`+
+		`<!--[if mso]><style>td,p,a{font-family:'Segoe UI',Arial,sans-serif}</style><![endif]--></head>`+
+		`<body style="margin:0;padding:0;background-color:%[3]s">%[4]s bgcolor="%[3]s" style="background-color:%[3]s"><tr><td align="center" style="padding:24px 12px">`+
+		`<!--[if mso]><table role="presentation" align="center" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->`+
+		`<div style="max-width:560px;margin:0 auto;text-align:left;font-family:%[5]s">`+
+		`%[4]s bgcolor="#ffffff" style="background-color:#ffffff;border-radius:8px;border-collapse:separate"><tr><td style="padding:32px 24px">`,
+		esc(lang), esc(subject), emailBack, layout, emailFont)
+	p := func(s string) {
+		if s = strings.TrimSpace(s); s != "" {
+			fmt.Fprintf(&b, `<p style="margin:0 0 16px;font-size:16px;line-height:24px;color:%s">%s</p>`, emailText, strings.ReplaceAll(s, "\n", "<br>"))
+		}
+	}
+	for _, para := range strings.Split(text, "\n\n") {
+		var lines []string
+		for _, line := range strings.Split(para, "\n") {
+			if button != "" && strings.TrimSpace(line) == link {
+				p(strings.Join(lines, "\n"))
+				lines = nil
+				fmt.Fprintf(&b, `%s><tr><td style="padding:0 0 16px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>`+
+					`<td bgcolor="%s" style="background-color:%[2]s;border-radius:8px;mso-padding-alt:12px 24px">`+
+					`<a href="%s" style="display:inline-block;padding:12px 24px;border-radius:8px;background-color:%[2]s;color:#ffffff;font-size:16px;font-weight:600;line-height:20px;text-decoration:none">%s</a>`+
+					`</td></tr></table></td></tr></table>`, layout, emailText, esc(link), esc(button))
+				continue
+			}
+			line = esc(line)
+			if link != "" && button != "" {
+				line = strings.ReplaceAll(line, esc(link), fmt.Sprintf(`<a href="%s" style="color:%s">%s</a>`, esc(link), emailText, esc(button)))
+			}
+			lines = append(lines, line)
+		}
+		p(strings.Join(lines, "\n"))
+	}
+	b.WriteString(`</td></tr></table></div><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`)
+	return b.String()
 }
 
 // SendVerification emails the signed-in user a link that verifies their

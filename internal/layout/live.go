@@ -1,0 +1,431 @@
+package layout
+
+import (
+	"math"
+
+	"golang.org/x/net/html"
+)
+
+// Live layout is for a tree that changes, such as the elements of a
+// native app (package mobile): it lays the tree out at a viewport's size,
+// in one tall page, and returns a tree of frames, one per element, each
+// relative to its parent. Between layouts it keeps the box tree and what
+// each box laid out, so that the next layout redoes only what changed:
+// an element whose attributes or children changed is rebuilt, its
+// ancestors are laid out again, and every other subtree is reused as it
+// was, moved if it has to be. Reused frames are the same *Frame as
+// before, which lets a host skip them when it compares.
+
+// Frame is an element's box after layout: what a native host shows as one
+// view. Lengths are CSS pixels; X and Y are the border box's top left
+// corner from its parent frame's.
+type Frame struct {
+	Node       *html.Node
+	X, Y, W, H float64
+	Background [4]float64 // red, green, blue, alpha from 0 to 1
+	Radius     [4]float64 // top left, top right, bottom right, bottom left
+	Border     [4]Border  // top, right, bottom, left
+	Padding    [4]float64 // top, right, bottom, left
+	Opacity    float64
+	// Hidden is visibility: hidden: the frame and its own drawing aren't
+	// shown, though children may be.
+	Hidden bool
+	// Clip is overflow other than visible: children are cut at the
+	// border box (UIKit clips at the bounds, not at the padding box).
+	Clip bool
+	// ScrollX and ScrollY are overflow: auto or scroll on that axis; the
+	// content, ContentW by ContentH from the border box's top left, may
+	// be larger than the frame.
+	ScrollX, ScrollY   bool
+	ContentW, ContentH float64
+	// The element's font, for controls that draw their own text.
+	Font     string
+	FontSize float64
+	Color    [4]float64
+	// Kids are the frame's children and drawing in paint order.
+	Kids []Kid
+	// Extent is what the frame and its subtree cover, as left, top, right
+	// and bottom relative to its top left: the frame's box unless
+	// something overflows it.
+	Extent [4]float64
+
+	pass int
+}
+
+// Border is one side of a frame's border.
+type Border struct {
+	Width float64
+	Color [4]float64
+}
+
+// Kid is a child frame or something the frame draws itself.
+type Kid struct {
+	Frame *Frame // a child element's frame, or nil for Draw
+	Draw  Draw
+}
+
+// DrawKind is what a Draw is.
+type DrawKind uint8
+
+const (
+	// DText is a run of text on a baseline, in one font, size and color.
+	DText DrawKind = iota + 1
+	// DRect is a filled rectangle: an underline, a line-through.
+	DRect
+	// DBox is a background and border that is not an element's frame:
+	// an inline element's (a span with a background), a table row's.
+	DBox
+)
+
+// Draw is something a frame draws, relative to the frame.
+type Draw struct {
+	Kind       DrawKind
+	X, Y, W, H float64 // DText: Y and H are the line's ascent and descent around Baseline
+	Baseline   float64
+	Color      [4]float64 // DText: the text; DRect and DBox: the fill
+	Radius     [4]float64
+	Border     [4]Border
+	Text       string
+	Font       string // the face's Key
+	Size       float64
+}
+
+// Live lays out a changing element tree. It is not safe for concurrent
+// use.
+type Live struct {
+	fonts *FontSet
+	ua    stylesheet
+	css   stylesheet
+	opts  Options
+	root  *style
+	// styles keep computed styles between layouts unless a selector
+	// depends on siblings (structural).
+	styles     map[*html.Node]cachedStyle
+	shared     map[sharedKey]*style
+	structural bool
+	faces      map[*style]*Face
+
+	boxes map[*html.Node]*box
+	dirty map[*html.Node]uint8
+	pass  int
+	vp    Size // points
+
+	// Full turns reuse off: every layout builds and lays out the whole
+	// tree (computed styles are still kept). It is for tests, which
+	// compare the two, and for measuring.
+	Full bool
+}
+
+const (
+	dirtySelf uint8 = 1 << iota // rebuild the element and its subtree
+	dirtyKids                   // rebuild the element's box from its children's
+)
+
+// NewLive parses css, the app's stylesheet, with ua as the user agent's
+// sheet before it (after layout's own defaults for documents).
+func NewLive(css, ua string, fonts *FontSet) *Live {
+	lv := &Live{fonts: fonts, boxes: map[*html.Node]*box{}, dirty: map[*html.Node]uint8{}, faces: map[*style]*Face{}}
+	lv.ua.parse(uaCSS + ua)
+	lv.css.parse(css)
+	for i := range lv.css.rules {
+		lv.css.rules[i].order = i
+	}
+	lv.root = initialStyle()
+	lv.root.display = dBlock
+	lv.structural = structural(lv.ua.rules) || structural(lv.css.rules)
+	if !lv.structural {
+		lv.styles = map[*html.Node]cachedStyle{}
+		lv.shared = map[sharedKey]*style{}
+	}
+	return lv
+}
+
+// Fonts returns the font set text is measured with.
+func (lv *Live) Fonts() *FontSet { return lv.fonts }
+
+// Changed marks an element whose attributes or text content changed, or
+// a text node whose text changed: it is rebuilt with its subtree.
+func (lv *Live) Changed(n *html.Node) {
+	if n.Type == html.TextNode {
+		n = n.Parent
+	}
+	if n == nil {
+		return
+	}
+	lv.dirty[n] |= dirtySelf
+	lv.ancestors(n)
+}
+
+// ChildrenChanged marks an element that gained or lost children.
+func (lv *Live) ChildrenChanged(n *html.Node) {
+	if n == nil {
+		return
+	}
+	lv.dirty[n] |= dirtyKids
+	// A child's style or list number can depend on its siblings.
+	if lv.structural || n.Data == "ol" {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode {
+				lv.dirty[c] |= dirtySelf
+			}
+		}
+	}
+	lv.ancestors(n)
+}
+
+func (lv *Live) ancestors(n *html.Node) {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if lv.dirty[p]&dirtyKids != 0 {
+			return
+		}
+		lv.dirty[p] |= dirtyKids
+	}
+}
+
+// Removed forgets an element and its subtree, which left the tree for
+// good.
+func (lv *Live) Removed(n *html.Node) {
+	delete(lv.boxes, n)
+	delete(lv.dirty, n)
+	if lv.styles != nil {
+		delete(lv.styles, n)
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		lv.Removed(c)
+	}
+}
+
+// Lay lays out the tree under root, an <html> element, in a viewport
+// width by height CSS pixels, and returns root's frame. The page is as
+// tall as its content; vh units and a root with height: 100vh use height.
+func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
+	vp := Size{width * pxToPt, height * pxToPt}
+	if vp != lv.vp {
+		// Styles with vw and vh units are stale: start over.
+		lv.vp = vp
+		lv.boxes = map[*html.Node]*box{}
+		if lv.styles != nil {
+			lv.styles = map[*html.Node]cachedStyle{}
+			lv.shared = map[sharedKey]*style{}
+		}
+		clear(lv.faces)
+	}
+	if len(lv.faces) > 1<<14 {
+		clear(lv.faces)
+	}
+	lv.pass++
+	d := &Document{Opts: &lv.opts, Fonts: lv.fonts, images: map[string]*Bitmap{}}
+	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, viewport: vp}
+	b := &builder{d: d, st: st, live: lv}
+	rb := b.element(root, lv.root)
+	clear(lv.dirty)
+	if rb == nil {
+		return &Frame{Node: root, W: width, Opacity: 1}
+	}
+	ctx := &liveCtx{lv: lv, pass: lv.pass}
+	l := &layouter{d: d, faces: lv.faces, c: &canvas{}, live: ctx}
+	cw := vp.Width
+	rm := rb.st.marginsOf(cw)
+	l.block(rb, 0, rm[Top], cw, blockOpts{noCollapse: true})
+	if ctx.root == nil {
+		return &Frame{Node: root, W: width, Opacity: 1}
+	}
+	f := ctx.root
+	// The page: the root's margin box.
+	f.Extent[3] = math.Max(f.Extent[3], f.H+rm[Bottom]*ptToPx)
+	return f
+}
+
+// reuse is what the builder asks before it builds an element: the box
+// from the last layout, if nothing under it changed.
+func (lv *Live) reuse(n *html.Node, parent *style) (*box, bool) {
+	if lv.Full || lv.dirty[n] != 0 {
+		return nil, false
+	}
+	bx, ok := lv.boxes[n]
+	if !ok || (bx != nil && bx.parentStyle != parent) {
+		return nil, false
+	}
+	return bx, true
+}
+
+// rebuildAll reports whether an element's whole subtree is rebuilt.
+func (lv *Live) rebuildAll(n *html.Node) bool { return lv.dirty[n]&dirtySelf != 0 }
+
+// liveCtx is one live layout pass.
+type liveCtx struct {
+	lv    *Live
+	pass  int
+	stack []openFrame
+	root  *Frame
+}
+
+type openFrame struct {
+	f    *Frame
+	x, y float64 // the border box's top left, in points from the page's
+	ext  [4]float64
+}
+
+// liveMemo is what a box laid out last time with some constraints.
+type liveMemo struct {
+	frame *Frame
+	dx    float64 // the border box's left from the containing block's x
+	ret   float64 // what block returned
+}
+
+const ptToPx = 1 / pxToPt
+
+func (c *liveCtx) top() *openFrame { return &c.stack[len(c.stack)-1] }
+
+// reuse places a box's frame from the last layout when the box is the
+// same and laid out with the same constraints.
+func (c *liveCtx) reuse(b *box, x, y, cw float64, o blockOpts, marker bool) (float64, bool) {
+	if marker || len(c.stack) == 0 {
+		return 0, false
+	}
+	m := b.live[heightKey{cw, o}]
+	if m == nil || m.frame.pass == c.pass {
+		return 0, false
+	}
+	f := m.frame
+	f.pass = c.pass
+	p := c.top()
+	f.X, f.Y = (x+m.dx-p.x)*ptToPx, (y-p.y)*ptToPx
+	p.f.Kids = append(p.f.Kids, Kid{Frame: f})
+	p.add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])
+	return m.ret, true
+}
+
+func (o *openFrame) add(x0, y0, x1, y1 float64) {
+	o.ext[0], o.ext[1] = math.Min(o.ext[0], x0), math.Min(o.ext[1], y0)
+	o.ext[2], o.ext[3] = math.Max(o.ext[2], x1), math.Max(o.ext[3], y1)
+}
+
+// open starts an element's frame at bx, by (points, on the page).
+func (c *liveCtx) open(b *box, bx, by float64) *Frame {
+	f := &Frame{Node: b.src, pass: c.pass, Kids: make([]Kid, 0, len(b.children))}
+	if len(c.stack) == 0 {
+		c.root = f
+	} else {
+		p := c.top()
+		f.X, f.Y = (bx-p.x)*ptToPx, (by-p.y)*ptToPx
+		p.f.Kids = append(p.f.Kids, Kid{Frame: f})
+	}
+	c.stack = append(c.stack, openFrame{f: f, x: bx, y: by})
+	return f
+}
+
+// frameBox is what blockAt knows of a box when it closes its frame.
+type frameBox struct {
+	x, y, bx, by, w, h, ch, cw float64
+	o                          blockOpts
+	bd, pd                     edges
+}
+
+// close finishes the frame open on top with the box's size and style,
+// and remembers it for the next layout.
+func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
+	o := c.top()
+	c.stack = c.stack[:len(c.stack)-1]
+	st := b.st
+	f.W, f.H = fb.w*ptToPx, fb.h*ptToPx
+	col := func(c Rgba) [4]float64 { return [4]float64{c.R, c.G, c.B, c.A} }
+	f.Background = col(st.bg)
+	f.Opacity = st.opacity
+	f.Hidden = st.hidden
+	for i := range 4 {
+		f.Radius[i] = st.radius[i] * ptToPx
+		f.Padding[i] = fb.pd[i] * ptToPx
+		if s := st.border[i]; s.Visible() {
+			f.Border[i] = Border{Width: s.Width * ptToPx, Color: col(s.used(st.color))}
+		}
+	}
+	f.Font, f.FontSize, f.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
+	f.Clip = st.clips()
+	f.ScrollX, f.ScrollY = st.scrollsX(), st.scrollsY()
+	ext := o.ext
+	if len(f.Kids) == 0 {
+		ext = [4]float64{}
+	}
+	f.ContentW = math.Max(f.W, ext[2]+f.Padding[1]+f.Border[1].Width)
+	f.ContentH = math.Max(f.H, math.Max(ext[3], (fb.bd[Top]+fb.pd[Top]+fb.ch)*ptToPx)+f.Padding[2]+f.Border[2].Width)
+	f.Extent = [4]float64{0, 0, f.W, f.H}
+	if !f.Clip && len(f.Kids) > 0 {
+		f.Extent = [4]float64{math.Min(0, ext[0]), math.Min(0, ext[1]), math.Max(f.W, ext[2]), math.Max(f.H, ext[3])}
+	}
+	if len(c.stack) > 0 {
+		c.top().add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])
+	}
+	if b.live == nil {
+		b.live = map[heightKey]*liveMemo{}
+	}
+	b.live[heightKey{fb.cw, fb.o}] = &liveMemo{frame: f, dx: fb.bx - fb.x, ret: fb.by - fb.y + fb.h}
+}
+
+// draw adds an item to the frame open on top.
+func (c *liveCtx) draw(it Item) {
+	if len(c.stack) == 0 {
+		return
+	}
+	o := c.top()
+	col := func(c Rgba) [4]float64 { return [4]float64{c.R, c.G, c.B, c.A} }
+	d := Draw{X: (it.X - o.x) * ptToPx, Y: (it.Y - o.y) * ptToPx, W: it.W * ptToPx, H: it.H * ptToPx, Color: col(it.Color)}
+	switch it.Kind {
+	case IText:
+		f := it.Face
+		d.Kind = DText
+		d.Text, d.Font, d.Size = it.Text, f.Key(), it.Size*ptToPx
+		d.Baseline = d.Y
+		d.Y = (it.Y - f.Ascent*it.Size - o.y) * ptToPx
+		d.H = (f.Ascent + f.Descent) * it.Size * ptToPx
+	case IRect:
+		d.Kind = DRect
+	case IBox:
+		d.Kind = DBox
+		for i := range 4 {
+			d.Radius[i] = it.Radius[i] * ptToPx
+			if s := it.Border[i]; s.Visible() {
+				d.Border[i] = Border{Width: s.Width * ptToPx, Color: col(s.Color)}
+			}
+		}
+	default:
+		return
+	}
+	o.f.Kids = append(o.f.Kids, Kid{Draw: d})
+	o.add(d.X, d.Y, d.X+d.W, d.Y+d.H)
+}
+
+// structural reports whether a rule's selector depends on an element's
+// siblings, such as :first-child or a + b.
+func structural(rules []rule) bool {
+	var sel func(c complexSelector) bool
+	sel = func(c complexSelector) bool {
+		for _, cb := range c.combs {
+			if cb == '+' || cb == '~' {
+				return true
+			}
+		}
+		for _, p := range c.parts {
+			for _, ps := range p.pseudos {
+				switch ps.name {
+				case "is", "where", "not":
+					for _, a := range ps.args {
+						if sel(a) {
+							return true
+						}
+					}
+				case "root":
+				default:
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, r := range rules {
+		if sel(r.sel) {
+			return true
+		}
+	}
+	return false
+}

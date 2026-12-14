@@ -42,6 +42,11 @@ type box struct {
 	// heights caches measured heights, which nested flex items and table
 	// cells would otherwise measure again at every level.
 	heights map[heightKey]float64
+
+	// Live layout (live.go): the parent style the box was built with,
+	// and its frames by constraints.
+	parentStyle *style
+	live        map[heightKey]*liveMemo
 }
 
 type heightKey struct {
@@ -226,11 +231,40 @@ func textContent(n *html.Node) string {
 type builder struct {
 	d  *Document
 	st *styler
+	// live, if not nil, keeps boxes between builds; force counts the
+	// elements being rebuilt with their whole subtree.
+	live  *Live
+	force int
 }
 
 // element builds the box of an element and its content, or returns nil
 // for an element that isn't rendered.
 func (b *builder) element(n *html.Node, parent *style) *box {
+	lv := b.live
+	if lv == nil {
+		return b.build(n, parent)
+	}
+	if b.force == 0 {
+		if bx, ok := lv.reuse(n, parent); ok {
+			return bx
+		}
+	}
+	all := lv.rebuildAll(n)
+	if all {
+		b.force++
+	}
+	bx := b.build(n, parent)
+	if all {
+		b.force--
+	}
+	if bx != nil {
+		bx.parentStyle = parent
+	}
+	lv.boxes[n] = bx
+	return bx
+}
+
+func (b *builder) build(n *html.Node, parent *style) *box {
 	st := b.st.compute(n, parent)
 	if st.display == dNone {
 		return nil
@@ -289,7 +323,11 @@ func (b *builder) element(n *html.Node, parent *style) *box {
 		for _, c := range bx.children {
 			if isBlockLevel(c) {
 				bx.kind = kBlock
-				st.display = dBlock
+				// A copy: computed styles are shared (live layout).
+				cp := *st
+				cp.display = dBlock
+				st = &cp
+				bx.st = st
 				b.normalize(bx)
 				break
 			}

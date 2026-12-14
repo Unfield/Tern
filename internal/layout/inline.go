@@ -104,7 +104,7 @@ func (c *collector) text(s string, st *style) {
 	f := c.l.face(st)
 	fonts := c.l.d.Fonts
 	width := func(t string) float64 {
-		return fonts.measure(f, t)*st.fontSize + st.letterSpacing*float64(utf8.RuneCountInString(t))
+		return fonts.width(f, st.fontSize, t) + st.letterSpacing*float64(utf8.RuneCountInString(t))
 	}
 	space := func(t string) {
 		c.out = append(c.out, piece{kind: pSpace, text: t, st: st, w: width(t), href: c.href})
@@ -233,7 +233,7 @@ func (l *layouter) lines(ps []piece, avail, indent float64) []line {
 		if n := len(cur.pieces); n > 0 && !forced {
 			if p := &cur.pieces[n-1]; p.shy {
 				p.text += "-"
-				p.w += l.d.Fonts.measure(l.face(p.st), "-") * p.st.fontSize
+				p.w += l.d.Fonts.width(l.face(p.st), p.st.fontSize, "-")
 			}
 		}
 		cur.forced = forced
@@ -333,7 +333,7 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 		f := l.face(q.st)
 		fit, w := 0, 0.0
 		for idx, r := range q.text {
-			rw := l.d.Fonts.measure(f, string(r))*q.st.fontSize + q.st.letterSpacing
+			rw := l.d.Fonts.width(f, q.st.fontSize, string(r)) + q.st.letterSpacing
 			if *total+w+rw > room+eps && (fit > 0 || *total > 0) {
 				break
 			}
@@ -351,7 +351,7 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 		if tail.text == "" {
 			return k + 1
 		}
-		tail.w = l.d.Fonts.measure(f, tail.text)*q.st.fontSize + q.st.letterSpacing*float64(utf8.RuneCountInString(tail.text))
+		tail.w = l.d.Fonts.width(f, q.st.fontSize, tail.text) + q.st.letterSpacing*float64(utf8.RuneCountInString(tail.text))
 		ps[k] = tail
 		return k
 	}

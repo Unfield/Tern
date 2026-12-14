@@ -1,89 +1,161 @@
 package core
 
 import (
-	"strconv"
+	"fmt"
+	"sort"
 	"testing"
+
+	"github.com/Unfield/Tern/mobile"
 )
 
-// BenchmarkAdd500 adds a todo to a list of 500, for profiling.
-func BenchmarkAdd500(b *testing.B) {
-	a, err := New(402)
-	if err != nil {
-		b.Fatal(err)
+func find(t testing.TB, a *mobile.App, kind, label string) int {
+	t.Helper()
+	vs := a.Views()
+	keys := make([]string, 0, len(vs))
+	for k := range vs {
+		keys = append(keys, k)
 	}
-	if _, err := a.Mount(Seed(500)); err != nil {
-		b.Fatal(err)
-	}
-	var input, add int
-	for _, v := range a.Views() {
-		switch {
-		case v.Kind == "input":
-			input = v.Node
-		case v.Kind == "button" && v.Label == "Hinzufügen":
-			add = v.Node
+	sort.Strings(keys)
+	for _, k := range keys {
+		v := vs[k]
+		if v.Kind == kind && (label == "" || v.Label == label || v.Hint == label) {
+			return v.Node
 		}
 	}
-	for b.Loop() {
-		a.Event(input, "input", `{"value":"x"}`)
-		a.Event(add, "click", "")
-	}
+	t.Fatalf("no %s %q", kind, label)
+	return 0
 }
 
-// TestFlow mounts the app and runs through what a user does.
+func count(a *mobile.App, kind string) int {
+	n := 0
+	for _, v := range a.Views() {
+		if v.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// TestFlow mounts the app and runs through what a user does, with the
+// compiled bundle: bind:value on the todo field, bind:checked on the
+// long list.
 func TestFlow(t *testing.T) {
-	a, err := New(402)
+	a, _, err := New(402, 778, Props(3, 1000, "todos"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Mount(Seed(3)); err != nil {
-		t.Fatal(err)
-	}
-	count := func(kind string) int {
-		n := 0
-		for _, v := range a.Views() {
-			if v.Kind == kind {
-				n++
-			}
-		}
-		return n
-	}
-	if got := count("button"); got != 1+3+3*2 {
+	// Two tabs, Hinzufügen, three filters, and per todo a check and ×.
+	if got := count(a, "button"); got != 2+1+3+3*2 {
 		t.Fatalf("buttons: %d", got)
 	}
-	var input, add int
-	for _, v := range a.Views() {
-		switch {
-		case v.Kind == "input":
-			input = v.Node
-		case v.Kind == "button" && v.Label == "Hinzufügen":
-			add = v.Node
-		}
-	}
+	input := find(t, a, "input", "Was ist zu tun?")
 	if _, err := a.Event(input, "input", `{"value":"Milch"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Event(add, "click", ""); err != nil {
+	if _, err := a.Event(find(t, a, "button", "Hinzufügen"), "click", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := count("button"); got != 1+3+4*2 {
+	if got := count(a, "button"); got != 2+1+3+4*2 {
 		t.Fatalf("buttons after add: %d", got)
 	}
-	if a.Views()["b"+strconv.Itoa(input)].Text != "" {
-		t.Fatal("input not cleared")
+	if v := a.Views()[fmt.Sprintf("e%d", input)]; v.Text != "" {
+		t.Fatalf("bind:value didn't clear the field: %q", v.Text)
+	}
+
+	// The long list: views only near the screen, a note field and
+	// checkboxes bound to the rows.
+	if _, err := a.Event(find(t, a, "button", "1000 Zeilen"), "click", ""); err != nil {
+		t.Fatal(err)
+	}
+	checks := count(a, "check")
+	if checks < 10 || checks > 60 {
+		t.Fatalf("%d checkboxes have views for 1000 rows", checks)
+	}
+	if len(a.Views()) > 400 {
+		t.Fatalf("%d views on the list screen", len(a.Views()))
+	}
+	note := find(t, a, "input", "Notiz")
+	if _, err := a.Event(note, "input", `{"value":"abc"}`); err != nil {
+		t.Fatal(err)
+	}
+	counter := func() string {
+		for _, v := range a.Views() {
+			if v.Kind == "text" && len(v.Text) > 8 && v.Text[len(v.Text)-3:] == "✓" {
+				return v.Text
+			}
+		}
+		return ""
+	}
+	if got := counter(); got != "3 Zeichen · 143 ✓" {
+		t.Fatalf("after typing: %q", got)
+	}
+	box := find(t, a, "check", "")
+	on := a.Views()[fmt.Sprintf("e%d", box)].Checked
+	if _, err := a.Event(box, "change", fmt.Sprintf(`{"checked":%v}`, !on)); err != nil {
+		t.Fatal(err)
+	}
+	want := 143 + 1
+	if on {
+		want = 143 - 1
+	}
+	if got := counter(); got != fmt.Sprintf("3 Zeichen · %d ✓", want) {
+		t.Fatalf("after ticking: %q", got)
 	}
 }
 
-// BenchmarkLayout500 lays out a list of 500 todos again, unchanged.
-func BenchmarkLayout500(b *testing.B) {
-	a, err := New(402)
+func mount(b *testing.B, props string) *mobile.App {
+	a, _, err := New(402, 778, props)
 	if err != nil {
 		b.Fatal(err)
 	}
-	if _, err := a.Mount(Seed(500)); err != nil {
-		b.Fatal(err)
-	}
-	b.ReportAllocs()
+	return a
+}
+
+// BenchmarkType1000 types into the note field above the 1000-row list.
+func BenchmarkType1000(b *testing.B) {
+	a := mount(b, Props(3, 1000, "rows"))
+	note := find(b, a, "input", "Notiz")
+	i := 0
 	for b.Loop() {
-		a.update()
+		i++
+		if _, err := a.Event(note, "input", fmt.Sprintf(`{"value":"%d"}`, i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkToggle500 ticks a todo in a list of 500.
+func BenchmarkToggle500(b *testing.B) {
+	a := mount(b, Props(500, 10, "todos"))
+	var check int
+	for _, v := range a.Views() {
+		if v.Kind == "button" && (v.Label == "" || v.Label == "✓") {
+			check = v.Node
+			break
+		}
+	}
+	for b.Loop() {
+		if _, err := a.Event(check, "click", ""); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkScroll1000 scrolls the 1000-row list in steps.
+func BenchmarkScroll1000(b *testing.B) {
+	a := mount(b, Props(3, 1000, "rows"))
+	scroller := 0
+	for _, v := range a.Views() {
+		if v.Kind == "scroll" {
+			scroller = v.Node
+		}
+	}
+	y := 0.0
+	for b.Loop() {
+		y += 40
+		if y > 40000 {
+			y = 0
+		}
+		a.Scroll(scroller, 0, y)
 	}
 }

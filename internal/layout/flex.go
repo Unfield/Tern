@@ -303,6 +303,9 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 		off   float64
 		h     float64
 		minH  float64
+		// fixed is a live scroll container's height: its content
+		// doesn't size it, and it shrinks to fit (live.go).
+		fixed bool
 	}
 	var items []colItem
 	for _, c := range b.children {
@@ -339,10 +342,33 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 			if bs := it.b.st.basis; bs.fixed() {
 				it.h = math.Max(it.h, bs.v)
 			}
+			if _, sized := it.b.st.specHeight(w); l.live != nil && it.b.st.clips() && !sized {
+				// A scroll container's minimum height is 0, not its
+				// content's.
+				it.fixed = true
+				it.h = 0
+				if bs := it.b.st.basis; bs.fixed() {
+					it.h = bs.v
+				}
+			}
 			used += it.h + it.m[Top] + it.m[Bottom]
 			grow += it.b.st.grow
 		}
 		free := innerH - used
+		if free < 0 {
+			// Shrink what can shrink: scroll containers.
+			total := 0.0
+			for _, it := range items {
+				if it.fixed {
+					total += it.h * it.b.st.shrink
+				}
+			}
+			for i := range items {
+				if it := &items[i]; it.fixed && total > 0 {
+					it.h = math.Max(0, it.h+free*it.h*it.b.st.shrink/total)
+				}
+			}
+		}
 		if free > 0 && grow > 0 {
 			for i := range items {
 				it := &items[i]
@@ -355,7 +381,11 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 	cur := y + start
 	for i, it := range items {
 		cur += it.m[Top]
-		h := l.block(it.b, x+it.off+it.m[Left], cur, w, blockOpts{width: it.width, minH: it.minH, noCollapse: true})
+		o := blockOpts{width: it.width, minH: it.minH, noCollapse: true}
+		if it.fixed {
+			o.height, o.minH = math.Max(math.Max(it.h, it.minH), eps/10), 0
+		}
+		h := l.block(it.b, x+it.off+it.m[Left], cur, w, o)
 		cur += h + it.m[Bottom]
 		if i < len(items)-1 {
 			cur += gap + between

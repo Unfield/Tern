@@ -65,6 +65,9 @@ type Face struct {
 	Bbox                                [4]float64 // in 1000ths of an em
 	NumGlyphs                           int
 
+	// host marks a host font (hostfont.go): no file, measured by the host.
+	host bool
+
 	mu   sync.Mutex
 	buf  sfnt.Buffer
 	gids map[rune]uint16
@@ -154,6 +157,9 @@ func readTables(data []byte) (map[string][]byte, error) {
 
 // Glyph returns the Glyph for r, or 0 when the font has none.
 func (f *Face) Glyph(r rune) uint16 {
+	if f.host {
+		return 1
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if g, ok := f.gids[r]; ok {
@@ -187,6 +193,9 @@ func (f *Face) Advance(g uint16) float64 {
 // FontSet is the faces a render may use.
 type FontSet struct {
 	families map[string][]*Face // by lower-case family
+	// Host fonts (hostfont.go).
+	measureHost HostMeasure
+	hostWidths  map[hostText]float64
 }
 
 var (

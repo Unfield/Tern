@@ -2,8 +2,6 @@ package layout
 
 import (
 	"math"
-
-	"golang.org/x/net/html"
 )
 
 // Layout places boxes in one tall column, the body's pages stacked: page
@@ -36,9 +34,7 @@ type Item struct {
 	Spacing    float64 // letter spacing
 	Deco       string  // text: underline or line-through
 	Img        *Bitmap
-	Href       string     // iLink; iAnchor: the id
-	node       *html.Node // the element whose layout drew the item, for LayoutTree
-	pad        edges      // iBox: the element's padding, for LayoutTree
+	Href       string // iLink; iAnchor: the id
 }
 
 // canvas collects what layout draws.
@@ -56,10 +52,9 @@ type layouter struct {
 	marker *pendingMarker
 	// page and pages are what counters show in headers and footers.
 	page, pages int
-	// owner is the element being laid out; keepBoxes emits a box item
-	// for every element, painted or not (LayoutTree).
-	owner     *html.Node
-	keepBoxes bool
+	// live, if not nil, collects frames for a live tree (live.go)
+	// instead of items on the canvas.
+	live *liveCtx
 }
 
 type pendingMarker struct {
@@ -71,8 +66,9 @@ const eps = 0.01
 
 func (l *layouter) emit(it Item) {
 	if !l.c.discard && it.Kind != INone {
-		if it.node == nil {
-			it.node = l.owner
+		if l.live != nil {
+			l.live.draw(it)
+			return
 		}
 		l.c.items = append(l.c.items, it)
 	}
@@ -80,7 +76,7 @@ func (l *layouter) emit(it Item) {
 
 // reserve keeps a slot for an item drawn below what comes next.
 func (l *layouter) reserve() int {
-	if l.c.discard {
+	if l.c.discard || l.live != nil {
 		return -1
 	}
 	l.c.items = append(l.c.items, Item{})
@@ -247,6 +243,9 @@ type blockOpts struct {
 	// noCollapse keeps the margins of the first and last child inside:
 	// the box is the root of its own layout, such as a flex item.
 	noCollapse bool
+	// height is the border-box height the parent chose (live layout: a
+	// scroll container in a flex column); 0 computes it.
+	height float64
 }
 
 // usedWidth returns a block's border-box width and its left margin.
@@ -287,6 +286,11 @@ func (l *layouter) usedWidth(b *box, cw float64) (w, ml float64) {
 // plus the space skipped when the box moved to the next page.
 func (l *layouter) block(b *box, x, y, cw float64, o blockOpts) float64 {
 	if !l.c.discard {
+		if l.live != nil && b.src != nil {
+			if h, ok := l.live.reuse(b, x, y, cw, o, l.marker != nil); ok {
+				return h
+			}
+		}
 		return l.blockAt(b, x, y, cw, o)
 	}
 	// Measuring doesn't depend on where the box is.
@@ -323,10 +327,9 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		}
 	}
 	deco := l.reserve()
-	if b.src != nil {
-		saved := l.owner
-		l.owner = b.src
-		defer func() { l.owner = saved }()
+	var fr *Frame
+	if l.live != nil && b.src != nil && !l.c.discard {
+		fr = l.live.open(b, bx, by)
 	}
 	if b.id != "" {
 		l.emit(Item{Kind: IAnchor, Y: by, Href: b.id})
@@ -365,15 +368,19 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		h = sh
 	}
 	h = math.Max(st.clampHeight(h, cw), o.minH)
+	if o.height > 0 {
+		h = o.height
+	}
 	if b.href != "" && !l.c.discard {
 		l.emit(Item{Kind: ILink, X: bx, Y: by, W: w, H: h, Href: b.href})
 	}
-	it := boxItem(st, bx, by, w, h)
-	if it.Kind == INone && l.keepBoxes && b.src != nil && !st.hidden {
-		it = Item{Kind: IBox, X: bx, Y: by, W: w, H: h}
+	if fr != nil {
+		l.live.close(fr, b, frameBox{x: x, y: y, bx: bx, by: by, w: w, h: h, ch: ch, cw: cw, o: o, bd: bd, pd: pd}, l.face(st))
+	} else if l.live != nil && !l.c.discard {
+		l.emit(boxItem(st, bx, by, w, h))
+	} else {
+		l.fill(deco, boxItem(st, bx, by, w, h))
 	}
-	it.node, it.pad = b.src, pd
-	l.fill(deco, it)
 	return by - y + h
 }
 
@@ -551,6 +558,6 @@ func (l *layouter) drawMarker(x, baseline float64) {
 		return
 	}
 	f := l.face(m.st)
-	w := l.d.Fonts.measure(f, m.text) * m.st.fontSize
+	w := l.d.Fonts.width(f, m.st.fontSize, m.text)
 	l.emit(Item{Kind: IText, X: x - w - m.st.fontSize*0.5, Y: baseline, Text: m.text, Face: f, Size: m.st.fontSize, Color: m.st.color})
 }

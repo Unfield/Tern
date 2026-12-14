@@ -1,7 +1,10 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	let { todos: initial = [] } = $props();
+	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos' } = $props();
+
+	// svelte-ignore state_referenced_locally
+	let tab = $state(startTab);
 
 	// svelte-ignore state_referenced_locally
 	let todos = $state(initial.map((t) => ({ ...t })));
@@ -28,40 +31,65 @@
 	function remove(todo) {
 		todos.splice(todos.indexOf(todo), 1);
 	}
+
+	// The long list: rows with a checkbox each, and a note field above it.
+	// svelte-ignore state_referenced_locally
+	let rows = $state(Array.from({ length: rowCount }, (_, i) => ({ id: i + 1, title: `Zeile ${i + 1}`, done: i % 7 === 0 })));
+	let note = $state('');
+	const ticked = $derived(rows.filter((r) => r.done).length);
 </script>
 
 <div class="app">
-	<h1>Todos</h1>
-	<p class="sub">{left} offen · {todos.length} insgesamt</p>
+	<header>
+		<h1>{tab === 'todos' ? 'Todos' : 'Liste'}</h1>
+		<nav class="tabs">
+			<button class="tab" class:active={tab === 'todos'} onclick={() => (tab = 'todos')}>Todos</button>
+			<button class="tab" class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
+		</nav>
+	</header>
 
-	<div class="new">
-		<input
-			class="field"
-			placeholder="Was ist zu tun?"
-			value={draft}
-			oninput={(e) => (draft = e.currentTarget.value)}
-			onkeydown={(e) => e.key === 'Enter' && add()}
-		/>
-		<button class="add" onclick={add}>Hinzufügen</button>
-	</div>
+	{#if tab === 'todos'}
+		<main class="scroll">
+			<p class="sub">{left} offen · {todos.length} insgesamt</p>
 
-	<div class="filters">
-		{#each filters as f (f.id)}
-			<button class="filter" class:active={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
-		{/each}
-	</div>
+			<div class="new">
+				<input class="field" placeholder="Was ist zu tun?" bind:value={draft} onkeydown={(e) => e.key === 'Enter' && add()} />
+				<button class="add" onclick={add}>Hinzufügen</button>
+			</div>
 
-	<ul>
-		{#each shown as todo (todo.id)}
-			<li class:done={todo.done}>
-				<button class="check" onclick={() => (todo.done = !todo.done)}>{todo.done ? '✓' : ''}</button>
-				<span class="title">{todo.title}</span>
-				<button class="del" onclick={() => remove(todo)}>×</button>
-			</li>
-		{:else}
-			<li class="empty">Nichts zu tun.</li>
-		{/each}
-	</ul>
+			<div class="filters">
+				{#each filters as f (f.id)}
+					<button class="filter" class:active={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
+				{/each}
+			</div>
+
+			<ul>
+				{#each shown as todo (todo.id)}
+					<li class:done={todo.done}>
+						<button class="check" onclick={() => (todo.done = !todo.done)}>{todo.done ? '✓' : ''}</button>
+						<span class="title">{todo.title}</span>
+						<button class="del" onclick={() => remove(todo)}>×</button>
+					</li>
+				{:else}
+					<li class="empty">Nichts zu tun.</li>
+				{/each}
+			</ul>
+		</main>
+	{:else}
+		<div class="bar">
+			<input class="field" placeholder="Notiz" bind:value={note} />
+			<span class="count">{note.length} Zeichen · {ticked} ✓</span>
+		</div>
+		<main class="scroll rows">
+			{#each rows as row (row.id)}
+				<div class="row" class:ticked={row.done}>
+					<input type="checkbox" bind:checked={row.done} />
+					<span class="name">{row.title}</span>
+					<span class="num">#{row.id}</span>
+				</div>
+			{/each}
+		</main>
+	{/if}
 </div>
 
 <style>
@@ -70,15 +98,44 @@
 		background-color: #f4f5f7;
 	}
 	.app {
-		padding: 16px 20px 32px;
+		display: flex;
+		flex-direction: column;
+		height: 100vh;
 		background-color: #f4f5f7;
 		color: #1d2330;
+		font-family: system-ui, -apple-system, sans-serif;
 		font-size: 16px;
+	}
+	header {
+		padding: 8px 20px 0;
 	}
 	h1 {
 		font-size: 32px;
 		font-weight: 700;
-		margin: 8px 0 4px;
+		margin: 8px 0 8px;
+	}
+	.tabs {
+		display: flex;
+		gap: 6px;
+		padding-bottom: 12px;
+		border-bottom: 1px solid #e5e7eb;
+	}
+	.tab {
+		padding: 6px 12px;
+		border-radius: 8px;
+		background-color: transparent;
+		color: #4f46e5;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.tab.active {
+		background-color: #4f46e5;
+		color: #ffffff;
+	}
+	.scroll {
+		flex: 1;
+		overflow-y: auto;
+		padding: 12px 20px 32px;
 	}
 	.sub {
 		margin: 0 0 16px;
@@ -173,5 +230,42 @@
 	.empty {
 		color: #6b7280;
 		justify-content: center;
+	}
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 12px 20px;
+		border-bottom: 1px solid #e5e7eb;
+	}
+	.count {
+		color: #6b7280;
+		font-size: 13px;
+	}
+	.rows {
+		padding: 0;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 20px;
+		background-color: #ffffff;
+		border-bottom: 1px solid #eef0f3;
+	}
+	.row input {
+		width: 20px;
+		height: 20px;
+		margin: 0;
+	}
+	.name {
+		flex: 1;
+	}
+	.ticked .name {
+		color: #6b7280;
+	}
+	.num {
+		color: #9ca3af;
+		font-size: 13px;
 	}
 </style>

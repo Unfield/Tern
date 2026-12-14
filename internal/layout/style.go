@@ -2,6 +2,7 @@ package layout
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -101,6 +102,10 @@ type style struct {
 	avoidBreakInside                         bool
 	valign                                   string
 	textIndent                               length
+	// overflowX and overflowY are visible, hidden, clip, auto or scroll.
+	// Pages ignore them; native views clip and scroll.
+	overflowX, overflowY string
+	opacity              float64
 }
 
 // Sides index margin, padding and border.
@@ -130,6 +135,9 @@ func initialStyle() *style {
 		alignSelf:  "auto",
 		shrink:     1,
 		valign:     "baseline",
+		overflowX:  "visible",
+		overflowY:  "visible",
+		opacity:    1,
 	}
 	for i := range s.margin {
 		s.margin[i], s.padding[i] = pt(0), pt(0)
@@ -180,10 +188,22 @@ func (s *style) isFlex() bool { return s.display == dFlex || s.display == dInlin
 type styler struct {
 	ua, author stylesheet
 	rootFont   float64
+	// viewport, in points, resolves vw and vh; zero leaves them unknown.
+	viewport Size
 	// cache, if not nil, keeps computed styles between layouts of a live
 	// tree (LayoutTree): an element whose parent style and attributes are
 	// the same gets the same style.
 	cache map[*html.Node]cachedStyle
+	// shared, if not nil, shares computed styles between elements with
+	// the same parent style and attributes: with no selector that looks
+	// at siblings, they match the same rules (their ancestors' styles
+	// are shared too, so their tags and attributes are the same).
+	shared map[sharedKey]*style
+}
+
+type sharedKey struct {
+	parent *style
+	attrs  string
 }
 
 type cachedStyle struct {
@@ -217,8 +237,24 @@ func (st *styler) compute(n *html.Node, parent *style) *style {
 		}
 		return c.st
 	}
+	key := sig.String()
+	if st.shared != nil {
+		if s, ok := st.shared[sharedKey{parent, key}]; ok {
+			if n.Data == "html" {
+				st.rootFont = s.fontSize
+			}
+			st.cache[n] = cachedStyle{parent, key, s}
+			return s
+		}
+	}
 	s := st.computeStyle(n, parent)
-	st.cache[n] = cachedStyle{parent, sig.String(), s}
+	st.cache[n] = cachedStyle{parent, key, s}
+	if st.shared != nil {
+		if len(st.shared) > 1<<14 {
+			clear(st.shared)
+		}
+		st.shared[sharedKey{parent, key}] = s
+	}
 	return s
 }
 
@@ -307,10 +343,40 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 	}
 	for _, d := range rest {
 		if d.name != "font-size" {
+			if st.viewport.Width > 0 {
+				d.value = viewportUnits(d.value, st.viewport)
+			}
 			s.apply(d.name, d.value, parent, st.rootFont)
 		}
 	}
 	return s
+}
+
+var viewportUnit = regexp.MustCompile(`(-?\d*\.?\d+)(?:d|s|l)?(vw|vh|vmin|vmax)\b`)
+
+// viewportUnits turns vw, vh, vmin and vmax (and their dvh, svh, lvh
+// forms) into points of the viewport.
+func viewportUnits(v string, vp Size) string {
+	if !strings.Contains(v, "v") {
+		return v
+	}
+	return viewportUnit.ReplaceAllStringFunc(v, func(m string) string {
+		p := viewportUnit.FindStringSubmatch(m)
+		n, err := strconv.ParseFloat(p[1], 64)
+		if err != nil {
+			return m
+		}
+		base := vp.Width
+		switch p[2] {
+		case "vh":
+			base = vp.Height
+		case "vmin":
+			base = min(vp.Width, vp.Height)
+		case "vmax":
+			base = max(vp.Width, vp.Height)
+		}
+		return strconv.FormatFloat(n*base/100, 'f', -1, 64) + "pt"
+	})
 }
 
 // resolveVars substitutes var(--name, fallback) references.
@@ -711,8 +777,38 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		if l, ok := lengthOf(v); ok && !l.isAuto() {
 			s.textIndent = l
 		}
+	case "overflow":
+		f := strings.Fields(lower)
+		if len(f) == 1 {
+			f = append(f, f[0])
+		}
+		if len(f) == 2 && overflows[f[0]] && overflows[f[1]] {
+			s.overflowX, s.overflowY = f[0], f[1]
+		}
+	case "overflow-x":
+		if overflows[lower] {
+			s.overflowX = lower
+		}
+	case "overflow-y":
+		if overflows[lower] {
+			s.overflowY = lower
+		}
+	case "opacity":
+		o, ok := parseAlpha(lower)
+		if ok {
+			s.opacity = o
+		}
 	}
 }
+
+var overflows = map[string]bool{"visible": true, "hidden": true, "clip": true, "auto": true, "scroll": true}
+
+// scrolls reports whether a box scrolls its content on an axis.
+func (s *style) scrollsY() bool { return s.overflowY == "auto" || s.overflowY == "scroll" }
+func (s *style) scrollsX() bool { return s.overflowX == "auto" || s.overflowX == "scroll" }
+
+// clips reports whether a box clips its content.
+func (s *style) clips() bool { return s.overflowX != "visible" || s.overflowY != "visible" }
 
 // inheritedProp lists the inherited properties that unset treats as
 // inherit.

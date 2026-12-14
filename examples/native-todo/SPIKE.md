@@ -1,5 +1,13 @@
 # Spike: Tern Native, Phase 0
 
+> **Phase 1, Meilenstein 1.** Die wiederverwendbaren Teile liegen jetzt außerhalb von `examples/`: `@ternkit/tern/native`, `internal/layout`, `mobile` und `mobile/ios/TernNative`. Diese App benutzt sie nur noch. Aufbau, unterstützte Elemente und CSS sowie aktuelle Zahlen stehen in [docs/native.md](../../docs/native.md). Neu in der App: ein Tab mit 1000 Zeilen (eigener Scroll-View, nur sichtbare Zeilen haben Views), `bind:value` und `bind:checked`, SF Pro über CoreText.
+>
+> Starten: `ios/build.sh` (Simulator) oder `ios/build.sh -release -device TEAMID`. Startargumente: `-bench` (Messlauf: 500 Todos, danach die 1000 Zeilen mit Tippen, Häkchen und Scrollen über 8 s), `-demo` (Schritte für Screenshots), `-todos N`, `-rows N`, `-tab rows`, `-verbose`. Die `tern:`-Zeilen stehen in der Konsole und in `Documents/tern.log`.
+>
+> Gerätezahlen (iPhone 15 Pro) für Meilenstein 1: noch offen, das Gerät war beim Messen gesperrt. Der Release-Build ist installiert. Messen mit `xcrun devicectl device process launch --device <id> --terminate-existing --console land.tern.spike.nativetodo -bench`.
+>
+> Der Rest dieses Dokuments beschreibt Phase 0.
+
 Ein Spike, kein Feature. Die Frage: Kann ganz normales Svelte 5 (HTML-Elemente und eine CSS-Teilmenge) als echte iOS-App laufen, mit UIKit-Views, ohne WebView und ohne JavaScript-Engine auf dem Gerät? Antwort: **Ja.** Eine Todo-App läuft im iOS-Simulator, dieselbe Komponente läuft unverändert im Browser.
 
 ## Was gebaut wurde

@@ -49,11 +49,15 @@ Architecture, as in Phase 0:
 
 Phase 1 steps, each with a measurement: upstream the `native/js` fix; `tern native dev` with QuickJS hot reload; incremental layout, nested views and list virtualization; the system font through a CoreText measuring callback; navigation mapped to `UINavigationController`; a typed client for the Tern backend's loads and actions. Phase 1 succeeds if the tutorial app (Shelf) runs natively on a real iPhone with start under 400 ms, typing in a 1000-row list under 4 ms in Go, and 120 Hz scrolling without dropped frames.
 
+## Phase 1, milestone 1
+
+The reusable parts left `examples/`: `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative`), `internal/layout` (the layouter, now shared by `pdf` and native; `pdf`'s API and output are unchanged), `mobile` (Go side) and `mobile/ios/TernNative` (Swift host). Layout is incremental, the host's views are nested, scroll containers become `UIScrollView`s that only have views for visible rows, `system-ui` is measured with CoreText, and the native build rewrites `bind:value`, `bind:checked` and `bind:group`, which resolves the `bind:` consequence below. Typing on a 1000-row screen takes 0.12 ms in Go on a Mac (9.7 ms with full layout); deleting the first of 500 rows takes 11 patches instead of 1310. See [docs/native.md](../native.md).
+
 ## Consequences
 
 - If it works, Tern is the only framework where the same Svelte page renders on the server, hydrates in the browser and runs as native views, with the backend in the same language as the native core.
 - The web stays the source of truth for how a component looks. Where the Go layouter and the browser disagree, the native app looks different; the CSS subset has to be documented and tested against Chromium.
 - It depends on an experimental Svelte API. If Svelte changes or drops `customRenderer`, Phase 0's work on the layouter and the host is still usable, but the component side needs another way in.
-- `bind:` on elements doesn't compile for custom renderers, so Tern UI can't be used natively as it is. Native apps use `value` plus events until Svelte allows it.
+- `bind:` on elements doesn't compile for custom renderers. The native build rewrites `bind:value`, `bind:checked` and `bind:group` into attributes and handlers (milestone 1); other element bindings still don't work natively.
 - The `pdf` package gains a second user. Its layout code has to stay target-neutral (no PDF types below `pages.go`), which ADR 0033 already asked for.
 - Android is not part of the decision; it needs its own host and its own measurements.

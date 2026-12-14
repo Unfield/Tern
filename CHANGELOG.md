@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native (experimental): Svelte apps as native iOS views. `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative` with a `bind:` rewrite), package `mobile` (incremental layout, nested views, virtualized scroll views) and the Swift host in `mobile/ios/TernNative`. See docs/native.md.
+
 ### Fixed
 
 - Native JS runtime: iterating a Proxy of an array, such as a Svelte `$state` list in `{#each}`, no longer copies the whole array on every step.

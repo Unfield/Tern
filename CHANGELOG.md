@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Native JS runtime: iterating a Proxy of an array, such as a Svelte `$state` list in `{#each}`, no longer copies the whole array on every step.
+
 ## [1.30.0] - 2026-12-14
 
 ### Added

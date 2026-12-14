@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Unfield/Tern/internal/layout"
-	"github.com/Unfield/Tern/native/js"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/Unfield/Tern/internal/layout"
+	"github.com/Unfield/Tern/native/js"
 )
 
 // nativeUA is what a browser's defaults add for form controls, which

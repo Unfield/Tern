@@ -234,6 +234,7 @@ func builtins() ([]*Face, error) {
 	return builtinFaces, builtinErr
 }
 
+// NewFontSet returns the built-in Go fonts plus fonts.
 func NewFontSet(fonts []Font) (*FontSet, error) {
 	faces, err := builtins()
 	if err != nil {
@@ -265,7 +266,7 @@ var genericMono = map[string]bool{
 	"liberation mono": true, "dejavu sans mono": true, "jetbrains mono": true, "fira code": true, "fira mono": true,
 }
 
-// pick returns the face for a font-family list, weight and style.
+// Pick returns the face for a font-family list, weight and style.
 func (fs *FontSet) Pick(families []string, weight int, italic bool) *Face {
 	for _, name := range families {
 		key := strings.ToLower(name)

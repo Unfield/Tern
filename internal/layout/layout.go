@@ -10,8 +10,10 @@ import (
 // it would cross a boundary. Boxes that span pages are drawn on each,
 // clipped to the band.
 
+// ItemKind is what an Item draws.
 type ItemKind uint8
 
+// The kinds of items.
 const (
 	INone   ItemKind = iota // a reserved slot that stayed empty
 	IBox                    // background and borders
@@ -22,6 +24,7 @@ const (
 	IAnchor                 // a link target, from an id
 )
 
+// Item is one thing to draw on a page, in points.
 type Item struct {
 	Kind       ItemKind
 	X, Y, W, H float64 // y is the top; for text, the baseline
@@ -374,11 +377,12 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	if b.href != "" && !l.c.discard {
 		l.emit(Item{Kind: ILink, X: bx, Y: by, W: w, H: h, Href: b.href})
 	}
-	if fr != nil {
+	switch {
+	case fr != nil:
 		l.live.close(fr, b, frameBox{x: x, y: y, bx: bx, by: by, w: w, h: h, ch: ch, cw: cw, o: o, bd: bd, pd: pd}, l.face(st))
-	} else if l.live != nil && !l.c.discard {
+	case l.live != nil && !l.c.discard:
 		l.emit(boxItem(st, bx, by, w, h))
-	} else {
+	default:
 		l.fill(deco, boxItem(st, bx, by, w, h))
 	}
 	return by - y + h

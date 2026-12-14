@@ -113,10 +113,14 @@ func (b *Bridge) Stats() string {
 	return string(out)
 }
 
-// FontCount, FontKey and FontData list the Go fonts views may name, for
-// the host to register before it applies patches.
-func (b *Bridge) FontCount() int        { return len(b.fonts) }
-func (b *Bridge) FontKey(i int) string  { return b.fonts[i].Key }
+// FontCount returns how many Go fonts views may name; the host registers
+// them (FontKey, FontData) before it applies patches.
+func (b *Bridge) FontCount() int { return len(b.fonts) }
+
+// FontKey returns the key views name the ith Go font by.
+func (b *Bridge) FontKey(i int) string { return b.fonts[i].Key }
+
+// FontData returns the ith Go font's TrueType file.
 func (b *Bridge) FontData(i int) []byte { return b.fonts[i].Data }
 
 // App returns the running app, or nil.

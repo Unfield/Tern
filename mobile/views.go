@@ -5,8 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Unfield/Tern/internal/layout"
 	"golang.org/x/net/html"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // View is one native view, as the host makes it. Kinds:
@@ -96,8 +97,6 @@ type Patch struct {
 // rect is left, top, right, bottom.
 type rect [4]float64
 
-var everywhere = rect{math.Inf(-1), math.Inf(-1), math.Inf(1), math.Inf(1)}
-
 func (r rect) move(dx, dy float64) rect { return rect{r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy} }
 func (r rect) meets(o rect) bool        { return r[0] <= o[2] && o[0] <= r[2] && r[1] <= o[3] && o[1] <= r[3] }
 func (r rect) holds(o rect) bool        { return r[0] <= o[0] && r[1] <= o[1] && o[2] <= r[2] && o[3] <= r[3] }
@@ -135,7 +134,7 @@ func newViews(a *App, margin float64) *views {
 
 func (vs *views) scrolled(id int, x, y float64) {
 	vs.scrolls[id] = [2]float64{x, y}
-	for k := key('e', id); k != ""; {
+	for k := elemKey(id); k != ""; {
 		s := vs.shown[k]
 		if s == nil {
 			break
@@ -145,9 +144,10 @@ func (vs *views) scrolled(id int, x, y float64) {
 	}
 }
 
-func key(prefix byte, id int) string {
+// elemKey is the key of an element's view.
+func elemKey(id int) string {
 	b := make([]byte, 0, 8)
-	b = append(b, prefix)
+	b = append(b, 'e')
 	return string(strconv.AppendInt(b, int64(id), 10))
 }
 
@@ -206,7 +206,7 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 				full = false
 				continue
 			}
-			wants = append(wants, want{key: key('e', vs.a.ids[f.Node]), frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y))})
+			wants = append(wants, want{key: elemKey(vs.a.ids[f.Node]), frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y))})
 			continue
 		}
 		d := &k.Draw
@@ -431,7 +431,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		Fill: col(f.Background), Hidden: f.Hidden, Clip: f.Clip}
 	v.Radius, v.Corners = radius(f.Radius)
 	// UIKit borders are the same on every side; others are edges.
-	if f.Border[0] == f.Border[1] && f.Border[0] == f.Border[2] && f.Border[0] == f.Border[3] {
+	if b := f.Border; b[1] == b[0] && b[2] == b[0] && b[3] == b[0] {
 		v.BorderW, v.BorderC = round(f.Border[0].Width), col(f.Border[0].Color)
 	} else {
 		var e []string

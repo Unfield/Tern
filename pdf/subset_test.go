@@ -8,8 +8,9 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/Unfield/Tern/internal/layout"
 	"golang.org/x/image/font/sfnt"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 func TestSubset(t *testing.T) {

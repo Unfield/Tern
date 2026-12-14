@@ -445,7 +445,7 @@ func TestWindowing(t *testing.T) {
 	h.apply(t, p)
 	shown := func() []int {
 		var out []int
-		for _, k := range h.views[key('e', list)].kids {
+		for _, k := range h.views[elemKey(list)].kids {
 			if k[0] == 'e' {
 				out = append(out, h.views[k].v.Node)
 			}
@@ -456,7 +456,7 @@ func TestWindowing(t *testing.T) {
 	if len(first) == 0 || len(first) > 40 || first[0] != rows[0] {
 		t.Fatalf("rows shown at the top: %d, first %v", len(first), first[:min(3, len(first))])
 	}
-	sv := h.views[key('e', list)].v
+	sv := h.views[elemKey(list)].v
 	if sv.Kind != "scroll" || sv.CH < 30000 {
 		t.Fatalf("list view: %+v", sv)
 	}
@@ -466,7 +466,7 @@ func TestWindowing(t *testing.T) {
 		t.Fatalf("%d rows shown in the middle", len(mid))
 	}
 	for _, id := range mid {
-		k := key('e', id)
+		k := elemKey(id)
 		y := h.views[k].v.Y
 		if y < 20000-300-60 || y > 20000+600+300 {
 			t.Errorf("row %s at y %v is far from the visible area", k, y)

@@ -39,6 +39,7 @@ var displays = map[string]display{
 	"table-column": dNone, "table-column-group": dNone,
 }
 
+// BorderSide is one side of a border.
 type BorderSide struct {
 	Width    float64
 	Style    string // solid, dashed, dotted, or "" for none

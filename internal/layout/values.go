@@ -385,12 +385,14 @@ func isLength(s string) bool {
 
 // Colors.
 
+// Rgba is a color.
 type Rgba struct {
 	R, G, B, A float64 // 0..1
 }
 
 var transparent = Rgba{}
 
+// Visible reports whether the color is not transparent.
 func (c Rgba) Visible() bool { return c.A > 0 }
 
 // parseColor parses a CSS color; current is currentcolor.

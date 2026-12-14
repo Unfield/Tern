@@ -70,6 +70,8 @@ type Document struct {
 	err    error
 }
 
+// ParseDocument parses an HTML document and its CSS and builds its box
+// tree, ready to lay out.
 func ParseDocument(src string, opts *Options, fonts *FontSet) (*Document, error) {
 	n, err := html.Parse(strings.NewReader(src))
 	if err != nil {

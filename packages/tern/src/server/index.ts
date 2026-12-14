@@ -73,3 +73,5 @@ export function createRenderer(manifest: ServerManifest): ((payload: string, hre
 
 export { createTemplateRenderer } from './template.js';
 export type { TemplateModule, TemplateResult } from './template.js';
+export { templateDocument } from './document.js';
+export type { TemplateDocument } from './document.js';

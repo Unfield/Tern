@@ -9,9 +9,11 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/Unfield/Tern/internal/emailcheck"
 	"github.com/Unfield/Tern/internal/ssr"
 )
 
@@ -147,5 +149,33 @@ func (a *App) templatePreviews(w http.ResponseWriter, r *http.Request, kind ssr.
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(strings.Replace(e.HTML, "<body>", fmt.Sprintf(`<body><div style="font:13px system-ui;background:#fef3c7;padding:8px 12px;margin-bottom:16px">Subject: <b>%s</b> · <a href="/__tern/emails">all emails</a></div>`, html.EscapeString(e.Subject)), 1)))
+	_, _ = w.Write([]byte(withBanner(e.HTML, emailBanner(name, e))))
+}
+
+var bodyTag = regexp.MustCompile(`(?i)<body[^>]*>`)
+
+// withBanner puts banner at the start of doc's body.
+func withBanner(doc, banner string) string {
+	if loc := bodyTag.FindStringIndex(doc); loc != nil {
+		return doc[:loc[1]] + banner + doc[loc[1]:]
+	}
+	return banner + doc
+}
+
+// emailBanner shows the subject and size of a previewed email, and what
+// would break in common mail clients.
+func emailBanner(name string, e Email) string {
+	var b strings.Builder
+	size := float64(len(e.HTML)) / 1024
+	fmt.Fprintf(&b, `<div style="font:13px/1.5 system-ui,sans-serif;color:#18181b;background:#fef3c7;padding:8px 12px">Subject: <b>%s</b> · %.1f KB · <a href="/__tern/emails/%s?text" style="color:inherit">text</a> · <a href="/__tern/emails" style="color:inherit">all emails</a>`,
+		html.EscapeString(e.Subject), size, html.EscapeString(name))
+	if warnings := emailcheck.Check(e.HTML); len(warnings) > 0 {
+		b.WriteString(`<ul style="margin:4px 0 0;padding-left:20px;color:#92400e">`)
+		for _, w := range warnings {
+			fmt.Fprintf(&b, "<li>%s</li>", html.EscapeString(w))
+		}
+		b.WriteString("</ul>")
+	}
+	b.WriteString("</div>")
+	return b.String()
 }

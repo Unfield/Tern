@@ -329,25 +329,28 @@ func (n *Native) run(ctx context.Context, s *realmSlot, payload []byte, href str
 	return res, nil
 }
 
-// Email renders an email template natively, or with the JavaScript
-// engine when the realm can't, as Render does for pages.
-func (n *Native) Email(ctx context.Context, name string, props []byte) (EmailResult, []byte, error) {
-	out, err := n.callNative(ctx, "__tern_email", name, string(props))
+// Template renders a template natively, or with the JavaScript engine
+// when the realm can't, as Render does for pages.
+func (n *Native) Template(ctx context.Context, kind Templates, name string, props []byte) (TemplateResult, []byte, error) {
+	out, err := n.callNative(ctx, kind.global(), name, string(props))
+	if errors.Is(err, errNoFunction) {
+		return TemplateResult{}, nil, kind.errNone()
+	}
 	var fe *fallbackError
 	if errors.As(err, &fe) {
 		if _, seen := n.reasons.LoadOrStore(fe.reason, true); !seen {
-			n.opts.Logger.Warn("ssr: rendering an email with the JavaScript engine: native rendering failed", "reason", fe.reason, "email", name)
+			n.opts.Logger.Warn("ssr: rendering a template with the JavaScript engine: native rendering failed", "reason", fe.reason, "template", kind.Dir()+"/"+name)
 		}
 		p, perr := n.fallbackPool()
 		if perr != nil {
-			return EmailResult{}, nil, perr
+			return TemplateResult{}, nil, perr
 		}
-		return p.Email(ctx, name, props)
+		return p.Template(ctx, kind, name, props)
 	}
 	if err != nil {
-		return EmailResult{}, nil, err
+		return TemplateResult{}, nil, err
 	}
-	return decodeEmail(name, out)
+	return decodeTemplate(name, out)
 }
 
 // callNative runs a global function of the compiled modules that returns
@@ -371,8 +374,8 @@ func (n *Native) callNative(ctx context.Context, fn string, args ...string) (str
 	f, ok := s.rt.Global.Get(fn).(*js.Object)
 	if !ok || !f.IsCallable() {
 		n.slots <- s
-		if fn == "__tern_email" {
-			return "", ErrNoEmails
+		if fn == Emails.global() || fn == PDFs.global() {
+			return "", errNoFunction
 		}
 		return "", &fallbackError{reason: fn + " isn't defined"}
 	}
@@ -500,9 +503,9 @@ func (v *verifying) Render(ctx context.Context, payload []byte, href string) (Re
 
 func (v *verifying) Close() error { return v.native.Close() }
 
-// Email renders emails natively; verify mode checks pages.
-func (v *verifying) Email(ctx context.Context, name string, props []byte) (EmailResult, []byte, error) {
-	return v.native.Email(ctx, name, props)
+// Template renders templates natively; verify mode checks pages.
+func (v *verifying) Template(ctx context.Context, kind Templates, name string, props []byte) (TemplateResult, []byte, error) {
+	return v.native.Template(ctx, kind, name, props)
 }
 
 // firstDiff describes where two results first differ.

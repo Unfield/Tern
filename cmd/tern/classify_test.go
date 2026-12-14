@@ -22,3 +22,14 @@ func TestClassifyIgnoresChmod(t *testing.T) {
 		t.Errorf("new page: got %v, want gen", got)
 	}
 }
+
+func TestClassifyTemplates(t *testing.T) {
+	for _, rel := range []string{"src/emails/Welcome.svelte", "src/pdfs/Invoice.svelte"} {
+		if got := classify(rel, fsnotify.Create); got != changeGen {
+			t.Errorf("new %s: got %v, want gen", rel, got)
+		}
+		if got := classify(rel, fsnotify.Write); got != changeNone {
+			t.Errorf("edit of %s: got %v, want none (Vite reloads it)", rel, got)
+		}
+	}
+}

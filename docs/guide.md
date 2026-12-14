@@ -1204,6 +1204,10 @@ sendMail := mail.Job(q, mailer) // a jobs kind, retried up to five times
 _, err := sendMail.Enqueue(ctx, *msg)
 ```
 
+## PDF documents
+
+Invoices, reports and certificates are Svelte components in `src/pdfs/`, written like emails. `app.RenderPDF(ctx, "Invoice", props)` returns the PDF, and `ctx.PDF("Invoice", props, "invoice.pdf")` sends it from an endpoint. The layout runs in Go: no browser, no external service. `/__tern/pdfs` previews the templates under `tern dev`. See [PDF documents](pdf.md) for the HTML and CSS that are supported.
+
 ## File uploads and storage
 
 The `storage` package keeps files in a `Bucket`: a directory on disk (`storage.Disk("data/files")`) or an S3-compatible bucket, such as AWS S3, Cloudflare R2, MinIO or Backblaze B2:

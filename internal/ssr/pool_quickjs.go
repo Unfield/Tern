@@ -189,13 +189,16 @@ func (p *Pool) Render(ctx context.Context, payload []byte, href string) (Result,
 	return res, nil
 }
 
-// Email renders an email template with props (JSON).
-func (p *Pool) Email(ctx context.Context, name string, props []byte) (EmailResult, []byte, error) {
-	out, err := p.call(ctx, "__tern_email", name, string(props))
-	if err != nil {
-		return EmailResult{}, nil, err
+// Template renders a template with props (JSON).
+func (p *Pool) Template(ctx context.Context, kind Templates, name string, props []byte) (TemplateResult, []byte, error) {
+	out, err := p.call(ctx, kind.global(), name, string(props))
+	if errors.Is(err, errNoFunction) {
+		return TemplateResult{}, nil, kind.errNone()
 	}
-	return decodeEmail(name, out)
+	if err != nil {
+		return TemplateResult{}, nil, err
+	}
+	return decodeTemplate(name, out)
 }
 
 // call runs a global function of the bundle in a free VM.
@@ -219,7 +222,7 @@ func (p *Pool) call(ctx context.Context, fn string, args ...any) (string, error)
 	if fn != "__tern_render" {
 		if ok, _ := v.js.Eval("typeof globalThis."+fn+" === 'function'", quickjs.EvalGlobal); ok != true {
 			p.slots <- v
-			return "", ErrNoEmails
+			return "", errNoFunction
 		}
 	}
 

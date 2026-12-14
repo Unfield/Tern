@@ -33,16 +33,17 @@ func (d *Dev) Render(ctx context.Context, payload []byte, href string) (Result, 
 	return res, nil
 }
 
-// Email implements EmailRenderer.
-func (d *Dev) Email(ctx context.Context, name string, props []byte) (EmailResult, []byte, error) {
-	raw, err := d.post(ctx, "/__tern/email", struct {
+// Template implements TemplateRenderer.
+func (d *Dev) Template(ctx context.Context, kind Templates, name string, props []byte) (TemplateResult, []byte, error) {
+	raw, err := d.post(ctx, "/__tern/template", struct {
+		Kind  string `json:"kind"`
 		Name  string `json:"name"`
 		Props string `json:"props"`
-	}{name, string(props)})
+	}{kind.kind(), name, string(props)})
 	if err != nil {
-		return EmailResult{}, nil, err
+		return TemplateResult{}, nil, err
 	}
-	return decodeEmail(name, string(raw))
+	return decodeTemplate(name, string(raw))
 }
 
 func (d *Dev) post(ctx context.Context, path string, v any) ([]byte, error) {

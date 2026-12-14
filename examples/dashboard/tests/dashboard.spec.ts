@@ -206,6 +206,19 @@ test('the stats API returns JSON for the signed-in user', async ({ page }) => {
 	expect(stats.perDay).toHaveLength(14);
 });
 
+test('a project downloads its invoice as a PDF', async ({ page }) => {
+	await signIn(page);
+	await page.getByTestId('sidebar-projects').getByRole('link', { name: 'Mobile app' }).click();
+	await expect(page.getByTestId('project-name')).toHaveText('Mobile app');
+	const download = page.waitForEvent('download');
+	await page.getByRole('link', { name: 'Invoice (PDF)' }).click();
+	const file = await download;
+	expect(file.suggestedFilename()).toMatch(/^INV-\d{4}-\d{4}\.pdf$/);
+	const res = await page.request.get(page.url().replace('/projects/', '/api/projects/') + '/invoice.pdf');
+	expect(res.headers()['content-type']).toBe('application/pdf');
+	expect((await res.body()).subarray(0, 8).toString()).toBe('%PDF-1.7');
+});
+
 test('layout loads are reused across navigations and invalidate reruns only dependents', async ({ page }) => {
 	await signIn(page);
 	const reusedFor = async (action: () => Promise<void>) => {

@@ -524,14 +524,29 @@ func (g *generator) serverEntry() {
 		intSlice(g.layoutRefs(rl)), errorList(g.rootErrorPages(), rl), i18nConfig, g.cfg.BasePath)
 
 	b.WriteString(body.String())
-	if emails := g.emails(); len(emails) > 0 {
-		b.WriteString("\nimport { createEmailRenderer } from '@ternkit/tern/server';\n")
-		var list []string
-		for i, e := range emails {
-			fmt.Fprintf(&b, "import * as M%d from %q;\n", i, "../../"+EmailsDir+"/"+e+".svelte")
-			list = append(list, fmt.Sprintf("\t%q: M%d", e, i))
+	// Email and PDF templates render with the same function, each set
+	// under its own global for the Go side.
+	imported, n := false, 0
+	for _, t := range []struct{ dir, export, global string }{
+		{EmailsDir, "renderEmail", "__tern_email"},
+		{PDFsDir, "renderPDF", "__tern_pdf"},
+	} {
+		names := g.templates(t.dir)
+		if len(names) == 0 {
+			continue
 		}
-		fmt.Fprintf(&b, "\nexport const renderEmail = createEmailRenderer({\n%s\n});\n\nglobalThis.__tern_email = renderEmail;\n", strings.Join(list, ",\n"))
+		if !imported {
+			b.WriteString("\nimport { createTemplateRenderer } from '@ternkit/tern/server';\n")
+			imported = true
+		}
+		var list []string
+		for _, e := range names {
+			id := fmt.Sprintf("T%d", n)
+			n++
+			fmt.Fprintf(&b, "import * as %s from %q;\n", id, "../../"+t.dir+"/"+e+".svelte")
+			list = append(list, fmt.Sprintf("\t%q: %s", e, id))
+		}
+		fmt.Fprintf(&b, "\nexport const %s = createTemplateRenderer(%q, {\n%s\n});\n\nglobalThis.%s = %s;\n", t.export, t.dir, strings.Join(list, ",\n"), t.global, t.export)
 	}
 	g.files[ServerEntry] = []byte(b.String())
 }
@@ -539,9 +554,12 @@ func (g *generator) serverEntry() {
 // EmailsDir holds email templates, one Svelte component per email.
 const EmailsDir = "src/emails"
 
-// emails returns the names of the templates in src/emails, sorted.
-func (g *generator) emails() []string {
-	entries, err := os.ReadDir(filepath.Join(g.root, filepath.FromSlash(EmailsDir)))
+// PDFsDir holds PDF templates, one Svelte component per document.
+const PDFsDir = "src/pdfs"
+
+// templates returns the names of the templates in dir, sorted.
+func (g *generator) templates(dir string) []string {
+	entries, err := os.ReadDir(filepath.Join(g.root, filepath.FromSlash(dir)))
 	if err != nil {
 		return nil
 	}

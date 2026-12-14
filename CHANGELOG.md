@@ -9,11 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Native JS runtime: mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`, `fill`) work on a Proxy of an array, such as a Svelte `$state` array, instead of crashing.
+- `tern dev` picks up an email template added to or removed from `src/emails/` without a restart.
 - Native JS runtime: setting an index on a Proxy without a `set` or `defineProperty` trap writes to its target, as the spec says.
 
 ### Added
 
 - Native JS runtime: `queueMicrotask`.
+- PDF documents: templates in `src/pdfs/` are Svelte components that `app.RenderPDF` and `ctx.PDF` turn into PDF files, with the layout done in Go (no browser, no cgo). `kit.WithPDFOptions` sets fonts, page size, margins and metadata; `/__tern/pdfs` previews templates under `tern dev`. See docs/pdf.md.
+- `pdf`: a standalone package that lays out HTML and CSS (blocks, inline text, flex, tables, lists, images, links) on pages and writes PDF 1.7, with repeating headers and footers, page numbers, table headers that repeat on each page, and embedded, subset TrueType fonts. The Go fonts are built in.
+- `@ternkit/tern/pdf`: `Document`, `PageHeader`, `PageFooter`, `PageNumber`, `PageCount` and `PageBreak` components for PDF templates.
+- examples/dashboard: a project's invoice as a PDF, with a time log over several pages.
 
 ## [1.29.0] - 2026-12-11
 

@@ -12,6 +12,7 @@ import (
 	"github.com/Unfield/Tern/cache"
 	"github.com/Unfield/Tern/goscript"
 	"github.com/Unfield/Tern/native/js"
+	"github.com/Unfield/Tern/pdf"
 	"github.com/Unfield/Tern/report"
 	"github.com/Unfield/Tern/tracing"
 )
@@ -196,6 +197,7 @@ type options struct {
 	native          bool
 	live            LiveOptions
 	liveBroker      goscript.Broker
+	pdf             pdf.Options
 }
 
 // HookFunc runs before every page, data, action and endpoint request. It

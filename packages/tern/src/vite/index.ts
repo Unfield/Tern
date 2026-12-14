@@ -32,8 +32,8 @@ const SERVER_OUT = '.tern/output/server';
 
 /** The dev endpoint the Go app calls to server-render a page. */
 const RENDER_PATH = '/__tern/render';
-/** The dev endpoint the Go app calls to render an email. */
-const EMAIL_PATH = '/__tern/email';
+/** The dev endpoint the Go app calls to render an email or PDF template. */
+const TEMPLATE_PATH = '/__tern/template';
 // The CSS a page's components import, for tern dev to inline in the
 // server-rendered page, so its first paint is styled.
 const STYLES_PATH = '/__tern/dev/styles';
@@ -171,8 +171,8 @@ export function tern(options: TernOptions = {}): Plugin[] {
 			return serviceWorkerModule(root, readBasePath(root));
 		},
 		configureServer(server) {
-			server.middlewares.use(EMAIL_PATH, (req, res) => {
-				void emailInDev(server, req).then(
+			server.middlewares.use(TEMPLATE_PATH, (req, res) => {
+				void templateInDev(server, req).then(
 					(body) => {
 						res.setHeader('Content-Type', 'application/json');
 						res.end(body);
@@ -285,16 +285,19 @@ export function tern(options: TernOptions = {}): Plugin[] {
 		return out.join('\n');
 	}
 
-	async function emailInDev(server: ViteDevServer, req: IncomingMessage): Promise<string> {
+	async function templateInDev(server: ViteDevServer, req: IncomingMessage): Promise<string> {
 		if (req.method !== 'POST') throw new Error('POST required');
 		const chunks: Buffer[] = [];
 		for await (const chunk of req) chunks.push(chunk as Buffer);
-		const { name, props } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { name: string; props: string };
+		const { kind, name, props } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { kind: 'email' | 'pdf'; name: string; props: string };
 		const mod = (await server.ssrLoadModule(path.join(root, SERVER_ENTRY))) as {
 			renderEmail?: (name: string, props: string) => string;
+			renderPDF?: (name: string, props: string) => string;
 		};
-		if (!mod.renderEmail) return JSON.stringify(name === '' ? {} : { subject: '', html: '', error: 'the app has no src/emails' });
-		return mod.renderEmail(name, props);
+		const fn = kind === 'pdf' ? mod.renderPDF : mod.renderEmail;
+		const dir = kind === 'pdf' ? 'src/pdfs' : 'src/emails';
+		if (!fn) return JSON.stringify(name === '' ? {} : { title: '', html: '', error: `the app has no ${dir}` });
+		return fn(name, props);
 	}
 
 	// Runs before Vite's own resolver, which would pick the default build.
@@ -307,8 +310,8 @@ export function tern(options: TernOptions = {}): Plugin[] {
 		}
 	};
 
-	// Email templates carry their styles in the HTML, since mail clients
-	// can't load the app's stylesheets.
+	// Email and PDF templates carry their styles in the HTML: mail clients
+	// can't load the app's stylesheets, and PDFs are laid out from the HTML.
 	const userDynamic = options.svelte?.dynamicCompileOptions;
 	const userPreprocess = options.svelte?.preprocess;
 	const svelteOptions: Partial<SvelteOptions> = {
@@ -317,7 +320,8 @@ export function tern(options: TernOptions = {}): Plugin[] {
 		preprocess: [goScriptPreprocessor(() => root), ...(Array.isArray(userPreprocess) ? userPreprocess : userPreprocess ? [userPreprocess] : [])],
 		dynamicCompileOptions: async (args) => {
 			const user = (await userDynamic?.(args)) ?? undefined;
-			if (args.filename.includes(`${path.sep}src${path.sep}emails${path.sep}`) || args.filename.includes('/src/emails/')) {
+			const file = args.filename.split(path.sep).join('/');
+			if (file.includes('/src/emails/') || file.includes('/src/pdfs/')) {
 				return { ...user, css: 'injected' };
 			}
 			return user;

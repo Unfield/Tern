@@ -118,7 +118,7 @@ func TestNativeBrokenModules(t *testing.T) {
 
 func TestNativeEmails(t *testing.T) {
 	bundle := engineBundle + `
-globalThis.__tern_email = (name, props) => JSON.stringify({ subject: "engine " + name, html: "<p>" + props + "</p>" })`
+globalThis.__tern_email = (name, props) => JSON.stringify({ title: "engine " + name, html: "<p>" + props + "</p>" })`
 	newRealm := func(setup func(*js.Realm)) *js.Realm {
 		rt := fakeRealm(func(*js.Realm, string) js.Value { return `{"head":"","body":""}` })(setup)
 		rt.Global.DefineHidden("__tern_email", rt.NewFunction("__tern_email", 2, func(_ js.Value, args []js.Value) js.Value {
@@ -129,7 +129,7 @@ globalThis.__tern_email = (name, props) => JSON.stringify({ subject: "engine " +
 			if name == "" {
 				return `{"Welcome":{}}`
 			}
-			return `{"subject":"native ` + name + `","html":"<p>` + strings.ReplaceAll(js.ToString(js.Arg(args, 1)), `"`, `\"`) + `</p>"}`
+			return `{"title":"native ` + name + `","html":"<p>` + strings.ReplaceAll(js.ToString(js.Arg(args, 1)), `"`, `\"`) + `</p>"}`
 		}))
 		return rt
 	}
@@ -138,15 +138,20 @@ globalThis.__tern_email = (name, props) => JSON.stringify({ subject: "engine " +
 		t.Fatal(err)
 	}
 	defer func() { _ = r.(*Native).Close() }()
-	em := r.(EmailRenderer)
-	if res, _, err := em.Email(context.Background(), "Welcome", []byte(`{"name":"Ada"}`)); err != nil || res.Subject != "native Welcome" || res.HTML != `<p>{"name":"Ada"}</p>` {
+	em := r.(TemplateRenderer)
+	ctx := context.Background()
+	if res, _, err := em.Template(ctx, Emails, "Welcome", []byte(`{"name":"Ada"}`)); err != nil || res.Title != "native Welcome" || res.HTML != `<p>{"name":"Ada"}</p>` {
 		t.Fatalf("native: %+v %v", res, err)
 	}
-	if res, _, err := em.Email(context.Background(), "Unsupported", []byte(`{}`)); err != nil || res.Subject != "engine Unsupported" {
+	if res, _, err := em.Template(ctx, Emails, "Unsupported", []byte(`{}`)); err != nil || res.Title != "engine Unsupported" {
 		t.Fatalf("fallback: %+v %v", res, err)
 	}
-	if _, list, err := em.Email(context.Background(), "", nil); err != nil || string(list) != `{"Welcome":{}}` {
+	if _, list, err := em.Template(ctx, Emails, "", nil); err != nil || string(list) != `{"Welcome":{}}` {
 		t.Fatalf("the list: %s %v", list, err)
+	}
+	// The app has emails but no PDFs.
+	if _, _, err := em.Template(ctx, PDFs, "Invoice", nil); !errors.Is(err, ErrNoPDFs) {
+		t.Fatalf("no PDF templates: %v", err)
 	}
 
 	// Without templates, natively as with the engine.
@@ -155,7 +160,7 @@ globalThis.__tern_email = (name, props) => JSON.stringify({ subject: "engine " +
 		t.Fatal(err)
 	}
 	defer func() { _ = plain.(*Native).Close() }()
-	if _, _, err := plain.(EmailRenderer).Email(context.Background(), "Welcome", nil); !errors.Is(err, ErrNoEmails) {
+	if _, _, err := plain.(TemplateRenderer).Template(context.Background(), Emails, "Welcome", nil); !errors.Is(err, ErrNoEmails) {
 		t.Fatalf("no templates: %v", err)
 	}
 }

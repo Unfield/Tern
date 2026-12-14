@@ -8,7 +8,8 @@ targets:
   NativeTodo:
     type: application
     platform: iOS
-    sources: [NativeTodo]
+    # The app's own files, and Tern Native's host.
+    sources: [NativeTodo, ../../../mobile/ios/TernNative]
     dependencies:
       - framework: build/Ternnative.xcframework
     settings:
@@ -21,6 +22,8 @@ targets:
       properties:
         CFBundleDisplayName: Todos
         UILaunchScreen: {}
+        # 120 Hz on ProMotion iPhones.
+        CADisableMinimumFrameDurationOnPhone: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

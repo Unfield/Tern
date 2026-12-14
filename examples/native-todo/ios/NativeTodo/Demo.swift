@@ -5,9 +5,9 @@ import UIKit
 /// controls, insertText on the field), one step every few seconds, so
 /// that screenshots can be taken in between (see ../../SPIKE.md).
 final class Demo {
-    let host: HostViewController
+    let host: TernHostController
     var step = 0
-    init(host: HostViewController) { self.host = host }
+    init(host: TernHostController) { self.host = host }
 
     static let interval = 3.0
 
@@ -20,33 +20,37 @@ final class Demo {
         DispatchQueue.main.asyncAfter(deadline: .now() + Demo.interval) {
             self.step += 1
             self.perform(self.step)
-            if self.step < 6 { self.next() }
+            if self.step < 9 { self.next() }
         }
     }
 
-    private func buttons() -> [NodeButton] {
-        host.views.values.compactMap { $0 as? NodeButton }.sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+    private func onScreen<T: UIView>(_ type: T.Type) -> [T] {
+        host.views.values.compactMap { $0 as? T }.sorted {
+            let a = $0.convert($0.bounds.origin, to: nil), b = $1.convert($1.bounds.origin, to: nil)
+            return (a.y, a.x) < (b.y, b.x)
+        }
     }
 
-    private func button(_ label: String) -> NodeButton? { buttons().first { $0.accessibilityLabel == label } }
+    private func button(_ label: String) -> TernButton? { onScreen(TernButton.self).first { $0.accessibilityLabel == label } }
+
+    private func field(_ hint: String) -> TernField? { onScreen(TernField.self).first { $0.placeholder == hint } }
 
     private func perform(_ step: Int) {
-        let field = host.views.values.compactMap { $0 as? NodeField }.first
         switch step {
         case 1:
-            field?.becomeFirstResponder()
-            for ch in "Milch kaufen" { field?.insertText(String(ch)) }
-            if let f = field, let r = f.selectedTextRange {
+            let f = field("Was ist zu tun?")
+            f?.becomeFirstResponder()
+            for ch in "Milch kaufen" { f?.insertText(String(ch)) }
+            if let f, let r = f.selectedTextRange {
                 let atEnd = f.offset(from: f.endOfDocument, to: r.end) == 0
                 Metrics.log("demo 1: typed \"\(f.text ?? "")\", caret at end: \(atEnd)")
             }
         case 2:
             button("Hinzufügen")?.sendActions(for: .touchUpInside)
-            Metrics.log("demo 2: added, field now \"\(field?.text ?? "")\"")
+            Metrics.log("demo 2: added, field now \"\(field("Was ist zu tun?")?.text ?? "")\"")
         case 3:
-            field?.resignFirstResponder()
-            // The second row's check.
-            let checks = buttons().filter { $0.accessibilityLabel == nil || $0.accessibilityLabel == "✓" }
+            host.view.endEditing(true)
+            let checks = onScreen(TernButton.self).filter { $0.accessibilityLabel == nil || $0.accessibilityLabel == "" || $0.accessibilityLabel == "✓" }
             if checks.count > 1 { checks[1].sendActions(for: .touchUpInside) }
             Metrics.log("demo 3: toggled the second todo")
         case 4:
@@ -56,6 +60,23 @@ final class Demo {
             button("Alle")?.sendActions(for: .touchUpInside)
             button("×")?.sendActions(for: .touchUpInside)
             Metrics.log("demo 5: filter Alle, deleted the first todo")
+        case 6:
+            onScreen(TernButton.self).first { $0.accessibilityLabel?.hasSuffix("Zeilen") ?? false }?.sendActions(for: .touchUpInside)
+            Metrics.log("demo 6: the long list, \(host.views.count) views")
+        case 7:
+            let f = field("Notiz")
+            f?.becomeFirstResponder()
+            for ch in "Hallo" { f?.insertText(String(ch)) }
+            f?.resignFirstResponder()
+            let boxes = onScreen(TernCheck.self)
+            if boxes.count > 2 { boxes[1].sendActions(for: .touchUpInside); boxes[2].sendActions(for: .touchUpInside) }
+            Metrics.log("demo 7: typed a note, ticked two rows")
+        case 8:
+            if let s = onScreen(TernScroll.self).first {
+                s.setContentOffset(CGPoint(x: 0, y: 20000), animated: false)
+                host.reportScroll(s.node, s.contentOffset)
+            }
+            Metrics.log("demo 8: scrolled to 20000 pt, \(host.views.count) views")
         default:
             Metrics.log("demo done")
         }

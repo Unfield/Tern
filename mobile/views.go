@@ -37,6 +37,10 @@ type View struct {
 	Corners int        `json:"rc,omitempty"`
 	BorderW float64    `json:"bw,omitempty"`
 	BorderC [4]float64 `json:"bc"`
+	// Edges are the border's sides when they differ (then BorderW is
+	// 0): for top, right, bottom and left, width red green blue alpha,
+	// separated by spaces.
+	Edges string `json:"be,omitempty"`
 	// Fade is 1 - opacity.
 	Fade float64 `json:"fd,omitempty"`
 	// Hidden is visibility: hidden.
@@ -426,11 +430,18 @@ func (vs *views) frameView(f *layout.Frame) View {
 	v := View{Kind: "box", Node: id, X: round(f.X), Y: round(f.Y), W: round(f.W), H: round(f.H),
 		Fill: col(f.Background), Hidden: f.Hidden, Clip: f.Clip}
 	v.Radius, v.Corners = radius(f.Radius)
-	// UIKit borders are the same on every side: take the widest.
-	for _, b := range f.Border {
-		if b.Width > v.BorderW {
-			v.BorderW, v.BorderC = round(b.Width), col(b.Color)
+	// UIKit borders are the same on every side; others are edges.
+	if f.Border[0] == f.Border[1] && f.Border[0] == f.Border[2] && f.Border[0] == f.Border[3] {
+		v.BorderW, v.BorderC = round(f.Border[0].Width), col(f.Border[0].Color)
+	} else {
+		var e []string
+		for _, b := range f.Border {
+			c := col(b.Color)
+			for _, x := range []float64{round(b.Width), c[0], c[1], c[2], c[3]} {
+				e = append(e, strconv.FormatFloat(x, 'f', -1, 64))
+			}
 		}
+		v.Edges = strings.Join(e, " ")
 	}
 	if f.Opacity < 1 {
 		v.Fade = round(1 - f.Opacity)

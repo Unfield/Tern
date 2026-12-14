@@ -73,17 +73,21 @@ enum Metrics {
     }
 }
 
-/// Ticker is a CADisplayLink with a closure.
+/// Ticker is a CADisplayLink with a closure, at the display's highest
+/// rate (120 Hz on ProMotion).
 final class Ticker: NSObject {
     private var link: CADisplayLink?
     private let tick: (Ticker) -> Void
     var timestamp: CFTimeInterval { link?.timestamp ?? 0 }
     var duration: CFTimeInterval { link?.duration ?? 0 }
+    var target: CFTimeInterval { link?.targetTimestamp ?? 0 }
 
     init(_ tick: @escaping (Ticker) -> Void) { self.tick = tick }
 
     func start() {
         let l = CADisplayLink(target: self, selector: #selector(fire))
+        let maxFPS = Float(UIScreen.main.maximumFramesPerSecond)
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: maxFPS, maximum: maxFPS, preferred: maxFPS)
         l.add(to: .main, forMode: .common)
         link = l
     }
@@ -96,27 +100,32 @@ final class Ticker: NSObject {
     @objc private func fire() { tick(self) }
 }
 
-/// Bench runs with -bench: toggles, typing and scrolling on a long list.
+/// Bench runs with -bench: on the todo list (500 by default) toggles,
+/// typing and deleting the first todo; then on the 1000-row list typing in
+/// the note field, ticking rows and scrolling, and memory.
 final class Bench {
-    let host: HostViewController
-    init(host: HostViewController) { self.host = host }
+    let host: TernHostController
+    init(host: TernHostController) { self.host = host }
 
     func run() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.interactions() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.todos() }
     }
 
-    private func interactions() {
-        let checks = host.views.values.compactMap { $0 as? NodeButton }
-            .filter { $0.accessibilityLabel == nil || $0.accessibilityLabel == "✓" }
-            .sorted { $0.frame.minY < $1.frame.minY }
-        let field = host.views.values.compactMap { $0 as? NodeField }.first
+    private func sorted<T: UIView>(_ type: T.Type) -> [T] {
+        host.views.values.compactMap { $0 as? T }.sorted {
+            $0.convert($0.bounds.origin, to: nil).y < $1.convert($1.bounds.origin, to: nil).y
+        }
+    }
+
+    private func todos() {
         Metrics.quiet = true
         var toggles: [(Double, Double, Int)] = []
-        for b in checks.prefix(5) {
-            for _ in 0..<4 { toggles.append(host.send(b.node, "click")) }
+        for _ in 0..<5 {
+            let checks = sorted(TernButton.self).filter { ($0.accessibilityLabel ?? "") == "" || $0.accessibilityLabel == "✓" }
+            for b in checks.prefix(4) { toggles.append(host.send(b.node, "click")) }
         }
         var typing: [(Double, Double, Int)] = []
-        if let field {
+        if let field = sorted(TernField.self).first {
             var text = ""
             for ch in "Milch kaufen" {
                 text.append(ch)
@@ -124,35 +133,70 @@ final class Bench {
                 typing.append(host.send(field.node, "input", ["value": text]))
             }
         }
-        Metrics.quiet = false
-        report("toggle", toggles)
-        report("type", typing)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.scrollTest() }
+        var deletes: [(Double, Double, Int)] = []
+        for _ in 0..<5 {
+            if let del = sorted(TernButton.self).first(where: { $0.accessibilityLabel == "×" }) {
+                deletes.append(host.send(del.node, "click"))
+            }
+        }
+        report("todos toggle", toggles)
+        report("todos type", typing)
+        report("todos delete first", deletes)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.rows() }
+    }
+
+    private func rows() {
+        guard let tab = sorted(TernButton.self).first(where: { $0.accessibilityLabel?.hasSuffix("Zeilen") ?? false }) else {
+            Metrics.log("bench: no list tab")
+            return
+        }
+        report("rows open", [host.send(tab.node, "click")])
+        Metrics.log("rows: \(host.views.count) views, memory \(Metrics.memoryMB()) MB")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            var typing: [(Double, Double, Int)] = []
+            if let field = self.sorted(TernField.self).first {
+                var text = ""
+                for ch in "Hallo Welt, 1000 Zeilen" {
+                    text.append(ch)
+                    field.text = text
+                    typing.append(self.host.send(field.node, "input", ["value": text]))
+                }
+            }
+            var ticks: [(Double, Double, Int)] = []
+            for c in self.sorted(TernCheck.self).prefix(10) {
+                ticks.append(self.host.send(c.node, "change", ["checked": !c.checked]))
+            }
+            Metrics.quiet = false
+            self.report("rows type", typing)
+            self.report("rows tick", ticks)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.scrollTest() }
+        }
     }
 
     private func report(_ name: String, _ xs: [(Double, Double, Int)]) {
         guard !xs.isEmpty else { return }
         let total = xs.map { $0.0 + $0.1 }.sorted()
-        let go = xs.map { $0.0 }.reduce(0, +) / Double(xs.count)
+        let gos = xs.map { $0.0 }.sorted()
         let apply = xs.map { $0.1 }.reduce(0, +) / Double(xs.count)
         let patches = Double(xs.map { $0.2 }.reduce(0, +)) / Double(xs.count)
         Metrics.log(
-            "bench \(name) x\(xs.count): median \(Metrics.ms(total[total.count / 2])) ms, max \(Metrics.ms(total.last!)) ms (go \(Metrics.ms(go)) ms, apply \(Metrics.ms(apply)) ms avg), \(String(format: "%.1f", patches)) patches avg"
+            "bench \(name) x\(xs.count): go median \(Metrics.ms(gos[gos.count / 2])) ms max \(Metrics.ms(gos.last!)) ms, total median \(Metrics.ms(total[total.count / 2])) ms max \(Metrics.ms(total.last!)) ms, apply \(Metrics.ms(apply)) ms avg, \(String(format: "%.1f", patches)) patches avg"
         )
     }
 
-    /// scrollTest scrolls to the bottom and back in 8 s, one step per
-    /// display refresh, and counts the refreshes that came late.
+    /// scrollTest scrolls the long list to the bottom and back in 8 s, one
+    /// step per display refresh, and counts the refreshes that came late.
     private func scrollTest() {
-        let scroll = host.scroll
-        let maxY = max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
-        let top = -scroll.adjustedContentInset.top
+        guard let scroll = sorted(TernScroll.self).first else { return }
+        let maxY = max(0, scroll.contentSize.height - scroll.bounds.height)
         let length = 8.0
         var start: CFTimeInterval = 0
         var last: CFTimeInterval = 0
         var frames = 0
         var dropped = 0
         var worst: CFTimeInterval = 0
+        var work: [Double] = []
+        var maxViews = 0
         let ticker = Ticker { t in
             if start == 0 {
                 start = t.timestamp
@@ -167,15 +211,19 @@ final class Bench {
             let p = (t.timestamp - start) / length
             if p >= 1 {
                 t.invalidate()
-                scroll.contentOffset.y = top
+                scroll.contentOffset.y = 0
+                let w = work.sorted()
                 Metrics.log(
-                    "bench scroll: \(Int(maxY)) pt down and up in \(Int(length)) s, \(frames) frames, \(dropped) dropped, worst \(Metrics.ms(worst)) ms (refresh \(Metrics.ms(t.duration)) ms), \(self.host.views.count) views"
+                    "bench scroll: \(Int(maxY)) pt down and up in \(Int(length)) s, \(frames) frames, \(dropped) dropped, worst \(Metrics.ms(worst)) ms (refresh \(Metrics.ms(t.duration)) ms), work per frame median \(Metrics.ms(w[w.count / 2])) ms max \(Metrics.ms(w.last ?? 0)) ms, at most \(maxViews) views"
                 )
                 Metrics.log("memory after bench: \(Metrics.memoryMB()) MB")
                 return
             }
             let tri = p < 0.5 ? p * 2 : (1 - p) * 2
-            scroll.contentOffset.y = top + maxY * tri
+            let t0 = CACurrentMediaTime()
+            scroll.contentOffset.y = maxY * tri
+            work.append(CACurrentMediaTime() - t0)
+            maxViews = max(maxViews, self.host.views.count)
         }
         ticker.start()
     }

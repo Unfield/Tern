@@ -1,8 +1,9 @@
 #!/bin/bash
 # build.sh builds the native todo app for the iOS Simulator: the Svelte
-# bundle compiled to Go (../gen.sh), the Go side as a framework with
-# gomobile (a tool in ../go.mod), the Xcode project with XcodeGen, then
-# the app. Needs Xcode and XcodeGen. Pass -release for a Release build,
+# bundle compiled to Go (../gen.sh), the Go side (../ternnative and
+# package mobile) as a framework with gomobile (a tool in ../go.mod), the
+# Xcode project with XcodeGen (with Tern Native's Swift host from
+# mobile/ios/TernNative), then the app. Needs Xcode and XcodeGen. Pass -release for a Release build,
 # and -device TEAMID to build a signed app for a connected iPhone.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -41,7 +42,7 @@ esac
 echo "==> gomobile bind"
 mkdir -p "$here/build"
 start=$(date +%s)
-(cd "$here/.." && go tool gomobile bind -target "$target" -o "$here/build/Ternnative.xcframework" ./mobile)
+(cd "$here/.." && go tool gomobile bind -target "$target" -o "$here/build/Ternnative.xcframework" ./ternnative)
 echo "    $(($(date +%s) - start)) s"
 
 echo "==> xcodegen"

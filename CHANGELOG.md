@@ -6,17 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Changed
-
-- accounts: the verification, password reset, email change, new device and team invitation emails are laid out for mail clients like the `@ternkit/tern/email` components: `Email.HTML` is a whole document with a centered card, and the link is a button.
-- examples/status and examples/analytics: their emails use the `@ternkit/tern/email` components.
-
-### Fixed
-
-- The plain-text version of an email leaves out hidden elements, such as preview text, and blank layout cells.
-- Native JS runtime: mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`, `fill`) work on a Proxy of an array, such as a Svelte `$state` array, instead of crashing.
-- `tern dev` picks up an email template added to or removed from `src/emails/` without a restart.
-- Native JS runtime: setting an index on a Proxy without a `set` or `defineProperty` trap writes to its target, as the spec says.
+## [1.30.0] - 2026-12-14
 
 ### Added
 
@@ -28,6 +18,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `@ternkit/tern/email`: `Email`, `Section`, `Row`, `Column`, `Heading`, `Text`, `Link`, `Button`, `Image`, `Divider`, `Spacer`, `Code` and `CodeInline` components for email templates. They write table layouts with inline styles and Outlook fallbacks, stack columns on phones, and support dark mode. See docs/email.md.
 - The email preview at `/__tern/emails/<Name>` shows the size of the HTML and warns about HTML and CSS that common mail clients don't show as written: over 102 KB (Gmail clips), flexbox and grid, `position`, CSS custom properties, background images, SVG, external stylesheets, and images without `alt` text or a width.
 - Email templates can set attributes of `<html>` and `<body>`, and keep Outlook's conditional comments (`<!--[if mso]>`).
+
+### Changed
+
+- accounts: the verification, password reset, email change, new device and team invitation emails are laid out for mail clients like the `@ternkit/tern/email` components: `Email.HTML` is a whole document with a centered card, and the link is a button.
+- examples/status and examples/analytics: their emails use the `@ternkit/tern/email` components.
+
+### Fixed
+
+- The plain-text version of an email leaves out hidden elements, such as preview text, and blank layout cells.
+- Native JS runtime: mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`, `fill`) work on a Proxy of an array, such as a Svelte `$state` array, instead of crashing.
+- `tern dev` picks up an email template added to or removed from `src/emails/` without a restart.
+- Native JS runtime: setting an index on a Proxy without a `set` or `defineProperty` trap writes to its target, as the spec says.
 
 ## [1.29.0] - 2026-12-11
 
@@ -738,7 +740,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.29.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.30.0...HEAD
+[1.30.0]: https://github.com/Unfield/Tern/releases/tag/v1.30.0
 [1.29.0]: https://github.com/Unfield/Tern/releases/tag/v1.29.0
 [1.28.0]: https://github.com/Unfield/Tern/releases/tag/v1.28.0
 [1.27.0]: https://github.com/Unfield/Tern/releases/tag/v1.27.0

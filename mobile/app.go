@@ -187,18 +187,22 @@ func (a *App) Mount(props string) ([]Patch, error) {
 		return nil, err
 	}
 	var res struct {
-		Root int               `json:"root"`
-		Ops  []json.RawMessage `json:"ops"`
+		Root int             `json:"root"`
+		Ops  json.RawMessage `json:"ops"`
 	}
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		return nil, err
 	}
 	a.Last = Timing{JS: time.Since(t)}
-	return a.mount(res.Root, res.Ops)
+	ops, err := parseOps(string(res.Ops))
+	if err != nil {
+		return nil, err
+	}
+	return a.mount(res.Root, ops)
 }
 
 // mount builds the tree from the operations that mounted it under root.
-func (a *App) mount(root int, ops []json.RawMessage) ([]Patch, error) {
+func (a *App) mount(root int, ops []op) ([]Patch, error) {
 	if err := a.apply(ops); err != nil {
 		return nil, err
 	}
@@ -245,11 +249,11 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ops []json.RawMessage
-	if err := json.Unmarshal([]byte(out), &ops); err != nil {
+	a.Last = Timing{JS: time.Since(t)}
+	ops, err := parseOps(out)
+	if err != nil {
 		return nil, err
 	}
-	a.Last = Timing{JS: time.Since(t)}
 	if err := a.apply(ops); err != nil {
 		return nil, err
 	}
@@ -277,28 +281,13 @@ func (a *App) Resize(width, height float64) []Patch {
 
 // apply replays the renderer's operations (@ternkit/tern/native) on the
 // tree and marks what layout has to redo.
-func (a *App) apply(raw []json.RawMessage) error {
+func (a *App) apply(ops []op) error {
 	t := time.Now()
-	defer func() { a.Last.Apply, a.Last.Ops = time.Since(t), len(raw) }()
-	for _, r := range raw {
-		var op []any
-		if err := json.Unmarshal(r, &op); err != nil {
-			return err
-		}
-		num := func(i int) int {
-			if i >= len(op) {
-				return 0
-			}
-			f, _ := op[i].(float64)
-			return int(f)
-		}
-		str := func(i int) string {
-			if i >= len(op) {
-				return ""
-			}
-			s, _ := op[i].(string)
-			return s
-		}
+	defer func() { a.Last.Apply, a.Last.Ops = time.Since(t), len(ops) }()
+	for i := range ops {
+		o := &ops[i]
+		num := func(i int) int { return o.num[i] }
+		str := func(i int) string { return o.str[i] }
 		id := num(1)
 		switch num(0) {
 		case 0:
@@ -322,7 +311,7 @@ func (a *App) apply(raw []json.RawMessage) error {
 				anchor = a.nodes[num(3)]
 			}
 			if parent == nil || n == nil {
-				return fmt.Errorf("mobile: insert of unknown node %v", op)
+				return fmt.Errorf("mobile: insert of unknown node %v", o.num)
 			}
 			moved := []*html.Node{n}
 			if a.fragments[num(2)] {

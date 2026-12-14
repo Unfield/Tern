@@ -229,7 +229,7 @@ func buildApp(t *testing.T, tr *tree, root int, full bool, margin float64) (*App
 		t.Fatal(err)
 	}
 	a.FullLayout(full)
-	p, err := a.mount(root, tr.ops)
+	p, err := a.mount(root, parsed(t, tr.ops))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func randomEdits(t *testing.T, seed uint64, margin float64) {
 		}
 		var ps []Patch
 		if len(tr.ops) > mark {
-			if err := a.apply(tr.ops[mark:]); err != nil {
+			if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
 				t.Fatal(err)
 			}
 			a.views.scrolled(list, 0, scrollY)
@@ -398,7 +398,7 @@ func TestDeleteFirstOf500(t *testing.T) {
 		views := len(a.Views())
 		mark := len(tr.ops)
 		tr.remove(rows[0])
-		if err := a.apply(tr.ops[mark:]); err != nil {
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.update()
@@ -474,5 +474,38 @@ func TestWindowing(t *testing.T) {
 	}
 	if total := len(h.views); total > 200 {
 		t.Errorf("%d views for 1000 rows", total)
+	}
+}
+
+func parsed(t *testing.T, raw []json.RawMessage) []op {
+	t.Helper()
+	var b []byte
+	b = append(b, '[')
+	for i, r := range raw {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(b, r...)
+	}
+	b = append(b, ']')
+	ops, err := parseOps(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ops
+}
+
+func TestParseOps(t *testing.T) {
+	ops, err := parseOps(` [[0, 1, "div"], [7,1,"title","a \"b\" \u00e9"],[4,2,3,0],[6,5,""], [9, 1.0, "click"]] `)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 5 || ops[0].str[2] != "div" || ops[1].str[3] != `a "b" é` || ops[2].num[3] != 0 || ops[2].num[2] != 3 || ops[3].n != 3 || ops[4].num[1] != 1 {
+		t.Fatalf("%+v", ops)
+	}
+	for _, bad := range []string{"", "[", "[[1,", `[["x]]`, "[1]"} {
+		if _, err := parseOps(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
 	}
 }

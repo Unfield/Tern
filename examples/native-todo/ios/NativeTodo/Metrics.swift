@@ -210,11 +210,12 @@ final class Bench {
             if t.duration > 0 { dropped += max(0, Int((dt / t.duration).rounded()) - 1) }
             let p = (t.timestamp - start) / length
             if p >= 1 {
+                let refresh = t.duration
                 t.invalidate()
                 scroll.contentOffset.y = 0
                 let w = work.sorted()
                 Metrics.log(
-                    "bench scroll: \(Int(maxY)) pt down and up in \(Int(length)) s, \(frames) frames, \(dropped) dropped, worst \(Metrics.ms(worst)) ms (refresh \(Metrics.ms(t.duration)) ms), work per frame median \(Metrics.ms(w[w.count / 2])) ms max \(Metrics.ms(w.last ?? 0)) ms, at most \(maxViews) views"
+                    "bench scroll: \(Int(maxY)) pt down and up in \(Int(length)) s, \(frames) frames, \(dropped) dropped, worst \(Metrics.ms(worst)) ms (refresh \(Metrics.ms(refresh)) ms), work per frame median \(Metrics.ms(w[w.count / 2])) ms max \(Metrics.ms(w.last ?? 0)) ms, at most \(maxViews) views"
                 )
                 Metrics.log("memory after bench: \(Metrics.memoryMB()) MB")
                 return

@@ -71,9 +71,10 @@ type App struct {
 	startOnce       sync.Once
 	startErr        error
 
-	emails    ssr.EmailRenderer
-	emailsErr error
-	emailOnce sync.Once
+	// templates renders emails and PDFs.
+	templates    ssr.TemplateRenderer
+	templatesErr error
+	templateOnce sync.Once
 
 	// shutdownCtx is canceled when the server begins shutting down, which
 	// ends event streams and WebSockets.
@@ -333,7 +334,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.dev != nil && strings.HasPrefix(r.URL.Path, "/__tern/emails") {
-		a.emailPreviews(w, r)
+		a.templatePreviews(w, r, ssr.Emails)
+		return
+	}
+	if a.dev != nil && strings.HasPrefix(r.URL.Path, "/__tern/pdfs") {
+		a.templatePreviews(w, r, ssr.PDFs)
 		return
 	}
 	if r.URL.Path == BrowserErrorsPath {

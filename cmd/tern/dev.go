@@ -665,6 +665,11 @@ func classify(rel string, op fsnotify.Op) change {
 		if structural && (strings.HasPrefix(base, "+") || filepath.Ext(base) == "") {
 			return changeGen
 		}
+	case strings.HasPrefix(rel, codegen.EmailsDir+"/"), strings.HasPrefix(rel, codegen.PDFsDir+"/"):
+		// A template added or removed changes the server entry's list.
+		if op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 && filepath.Ext(base) == ".svelte" {
+			return changeGen
+		}
 	}
 	return changeNone
 }

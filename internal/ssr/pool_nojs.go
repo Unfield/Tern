@@ -24,9 +24,9 @@ func NewPool(string, Options) (*Pool, error) { return nil, ErrNoEngine }
 // Render implements Renderer.
 func (*Pool) Render(context.Context, []byte, string) (Result, error) { return Result{}, ErrNoEngine }
 
-// Email implements EmailRenderer.
-func (*Pool) Email(context.Context, string, []byte) (EmailResult, []byte, error) {
-	return EmailResult{}, nil, ErrNoEngine
+// Template implements TemplateRenderer.
+func (*Pool) Template(context.Context, Templates, string, []byte) (TemplateResult, []byte, error) {
+	return TemplateResult{}, nil, ErrNoEngine
 }
 
 // Close implements io.Closer.

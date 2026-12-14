@@ -71,5 +71,5 @@ export function createRenderer(manifest: ServerManifest): ((payload: string, hre
 	return Object.assign((payloadJSON: string, href: string) => JSON.stringify(raw(payloadJSON, href)), { raw });
 }
 
-export { createEmailRenderer } from './email.js';
-export type { EmailModule, EmailResult } from './email.js';
+export { createTemplateRenderer } from './template.js';
+export type { TemplateModule, TemplateResult } from './template.js';

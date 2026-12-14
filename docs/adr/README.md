@@ -36,6 +36,7 @@ An ADR captures one significant decision: the context, what was decided, and the
 | [0030](0030-deploy-for-platforms.md) | tern deploy for hosting platforms | Accepted |
 | [0031](0031-tern-ui-for-developer-tools.md) | Tern UI for developer tools and dashboards | Accepted |
 | [0032](0032-tern-ui-for-platforms.md) | Tern UI for platform dashboards, and a code editor | Accepted |
+| [0033](0033-pdf-generation.md) | PDF documents from Svelte templates, laid out in Go | Accepted |
 
 ## Template
 

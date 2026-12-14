@@ -1,0 +1,559 @@
+package pdf
+
+import (
+	"math"
+	"strconv"
+	"strings"
+)
+
+// expand turns a shorthand declaration into longhands. Other declarations
+// are returned as they are.
+func expand(name, value string) []decl {
+	one := func(n, v string) decl { return decl{name: n, value: v} }
+	sides := func(prefix, suffix string, vals []string) []decl {
+		if len(vals) == 0 || len(vals) > 4 {
+			return nil
+		}
+		t, r, b, l := boxValues(vals)
+		return []decl{one(prefix+"top"+suffix, t), one(prefix+"right"+suffix, r), one(prefix+"bottom"+suffix, b), one(prefix+"left"+suffix, l)}
+	}
+	lower := strings.ToLower(value)
+	switch name {
+	case "margin", "padding":
+		return sides(name+"-", "", fields(value))
+	case "inset":
+		return nil
+	case "border-width", "border-style", "border-color":
+		part := strings.TrimPrefix(name, "border")
+		return sides("border-", part, fields(value))
+	case "border", "border-top", "border-right", "border-bottom", "border-left":
+		w, s, c := "medium", "none", "currentcolor"
+		for _, f := range fields(value) {
+			fl := strings.ToLower(f)
+			switch {
+			case borderStyles[fl]:
+				s = fl
+			case fl == "thin" || fl == "medium" || fl == "thick" || isLength(fl):
+				w = f
+			default:
+				c = f
+			}
+		}
+		var names []string
+		if name == "border" {
+			names = []string{"border-top", "border-right", "border-bottom", "border-left"}
+		} else {
+			names = []string{name}
+		}
+		var out []decl
+		for _, n := range names {
+			out = append(out, one(n+"-width", w), one(n+"-style", s), one(n+"-color", c))
+		}
+		return out
+	case "border-radius":
+		v, _, _ := strings.Cut(value, "/")
+		vals := fields(v)
+		if len(vals) == 0 || len(vals) > 4 {
+			return nil
+		}
+		tl, tr, br, bl := radiusValues(vals)
+		return []decl{one("border-top-left-radius", tl), one("border-top-right-radius", tr), one("border-bottom-right-radius", br), one("border-bottom-left-radius", bl)}
+	case "background":
+		// Only the color: the last token that parses as one.
+		col := "transparent"
+		for _, f := range fields(value) {
+			if _, ok := parseColor(f, rgba{}); ok {
+				col = f
+			}
+		}
+		return []decl{one("background-color", col)}
+	case "font":
+		return expandFont(value)
+	case "flex":
+		switch lower {
+		case "none":
+			return []decl{one("flex-grow", "0"), one("flex-shrink", "0"), one("flex-basis", "auto")}
+		case "auto":
+			return []decl{one("flex-grow", "1"), one("flex-shrink", "1"), one("flex-basis", "auto")}
+		case "initial":
+			return []decl{one("flex-grow", "0"), one("flex-shrink", "1"), one("flex-basis", "auto")}
+		}
+		grow, shrink, basis := "1", "1", "0"
+		var nums []string
+		for _, f := range fields(value) {
+			if _, err := strconv.ParseFloat(f, 64); err == nil {
+				nums = append(nums, f)
+			} else {
+				basis = f
+			}
+		}
+		if len(nums) > 0 {
+			grow = nums[0]
+		}
+		if len(nums) > 1 {
+			shrink = nums[1]
+		}
+		return []decl{one("flex-grow", grow), one("flex-shrink", shrink), one("flex-basis", basis)}
+	case "flex-flow":
+		var out []decl
+		for _, f := range fields(lower) {
+			if strings.Contains(f, "wrap") {
+				out = append(out, one("flex-wrap", f))
+			} else {
+				out = append(out, one("flex-direction", f))
+			}
+		}
+		return out
+	case "gap", "grid-gap":
+		vals := fields(value)
+		if len(vals) == 1 {
+			vals = append(vals, vals[0])
+		}
+		if len(vals) != 2 {
+			return nil
+		}
+		return []decl{one("row-gap", vals[0]), one("column-gap", vals[1])}
+	case "list-style":
+		var out []decl
+		for _, f := range fields(lower) {
+			switch f {
+			case "inside", "outside":
+				out = append(out, one("list-style-position", f))
+			default:
+				if listStyles[f] {
+					out = append(out, one("list-style-type", f))
+				}
+			}
+		}
+		return out
+	case "text-decoration", "text-decoration-line":
+		line := "none"
+		for _, f := range fields(lower) {
+			if f == "underline" || f == "line-through" {
+				line = f
+			}
+		}
+		return []decl{one("text-decoration-line", line)}
+	case "page-break-before", "page-break-after", "page-break-inside":
+		v := lower
+		if v == "always" || v == "left" || v == "right" {
+			v = "page"
+		}
+		return []decl{one(strings.TrimPrefix(name, "page-"), v)}
+	case "white-space-collapse":
+		return nil
+	}
+	return []decl{one(name, value)}
+}
+
+var borderStyles = map[string]bool{"none": true, "hidden": true, "solid": true, "dashed": true, "dotted": true, "double": true, "groove": true, "ridge": true, "inset": true, "outset": true}
+
+var listStyles = map[string]bool{"none": true, "disc": true, "circle": true, "square": true, "decimal": true, "decimal-leading-zero": true,
+	"lower-alpha": true, "upper-alpha": true, "lower-latin": true, "upper-latin": true, "lower-roman": true, "upper-roman": true}
+
+func expandFont(value string) []decl {
+	f := fields(value)
+	var out []decl
+	i := 0
+	// Style, variant and weight come before the size.
+	for ; i < len(f); i++ {
+		v := strings.ToLower(f[i])
+		switch {
+		case v == "italic" || v == "oblique":
+			out = append(out, decl{name: "font-style", value: v})
+			continue
+		case v == "bold" || v == "bolder" || v == "lighter" || isNumber(v):
+			out = append(out, decl{name: "font-weight", value: v})
+			continue
+		case v == "normal" || v == "small-caps":
+			continue
+		}
+		break
+	}
+	if i == len(f) {
+		return nil // no size: not a valid font shorthand
+	}
+	size := f[i]
+	if s, lh, ok := strings.Cut(size, "/"); ok {
+		size = s
+		if lh != "" {
+			out = append(out, decl{name: "line-height", value: lh})
+		}
+	} else if i+1 < len(f) && strings.HasPrefix(f[i+1], "/") {
+		i++
+		lh := strings.TrimPrefix(f[i], "/")
+		if lh == "" && i+1 < len(f) {
+			i++
+			lh = f[i]
+		}
+		out = append(out, decl{name: "line-height", value: lh})
+	}
+	out = append(out, decl{name: "font-size", value: size})
+	if i+1 < len(f) {
+		out = append(out, decl{name: "font-family", value: strings.Join(f[i+1:], " ")})
+	}
+	return out
+}
+
+func boxValues(v []string) (t, r, b, l string) {
+	switch len(v) {
+	case 1:
+		return v[0], v[0], v[0], v[0]
+	case 2:
+		return v[0], v[1], v[0], v[1]
+	case 3:
+		return v[0], v[1], v[2], v[1]
+	}
+	return v[0], v[1], v[2], v[3]
+}
+
+func radiusValues(v []string) (tl, tr, br, bl string) {
+	switch len(v) {
+	case 1:
+		return v[0], v[0], v[0], v[0]
+	case 2:
+		return v[0], v[1], v[0], v[1]
+	case 3:
+		return v[0], v[1], v[2], v[1]
+	}
+	return v[0], v[1], v[2], v[3]
+}
+
+// fields splits a value at spaces outside parentheses.
+func fields(s string) []string {
+	var out []string
+	depth := 0
+	start := -1
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if isSpace(c) && depth <= 0 {
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+func isNumber(s string) bool {
+	_, err := strconv.ParseFloat(s, 64)
+	return err == nil
+}
+
+// Lengths.
+
+type unit uint8
+
+const (
+	uAuto unit = iota
+	uPt
+	uPct
+)
+
+// length is a resolved CSS length: points, a percentage, or auto.
+type length struct {
+	v float64
+	u unit
+}
+
+var auto = length{}
+
+func pt(v float64) length { return length{v: v, u: uPt} }
+
+func (l length) isAuto() bool { return l.u == uAuto }
+
+// of resolves l against base, the size percentages refer to; auto is 0.
+func (l length) of(base float64) float64 {
+	switch l.u {
+	case uPt:
+		return l.v
+	case uPct:
+		return l.v / 100 * base
+	}
+	return 0
+}
+
+// fixed reports whether l doesn't depend on the containing block.
+func (l length) fixed() bool { return l.u == uPt }
+
+const pxToPt = 0.75
+
+// parseLength parses a CSS length. em is the font size for em units, rem
+// the root font size. Unitless 0 is accepted.
+func parseLength(s string, em, rem float64) (length, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "auto" {
+		return auto, true
+	}
+	if s == "0" {
+		return pt(0), true
+	}
+	if strings.HasPrefix(s, "calc(") {
+		return parseCalc(s, em, rem)
+	}
+	num, u := splitUnit(s)
+	v, err := strconv.ParseFloat(num, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return length{}, false
+	}
+	switch u {
+	case "px":
+		return pt(v * pxToPt), true
+	case "pt":
+		return pt(v), true
+	case "pc":
+		return pt(v * 12), true
+	case "mm":
+		return pt(v * Millimeter), true
+	case "cm":
+		return pt(v * 10 * Millimeter), true
+	case "in":
+		return pt(v * Inch), true
+	case "q":
+		return pt(v * Millimeter / 4), true
+	case "em":
+		return pt(v * em), true
+	case "rem":
+		return pt(v * rem), true
+	case "ex", "ch":
+		return pt(v * em / 2), true
+	case "%":
+		return length{v: v, u: uPct}, true
+	}
+	return length{}, false
+}
+
+// parseCalc supports calc() of one length plus or minus another, as long
+// as they resolve to points, or a percentage on its own.
+func parseCalc(s string, em, rem float64) (length, bool) {
+	inner := strings.TrimSuffix(strings.TrimPrefix(s, "calc("), ")")
+	f := fields(inner)
+	if len(f) == 1 {
+		return parseLength(f[0], em, rem)
+	}
+	if len(f) != 3 {
+		return length{}, false
+	}
+	a, ok1 := parseLength(f[0], em, rem)
+	b, ok2 := parseLength(f[2], em, rem)
+	if !ok1 || !ok2 || !a.fixed() || !b.fixed() {
+		return length{}, false
+	}
+	switch f[1] {
+	case "+":
+		return pt(a.v + b.v), true
+	case "-":
+		return pt(a.v - b.v), true
+	}
+	return length{}, false
+}
+
+func splitUnit(s string) (num, unit string) {
+	i := len(s)
+	for i > 0 {
+		c := s[i-1]
+		if (c >= 'a' && c <= 'z') || c == '%' {
+			i--
+			continue
+		}
+		break
+	}
+	return s[:i], s[i:]
+}
+
+func isLength(s string) bool {
+	if s == "auto" {
+		return false
+	}
+	_, ok := parseLength(s, 16, 16)
+	return ok
+}
+
+// Colors.
+
+type rgba struct {
+	r, g, b, a float64 // 0..1
+}
+
+var transparent = rgba{}
+
+func (c rgba) visible() bool { return c.a > 0 }
+
+// parseColor parses a CSS color; current is currentcolor.
+func parseColor(s string, current rgba) (rgba, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch s {
+	case "transparent":
+		return transparent, true
+	case "currentcolor":
+		return current, true
+	}
+	if strings.HasPrefix(s, "#") {
+		return parseHex(s[1:])
+	}
+	if open := strings.IndexByte(s, '('); open > 0 && strings.HasSuffix(s, ")") {
+		fn := s[:open]
+		args := strings.FieldsFunc(s[open+1:len(s)-1], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
+		if len(args) < 3 || len(args) > 4 {
+			return rgba{}, false
+		}
+		alpha := 1.0
+		if len(args) == 4 {
+			a, ok := parseAlpha(args[3])
+			if !ok {
+				return rgba{}, false
+			}
+			alpha = a
+		}
+		switch fn {
+		case "rgb", "rgba":
+			var c [3]float64
+			for i := range 3 {
+				v, ok := parseChannel(args[i])
+				if !ok {
+					return rgba{}, false
+				}
+				c[i] = v
+			}
+			return rgba{c[0], c[1], c[2], alpha}, true
+		case "hsl", "hsla":
+			h, err := strconv.ParseFloat(strings.TrimSuffix(args[0], "deg"), 64)
+			sat, ok1 := parsePercent(args[1])
+			lig, ok2 := parsePercent(args[2])
+			if err != nil || !ok1 || !ok2 {
+				return rgba{}, false
+			}
+			r, g, b := hslToRGB(h, sat, lig)
+			return rgba{r, g, b, alpha}, true
+		}
+		return rgba{}, false
+	}
+	if c, ok := namedColors[s]; ok {
+		return rgba{float64(c>>16&0xff) / 255, float64(c>>8&0xff) / 255, float64(c&0xff) / 255, 1}, true
+	}
+	return rgba{}, false
+}
+
+func parseHex(h string) (rgba, bool) {
+	v, err := strconv.ParseUint(h, 16, 64)
+	if err != nil {
+		return rgba{}, false
+	}
+	nib := func(shift uint) float64 { return float64(v>>shift&0xf) * 17 / 255 }
+	byt := func(shift uint) float64 { return float64(v>>shift&0xff) / 255 }
+	switch len(h) {
+	case 3:
+		return rgba{nib(8), nib(4), nib(0), 1}, true
+	case 4:
+		return rgba{nib(12), nib(8), nib(4), nib(0)}, true
+	case 6:
+		return rgba{byt(16), byt(8), byt(0), 1}, true
+	case 8:
+		return rgba{byt(24), byt(16), byt(8), byt(0)}, true
+	}
+	return rgba{}, false
+}
+
+func parseChannel(s string) (float64, bool) {
+	if p, ok := strings.CutSuffix(s, "%"); ok {
+		v, err := strconv.ParseFloat(p, 64)
+		return clamp01(v / 100), err == nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return clamp01(v / 255), err == nil
+}
+
+func parseAlpha(s string) (float64, bool) {
+	if p, ok := strings.CutSuffix(s, "%"); ok {
+		v, err := strconv.ParseFloat(p, 64)
+		return clamp01(v / 100), err == nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return clamp01(v), err == nil
+}
+
+func parsePercent(s string) (float64, bool) {
+	v, err := strconv.ParseFloat(strings.TrimSuffix(s, "%"), 64)
+	return clamp01(v / 100), err == nil
+}
+
+func clamp01(v float64) float64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return math.Max(0, math.Min(1, v))
+}
+
+func hslToRGB(h, s, l float64) (float64, float64, float64) {
+	h = math.Mod(h, 360)
+	if h < 0 {
+		h += 360
+	}
+	c := (1 - math.Abs(2*l-1)) * s
+	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
+	m := l - c/2
+	var r, g, b float64
+	switch {
+	case h < 60:
+		r, g = c, x
+	case h < 120:
+		r, g = x, c
+	case h < 180:
+		g, b = c, x
+	case h < 240:
+		g, b = x, c
+	case h < 300:
+		r, b = x, c
+	default:
+		r, b = c, x
+	}
+	return r + m, g + m, b + m
+}
+
+// namedColors are the CSS named colors.
+var namedColors = map[string]uint32{
+	"aliceblue": 0xf0f8ff, "antiquewhite": 0xfaebd7, "aqua": 0x00ffff, "aquamarine": 0x7fffd4, "azure": 0xf0ffff,
+	"beige": 0xf5f5dc, "bisque": 0xffe4c4, "black": 0x000000, "blanchedalmond": 0xffebcd, "blue": 0x0000ff,
+	"blueviolet": 0x8a2be2, "brown": 0xa52a2a, "burlywood": 0xdeb887, "cadetblue": 0x5f9ea0, "chartreuse": 0x7fff00,
+	"chocolate": 0xd2691e, "coral": 0xff7f50, "cornflowerblue": 0x6495ed, "cornsilk": 0xfff8dc, "crimson": 0xdc143c,
+	"cyan": 0x00ffff, "darkblue": 0x00008b, "darkcyan": 0x008b8b, "darkgoldenrod": 0xb8860b, "darkgray": 0xa9a9a9,
+	"darkgreen": 0x006400, "darkgrey": 0xa9a9a9, "darkkhaki": 0xbdb76b, "darkmagenta": 0x8b008b, "darkolivegreen": 0x556b2f,
+	"darkorange": 0xff8c00, "darkorchid": 0x9932cc, "darkred": 0x8b0000, "darksalmon": 0xe9967a, "darkseagreen": 0x8fbc8f,
+	"darkslateblue": 0x483d8b, "darkslategray": 0x2f4f4f, "darkslategrey": 0x2f4f4f, "darkturquoise": 0x00ced1, "darkviolet": 0x9400d3,
+	"deeppink": 0xff1493, "deepskyblue": 0x00bfff, "dimgray": 0x696969, "dimgrey": 0x696969, "dodgerblue": 0x1e90ff,
+	"firebrick": 0xb22222, "floralwhite": 0xfffaf0, "forestgreen": 0x228b22, "fuchsia": 0xff00ff, "gainsboro": 0xdcdcdc,
+	"ghostwhite": 0xf8f8ff, "gold": 0xffd700, "goldenrod": 0xdaa520, "gray": 0x808080, "green": 0x008000,
+	"greenyellow": 0xadff2f, "grey": 0x808080, "honeydew": 0xf0fff0, "hotpink": 0xff69b4, "indianred": 0xcd5c5c,
+	"indigo": 0x4b0082, "ivory": 0xfffff0, "khaki": 0xf0e68c, "lavender": 0xe6e6fa, "lavenderblush": 0xfff0f5,
+	"lawngreen": 0x7cfc00, "lemonchiffon": 0xfffacd, "lightblue": 0xadd8e6, "lightcoral": 0xf08080, "lightcyan": 0xe0ffff,
+	"lightgoldenrodyellow": 0xfafad2, "lightgray": 0xd3d3d3, "lightgreen": 0x90ee90, "lightgrey": 0xd3d3d3, "lightpink": 0xffb6c1,
+	"lightsalmon": 0xffa07a, "lightseagreen": 0x20b2aa, "lightskyblue": 0x87cefa, "lightslategray": 0x778899, "lightslategrey": 0x778899,
+	"lightsteelblue": 0xb0c4de, "lightyellow": 0xffffe0, "lime": 0x00ff00, "limegreen": 0x32cd32, "linen": 0xfaf0e6,
+	"magenta": 0xff00ff, "maroon": 0x800000, "mediumaquamarine": 0x66cdaa, "mediumblue": 0x0000cd, "mediumorchid": 0xba55d3,
+	"mediumpurple": 0x9370db, "mediumseagreen": 0x3cb371, "mediumslateblue": 0x7b68ee, "mediumspringgreen": 0x00fa9a, "mediumturquoise": 0x48d1cc,
+	"mediumvioletred": 0xc71585, "midnightblue": 0x191970, "mintcream": 0xf5fffa, "mistyrose": 0xffe4e1, "moccasin": 0xffe4b5,
+	"navajowhite": 0xffdead, "navy": 0x000080, "oldlace": 0xfdf5e6, "olive": 0x808000, "olivedrab": 0x6b8e23,
+	"orange": 0xffa500, "orangered": 0xff4500, "orchid": 0xda70d6, "palegoldenrod": 0xeee8aa, "palegreen": 0x98fb98,
+	"paleturquoise": 0xafeeee, "palevioletred": 0xdb7093, "papayawhip": 0xffefd5, "peachpuff": 0xffdab9, "peru": 0xcd853f,
+	"pink": 0xffc0cb, "plum": 0xdda0dd, "powderblue": 0xb0e0e6, "purple": 0x800080, "rebeccapurple": 0x663399,
+	"red": 0xff0000, "rosybrown": 0xbc8f8f, "royalblue": 0x4169e1, "saddlebrown": 0x8b4513, "salmon": 0xfa8072,
+	"sandybrown": 0xf4a460, "seagreen": 0x2e8b57, "seashell": 0xfff5ee, "sienna": 0xa0522d, "silver": 0xc0c0c0,
+	"skyblue": 0x87ceeb, "slateblue": 0x6a5acd, "slategray": 0x708090, "slategrey": 0x708090, "snow": 0xfffafa,
+	"springgreen": 0x00ff7f, "steelblue": 0x4682b4, "tan": 0xd2b48c, "teal": 0x008080, "thistle": 0xd8bfd8,
+	"tomato": 0xff6347, "turquoise": 0x40e0d0, "violet": 0xee82ee, "wheat": 0xf5deb3, "white": 0xffffff,
+	"whitesmoke": 0xf5f5f5, "yellow": 0xffff00, "yellowgreen": 0x9acd32,
+}

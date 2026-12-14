@@ -113,6 +113,7 @@ func list() ([]*Page, error) {
 			{Source: "docs/sql.md", Slug: "sql", Title: "SQL queries", Section: "Building"},
 			{Source: "docs/flags.md", Slug: "flags", Title: "Feature flags", Section: "Building"},
 			{Source: "docs/search.md", Slug: "search", Title: "Search", Section: "Building"},
+			{Source: "docs/pdf.md", Slug: "pdf", Title: "PDF documents", Section: "Building"},
 			{Source: "docs/admin.md", Slug: "admin", Title: "Admin screens", Section: "Building"},
 			{Source: "docs/ui.md", Slug: "ui", Title: "Tern UI", Section: "Building"},
 			{Source: "docs/live-components.md", Slug: "live-components", Title: "Live components", Section: "Building"},

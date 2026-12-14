@@ -45,6 +45,11 @@
       "default": "./dist/ui/editor.js"
     },
     "./ui/theme.css": "./dist/ui/theme.css",
+    "./pdf": {
+      "types": "./dist/pdf/index.d.ts",
+      "svelte": "./dist/pdf/index.js",
+      "default": "./dist/pdf/index.js"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "svelte": "./dist/server/index.js",

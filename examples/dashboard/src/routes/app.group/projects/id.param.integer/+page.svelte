@@ -59,7 +59,10 @@
 		<h1 class="text-2xl font-semibold tracking-tight" data-testid="project-name">{data.project.name}</h1>
 		{#if data.project.description}<p class="text-muted-foreground">{data.project.description}</p>{/if}
 	</div>
-	<Badge>{data.project.status}</Badge>
+	<div class="flex items-center gap-3">
+		<Badge>{data.project.status}</Badge>
+		<Button variant="outline" size="sm" href="/api/projects/{data.project.id}/invoice.pdf" download>Invoice (PDF)</Button>
+	</div>
 </div>
 
 <div class="grid gap-2">

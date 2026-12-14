@@ -2,11 +2,24 @@
 # build.sh builds the native todo app for the iOS Simulator: the Svelte
 # bundle compiled to Go (../gen.sh), the Go side as a framework with
 # gomobile (a tool in ../go.mod), the Xcode project with XcodeGen, then
-# the app. Needs Xcode and XcodeGen. Pass -release for a Release build.
+# the app. Needs Xcode and XcodeGen. Pass -release for a Release build,
+# and -device TEAMID to build a signed app for a connected iPhone.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 config=Debug
-[ "${1:-}" = "-release" ] && config=Release
+team=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-release) config=Release ;;
+	-device) team="$2"; shift ;;
+	esac
+	shift
+done
+target=iossimulator sdk=iphonesimulator dest='generic/platform=iOS Simulator' sign=(CODE_SIGNING_ALLOWED=NO)
+if [ -n "$team" ]; then
+	target=ios sdk=iphoneos dest='generic/platform=iOS'
+	sign=(-allowProvisioningUpdates CODE_SIGNING_ALLOWED=YES CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$team")
+fi
 
 echo "==> gen.sh (Svelte bundle -> Go)"
 "$here/../gen.sh" >/dev/null
@@ -28,13 +41,13 @@ esac
 echo "==> gomobile bind"
 mkdir -p "$here/build"
 start=$(date +%s)
-(cd "$here/.." && go tool gomobile bind -target iossimulator -o "$here/build/Ternnative.xcframework" ./mobile)
+(cd "$here/.." && go tool gomobile bind -target "$target" -o "$here/build/Ternnative.xcframework" ./mobile)
 echo "    $(($(date +%s) - start)) s"
 
 echo "==> xcodegen"
 (cd "$here" && xcodegen generate --quiet)
 
 echo "==> xcodebuild ($config)"
-xcodebuild -project "$here/NativeTodo.xcodeproj" -scheme NativeTodo -sdk iphonesimulator -configuration "$config" \
-	-destination 'generic/platform=iOS Simulator' -derivedDataPath "$here/build/derived" SYMROOT="$here/build/products" build | grep -E "error|BUILD"
-echo "$here/build/products/$config-iphonesimulator/NativeTodo.app"
+xcodebuild -project "$here/NativeTodo.xcodeproj" -scheme NativeTodo -sdk "$sdk" -configuration "$config" \
+	-destination "$dest" -derivedDataPath "$here/build/derived" SYMROOT="$here/build/products" "${sign[@]}" build | grep -E "error|BUILD"
+echo "$here/build/products/$config-$sdk/NativeTodo.app"

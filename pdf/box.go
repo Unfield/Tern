@@ -1,0 +1,514 @@
+package pdf
+
+import (
+	"strconv"
+	"strings"
+	"unicode"
+
+	"golang.org/x/net/html"
+)
+
+type boxKind uint8
+
+const (
+	kBlock   boxKind = iota // a block-level or atomic inline box: flow, flex, table parts
+	kInline                 // an inline element: span, a, strong
+	kText                   // text, styled by its parent
+	kBreak                  // <br>
+	kImage                  // <img>
+	kCounter                // data-pdf="page" or "pages"
+)
+
+type box struct {
+	kind     boxKind
+	st       *style
+	tag      string
+	children []*box
+	text     string // kText; kCounter: "page" or "pages"
+	img      *bitmap
+	href     string // a link: on the <a> box
+	id       string
+	colspan  int
+	marker   string // a list item's marker
+	// blockKids is set on block containers whose children are blocks;
+	// otherwise the children are inline content.
+	blockKids bool
+
+	// Caches.
+	intrinsicDone bool
+	minW, maxW    float64
+	grid          *tgrid
+	// heights caches measured heights, which nested flex items and table
+	// cells would otherwise measure again at every level.
+	heights map[heightKey]float64
+}
+
+type heightKey struct {
+	cw float64
+	o  blockOpts
+}
+
+// document is a parsed HTML document ready for layout.
+type document struct {
+	opts   *Options
+	fonts  *fontSet
+	root   *box
+	header *box
+	footer *box
+	title  string
+	lang   string
+	size   Size
+	margin Margins
+	pageBG rgba
+	images map[string]*bitmap
+	err    error
+}
+
+func parseDocument(src string, opts *Options, fonts *fontSet) (*document, error) {
+	n, err := html.Parse(strings.NewReader(src))
+	if err != nil {
+		return nil, err
+	}
+	d := &document{opts: opts, fonts: fonts, images: map[string]*bitmap{}}
+	st := &styler{}
+	st.ua.parse(uaCSS)
+	var htmlEl *html.Node
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "html":
+				htmlEl = n
+				d.lang = attr(n, "lang")
+			case "style":
+				if m := attr(n, "media"); m == "" || mediaApplies(m) {
+					st.author.parse(textContent(n))
+				}
+			case "title":
+				if d.title == "" {
+					d.title = strings.Join(strings.Fields(textContent(n)), " ")
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	// Rule order across sheets is document order.
+	for i := range st.author.rules {
+		st.author.rules[i].order = i
+	}
+
+	d.size = A4
+	if opts.PageSize.Width > 0 && opts.PageSize.Height > 0 {
+		d.size = opts.PageSize
+	}
+	m := 20 * Millimeter
+	d.margin = Margins{m, m, m, m}
+	if opts.Margins != nil {
+		d.margin = *opts.Margins
+	}
+	d.pageRule(st.author.page)
+
+	if htmlEl == nil {
+		return nil, errNoHTML
+	}
+	b := &builder{d: d, st: st}
+	rootStyle := initialStyle()
+	rootStyle.display = dBlock
+	d.root = b.element(htmlEl, rootStyle)
+	if d.err != nil {
+		return nil, d.err
+	}
+	if d.root == nil {
+		d.root = &box{kind: kBlock, st: rootStyle, blockKids: true}
+	}
+	// The root's and body's backgrounds paint the whole page.
+	d.pageBG = d.root.st.bg
+	d.root.st.bg = transparent
+	for _, c := range d.root.children {
+		if c.tag == "body" && !d.pageBG.visible() {
+			d.pageBG = c.st.bg
+			c.st.bg = transparent
+		}
+	}
+	return d, nil
+}
+
+type pdfError string
+
+func (e pdfError) Error() string { return string(e) }
+
+const errNoHTML = pdfError("pdf: the document has no html element")
+
+// pageRule applies @page size and margin.
+func (d *document) pageRule(decls []decl) {
+	for _, dc := range decls {
+		v := strings.ToLower(dc.value)
+		switch {
+		case dc.name == "size":
+			d.pageSize(v)
+		case strings.HasPrefix(dc.name, "margin-"):
+			l, ok := parseLength(v, 12, 12)
+			if !ok || l.isAuto() {
+				continue
+			}
+			switch dc.name {
+			case "margin-top":
+				d.margin.Top = l.of(d.size.Height)
+			case "margin-right":
+				d.margin.Right = l.of(d.size.Width)
+			case "margin-bottom":
+				d.margin.Bottom = l.of(d.size.Height)
+			case "margin-left":
+				d.margin.Left = l.of(d.size.Width)
+			}
+		}
+	}
+}
+
+func (d *document) pageSize(v string) {
+	f := strings.Fields(v)
+	landscape := false
+	var named *Size
+	var dims []float64
+	for _, w := range f {
+		switch w {
+		case "landscape":
+			landscape = true
+		case "portrait":
+		case "a3":
+			named = &A3
+		case "a4":
+			named = &A4
+		case "a5":
+			named = &A5
+		case "letter":
+			named = &Letter
+		case "legal":
+			named = &Legal
+		default:
+			if l, ok := parseLength(w, 12, 12); ok && l.fixed() && l.v > 0 {
+				dims = append(dims, l.v)
+			}
+		}
+	}
+	switch {
+	case named != nil:
+		d.size = *named
+	case len(dims) == 1:
+		d.size = Size{dims[0], dims[0]}
+	case len(dims) == 2:
+		d.size = Size{dims[0], dims[1]}
+	}
+	if landscape {
+		d.size = d.size.Landscape()
+	}
+}
+
+func textContent(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
+type builder struct {
+	d  *document
+	st *styler
+}
+
+// element builds the box of an element and its content, or returns nil
+// for an element that isn't rendered.
+func (b *builder) element(n *html.Node, parent *style) *box {
+	st := b.st.compute(n, parent)
+	if st.display == dNone {
+		return nil
+	}
+	bx := &box{st: st, tag: n.Data, id: attr(n, "id")}
+	switch role := attr(n, "data-pdf"); role {
+	case "header", "footer":
+		if parentElement(n) != nil && !b.inRunning(n) {
+			if st.isInlineLevel() {
+				st = blockified(st)
+				bx.st = st
+			}
+			bx.kind = kBlock
+			b.children(bx, n)
+			if role == "header" && b.d.header == nil {
+				b.d.header = bx
+			} else if role == "footer" && b.d.footer == nil {
+				b.d.footer = bx
+			}
+			return nil
+		}
+	case "page", "pages":
+		return &box{kind: kCounter, st: st, text: role}
+	}
+	switch n.Data {
+	case "br":
+		return &box{kind: kBreak, st: st}
+	case "img":
+		src := attr(n, "src")
+		img, err := b.d.image(src)
+		if err != nil {
+			if b.d.err == nil {
+				b.d.err = err
+			}
+			return nil
+		}
+		bx.kind = kImage
+		bx.img = img
+		return bx
+	case "a":
+		bx.href = attr(n, "href")
+	case "td", "th":
+		bx.colspan = 1
+		if v, err := strconv.Atoi(attr(n, "colspan")); err == nil && v > 1 {
+			bx.colspan = min(v, 1000)
+		}
+	}
+	if st.display == dInline {
+		bx.kind = kInline
+	} else {
+		bx.kind = kBlock
+	}
+	b.children(bx, n)
+	if bx.kind == kInline {
+		// An inline element holding blocks is laid out as a block.
+		for _, c := range bx.children {
+			if isBlockLevel(c) {
+				bx.kind = kBlock
+				st.display = dBlock
+				b.normalize(bx)
+				break
+			}
+		}
+	}
+	if st.display == dListItem {
+		bx.marker = listMarker(n, st)
+	}
+	return bx
+}
+
+// inRunning reports whether n is inside a header or footer.
+func (b *builder) inRunning(n *html.Node) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if r := attr(p, "data-pdf"); r == "header" || r == "footer" {
+			return true
+		}
+	}
+	return false
+}
+
+func isBlockLevel(c *box) bool {
+	return (c.kind == kBlock || c.kind == kImage) && !c.st.isInlineLevel()
+}
+
+func (b *builder) children(bx *box, n *html.Node) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch c.Type {
+		case html.ElementNode:
+			if cb := b.element(c, bx.st); cb != nil {
+				bx.children = append(bx.children, cb)
+			}
+		case html.TextNode:
+			if c.Data != "" {
+				bx.children = append(bx.children, &box{kind: kText, st: bx.st, text: transform(c.Data, bx.st.transform)})
+			}
+		}
+	}
+	if bx.kind == kBlock {
+		b.normalize(bx)
+	}
+}
+
+// normalize makes a block container's children all blocks or all inline
+// content, wrapping runs of inline content in anonymous blocks. Flex
+// items and table parts are blocks.
+func (b *builder) normalize(bx *box) {
+	st := bx.st
+	inTable := st.display == dTable || st.display == dTableRowGroup || st.display == dTableHeaderGroup ||
+		st.display == dTableFooterGroup || st.display == dTableRow
+	needBlocks := st.isFlex() || inTable
+	if !needBlocks {
+		for _, c := range bx.children {
+			if isBlockLevel(c) {
+				needBlocks = true
+				break
+			}
+		}
+	}
+	if !needBlocks {
+		bx.blockKids = false
+		return
+	}
+	bx.blockKids = true
+	var out, run []*box
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+		if !inTable && !allSpace(run) {
+			anon := &box{kind: kBlock, st: anonStyle(st), tag: ""}
+			anon.children = run
+			out = append(out, anon)
+		}
+		run = nil
+	}
+	for _, c := range bx.children {
+		if st.isFlex() && c.kind != kText && c.kind != kBreak {
+			// Flex items are blocks, whatever their display.
+			flush()
+			if c.kind == kInline || c.st.isInlineLevel() {
+				c.st = blockified(c.st)
+				if c.kind == kInline {
+					c.kind = kBlock
+					b.normalize(c)
+				}
+			}
+			out = append(out, c)
+			continue
+		}
+		if isBlockLevel(c) {
+			flush()
+			out = append(out, c)
+			continue
+		}
+		run = append(run, c)
+	}
+	flush()
+	bx.children = out
+}
+
+func blockified(st *style) *style {
+	c := *st
+	switch st.display {
+	case dInlineFlex:
+		c.display = dFlex
+	default:
+		c.display = dBlock
+	}
+	return &c
+}
+
+// anonStyle is the style of an anonymous block: inherited properties only.
+func anonStyle(parent *style) *style {
+	s := inherit(parent)
+	s.display = dBlock
+	return s
+}
+
+func allSpace(run []*box) bool {
+	for _, c := range run {
+		if c.kind != kText || strings.TrimLeft(c.text, " \t\n\r\f") != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func transform(s, t string) string {
+	switch t {
+	case "uppercase":
+		return strings.ToUpper(s)
+	case "lowercase":
+		return strings.ToLower(s)
+	case "capitalize":
+		var b strings.Builder
+		start := true
+		for _, r := range s {
+			if start && unicode.IsLetter(r) {
+				r = unicode.ToTitle(r)
+			}
+			start = unicode.IsSpace(r)
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+	return s
+}
+
+// listMarker returns the marker of a list item: its number in an <ol>, a
+// bullet in a <ul>.
+func listMarker(n *html.Node, st *style) string {
+	if st.listType == "none" {
+		return ""
+	}
+	i := 1
+	if p := parentElement(n); p != nil && p.Data == "ol" {
+		if v, err := strconv.Atoi(attr(p, "start")); err == nil {
+			i = v
+		}
+	}
+	for s := prevElement(n); s != nil; s = prevElement(s) {
+		if s.Data == "li" {
+			i++
+		}
+	}
+	if v, err := strconv.Atoi(attr(n, "value")); err == nil {
+		i = v
+	}
+	switch st.listType {
+	case "disc":
+		return "•"
+	case "circle":
+		return "◦"
+	case "square":
+		return "▪"
+	case "decimal":
+		return strconv.Itoa(i) + "."
+	case "decimal-leading-zero":
+		if i >= 0 && i < 10 {
+			return "0" + strconv.Itoa(i) + "."
+		}
+		return strconv.Itoa(i) + "."
+	case "lower-alpha", "lower-latin":
+		return alpha(i, 'a') + "."
+	case "upper-alpha", "upper-latin":
+		return alpha(i, 'A') + "."
+	case "lower-roman":
+		return strings.ToLower(roman(i)) + "."
+	case "upper-roman":
+		return roman(i) + "."
+	}
+	return "•"
+}
+
+func alpha(i int, base rune) string {
+	if i <= 0 {
+		return strconv.Itoa(i)
+	}
+	var out []rune
+	for i > 0 {
+		i--
+		out = append([]rune{base + rune(i%26)}, out...)
+		i /= 26
+	}
+	return string(out)
+}
+
+func roman(i int) string {
+	if i <= 0 || i >= 4000 {
+		return strconv.Itoa(i)
+	}
+	vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	syms := []string{"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"}
+	var b strings.Builder
+	for k, v := range vals {
+		for i >= v {
+			b.WriteString(syms[k])
+			i -= v
+		}
+	}
+	return b.String()
+}

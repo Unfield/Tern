@@ -180,6 +180,16 @@ func (s *style) isFlex() bool { return s.display == dFlex || s.display == dInlin
 type styler struct {
 	ua, author stylesheet
 	rootFont   float64
+	// cache, if not nil, keeps computed styles between layouts of a live
+	// tree (LayoutTree): an element whose parent style and attributes are
+	// the same gets the same style.
+	cache map[*html.Node]cachedStyle
+}
+
+type cachedStyle struct {
+	parent *style
+	attrs  string
+	st     *style
 }
 
 type matched struct {
@@ -190,6 +200,29 @@ type matched struct {
 }
 
 func (st *styler) compute(n *html.Node, parent *style) *style {
+	if st.cache == nil {
+		return st.computeStyle(n, parent)
+	}
+	var sig strings.Builder
+	sig.WriteString(n.Data)
+	for _, a := range n.Attr {
+		sig.WriteByte(0)
+		sig.WriteString(a.Key)
+		sig.WriteByte('=')
+		sig.WriteString(a.Val)
+	}
+	if c, ok := st.cache[n]; ok && c.parent == parent && c.attrs == sig.String() {
+		if n.Data == "html" {
+			st.rootFont = c.st.fontSize
+		}
+		return c.st
+	}
+	s := st.computeStyle(n, parent)
+	st.cache[n] = cachedStyle{parent, sig.String(), s}
+	return s
+}
+
+func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 	s := inherit(parent)
 	var ds []matched
 	add := func(prio int, sheet *stylesheet) {

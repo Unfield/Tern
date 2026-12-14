@@ -2,6 +2,8 @@ package pdf
 
 import (
 	"math"
+
+	"golang.org/x/net/html"
 )
 
 // Layout places boxes in one tall column, the body's pages stacked: page
@@ -34,7 +36,9 @@ type item struct {
 	spacing    float64 // letter spacing
 	deco       string  // text: underline or line-through
 	img        *bitmap
-	href       string // iLink; iAnchor: the id
+	href       string     // iLink; iAnchor: the id
+	node       *html.Node // the element whose layout drew the item, for LayoutTree
+	pad        edges      // iBox: the element's padding, for LayoutTree
 }
 
 // canvas collects what layout draws.
@@ -52,6 +56,10 @@ type layouter struct {
 	marker *pendingMarker
 	// page and pages are what counters show in headers and footers.
 	page, pages int
+	// owner is the element being laid out; keepBoxes emits a box item
+	// for every element, painted or not (LayoutTree).
+	owner     *html.Node
+	keepBoxes bool
 }
 
 type pendingMarker struct {
@@ -63,6 +71,9 @@ const eps = 0.01
 
 func (l *layouter) emit(it item) {
 	if !l.c.discard && it.kind != iNone {
+		if it.node == nil {
+			it.node = l.owner
+		}
 		l.c.items = append(l.c.items, it)
 	}
 }
@@ -312,6 +323,11 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		}
 	}
 	deco := l.reserve()
+	if b.src != nil {
+		saved := l.owner
+		l.owner = b.src
+		defer func() { l.owner = saved }()
+	}
 	if b.id != "" {
 		l.emit(item{kind: iAnchor, y: by, href: b.id})
 	}
@@ -352,7 +368,12 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	if b.href != "" && !l.c.discard {
 		l.emit(item{kind: iLink, x: bx, y: by, w: w, h: h, href: b.href})
 	}
-	l.fill(deco, boxItem(st, bx, by, w, h))
+	it := boxItem(st, bx, by, w, h)
+	if it.kind == iNone && l.keepBoxes && b.src != nil && !st.hidden {
+		it = item{kind: iBox, x: bx, y: by, w: w, h: h}
+	}
+	it.node, it.pad = b.src, pd
+	l.fill(deco, it)
 	return by - y + h
 }
 

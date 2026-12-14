@@ -29,7 +29,8 @@ type box struct {
 	href     string // a link: on the <a> box
 	id       string
 	colspan  int
-	marker   string // a list item's marker
+	marker   string     // a list item's marker
+	src      *html.Node // the element, for LayoutTree
 	// blockKids is set on block containers whose children are blocks;
 	// otherwise the children are inline content.
 	blockKids bool
@@ -234,7 +235,7 @@ func (b *builder) element(n *html.Node, parent *style) *box {
 	if st.display == dNone {
 		return nil
 	}
-	bx := &box{st: st, tag: n.Data, id: attr(n, "id")}
+	bx := &box{st: st, tag: n.Data, id: attr(n, "id"), src: n}
 	switch role := attr(n, "data-pdf"); role {
 	case "header", "footer":
 		if parentElement(n) != nil && !b.inRunning(n) {

@@ -543,12 +543,22 @@ func (rt *Realm) setupArray() {
 		o := rt.ToObject(this)
 		i := 0
 		return rt.NewIterator(func() (Value, bool) {
-			a := rt.elems(o)
-			if i >= len(a) {
+			if o.array != nil {
+				a := *o.array
+				if i >= len(a) {
+					return Undefined, false
+				}
+				i++
+				return unhole(a[i-1]), true
+			}
+			// An array-like, such as a Proxy of an array: read the length
+			// and one element per step, as the spec does, not the whole
+			// list (which made a for-of over a $state array quadratic).
+			if float64(i) >= ToIntegerOrInfinity(o.Get("length")) {
 				return Undefined, false
 			}
 			i++
-			return a[i-1], true
+			return o.Get(Itoa(i - 1)), true
 		})
 	}
 	rt.method(p, "keys", 0, keys)

@@ -280,4 +280,14 @@ func (rt *Realm) setupGlobals() {
 	rt.method(g, "parseFloat", 1, func(_ Value, args []Value) Value { return parseFloat(ToString(Arg(args, 0))) })
 	rt.method(g, "parseInt", 2, func(_ Value, args []Value) Value { return parseInt(ToString(Arg(args, 0)), Arg(args, 1)) })
 	rt.setupURIFunctions(g)
+	// queueMicrotask runs fn with the promise jobs, as Svelte's client
+	// runtime expects for its batched updates.
+	rt.method(g, "queueMicrotask", 1, func(_ Value, args []Value) Value {
+		f, ok := Arg(args, 0).(*Object)
+		if !ok || !f.IsCallable() {
+			panic(TypeErrorf("queueMicrotask: argument is not a function"))
+		}
+		rt.jobs = append(rt.jobs, func() { Call(f, Undefined) })
+		return Undefined
+	})
 }

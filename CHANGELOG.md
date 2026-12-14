@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Native JS runtime: mutating array methods (`push`, `pop`, `shift`, `unshift`, `splice`, `reverse`, `sort`, `fill`) work on a Proxy of an array, such as a Svelte `$state` array, instead of crashing.
+- Native JS runtime: setting an index on a Proxy without a `set` or `defineProperty` trap writes to its target, as the spec says.
+
+### Added
+
+- Native JS runtime: `queueMicrotask`.
+
 ## [1.29.0] - 2026-12-11
 
 ### Added

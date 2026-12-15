@@ -480,6 +480,8 @@ Inside a scroll view, only rows that are visible, plus a margin of one screen he
 
 ## Numbers
 
+A comparison with React Native on the same app, measured the same way on the iOS Simulator and the Android emulator, is in [native-vs-react-native.md](native-vs-react-native.md).
+
 ### Development
 
 Save to visible in `tern native dev` on the iOS Simulator (M4 Mac, native-todo, from the start of Vite's build to the views on screen): 55–90 ms. Vite's build takes 25–40 ms; in the app, fetching the bundle (230 KB, plus its source map) takes 5–12 ms, starting QuickJS and mounting 15–30 ms, and replacing the views 5–10 ms. The first start of `tern native dev` with a built dev host takes a few seconds; building the dev host takes 10–20 s with Go's build cache warm, a few minutes cold.

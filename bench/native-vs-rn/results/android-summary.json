@@ -1,0 +1,634 @@
+{
+  "build clean (s)": {
+    "React Native": {
+      "max": 31.4,
+      "median": 31.4,
+      "min": 31.4,
+      "n": 1,
+      "p90": 31.4,
+      "p95": 31.4
+    },
+    "Tern Native": {
+      "max": 11.6,
+      "median": 11.6,
+      "min": 11.6,
+      "n": 1,
+      "p90": 11.6,
+      "p95": 11.6
+    }
+  },
+  "build clean cold (s)": {
+    "Tern Native": {
+      "max": 26.9,
+      "median": 26.9,
+      "min": 26.9,
+      "n": 1,
+      "p90": 26.9,
+      "p95": 26.9
+    }
+  },
+  "build incremental (s)": {
+    "React Native": {
+      "max": 5.8,
+      "median": 5.8,
+      "min": 5.8,
+      "n": 1,
+      "p90": 5.8,
+      "p95": 5.8
+    },
+    "Tern Native": {
+      "max": 7.8,
+      "median": 7.8,
+      "min": 7.8,
+      "n": 1,
+      "p90": 7.8,
+      "p95": 7.8
+    }
+  },
+  "delete todo: input to drawn frame (ms)": {
+    "React Native": {
+      "max": 35.81125,
+      "median": 26.649291,
+      "min": 19.232291,
+      "n": 30,
+      "p90": 33.439375,
+      "p95": 34.667917
+    },
+    "Tern Native": {
+      "max": 33.240166,
+      "median": 26.46,
+      "min": 18.15225,
+      "n": 30,
+      "p90": 31.6545,
+      "p95": 32.373833
+    }
+  },
+  "memory 1000 rows open (MB PSS)": {
+    "React Native": {
+      "max": 85.1171875,
+      "median": 84.80078125,
+      "min": 84.2802734375,
+      "n": 3,
+      "p90": 85.1171875,
+      "p95": 85.1171875
+    },
+    "Tern Native": {
+      "max": 94.0185546875,
+      "median": 93.064453125,
+      "min": 89.625,
+      "n": 3,
+      "p90": 94.0185546875,
+      "p95": 94.0185546875
+    }
+  },
+  "memory 1000 rows open (MB RSS)": {
+    "React Native": {
+      "max": 189.20703125,
+      "median": 189.01171875,
+      "min": 188.53125,
+      "n": 3,
+      "p90": 189.20703125,
+      "p95": 189.20703125
+    },
+    "Tern Native": {
+      "max": 192.5,
+      "median": 192.09375,
+      "min": 187.7265625,
+      "n": 3,
+      "p90": 192.5,
+      "p95": 192.5
+    }
+  },
+  "memory after the bench (MB PSS)": {
+    "React Native": {
+      "max": 155.724609375,
+      "median": 155.57421875,
+      "min": 154.2392578125,
+      "n": 3,
+      "p90": 155.724609375,
+      "p95": 155.724609375
+    },
+    "Tern Native": {
+      "max": 105.234375,
+      "median": 100.931640625,
+      "min": 100.4111328125,
+      "n": 3,
+      "p90": 105.234375,
+      "p95": 105.234375
+    }
+  },
+  "memory after the bench (MB RSS)": {
+    "React Native": {
+      "max": 263.23828125,
+      "median": 263.0234375,
+      "min": 261.796875,
+      "n": 3,
+      "p90": 263.23828125,
+      "p95": 263.23828125
+    },
+    "Tern Native": {
+      "max": 208.046875,
+      "median": 207.5859375,
+      "min": 202.8515625,
+      "n": 3,
+      "p90": 208.046875,
+      "p95": 208.046875
+    }
+  },
+  "memory idle 3 s after start (MB PSS)": {
+    "React Native": {
+      "max": 50.14453125,
+      "median": 49.9091796875,
+      "min": 49.6376953125,
+      "n": 12,
+      "p90": 50.0517578125,
+      "p95": 50.14453125
+    },
+    "Tern Native": {
+      "max": 44.09765625,
+      "median": 43.6806640625,
+      "min": 43.3662109375,
+      "n": 12,
+      "p90": 44.02734375,
+      "p95": 44.09765625
+    }
+  },
+  "memory idle 3 s after start (MB RSS)": {
+    "React Native": {
+      "max": 152.6328125,
+      "median": 152.37109375,
+      "min": 152.1171875,
+      "n": 12,
+      "p90": 152.54296875,
+      "p95": 152.6328125
+    },
+    "Tern Native": {
+      "max": 139.7578125,
+      "median": 139.32421875,
+      "min": 139.12109375,
+      "n": 12,
+      "p90": 139.6953125,
+      "p95": 139.7578125
+    }
+  },
+  "open rows: input to drawn frame (ms)": {
+    "React Native": {
+      "max": 32.532708,
+      "median": 27.090166,
+      "min": 24.938708,
+      "n": 3,
+      "p90": 32.532708,
+      "p95": 32.532708
+    },
+    "Tern Native": {
+      "max": 103.826458,
+      "median": 103.224875,
+      "min": 87.279625,
+      "n": 3,
+      "p90": 103.826458,
+      "p95": 103.826458
+    }
+  },
+  "scroll (gfxinfo): frame time p90 (ms)": {
+    "React Native": {
+      "max": 19.0,
+      "median": 19.0,
+      "min": 18.0,
+      "n": 3,
+      "p90": 19.0,
+      "p95": 19.0
+    },
+    "Tern Native": {
+      "max": 18.0,
+      "median": 18.0,
+      "min": 18.0,
+      "n": 3,
+      "p90": 18.0,
+      "p95": 18.0
+    }
+  },
+  "scroll (gfxinfo): frame time p99 (ms)": {
+    "React Native": {
+      "max": 22.0,
+      "median": 22.0,
+      "min": 22.0,
+      "n": 3,
+      "p90": 22.0,
+      "p95": 22.0
+    },
+    "Tern Native": {
+      "max": 22.0,
+      "median": 22.0,
+      "min": 21.0,
+      "n": 3,
+      "p90": 22.0,
+      "p95": 22.0
+    }
+  },
+  "scroll (gfxinfo): frames rendered": {
+    "React Native": {
+      "max": 1354.0,
+      "median": 1353.0,
+      "min": 1347.0,
+      "n": 3,
+      "p90": 1354.0,
+      "p95": 1354.0
+    },
+    "Tern Native": {
+      "max": 1359.0,
+      "median": 1355.0,
+      "min": 1343.0,
+      "n": 3,
+      "p90": 1359.0,
+      "p95": 1359.0
+    }
+  },
+  "scroll (gfxinfo): janky frames": {
+    "React Native": {
+      "max": 11.0,
+      "median": 11.0,
+      "min": 11.0,
+      "n": 3,
+      "p90": 11.0,
+      "p95": 11.0
+    },
+    "Tern Native": {
+      "max": 20.0,
+      "median": 20.0,
+      "min": 19.0,
+      "n": 3,
+      "p90": 20.0,
+      "p95": 20.0
+    }
+  },
+  "scroll (gfxinfo): janky frames (%)": {
+    "React Native": {
+      "max": 0.8166295471417966,
+      "median": 0.8130081300813008,
+      "min": 0.8124076809453471,
+      "n": 3,
+      "p90": 0.8166295471417966,
+      "p95": 0.8166295471417966
+    },
+    "Tern Native": {
+      "max": 1.4760147601476015,
+      "median": 1.4716703458425313,
+      "min": 1.4147431124348473,
+      "n": 3,
+      "p90": 1.4760147601476015,
+      "p95": 1.4760147601476015
+    }
+  },
+  "scroll: CPU over the 10 flicks (% of one core)": {
+    "React Native": {
+      "max": 27.96,
+      "median": 27.8,
+      "min": 27.72,
+      "n": 3,
+      "p90": 27.96,
+      "p95": 27.96
+    },
+    "Tern Native": {
+      "max": 16.52,
+      "median": 16.48,
+      "min": 16.48,
+      "n": 3,
+      "p90": 16.52,
+      "p95": 16.52
+    }
+  },
+  "scroll: CPU per flick (% of one core)": {
+    "React Native": {
+      "max": 25.558861059104515,
+      "median": 25.408596198734493,
+      "min": 25.379341248819177,
+      "n": 3,
+      "p90": 25.558861059104515,
+      "p95": 25.558861059104515
+    },
+    "Tern Native": {
+      "max": 15.328122911313665,
+      "median": 15.245150630447984,
+      "min": 15.233093878368726,
+      "n": 3,
+      "p90": 15.328122911313665,
+      "p95": 15.328122911313665
+    }
+  },
+  "scroll: dropped frames (all flicks, all runs)": {
+    "React Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p90": 0.0,
+      "p95": 0.0
+    },
+    "Tern Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p90": 0.0,
+      "p95": 0.0
+    }
+  },
+  "scroll: dropped frames per flick": {
+    "React Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 3,
+      "p90": 0.0,
+      "p95": 0.0
+    },
+    "Tern Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 3,
+      "p90": 0.0,
+      "p95": 0.0
+    }
+  },
+  "scroll: frames scrolled (all flicks, all runs)": {
+    "React Native": {
+      "max": 3768.0,
+      "median": 3768.0,
+      "min": 3768.0,
+      "n": 1,
+      "p90": 3768.0,
+      "p95": 3768.0
+    },
+    "Tern Native": {
+      "max": 3752.0,
+      "median": 3752.0,
+      "min": 3752.0,
+      "n": 1,
+      "p90": 3752.0,
+      "p95": 3752.0
+    }
+  },
+  "scroll: frames with rows missing (all flicks, all runs)": {
+    "React Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p90": 0.0,
+      "p95": 0.0
+    },
+    "Tern Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 1,
+      "p90": 0.0,
+      "p95": 0.0
+    }
+  },
+  "scroll: frames with rows missing per flick": {
+    "React Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 3,
+      "p90": 0.0,
+      "p95": 0.0
+    },
+    "Tern Native": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 3,
+      "p90": 0.0,
+      "p95": 0.0
+    }
+  },
+  "scroll: worst frame interval (ms)": {
+    "React Native": {
+      "max": 16.666666,
+      "median": 16.666666,
+      "min": 16.666666,
+      "n": 3,
+      "p90": 16.666666,
+      "p95": 16.666666
+    },
+    "Tern Native": {
+      "max": 16.666666,
+      "median": 16.666666,
+      "min": 16.666666,
+      "n": 3,
+      "p90": 16.666666,
+      "p95": 16.666666
+    }
+  },
+  "size apk (MB)": {
+    "React Native": {
+      "max": 20.109375,
+      "median": 20.109375,
+      "min": 20.109375,
+      "n": 1,
+      "p90": 20.109375,
+      "p95": 20.109375
+    },
+    "Tern Native": {
+      "max": 9.52734375,
+      "median": 9.52734375,
+      "min": 9.52734375,
+      "n": 1,
+      "p90": 9.52734375,
+      "p95": 9.52734375
+    }
+  },
+  "size apk_all_abis (MB)": {
+    "React Native": {
+      "max": 54.845703125,
+      "median": 54.845703125,
+      "min": 54.845703125,
+      "n": 1,
+      "p90": 54.845703125,
+      "p95": 54.845703125
+    }
+  },
+  "start default: Fully drawn (ms)": {
+    "React Native": {
+      "max": 144.0,
+      "median": 124.0,
+      "min": 115.0,
+      "n": 12,
+      "p90": 138.0,
+      "p95": 144.0
+    },
+    "Tern Native": {
+      "max": 144.0,
+      "median": 126.0,
+      "min": 121.0,
+      "n": 12,
+      "p90": 132.0,
+      "p95": 144.0
+    }
+  },
+  "start default: am start TotalTime (ms)": {
+    "React Native": {
+      "max": 105.0,
+      "median": 92.0,
+      "min": 85.0,
+      "n": 12,
+      "p90": 99.0,
+      "p95": 105.0
+    },
+    "Tern Native": {
+      "max": 99.0,
+      "median": 83.0,
+      "min": 78.0,
+      "n": 12,
+      "p90": 93.0,
+      "p95": 99.0
+    }
+  },
+  "start default: frame since process start (ms)": {
+    "React Native": {
+      "max": 107.0,
+      "median": 86.0,
+      "min": 82.0,
+      "n": 12,
+      "p90": 103.0,
+      "p95": 107.0
+    },
+    "Tern Native": {
+      "max": 100.0,
+      "median": 93.0,
+      "min": 85.0,
+      "n": 12,
+      "p90": 99.0,
+      "p95": 100.0
+    }
+  },
+  "start rows: Fully drawn (ms)": {
+    "React Native": {
+      "max": 140.0,
+      "median": 123.0,
+      "min": 115.0,
+      "n": 12,
+      "p90": 140.0,
+      "p95": 140.0
+    },
+    "Tern Native": {
+      "max": 245.0,
+      "median": 231.0,
+      "min": 218.0,
+      "n": 12,
+      "p90": 244.0,
+      "p95": 245.0
+    }
+  },
+  "start rows: am start TotalTime (ms)": {
+    "React Native": {
+      "max": 98.0,
+      "median": 89.0,
+      "min": 81.0,
+      "n": 12,
+      "p90": 98.0,
+      "p95": 98.0
+    },
+    "Tern Native": {
+      "max": 102.0,
+      "median": 86.0,
+      "min": 69.0,
+      "n": 12,
+      "p90": 98.0,
+      "p95": 102.0
+    }
+  },
+  "start rows: frame since process start (ms)": {
+    "React Native": {
+      "max": 110.0,
+      "median": 87.0,
+      "min": 81.0,
+      "n": 12,
+      "p90": 103.0,
+      "p95": 110.0
+    },
+    "Tern Native": {
+      "max": 214.0,
+      "median": 199.0,
+      "min": 184.0,
+      "n": 12,
+      "p90": 209.0,
+      "p95": 214.0
+    }
+  },
+  "tick row: input to drawn frame (ms)": {
+    "React Native": {
+      "max": 54.955791,
+      "median": 27.984709,
+      "min": 17.466541,
+      "n": 30,
+      "p90": 33.429083,
+      "p95": 52.637417
+    },
+    "Tern Native": {
+      "max": 46.027042,
+      "median": 10.180625,
+      "min": 2.727167,
+      "n": 30,
+      "p90": 16.877083,
+      "p95": 44.769333
+    }
+  },
+  "tick todo: input to drawn frame (ms)": {
+    "React Native": {
+      "max": 66.21925,
+      "median": 25.152833,
+      "min": 17.980917,
+      "n": 30,
+      "p90": 34.135875,
+      "p95": 65.23175
+    },
+    "Tern Native": {
+      "max": 63.354167,
+      "median": 28.539084,
+      "min": 19.224042,
+      "n": 30,
+      "p90": 33.643959,
+      "p95": 53.006042
+    }
+  },
+  "type: input to drawn frame (ms)": {
+    "React Native": {
+      "max": 36.893708,
+      "median": 27.447042,
+      "min": 18.440167,
+      "n": 69,
+      "p90": 33.783167,
+      "p95": 34.241333
+    },
+    "Tern Native": {
+      "max": 19.098709,
+      "median": 12.643166,
+      "min": 3.331792,
+      "n": 69,
+      "p90": 17.175375,
+      "p95": 18.564667
+    }
+  },
+  "typing: CPU time per keystroke (ms)": {
+    "React Native": {
+      "max": 12.454545454545455,
+      "median": 12.363636363636363,
+      "min": 11.5,
+      "n": 3,
+      "p90": 12.454545454545455,
+      "p95": 12.454545454545455
+    },
+    "Tern Native": {
+      "max": 7.7727272727272725,
+      "median": 7.318181818181818,
+      "min": 7.181818181818182,
+      "n": 3,
+      "p90": 7.7727272727272725,
+      "p95": 7.7727272727272725
+    }
+  }
+}

@@ -57,6 +57,13 @@ public struct ViewSpec: Decodable, Equatable {
     public let o: String?
     public let rg: String?
     public let off: Bool?
+    // Gestures (TernGestures.swift): swipe actions, context menu, long
+    // press, pull to refresh, drag.
+    public let sw: String?
+    public let cm: String?
+    public let lp: Bool?
+    public let rf: Int?
+    public let pan: Bool?
 }
 
 /// A tab of the tab bar (mobile.Tab).
@@ -97,6 +104,7 @@ public struct Patch: Decodable {
     public let tab: Int?
     public let tabs: [TabSpec]?
     public let bar: [BarSpec]?
+    public let n: Int?
 }
 
 /// TernHostController shows a Tern Native app. Start it with props, the
@@ -136,6 +144,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var started = false
     private var shown = false
     private let decoder = JSONDecoder()
+    /// Haptic feedback and vibration (TernGestures.swift).
+    let feedback = TernFeedback()
     /// How long the last apply took to decode its patches, for -verbose.
     private var decodeMs = 0.0
     /// Go has something for Tick; tickObserver delivers it.
@@ -712,6 +722,15 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 if let id = p.s, let k = p.k { _ = screens[id]?.views[k]?.becomeFirstResponder() }
             case "open":
                 if let u = p.url.flatMap(URL.init(string:)) { UIApplication.shared.open(u) }
+            case "haptic":
+                feedback.play(p.title ?? "")
+                if verbose { log("haptic \(p.title ?? "")") }
+            case "vibrate":
+                feedback.vibrate(p.title ?? "")
+                if verbose { log("vibrate \(p.title ?? "")") }
+            case "refreshed":
+                let all = p.s.flatMap { screens[$0] }.map { [$0] } ?? Array(screens.values)
+                for s in all { s.endRefresh(p.n ?? 0) }
             default:
                 guard let s = p.s.flatMap({ screens[$0] }) ?? topScreen else { continue }
                 s.apply(p)
@@ -757,8 +776,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// fill:N=text types text into the Nth text field of the top screen,
     /// tap:Text taps the button or link that shows Text (tap:Text@1 the
     /// second one), back goes back, tab:N shows tab N, bar:Text taps a
-    /// bar item or menu item, wait:S waits S seconds more, log:what logs
-    /// what.
+    /// bar item or menu item, swipe:Text and lead:Text open the trailing
+    /// or leading swipe actions of the row that shows Text, refresh pulls
+    /// to refresh, wait:S waits S seconds more, log:what logs what.
     public func run(_ steps: [String]) {
         guard let step = steps.first else { return }
         var delay = 1.0
@@ -804,6 +824,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 log("script: no bar item \(arg)")
             }
+        case "swipe", "lead":
+            // swipe:Text opens the trailing swipe actions of the row that
+            // shows Text, lead:Text the leading ones, as a drag would.
+            if let sw = topScreen?.swipeRow(showing: arg) {
+                sw.open(verb == "swipe" ? -1 : 1)
+            } else {
+                log("script: no swipe actions for \(arg)")
+            }
+        case "refresh":
+            // refresh pulls the first scroll view (or page) that refreshes.
+            if topScreen?.pullToRefresh() != true { log("script: nothing to refresh") }
         case "wait":
             delay += Double(arg) ?? 1
         default:
@@ -846,7 +877,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// The nodes of the bar's items and menu items, by their text.
     public private(set) var barNodes: [String: Int] = [:]
     private var barSpec: [BarSpec] = []
-    public let scroll = UIScrollView()
+    public let scroll: UIScrollView = TernPageScroll()
     public let page = UIView()
     public private(set) var views: [String: UIView] = [:]
     weak var host: TernHostController?
@@ -854,6 +885,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private var pool: [String: [UIView]] = [:]
     private var reported: [Int: CGPoint] = [:]
     private var applying = false
+    // Gestures (TernGestures.swift): the row whose swipe actions are
+    // open, the refreshes running by the node they fired on, and the node
+    // a pull to refresh of the page fires on.
+    weak var openSwipe: TernSwipe?
+    var refreshing: [Int: UIRefreshControl] = [:]
+    var pageRefresh = 0
 
     init(id: Int) {
         self.id = id
@@ -1081,6 +1118,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     public func apply(_ p: Patch) {
         applying = true
         defer { applying = false }
+        closeSwipe(for: p)
         switch p.op {
         case "page":
             page.frame = CGRect(x: 0, y: 0, width: p.w ?? 0, height: p.h ?? 0)
@@ -1092,6 +1130,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 scroll.backgroundColor = nil
                 view.backgroundColor = .systemBackground
             }
+            refreshPage(p.n ?? 0)
         case "offset":
             if let k = p.k, !k.isEmpty {
                 if let sv = views[k] as? TernScroll {
@@ -1174,6 +1213,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if let tv = v as? TernView {
             if views[tv.key] === v { views[tv.key] = nil }
         }
+        (v as? TernBox)?.dropGestures()
         let k = kind(of: v)
         if k == "text" || k == "box" || k == "rect", pool[k, default: []].count < 300 {
             v.removeFromSuperview()
@@ -1397,6 +1437,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sw.frame = CGRect(x: s.x + (s.w - size.width) / 2, y: s.y + (s.h - size.height) / 2, width: size.width, height: size.height)
         }
         if s.nh == true { v.isUserInteractionEnabled = false }
+        gestures(v, s)
     }
 
     private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {

@@ -111,11 +111,14 @@ func TestNodesBounded(t *testing.T) {
 		if _, err := a.Event(find(t, a, "button", "Hinzufügen"), "click", ""); err != nil {
 			t.Fatal(err)
 		}
-		// The new todo is last; its × is the last delete button.
+		// The new todo is last; its × (a swipe action natively) is the
+		// last delete button.
 		del := 0
 		for _, v := range a.Views() {
-			if v.Kind == "button" && v.Label == "×" && v.Node > del {
-				del = v.Node
+			for _, act := range v.SwipeActions() {
+				if act.Label == "Löschen" && act.Node > del {
+					del = act.Node
+				}
 			}
 		}
 		if del == 0 {
@@ -313,7 +316,7 @@ func TestEmptyFilter(t *testing.T) {
 		if _, err := a.Event(find(t, a, "button", "Alle"), "click", ""); err != nil {
 			t.Fatalf("%s: %v", eng, err)
 		}
-		if got := count(a, "button"); got != 3+1+3+3*2 || texts() != 0 {
+		if got := count(a, "button"); got != 3+1+3+3 || texts() != 0 {
 			t.Fatalf("%s: %d buttons, %d empty notes after Alle", eng, got, texts())
 		}
 		if eng == "quickjs" {

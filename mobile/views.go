@@ -93,6 +93,15 @@ type View struct {
 	Range string `json:"rg,omitempty"`
 	// Off is a disabled control.
 	Off bool `json:"off,omitempty"`
+	// Gestures (gestures.go). Swipe is the element's swipe actions and
+	// Menu its context menu, one item per line; Press: a long press
+	// fires contextmenu; Refresh: a scroll view's pull to refresh fires
+	// refresh on that node; Pan: pointer events, for a drag.
+	Swipe   string `json:"sw,omitempty"`
+	Menu    string `json:"cm,omitempty"`
+	Press   bool   `json:"lp,omitempty"`
+	Refresh int    `json:"rf,omitempty"`
+	Pan     bool   `json:"pan,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -103,7 +112,8 @@ type View struct {
 //	del    remove view K and its subtree
 //	move   put view K above sibling After in P
 //	shift  move P's children From through To (in their order) by DX, DY
-//	page   the page's content size W by H and background BG
+//	page   the page's content size W by H and background BG; N is the
+//	       node a pull to refresh of the page fires refresh on (0: none)
 //	reset  remove every screen and view (a reload)
 //	offset scroll scroll view K (or the page, K "") to DX, DY
 //	screen open screen S, for URL, on top of the others
@@ -117,6 +127,12 @@ type View struct {
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
+//	refreshed  the refresh that fired on node N is done: the host ends
+//	       its spinner
+//	haptic play haptic feedback Title: light, medium, heavy, selection,
+//	       success, warning or error
+//	vibrate vibrate in the pattern Title, milliseconds on, off, on, …
+//	       separated by commas ("" stops)
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -140,6 +156,7 @@ type Patch struct {
 	Tab   int         `json:"tab,omitempty"`
 	Tabs  []Tab       `json:"tabs,omitempty"`
 	Bar   []BarItem   `json:"bar,omitempty"`
+	N     int         `json:"n,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -179,7 +196,10 @@ type views struct {
 	pageW   float64
 	pageH   float64
 	pageBG  [4]float64
-	out     []Patch
+	// refresh is the node a pull to refresh of the page fires on, as
+	// the App found it, and pageRefresh what the host was told.
+	refresh, pageRefresh int
+	out                  []Patch
 }
 
 func newViews(a *App, margin float64) *views {
@@ -218,9 +238,9 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 			bg = b.Background
 		}
 	}
-	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG {
-		vs.pageW, vs.pageH, vs.pageBG = w, h, bg
-		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg})
+	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG || vs.refresh != vs.pageRefresh {
+		vs.pageW, vs.pageH, vs.pageBG, vs.pageRefresh = w, h, bg, vs.refresh
+		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg, N: vs.refresh})
 	}
 	off := vs.scrolls[0]
 	m := vs.margin
@@ -510,7 +530,12 @@ func (vs *views) frameView(f *layout.Frame) View {
 	if f.Opacity < 1 {
 		v.Fade = round(1 - f.Opacity)
 	}
-	v.Tap = vs.a.listens[id]["click"]
+	if ls := vs.a.listens[id]; ls != nil {
+		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
+	}
+	if len(vs.a.gestures) > 0 {
+		vs.a.gestureItems(&v, n)
+	}
 	if n.Data == "a" {
 		// A link's default action is to follow it.
 		_, href := attr(n, "href")
@@ -566,6 +591,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Kind = "scroll"
 		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
 		v.CW, v.CH = round(f.ContentW), round(f.ContentH)
+		v.Refresh = vs.a.refreshOf[id]
 	}
 	return v
 }

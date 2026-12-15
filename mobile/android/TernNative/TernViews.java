@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -608,6 +609,24 @@ final class TernScroll extends ScrollView implements Scroller {
     int node;
     final AbsLayout content;
     final Frames.Box box = new Frames.Box();
+    /** Pull to refresh. */
+    final Gestures.Refresher refresher = new Gestures.Refresher(this);
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onTouchEvent(ev);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
+        refresher.draw(c);
+    }
 
     TernScroll(Context c) {
         super(c);
@@ -629,6 +648,29 @@ final class TernScroll extends ScrollView implements Scroller {
     @Override public boolean checked() { return false; }
     @Override public AbsLayout content() { return content; }
     @Override public View view() { return this; }
+}
+
+/** The page's scroll view, with pull to refresh. */
+final class PageScroll extends ScrollView {
+    final Gestures.Refresher refresher = new Gestures.Refresher(this);
+
+    PageScroll(Context c) { super(c); }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onTouchEvent(ev);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
+        refresher.draw(c);
+    }
 }
 
 /** A scroll view that scrolls sideways only. */

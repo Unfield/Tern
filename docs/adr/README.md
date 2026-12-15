@@ -38,6 +38,7 @@ An ADR captures one significant decision: the context, what was decided, and the
 | [0032](0032-tern-ui-for-platforms.md) | Tern UI for platform dashboards, and a code editor | Accepted |
 | [0033](0033-pdf-generation.md) | PDF documents from Svelte templates, laid out in Go | Accepted |
 | [0034](0034-tern-native.md) | Tern Native: Svelte components as native iOS views, compiled to Go | Proposed |
+| [0035](0035-native-gestures-and-device-apis.md) | Tern Native: gestures and device APIs, web standards first | Proposed |
 
 ## Template
 

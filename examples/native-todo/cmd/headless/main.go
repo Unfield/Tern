@@ -78,7 +78,7 @@ func main() {
 	step("tap check (first)", firstCheck(a), "click", "")
 	step("tap Erledigt filter", find("button", "Erledigt"), "click", "")
 	step("tap Alle filter", find("button", "Alle"), "click", "")
-	step("tap × (first)", find("button", "×"), "click", "")
+	step("swipe Löschen (first)", core.SwipeAction(a, "Löschen"), "click", "")
 
 	stop := func() {}
 	if *prof != "" {

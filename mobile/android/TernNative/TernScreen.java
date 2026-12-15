@@ -7,6 +7,7 @@ import android.content.res.ColorStateList;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -40,7 +41,7 @@ public final class TernScreen extends FrameLayout {
     String barKey = "";
     final Map<String, Integer> barNodes = new HashMap<>();
 
-    final ScrollView pageScroll;
+    final PageScroll pageScroll;
     final AbsLayout page;
     final Map<String, View> views = new HashMap<>();
     final TernHost host;
@@ -52,13 +53,17 @@ public final class TernScreen extends FrameLayout {
     private boolean applying;
     /** The page's background, 0 for the scheme's. */
     private int pageBg;
+    /** The row whose swipe actions show. */
+    Gestures.Row openSwipe;
 
     TernScreen(Context c, TernHost host, int id) {
         super(c);
         this.host = host;
         this.id = id;
         d = c.getResources().getDisplayMetrics().density;
-        pageScroll = new ScrollView(c);
+        pageScroll = new PageScroll(c);
+        pageScroll.refresher.fire = this::refresh;
+        pageScroll.refresher.color(host.accent());
         pageScroll.setFillViewport(false);
         pageScroll.setClipToPadding(false);
         page = new AbsLayout(c);
@@ -103,6 +108,7 @@ public final class TernScreen extends FrameLayout {
 
     void scrolled(int node, View sv) {
         if (applying) return;
+        if (openSwipe != null) closeSwipes(null);
         float x = sv.getScrollX() / d, y = sv.getScrollY() / d;
         float[] last = reported.get(node);
         if (last == null) last = new float[2];
@@ -184,6 +190,7 @@ public final class TernScreen extends FrameLayout {
 
     /** apply applies one patch to this screen's views. */
     void apply(Patch p) {
+        closeSwipe(p);
         applying = true;
         try {
             apply1(p);
@@ -200,6 +207,14 @@ public final class TernScreen extends FrameLayout {
                 sizeNow(page);
                 pageBg = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
                 setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+                pageScroll.refresher.node = p.n;
+                break;
+            }
+            case "refreshed": {
+                if (pageScroll.refresher.refreshing == p.n) pageScroll.refresher.end();
+                for (View v : views.values()) {
+                    if (v instanceof TernScroll && ((TernScroll) v).refresher.refreshing == p.n) ((TernScroll) v).refresher.end();
+                }
                 break;
             }
             case "offset": {
@@ -359,6 +374,7 @@ public final class TernScreen extends FrameLayout {
                 if (v instanceof TernLabel) ((TernLabel) v).set("", null, 1, 0, 0);
                 if (v instanceof AbsLayout) {
                     AbsLayout a = (AbsLayout) v;
+                    dropGestures(a);
                     a.setOnClickListener(null);
                     a.setClickable(false);
                     a.noHit = false;
@@ -752,6 +768,14 @@ public final class TernScreen extends FrameLayout {
                 sizeNow(content);
             }
             Scroller sc = (Scroller) v;
+            if (v instanceof TernScroll) {
+                Gestures.Refresher r = ((TernScroll) v).refresher;
+                if (r.fire == null) {
+                    r.fire = this::refresh;
+                    r.color(host.accent());
+                }
+                r.node = s.rf;
+            }
             if (!(v.getTag() instanceof Boolean)) {
                 v.setTag(Boolean.TRUE);
                 v.setOnScrollChangeListener((sv, x, y, ox, oy) -> scrolled(sc.node(), sv));
@@ -768,6 +792,104 @@ public final class TernScreen extends FrameLayout {
             if (!b.kind.equals("rect")) tappable(b, s.tap);
             b.setAccessibilityHeading(s.hdr);
         }
+        if (v instanceof AbsLayout && !((AbsLayout) v).kind.equals("rect")) gestures((AbsLayout) v, s);
+    }
+
+    // Gestures (Gestures.java).
+
+    /** gestures gives a box the gestures its spec asks for. */
+    private void gestures(AbsLayout b, Spec s) {
+        boolean any = (s.sw != null && !s.sw.isEmpty()) || (s.cm != null && !s.cm.isEmpty()) || s.lp || s.pan;
+        Gestures.Row r = b.hook instanceof Gestures.Row ? (Gestures.Row) b.hook : null;
+        if (!any) {
+            if (r != null) dropGestures(b);
+            return;
+        }
+        if (r == null) b.hook = r = new Gestures.Row(this, b);
+        r.swipe(s.sw);
+        r.cm = s.cm == null ? "" : s.cm;
+        r.press = s.lp;
+        r.pan = s.pan;
+    }
+
+    private static void dropGestures(AbsLayout b) {
+        if (b.hook instanceof Gestures.Row) ((Gestures.Row) b.hook).remove();
+        b.hook = null;
+        b.setOnCreateContextMenuListener(null);
+        b.setTranslationX(0);
+    }
+
+    /** refresh fires refresh on node, from a pull. */
+    private void refresh(int node) {
+        closeSwipes(null);
+        host.send(node, "refresh", null);
+    }
+
+    /** closeSwipes closes the open swipe actions but keep's. */
+    void closeSwipes(Gestures.Row keep) {
+        if (openSwipe != null && openSwipe != keep) openSwipe.close(true);
+    }
+
+    /** closeSwipe closes open swipe actions before a patch that moves
+     * views around them or changes the row. */
+    private void closeSwipe(Patch p) {
+        Gestures.Row o = openSwipe;
+        if (o == null) return;
+        switch (p.op) {
+            case "shift":
+            case "move":
+            case "del":
+            case "page":
+                o.close(false);
+                break;
+            case "set":
+            case "add":
+                if (p.k != null && p.k.equals(o.row.key)) o.close(false);
+                break;
+            default:
+        }
+    }
+
+    /** client is a point on screen in the page's viewport (clientX, clientY), in points. */
+    float[] client(float rawX, float rawY) {
+        int[] loc = new int[2];
+        pageScroll.getLocationOnScreen(loc);
+        return new float[] {(rawX - loc[0]) / d, (rawY - loc[1]) / d};
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        // A touch elsewhere closes open swipe actions.
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && openSwipe != null && !openSwipe.hits(ev.getRawX(), ev.getRawY())) {
+            closeSwipes(null);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /** swipeRow returns the gestures of the row that shows text. */
+    Gestures.Row swipeRow(String text) {
+        for (View v : views.values()) {
+            if (!(v instanceof TernLabel) || !text.equals(((TernLabel) v).text.trim())) continue;
+            for (android.view.ViewParent p = v.getParent(); p instanceof AbsLayout && p != page; p = p.getParent()) {
+                if (((AbsLayout) p).hook instanceof Gestures.Row) return (Gestures.Row) ((AbsLayout) p).hook;
+            }
+        }
+        return null;
+    }
+
+    /** pullToRefresh starts the first refresh, as a pull would: for scripts. */
+    boolean pullToRefresh() {
+        if (pageScroll.refresher.node != 0) {
+            pageScroll.refresher.start();
+            return true;
+        }
+        for (View v : views.values()) {
+            if (v instanceof TernScroll && ((TernScroll) v).refresher.node != 0) {
+                ((TernScroll) v).refresher.start();
+                return true;
+            }
+        }
+        return false;
     }
 
     private void tappable(View v, boolean on) {

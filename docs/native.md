@@ -222,7 +222,20 @@ xcrun simctl launch booted land.tern.spike.shelf -TernServer http://127.0.0.1:51
 
 For an iPhone, the server has to be reachable on the local network: `go tool tern dev -host 0.0.0.0` (or the built binary on the Mac's LAN address), and `-TernServer http://<mac>:5173`. A release build for an `http` server allows local-network HTTP in its Info.plist; use `https` for anything else.
 
-The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/native-*.png`. What doesn't look like the web yet: `position: absolute` is laid out as static (the checkbox's custom box and the search icon sit in the flow), SVG icons are not drawn, and Shelf's own header shows under the navigation bar.
+The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/`: `native-*.png` from before Phase 2, `native-p2m1-*.png` with positioning, SVG icons and the header rule below (sign-in, list, the search dropdown, a link's page, and the list with the phone in dark mode).
+
+### The app's header and the navigation bar
+
+The navigation bar already shows the page's `<title>`, and the first screen's large title is usually the app's name. An app's own top bar would repeat both. The rule: hide or slim it natively in CSS with `@media (display-mode: native)`. Tern Native matches that query, and browsers never do (`native` isn't a display mode they know), so the web output doesn't change. Shelf keeps its account links (the user's name and "Sign out") as a line above the page and hides its brand and the bar's border and background:
+
+```css
+@media (display-mode: native) {
+	header { padding: 0.5rem 1.5rem 0; border-bottom: 0; background: none; }
+	.brand { display: none; }
+}
+```
+
+For a header that should go entirely, `display: none` is enough. A component that differs a lot natively can still have a `.native.svelte` variant.
 
 `TestNative` in examples/shelf runs this flow headless in QuickJS against the app's server (it builds the bundle with Node, and needs `go tool tern build` first, as Shelf's other tests do): sign up, save a link, open it, mark it read, reload the bundle with the screens kept, go back, sign out and in with "Keep me signed in", and start again signed in from the kept cookies.
 
@@ -232,17 +245,20 @@ Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES`
 
 The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 
-- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio; hidden inputs take no space) and `<textarea>` (single line for now), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as blocks.
+- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio; hidden inputs take no space) and `<textarea>` (single line for now), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
 - **Events.** `onclick` on any element, `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
-- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme: light`, `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would.
+- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme: light`, `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
 - **Colors.** Hex, `rgb()`, `hsl()`, names, `oklch()`, `oklab()` and `color-mix()`, as Tern's UI theme uses them.
 - **`bind:`.** `bind:value`, `bind:checked` and `bind:group` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites these bindings into an attribute and an event handler before Svelte sees them. The same component keeps real bindings on the web. `bind:this` works as it does on the web. Other bindings, such as `bind:clientWidth`, are rejected.
 - **Viewport units.** `vw`, `vh`, `vmin` and `vmax` refer to the safe area of the screen. Use `height: 100vh` on the app's outer element to fill the screen.
 - **`overflow`.** An element with `overflow: auto` or `scroll` (also `overflow-x` and `overflow-y`) becomes a `UIScrollView`. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a scrolling list under a fixed header. `overflow: hidden` clips its children.
 - **Boxes.** Background color, borders (UIKit borders when all sides match, otherwise per side), `border-radius` (per corner) and `opacity`.
+- **`position`.** `relative` moves the element's view by `top`/`left` (or `bottom`/`right`) after layout; the flow stays as it was. `absolute` takes the element out of the flow and places it against the padding box of its nearest positioned ancestor (or the screen): `top`, `right`, `bottom`, `left`, `inset`, `calc(100% + 6px)` and percentages; without a width it shrinks to its content, with `left` and `right` it stretches. Without offsets on an axis it stays where it would have been: in a flex container, aligned as the container's only item (the search box's icon). `z-index` orders siblings (negative, then the flow, then positioned, then positive), and a positive `z-index` lifts the ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field and gets its taps. `pointer-events: none` passes taps through. `fixed` is laid out against the screen but scrolls with the page, and `sticky` stays in the flow without sticking. Limits: an absolute element whose containing block is a further ancestor of unknown height can't use that height (`bottom`, percentage `top`), and such subtrees are laid out again on every change; inline boxes have no view of their own, so an absolute element inside one belongs to the nearest block.
+- **Inline SVG.** An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from `viewBox`), and each shape a `CAShapeLayer`: `path` (all commands, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`, with `viewBox` (`preserveAspectRatio` `xMidYMid meet` or `none`), `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity` as attributes or CSS, with `currentColor`. Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **Baselines.** An inline block sits on the baseline of its last line and an inline flex box on its first's, as in browsers, so a button inside a `<form>` lines up with the text beside the form (pages still use the bottom edge).
 - **Fonts.** `font-family: system-ui` and `-apple-system` use the system font (SF Pro on iOS) at every weight, in normal and italic. Go measures the text through a CoreText callback in the host, so lines break where UIKit draws them. Other families use the Go fonts, which the host registers. Headless runs without a host measure the system font with the Go fonts.
 
-Not supported yet: `position` (laid out as static), SVG, transforms, animations and transitions, `<select>` as a native picker, multi-line `<textarea>`, tab bars, dark mode, accessibility beyond labels and the header and link traits, and Android.
+Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select>` as a native picker, multi-line `<textarea>`, tab bars, dark mode (the host stays light when the phone is dark, matching the page's `prefers-color-scheme: light`), accessibility beyond labels and the header and link traits, and Android.
 
 ## Incremental layout
 
@@ -355,6 +371,21 @@ iPhone 15 Pro (Release build of native-todo, `-bench`, unlocked, 15 December 202
 
 The gates hold on the device: launch under 400 ms, typing under 4 ms (median; single keystrokes reach 5.5 ms), and 120 Hz scrolling without a dropped frame. Memory is the number to watch.
 
+### Phase 2, milestone 1 (memory)
+
+Where the 1000-row app's memory went: almost all of it is Go's heap (live objects, plus garbage and freed spans that Go hadn't returned to the system); UIKit's views are a small part, as windowing keeps about 360 of them. On the Go side the biggest items were a copy of a flex item's computed style (about 1 KB) per row, a 312-byte drawing record embedded in every frame child, maps per box, 192-byte JavaScript objects, the renderer's per-node objects and per-operation arrays, and substrings that kept the operations' JSON alive. What changed: flex items and anonymous blocks share their derived styles, frames share their paint (`Look`), memos are small slices, JS objects are 128 bytes and grow their slots by what their shape needs, class constructors make their body function once, the renderer sends one flat array of operations and keeps rare node fields on the prototype, the bundle drops Svelte's dev-only code, and a bridge runs Go's GC at `GOGC=50`, turns the heap profiler off and returns freed memory to iOS a moment after a call that allocated a lot (`Bridge.Memory` reports the heap). `TestMemory` in native-todo keeps the 1000-row screen under 30 MB of Go heap (21 MB now).
+
+| native-todo, 1000-row screen | Before | After |
+|---|---|---|
+| Go heap, live, after opening the rows (headless, M4) | 51.7 MB | 24.9 MB |
+| Go spans in use / process `Sys` (headless) | 85.5 / 129–154 MB | 36.6 / 68–81 MB |
+| Simulator (Release), footprint at first frame | 70.0 MB | 48.2 MB |
+| Simulator, rows open | 146.2 MB | 70.0 MB |
+| Simulator, after the bench / 2 s later | 155.7 MB / – | 74.4 MB / 65.0 MB |
+| Open the 1000 rows (headless) | 71 ms | 55 ms |
+
+Typing (0.10 ms headless, 0.43 ms median on the Simulator), ticking (0.83 ms headless) and scrolling (480 frames, 0 dropped) are as fast as before. The phone reported itself as unavailable to `devicectl` during this milestone, so there is no device number yet. On the device the bench measured 143 MB before. If the Simulator-to-device ratio from Phase 1 holds (0.92), the device lands at 60–68 MB after the bench, around the 60 MB target.
+
 ## Tests
 
 Everything runs headless with `go test`. No simulator is needed.
@@ -367,6 +398,7 @@ Everything runs headless with `go test`. No simulator is needed.
 - `mobile/dev`: the QuickJS engine, errors mapped through a source map, and the dev protocol end to end (start, change notification, reload, failed build, reload report).
 - `internal/nativeapp`: the generated go.mod, gomobile package and project.yml against golden files, the dev host's package compiled against Tern, and tern.json's `mobile` section.
 - `packages/tern/src/native/bind.test.ts`: the `bind:` rewrite, including a component compiled for both the web and native, and its source map. `compat.test.ts`: the compatibility rewrites, and that their result compiles for the native renderer.
+- `internal/layout`: `position` (relative, absolute against a positioned ancestor, the static position in flex and block containers, shrink-to-fit, `calc(100% + …)`, absolute inside inline elements, fixed and sticky, z-index order and lifting, `pointer-events`, incremental layout equal to a full one), grid centering, inline-flex baselines, inline SVG (sizes, `viewBox`, CSS against attributes, inheritance through `g`, path data with arcs and smooth curves, transforms), `display-mode: native`, frames that share their look and fit in 128 bytes. `mobile`: SVG shape views and a positioned icon in front of its input (`TestSVGViews`), flat operations and trimming (`TestParseFlatOps`, `TestTrim`).
 - `mobile`: the host function's HTTP (methods, headers, bodies, relative URLs, redirects followed and manual, refused schemes, connection errors) and timers against an `httptest` server (`TestHostHTTP`, `TestHostTimers`), cookies that persist across jars and go when the server clears them (`TestCookiesPersist`), image views (sizes from attributes and CSS, URLs, `object-fit`, `alt`) and link taps (`TestImageViews`), and screens: opening, titles, focus, URL changes, external URLs, navigation state and closing (`TestScreens`).
 - `examples/native-todo/core`: a `fetch` and a timer in both engines make the same patches (`TestEnginesFetchAndTimers`).
 - `examples/shelf`: the router, page data, actions, back with reloading, a hot reload that keeps the stack, sign-in and kept cookies, end to end against the app's server (`TestNative`, see Shelf, natively). It isn't part of `make test`: Shelf's tests need `go tool tern build` first.

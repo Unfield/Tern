@@ -3,6 +3,7 @@ package layout
 import (
 	"strings"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/net/html"
 )
@@ -45,5 +46,13 @@ func TestLiveShares(t *testing.T) {
 	}
 	if first.Background != [4]float64{1, 1, 1, 1} || first.Border[2].Width != 1 {
 		t.Errorf("look %+v", *first.Look)
+	}
+}
+
+// TestFrameSize: a live layout keeps a frame per element; 128 bytes is a
+// size class, one byte more is the next (144).
+func TestFrameSize(t *testing.T) {
+	if n := unsafe.Sizeof(Frame{}); n > 128 {
+		t.Errorf("Frame is %d bytes", n)
 	}
 }

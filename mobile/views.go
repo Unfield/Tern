@@ -20,6 +20,11 @@ import (
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
 //	image   an <img> (UIImageView), which the host loads from Src
+//	shape   a shape of an inline <svg> (CAShapeLayer): Text is its outline
+//	        in absolute M, L, C and Z commands from the view's top left,
+//	        Fill its fill, Fg and BorderW its stroke, Type the stroke's
+//	        cap and join and the fill rule ("round round evenodd"; ""
+//	        parts are butt, miter and nonzero)
 //
 // Coordinates are CSS pixels (points) from the parent view's top left; a
 // scroll view's children are in its content's coordinates.
@@ -48,6 +53,8 @@ type View struct {
 	// Hidden is visibility: hidden.
 	Hidden bool `json:"hd,omitempty"`
 	Clip   bool `json:"cl,omitempty"`
+	// NoHit is pointer-events: none: touches pass through the view.
+	NoHit bool `json:"nh,omitempty"`
 	// Scroll views: which axes scroll, and the content's size.
 	ScrollX bool    `json:"sx,omitempty"`
 	ScrollY bool    `json:"sy,omitempty"`
@@ -447,7 +454,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 	n := f.Node
 	id := vs.a.ids[n]
 	v := View{Kind: "box", Node: id, X: round(f.X), Y: round(f.Y), W: round(f.W), H: round(f.H),
-		Fill: col(f.Background), Hidden: f.Hidden, Clip: f.Clip}
+		Fill: col(f.Background), Hidden: f.Hidden, Clip: f.Clip, NoHit: f.NoHit}
 	v.Radius, v.Corners = radius(f.Radius)
 	// UIKit borders are the same on every side; others are edges.
 	if b := f.Border; b[1] == b[0] && b[2] == b[0] && b[3] == b[0] {
@@ -530,6 +537,18 @@ func drawView(d *layout.Draw) View {
 			if b.Width > v.BorderW {
 				v.BorderW, v.BorderC = round(b.Width), col(b.Color)
 			}
+		}
+		return v
+	case layout.DShape:
+		s := d.Shape
+		v := View{Kind: "shape", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Text: s.Path,
+			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth)}
+		if s.Cap != "" || s.Join != "" || s.EvenOdd {
+			rule := ""
+			if s.EvenOdd {
+				rule = "evenodd"
+			}
+			v.Type = s.Cap + " " + s.Join + " " + rule
 		}
 		return v
 	}

@@ -32,6 +32,10 @@ type piece struct {
 	brk  bool // a line may break after it
 	shy  bool // breaking after it shows a hyphen
 	hide bool // a space trimmed at the end of a line
+	// base is a pAtomic's baseline from its margin box's top, if hasBase
+	// (live layout: an inline block's last line, an inline flex's first).
+	base    float64
+	hasBase bool
 }
 
 // collector turns inline boxes into pieces.
@@ -79,15 +83,16 @@ func (c *collector) node(b *box) {
 		c.out = append(c.out, piece{kind: pClose, st: b.st, box: b, href: c.href, w: m[Right] + bd[Right] + pd[Right]})
 		c.href = saved
 	default:
-		var w, h float64
+		var w, h, base float64
+		hasBase := false
 		if !c.sizes {
-			w, h = c.l.atomicSize(b, c.cw)
+			w, h, base, hasBase = c.l.atomicSize(b, c.cw)
 		}
 		href := c.href
 		if b.href != "" {
 			href = b.href
 		}
-		c.out = append(c.out, piece{kind: pAtomic, st: b.st, box: b, w: w, h: h, href: href})
+		c.out = append(c.out, piece{kind: pAtomic, st: b.st, box: b, w: w, h: h, href: href, base: base, hasBase: hasBase})
 		c.space = false
 	}
 }
@@ -180,11 +185,38 @@ func (c *collector) word(w string, st *style, width func(string) float64) {
 }
 
 // atomicSize returns the margin-box size of an image or inline block.
-func (l *layouter) atomicSize(b *box, cw float64) (w, h float64) {
+func (l *layouter) atomicSize(b *box, cw float64) (w, h, base float64, hasBase bool) {
 	m := b.st.marginsOf(cw)
 	bw := l.shrinkWidth(b, cw)
-	h = l.measure(func() float64 { return l.block(b, 0, 0, cw, blockOpts{width: bw, noCollapse: true}) })
-	return bw + m[Left] + m[Right], h + m[Top] + m[Bottom]
+	var rec baselines
+	h = l.measure(func() float64 {
+		l.bl = &rec
+		return l.block(b, 0, 0, cw, blockOpts{width: bw, noCollapse: true})
+	})
+	// CSS: an inline flex's baseline is its first line's, an inline
+	// block's its last line's, unless it clips; else the bottom margin
+	// edge. Pages keep the bottom edge, as they always have.
+	if l.live != nil && rec.set && b.kind != kImage && !b.st.clips() {
+		base, hasBase = rec.last+m[Top], true
+		if b.st.isFlex() {
+			base = rec.first + m[Top]
+		}
+	}
+	return bw + m[Left] + m[Right], h + m[Top] + m[Bottom], base, hasBase
+}
+
+// baselines records the first and last baseline of lines drawn while it
+// is the layouter's (layouter.bl).
+type baselines struct {
+	first, last float64
+	set         bool
+}
+
+func (r *baselines) see(y float64) {
+	if !r.set {
+		r.first, r.set = y, true
+	}
+	r.last = y
 }
 
 // shrinkWidth is the border-box width of a box sized to its content, as
@@ -361,6 +393,9 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 // metrics returns how far a piece reaches above and below the baseline.
 func (l *layouter) metrics(p piece) (above, below float64) {
 	if p.kind == pAtomic {
+		if p.hasBase && p.box.st.valign != "middle" {
+			return p.base, p.h - p.base
+		}
 		if p.box.st.valign == "middle" {
 			x := l.face(p.st).Ascent * p.st.fontSize * 0.25
 			return p.h/2 + x, p.h/2 - x
@@ -435,6 +470,13 @@ func (l *layouter) inline(b *box, x, y, w float64) float64 {
 // drawLine draws a line whose top is at y.
 func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box, marker bool, markerX float64) []*box {
 	baseline := y + ln.above
+	if l.bl != nil {
+		l.bl.see(baseline)
+		// Inline blocks on the line have their own baselines.
+		saved := l.bl
+		l.bl = nil
+		defer func() { l.bl = saved }()
+	}
 	if marker {
 		l.drawMarker(markerX, baseline)
 	}

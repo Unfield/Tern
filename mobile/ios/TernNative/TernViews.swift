@@ -16,6 +16,17 @@ public final class TernBox: UIView, TernView {
     public var node = 0
     var isRect = false
     var tap: UITapGestureRecognizer?
+
+    /// Children may lie outside the box (position: absolute, such as a
+    /// dropdown below a field): unless it clips, they get touches there.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let v = super.hitTest(point, with: event) { return v }
+        guard !clipsToBounds, !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
+        for s in subviews.reversed() {
+            if let v = s.hitTest(convert(point, to: s), with: event) { return v }
+        }
+        return nil
+    }
 }
 
 /// A scroll view; its children are in content.
@@ -110,6 +121,74 @@ public final class TernLabel: UILabel, TernView {
         isUserInteractionEnabled = false
     }
     required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A shape of an inline <svg>, drawn by its CAShapeLayer.
+public final class TernShape: UIView, TernView {
+    public var key = ""
+    public var node = 0
+    private var d = ""
+    public override class var layerClass: AnyClass { CAShapeLayer.self }
+    var shape: CAShapeLayer { layer as! CAShapeLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// set draws path data of absolute M, L, C and Z commands, with fill,
+    /// stroke and style ("cap join rule", "" parts the defaults).
+    func set(_ path: String, fill: UIColor?, stroke: UIColor?, width: Double, style: String?) {
+        if path != d {
+            d = path
+            shape.path = TernShape.parse(path)
+        }
+        shape.fillColor = fill?.cgColor
+        shape.strokeColor = stroke?.cgColor
+        shape.lineWidth = width
+        let parts = (style ?? "").split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        let part = { (i: Int) in i < parts.count ? parts[i] : "" }
+        switch part(0) {
+        case "round": shape.lineCap = .round
+        case "square": shape.lineCap = .square
+        default: shape.lineCap = .butt
+        }
+        switch part(1) {
+        case "round": shape.lineJoin = .round
+        case "bevel": shape.lineJoin = .bevel
+        default: shape.lineJoin = .miter
+        }
+        shape.fillRule = part(2) == "evenodd" ? .evenOdd : .nonZero
+    }
+
+    static func parse(_ d: String) -> CGPath {
+        let p = CGMutablePath()
+        var nums: [CGFloat] = []
+        var cmd: Character = " "
+        func flush() {
+            switch cmd {
+            case "M" where nums.count >= 2: p.move(to: CGPoint(x: nums[0], y: nums[1]))
+            case "L" where nums.count >= 2: p.addLine(to: CGPoint(x: nums[0], y: nums[1]))
+            case "C" where nums.count >= 6:
+                p.addCurve(to: CGPoint(x: nums[4], y: nums[5]), control1: CGPoint(x: nums[0], y: nums[1]), control2: CGPoint(x: nums[2], y: nums[3]))
+            case "Z": p.closeSubpath()
+            default: break
+            }
+            nums.removeAll(keepingCapacity: true)
+        }
+        for tok in d.split(separator: " ") {
+            if let c = tok.first, tok.count == 1, "MLCZ".contains(c) {
+                flush()
+                cmd = c
+            } else if let v = Double(tok) {
+                nums.append(CGFloat(v))
+            }
+        }
+        flush()
+        return p
+    }
 }
 
 /// An <img>: loads its URL in the background, through TernImages' cache.

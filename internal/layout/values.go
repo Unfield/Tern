@@ -22,7 +22,7 @@ func expand(name, value string) []decl {
 	case "margin", "padding":
 		return sides(name+"-", "", fields(value))
 	case "inset":
-		return nil
+		return sides("", "", fields(value))
 	case "border-width", "border-style", "border-color":
 		part := strings.TrimPrefix(name, "border")
 		return sides("border-", part, fields(value))

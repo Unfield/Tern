@@ -48,6 +48,12 @@ type box struct {
 	// and its frames by constraints.
 	parentStyle *style
 	live        []liveMemo
+	// abs are the absolutely positioned boxes the box lays out after its
+	// content (position.go); outer marks a box whose layout depends on
+	// an ancestor's height through them, which is never reused.
+	abs   []*box
+	outer bool
+	svg   *svgDoc // an inline <svg> (kImage; svg.go)
 }
 
 type heightKey struct {
@@ -61,6 +67,7 @@ type heightKey struct {
 type heightMemo struct {
 	key heightKey
 	h   float64
+	bl  baselines // relative to the box's top
 }
 
 // Document is a parsed HTML Document ready for layout.
@@ -280,6 +287,12 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	if st.display == dNone {
 		return nil
 	}
+	if b.live != nil && st.grid {
+		st = b.live.derived(&b.live.grids, st, gridAsFlex)
+	}
+	if b.live != nil && st.outOfFlow() && st.isInlineLevel() {
+		st = b.blockified(st) // absolute boxes are blocks
+	}
 	bx := &box{st: st, tag: n.Data, id: attr(n, "id"), src: n}
 	switch role := attr(n, "data-pdf"); role {
 	case "header", "footer":
@@ -303,6 +316,15 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	switch n.Data {
 	case "br":
 		return &box{kind: kBreak, st: st}
+	case "svg":
+		if b.live != nil {
+			// A replaced box, as an image: its shapes are drawn in it.
+			w, h := svgSize(n)
+			bx.kind = kImage
+			bx.img = &Bitmap{W: w, H: h}
+			bx.svg = b.svg(n, st)
+			return bx
+		}
 	case "img":
 		if b.live != nil {
 			// A native view loads the image itself: its size comes from
@@ -376,6 +398,10 @@ func (b *builder) children(bx *box, n *html.Node) {
 		switch c.Type {
 		case html.ElementNode:
 			if cb := b.element(c, bx.st); cb != nil {
+				if b.live != nil && cb.st.outOfFlow() && cb.kind != kText {
+					bx.abs = append(bx.abs, cb)
+					continue
+				}
 				bx.children = append(bx.children, cb)
 			}
 		case html.TextNode:
@@ -386,6 +412,22 @@ func (b *builder) children(bx *box, n *html.Node) {
 	}
 	if bx.kind == kBlock {
 		b.normalize(bx)
+	}
+	if b.live != nil {
+		hoist(bx, bx.children)
+	}
+}
+
+// hoist gives bx the absolute boxes of its inline content: inline
+// elements have no frame to lay them out in.
+func hoist(bx *box, kids []*box) {
+	for _, c := range kids {
+		switch {
+		case c.kind == kInline:
+			bx.abs = append(bx.abs, c.abs...)
+		case c.kind == kBlock && c.src == nil:
+			hoist(bx, c.children) // an anonymous block
+		}
 	}
 }
 
@@ -462,6 +504,40 @@ func (b *builder) anonStyle(parent *style) *style {
 		return anonStyle(parent)
 	}
 	return b.live.derived(&b.live.anon, parent, anonStyle)
+}
+
+// gridAsFlex is a grid's style as a flex column: its items in a column,
+// aligned as place-items says. That is a one-column grid's layout, the
+// common use of grid for centering an icon; other grids stack their
+// items as blocks do.
+func gridAsFlex(st *style) *style {
+	c := *st
+	c.display = dFlex
+	if st.display == dInlineBlock {
+		c.display = dInlineFlex
+	}
+	c.direction = "column"
+	c.wrap = false
+	v, h := st.alignItems, st.justifyItems
+	if st.placeItems[0] != "" {
+		v, h = st.placeItems[0], st.placeItems[1]
+	}
+	switch h {
+	case "center", "end", "flex-end", "self-end", "start", "flex-start", "self-start", "left", "right":
+		c.alignItems = map[string]string{"left": "start", "right": "end"}[h]
+		if c.alignItems == "" {
+			c.alignItems = h
+		}
+	default:
+		c.alignItems = "stretch"
+	}
+	switch v {
+	case "center", "end", "flex-end":
+		c.justify = v
+	default:
+		c.justify = "flex-start"
+	}
+	return &c
 }
 
 func blockified(st *style) *style {

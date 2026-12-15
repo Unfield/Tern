@@ -183,7 +183,9 @@ func screenFeature(f string, m Media) bool {
 	case "prefers-reduced-motion", "prefers-contrast":
 		return val == "no-preference"
 	case "display-mode":
-		return val == "standalone"
+		// A native app is standalone, and native: a value of Tern's that
+		// browsers never match.
+		return val == "standalone" || val == "native"
 	}
 	return false
 }

@@ -34,6 +34,7 @@ public struct ViewSpec: Decodable, Equatable {
     public let fd: Double?
     public let hd: Bool?
     public let cl: Bool?
+    public let nh: Bool?
     public let sx, sy: Bool?
     public let cw, ch: Double?
     public let s: String?
@@ -113,6 +114,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
 
     open override func viewDidLoad() {
         super.viewDidLoad()
+        // Pages are laid out light (prefers-color-scheme matches light):
+        // the bars and text fields' placeholders stay light too, or a
+        // phone in dark mode shows white titles on a light page. Dark mode
+        // comes later.
+        overrideUserInterfaceStyle = .light
         view.backgroundColor = .systemBackground
         nav.delegate = self
         nav.navigationBar.prefersLargeTitles = true
@@ -895,6 +901,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UIScrollViewDelega
         case is TernField: return "input"
         case is TernCheck: return "check"
         case is TernLabel: return "text"
+        case is TernShape: return "shape"
         case is TernImage: return "image"
         default: return ""
         }
@@ -922,6 +929,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UIScrollViewDelega
             return TernLabel()
         case "image":
             return TernImage(frame: .zero)
+        case "shape":
+            return TernShape(frame: .zero)
         case "scroll":
             let s = TernScroll()
             s.delegate = self
@@ -950,6 +959,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UIScrollViewDelega
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
         if v.frame != frame { v.frame = frame }
+        if let sh = v as? TernShape {
+            sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
+                   width: s.bw ?? 0, style: s.it)
+            return
+        }
         v.backgroundColor = s.c[3] > 0 ? color(s.c) : nil
         let r = min(s.r ?? 0, min(s.w, s.h) / 2)
         v.layer.cornerRadius = r
@@ -1023,6 +1037,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UIScrollViewDelega
         default:
             break
         }
+        if s.nh == true { v.isUserInteractionEnabled = false }
     }
 
     private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {

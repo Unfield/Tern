@@ -109,7 +109,68 @@ type style struct {
 	opacity              float64
 	// objectFit is an image's object-fit; native views use it.
 	objectFit string
+	// position and its offsets (top, right, bottom, left), z-index and
+	// pointer-events: none. Live layout positions boxes (position.go);
+	// pages lay every box out as static, as they always have.
+	position position
+	inset    [4]offset
+	z        int
+	zSet     bool // z-index isn't auto
+	noHit    bool
+	// SVG painting (svg.go), inherited.
+	svg *svgPaint
+	// grid is display: grid, which live layout lays out as a flex column
+	// (gridAsFlex), aligned by place-items or align-items and
+	// justify-items.
+	grid         bool
+	justifyItems string
+	placeItems   [2]string
 }
+
+// svgPaint is how SVG shapes are painted. Styles share the initial one
+// until a property sets another, which keeps HTML elements' styles as
+// small as they were.
+type svgPaint struct {
+	fill, stroke          paint
+	strokeWidth           float64 // user units
+	cap, join             string  // "" is butt and miter
+	evenOdd               bool
+	fillOpacity, strokeOp float64
+}
+
+var initialPaint = &svgPaint{fill: paint{kind: paintColor, c: Rgba{0, 0, 0, 1}}, strokeWidth: 1, fillOpacity: 1, strokeOp: 1}
+
+// paint is a fill or stroke: none, a color, or currentColor.
+type paint struct {
+	kind uint8
+	c    Rgba
+}
+
+const (
+	paintNone uint8 = iota
+	paintColor
+	paintCurrent
+)
+
+// position is a box's CSS position.
+type position uint8
+
+const (
+	pStatic position = iota
+	pRelative
+	pAbsolute
+	pFixed
+	pSticky
+)
+
+// offset is one of top, right, bottom and left: auto, or a percentage of
+// the containing block plus points, as calc(100% + 6px) gives.
+type offset struct {
+	set      bool
+	pct, abs float64
+}
+
+func (o offset) of(base float64) float64 { return o.pct/100*base + o.abs }
 
 // Sides index margin, padding and border.
 const (
@@ -141,6 +202,7 @@ func initialStyle() *style {
 		overflowX:  "visible",
 		overflowY:  "visible",
 		opacity:    1,
+		svg:        initialPaint,
 	}
 	for i := range s.margin {
 		s.margin[i], s.padding[i] = pt(0), pt(0)
@@ -161,6 +223,7 @@ func inherit(parent *style) *style {
 	// Decorations aren't inherited, but they are drawn under the text of
 	// descendants, which comes to the same here.
 	s.decoration = parent.decoration
+	s.svg = parent.svg
 	return s
 }
 
@@ -197,6 +260,9 @@ type styler struct {
 	// tree (LayoutTree): an element whose parent style and attributes are
 	// the same gets the same style.
 	cache map[*html.Node]cachedStyle
+	// svg takes SVG's presentation attributes (fill="none") and an
+	// <svg>'s width and height as hints: live layout draws inline SVG.
+	svg bool
 	// shared, if not nil, shares computed styles between elements with
 	// the same parent style and attributes: with no selector that looks
 	// at siblings, they match the same rules (their ancestors' styles
@@ -279,7 +345,7 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 		}
 	}
 	add(0, &st.ua)
-	for _, d := range hints(n) {
+	for _, d := range hints(n, st.svg) {
 		ds = append(ds, matched{prio: 1, d: d})
 	}
 	add(2, &st.author)
@@ -414,8 +480,24 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 }
 
 // hints turns presentational attributes into declarations.
-func hints(n *html.Node) []decl {
+func hints(n *html.Node, svg bool) []decl {
 	var out []decl
+	if svg && svgTags[n.Data] {
+		for _, a := range n.Attr {
+			switch a.Key {
+			case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity", "opacity", "display", "color":
+				out = append(out, decl{name: a.Key, value: a.Val})
+			case "width", "height":
+				if n.Data == "svg" && a.Val != "" {
+					v := a.Val
+					if isNumber(v) {
+						v += "px"
+					}
+					out = append(out, decl{name: a.Key, value: v})
+				}
+			}
+		}
+	}
 	switch n.Data {
 	case "img", "table", "td", "th", "col":
 		for _, a := range []string{"width", "height"} {
@@ -602,6 +684,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else if strings.HasPrefix(lower, "inline") {
 			s.display = dInline
 		}
+		s.grid = lower == "grid" || lower == "inline-grid"
 	case "color":
 		if c, ok := parseColor(v, parent.color); ok {
 			s.color = c
@@ -742,6 +825,16 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		s.alignItems = lower
 	case "align-self":
 		s.alignSelf = lower
+	case "justify-items":
+		s.justifyItems = lower
+	case "place-items":
+		f := strings.Fields(lower)
+		if len(f) == 1 {
+			f = append(f, f[0])
+		}
+		if len(f) == 2 {
+			s.placeItems = [2]string{f[0], f[1]}
+		}
 	case "row-gap":
 		if l, ok := lengthOf(v); ok && !l.isAuto() {
 			s.rowGap = l
@@ -806,8 +899,135 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		case "fill", "contain", "cover", "none", "scale-down":
 			s.objectFit = lower
 		}
+	case "position":
+		switch lower {
+		case "static":
+			s.position = pStatic
+		case "relative":
+			s.position = pRelative
+		case "absolute":
+			s.position = pAbsolute
+		case "fixed":
+			s.position = pFixed
+		case "sticky", "-webkit-sticky":
+			s.position = pSticky
+		}
+	case "top", "right", "bottom", "left":
+		if o, ok := parseOffset(v, em, rem); ok {
+			s.inset[map[string]int{"top": Top, "right": Right, "bottom": Bottom, "left": Left}[name]] = o
+		}
+	case "z-index":
+		if lower == "auto" {
+			s.z, s.zSet = 0, false
+		} else if z, err := strconv.Atoi(lower); err == nil {
+			s.z, s.zSet = z, true
+		}
+	case "pointer-events":
+		s.noHit = lower == "none"
+	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity":
+		s.applySVG(name, lower)
 	}
 }
+
+// applySVG sets an SVG painting property, on a copy of the paint.
+func (s *style) applySVG(name, v string) {
+	p := *s.svg
+	switch name {
+	case "fill", "stroke":
+		var pt paint
+		switch v {
+		case "none", "transparent":
+		case "currentcolor":
+			pt.kind = paintCurrent
+		default:
+			c, ok := parseColor(v, s.color)
+			if !ok {
+				return
+			}
+			pt = paint{kind: paintColor, c: c}
+		}
+		if name == "fill" {
+			p.fill = pt
+		} else {
+			p.stroke = pt
+		}
+	case "stroke-width":
+		w, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64)
+		if err != nil || w < 0 {
+			return
+		}
+		p.strokeWidth = w
+	case "stroke-linecap":
+		switch v {
+		case "butt":
+			p.cap = ""
+		case "round", "square":
+			p.cap = v
+		}
+	case "stroke-linejoin":
+		switch v {
+		case "miter", "miter-clip", "arcs":
+			p.join = ""
+		case "round", "bevel":
+			p.join = v
+		}
+	case "fill-rule":
+		p.evenOdd = v == "evenodd"
+	case "fill-opacity", "stroke-opacity":
+		o, ok := parseAlpha(v)
+		if !ok {
+			return
+		}
+		if name == "fill-opacity" {
+			p.fillOpacity = o
+		} else {
+			p.strokeOp = o
+		}
+	}
+	s.svg = &p
+}
+
+// parseOffset parses top, right, bottom or left: auto, a length, a
+// percentage, or calc() of a percentage and a length.
+func parseOffset(v string, em, rem float64) (offset, bool) {
+	lower := strings.ToLower(strings.TrimSpace(v))
+	if lower == "auto" {
+		return offset{}, true
+	}
+	if l, ok := parseLength(v, em, rem); ok {
+		switch l.u {
+		case uPt:
+			return offset{set: true, abs: l.v}, true
+		case uPct:
+			return offset{set: true, pct: l.v}, true
+		}
+		return offset{}, true
+	}
+	if !strings.HasPrefix(lower, "calc(") || !strings.HasSuffix(lower, ")") {
+		return offset{}, false
+	}
+	f := fields(strings.TrimSuffix(strings.TrimPrefix(lower, "calc("), ")"))
+	if len(f) != 3 || (f[1] != "+" && f[1] != "-") {
+		return offset{}, false
+	}
+	a, ok1 := parseOffset(f[0], em, rem)
+	b, ok2 := parseOffset(f[2], em, rem)
+	if !ok1 || !ok2 || !a.set || !b.set {
+		return offset{}, false
+	}
+	if f[1] == "-" {
+		b.pct, b.abs = -b.pct, -b.abs
+	}
+	return offset{set: true, pct: a.pct + b.pct, abs: a.abs + b.abs}, true
+}
+
+// positioned reports whether a box is a containing block for absolutely
+// positioned descendants, and paints above its static siblings.
+func (s *style) positioned() bool { return s.position != pStatic }
+
+// outOfFlow reports whether a box is taken out of the flow: absolute and
+// fixed.
+func (s *style) outOfFlow() bool { return s.position == pAbsolute || s.position == pFixed }
 
 var overflows = map[string]bool{"visible": true, "hidden": true, "clip": true, "auto": true, "scroll": true}
 

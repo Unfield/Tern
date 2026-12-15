@@ -22,6 +22,7 @@ const (
 	IImage                  //
 	ILink                   // a link annotation
 	IAnchor                 // a link target, from an id
+	IShape                  // an SVG shape (live layout only)
 )
 
 // Item is one thing to draw on a page, in points.
@@ -38,6 +39,7 @@ type Item struct {
 	Deco       string  // text: underline or line-through
 	Img        *Bitmap
 	Href       string // iLink; iAnchor: the id
+	Shape      *Shape // IShape
 }
 
 // canvas collects what layout draws.
@@ -60,6 +62,8 @@ type layouter struct {
 	live *liveCtx
 	// fgBuf is drawLine's slice, reused from line to line.
 	fgBuf []Item
+	// bl, if not nil, records the baselines of the lines drawn.
+	bl *baselines
 }
 
 type pendingMarker struct {
@@ -124,10 +128,11 @@ func (l *layouter) nextPage(y float64) float64 {
 
 // measure runs f without drawing or paginating and returns its result.
 func (l *layouter) measure(f func() float64) float64 {
-	saved, marker := l.c, l.marker
+	saved, marker, bl := l.c, l.marker, l.bl
 	l.c = &canvas{discard: true}
+	l.bl = nil // what is measured isn't where it will be
 	h := f()
-	l.c, l.marker = saved, marker
+	l.c, l.marker, l.bl = saved, marker, bl
 	return h
 }
 
@@ -302,14 +307,30 @@ func (l *layouter) block(b *box, x, y, cw float64, o blockOpts) float64 {
 	key := heightKey{cw, o}
 	for _, m := range b.heights {
 		if m.key == key {
+			if l.bl != nil && m.bl.set {
+				l.bl.see(y + m.bl.first)
+				l.bl.see(y + m.bl.last)
+			}
 			return m.h
 		}
 	}
+	// The box's baselines, relative to y, are kept with its height.
+	saved := l.bl
+	var rec baselines
+	l.bl = &rec
 	h := l.blockAt(b, x, y, cw, o)
+	l.bl = saved
+	if rec.set {
+		rec.first, rec.last = rec.first-y, rec.last-y
+		if saved != nil {
+			saved.see(y + rec.first)
+			saved.see(y + rec.last)
+		}
+	}
 	if len(b.heights) == 16 {
 		b.heights = b.heights[:copy(b.heights, b.heights[1:])]
 	}
-	b.heights = append(b.heights, heightMemo{key, h})
+	b.heights = append(b.heights, heightMemo{key, h, rec})
 	return h
 }
 
@@ -335,8 +356,18 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	deco := l.reserve()
 	var fr *Frame
+	pushed := false
 	if l.live != nil && b.src != nil && !l.c.discard {
 		fr = l.live.open(b, bx, by)
+		if st.positioned() {
+			c := l.live
+			cb := contBlock{b: b, x: bx + bd[Left], y: by + bd[Top], w: w - bd[Left] - bd[Right], depth: len(c.stack)}
+			if sh, ok := st.specHeight(cw); ok {
+				cb.h, cb.sized = sh-bd[Top]-bd[Bottom], true
+			}
+			c.cbs = append(c.cbs, cb)
+			pushed = true
+		}
 	}
 	if b.id != "" {
 		l.emit(Item{Kind: IAnchor, Y: by, Href: b.id})
@@ -352,7 +383,15 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	switch {
 	case b.kind == kImage:
 		iw, ih := l.imageSize(b, cw)
-		if !st.hidden {
+		switch {
+		case st.hidden:
+		case b.svg != nil:
+			if !l.c.discard {
+				for _, s := range b.svg.draw(iw, ih) {
+					l.emit(Item{Kind: IShape, X: cx, Y: cy, W: iw, H: ih, Shape: s})
+				}
+			}
+		default:
 			l.emit(Item{Kind: IImage, X: cx, Y: cy, W: iw, H: ih, Img: b.img})
 		}
 		ch = ih
@@ -380,6 +419,19 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	if b.href != "" && !l.c.discard {
 		l.emit(Item{Kind: ILink, X: bx, Y: by, W: w, H: h, Href: b.href})
+	}
+	if pushed {
+		c := l.live
+		cb := &c.cbs[len(c.cbs)-1]
+		cb.h, cb.sized = h-bd[Top]-bd[Bottom], true
+	}
+	if fr != nil {
+		for _, a := range b.abs {
+			l.absolute(a, b, cx, cy, cw2, h-bd[Top]-bd[Bottom]-pd[Top]-pd[Bottom])
+		}
+	}
+	if pushed {
+		l.live.cbs = l.live.cbs[:len(l.live.cbs)-1]
 	}
 	switch {
 	case fr != nil:

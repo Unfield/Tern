@@ -35,7 +35,9 @@ type Frame struct {
 	// something overflows it.
 	Extent [4]float64
 
-	pass int
+	pass  int32
+	z     int16 // z-index, or the highest inside (position.go)
+	layer int8  // paint layer among siblings (position.go)
 }
 
 // Look is the style of a frame: its box's paint and the font of the
@@ -57,6 +59,8 @@ type Look struct {
 	Clip bool
 	// ScrollX and ScrollY are overflow: auto or scroll on that axis.
 	ScrollX, ScrollY bool
+	// NoHit is pointer-events: none: touches go to what is below.
+	NoHit bool
 	// The element's font, for controls that draw their own text.
 	Font     string
 	FontSize float64
@@ -90,6 +94,8 @@ const (
 	// DBox is a background and border that is not an element's frame:
 	// an inline element's (a span with a background), a table row's.
 	DBox
+	// DShape is a shape of an inline SVG: Shape, drawn in X, Y, W, H.
+	DShape
 )
 
 // Draw is something a frame draws, relative to the frame.
@@ -103,6 +109,7 @@ type Draw struct {
 	Text       string
 	Font       string // the face's Key
 	Size       float64
+	Shape      *Shape // DShape
 }
 
 // Live lays out a changing element tree. It is not safe for concurrent
@@ -122,6 +129,7 @@ type Live struct {
 	// blocked and anon share the styles derived from a computed style:
 	// blockified (flex items) and anonymous blocks'.
 	blocked, anon map[*style]*style
+	grids         map[*style]*style
 	looks         map[Look]*Look
 
 	boxes map[*html.Node]*box
@@ -154,11 +162,16 @@ type Media struct {
 	Width, Height float64
 }
 
+// liveUA is what live layout draws that pages don't: inline SVG.
+const liveUA = `
+svg { display: inline; overflow: hidden }
+`
+
 // NewLiveMedia is NewLive for a screen: media queries match m.
 func NewLiveMedia(css, ua string, fonts *FontSet, m Media) *Live {
 	lv := &Live{fonts: fonts, boxes: map[*html.Node]*box{}, dirty: map[*html.Node]uint8{}, faces: map[*style]*Face{}}
 	lv.ua.media, lv.css.media = m, m
-	lv.ua.parse(uaCSS + ua)
+	lv.ua.parse(uaCSS + liveUA + ua)
 	lv.css.parse(css)
 	for i := range lv.css.rules {
 		lv.css.rules[i].order = i
@@ -242,21 +255,22 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 			lv.shared = map[sharedKey]*style{}
 		}
 		clear(lv.faces)
-		lv.blocked, lv.anon = nil, nil
+		lv.blocked, lv.anon, lv.grids = nil, nil, nil
 	}
 	if len(lv.faces) > 1<<14 {
 		clear(lv.faces)
 	}
 	lv.pass++
 	d := &Document{Opts: &lv.opts, Fonts: lv.fonts, images: map[string]*Bitmap{}}
-	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, viewport: vp}
+	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, viewport: vp, svg: true}
 	b := &builder{d: d, st: st, live: lv}
 	rb := b.element(root, lv.root)
 	clear(lv.dirty)
 	if rb == nil {
 		return &Frame{Node: root, W: width, Look: plainLook}
 	}
-	ctx := &liveCtx{lv: lv, pass: lv.pass}
+	ctx := &liveCtx{lv: lv, pass: int32(lv.pass)}
+	ctx.cbs = []contBlock{{w: vp.Width, h: vp.Height, sized: true}}
 	l := &layouter{d: d, faces: lv.faces, c: &canvas{}, live: ctx}
 	cw := vp.Width
 	rm := rb.st.marginsOf(cw)
@@ -317,13 +331,17 @@ func (lv *Live) rebuildAll(n *html.Node) bool { return lv.dirty[n]&dirtySelf != 
 // liveCtx is one live layout pass.
 type liveCtx struct {
 	lv    *Live
-	pass  int
+	pass  int32
 	stack []openFrame
 	root  *Frame
+	// cbs are the containing blocks for absolute boxes: the viewport,
+	// then the positioned boxes being laid out (position.go).
+	cbs []contBlock
 }
 
 type openFrame struct {
 	f    *Frame
+	b    *box
 	x, y float64 // the border box's top left, in points from the page's
 	ext  [4]float64
 }
@@ -343,7 +361,7 @@ func (c *liveCtx) top() *openFrame { return &c.stack[len(c.stack)-1] }
 // reuse places a box's frame from the last layout when the box is the
 // same and laid out with the same constraints.
 func (c *liveCtx) reuse(b *box, x, y, cw float64, o blockOpts, marker bool) (float64, bool) {
-	if marker || len(c.stack) == 0 {
+	if marker || len(c.stack) == 0 || b.outer {
 		return 0, false
 	}
 	m := b.memo(heightKey{cw, o})
@@ -353,7 +371,8 @@ func (c *liveCtx) reuse(b *box, x, y, cw float64, o blockOpts, marker bool) (flo
 	f := m.frame
 	f.pass = c.pass
 	p := c.top()
-	f.X, f.Y = (x+m.dx-p.x)*ptToPx, (y-p.y)*ptToPx
+	dx, dy := relShift(b.st, cw)
+	f.X, f.Y = (x+m.dx+dx-p.x)*ptToPx, (y+dy-p.y)*ptToPx
 	p.f.Kids = append(p.f.Kids, Kid{Frame: f})
 	p.add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])
 	return m.ret, true
@@ -374,7 +393,7 @@ func (c *liveCtx) open(b *box, bx, by float64) *Frame {
 		f.X, f.Y = (bx-p.x)*ptToPx, (by-p.y)*ptToPx
 		p.f.Kids = append(p.f.Kids, Kid{Frame: f})
 	}
-	c.stack = append(c.stack, openFrame{f: f, x: bx, y: by})
+	c.stack = append(c.stack, openFrame{f: f, b: b, x: bx, y: by})
 	return f
 }
 
@@ -404,7 +423,12 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	lk.Font, lk.FontSize, lk.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
 	lk.Clip = st.clips()
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
+	lk.NoHit = st.noHit
 	f.Look = c.lv.look(lk)
+	if dx, dy := relShift(st, fb.cw); dx != 0 || dy != 0 {
+		f.X, f.Y = f.X+dx*ptToPx, f.Y+dy*ptToPx
+	}
+	stack(f, st)
 	ext := o.ext
 	if len(f.Kids) == 0 {
 		ext = [4]float64{}
@@ -467,6 +491,8 @@ func (c *liveCtx) draw(it Item) {
 		d.H = (f.Ascent + f.Descent) * it.Size * ptToPx
 	case IRect:
 		d.Kind = DRect
+	case IShape:
+		d.Kind, d.Shape = DShape, it.Shape
 	case IBox:
 		d.Kind = DBox
 		for i := range 4 {

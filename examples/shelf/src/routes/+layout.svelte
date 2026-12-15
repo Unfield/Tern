@@ -77,4 +77,20 @@
 	main :global(.tern-auth) {
 		margin: 0 auto;
 	}
+	/* In the native app the navigation bar shows the app's name and the
+	   page's title: the header keeps only the account's links, as a line
+	   above the page. Browsers never match display-mode: native. */
+	@media (display-mode: native) {
+		header {
+			padding: 0.5rem 1.5rem 0;
+			border-bottom: 0;
+			background: none;
+		}
+		.brand {
+			display: none;
+		}
+		main {
+			margin-top: 1rem;
+		}
+	}
 </style>

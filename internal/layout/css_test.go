@@ -198,3 +198,24 @@ func mustFonts(t testing.TB) *FontSet {
 	}
 	return fs
 }
+
+// TestScreenMedia: what a native app's screen matches. display-mode:
+// native is Tern's: browsers never match it, so a rule in it is for the
+// native app only.
+func TestScreenMedia(t *testing.T) {
+	m := Media{Width: 390, Height: 844}
+	for q, want := range map[string]bool{
+		"(display-mode: native)":                       true,
+		"(display-mode: standalone)":                   true,
+		"(display-mode: browser)":                      false,
+		"not (display-mode: native)":                   false,
+		"screen and (max-width: 40rem)":                true,
+		"(min-width: 800px)":                           false,
+		"(pointer: coarse) and (display-mode: native)": true,
+		"print": false,
+	} {
+		if got := screenMediaApplies(q, m); got != want {
+			t.Errorf("%s: %v", q, got)
+		}
+	}
+}

@@ -98,7 +98,7 @@ for path in glob.glob(os.path.join(raw, "cold-*.jsonl")):
     for r in lines(path):
         app, label = r["app"], r["label"]
         p = r.get("probe") or {}
-        if platform == "ios":
+        if platform.startswith("ios"):
             add(app, f"start {label}: frame since process start (ms)", p.get("frame_since_start_ms"))
             add(app, f"start {label}: launch command to frame (ms)", r.get("launch_to_frame_ms"))
             if label == "default":
@@ -123,7 +123,7 @@ for path in glob.glob(os.path.join(raw, "scenario-*.jsonl")):
             if kind == "type" and "cpu_ms" in e:
                 typed_cpu.append(e["cpu_ms"])
             if kind:
-                if platform == "ios":
+                if platform.startswith("ios"):
                     add(app, f"{kind}: input to commit (ms)", e.get("commit_ms"))
                     add(app, f"{kind}: input to frame (ms)", e.get("frame_ms"))
                 else:
@@ -140,7 +140,7 @@ for path in glob.glob(os.path.join(raw, "scenario-*.jsonl")):
             add(app, "scroll: dropped frames per flick", e["dropped"])
             add(app, "scroll: frames with rows missing per flick", e["blank_frames"])
             add(app, "scroll: CPU per flick (% of one core)", 100 * e["cpu_ms"] / e["wall_ms"])
-        elif ev == "memory" and platform == "ios":
+        elif ev == "memory" and platform.startswith("ios"):
             if e["when"] == "screen rows":
                 add(app, "memory 1000 rows open (MB footprint)", e["footprint_mb"])
             elif e["when"] == "after bench":
@@ -174,7 +174,7 @@ for app, s in scroll.items():
 build = os.path.join(here, "results", f"{platform}-build.json")
 if os.path.exists(build):
     b = json.load(open(build))
-    for k, v in b["build_s"].items():
+    for k, v in b.get("build_s", {}).items():
         who, what = k.split("_", 1)
         add("land.tern.spike.nativetodo" if who == "tern" else "land.tern.bench.rntodo", f"build {what.replace('_', ' ')} (s)", v)
     for who, sz in b["size"].items():

@@ -8,21 +8,107 @@ Most numbers come from a simulator and an emulator on an M4 Mac, and one set fro
 
 | | iPhone 15 Pro | iOS Simulator | Android emulator |
 |---|---|---|---|
-| Cold start, default app (3 todos) | React Native faster (87 vs 108 ms) | about equal (350 vs 340 ms) | about equal (Fully drawn 126 vs 124 ms) |
-| Cold start straight onto the 1000-row screen | React Native faster (98 vs 214 ms) | React Native faster (357 vs 425 ms) | React Native faster (231 vs 123 ms) |
-| Opening the 1000-row tab | React Native faster (38 vs 135 ms to commit) | React Native faster (39 vs 91 ms) | React Native faster (103 vs 27 ms) |
-| Ticking a todo / a row | about equal (12.2 / 19.7 vs 10.7 / 17.8 ms to commit); same frame | Tern faster (2.3 / 4.1 vs 5.0 / 6.3 ms to commit); same frame | todo: React Native slightly faster (28.5 vs 25.2 ms); row: Tern faster (10.2 vs 28.0 ms) |
-| Deleting a todo | React Native faster (12.9 vs 29.3 ms to commit; on screen 3 refreshes sooner) | about equal (8.2 vs 7.2 ms to commit); same frame | equal (26.5 vs 26.6 ms) |
-| Typing on the 1000-row screen | Tern faster (13.9 vs 16.3 ms to commit, 27 vs 34 ms to the frame) | about equal (9.9 vs 11.6 ms to commit) | Tern faster (12.6 vs 27.4 ms) |
-| Scrolling 1000 rows | at 120 Hz: Tern 0 dropped frames, React Native 1 in 7706; no blank rows; Tern uses 13 % of a core, React Native 36 % | both 0 dropped frames, no blank rows; Tern uses less than half the CPU (8.5 % vs 19.5 % of a core) | both 0 late frames at the UI thread; `gfxinfo` counts more janky frames for Tern (1.5 % vs 0.8 %); Tern uses less CPU (15 % vs 25 %) |
-| Memory at idle | React Native lower (14.5 vs 20.4 MB) | React Native lower (19.4 vs 25.9 MB) | Tern lower (43.7 vs 49.9 MB PSS) |
-| Memory after the bench | Tern lower (70.9 vs 79.7 MB) | equal (84 vs 85 MB) | Tern lower (101 vs 156 MB PSS) |
-| App size | React Native smaller (5.0 vs 5.8 MB zipped) | not comparable (React Native's Simulator build has two architectures) | Tern smaller (9.5 vs 20.1 MB arm64 APK) |
-| Clean release build | – | Tern faster (15 vs 37 s) | Tern faster (12 vs 31 s) |
-| Incremental release build | – | React Native faster (6.8 vs 13.1 s) | React Native faster (5.8 vs 7.8 s) |
+| Cold start, default app (3 todos) | React Native faster (87 vs 108 ms) | about equal (365 vs 352 ms) | about equal (Fully drawn 117 vs 122 ms) |
+| Cold start straight onto the 1000-row screen | React Native faster (98 vs 214 ms; about 129 ms after the changes, preliminary) | about equal (358 vs 374 ms) | React Native slightly faster (Fully drawn 135 vs 126 ms) |
+| Opening the 1000-row tab | React Native faster (38 vs 135 ms to commit; about 59 ms after the changes, preliminary) | about equal (34.6 vs 38.2 ms to commit) | about equal (20.5 vs 22.2 ms) |
+| Ticking a todo / a row | about equal (12.2 / 19.7 vs 10.7 / 17.8 ms to commit); same frame | Tern faster (2.4 / 3.8 vs 4.8 / 6.5 ms to commit); same frame | Tern faster (todo 24.2 vs 26.4 ms; row 8.2 vs 24.9 ms) |
+| Deleting a todo | React Native faster (12.9 vs 29.3 ms to commit; on screen 3 refreshes sooner; still about 26 ms after the changes) | about equal (7.3 vs 7.5 ms to commit); same frame | about equal (25.2 vs 26.2 ms) |
+| Typing on the 1000-row screen | Tern faster (13.9 vs 16.3 ms to commit, 27 vs 34 ms to the frame) | Tern faster (8.1 vs 11.0 ms to commit) | Tern faster (11.2 vs 29.1 ms) |
+| Scrolling 1000 rows | at 120 Hz: Tern 0 dropped frames, React Native 1 in 7706; no blank rows; Tern uses 13 % of a core, React Native 36 % | no blank rows; React Native 0 dropped frames, Tern 8 in one flick of 30 (0 in two reruns); Tern uses a third of the CPU (6.5 % vs 19.5 % of a core) | both 0 late frames at the UI thread; `gfxinfo` counts more janky frames for Tern (1.5 % vs 0.8 %); Tern uses less CPU (15 % vs 25 %) |
+| Memory at idle | React Native lower (14.5 vs 20.4 MB) | React Native lower (19.3 vs 25.9 MB) | Tern lower (44.1 vs 50.2 MB PSS) |
+| Memory after the bench | Tern lower (70.9 vs 79.7 MB) | Tern slightly lower (81 vs 85 MB) | Tern lower (93 vs 155 MB PSS) |
+| App size | React Native smaller (5.0 vs 5.8 MB zipped) | not comparable (React Native's Simulator build has two architectures) | Tern smaller (9.6 vs 20.1 MB arm64 APK) |
+| Clean release build | – | Tern faster (17 vs 43 s) | Tern faster (10 vs 34 s) |
+| Incremental release build | – | React Native faster (7.1 vs 14.1 s) | React Native faster (6.1 vs 8.6 s) |
 | Save to screen in development | – | about equal (144 vs 158 ms) | not measured |
 
-In this app, neither framework is clearly faster at what a user sees. Both scroll the 1000 rows without visible stutter, at 120 Hz on the iPhone too. Tern's advantages are less CPU while scrolling and typing (a third of React Native's on the iPhone), faster typing on the 1000-row screen, a smaller Android APK, faster clean builds, and less memory after the bench on the iPhone and on Android. React Native's are a faster cold start on the iPhone, a much faster start on and switch to a large screen, a faster delete in a list of 500 on the iPhone, less memory at idle on iOS, a slightly smaller iPhone app, fewer janky frames in Android's own frame statistics, and faster incremental builds.
+The Simulator and Android columns are from after the changes described in [Start-up and long lists, before and after](#start-up-and-long-lists-before-and-after); the iPhone column is from before them, with preliminary single runs after them in brackets, because the phone was locked when the full suite was run again.
+
+In this app, neither framework is clearly faster at what a user sees. Both scroll the 1000 rows without visible stutter, at 120 Hz on the iPhone too. Tern's advantages are less CPU while scrolling and typing (a third of React Native's on the iPhone), faster typing on the 1000-row screen, a smaller Android APK, faster clean builds, and less memory after the bench on the iPhone and on Android. React Native's are a faster cold start on the iPhone, a faster start on and switch to a large screen on the iPhone (the gap is now much smaller; on the Simulator and the emulator it is gone), a faster delete in a list of 500 on the iPhone, less memory at idle on iOS, a slightly smaller iPhone app, fewer janky frames in Android's own frame statistics, and faster incremental builds.
+
+## Start-up and long lists, before and after
+
+The first comparison showed Tern losing at opening the 1000-row tab, starting on it, the small cold start on the iPhone, and deleting a todo on the iPhone. These were the costs, from Go's CPU profiles of the headless app (`go test -bench 'OpenRows|MountRows|Delete500' ./core` in `examples/native-todo`, with `-cpuprofile`), Instruments on the Simulator and the phone, and the hosts' own timings (`-verbose`):
+
+- **Opening the 1000-row tab** (135 ms on the iPhone). Svelte rendered all 1000 rows in the tap's update, Go laid out all of them and made views for the rows within a screen of the visible ones (about 210), and the host created those views, all before the first frame. Most of the time was the compiled Svelte bundle: creating the rows' elements and their reactive proxies, and a `filter` over the rows. `Array.isArray` returned false for a Svelte proxy in Tern's JavaScript engine, so array methods on a proxied array took a slow path through the proxy's traps for every element.
+- **Starting on the 1000-row tab** (214 ms): the same work inside the first mount, plus measuring the system font's faces (4.5 ms on the main thread on the phone).
+- **Tick scheduling.** The iOS host ran queued work (timers, responses) on the main queue as soon as it was queued. Work queued in a tap's update ran before Core Animation committed that update's frame, so the frame waited for it.
+- **Deleting a todo** (29 ms on the iPhone, 8 ms on the Simulator). The JavaScript is about 3.4 ms on the M4. Most of it is Svelte's own bookkeeping for a `splice` through the proxy of a 500-item array: every moved element is a reactive write (`set`, `mark_reactions`, the batch's bookkeeping), and Svelte's effect graph is pruned with linear searches. On the phone the same code takes 15–25 ms when the tap comes after the app has been idle for a while, and about 5 ms when taps come back to back: the phone's cores are clocked down and the 500-item structures are no longer in the caches. Garbage collection was not the cause: collecting less often didn't change the time.
+- **The small cold start** (108 ms on the iPhone). About 50 ms pass before the app's view controller loads (the dynamic loader, Go's runtime start and UIKit); Tern's own start then takes 12–16 ms (fonts, mounting, applying the views); UIKit's navigation bar and tab bar take the rest before the first commit.
+
+What changed:
+
+- **Long lists render progressively.** An `{#each}` over more than 40 items renders its first 20 in the update that creates it and the rest 40 at a time on later ticks, as `FlatList` renders its first rows and then batches. Later changes to the array render at once, as before. Only the screen's visible rows get views in the first frame; the margin of a screen above and below follows on the next tick. (See [Long lists](native.md#long-lists).)
+- **Ticks run after the frame.** The iOS host runs queued work when the main run loop is about to sleep, after Core Animation's commit, so a timer set in an update never delays that update's frame.
+- **Work moved off the start path.** The bundle's modules run on a background thread while UIKit sets up, and the system font is measured on a background queue.
+- **Tern's JavaScript engine.** `Array.isArray` sees through proxies; array methods on a proxy follow the specification's steps instead of copying the array; `includes` and `indexOf` compare objects directly; `Map` and `Set` keys don't allocate. A delete allocates 33 000 objects instead of 53 000.
+- **A bug fixed on the way:** a filter that showed no todos removed the list's anchor node, and inserting it again failed ("insert of unknown node").
+
+### Before and after: iOS Simulator
+
+| | Tern before | Tern after | React Native (same run) |
+|---|---|---|---|
+| Cold start, default: frame since process start | 350 | 365 | 352 |
+| Cold start, 1000-row tab: frame since process start | 425 | 358 | 374 |
+| Open the 1000-row tab: input to commit | 90.5 | 34.6 | 38.2 |
+| Open the 1000-row tab: input to frame | 107 | 58.1 | 54.5 |
+| Delete the first todo: input to commit | 8.17 | 7.28 | 7.51 |
+| Tick a todo: input to commit | 2.33 | 2.39 | 4.75 |
+| Tick a row: input to commit | 4.14 | 3.79 | 6.53 |
+| Type a character: input to commit | 9.89 | 8.11 | 11.0 |
+| Typing: CPU time per keystroke | 13.4 | 13.2 | 16.2 |
+| Scroll: CPU per flick (% of one core) | 8.5 | 6.5 | 19.5 |
+| Scroll: dropped frames, all 30 flicks | 0 | 8 (in one flick) | 0 |
+| Memory 3 s after start (MB) | 25.9 | 25.9 | 19.3 |
+| Memory with the 1000 rows open (MB) | 73.9 | 65.7 | 71.4 |
+| Memory after the bench (MB) | 84.1 | 81.0 | 84.7 |
+| `.app` zipped (MB) | 5.86 | 5.88 | 9.63 |
+| Clean Release build (s) | 15.1 | 16.8 | 42.9 |
+
+Medians, milliseconds unless noted; n as in the full table below. The small cold start moved by 15 ms, within this measurement's spread (p90 414 against 376 ms before); React Native's moved by 12 ms in the same run. The 8 dropped frames were one hitch of 121 ms in the eighth flick of Tern's third run, long after the list had finished rendering; two more runs of Tern's scenario afterwards dropped none in 20 flicks. Build times moved for both apps (React Native's clean build went from 37 to 43 s): the Mac was busier.
+
+### Before and after: Android emulator
+
+| | Tern before | Tern after | React Native (same run) |
+|---|---|---|---|
+| Cold start, default: Fully drawn | 126 | 117 | 122 |
+| Cold start, 1000-row tab: Fully drawn | 231 | 135 | 126 |
+| Cold start, 1000-row tab: frame since process start | 199 | 102 | 88 |
+| Open the 1000-row tab: input to drawn frame | 103 | 20.5 | 22.2 |
+| Delete the first todo: input to drawn frame | 26.5 | 25.2 | 26.2 |
+| Tick a todo: input to drawn frame | 28.5 | 24.2 | 26.4 |
+| Tick a row: input to drawn frame | 10.2 | 8.18 | 24.9 |
+| Type a character: input to drawn frame | 12.6 | 11.2 | 29.1 |
+| Typing: CPU time per keystroke | 7.32 | 7.50 | 12.2 |
+| Scroll: CPU per flick (% of one core) | 15.2 | 15.3 | 25.4 |
+| Scroll: janky frames (`gfxinfo`) | 1.47 % | 1.48 % | 0.81 % |
+| Memory 3 s after start (MB PSS) | 43.7 | 44.1 | 50.2 |
+| Memory with the 1000 rows open (MB PSS) | 93.1 | 78.1 | 84.5 |
+| Memory after the bench (MB PSS) | 101 | 92.8 | 155 |
+| APK, arm64-v8a (MB) | 9.53 | 9.56 | 20.1 |
+| Clean Release build (s) | 11.6 | 10.2 | 33.9 |
+
+### Before and after: iPhone 15 Pro
+
+The phone was locked when the suite was run again, so `run-ios-device.sh` couldn't launch the apps, and the iPhone table further down is still the one from before. These are the numbers from development runs of the same build with the same XCUITest and probe: one scenario run (n = 10 for the taps), and 10 cold starts each. They are preliminary and will be replaced by a full run.
+
+| | Tern before | Tern after (preliminary) | React Native (before) | Target |
+|---|---|---|---|---|
+| Cold start, default: frame since process start | 108 | about 110 | 86.8 | ≤ 90 |
+| Cold start, 1000-row tab: frame since process start | 214 | 129 | 97.8 | ≤ 120 |
+| Open the 1000-row tab: input to commit | 135 | 56–59 | 37.9 | ≤ 50 |
+| Delete the first todo: input to commit | 29.3 | 26.1 | 12.9 | ≤ 15 |
+| Tick a todo: input to commit | 12.2 | 9.5 | 10.7 | |
+| Tick a row: input to commit | 19.7 | 17.1 | 17.8 | |
+| Type a character: input to commit | 13.9 | 14.0 | 16.3 | |
+| Memory 3 s after start (MB) | 20.4 | 20.0 | 14.5 | |
+
+None of the four targets is reached on the phone:
+
+- **Opening the tab** is now 56–59 ms to commit: about 30 ms of JavaScript in Go (the tab's update, which still destroys the 500 todos' rows and creates the first rows and their proxies), 12 ms applying the 114 patches in Swift (2.6 ms of it decoding them), and the layout. The filter that counts ticked rows still touches all 1000 rows once.
+- **Starting on the tab** is 129 ms; the first frame waits for the same work as opening it, inside the mount.
+- **The small cold start** didn't change: Tern's own part went from 19 to 12 ms (fonts 4.5 → 0.3 ms, mounting 8.5 → 5.6 ms), but the view controller loads about 50 ms after the process started, and UIKit's tab and navigation bars take about 20 ms before the first commit. React Native's app has no navigation bar.
+- **Delete** stays at about 26 ms. The work is Svelte's reactivity for a `splice` through a 500-item proxied array, about 3.4 ms on the M4 and 5 ms on the phone when warm; after the 700 ms pause between the bench's taps the phone takes 15–25 ms for the same code. Closing this would need Svelte to move fewer reactive values per delete (for example a list that isn't a deep proxy, `$state.raw`), which changes the app, not Tern.
 
 ## The two apps
 
@@ -94,7 +180,7 @@ The development loop (`dev-loop-ios.sh`) saves a change to the status line's tex
 
 ## iPhone 15 Pro
 
-Both apps as signed Release builds (team-signed, arm64), installed with `devicectl` over Wi-Fi, driven by the same XCUITest as on the Simulator (it ran reliably over Wi-Fi, so the in-app scripted mode wasn't needed). Both apps' `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`, so `CADisplayLink`, scrolling and animations run at up to 120 Hz in both; the probe asks its display link for 120 Hz. `run-ios-device.sh` builds, installs and measures. Cold starts are launched with `devicectl device process launch --terminate-existing`; the time is the probe's "frame since process start", the same as on the Simulator (the launch command's time isn't comparable over Wi-Fi). There is no `footprint` tool on the phone, so memory is the probe's `phys_footprint`.
+This section is from before the changes above (see [Before and after: iPhone 15 Pro](#before-and-after-iphone-15-pro) for preliminary numbers after them). Both apps as signed Release builds (team-signed, arm64), installed with `devicectl` over Wi-Fi, driven by the same XCUITest as on the Simulator (it ran reliably over Wi-Fi, so the in-app scripted mode wasn't needed). Both apps' `Info.plist` sets `CADisableMinimumFrameDurationOnPhone`, so `CADisplayLink`, scrolling and animations run at up to 120 Hz in both; the probe asks its display link for 120 Hz. `run-ios-device.sh` builds, installs and measures. Cold starts are launched with `devicectl device process launch --terminate-existing`; the time is the probe's "frame since process start", the same as on the Simulator (the launch command's time isn't comparable over Wi-Fi). There is no `footprint` tool on the phone, so memory is the probe's `phys_footprint`.
 
 | | Tern median | p90 | p95 | React Native median | p90 | p95 | n (each) |
 |---|---|---|---|---|---|---|---|
@@ -139,42 +225,42 @@ How the iPhone differs from the Simulator:
 
 ## iOS Simulator
 
-Medians, with p90 and p95; n is the number of samples. Latencies are in milliseconds.
+After the changes above. Medians, with p90 and p95; n is the number of samples. Latencies are in milliseconds.
 
 | | Tern median | p90 | p95 | React Native median | p90 | p95 | n (each) |
 |---|---|---|---|---|---|---|---|
-| Cold start, default: frame since process start | 350 | 376 | 402 | 340 | 351 | 358 | 12 |
-| Cold start, default: launch command to frame | 442 | 469 | 495 | 434 | 445 | 451 | 12 |
-| Cold start, 1000-row tab: frame since process start | 425 | 444 | 451 | 357 | 365 | 370 | 12 |
-| Cold start, 1000-row tab: launch command to frame | 519 | 537 | 545 | 453 | 462 | 463 | 12 |
-| Tick a todo (500 todos): input to commit | 2.33 | 2.81 | 7.38 | 4.96 | 5.86 | 5.92 | 30 |
-| Tick a todo: input to frame | 16.1 | 16.1 | 16.2 | 16.0 | 16.1 | 16.1 | 30 |
-| Delete the first todo: input to commit | 8.17 | 9.35 | 11.4 | 7.19 | 7.82 | 8.05 | 30 |
-| Delete the first todo: input to frame | 16.0 | 16.1 | 16.1 | 16.1 | 16.1 | 16.1 | 30 |
-| Open the 1000-row tab: input to commit | 90.5 | 106 | 106 | 38.9 | 69.0 | 69.0 | 3 |
-| Open the 1000-row tab: input to frame | 107 | 122 | 122 | 55.4 | 85.4 | 85.4 | 3 |
-| Tick a row (1000 rows): input to commit | 4.14 | 4.71 | 4.92 | 6.34 | 7.19 | 7.53 | 30 |
+| Cold start, default: frame since process start | 365 | 414 | 480 | 352 | 398 | 406 | 12 |
+| Cold start, default: launch command to frame | 462 | 542 | 633 | 484 | 511 | 562 | 12 |
+| Cold start, 1000-row tab: frame since process start | 358 | 382 | 390 | 374 | 385 | 407 | 12 |
+| Cold start, 1000-row tab: launch command to frame | 452 | 490 | 504 | 474 | 497 | 521 | 12 |
+| Tick a todo (500 todos): input to commit | 2.39 | 6.53 | 8.08 | 4.75 | 5.86 | 6.32 | 30 |
+| Tick a todo: input to frame | 16.1 | 16.1 | 16.1 | 16.1 | 16.1 | 16.1 | 30 |
+| Delete the first todo: input to commit | 7.28 | 9.95 | 12.0 | 7.51 | 8.25 | 8.38 | 30 |
+| Delete the first todo: input to frame | 16.1 | 16.1 | 16.1 | 16.0 | 16.1 | 16.1 | 30 |
+| Open the 1000-row tab: input to commit | 34.6 | 52.4 | 52.4 | 38.2 | 62.7 | 62.7 | 3 |
+| Open the 1000-row tab: input to frame | 58.1 | 68.9 | 68.9 | 54.5 | 79.1 | 79.1 | 3 |
+| Tick a row (1000 rows): input to commit | 3.79 | 4.21 | 4.43 | 6.53 | 7.49 | 7.80 | 30 |
 | Tick a row: input to frame | 16.0 | 16.1 | 16.1 | 16.0 | 16.1 | 16.1 | 30 |
-| Type a character (1000 rows): input to commit | 9.89 | 13.8 | 22.4 | 11.6 | 16.4 | 20.8 | 69 |
-| Type a character: input to frame | 28.3 | 40.5 | 47.5 | 31.6 | 42.1 | 49.2 | 69 |
-| Typing: CPU time per keystroke | 13.4 | 14.9 | 14.9 | 19.4 | 22.0 | 22.0 | 3 runs |
-| Scroll: dropped frames per flick | 0 | 0 | 0 | 0 | 0 | 0 | 30 flicks |
+| Type a character (1000 rows): input to commit | 8.11 | 14.5 | 19.2 | 11.0 | 17.6 | 21.8 | 69 |
+| Type a character: input to frame | 27.3 | 41.7 | 45.7 | 34.2 | 45.3 | 49.3 | 69 |
+| Typing: CPU time per keystroke | 13.2 | 16.7 | 16.7 | 16.2 | 19.1 | 19.1 | 3 runs |
+| Scroll: dropped frames per flick | 0 | 0 | 1 | 0 | 0 | 0 | 30 flicks |
 | Scroll: frames with visible rows missing | 0 | 0 | 0 | 0 | 0 | 0 | 30 flicks |
-| Scroll: worst frame interval | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 | 16.7 | 30 flicks |
-| Scroll: CPU per flick (% of one core) | 8.5 | 9.6 | 10.2 | 19.5 | 22.1 | 22.4 | 30 flicks |
-| Memory 3 s after start, default (MB footprint) | 25.9 | 26.1 | 26.2 | 19.4 | 19.5 | 19.6 | 12 |
-| Memory with the 1000 rows open (MB) | 73.9 | 74.5 | 74.5 | 71.8 | 72.0 | 72.0 | 3 |
-| Memory after the bench (MB) | 84.1 | 84.8 | 84.8 | 85.1 | 85.5 | 85.5 | 3 |
+| Scroll: worst frame interval | 16.7 | 16.7 | 33.3 | 16.7 | 16.7 | 16.7 | 30 flicks |
+| Scroll: CPU per flick (% of one core) | 6.5 | 7.6 | 7.7 | 19.5 | 20.8 | 21.5 | 30 flicks |
+| Memory 3 s after start, default (MB footprint) | 25.9 | 26.2 | 26.2 | 19.3 | 19.5 | 19.6 | 12 |
+| Memory with the 1000 rows open (MB) | 65.7 | 69.6 | 69.6 | 71.4 | 71.7 | 71.7 | 3 |
+| Memory after the bench (MB) | 81.0 | 81.4 | 81.4 | 84.7 | 85.2 | 85.2 | 3 |
 
-Over all flicks: Tern 5153 frames scrolled, React Native 5021, none dropped in either.
+Over all flicks: Tern 5101 frames scrolled with 8 dropped, all in one flick (a 121 ms hitch in the eighth flick of the third run; two more runs afterwards dropped none), React Native 5145 with none dropped.
 
 Builds, size and development (one build each; development loop: 8 saves):
 
 | | Tern | React Native |
 |---|---|---|
-| Clean Release build | 15.1 s | 37.3 s |
-| Clean, empty Go build cache | 32.1 s | – |
-| Incremental build (one string changed) | 13.1 s | 6.8 s |
+| Clean Release build | 16.8 s | 42.9 s |
+| Clean, empty Go build cache | 32.4 s | – |
+| Incremental build (one string changed) | 14.1 s | 7.1 s |
 | `.app` on disk (Simulator) | 15.7 MB (arm64) | 28.6 MB (arm64 and x86_64) |
 | `.app` zipped | 5.9 MB | 9.6 MB |
 | Save to on screen (median, p90) | 144 ms, 1196 ms | 158 ms, 190 ms |
@@ -183,43 +269,43 @@ Tern's p90 in the development loop is the first save after `tern native dev` sta
 
 ## Android emulator
 
-Medians, with p90 and p95. "Drawn frame" is the pre-draw of the first frame that shows the change.
+After the changes above. Medians, with p90 and p95. "Drawn frame" is the pre-draw of the first frame that shows the change.
 
 | | Tern median | p90 | p95 | React Native median | p90 | p95 | n (each) |
 |---|---|---|---|---|---|---|---|
-| Cold start, default: `am start -W` TotalTime | 83 | 93 | 99 | 92 | 99 | 105 | 12 |
-| Cold start, default: Fully drawn | 126 | 132 | 144 | 124 | 138 | 144 | 12 |
-| Cold start, default: frame since process start | 93 | 99 | 100 | 86 | 103 | 107 | 12 |
-| Cold start, 1000-row tab: `am start -W` TotalTime | 86 | 98 | 102 | 89 | 98 | 98 | 12 |
-| Cold start, 1000-row tab: Fully drawn | 231 | 244 | 245 | 123 | 140 | 140 | 12 |
-| Cold start, 1000-row tab: frame since process start | 199 | 209 | 214 | 87 | 103 | 110 | 12 |
-| Tick a todo (500 todos): input to drawn frame | 28.5 | 33.6 | 53.0 | 25.2 | 34.1 | 65.2 | 30 |
-| Delete the first todo: input to drawn frame | 26.5 | 31.7 | 32.4 | 26.6 | 33.4 | 34.7 | 30 |
-| Open the 1000-row tab: input to drawn frame | 103 | 104 | 104 | 27.1 | 32.5 | 32.5 | 3 |
-| Tick a row (1000 rows): input to drawn frame | 10.2 | 16.9 | 44.8 | 28.0 | 33.4 | 52.6 | 30 |
-| Type a character (1000 rows): input to drawn frame | 12.6 | 17.2 | 18.6 | 27.4 | 33.8 | 34.2 | 69 |
-| Typing: CPU time per keystroke | 7.3 | 7.8 | 7.8 | 12.4 | 12.5 | 12.5 | 3 runs |
+| Cold start, default: `am start -W` TotalTime | 85 | 95 | 100 | 90 | 96 | 113 | 12 |
+| Cold start, default: Fully drawn | 117 | 129 | 131 | 122 | 135 | 146 | 12 |
+| Cold start, default: frame since process start | 84 | 91 | 95 | 86 | 97 | 100 | 12 |
+| Cold start, 1000-row tab: `am start -W` TotalTime | 89 | 97 | 116 | 91 | 95 | 96 | 12 |
+| Cold start, 1000-row tab: Fully drawn | 135 | 158 | 172 | 126 | 140 | 143 | 12 |
+| Cold start, 1000-row tab: frame since process start | 102 | 123 | 147 | 88 | 102 | 107 | 12 |
+| Tick a todo (500 todos): input to drawn frame | 24.2 | 33.3 | 53.9 | 26.4 | 33.2 | 55.0 | 30 |
+| Delete the first todo: input to drawn frame | 25.2 | 29.9 | 31.4 | 26.2 | 32.4 | 33.3 | 30 |
+| Open the 1000-row tab: input to drawn frame | 20.5 | 31.6 | 31.6 | 22.2 | 34.5 | 34.5 | 3 |
+| Tick a row (1000 rows): input to drawn frame | 8.2 | 17.1 | 45.8 | 24.9 | 32.7 | 59.7 | 30 |
+| Type a character (1000 rows): input to drawn frame | 11.2 | 16.7 | 17.0 | 29.1 | 34.2 | 34.8 | 69 |
+| Typing: CPU time per keystroke | 7.5 | 7.7 | 7.7 | 12.2 | 12.5 | 12.5 | 3 runs |
 | Scroll: late frames at the UI thread (Choreographer) | 0 | 0 | 0 | 0 | 0 | 0 | 3 runs |
 | Scroll: frames with visible rows missing | 0 | 0 | 0 | 0 | 0 | 0 | 3 runs |
-| Scroll (`gfxinfo`): frames rendered | 1355 | 1359 | 1359 | 1353 | 1354 | 1354 | 3 runs |
-| Scroll (`gfxinfo`): janky frames | 20 (1.47 %) | 20 | 20 | 11 (0.81 %) | 11 | 11 | 3 runs |
-| Scroll (`gfxinfo`): frame time p90 / p99 | 18 / 22 | | | 19 / 22 | | | 3 runs |
-| Scroll: CPU over the 10 flicks (% of one core) | 16.5 | 16.5 | 16.5 | 27.8 | 28.0 | 28.0 | 3 runs |
-| Memory 3 s after start, default (MB PSS) | 43.7 | 44.0 | 44.1 | 49.9 | 50.1 | 50.1 | 12 |
-| Memory 3 s after start, default (MB RSS) | 139 | 140 | 140 | 152 | 153 | 153 | 12 |
-| Memory with the 1000 rows open (MB PSS) | 93.1 | 94.0 | 94.0 | 84.8 | 85.1 | 85.1 | 3 |
-| Memory with the 1000 rows open (MB RSS) | 192 | 192 | 192 | 189 | 189 | 189 | 3 |
-| Memory after the bench (MB PSS) | 101 | 105 | 105 | 156 | 156 | 156 | 3 |
-| Memory after the bench (MB RSS) | 208 | 208 | 208 | 263 | 263 | 263 | 3 |
+| Scroll (`gfxinfo`): frames rendered | 1352 | 1358 | 1358 | 1350 | 1351 | 1351 | 3 runs |
+| Scroll (`gfxinfo`): janky frames | 20 (1.48 %) | 21 | 21 | 11 (0.81 %) | 11 | 11 | 3 runs |
+| Scroll (`gfxinfo`): frame time p90 / p99 | 18 / 22 | | | 18 / 22 | | | 3 runs |
+| Scroll: CPU over the 10 flicks (% of one core) | 16.6 | 16.6 | 16.6 | 27.7 | 27.8 | 27.8 | 3 runs |
+| Memory 3 s after start, default (MB PSS) | 44.1 | 44.6 | 44.8 | 50.2 | 50.3 | 50.3 | 12 |
+| Memory 3 s after start, default (MB RSS) | 140 | 140 | 140 | 153 | 153 | 153 | 12 |
+| Memory with the 1000 rows open (MB PSS) | 78.1 | 78.1 | 78.1 | 84.5 | 84.6 | 84.6 | 3 |
+| Memory with the 1000 rows open (MB RSS) | 176 | 177 | 177 | 188 | 190 | 190 | 3 |
+| Memory after the bench (MB PSS) | 92.8 | 93.2 | 93.2 | 155 | 156 | 156 | 3 |
+| Memory after the bench (MB RSS) | 196 | 197 | 197 | 263 | 264 | 264 | 3 |
 
 `gfxinfo` is reset before the first flick and dumped after the last; it covers the flicks and the 2.5 s pauses between them. Its "janky" counts frames that missed their deadline anywhere in the pipeline, including the render thread; the probe's Choreographer count only sees the UI thread, where neither app was late.
 
 | | Tern | React Native |
 |---|---|---|
-| Clean Release build | 11.6 s | 31.4 s |
-| Clean, empty Go build cache | 26.9 s | – |
-| Incremental build (one string changed) | 7.8 s | 5.8 s |
-| APK, arm64-v8a | 9.5 MB | 20.1 MB |
+| Clean Release build | 10.2 s | 33.9 s |
+| Clean, empty Go build cache | 25.8 s | – |
+| Incremental build (one string changed) | 8.6 s | 6.1 s |
+| APK, arm64-v8a | 9.6 MB | 20.1 MB |
 | APK, the template's four ABIs | – | 54.8 MB |
 
 `TotalTime` is about the same for both: it ends at the activity's first frame, which for React Native is usually still empty and for Tern already shows the todos. Fully drawn is the comparable number.
@@ -229,7 +315,7 @@ Medians, with p90 and p95. "Drawn frame" is the pre-draw of the first frame that
 - **"Input to commit" and "input to drawn frame" are not "on glass".** They stop when the main thread hands the frame on. On the Simulator, "input to frame" adds the wait for the next display refresh: every tap here lands in the next frame (16.7 ms at 60 Hz) in both apps, so both look the same to a user, and the commit times say how much of the frame budget each framework used.
 - **The tick and delete commits differ by a few milliseconds on the Simulator.** At 60 Hz a frame is 16.7 ms, and at 120 Hz 8.3 ms. On the iPhone at 120 Hz the ticks still show on the same refresh in both apps; the delete doesn't (see the iPhone section).
 - **Typing on iOS is dominated by UIKit.** Inserting a character into a `UITextField` costs both apps 8–10 ms on the Simulator before either framework runs (the text system, autocorrection, the keyboard). The difference between the frameworks is a small part of the number.
-- **Opening the 1000-row tab** is where the designs differ most. Tern renders all 1000 rows into its element tree and lays them out, and only the views are windowed (about 210 views at rest, at most about 320 while scrolling). `FlatList` renders 10 rows at first and the rest in later batches, off the main thread. React Native shows the screen sooner; Tern has every row laid out when it does.
+- **Opening the 1000-row tab** is where the designs differ most. Both now render the first rows at once and the rest in batches: `FlatList` 10 rows, then batches; Tern 20 rows, then 40 per tick, on the main thread between frames. Once all rows are rendered, Tern holds all 1000 in its element tree and lays them out, and only the views are windowed (about 210 views at rest, at most about 320 while scrolling); `FlatList` keeps a window of rendered rows.
 - **Blank rows.** Neither app showed a frame with visible rows missing during the flicks: `FlatList` kept up with these flicks on the Simulator and the emulator. Faster flings or a slower phone could change that for either app.
 - **Memory** on iOS is the footprint (dirty and compressed memory), on Android PSS, which includes the app's share of the runtime's and zygote's memory. React Native's Hermes and Tern's Go heap grow differently: Go keeps freed memory a while before it returns it. The "after the bench" number is taken 2 s after the typing ends.
 - **CPU** counts every thread of the process. React Native's includes the JavaScript thread, Tern's the Go runtime's threads.
@@ -259,12 +345,12 @@ Medians, with p90 and p95. "Drawn frame" is the pre-draw of the first frame that
 
 **Tern loses**
 
-- **Showing a large screen**: starting on the 1000-row tab and switching to it are both slower; on the iPhone, 214 against 98 ms to start and 135 against 38 ms to switch. Tern builds and lays out all 1000 rows (the elements and their boxes) before the first frame; `FlatList` renders 10. This is the cost of Tern's model, in which the page is a full document laid out by CSS and only the views are windowed. Rendering rows lazily inside Tern, or laying out only what is visible, would close the gap.
-- **Memory at idle on iOS**: 20 MB against 15 MB on the iPhone (26 against 19 MB on the Simulator) for the small app. The Go runtime and its heap, the compiled bundle and the CSS layouter are loaded up front. With the 1000 rows open Tern is also a little higher on both platforms (74 against 72 MB on iOS, 93 against 85 MB PSS on Android): it holds an element and a box for every row.
+- **Showing a large screen on the iPhone**: starting on the 1000-row tab and switching to it were both slower, 214 against 98 ms to start and 135 against 38 ms to switch. Tern now renders the first 20 rows of a long list and the rest on later ticks, as `FlatList` does: on the Simulator and the Android emulator Tern now opens the tab as fast as React Native and starts on it as fast or within 10 ms, and on the iPhone it is about 129 and 56–59 ms (preliminary). What remains on the phone is the tab's update in the compiled bundle (destroying the 500 todos' rows, creating the first rows, a filter over all 1000) and applying the views in Swift.
+- **Memory at idle on iOS**: 20 MB against 15 MB on the iPhone (26 against 19 MB on the Simulator) for the small app. The Go runtime and its heap, the compiled bundle and the CSS layouter are loaded up front. With the 1000 rows open Tern used to be a little higher too; it is now lower (66 against 71 MB on the Simulator, 78 against 85 MB PSS on Android).
 - **Janky frames in Android's `gfxinfo`**: 1.5 % of the frames during the flicks against 0.8 %. The UI thread wasn't late in either app; the difference is later in the pipeline. Why wasn't measured; a render-thread trace (Perfetto) would show it.
-- **Ticking a todo on Android**: 28.5 ms against 25.2 ms to the drawn frame in the list of 500 todos. On the Simulator Tern was faster at the same step.
-- **Deleting from a long list on the iPhone**: 29 against 13 ms to commit in the list of 500 todos, three refreshes later on screen. Not profiled; see the iPhone section.
-- **Cold start on the iPhone**: 108 against 87 ms for the small app. On the Simulator and the Android emulator the two were equal.
+- **Deleting from a long list on the iPhone**: 29 against 13 ms to commit in the list of 500 todos, three refreshes later on screen; about 26 ms after the changes. The time is Svelte's reactivity for a `splice` through the 500-item proxied array, and on the phone it triples after the app has been idle (see [Before and after](#start-up-and-long-lists-before-and-after)).
+- **Cold start on the iPhone**: 108 against 87 ms for the small app, about the same after the changes. On the Simulator and the Android emulator the two are equal. Tern's own start takes 12 ms of it; the rest is the process start before the view controller loads and UIKit's tab and navigation bars.
+- **One hitch while scrolling on the Simulator**: in the run after the changes, one flick of Tern's 30 had a 121 ms frame (8 dropped frames); two more runs had none. Its cause wasn't found.
 - **App size on the iPhone**: 5.8 against 5.0 MB zipped, 15.7 against 14.9 MB installed. The Go runtime and the layouter in one binary weigh about as much as Hermes and the React Native core.
 - **Incremental builds**: changing one string rebuilds the Go package of the whole bundle and runs `gomobile bind` again (8–13 s); React Native only rebundles the JavaScript (6–7 s). In development the difference doesn't apply: both reload in about 150 ms.
 Tern has no JavaScript engine to start, but that isn't an advantage at cold start: starting the Go runtime and mounting the compiled bundle costs as much as Hermes with its precompiled bytecode, or more on the iPhone.

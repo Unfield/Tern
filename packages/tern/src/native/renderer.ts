@@ -28,6 +28,9 @@
 //   [13, screen, url]       a screen shows another URL
 //   [14, id]                focus an element (a text field)
 //   [15, 0, url]            open a URL in the system's browser
+//   [16, 0, tabs]           show a tab bar: tabs is JSON, [{path, title, icon}]
+//   [17, screen, tab]       the next screen opens in tab's stack (before 11)
+//   [18, tab]               show a tab
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -55,15 +58,22 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1];
 
 let ops: (string | number)[] = [];
+
+/** Fields made since the last drain, whose first value it keeps. */
+const fresh: NativeNode[] = [];
 
 /** Every live element by id, so the host can address them in events. */
 export const nodes = new Map<number, NativeNode>();
 
 /** Returns the operations recorded since the last call, flat, and forgets them. */
 export function drain(): (string | number)[] {
+	// A field's first value is the one it was rendered with, in the flush
+	// that made it: what a later render or the user sets isn't (reset).
+	for (const f of fresh) f.defaultValue ??= f.value ?? '';
+	fresh.length = 0;
 	const out = ops;
 	ops = [];
 	return out;
@@ -323,7 +333,6 @@ function setAttr(e: NativeNode, k: string, v: unknown): void {
 	e.attrs[k] = v;
 	if (k === 'value') {
 		e.value = v == null ? '' : String(v);
-		e.defaultValue ??= e.value;
 	} else if (k === 'checked') e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? '' : String(v));
 }
@@ -448,6 +457,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 	},
 	createElement(name) {
 		const n = node('element', name);
+		if (name === 'input' || name === 'textarea' || name === 'select') fresh.push(n);
 		ops.push(0, n.id, name);
 		return n;
 	},

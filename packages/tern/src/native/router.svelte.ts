@@ -13,6 +13,11 @@
 // to the same path with another query (a filter), or with replaceState,
 // it renders in place; to a path that is lower in the stack, it pops back
 // to it. The host's back button and swipe pop.
+//
+// With tabs (tern.json's mobile.tabs, which the native build passes to
+// createNativeRouter), the app is a tab bar with a stack for each tab.
+// A tab's first page opens when the tab is first shown. A link to
+// another tab's page that isn't in the current stack shows that tab.
 import { mount, unmount, tick, type Component } from 'svelte';
 import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
@@ -44,20 +49,43 @@ interface Screen {
 	stale: boolean;
 }
 
+/** A tab of the tab bar: its first page, its title and its SF Symbol. Experimental. */
+export interface NativeTab {
+	path: string;
+	title: string;
+	icon?: string;
+}
+
 let manifest: ClientManifest | null = null;
-const stack: Screen[] = [];
+let tabs: NativeTab[] = [];
+/** The stacks of screens, one for each tab (one without tabs), and the tab shown. */
+let stacks: Screen[][] = [[]];
+let active = 0;
 let nextScreen = 1;
 let token = 0;
 
-/** The screen on top, or undefined. */
+/** The stack shown. */
+function cur(): Screen[] {
+	return stacks[active]!;
+}
+
+/** The screen on top of the stack shown, or undefined. */
 function top(): Screen | undefined {
+	const stack = cur();
 	return stack[stack.length - 1];
+}
+
+/** The stack s is in, or undefined. */
+function stackOf(s: Screen): Screen[] | undefined {
+	return stacks.find((st) => st.includes(s));
 }
 
 /** Options for createNativeRouter. Experimental. */
 export interface NativeRouterOptions {
 	/** The first page, a path. Default: /. */
 	start?: string;
+	/** A tab bar's tabs, each a stack of screens. */
+	tabs?: NativeTab[];
 }
 
 /**
@@ -65,8 +93,11 @@ export interface NativeRouterOptions {
  * (.tern/generated/manifest.js). The native build's default entry calls
  * it when the app has no src/native.js. Experimental.
  */
-export function startRouter(m: ClientManifest): void {
+export function startRouter(m: ClientManifest, tabList: NativeTab[] = []): void {
 	manifest = m;
+	tabs = tabList.filter((t) => t && typeof t.path === 'string');
+	stacks = tabs.length ? tabs.map(() => []) : [[]];
+	active = 0;
 	setBase(m.base ?? '');
 	configureI18n(m.i18n ?? null);
 	setDefaultActions({
@@ -92,11 +123,61 @@ export function startRouter(m: ClientManifest): void {
  * Opens the first screen at path, or, after a reload in tern native dev,
  * the screens the app had (stack). Experimental.
  */
-export async function open(start: string, stackURLs?: string[]): Promise<void> {
-	const urls = stackURLs?.length ? stackURLs : [start];
+export async function open(start: string, stackURLs?: string[], tabStacks?: string[][], tab = 0): Promise<void> {
+	if (!tabs.length) {
+		await openStack(stackURLs?.length ? stackURLs : [start]);
+		return;
+	}
+	record([16, 0, JSON.stringify(tabs)]);
+	if (!tabStacks?.some((s) => s.length)) {
+		await openStack([tabs[0]!.path]);
+		return;
+	}
+	// After a reload: every tab that was open, then the one shown.
+	for (const [i, urls] of tabStacks.entries()) {
+		if (i >= tabs.length || !urls.length) continue;
+		active = i;
+		await openStack(urls);
+	}
+	active = Math.min(Math.max(tab, 0), tabs.length - 1);
+	record([18, active]);
+	if (top()) reflect(top()!);
+	else await openStack([tabs[active]!.path]);
+}
+
+/** Opens the screens at urls on the stack shown, bottom first. */
+async function openStack(urls: string[]): Promise<void> {
 	for (const [i, u] of urls.entries()) {
 		await navigate(new URL(u, origin()), i === 0 ? { replaceState: true } : { push: true }, i === 0 ? 'enter' : 'goto', 0);
 	}
+}
+
+/** Whether url is tab t's page: its path, and its query if it has one. */
+function isTab(t: NativeTab, url: URL): boolean {
+	const u = new URL(t.path, origin());
+	return u.pathname === url.pathname && (!u.search || u.search === url.search);
+}
+
+/**
+ * The user chose tab i (the host's tab bar). Its first page opens the
+ * first time; a stack that an action made stale loads again. Experimental.
+ */
+export async function selectTab(i: number): Promise<void> {
+	if (i < 0 || i >= tabs.length) return;
+	active = i;
+	const t = top();
+	if (!t) {
+		await openStack([tabs[i]!.path]);
+		return;
+	}
+	reflect(t);
+	if (!t.stale) return;
+	// A first page that was redirected (to sign in) goes to the tab's page again.
+	if (cur().length === 1 && !isTab(tabs[i]!, t.url)) {
+		await navigate(new URL(tabs[i]!.path, origin()), { replaceState: true }, 'goto', 0);
+		return;
+	}
+	await invalidateAll();
 }
 
 /** The server's origin and base, where pages live. */
@@ -138,8 +219,8 @@ export function invalidate(_key: string): Promise<void> {
 
 /** Reruns every load of the page on top. The screens below load again when they're back on top. */
 export function invalidateAll(): Promise<void> {
-	for (const s of stack.slice(0, -1)) s.stale = true;
 	const t = top();
+	markStale(t);
 	if (!t) return Promise.resolve();
 	return navigate(t.url, { replaceState: true, noScroll: true, keepFocus: true, state: t.state, reload: true }, 'goto', 0);
 }
@@ -196,6 +277,11 @@ interface NavigateOptions extends GotoOptions {
 	reload?: boolean;
 }
 
+/** Marks every screen but keep stale: it loads again when it's shown. */
+function markStale(keep: Screen | undefined): void {
+	for (const st of stacks) for (const s of st) if (s !== keep) s.stale = true;
+}
+
 function target(url: URL, p?: Payload): NavigationTarget {
 	return { url, params: p?.params ?? null, route: { id: p?.route ?? null } };
 }
@@ -227,9 +313,25 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 		const complete = new Promise<void>((r) => (finish = r));
 		const cleanups = opts.reload ? [] : await runOn(nav, complete);
 
-		const t = top();
+		let t = top();
 		let screen: Screen | undefined;
-		const lower = stack.findIndex((s) => s.url.pathname === url.pathname && s.url.search === url.search);
+		const same = (s: Screen) => s.url.pathname === url.pathname && s.url.search === url.search;
+		// A link to another tab's page shows that tab, popped to its
+		// first screen; so does an action's redirect to a tab's page (after
+		// signing in), to its own tab too.
+		const other = tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
+		if (other >= 0 && t && !opts.push && !opts.reload && type !== 'enter' && (opts.fromAction || !cur().some(same))) {
+			if (other !== active) {
+				active = other;
+				record([18, active]);
+			}
+			const first = cur()[0];
+			if (first) popTo(first);
+			t = top();
+			if (t) opts = { ...opts, replaceState: true };
+		}
+		const stack = cur();
+		const lower = stack.findIndex(same);
 		if (!t || (!opts.push && type === 'enter')) {
 			screen = t;
 		} else if (opts.push) {
@@ -243,10 +345,12 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 			screen = t;
 		}
 		const state = opts.state ?? {};
+		if (opts.fromAction) markStale(screen);
 		if (!screen) {
 			screen = newScreen(url);
 			await show(screen, payload!, url, state);
 			stack.push(screen);
+			if (tabs.length) record([17, screen.id, stacks.indexOf(stack)]);
 			record([11, screen.id, screen.root.id, url.href]);
 		} else {
 			await show(screen, payload!, url, state);
@@ -279,9 +383,10 @@ function newScreen(url: URL): Screen {
 	};
 }
 
-/** Pops the screens above s. */
+/** Pops the screens above s, in its stack. */
 function popTo(s: Screen): void {
-	while (stack.length && top() !== s) {
+	const stack = stackOf(s) ?? cur();
+	while (stack.length && stack[stack.length - 1] !== s) {
 		const gone = stack.pop()!;
 		close(gone);
 	}
@@ -346,7 +451,7 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 	s.props.data = data;
 	s.props.form = page.form;
 	if (!s.inst) s.inst = mount(Root, { target: s.root as never, renderer, props: s.props } as never);
-	if (stack.includes(s)) record([13, s.id, url.href]);
+	if (stackOf(s)) record([13, s.id, url.href]);
 }
 
 /**
@@ -354,17 +459,18 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
  * screens above it are gone. Experimental.
  */
 export function back(id: number): void {
-	const s = stack.find((x) => x.id === id);
-	if (!s || s === top()) return;
+	const s = stacks.flat().find((x) => x.id === id);
+	const stack = s && stackOf(s);
+	if (!s || !stack || s === stack[stack.length - 1]) return;
 	const nav: Navigation = { from: current(), to: target(s.url, s.payload), type: 'popstate' };
 	popTo(s);
 	runAfter(nav);
 	if (s.stale) void invalidateAll();
 }
 
-/** The screens' URLs, bottom first, for a reload. Experimental. */
+/** The screens' URLs of the stack shown, bottom first, for a reload. Experimental. */
 export function stackURLs(): string[] {
-	return stack.map((s) => s.url.href);
+	return cur().map((s) => s.url.href);
 }
 
 export { resolve };

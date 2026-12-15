@@ -28,6 +28,21 @@ textarea { white-space: pre-wrap }
 tern-head, input[type=hidden] { display: none }
 img { display: inline-block }
 a[href] { display: inline-block }
+textarea { min-height: 2.4em }
+option, optgroup { display: none }
+select { padding: 1px 22px 1px 4px; border-radius: 4px }
+input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
+input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
+input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
+[data-native-bar], h1[data-tern-title] { display: none !important }
+`
+
+// nativeUADark is what a browser's defaults become in dark mode, for a
+// page that declares color-scheme: dark: light text and dark controls.
+const nativeUADark = `
+html { color: #fff }
+button { background-color: #3b3b3b; border-color: #6b6b6b; color: #fff }
+input, textarea, select { background-color: #3b3b3b; border-color: #858585; color: #fff }
 `
 
 // Options configure an App.
@@ -62,6 +77,11 @@ type Options struct {
 	// AppName is the app's name: a page title that ends with it, such as
 	// "Sign in · Shelf", shows without it in the navigation bar.
 	AppName string
+	// Dark says that the phone is in dark mode. The app is laid out
+	// dark (prefers-color-scheme: dark matches) if its CSS has a
+	// prefers-color-scheme: dark query; an app without one stays light,
+	// as a page without dark styles does in a browser.
+	Dark bool
 }
 
 // HostFonts is a host's text engine: the faces of its system font and a
@@ -122,7 +142,9 @@ type App struct {
 	listens   map[int]map[string]bool
 	inputs    map[*html.Node]bool
 	titles    map[*html.Node]bool
-	names     map[string]string // intern
+	heads     map[*html.Node]bool // <h1>s: a screen's large title
+	bars      map[*html.Node]bool // elements with data-native-bar
+	names     map[string]string   // intern
 
 	screens map[int]*screen
 	order   []int // the screens, bottom of the stack first
@@ -136,6 +158,15 @@ type App struct {
 	restore map[int][]ScrollPos
 	full    bool
 	noFlush bool
+	// tabs are the tab bar's tabs (none: one stack), active the one
+	// shown, and tabOf the tab of screens about to open.
+	tabs   []Tab
+	active int
+	tabOf  map[int]int
+	// darkCSS: the app's CSS has a prefers-color-scheme: dark query.
+	darkCSS bool
+	// scheme is the scheme the host was last told ("light", "dark").
+	scheme string
 
 	Last Timing
 }
@@ -151,6 +182,10 @@ type screen struct {
 	views *views
 	dirty bool
 	fresh bool // opened in this call
+	tab   int  // the tab whose stack it is in
+	h1    *html.Node
+	bar   string // the bar's items as last sent, JSON
+	items []BarItem
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -214,9 +249,11 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
+	a.darkCSS = hasDarkQuery(o.CSS)
 	return a, nil
 }
 
@@ -454,6 +491,11 @@ func (a *App) Resize(width, height float64) []Patch {
 
 // top is the screen on top of the stack, or nil.
 func (a *App) top() *screen {
+	for i := len(a.order) - 1; i >= 0; i-- {
+		if sc := a.screens[a.order[i]]; sc.tab == a.active || len(a.tabs) == 0 {
+			return sc
+		}
+	}
 	if len(a.order) == 0 {
 		return nil
 	}
@@ -462,7 +504,25 @@ func (a *App) top() *screen {
 
 // NavState is the app's navigation, for MountState: the URLs of its
 // screens, bottom first, as JSON ("" if it has none).
+//
+// An app with tabs has a stack for each: {"tabs": [[urls]], "tab": i}.
 func (a *App) NavState() string {
+	if len(a.tabs) > 0 {
+		stacks := make([][]string, len(a.tabs))
+		found := false
+		for _, id := range a.order {
+			sc := a.screens[id]
+			if sc.url != "" && sc.tab >= 0 && sc.tab < len(stacks) {
+				stacks[sc.tab] = append(stacks[sc.tab], sc.url)
+				found = true
+			}
+		}
+		if !found {
+			return ""
+		}
+		b, _ := json.Marshal(map[string]any{"tabs": stacks, "tab": a.active})
+		return string(b)
+	}
 	var urls []string
 	for _, id := range a.order {
 		if u := a.screens[id].url; u != "" {
@@ -506,13 +566,14 @@ func (a *App) open(id, root int, url string) {
 	}
 	html0 := &html.Node{Type: html.ElementNode, Data: "html", DataAtom: atom.Html}
 	html0.AppendChild(body)
-	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true}
+	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true, tab: a.tabOf[id]}
+	delete(a.tabOf, id)
 	sc.views = newViews(a, a.margin)
 	a.screens[id] = sc
 	a.byRoot[html0] = sc
 	a.order = append(a.order, id)
 	delete(a.loose, body)
-	a.out = append(a.out, Patch{Op: "screen", S: id, URL: url})
+	a.out = append(a.out, Patch{Op: "screen", S: id, URL: url, Tab: sc.tab})
 }
 
 // close closes screen id, which the router left.
@@ -540,9 +601,60 @@ func indexOf(s []int, v int) int {
 
 // newLive makes a screen's layout.
 func (a *App) newLive() *layout.Live {
-	lv := layout.NewLiveMedia(a.css, nativeUA, a.fonts, layout.Media{Width: a.width, Height: a.height})
+	ua := nativeUA
+	if a.dark() {
+		ua += nativeUADark
+	}
+	lv := layout.NewLiveMedia(a.css, ua, a.fonts, layout.Media{Width: a.width, Height: a.height, Dark: a.dark()})
 	lv.Full = a.full
 	return lv
+}
+
+// dark reports whether the app is laid out in dark mode: the phone is,
+// and the app's CSS has dark styles.
+func (a *App) dark() bool { return a.opts.Dark && a.darkCSS }
+
+// Scheme is the color scheme the app is laid out in: "light" or "dark".
+func (a *App) Scheme() string {
+	if a.dark() {
+		return "dark"
+	}
+	return "light"
+}
+
+// hasDarkQuery reports whether css has a prefers-color-scheme: dark
+// media query.
+func hasDarkQuery(css string) bool {
+	for i := 0; ; {
+		j := strings.Index(css[i:], "prefers-color-scheme")
+		if j < 0 {
+			return false
+		}
+		i += j + len("prefers-color-scheme")
+		rest := strings.TrimLeft(css[i:], " \t\n\r")
+		if r, ok := strings.CutPrefix(rest, ":"); ok && strings.HasPrefix(strings.TrimLeft(r, " \t\n\r"), "dark") {
+			return true
+		}
+	}
+}
+
+// SetDark tells the app whether the phone is in dark mode, and returns
+// the patches: an app with dark styles is laid out again in the other
+// scheme, with a scheme patch, so that the host's bars match.
+func (a *App) SetDark(dark bool) []Patch {
+	was := a.dark()
+	a.opts.Dark = dark
+	a.Last = Timing{}
+	a.out = a.out[:0]
+	if a.dark() != was {
+		for _, sc := range a.screens {
+			// The style sheets matched their media queries when they
+			// were parsed: the screen gets a new layout, from scratch.
+			sc.live = a.newLive()
+			sc.dirty = true
+		}
+	}
+	return a.update()
 }
 
 // top returns the top of n's tree: a screen's <html> or a detached
@@ -603,11 +715,13 @@ func (a *App) apply(ops []op) error {
 			n := &html.Node{Type: html.ElementNode, Data: a.intern(str(2)), DataAtom: atom.Lookup([]byte(str(2)))}
 			a.add(id, n)
 			switch n.Data {
-			case "input", "textarea":
+			case "input", "textarea", "select":
 				a.inputs[n] = true
 				n.AppendChild(&html.Node{Type: html.TextNode, Data: " "})
 			case "title":
 				a.titles[n] = true
+			case "h1":
+				a.heads[n] = true
 			}
 		case 1:
 			a.add(id, &html.Node{Type: html.TextNode, Data: strings.Clone(str(2))})
@@ -665,12 +779,19 @@ func (a *App) apply(ops []op) error {
 			}
 		case 7:
 			if n := a.nodes[id]; n != nil {
-				setAttr(n, a.intern(str(2)), strings.Clone(str(3)))
+				k := a.intern(str(2))
+				setAttr(n, k, strings.Clone(str(3)))
+				if k == barAttr {
+					a.bars[n] = true
+				}
 				a.changed(n)
 			}
 		case 8:
 			if n := a.nodes[id]; n != nil {
 				removeAttr(n, str(2))
+				if str(2) == barAttr {
+					delete(a.bars, n)
+				}
 				a.changed(n)
 			}
 		case 9:
@@ -703,6 +824,17 @@ func (a *App) apply(ops []op) error {
 			}
 		case 15:
 			a.out = append(a.out, Patch{Op: "open", URL: str(2)})
+		case 16:
+			if err := a.setTabs(str(2)); err != nil {
+				return err
+			}
+		case 17:
+			a.tabOf[id] = num(2)
+		case 18:
+			if id >= 0 && id < len(a.tabs) {
+				a.active = id
+				a.out = append(a.out, Patch{Op: "tab", Tab: id})
+			}
 		}
 	}
 	return nil
@@ -739,6 +871,8 @@ func (a *App) forget(n *html.Node) {
 	delete(a.listens, id)
 	delete(a.inputs, n)
 	delete(a.titles, n)
+	delete(a.heads, n)
+	delete(a.bars, n)
 }
 
 // dropEmptyFragment forgets an emptied fragment but its id (node makes
@@ -805,29 +939,24 @@ func attr(n *html.Node, k string) (string, bool) {
 func (a *App) update() []Patch {
 	t := time.Now()
 	// A text field's content is its value or placeholder, so that it is
-	// as tall as a line of its font; the native field draws it.
+	// as tall as a line of its font (a text area as its lines); the
+	// native field draws it.
 	for in := range a.inputs {
-		s, _ := attr(in, "value")
-		if s == "" {
-			s, _ = attr(in, "placeholder")
-		}
-		if typ, _ := attr(in, "type"); typ == "checkbox" || typ == "radio" {
-			s = ""
-		}
-		if s == "" {
-			s = " "
-		}
-		if in.Data == "input" {
-			s = strings.ReplaceAll(s, "\n", " ")
-		}
-		if c := in.FirstChild; c != nil && c.Data != s {
-			c.Data = s
-			a.changed(in)
+		if c := in.FirstChild; c != nil && c.Type == html.TextNode {
+			if s := fieldText(in); c.Data != s {
+				c.Data = s
+				a.changed(in)
+			}
 		}
 	}
-	out := append([]Patch(nil), a.out...)
+	var out []Patch
+	if s := a.Scheme(); s != a.scheme && len(a.screens) > 0 {
+		a.scheme = s
+		out = append(out, Patch{Op: "scheme", Title: s})
+	}
+	out = append(out, a.out...)
 	a.out = a.out[:0]
-	out = append(out, a.titlePatches()...)
+	out = append(out, a.chromePatches()...)
 	for _, id := range a.order {
 		sc := a.screens[id]
 		if sc.dirty {
@@ -860,38 +989,6 @@ func (a *App) tag(sc *screen, ps []Patch) []Patch {
 		ps[i].S = sc.id
 	}
 	return ps
-}
-
-// titlePatches finds each screen's title: the text of its last <title>
-// (a page's comes after its layouts'), without the app's name at the
-// end; and returns a patch for each that changed.
-func (a *App) titlePatches() []Patch {
-	if len(a.titles) == 0 {
-		return nil
-	}
-	best := map[*screen]*html.Node{}
-	for n := range a.titles {
-		sc := a.screenOf(n)
-		if sc == nil {
-			continue
-		}
-		if b := best[sc]; b == nil || a.ids[n] > a.ids[b] {
-			best[sc] = n
-		}
-	}
-	var out []Patch
-	for _, id := range a.order {
-		sc := a.screens[id]
-		title := ""
-		if n := best[sc]; n != nil {
-			title = a.trimTitle(strings.Join(strings.Fields(textOf(n)), " "))
-		}
-		if title != sc.title {
-			sc.title = title
-			out = append(out, Patch{Op: "title", S: sc.id, Title: title})
-		}
-	}
-	return out
 }
 
 // trimTitle takes the app's name off the end of a page title, as in

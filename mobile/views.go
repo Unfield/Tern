@@ -15,8 +15,14 @@ import (
 //	box     a view: background, border, corner radius, clipping (UIView)
 //	scroll  a scroll view: a box whose children scroll (UIScrollView)
 //	button  a <button> (UIControl)
-//	input   an <input> or <textarea>: a native text field (UITextField)
+//	input   an <input>: a native text field (UITextField)
+//	textarea a <textarea>: a text view (UITextView) as tall as its lines
 //	check   a checkbox or radio button
+//	switch  <input type=checkbox switch> (UISwitch)
+//	range   <input type=range> (UISlider): Text the value, Range
+//	date    <input type=date>, time or datetime-local (UIDatePicker)
+//	select  a <select>: a button with a menu (UIMenu) of Opts, Text the
+//	        selected option's label
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
 //	image   an <img> (UIImageView), which the host loads from Src
@@ -80,6 +86,13 @@ type View struct {
 	// box (object-fit: fill, contain, cover, none or scale-down).
 	Src string `json:"u,omitempty"`
 	Fit string `json:"fit,omitempty"`
+	// Controls: a select's options, one per line, label and value
+	// separated by a tab, and the selected one's index in Range; a
+	// range's "min max step" (step 0 is any); a date's "min max".
+	Opts  string `json:"o,omitempty"`
+	Range string `json:"rg,omitempty"`
+	// Off is a disabled control.
+	Off bool `json:"off,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -99,7 +112,13 @@ type View struct {
 //	url    screen S shows URL now (it rendered another page in place)
 //	focus  give view K (a text field) the keyboard
 //	open   open URL, which isn't the app's, in the system's browser
+//	scheme the app is laid out in Title's color scheme, light or dark:
+//	       the host's bars follow it
+//	tabs   show a tab bar with Tabs, each tab a stack of screens
+//	tab    show tab Tab
+//	bar    the items of screen S's navigation bar are Bar
 //
+// A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
 // and its own page.
 type Patch struct {
@@ -118,6 +137,9 @@ type Patch struct {
 	W     float64     `json:"w,omitempty"`
 	H     float64     `json:"h,omitempty"`
 	BG    *[4]float64 `json:"bg,omitempty"`
+	Tab   int         `json:"tab,omitempty"`
+	Tabs  []Tab       `json:"tabs,omitempty"`
+	Bar   []BarItem   `json:"bar,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -446,7 +468,7 @@ func increasing(seq []int) []bool {
 }
 
 func isField(n *html.Node) bool {
-	return n != nil && (n.Data == "input" || n.Data == "textarea")
+	return n != nil && (n.Data == "input" || n.Data == "textarea" || n.Data == "select")
 }
 
 // frameView is the view of an element's frame.
@@ -482,24 +504,31 @@ func (vs *views) frameView(f *layout.Frame) View {
 	case "button":
 		v.Kind = "button"
 		v.Label = strings.Join(strings.Fields(textOf(n)), " ")
-	case "input", "textarea":
+	case "input", "textarea", "select":
 		typ, _ := attr(n, "type")
-		switch typ {
-		case "checkbox", "radio":
-			v.Kind = "check"
-			_, v.Checked = attr(n, "checked")
-			if c, ok := attr(n, "checked"); ok && c == "false" {
-				v.Checked = false
+		v.Font, v.Size, v.Fg = f.Font, round(f.FontSize), col(f.Color)
+		for i, p := range f.Padding {
+			v.Pad[i] = round(p + f.Border[i].Width)
+		}
+		_, v.Off = attr(n, "disabled")
+		if d, _ := attr(n, "disabled"); d == "false" {
+			v.Off = false
+		}
+		switch {
+		case controlView(&v, n, typ):
+			if v.Kind == "switch" {
+				v.Checked = hasAttr(n, "checked")
 			}
-			v.Fg = col(f.Color)
+		case typ == "checkbox" || typ == "radio":
+			v.Kind = "check"
+			v.Checked = hasAttr(n, "checked")
+			v.Font, v.Size, v.Pad = "", 0, [4]float64{}
 		default:
-			v.Kind = "input"
+			if v.Kind != "textarea" {
+				v.Kind = "input"
+			}
 			v.Text, _ = attr(n, "value")
 			v.Hint, _ = attr(n, "placeholder")
-			v.Font, v.Size, v.Fg = f.Font, round(f.FontSize), col(f.Color)
-			for i, p := range f.Padding {
-				v.Pad[i] = round(p + f.Border[i].Width)
-			}
 			if n.Data == "textarea" {
 				typ = "textarea"
 			}

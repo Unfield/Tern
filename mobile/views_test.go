@@ -102,7 +102,7 @@ func (h *host) apply(t *testing.T, ps []Patch) {
 			}
 		case "reset":
 			h.views = map[string]*hostView{"": {}}
-		case "screen", "close", "title", "url", "focus", "open":
+		case "screen", "close", "title", "url", "focus", "open", "scheme", "tabs", "tab", "bar":
 			// One screen in these tests.
 		case "offset":
 			if h.views[p.Key] == nil {

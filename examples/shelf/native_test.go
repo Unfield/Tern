@@ -62,7 +62,13 @@ func TestNative(t *testing.T) {
 	}}
 
 	n := newNativeRun(t, srv.URL, data, opts)
+	// Two tabs (tern.json's mobile.tabs): Shelf's stack opens first.
+	if tabs, active := n.bridge.App().Tabs(); len(tabs) != 2 || tabs[1].Path != "/search" || tabs[1].Icon != "magnifyingglass" || active != 0 {
+		t.Fatalf("tabs %+v, active %d", tabs, active)
+	}
 	n.screen(1, "Sign in", "/login?next=%2F")
+	// Signed out, the account menu is a Sign in button in the bar.
+	n.barHas("Sign in")
 	// Sign up: the sign-in page links to it; the link replaces nothing,
 	// it pushes.
 	n.tap("Create an account")
@@ -71,38 +77,73 @@ func TestNative(t *testing.T) {
 	n.fill(1, "ada@example.com")
 	n.fill(2, "a long enough password")
 	n.enter(2)
-	// A redirect after the action: the app's home replaces the form.
-	n.screen(2, "Shelf", "/")
+	// A redirect after the action to a tab's page: the tab's stack is
+	// that page alone. It is the first screen of its stack, so its <h1> is
+	// its large title, and isn't drawn in the page.
+	n.screen(1, "Your shelf", "/")
+	if n.has("Your shelf") {
+		t.Fatalf("the page draws its title: %s", n.texts())
+	}
+	// The account's links are a menu in the bar, titled with the name.
+	if bar := n.bridge.App().ScreenBar(n.top()); len(bar) != 1 || bar[0].Text != "Ada" || len(bar[0].Items) != 1 || bar[0].Items[0].Text != "Sign out" || bar[0].Icon != "person.crop.circle" {
+		t.Fatalf("bar: %+v", bar)
+	}
+	if n.has("Sign out") {
+		t.Fatalf("the page draws the bar's items: %s", n.texts())
+	}
 	n.fill(1, "https://go.dev/blog")
 	n.fill(2, "The Go Blog")
 	n.tap("Save")
 	n.shows("The Go Blog")
+	// The form is reset after it saved.
+	for _, v := range n.views() {
+		if v.Kind == "input" && v.Text != "" {
+			t.Fatalf("a field keeps %q after saving", v.Text)
+		}
+	}
 	n.tap("The Go Blog")
-	n.screen(3, "The Go Blog", "/links/1")
+	n.screen(2, "The Go Blog", "/links/1")
+	// A pushed screen keeps its <h1> and has the <title>.
+	n.shows("The Go Blog")
 	n.tap("Mark as read")
 	n.shows("Mark as unread")
 	// Hot reload: the same screens again, each loaded afresh.
 	n.reload()
-	n.screen(3, "The Go Blog", "/links/1")
+	n.screen(2, "The Go Blog", "/links/1")
 	n.back()
-	n.screen(2, "Shelf", "/")
+	n.screen(1, "Your shelf", "/")
 	if n.has("The Go Blog") {
 		t.Fatal("the list shows a read link under To read: it didn't load again")
 	}
 
+	// The search tab: its stack opens when it's first shown.
+	n.selectTab(1)
+	n.screen(2, "Search", "/search")
+	if got := n.bridge.App().ScreenTab(n.top()); got != 1 {
+		t.Fatalf("the search screen is in tab %d", got)
+	}
+	n.selectTab(0)
+	n.screen(2, "Your shelf", "/")
+	// A reload keeps both tabs' stacks and the tab shown.
+	n.reload()
+	n.screen(2, "Your shelf", "/")
+	n.selectTab(1)
+	n.screen(2, "Search", "/search")
+	n.selectTab(0)
+
 	// Sign out, and in with Keep me signed in: a new app with the same
 	// data directory starts signed in.
-	n.tap("Sign out")
+	n.barTap("Sign out")
 	n.screen(0, "Sign in", "/login")
 	n.fill(0, "ada@example.com")
 	n.fill(1, "a long enough password")
 	n.check(0)
 	n.enter(1)
-	n.screen(0, "Shelf", "/")
+	n.screen(0, "Your shelf", "/")
 	n.bridge.App().Close()
 
 	again := newNativeRun(t, srv.URL, data, opts)
-	again.screen(1, "Shelf", "/")
+	again.screen(1, "Your shelf", "/")
 	again.tap("Read")
 	again.shows("The Go Blog")
 }
@@ -153,11 +194,53 @@ func (n *nativeRun) settle() {
 }
 
 func (n *nativeRun) top() int {
-	s := n.bridge.App().Screens()
-	if len(s) == 0 {
+	s := n.bridge.App().TopScreen()
+	if s == 0 {
 		n.t.Fatal("no screens")
 	}
-	return s[len(s)-1]
+	return s
+}
+
+func (n *nativeRun) selectTab(i int) {
+	n.t.Helper()
+	if _, err := n.bridge.SelectTab(i); err != nil {
+		n.t.Fatal(err)
+	}
+	n.settle()
+}
+
+// barItem finds the top screen's bar item (or menu item) with text.
+func (n *nativeRun) barItem(text string) (mobile.BarItem, bool) {
+	var find func(items []mobile.BarItem) (mobile.BarItem, bool)
+	find = func(items []mobile.BarItem) (mobile.BarItem, bool) {
+		for _, it := range items {
+			if it.Text == text && it.Node != 0 {
+				return it, true
+			}
+			if it, ok := find(it.Items); ok {
+				return it, true
+			}
+		}
+		return mobile.BarItem{}, false
+	}
+	return find(n.bridge.App().ScreenBar(n.top()))
+}
+
+func (n *nativeRun) barHas(text string) {
+	n.t.Helper()
+	if _, ok := n.barItem(text); !ok {
+		n.t.Fatalf("the bar has no %q: %+v", text, n.bridge.App().ScreenBar(n.top()))
+	}
+}
+
+// barTap taps a bar item, as the host does: a click on its element.
+func (n *nativeRun) barTap(text string) {
+	n.t.Helper()
+	it, ok := n.barItem(text)
+	if !ok {
+		n.t.Fatalf("the bar has no %q: %+v", text, n.bridge.App().ScreenBar(n.top()))
+	}
+	n.event(it.Node, "click", "")
 }
 
 // screen checks the top screen: how many there are (0: any), its title
@@ -293,7 +376,13 @@ func (n *nativeRun) check(i int) {
 
 func (n *nativeRun) back() {
 	n.t.Helper()
-	s := n.bridge.App().Screens()
+	a := n.bridge.App()
+	var s []int
+	for _, id := range a.Screens() {
+		if a.ScreenTab(id) == a.ScreenTab(n.top()) {
+			s = append(s, id)
+		}
+	}
 	if _, err := n.bridge.Back(s[len(s)-2]); err != nil {
 		n.t.Fatal(err)
 	}

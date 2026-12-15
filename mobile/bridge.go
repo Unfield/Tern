@@ -233,12 +233,44 @@ func (b *Bridge) Back(id int) (string, error) {
 	return encode(p)
 }
 
+// SetDark tells the app whether the phone is in dark mode, before
+// Start or when it changes, and returns the patches: an app with dark
+// styles is laid out again, with a scheme patch for the host's bars.
+func (b *Bridge) SetDark(dark bool) string {
+	b.opts.Dark = dark
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetDark(dark)
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// SelectTab tells the app that the user chose tab i of its tab bar.
+func (b *Bridge) SelectTab(i int) (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.SelectTab(i)
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
 // Resize lays the app out for a new viewport.
 func (b *Bridge) Resize(width, height float64) string {
 	if b.app == nil {
 		return "[]"
 	}
 	t := time.Now()
+	b.width, b.height = width, height
 	p := b.app.Resize(width, height)
 	b.total = time.Since(t)
 	b.trim.after()

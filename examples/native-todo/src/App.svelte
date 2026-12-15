@@ -55,14 +55,23 @@
 	let rows = $state(Array.from({ length: rowCount }, (_, i) => ({ id: i + 1, title: `Zeile ${i + 1}`, done: i % 7 === 0 })));
 	let note = $state('');
 	const ticked = $derived(rows.filter((r) => r.done).length);
+
+	// The form: native controls with bind:.
+	let prio = $state('mittel');
+	let text = $state('');
+	let level = $state(40);
+	let alerts = $state(true);
+	let done = $state(false);
+	let due = $state('2026-12-24');
 </script>
 
 <div class="app">
 	<header>
-		<h1>{tab === 'todos' ? 'Todos' : 'Liste'}</h1>
+		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : 'Formular'}</h1>
 		<nav class="tabs">
 			<button class="tab" class:active={tab === 'todos'} onclick={() => (tab = 'todos')}>Todos</button>
 			<button class="tab" class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
+			<button class="tab" class:active={tab === 'form'} onclick={() => (tab = 'form')}>Formular</button>
 		</nav>
 	</header>
 
@@ -93,6 +102,26 @@
 					<li class="empty">Nichts zu tun.</li>
 				{/each}
 			</ul>
+		</main>
+	{:else if tab === 'form'}
+		<main class="scroll form">
+			<label>Priorität
+				<select bind:value={prio}>
+					<option value="hoch">Hoch</option>
+					<option value="mittel">Mittel</option>
+					<option value="niedrig">Niedrig</option>
+				</select>
+			</label>
+			<label>Notiz
+				<textarea placeholder="Mehrere Zeilen …" bind:value={text}></textarea>
+			</label>
+			<label>Lautstärke {level}
+				<input type="range" min="0" max="100" step="5" bind:value={level} />
+			</label>
+			<label class="line">Erinnerungen <input type="checkbox" switch bind:checked={alerts} /></label>
+			<label class="line">Erledigt <input type="checkbox" bind:checked={done} /></label>
+			<label class="line">Fällig <input type="date" bind:value={due} /></label>
+			<p class="sub">{prio} · {text.split('\n').length} Zeilen · {level} · {alerts ? 'an' : 'aus'} · {done ? 'erledigt' : 'offen'} · {due}</p>
 		</main>
 	{:else}
 		<div class="bar">
@@ -286,5 +315,97 @@
 	.num {
 		color: #9ca3af;
 		font-size: 13px;
+	}
+	.form label {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-bottom: 16px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.form label.line {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.form select,
+	.form textarea {
+		padding: 8px 10px;
+		font-size: 16px;
+		font-weight: 400;
+		color: #1d2330;
+		background-color: #ffffff;
+		border: 1px solid #d0d5dd;
+		border-radius: 10px;
+	}
+	.form select {
+		padding-right: 30px;
+		align-self: flex-start;
+	}
+	.form input[type='range'] {
+		width: 100%;
+	}
+	/* Dark mode: the phone's (and the browser's) setting. */
+	@media (prefers-color-scheme: dark) {
+		:global(body),
+		.app {
+			background-color: #000000;
+			color: #f2f3f5;
+		}
+		.tabs,
+		.bar {
+			border-bottom-color: #2c2c2e;
+		}
+		.tab {
+			color: #8b87ff;
+		}
+		.tab.active {
+			background-color: #5e5ce6;
+		}
+		.field,
+		.form select,
+		.form textarea {
+			color: #f2f3f5;
+			background-color: #1c1c1e;
+			border-color: #3a3a3c;
+		}
+		.add {
+			background-color: #5e5ce6;
+		}
+		.filter {
+			background-color: #2c2c2e;
+			color: #d1d5db;
+		}
+		.filter.active {
+			background-color: #f2f3f5;
+			color: #000000;
+		}
+		li,
+		.row {
+			background-color: #1c1c1e;
+		}
+		.check {
+			border-color: #636366;
+			background-color: #1c1c1e;
+		}
+		.done .check {
+			background-color: #30d158;
+			border-color: #30d158;
+		}
+		.row {
+			border-bottom-color: #2c2c2e;
+		}
+		.sub,
+		.empty,
+		.count,
+		.ticked .name {
+			color: #8e8e93;
+		}
+		.done .title,
+		.del,
+		.num {
+			color: #636366;
+		}
 	}
 </style>

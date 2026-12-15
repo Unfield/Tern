@@ -27,7 +27,7 @@ import { flushSync, mount, unmount, type Component } from 'svelte';
 import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
-import { back, open, stackURLs, startRouter } from './router.svelte.js';
+import { back, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
 export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
@@ -51,6 +51,8 @@ export interface NativeApp {
 	tick(events: string): string;
 	/** The user went back to screen id (the back button or swipe). */
 	back(id: number): string;
+	/** The user chose tab i of the tab bar. */
+	tab?(i: number): string;
 	/**
 	 * Returns the operations of promise callbacks, which the engine runs
 	 * after each call: the host calls flush after every other call.
@@ -134,8 +136,14 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 
 /** Options for createNativeRouter. Experimental. */
 export interface NativeRouterOptions extends NativeAppOptions {
-	/** The first page's path. Default: /. */
+	/** The first page's path. Default: / (with tabs, the first tab's). */
 	start?: string;
+	/**
+	 * A tab bar: each tab is a stack of screens that starts at its path,
+	 * with a title and an SF Symbol. The native build passes tern.json's
+	 * mobile.tabs.
+	 */
+	tabs?: NativeTab[];
 }
 
 /**
@@ -146,12 +154,11 @@ export interface NativeRouterOptions extends NativeAppOptions {
  * server and post their forms to its actions, as on the web. Experimental.
  */
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
-	startRouter(manifest);
+	startRouter(manifest, options.tabs);
 	const app: NativeApp = {
 		mount(_props, state) {
-			let stack: string[] | undefined;
-			if (state) stack = (JSON.parse(state) as { stack?: string[] }).stack;
-			void open(options.start ?? '/', stack).catch((err) => console.error(err));
+			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };
+			void open(options.start ?? '/', s.stack, s.tabs, s.tab).catch((err) => console.error(err));
 			flushSync();
 			return JSON.stringify({ root: 0, ops: drain() });
 		},
@@ -170,6 +177,11 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 			flushSync();
 			return JSON.stringify(drain());
 		},
+		tab(i) {
+			void selectTab(i).catch((err) => console.error(err));
+			flushSync();
+			return JSON.stringify(drain());
+		},
 		flush,
 		unmount() {
 			flushSync();
@@ -180,3 +192,4 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 }
 
 export { goto, invalidate, invalidateAll, stackURLs } from './router.svelte.js';
+export type { NativeTab } from './router.svelte.js';

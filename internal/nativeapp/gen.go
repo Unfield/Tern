@@ -316,6 +316,13 @@ func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScr
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }
 
+// SetDark says whether the phone is in dark mode: before Start, and
+// when it changes. It returns the patches.
+func SetDark(dark bool) string { return bridge.SetDark(dark) }
+
+// SelectTab says that the user chose tab i of the tab bar.
+func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
+
 // Stats is where the last call's time went, as JSON, in microseconds.
 func Stats() string { return bridge.Stats() }
 

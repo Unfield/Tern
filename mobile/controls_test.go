@@ -1,0 +1,100 @@
+package mobile
+
+import (
+	"testing"
+)
+
+// TestControls: a select, a text area, a range, a switch and a date
+// become their native views, with what the host needs; a select's value
+// follows bind:value (its value attribute) and the input event's value.
+func TestControls(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	sel := tr.el("select", "value", "b")
+	for _, o := range [][2]string{{"a", "Apple"}, {"b", "Banana split"}, {"c", "Cherry"}} {
+		op := tr.el("option", "value", o[0])
+		tr.insert(op, tr.text(o[1]), 0)
+		tr.insert(sel, op, 0)
+	}
+	area := tr.el("textarea", "value", "one", "placeholder", "Notes")
+	rng := tr.el("input", "type", "range", "min", "0", "max", "10", "step", "2", "value", "4")
+	sw := tr.el("input", "type", "checkbox", "switch", "", "checked", "")
+	box := tr.el("input", "type", "checkbox")
+	date := tr.el("input", "type", "date", "value", "2026-12-15", "min", "2026-01-01")
+	for _, n := range []int{sel, area, rng, sw, box, date} {
+		tr.insert(body, n, 0)
+	}
+	tr.op(11, 1, body, "")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	vs := a.Views()
+	s := vs[elemKey(sel)]
+	if s.Kind != "select" || s.Text != "Banana split" || s.Opts != "Apple\ta\nBanana split\tb\nCherry\tc" || s.Range != "1" {
+		t.Errorf("select %+v", s)
+	}
+	if v := vs[elemKey(area)]; v.Kind != "textarea" || v.Text != "one" || v.Hint != "Notes" {
+		t.Errorf("textarea %+v", v)
+	}
+	if v := vs[elemKey(rng)]; v.Kind != "range" || v.Text != "4" || v.Range != "0 10 2" || v.W != 129 {
+		t.Errorf("range %+v", v)
+	}
+	if v := vs[elemKey(sw)]; v.Kind != "switch" || !v.Checked || v.W != 64 || v.H != 31 {
+		t.Errorf("switch %+v", v)
+	}
+	if v := vs[elemKey(box)]; v.Kind != "check" || v.Checked {
+		t.Errorf("checkbox %+v", v)
+	}
+	if v := vs[elemKey(date)]; v.Kind != "date" || v.Text != "2026-12-15" || v.Range != "2026-01-01 " {
+		t.Errorf("date %+v", v)
+	}
+	// The options aren't drawn; the select is as wide as its longest.
+	for k, v := range a.Views() {
+		if v.Kind == "text" && a.Parent(k) == elemKey(sel) {
+			t.Errorf("a select draws text: %+v", v)
+		}
+	}
+	h1 := vs[elemKey(area)].H
+
+	// The user picks Cherry (Event sets the value attribute from the
+	// event's detail), and types two more lines.
+	setAttr(a.nodes[sel], "value", "c")
+	setAttr(a.nodes[area], "value", "one\ntwo\nthree")
+	a.changed(a.nodes[sel])
+	a.changed(a.nodes[area])
+	a.update()
+	vs = a.Views()
+	if v := vs[elemKey(sel)]; v.Text != "Cherry" || v.Range != "2" || v.W != s.W {
+		t.Errorf("select after a change %+v (was %v wide)", v, s.W)
+	}
+	if h := vs[elemKey(area)].H; h <= h1+10 {
+		t.Errorf("the text area didn't grow with its lines: %v, then %v", h1, h)
+	}
+}
+
+// TestSelectDefault: without a value, the selected option is the last
+// with selected, else the first.
+func TestSelectDefault(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	sel := tr.el("select")
+	for i, l := range []string{"One", "Two", "Three"} {
+		var op int
+		if i == 1 {
+			op = tr.el("option", "selected", "")
+		} else {
+			op = tr.el("option")
+		}
+		tr.insert(op, tr.text(l), 0)
+		tr.insert(sel, op, 0)
+	}
+	tr.insert(body, sel, 0)
+	a, _ := buildApp(t, tr, body, false, 0)
+	if v := a.Views()[elemKey(sel)]; v.Text != "Two" || v.Opts != "One\tOne\nTwo\tTwo\nThree\tThree" {
+		t.Errorf("select %+v", v)
+	}
+}

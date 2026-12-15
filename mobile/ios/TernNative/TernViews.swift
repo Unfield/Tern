@@ -281,3 +281,176 @@ public final class TernImages {
         }.resume()
     }
 }
+
+/// A <textarea>: a text view as tall as layout makes it (its lines),
+/// padded as the CSS says, with its placeholder.
+public final class TernTextArea: UITextView, TernView {
+    public var key = ""
+    public var node = 0
+    let hint = UILabel()
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        textContainer?.lineFragmentPadding = 0
+        backgroundColor = nil
+        hint.textColor = .placeholderText
+        hint.numberOfLines = 0
+        hint.isUserInteractionEnabled = false
+        addSubview(hint)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    var padding: UIEdgeInsets {
+        get { textContainerInset }
+        set {
+            if textContainerInset != newValue { textContainerInset = newValue }
+        }
+    }
+
+    func updateHint() {
+        hint.isHidden = !text.isEmpty
+        hint.font = font
+        let r = bounds.inset(by: textContainerInset)
+        hint.frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: hint.sizeThatFits(r.size).height)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        updateHint()
+    }
+}
+
+/// A <select>: a button with a menu of its options, showing the
+/// selected one's label and a chevron.
+public final class TernSelect: UIButton, TernView {
+    public var key = ""
+    public var node = 0
+    let label = UILabel()
+    let chevron = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down"))
+    var padding = UIEdgeInsets.zero
+    var options: [(label: String, value: String)] = []
+    var picked = -1
+    /// Called with the value the user picked.
+    var onPick: ((String) -> Void)?
+    private var spec = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        showsMenuAsPrimaryAction = true
+        label.isUserInteractionEnabled = false
+        label.lineBreakMode = .byTruncatingTail
+        chevron.contentMode = .scaleAspectFit
+        chevron.isUserInteractionEnabled = false
+        addSubview(label)
+        addSubview(chevron)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// set shows opts ("label\tvalue" lines) with the selected index.
+    func set(_ opts: String, selected i: Int, text: String) {
+        label.text = text
+        accessibilityValue = text
+        let key = opts + "#\(i)"
+        guard key != spec else { return }
+        spec = key
+        options = opts.isEmpty ? [] : opts.split(separator: "\n", omittingEmptySubsequences: false).map {
+            let parts = $0.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            return (parts[0], parts.count > 1 ? parts[1] : parts[0])
+        }
+        picked = i
+        let actions = options.enumerated().map { (j, o) in
+            UIAction(title: o.label, state: j == i ? .on : .off) { [weak self] _ in self?.onPick?(o.value) }
+        }
+        menu = UIMenu(children: actions)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        let r = bounds.inset(by: padding)
+        let c = min(14, r.height)
+        chevron.frame = CGRect(x: bounds.width - padding.right + (padding.right - c) / 2 - 1, y: (bounds.height - c) / 2, width: c, height: c)
+        label.frame = CGRect(x: r.minX, y: r.minY, width: max(0, r.width), height: r.height)
+    }
+}
+
+/// <input type=checkbox switch>: a UISwitch.
+public final class TernSwitch: UISwitch, TernView {
+    public var key = ""
+    public var node = 0
+}
+
+/// <input type=range>: a slider whose value snaps to its step.
+public final class TernSlider: UISlider, TernView {
+    public var key = ""
+    public var node = 0
+    var step: Float = 1
+    /// The value as last sent or set, as the app writes it.
+    var sent = ""
+
+    /// set takes "min max step" and the value.
+    func set(_ range: String, _ value: String) {
+        let n = range.split(separator: " ").compactMap { Float($0) }
+        if n.count == 3 {
+            if minimumValue != n[0] { minimumValue = n[0] }
+            if maximumValue != n[1] { maximumValue = n[1] }
+            step = n[2]
+        }
+        if value != sent, let v = Float(value) {
+            sent = value
+            if !isTracking { self.value = v }
+        }
+    }
+
+    /// snapped is the value on its step, as a string, as an <input>'s
+    /// value is.
+    func snapped() -> String {
+        var v = value
+        if step > 0 {
+            v = minimumValue + ((v - minimumValue) / step).rounded() * step
+            v = Swift.min(Swift.max(v, minimumValue), maximumValue)
+        }
+        if v == v.rounded(), abs(v) < 1e9 { return String(Int(v)) }
+        return String(v)
+    }
+}
+
+/// <input type=date>, time or datetime-local: a compact date picker.
+public final class TernDate: UIDatePicker, TernView {
+    public var key = ""
+    public var node = 0
+    private(set) var type = ""
+    private var shown = ""
+
+    private static let formats = ["date": "yyyy-MM-dd", "time": "HH:mm", "datetime-local": "yyyy-MM-dd'T'HH:mm"]
+    private func formatter() -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = TernDate.formats[type] ?? "yyyy-MM-dd"
+        return f
+    }
+
+    func set(_ type: String, _ value: String, _ range: String) {
+        if type != self.type {
+            self.type = type
+            preferredDatePickerStyle = .compact
+            datePickerMode = type == "time" ? .time : type == "datetime-local" ? .dateAndTime : .date
+            contentHorizontalAlignment = .leading
+        }
+        let f = formatter()
+        let r = range.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        minimumDate = r.first.flatMap { f.date(from: $0) }
+        maximumDate = r.count > 1 ? f.date(from: r[1]) : nil
+        if value != shown {
+            shown = value
+            if let d = f.date(from: value) { setDate(d, animated: false) }
+        }
+    }
+
+    /// The date as the input's value.
+    func string() -> String {
+        shown = formatter().string(from: date)
+        return shown
+    }
+}

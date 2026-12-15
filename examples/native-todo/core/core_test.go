@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/Unfield/Tern/mobile"
@@ -45,8 +46,8 @@ func TestFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Two tabs, Hinzufügen, three filters, and per todo a check and ×.
-	if got := count(a, "button"); got != 2+1+3+3*2 {
+	// Three tabs, Hinzufügen, three filters, and per todo a check and ×.
+	if got := count(a, "button"); got != 3+1+3+3*2 {
 		t.Fatalf("buttons: %d", got)
 	}
 	input := find(t, a, "input", "Was ist zu tun?")
@@ -56,7 +57,7 @@ func TestFlow(t *testing.T) {
 	if _, err := a.Event(find(t, a, "button", "Hinzufügen"), "click", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(a, "button"); got != 2+1+3+4*2 {
+	if got := count(a, "button"); got != 3+1+3+4*2 {
 		t.Fatalf("buttons after add: %d", got)
 	}
 	if v := a.Views()[fmt.Sprintf("e%d", input)]; v.Text != "" {
@@ -182,4 +183,55 @@ func TestMemory(t *testing.T) {
 		t.Logf("the 1000-row screen keeps %.1f MB", mb)
 	}
 	runtime.KeepAlive(a)
+}
+
+// TestForm: the form tab's native controls, through the compiled bundle:
+// a select, a text area, a range, a switch, a checkbox and a date, each
+// with bind:, as the host sends their events.
+func TestForm(t *testing.T) {
+	a, _, err := New(402, 778, Props(3, 10, "form"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := func() string {
+		for _, v := range a.Views() {
+			if v.Kind == "text" && strings.Count(v.Text, "·") == 5 {
+				return v.Text
+			}
+		}
+		return ""
+	}
+	if got := summary(); got != "mittel · 1 Zeilen · 40 · an · offen · 2026-12-24" {
+		t.Fatalf("summary %q", got)
+	}
+	sel := find(t, a, "select", "")
+	if v := a.Views()[fmt.Sprintf("e%d", sel)]; v.Text != "Mittel" || v.Range != "1" {
+		t.Fatalf("select %+v", v)
+	}
+	area := find(t, a, "textarea", "Mehrere Zeilen …")
+	h := a.Views()[fmt.Sprintf("e%d", area)].H
+	for _, e := range []struct {
+		id         int
+		typ, value string
+	}{
+		{sel, "change", `{"value":"hoch"}`},
+		{area, "input", `{"value":"eins\nzwei\ndrei"}`},
+		{find(t, a, "range", ""), "input", `{"value":"65"}`},
+		{find(t, a, "switch", ""), "change", `{"checked":false}`},
+		{find(t, a, "check", ""), "change", `{"checked":true}`},
+		{find(t, a, "date", ""), "input", `{"value":"2027-01-06"}`},
+	} {
+		if _, err := a.Event(e.id, e.typ, e.value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := summary(); got != "hoch · 3 Zeilen · 65 · aus · erledigt · 2027-01-06" {
+		t.Fatalf("summary after the events %q", got)
+	}
+	if v := a.Views()[fmt.Sprintf("e%d", sel)]; v.Text != "Hoch" {
+		t.Fatalf("select after a change %+v", v)
+	}
+	if got := a.Views()[fmt.Sprintf("e%d", area)].H; got < h+15 {
+		t.Fatalf("the text area is %v tall with three lines, %v with none", got, h)
+	}
 }

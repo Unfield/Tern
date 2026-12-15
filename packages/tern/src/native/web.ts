@@ -62,6 +62,14 @@ export class Headers {
 	}
 }
 
+/** A select's value when nothing set it: its selected option's, else its first's. */
+function selectedValue(sel: NativeNode): string {
+	const opts = sel.querySelectorAll('option');
+	const o = opts.filter((x) => x.attrs.selected != null && x.attrs.selected !== false).pop() ?? opts[0];
+	if (!o) return '';
+	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
+}
+
 /** A form's fields, or fields added by hand. Files are not supported. */
 export class FormData {
 	#list: [string, string][] = [];
@@ -82,7 +90,7 @@ export class FormData {
 				continue;
 			}
 			if (type === 'file') continue;
-			this.#list.push([name, el.value]);
+			this.#list.push([name, tag === 'select' && !el.value ? selectedValue(el) : el.value]);
 		}
 	}
 	append(k: string, v: unknown): void {

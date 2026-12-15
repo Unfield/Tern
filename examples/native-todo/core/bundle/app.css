@@ -174,4 +174,96 @@
 		color: #9ca3af;
 		font-size: 13px;
 	}
+	.form.svelte-1n46o8q label:where(.svelte-1n46o8q) {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-bottom: 16px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.form.svelte-1n46o8q label.line:where(.svelte-1n46o8q) {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.form.svelte-1n46o8q select:where(.svelte-1n46o8q),
+	.form.svelte-1n46o8q textarea:where(.svelte-1n46o8q) {
+		padding: 8px 10px;
+		font-size: 16px;
+		font-weight: 400;
+		color: #1d2330;
+		background-color: #ffffff;
+		border: 1px solid #d0d5dd;
+		border-radius: 10px;
+	}
+	.form.svelte-1n46o8q select:where(.svelte-1n46o8q) {
+		padding-right: 30px;
+		align-self: flex-start;
+	}
+	.form.svelte-1n46o8q input[type='range']:where(.svelte-1n46o8q) {
+		width: 100%;
+	}
+	/* Dark mode: the phone's (and the browser's) setting. */
+	@media (prefers-color-scheme: dark) {
+		body,
+		.app.svelte-1n46o8q {
+			background-color: #000000;
+			color: #f2f3f5;
+		}
+		.tabs.svelte-1n46o8q,
+		.bar.svelte-1n46o8q {
+			border-bottom-color: #2c2c2e;
+		}
+		.tab.svelte-1n46o8q {
+			color: #8b87ff;
+		}
+		.tab.active.svelte-1n46o8q {
+			background-color: #5e5ce6;
+		}
+		.field.svelte-1n46o8q,
+		.form.svelte-1n46o8q select:where(.svelte-1n46o8q),
+		.form.svelte-1n46o8q textarea:where(.svelte-1n46o8q) {
+			color: #f2f3f5;
+			background-color: #1c1c1e;
+			border-color: #3a3a3c;
+		}
+		.add.svelte-1n46o8q {
+			background-color: #5e5ce6;
+		}
+		.filter.svelte-1n46o8q {
+			background-color: #2c2c2e;
+			color: #d1d5db;
+		}
+		.filter.active.svelte-1n46o8q {
+			background-color: #f2f3f5;
+			color: #000000;
+		}
+		li.svelte-1n46o8q,
+		.row.svelte-1n46o8q {
+			background-color: #1c1c1e;
+		}
+		.check.svelte-1n46o8q {
+			border-color: #636366;
+			background-color: #1c1c1e;
+		}
+		.done.svelte-1n46o8q .check:where(.svelte-1n46o8q) {
+			background-color: #30d158;
+			border-color: #30d158;
+		}
+		.row.svelte-1n46o8q {
+			border-bottom-color: #2c2c2e;
+		}
+		.sub.svelte-1n46o8q,
+		.empty.svelte-1n46o8q,
+		.count.svelte-1n46o8q,
+		.ticked.svelte-1n46o8q .name:where(.svelte-1n46o8q) {
+			color: #8e8e93;
+		}
+		.done.svelte-1n46o8q .title:where(.svelte-1n46o8q),
+		.del.svelte-1n46o8q,
+		.num.svelte-1n46o8q {
+			color: #636366;
+		}
+	}
 /*$vite$:1*/

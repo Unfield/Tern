@@ -90,7 +90,8 @@ func TestConfig(t *testing.T) {
 	if c, _ := LoadConfig(dir); c.Server != "http://192.168.1.2:5173" {
 		t.Fatalf("server: %q", c.Server)
 	}
-	for _, bad := range []string{`{"mobile": {"bundleId": "no spaces allowed"}}`, `{"mobile": 3}`, `{"mobile": {"server": "ftp://x"}}`} {
+	for _, bad := range []string{`{"mobile": {"bundleId": "no spaces allowed"}}`, `{"mobile": 3}`, `{"mobile": {"server": "ftp://x"}}`,
+		`{"mobile": {"tabs": [{"path": "home", "title": "Home"}]}}`, `{"mobile": {"tabs": [{"path": "/"}]}}`} {
 		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
 		if _, err := LoadConfig(dir); err == nil {
 			t.Errorf("%s: no error", bad)

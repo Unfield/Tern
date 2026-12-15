@@ -133,6 +133,8 @@ var init_renderer$1 = __esmMin((() => {
 // ../../packages/tern/dist/native/renderer.js
 /** Returns the operations recorded since the last call, flat, and forgets them. */
 function drain() {
+	for (const f of fresh) f.defaultValue ??= f.value ?? "";
+	fresh.length = 0;
 	const out = ops;
 	ops = [];
 	return out;
@@ -151,10 +153,8 @@ function screenRoot(root, open) {
 }
 function setAttr(e, k, v) {
 	e.attrs[k] = v;
-	if (k === "value") {
-		e.value = v == null ? "" : String(v);
-		e.defaultValue ??= e.value;
-	} else if (k === "checked") e.checked = truthy(v);
+	if (k === "value") e.value = v == null ? "" : String(v);
+	else if (k === "checked") e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? "" : String(v));
 }
 function removeAttr(e, k) {
@@ -338,10 +338,11 @@ function byId(id) {
 function activeElement() {
 	return focused;
 }
-var ops, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, TOKEN, renderer, defaults;
+var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, TOKEN, renderer, defaults;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
 	ops = [];
+	fresh = [];
 	nodes = /* @__PURE__ */ new Map();
 	ids = 0;
 	noAttrs = Object.freeze({});
@@ -546,6 +547,7 @@ var init_renderer = __esmMin((() => {
 		},
 		createElement(name) {
 			const n = node("element", name);
+			if (name === "input" || name === "textarea" || name === "select") fresh.push(n);
 			ops.push(0, n.id, name);
 			return n;
 		},
@@ -3555,6 +3557,15 @@ var init_legacy$2 = __esmMin((() => {
 	captured_signals = null;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/misc.js
+/**
+* The child of a textarea actually corresponds to the defaultValue property, so we need
+* to remove it upon hydration to avoid a bug when someone resets the form value.
+* @param {HTMLTextAreaElement} dom
+* @returns {void}
+*/
+function remove_textarea_child(dom) {
+	if (hydrating && /* @__PURE__ */ get_first_child(dom) !== null) clear_text_content(dom);
+}
 function add_form_reset_listener() {
 	if (!listening_to_form_reset) {
 		listening_to_form_reset = true;
@@ -7825,20 +7836,33 @@ var router_svelte_exports = /* @__PURE__ */ __exportAll({
 	open: () => open,
 	preloadData: () => preloadData,
 	resolve: () => resolve$1,
+	selectTab: () => selectTab,
 	stackURLs: () => stackURLs,
 	start: () => start,
 	startRouter: () => startRouter
 });
+function cur() {
+	return stacks[active];
+}
+/** The screen on top of the stack shown, or undefined. */
 function top() {
+	const stack = cur();
 	return stack[stack.length - 1];
+}
+/** The stack s is in, or undefined. */
+function stackOf(s) {
+	return stacks.find((st) => st.includes(s));
 }
 /**
 * Starts the router on the app's route tree, the manifest tern gen writes
 * (.tern/generated/manifest.js). The native build's default entry calls
 * it when the app has no src/native.js. Experimental.
 */
-function startRouter(m) {
+function startRouter(m, tabList = []) {
 	manifest = m;
+	tabs = tabList.filter((t) => t && typeof t.path === "string");
+	stacks = tabs.length ? tabs.map(() => []) : [[]];
+	active = 0;
 	setBase(m.base ?? "");
 	configureI18n(m.i18n ?? null);
 	setDefaultActions({
@@ -7862,9 +7886,58 @@ function startRouter(m) {
 * Opens the first screen at path, or, after a reload in tern native dev,
 * the screens the app had (stack). Experimental.
 */
-async function open(start, stackURLs) {
-	const urls = stackURLs?.length ? stackURLs : [start];
+async function open(start, stackURLs, tabStacks, tab = 0) {
+	if (!tabs.length) {
+		await openStack(stackURLs?.length ? stackURLs : [start]);
+		return;
+	}
+	record([
+		16,
+		0,
+		JSON.stringify(tabs)
+	]);
+	if (!tabStacks?.some((s) => s.length)) {
+		await openStack([tabs[0].path]);
+		return;
+	}
+	for (const [i, urls] of tabStacks.entries()) {
+		if (i >= tabs.length || !urls.length) continue;
+		active = i;
+		await openStack(urls);
+	}
+	active = Math.min(Math.max(tab, 0), tabs.length - 1);
+	record([18, active]);
+	if (top()) reflect(top());
+	else await openStack([tabs[active].path]);
+}
+/** Opens the screens at urls on the stack shown, bottom first. */
+async function openStack(urls) {
 	for (const [i, u] of urls.entries()) await navigate(new URL(u, origin()), i === 0 ? { replaceState: true } : { push: true }, i === 0 ? "enter" : "goto", 0);
+}
+/** Whether url is tab t's page: its path, and its query if it has one. */
+function isTab(t, url) {
+	const u = new URL(t.path, origin());
+	return u.pathname === url.pathname && (!u.search || u.search === url.search);
+}
+/**
+* The user chose tab i (the host's tab bar). Its first page opens the
+* first time; a stack that an action made stale loads again. Experimental.
+*/
+async function selectTab(i) {
+	if (i < 0 || i >= tabs.length) return;
+	active = i;
+	const t = top();
+	if (!t) {
+		await openStack([tabs[i].path]);
+		return;
+	}
+	reflect(t);
+	if (!t.stale) return;
+	if (cur().length === 1 && !isTab(tabs[i], t.url)) {
+		await navigate(new URL(tabs[i].path, origin()), { replaceState: true }, "goto", 0);
+		return;
+	}
+	await invalidateAll();
 }
 /** The server's origin and base, where pages live. */
 function origin() {
@@ -7903,8 +7976,8 @@ function invalidate(_key) {
 }
 /** Reruns every load of the page on top. The screens below load again when they're back on top. */
 function invalidateAll() {
-	for (const s of stack.slice(0, -1)) s.stale = true;
 	const t = top();
+	markStale(t);
 	if (!t) return Promise.resolve();
 	return navigate(t.url, {
 		replaceState: true,
@@ -7970,6 +8043,10 @@ async function fetchPayload(url) {
 		};
 	}
 }
+/** Marks every screen but keep stale: it loads again when it's shown. */
+function markStale(keep) {
+	for (const st of stacks) for (const s of st) if (s !== keep) s.stale = true;
+}
 function target(url, p) {
 	return {
 		url,
@@ -8009,9 +8086,25 @@ async function navigate(url, opts, type, redirects) {
 		let finish;
 		const complete = new Promise((r) => finish = r);
 		const cleanups = opts.reload ? [] : await runOn(nav, complete);
-		const t = top();
+		let t = top();
 		let screen;
-		const lower = stack.findIndex((s) => s.url.pathname === url.pathname && s.url.search === url.search);
+		const same = (s) => s.url.pathname === url.pathname && s.url.search === url.search;
+		const other = tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
+		if (other >= 0 && t && !opts.push && !opts.reload && type !== "enter" && (opts.fromAction || !cur().some(same))) {
+			if (other !== active) {
+				active = other;
+				record([18, active]);
+			}
+			const first = cur()[0];
+			if (first) popTo(first);
+			t = top();
+			if (t) opts = {
+				...opts,
+				replaceState: true
+			};
+		}
+		const stack = cur();
+		const lower = stack.findIndex(same);
 		if (!t || !opts.push && type === "enter") screen = t;
 		else if (opts.push) screen = void 0;
 		else if (opts.replaceState || t.url.pathname === url.pathname) screen = t;
@@ -8020,10 +8113,16 @@ async function navigate(url, opts, type, redirects) {
 			screen = stack[lower];
 		} else if (opts.fromAction) screen = t;
 		const state = opts.state ?? {};
+		if (opts.fromAction) markStale(screen);
 		if (!screen) {
 			screen = newScreen(url);
 			await show(screen, payload, url, state);
 			stack.push(screen);
+			if (tabs.length) record([
+				17,
+				screen.id,
+				stacks.indexOf(stack)
+			]);
 			record([
 				11,
 				screen.id,
@@ -8064,9 +8163,10 @@ function newScreen(url) {
 		stale: false
 	};
 }
-/** Pops the screens above s. */
+/** Pops the screens above s, in its stack. */
 function popTo(s) {
-	while (stack.length && top() !== s) close(stack.pop());
+	const stack = stackOf(s) ?? cur();
+	while (stack.length && stack[stack.length - 1] !== s) close(stack.pop());
 	reflect(s);
 }
 function close(s) {
@@ -8131,7 +8231,7 @@ async function show(s, p, url, state) {
 		renderer,
 		props: s.props
 	});
-	if (stack.includes(s)) record([
+	if (stackOf(s)) record([
 		13,
 		s.id,
 		url.href
@@ -8142,8 +8242,9 @@ async function show(s, p, url, state) {
 * screens above it are gone. Experimental.
 */
 function back(id) {
-	const s = stack.find((x) => x.id === id);
-	if (!s || s === top()) return;
+	const s = stacks.flat().find((x) => x.id === id);
+	const stack = s && stackOf(s);
+	if (!s || !stack || s === stack[stack.length - 1]) return;
 	const nav = {
 		from: current(),
 		to: target(s.url, s.payload),
@@ -8153,11 +8254,11 @@ function back(id) {
 	runAfter(nav);
 	if (s.stale) invalidateAll();
 }
-/** The screens' URLs, bottom first, for a reload. Experimental. */
+/** The screens' URLs of the stack shown, bottom first, for a reload. Experimental. */
 function stackURLs() {
-	return stack.map((s) => s.url.href);
+	return cur().map((s) => s.url.href);
 }
-var MAX_REDIRECTS, manifest, stack, nextScreen, token;
+var MAX_REDIRECTS, manifest, tabs, stacks, active, nextScreen, token;
 var init_router_svelte = __esmMin((() => {
 	init_client();
 	init_index_client();
@@ -8174,11 +8275,20 @@ var init_router_svelte = __esmMin((() => {
 	init_forms();
 	MAX_REDIRECTS = 20;
 	manifest = null;
-	stack = [];
+	tabs = [];
+	stacks = [[]];
+	active = 0;
 	nextScreen = 1;
 	token = 0;
 }));
 // ../../packages/tern/dist/native/web.js
+/** A select's value when nothing set it: its selected option's, else its first's. */
+function selectedValue(sel) {
+	const opts = sel.querySelectorAll("option");
+	const o = opts.filter((x) => x.attrs.selected != null && x.attrs.selected !== false).pop() ?? opts[0];
+	if (!o) return "";
+	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
+}
 /** Settles the fetch the host answered. Experimental. */
 function settleFetch(e) {
 	const p = pending.get(e.id);
@@ -8320,7 +8430,7 @@ var init_web = __esmMin((() => {
 					continue;
 				}
 				if (type === "file") continue;
-				this.#list.push([name, el.value]);
+				this.#list.push([name, tag === "select" && !el.value ? selectedValue(el) : el.value]);
 			}
 		}
 		append(k, v) {
@@ -9894,6 +10004,87 @@ var root_4 = /* @__PURE__ */ from_tree([[
 	["ul", { class: "svelte-1n46o8q" }]
 ]]);
 var root_5 = /* @__PURE__ */ from_tree([[
+	"main",
+	{ class: "scroll form svelte-1n46o8q" },
+	[
+		"label",
+		{ class: "svelte-1n46o8q" },
+		"Priorität ",
+		[
+			"select",
+			{ class: "svelte-1n46o8q" },
+			[
+				"option",
+				{ value: "hoch" },
+				"Hoch"
+			],
+			[
+				"option",
+				{ value: "mittel" },
+				"Mittel"
+			],
+			[
+				"option",
+				{ value: "niedrig" },
+				"Niedrig"
+			]
+		]
+	],
+	" ",
+	[
+		"label",
+		{ class: "svelte-1n46o8q" },
+		"Notiz ",
+		["textarea", {
+			placeholder: "Mehrere Zeilen …",
+			class: "svelte-1n46o8q"
+		}]
+	],
+	" ",
+	[
+		"label",
+		{ class: "svelte-1n46o8q" },
+		" ",
+		["input", {
+			type: "range",
+			min: "0",
+			max: "100",
+			step: "5",
+			class: "svelte-1n46o8q"
+		}]
+	],
+	" ",
+	[
+		"label",
+		{ class: "line svelte-1n46o8q" },
+		"Erinnerungen ",
+		["input", {
+			type: "checkbox",
+			switch: ""
+		}]
+	],
+	" ",
+	[
+		"label",
+		{ class: "line svelte-1n46o8q" },
+		"Erledigt ",
+		["input", { type: "checkbox" }]
+	],
+	" ",
+	[
+		"label",
+		{ class: "line svelte-1n46o8q" },
+		"Fällig ",
+		["input", { type: "date" }]
+	],
+	" ",
+	[
+		"p",
+		{ class: "sub svelte-1n46o8q" },
+		" "
+	]
+]]);
+var root_6 = /* @__PURE__ */ from_tree([[
 	"div",
 	null,
 	["input", {
@@ -9913,7 +10104,7 @@ var root_5 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_6 = /* @__PURE__ */ from_tree([
+var root_7 = /* @__PURE__ */ from_tree([
 	[
 		"div",
 		{ class: "bar svelte-1n46o8q" },
@@ -9931,7 +10122,7 @@ var root_6 = /* @__PURE__ */ from_tree([
 	" ",
 	["main", { class: "scroll rows svelte-1n46o8q" }]
 ], 1);
-var root_7 = /* @__PURE__ */ from_tree([[
+var root_8 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "app svelte-1n46o8q" },
 	[
@@ -9956,6 +10147,12 @@ var root_7 = /* @__PURE__ */ from_tree([[
 				"button",
 				null,
 				" "
+			],
+			" ",
+			[
+				"button",
+				null,
+				"Formular"
 			]
 		]
 	],
@@ -10027,46 +10224,54 @@ function App($$anchor, $$props) {
 		})));
 		let note = /* @__PURE__ */ state$1("");
 		const ticked = /* @__PURE__ */ user_derived(() => rows.filter((r) => r.done).length);
-		var div = root_7();
+		let prio = /* @__PURE__ */ state$1("mittel");
+		let text = /* @__PURE__ */ state$1("");
+		let level = /* @__PURE__ */ state$1(40);
+		let alerts = /* @__PURE__ */ state$1(true);
+		let done = /* @__PURE__ */ state$1(false);
+		let due = /* @__PURE__ */ state$1("2026-12-24");
+		var div = root_8();
 		var header = child(div);
 		var h1 = child(header);
-		var text = only_child(h1, true);
+		var text_1 = only_child(h1, true);
 		var nav = sibling(h1, 2);
 		var button = child(nav);
 		let classes;
 		var button_1 = sibling(button, 2);
 		let classes_1;
-		var text_1 = only_child(button_1);
+		var text_2 = only_child(button_1);
+		var button_2 = sibling(button_1, 2);
+		let classes_2;
 		reset(nav);
 		reset(header);
 		var node = sibling(header, 2);
 		var consequent_1 = ($$anchor) => {
 			var main = root_4();
 			var p = child(main);
-			var text_2 = only_child(p);
+			var text_3 = only_child(p);
 			var div_1 = sibling(p, 2);
 			var input = child(div_1);
 			remove_input_defaults(input);
-			var button_2 = sibling(input, 2);
+			var button_3 = sibling(input, 2);
 			reset(div_1);
 			var div_2 = sibling(div_1, 2);
 			var node_1 = child(div_2);
 			each(node_1, 17, () => filters, (f) => f.id, ($$anchor, f) => {
-				var button_3 = root();
-				let classes_2;
-				var text_3 = only_child(button_3, true);
+				var button_4 = root();
+				let classes_3;
+				var text_4 = only_child(button_4, true);
 				template_effect(() => {
-					classes_2 = set_class(button_3, 0, "filter svelte-1n46o8q", null, classes_2, { active: get(filter) === get(f).id });
-					set_text(text_3, get(f).label);
+					classes_3 = set_class(button_4, 0, "filter svelte-1n46o8q", null, classes_3, { active: get(filter) === get(f).id });
+					set_text(text_4, get(f).label);
 				});
-				event("click", button_3, () => set(filter, get(f).id, true));
-				append($$anchor, button_3);
+				event("click", button_4, () => set(filter, get(f).id, true));
+				append($$anchor, button_4);
 			});
 			var node_2 = sibling(node_1, 2);
 			var consequent = ($$anchor) => {
-				var button_4 = root_1();
-				event("click", button_4, load);
-				append($$anchor, button_4);
+				var button_5 = root_1();
+				event("click", button_5, load);
+				append($$anchor, button_5);
 			};
 			if_block(node_2, ($$render) => {
 				if (remote()) $$render(consequent);
@@ -10075,20 +10280,20 @@ function App($$anchor, $$props) {
 			var ul = sibling(div_2, 2);
 			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo, $$index_1) => {
 				var li = root_2();
-				let classes_3;
-				var button_5 = child(li);
-				var text_4 = only_child(button_5, true);
-				var span = sibling(button_5, 2);
-				var text_5 = only_child(span, true);
-				var button_6 = sibling(span, 2);
+				let classes_4;
+				var button_6 = child(li);
+				var text_5 = only_child(button_6, true);
+				var span = sibling(button_6, 2);
+				var text_6 = only_child(span, true);
+				var button_7 = sibling(span, 2);
 				reset(li);
 				template_effect(() => {
-					classes_3 = set_class(li, 0, "svelte-1n46o8q", null, classes_3, { done: get(todo).done });
-					set_text(text_4, get(todo).done ? "✓" : "");
-					set_text(text_5, get(todo).title);
+					classes_4 = set_class(li, 0, "svelte-1n46o8q", null, classes_4, { done: get(todo).done });
+					set_text(text_5, get(todo).done ? "✓" : "");
+					set_text(text_6, get(todo).title);
 				});
-				event("click", button_5, () => get(todo).done = !get(todo).done);
-				event("click", button_6, () => remove(get(todo)));
+				event("click", button_6, () => get(todo).done = !get(todo).done);
+				event("click", button_7, () => remove(get(todo)));
 				append($$anchor, li);
 			}, ($$anchor) => {
 				append($$anchor, root_3());
@@ -10096,67 +10301,130 @@ function App($$anchor, $$props) {
 			reset(ul);
 			reset(main);
 			template_effect(() => {
-				set_text(text_2, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}`);
+				set_text(text_3, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}`);
 				set_value(input, get(draft));
 			});
 			event("input", input, (__tern_e) => {
 				set(draft, __tern_e.target.value, true);
 			});
 			event("keydown", input, (e) => e.key === "Enter" && add());
-			event("click", button_2, add);
+			event("click", button_3, add);
 			append($$anchor, main);
 		};
-		var alternate = ($$anchor) => {
-			var fragment = root_6();
-			var div_3 = first_child(fragment);
-			var input_1 = child(div_3);
+		var consequent_2 = ($$anchor) => {
+			var main_1 = root_5();
+			var label = child(main_1);
+			var select = sibling(child(label));
+			sibling(sibling(child(select)));
+			reset(select);
+			reset(label);
+			var label_1 = sibling(label, 2);
+			var textarea = sibling(child(label_1));
+			remove_textarea_child(textarea);
+			reset(label_1);
+			var label_2 = sibling(label_1, 2);
+			var text_7 = child(label_2);
+			var input_1 = sibling(text_7);
 			remove_input_defaults(input_1);
-			var text_6 = only_child(sibling(input_1, 2));
+			reset(label_2);
+			var label_3 = sibling(label_2, 2);
+			var input_2 = sibling(child(label_3));
+			remove_input_defaults(input_2);
+			reset(label_3);
+			var label_4 = sibling(label_3, 2);
+			var input_3 = sibling(child(label_4));
+			remove_input_defaults(input_3);
+			reset(label_4);
+			var label_5 = sibling(label_4, 2);
+			var input_4 = sibling(child(label_5));
+			remove_input_defaults(input_4);
+			reset(label_5);
+			var text_8 = only_child(sibling(label_5, 2));
+			reset(main_1);
+			template_effect(($0) => {
+				set_value(select, get(prio));
+				set_value(textarea, get(text));
+				set_text(text_7, `Lautstärke ${get(level) ?? ""} `);
+				set_value(input_1, get(level));
+				set_checked(input_2, get(alerts));
+				set_checked(input_3, get(done));
+				set_value(input_4, get(due));
+				set_text(text_8, `${get(prio) ?? ""} · ${$0 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
+			}, [() => get(text).split("\n").length]);
+			event("change", select, (__tern_e) => {
+				set(prio, __tern_e.target.value, true);
+			});
+			event("input", textarea, (__tern_e) => {
+				set(text, __tern_e.target.value, true);
+			});
+			event("input", input_1, (__tern_e) => {
+				set(level, __tern_e.target.value === "" ? null : +__tern_e.target.value, true);
+			});
+			event("change", input_2, (__tern_e) => {
+				set(alerts, __tern_e.target.checked, true);
+			});
+			event("change", input_3, (__tern_e) => {
+				set(done, __tern_e.target.checked, true);
+			});
+			event("input", input_4, (__tern_e) => {
+				set(due, __tern_e.target.value, true);
+			});
+			append($$anchor, main_1);
+		};
+		var alternate = ($$anchor) => {
+			var fragment = root_7();
+			var div_3 = first_child(fragment);
+			var input_5 = child(div_3);
+			remove_input_defaults(input_5);
+			var text_9 = only_child(sibling(input_5, 2));
 			reset(div_3);
-			var main_1 = sibling(div_3, 2);
-			each(main_1, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_4 = root_5();
-				let classes_4;
-				var input_2 = child(div_4);
-				remove_input_defaults(input_2);
-				var span_2 = sibling(input_2, 2);
-				var text_7 = only_child(span_2, true);
-				var text_8 = only_child(sibling(span_2, 2));
+			var main_2 = sibling(div_3, 2);
+			each(main_2, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
+				var div_4 = root_6();
+				let classes_5;
+				var input_6 = child(div_4);
+				remove_input_defaults(input_6);
+				var span_2 = sibling(input_6, 2);
+				var text_10 = only_child(span_2, true);
+				var text_11 = only_child(sibling(span_2, 2));
 				reset(div_4);
 				template_effect(() => {
-					classes_4 = set_class(div_4, 0, "row svelte-1n46o8q", null, classes_4, { ticked: get(row).done });
-					set_checked(input_2, get(row).done);
-					set_text(text_7, get(row).title);
-					set_text(text_8, `#${get(row).id ?? ""}`);
+					classes_5 = set_class(div_4, 0, "row svelte-1n46o8q", null, classes_5, { ticked: get(row).done });
+					set_checked(input_6, get(row).done);
+					set_text(text_10, get(row).title);
+					set_text(text_11, `#${get(row).id ?? ""}`);
 				});
-				event("change", input_2, (__tern_e) => {
+				event("change", input_6, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
 				append($$anchor, div_4);
 			});
-			reset(main_1);
+			reset(main_2);
 			template_effect(() => {
-				set_value(input_1, get(note));
-				set_text(text_6, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_value(input_5, get(note));
+				set_text(text_9, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
-			event("input", input_1, (__tern_e) => {
+			event("input", input_5, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
 			});
 			append($$anchor, fragment);
 		};
 		if_block(node, ($$render) => {
 			if (get(tab) === "todos") $$render(consequent_1);
+			else if (get(tab) === "form") $$render(consequent_2, 1);
 			else $$render(alternate, -1);
 		});
 		reset(div);
 		template_effect(() => {
-			set_text(text, get(tab) === "todos" ? "Todos" : "Liste");
+			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : "Formular");
 			classes = set_class(button, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
 			classes_1 = set_class(button_1, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
-			set_text(text_1, `${rows.length ?? ""} Zeilen`);
+			set_text(text_2, `${rows.length ?? ""} Zeilen`);
+			classes_2 = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
 		});
 		event("click", button, () => set(tab, "todos"));
 		event("click", button_1, () => set(tab, "rows"));
+		event("click", button_2, () => set(tab, "form"));
 		append($$anchor, div);
 		pop();
 	} finally {

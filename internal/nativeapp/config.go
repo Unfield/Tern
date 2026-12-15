@@ -46,7 +46,11 @@ type Config struct {
 	Version string `json:"version"`
 	// Build is the build number (CFBundleVersion). Default: 1.
 	Build string `json:"build"`
-	IOS   struct {
+	// Tabs, for an app with pages, make it a tab bar: each tab is a
+	// stack of screens that starts at Path, shown as Title with the SF
+	// Symbol Icon. The native build passes them to the router.
+	Tabs []Tab `json:"tabs"`
+	IOS  struct {
 		// DeploymentTarget is the lowest iOS version. Default: 17.0.
 		DeploymentTarget string `json:"deploymentTarget"`
 		// Team is the Apple developer team that signs builds for devices;
@@ -108,10 +112,22 @@ func LoadConfig(root string) (Config, error) {
 		}
 		c.Server = strings.TrimRight(c.Server, "/")
 	}
+	for i, t := range c.Tabs {
+		if !strings.HasPrefix(t.Path, "/") || t.Title == "" {
+			return c, fmt.Errorf(`tern.json: mobile.tabs[%d]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}`, i)
+		}
+	}
 	if c.BundleID != "" && !bundleIDRe.MatchString(c.BundleID) {
 		return c, fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)
 	}
 	return c, nil
+}
+
+// Tab is one of mobile.tabs.
+type Tab struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
 }
 
 var bundleIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)

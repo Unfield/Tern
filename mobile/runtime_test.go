@@ -177,3 +177,25 @@ func TestCookiesPersist(t *testing.T) {
 		t.Fatalf("after Clear: %q", names(j4))
 	}
 }
+
+// In the Android emulator the dev machine is 10.0.2.2: a Secure cookie a
+// dev server sets over http there comes back, as on localhost.
+func TestCookiesLoopbackAlias(t *testing.T) {
+	old := loopbackAliases
+	loopbackAliases = []string{"10.0.2.2"}
+	defer func() { loopbackAliases = old }()
+	jar, err := NewCookieJar("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse("http://10.0.2.2:5173/signup")
+	jar.SetCookies(u, []*http.Cookie{{Name: "session", Value: "s", Path: "/", Secure: true}})
+	back, _ := url.Parse("http://10.0.2.2:5173/")
+	if got := jar.Cookies(back); len(got) != 1 || got[0].Value != "s" {
+		t.Fatalf("cookies for the alias: %v", got)
+	}
+	other, _ := url.Parse("http://10.0.2.3:5173/")
+	if got := jar.Cookies(other); len(got) != 0 {
+		t.Fatalf("cookies for another host: %v", got)
+	}
+}

@@ -20,9 +20,14 @@ type Target struct {
 	Team   string
 	// Release builds the Release configuration, else Debug.
 	Release bool
+	// Android builds an APK for Android (arm64) instead.
+	Android bool
 }
 
 func (t Target) sdk() string {
+	if t.Android {
+		return "android"
+	}
 	if t.Device {
 		return "iphoneos"
 	}

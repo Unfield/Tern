@@ -26,6 +26,7 @@ type BuildOptions struct {
 
 // BuildResult is what Build made.
 type BuildResult struct {
+	// App is the .app, or for Android the .apk.
 	App, IPA string
 	Bundle   *BundleResult
 	// Steps are the steps' times, in order.
@@ -38,8 +39,12 @@ type Step struct {
 	Time time.Duration
 }
 
-// WorkDir is where tern native build generates the project, in the app.
-const WorkDir = ".tern/native/ios"
+// WorkDir is where tern native build generates the project, in the app;
+// AndroidWorkDir for Android.
+const (
+	WorkDir        = ".tern/native/ios"
+	AndroidWorkDir = ".tern/native/android"
+)
 
 // Build builds a release app: the bundle compiled to Go, the generated
 // gomobile package and Xcode project, gomobile bind and xcodebuild.
@@ -61,6 +66,15 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	}
 	if o.Out == "" {
 		o.Out = filepath.Join(o.AppDir, "dist", "ios", o.Target.sdk())
+		if o.Target.Android {
+			o.Out = filepath.Join(o.AppDir, "dist", "android")
+		}
+	}
+	var sdk *AndroidSDK
+	if o.Target.Android {
+		if sdk, err = FindAndroidSDK(); err != nil {
+			return nil, err
+		}
 	}
 	res := &BuildResult{}
 	step := func(name string, f func() error) error {
@@ -72,7 +86,10 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		fmt.Fprintf(o.Log, " %s\n", ui.Duration(d))
 		return err
 	}
-	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir}
+	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android}
+	if o.Target.Android {
+		p.Dir = filepath.Join(o.AppDir, AndroidWorkDir)
+	}
 	tools := &Tools{Log: o.Log, Verbose: o.Verbose}
 	err = step("resolve Tern", func() error {
 		var err error
@@ -96,11 +113,41 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := step("generate the Go module and the Xcode project", p.Generate); err != nil {
+	what := "the Xcode project"
+	if o.Target.Android {
+		what = "the manifest"
+	}
+	if err := step("generate the Go module and "+what, p.Generate); err != nil {
 		return nil, err
 	}
 	if err := step("go mod tidy", func() error { return tools.Tidy(p, filepath.Join(o.AppDir, "go.sum")) }); err != nil {
 		return nil, err
+	}
+	if o.Target.Android {
+		var aar, apk string
+		if err := step("gomobile bind (android/"+androidArch+")", func() error {
+			var err error
+			aar, err = tools.BindAndroid(p, sdk)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		if err := step("javac, d8, aapt2, zipalign and apksigner", func() error {
+			var err error
+			apk, err = tools.APK(p, sdk, aar)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		res.App = filepath.Join(o.Out, filepath.Base(apk))
+		if err := os.MkdirAll(o.Out, 0o755); err != nil {
+			return nil, err
+		}
+		b, err := os.ReadFile(apk)
+		if err != nil {
+			return nil, err
+		}
+		return res, os.WriteFile(res.App, b, 0o644)
 	}
 	work, err := os.MkdirTemp("", "tern-native-")
 	if err != nil {

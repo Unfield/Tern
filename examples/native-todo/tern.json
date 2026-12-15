@@ -12,6 +12,7 @@
       "rows": 1000,
       "tab": "todos"
     },
-    "ios": { "sources": ["ios/NativeTodo"] }
+    "ios": { "sources": ["ios/NativeTodo"] },
+    "android": { "sources": ["android"] }
   }
 }

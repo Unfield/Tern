@@ -1,0 +1,107 @@
+package land.tern.host;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.http.HttpResponseCache;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.util.LruCache;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLDecoder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * TernImages loads images for <img>: data: URLs, and http(s) URLs through
+ * HttpURLConnection with an HTTP cache on disk (100 MB), decoded off the
+ * main thread and kept in memory (an eighth of the app's heap).
+ */
+final class TernImages {
+    private TernImages() {}
+
+    interface Done {
+        void loaded(Bitmap b);
+    }
+
+    private static final LruCache<String, Bitmap> cache =
+            new LruCache<String, Bitmap>((int) Math.min(Integer.MAX_VALUE, Runtime.getRuntime().maxMemory() / 8)) {
+                @Override
+                protected int sizeOf(String key, Bitmap b) { return b.getByteCount(); }
+            };
+    private static final Map<String, List<Done>> waiting = new HashMap<>();
+    private static final ExecutorService pool = Executors.newFixedThreadPool(4);
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static boolean httpCache;
+
+    static Bitmap cached(String url) { return url.isEmpty() ? null : cache.get(url); }
+
+    static void load(Context ctx, final String url, Done done) {
+        List<Done> list = waiting.get(url);
+        if (list != null) {
+            list.add(done);
+            return;
+        }
+        list = new ArrayList<>();
+        list.add(done);
+        waiting.put(url, list);
+        if (!httpCache) {
+            httpCache = true;
+            try {
+                HttpResponseCache.install(new File(ctx.getCacheDir(), "tern-images"), 100L << 20);
+            } catch (Exception ignored) {
+            }
+        }
+        pool.execute(() -> {
+            Bitmap b = null;
+            try {
+                b = decode(fetch(url));
+            } catch (Exception ignored) {
+            }
+            final Bitmap img = b;
+            main.post(() -> {
+                if (img != null) cache.put(url, img);
+                List<Done> l = waiting.remove(url);
+                if (l != null) for (Done d : l) d.loaded(img);
+            });
+        });
+    }
+
+    private static byte[] fetch(String url) throws Exception {
+        if (url.startsWith("data:")) {
+            int comma = url.indexOf(',');
+            if (comma < 0) return null;
+            String meta = url.substring(0, comma), payload = url.substring(comma + 1);
+            if (meta.endsWith(";base64")) return Base64.decode(payload, Base64.DEFAULT);
+            return URLDecoder.decode(payload, "UTF-8").getBytes("UTF-8");
+        }
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(60000);
+        try (InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toByteArray();
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static Bitmap decode(byte[] b) {
+        if (b == null) return null;
+        Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
+        if (bmp != null) bmp.prepareToDraw();
+        return bmp;
+    }
+}

@@ -51,8 +51,12 @@ type DevOptions struct {
 	RebuildHost bool
 	// BuildOnly builds the dev host and stops.
 	BuildOnly bool
-	Out       io.Writer
-	Verbose   bool
+	// Android runs the app on an Android emulator or phone instead, the
+	// one with adb serial Serial (default: the only one connected).
+	Android bool
+	Serial  string
+	Out     io.Writer
+	Verbose bool
 }
 
 // DefaultHostID is the dev host's bundle identifier for team ("" for the
@@ -94,6 +98,12 @@ func Dev(ctx context.Context, o DevOptions) error {
 	if o.HostID == "" {
 		o.HostID = DefaultHostID(o.Team)
 	}
+	var droid *androidTarget
+	if o.Android {
+		if droid, err = findAndroidTarget(o.Serial, o.BuildOnly); err != nil {
+			return err
+		}
+	}
 
 	// The server first: the bundle builds while the dev host does.
 	srv := NewServer(c.Props)
@@ -111,6 +121,17 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	if o.Server == "" {
 		o.Server = c.Server
+	}
+	if droid != nil {
+		if url, err = droid.reach(o.Port); err != nil {
+			return err
+		}
+		if o.Server == "" {
+			o.Server = "http://127.0.0.1:5173"
+		}
+		if o.Server, err = droid.server(o.Server); err != nil {
+			return err
+		}
 	}
 	if o.Server == "" {
 		// tern dev's default: the iPhone reaches it on the local network
@@ -147,7 +168,7 @@ func Dev(ctx context.Context, o DevOptions) error {
 		}
 	}
 
-	target := Target{Device: o.Device != "", Team: o.Team, Release: true}
+	target := Target{Device: o.Device != "", Team: o.Team, Release: true, Android: o.Android}
 	app, err := DevHost(o.AppDir, target, o.HostID, o.RebuildHost, o.Out, o.Verbose)
 	if err != nil {
 		return err
@@ -156,14 +177,17 @@ func Dev(ctx context.Context, o DevOptions) error {
 		p.Success("dev host: %s", app)
 		return nil
 	}
-	if o.Device != "" {
+	switch {
+	case droid != nil:
+		err = droid.run(app, o.HostID, url, p)
+	case o.Device != "":
 		err = runOnDevice(o.Device, app, o.HostID, url)
 		if errors.Is(err, errLocked) {
 			// The dev host finds tern native dev by itself when it opens.
 			p.Printf("  %s the iPhone is locked: unlock it and open Tern Dev\n", p.Yellow("!"))
 			err = nil
 		}
-	} else {
+	default:
 		err = runOnSimulator(o.Simulator, app, o.HostID, url, p)
 	}
 	if err != nil {
@@ -279,6 +303,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	host := bonjourName()
 	proj := &Project{
 		Dev:       true,
+		Android:   target.Android,
 		Config:    Config{Name: "Tern Dev", BundleID: hostID, Version: "1.0", Build: "1"},
 		Tern:      tern,
 		Mobile:    mobile,
@@ -288,6 +313,9 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	proj.Config.IOS.DeploymentTarget = "17.0"
 	key := sha256.Sum256([]byte(strings.Join([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID, host}, "\x00")))
 	proj.Dir = filepath.Join(base, hex.EncodeToString(key[:6]))
+	if target.Android {
+		proj.Dir = filepath.Join(base, "android-"+hex.EncodeToString(key[:6]))
+	}
 	if err := proj.Generate(); err != nil {
 		return "", err
 	}
@@ -295,11 +323,14 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	if err := tools.Tidy(proj, filepath.Join(appDir, "go.sum")); err != nil {
 		return "", err
 	}
-	stamp, err := sourceStamp(proj.Dir, tern.Dir)
+	stamp, err := sourceStamp(proj.Dir, tern.Dir, target)
 	if err != nil {
 		return "", err
 	}
 	app := filepath.Join(proj.Dir, "products", target.config()+"-"+target.sdk(), proj.Config.ProjectName()+".app")
+	if target.Android {
+		app = filepath.Join(proj.Dir, "android", proj.Config.ProjectName()+".apk")
+	}
 	stampFile := filepath.Join(proj.Dir, "stamp")
 	if old, err := os.ReadFile(stampFile); err == nil && string(old) == stamp && !rebuild {
 		if _, err := os.Stat(app); err == nil {
@@ -308,17 +339,31 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	}
 	p.Printf("  %s %s\n", p.Cyan("building the dev host"), p.Dim("(once per Tern version; a few minutes)"))
 	t := time.Now()
-	work, err := os.MkdirTemp("", "tern-native-")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = os.RemoveAll(work) }()
-	if err := tools.Bind(proj, target, work); err != nil {
-		return "", err
-	}
-	built, err := tools.Xcode(proj, target)
-	if err != nil {
-		return "", err
+	var built string
+	if target.Android {
+		sdk, err := FindAndroidSDK()
+		if err != nil {
+			return "", err
+		}
+		aar, err := tools.BindAndroid(proj, sdk)
+		if err != nil {
+			return "", err
+		}
+		if built, err = tools.APK(proj, sdk, aar); err != nil {
+			return "", err
+		}
+	} else {
+		work, err := os.MkdirTemp("", "tern-native-")
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = os.RemoveAll(work) }()
+		if err := tools.Bind(proj, target, work); err != nil {
+			return "", err
+		}
+		if built, err = tools.Xcode(proj, target); err != nil {
+			return "", err
+		}
 	}
 	if err := os.WriteFile(stampFile, []byte(stamp), 0o644); err != nil {
 		return "", err
@@ -328,11 +373,17 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 }
 
 // sourceStamp describes the sources the dev host is built from: the Go
-// packages the binding package imports from Tern, and the Swift host.
-func sourceStamp(modDir, ternDir string) (string, error) {
+// packages the binding package imports from Tern, and the Swift or Java
+// host.
+func sourceStamp(modDir, ternDir string, target Target) (string, error) {
+	goos := hostOS(target)
+	host := filepath.Join(ternDir, "mobile", "ios")
+	if target.Android {
+		host = filepath.Join(ternDir, "mobile", "android")
+	}
 	cmd := exec.Command("go", "list", "-deps", "-f", "{{.Dir}}", "./"+bindPkg)
 	cmd.Dir = modDir
-	cmd.Env = append(os.Environ(), "GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1")
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=1")
 	outb, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("go list in the dev host: %w", err)
@@ -343,7 +394,7 @@ func sourceStamp(modDir, ternDir string) (string, error) {
 			dirs = append(dirs, d)
 		}
 	}
-	dirs = append(dirs, filepath.Join(ternDir, "mobile", "ios"))
+	dirs = append(dirs, host)
 	sort.Strings(dirs)
 	h := sha256.New()
 	for _, d := range dirs {
@@ -352,12 +403,12 @@ func sourceStamp(modDir, ternDir string) (string, error) {
 				return err
 			}
 			if e.IsDir() {
-				if path != d && !strings.HasPrefix(d, filepath.Join(ternDir, "mobile", "ios")) {
+				if path != d && !strings.HasPrefix(d, host) {
 					return filepath.SkipDir // a package's own files only
 				}
 				return nil
 			}
-			if ext := filepath.Ext(path); ext != ".go" && ext != ".swift" || strings.HasSuffix(path, "_test.go") {
+			if ext := filepath.Ext(path); ext != ".go" && ext != ".swift" && ext != ".java" || strings.HasSuffix(path, "_test.go") {
 				return nil
 			}
 			info, err := e.Info()

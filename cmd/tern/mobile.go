@@ -18,13 +18,15 @@ import (
 const nativeUsage = `usage: tern native <command> [options]
 
 Tern Native (experimental): runs the app's Svelte components as a native
-iOS app. The app's settings are tern.json's "mobile" section.
+iOS or Android app. The app's settings are tern.json's "mobile" section.
 
 Commands:
-  dev      run the app in the dev host on the Simulator (or -device), and
-           reload it on every save
+  dev      run the app in the dev host on the Simulator (or -device, or an
+           Android emulator or phone with -android), and reload it on
+           every save
   build    build a release app for the Simulator, or for an iPhone with
-           -device (an .app, and an .ipa for -device, in dist/ios)
+           -device (an .app, and an .ipa for -device, in dist/ios), or an
+           APK with -android (dist/android)
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
 
@@ -64,6 +66,8 @@ func cmdNativeDev(args []string, stdout, stderr io.Writer) int {
 	fl.StringVar(&o.HostID, "host-id", "", "the dev host's bundle identifier (default: land.tern.devhost, plus the team for a device)")
 	fl.StringVar(&o.LANHost, "lan", "", "the address the iPhone reaches this Mac at (default: the local network's)")
 	fl.StringVar(&o.Server, "server", "", "the app's server, such as http://127.0.0.1:5173 (default: mobile.server, or tern dev's address)")
+	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead")
+	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
 	fl.BoolVar(&o.RebuildHost, "rebuild-host", false, "build the dev host again")
 	fl.BoolVar(&o.BuildOnly, "build-host", false, "only build the dev host")
 	fl.BoolVar(&o.Verbose, "v", false, "show the tools' output")
@@ -86,6 +90,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	device := fl.Bool("device", false, "build for iPhones, signed with -team (default: the Simulator)")
 	team := fl.String("team", "", "the Apple developer team that signs it (default: mobile.ios.team)")
 	debug := fl.Bool("debug", false, "build the Debug configuration")
+	android := fl.Bool("android", false, "build an Android APK (arm64, signed with a debug key) instead")
 	out := fl.String("o", "", "where the .app and .ipa go (default: dist/ios/iphonesimulator or dist/ios/iphoneos)")
 	verbose := fl.Bool("v", false, "show the tools' output")
 	if err := fl.Parse(args); err != nil {
@@ -95,7 +100,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	t := time.Now()
 	res, err := nativeapp.Build(nativeapp.BuildOptions{
 		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose,
-		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug},
+		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android},
 	})
 	if err != nil {
 		ui.New(stderr).Error(err)

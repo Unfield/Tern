@@ -43,6 +43,9 @@ func SetDataDir(dir string) {
 // server the app uses.
 func SetServer(url string) {}
 
+// Server returns the server the running app uses ("" before it runs).
+func Server() string { return bridge.Server() }
+
 // Watch calls l.Changed, from another thread, when tern native dev has a
 // new bundle; the host then calls Reload on the main thread.
 func Watch(l Listener) {

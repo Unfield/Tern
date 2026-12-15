@@ -26,6 +26,9 @@ type Project struct {
 	Dir string
 	// Dev makes the dev host: no bundle, QuickJS and tern native dev.
 	Dev bool
+	// Android makes an Android project (AndroidManifest.xml) instead of
+	// an Xcode project.
+	Android bool
 	// Config is the app's (for the dev host: its name and bundle id).
 	Config Config
 	// AppDir is the app's directory, for Config.IOS.Sources.
@@ -46,8 +49,9 @@ type Module struct {
 	Path, Version, Dir string
 }
 
-// Generate writes the module, the gomobile package and project.yml.
-// A release project's bundle package (bundle/) is written by Bundle.
+// Generate writes the module, the gomobile package and project.yml, or
+// for Android AndroidManifest.xml. A release project's bundle package
+// (bundle/) is written by Bundle.
 func (p *Project) Generate() error {
 	if err := os.MkdirAll(filepath.Join(p.Dir, bindPkg), 0o755); err != nil {
 		return err
@@ -59,7 +63,11 @@ func (p *Project) Generate() error {
 		return err
 	}
 	files[filepath.Join(bindPkg, bindPkg+".go")] = src
-	files["project.yml"] = []byte(p.projectYML())
+	if p.Android {
+		files["AndroidManifest.xml"] = []byte(p.androidManifest())
+	} else {
+		files["project.yml"] = []byte(p.projectYML())
+	}
 	for name, b := range files {
 		if err := writeIfChanged(filepath.Join(p.Dir, name), b); err != nil {
 			return err
@@ -167,6 +175,9 @@ func Reload() (string, error) { return "[]", nil }
 // Shown does nothing in an app (see the dev host).
 func Shown(ms float64) {}
 
+// Server returns the app's server: tern.json's, or SetServer's.
+func Server() string { return server }
+
 // Start mounts the app in a viewport width by height points with props
 // (JSON; "" for tern.json's) and returns the patches that create its
 // views.
@@ -218,6 +229,9 @@ func SetDataDir(dir string) {
 // SetServer does nothing in the dev host: tern native dev says which
 // server the app uses.
 func SetServer(url string) {}
+
+// Server returns the server the running app uses ("" before it runs).
+func Server() string { return bridge.Server() }
 
 // Watch calls l.Changed, from another thread, when tern native dev has a
 // new bundle; the host then calls Reload on the main thread.

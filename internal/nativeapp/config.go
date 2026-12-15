@@ -1,6 +1,6 @@
 // Package nativeapp is what tern native runs (experimental): it builds a
-// Tern Native app for iOS (tern native build) and runs it in the dev host
-// with hot reload (tern native dev). See docs/native.md.
+// Tern Native app for iOS or Android (tern native build) and runs it in
+// the dev host with hot reload (tern native dev). See docs/native.md.
 //
 // A release build bundles the app's native entry with Vite, compiles the
 // bundle to Go, generates a Go module with the app's gomobile package
@@ -8,7 +8,8 @@
 // gomobile bind, XcodeGen and xcodebuild. The dev host is the same app
 // without a bundle: it runs the bundle in QuickJS (package mobile/dev),
 // fetched from tern native dev's server, so it is built once per machine
-// and serves every app.
+// and serves every app. Android builds use the same gomobile package and
+// the Android SDK's command-line tools instead of Xcode (android.go).
 package nativeapp
 
 import (
@@ -61,6 +62,12 @@ type Config struct {
 		// the host.
 		Sources []string `json:"sources"`
 	} `json:"ios"`
+	Android struct {
+		// Sources are Java files or folders of the app's own, relative
+		// to the app. A class TernSetup in no package that implements
+		// land.tern.host.TernAppSetup may set up the host.
+		Sources []string `json:"sources"`
+	} `json:"android"`
 }
 
 // LoadConfig reads the mobile section of root's tern.json; a missing
@@ -131,6 +138,10 @@ type Tab struct {
 }
 
 var bundleIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+
+// ApplicationID is the Android application ID: the bundle identifier,
+// with hyphens, which Java package names don't allow, as underscores.
+func (c Config) ApplicationID() string { return strings.ReplaceAll(c.BundleID, "-", "_") }
 
 // ProjectName is the Xcode project's and the executable's name: the
 // app's name without what Xcode doesn't take in a target's name.

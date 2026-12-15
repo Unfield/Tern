@@ -63,7 +63,7 @@ func NewCookieJar(path string) (*CookieJar, error) {
 		if err != nil || s.Cookie == nil || !s.Cookie.Expires.After(now) {
 			continue
 		}
-		j.jar.SetCookies(u, []*http.Cookie{s.Cookie})
+		j.jar.SetCookies(loopback(u), []*http.Cookie{s.Cookie})
 		j.kept[key(u, s.Cookie)] = s
 	}
 	return j, nil
@@ -83,7 +83,7 @@ func key(u *url.URL, c *http.Cookie) string {
 
 // SetCookies is http.CookieJar's.
 func (j *CookieJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
-	j.current().SetCookies(u, cookies)
+	j.current().SetCookies(loopback(u), cookies)
 	if j.path == "" {
 		return
 	}
@@ -119,7 +119,33 @@ func (j *CookieJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
 }
 
 // Cookies is http.CookieJar's.
-func (j *CookieJar) Cookies(u *url.URL) []*http.Cookie { return j.current().Cookies(u) }
+func (j *CookieJar) Cookies(u *url.URL) []*http.Cookie { return j.current().Cookies(loopback(u)) }
+
+// loopbackAliases are hosts that are the development machine's loopback
+// under another address: the Android emulator's 10.0.2.2. The jar treats
+// them as 127.0.0.1, so that a Secure cookie a dev server sets over http
+// comes back, as it does for localhost (a secure origin to the jar, as to
+// browsers).
+var loopbackAliases []string
+
+// loopback returns u with a loopback alias's host as 127.0.0.1.
+func loopback(u *url.URL) *url.URL {
+	if u == nil || len(loopbackAliases) == 0 {
+		return u
+	}
+	h := u.Hostname()
+	for _, a := range loopbackAliases {
+		if h == a {
+			c := *u
+			c.Host = "127.0.0.1"
+			if p := u.Port(); p != "" {
+				c.Host += ":" + p
+			}
+			return &c
+		}
+	}
+	return u
+}
 
 func (j *CookieJar) current() *cookiejar.Jar {
 	j.mu.Lock()

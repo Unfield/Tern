@@ -4,7 +4,9 @@ Tern Native runs an ordinary Svelte 5 app, made of HTML elements and a subset of
 
 In development, `tern native dev` runs the same code in a JavaScript engine (QuickJS, in Go) inside a dev host app, so a change shows in about 80 ms without a native build.
 
-Everything here is experimental. Nothing in `kit` depends on it, and its APIs change without notice. [ADR 0034](adr/0034-tern-native.md) records the decision. `examples/native-todo` is the reference app.
+A Tern app with pages runs natively too: its route tree becomes a stack of native screens in a `UINavigationController`, and each page gets its `data` from the same Tern server the web uses, through the same endpoints, and posts its forms to the same actions. `examples/shelf`, the tutorial app, runs on iOS unchanged.
+
+Everything here is experimental. Nothing in `kit` depends on it, and its APIs change without notice. [ADR 0034](adr/0034-tern-native.md) records the decision. `examples/native-todo` is the reference app for one component; `examples/shelf` for an app with pages.
 
 ## How it works
 
@@ -27,10 +29,10 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 
 | Where | What |
 |---|---|
-| `packages/tern/src/native/` | `@ternkit/tern/native`: the renderer and `createNativeApp(App)`. `@ternkit/tern/native/build`: `buildNative()` and the `bind:` rewrite. |
+| `packages/tern/src/native/` | `@ternkit/tern/native`: the renderer, `createNativeApp(App)`, the native router (`router.svelte.ts`) and forms (`forms.ts`), `fetch` and friends (`web.ts`) and timers (`timers.ts`). `@ternkit/tern/native/build`: `buildNative()`, the `bind:` rewrite and the compatibility rewrites (`compat.ts`). |
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
-| `mobile/` | The Go side: `App` (operations, events, layout, view diff) and `Bridge`, which is the small API an app exposes to gomobile. |
-| `mobile/ios/TernNative/` | The Swift host: `TernHostController` and `SystemFonts`. An app's Xcode project compiles these files. |
+| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`) and the cookie jar (`cookies.go`). |
+| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`. An app's Xcode project compiles these files. |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
 | `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild. |
@@ -38,7 +40,7 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 
 ## An app
 
-An app has a native entry, a small JS file:
+An app is either one component with a native entry, or a Tern app with pages (`src/routes`), which needs no entry: see [Apps with pages](#apps-with-pages). An app with one component has a native entry, a small JS file:
 
 ```js
 // src/native.js
@@ -58,6 +60,7 @@ Its native settings are the `mobile` section of `tern.json`:
     "bundleId": "com.example.todos",
     "entry": "src/native.js",
     "props": { "todos": [] },
+    "server": "https://todos.example.com",
     "version": "1.0",
     "build": "1",
     "ios": { "team": "ABCDE12345", "deploymentTarget": "17.0", "sources": ["ios/Extra"] }
@@ -69,8 +72,9 @@ Its native settings are the `mobile` section of `tern.json`:
 |---|---|
 | `name` | The name on the home screen. Default: the directory's name. |
 | `bundleId` | The bundle identifier. `tern native build` needs it. |
-| `entry` | The native entry. Default: `src/native.js`. |
+| `entry` | The native entry. Default: `src/native.js` if it exists; otherwise, for an app with pages, a generated entry that starts the native router. |
 | `props` | The root component's props. |
+| `server` | The app's server: pages load their data and post their forms there, and `fetch` resolves relative URLs against it. A release build uses it; the launch argument `-TernServer URL` overrides it. `tern native dev` uses its `-server` flag, then this, then tern dev's address on the Mac (`http://127.0.0.1:5173`, or the Mac's LAN address for `-device`). |
 | `version`, `build` | `CFBundleShortVersionString` and `CFBundleVersion`. Default: `1.0` and `1`. |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
@@ -78,7 +82,7 @@ Its native settings are the `mobile` section of `tern.json`:
 
 The app's go.mod needs Tern as a tool, as for `tern dev`. `tern native build` and `tern native dev` also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Node with `@ternkit/tern` installed. They add nothing to the app's go.mod: gomobile runs in a generated module.
 
-To add a native app to an existing Tern project, add `src/native.js`, a `mobile` section in `tern.json`, and `.tern/` to `.gitignore` if it isn't there. `tern new` doesn't do this yet.
+To add a native app to an existing Tern project with pages, add a `mobile` section to `tern.json`, and `.tern/` and `dist/` to `.gitignore` if they aren't there. For an app of one component, add `src/native.js` too. `tern new` doesn't do this yet.
 
 An app needs no Swift. Every app is the Swift host (`mobile/ios/TernNative`) plus a small app entry (`mobile/ios/TernApp`) that shows one `TernHostController`. To set the host up, for example to pick props from launch arguments or to log, an app adds Swift sources (`ios.sources`) with a class named `TernSetup`:
 
@@ -106,7 +110,7 @@ go tool tern native dev -device "My iPhone" -team ABCDE12345
 2. The dev host fetches the bundle (`GET /__tern/native/bundle`, with the CSS, a source map and the props), starts it in a new QuickJS VM, mounts it, and swaps it for the running app (Go, 30–40 ms).
 3. The host replaces its views with the new app's (`reset` patch).
 
-The window size, the fonts and the page's scroll offset stay. A scroll view keeps its offset if the new app has a scroll view at the same place in the tree. Component state starts over.
+The window size, the fonts and each screen's scroll offset stay. In an app with pages the navigation stack stays too: the new app opens the same screens, each loaded afresh, and they keep their scroll offsets. A scroll view keeps its offset if the new app has a scroll view at the same place in the tree. Component state starts over.
 
 The dev host runs the bundle in [QuickJS](https://pkg.go.dev/modernc.org/quickjs), a JavaScript engine written in Go, instead of compiled Go. Both run behind the same interface (`mobile.Engine`), so layout, patches and the Swift host are the same as in a release build, and `examples/native-todo/core` checks that both engines make the same patches for the same steps. QuickJS is slower (see Numbers), which is fine for development.
 
@@ -139,19 +143,106 @@ An `.ipa` for a device is the app zipped in `Payload/`, as for ad hoc and develo
 
 `tern native bundle -o core/bundle` runs only step 1, into a package of the app's, for headless tests and measurements: `bundle.go` (`New`), `css.go` (`CSS`), `app.css` and `app.js`. `examples/native-todo/core` uses it.
 
+## Apps with pages
+
+A Tern app with pages (`src/routes/**/+page.svelte`, loads in `*.server.go`, form actions) runs natively as it is. Without `src/native.js`, the native build generates an entry (`.tern/native/entry.js`) that starts the **native router** on the app's route tree: the client manifest `tern gen` writes, which `tern native dev` and `build` regenerate first.
+
+### Navigation
+
+The app is a stack of screens in a `UINavigationController`. Each screen is one page with its layouts, as on the web, mounted on a root of its own, with its own views, layout and scroll offset.
+
+| What happens | Native |
+|---|---|
+| The app starts | It opens `/`, and follows the server's redirects (Shelf sends a signed-out user to `/login?next=%2F`). |
+| A tap on `<a href>` to another path, or `goto(path)` | Pushes a screen. The back button and the back swipe are UIKit's. |
+| A link to the same path with another query (`?show=read`), or `goto(url, { replaceState: true })` | Renders the page in place. |
+| A link to a path that is lower in the stack | Pops back to it. |
+| A redirect after a form action (`303` to `/`) | Replaces the screen with the action's form. |
+| Back (button or swipe) | Pops the screen. A lower screen that an action made stale (`invalidateAll`) loads its data again when it is shown. |
+| A link to another site, or with `target="_blank"`, `download` or `rel="external"` | Opens in the system browser. |
+
+The first screen has a large title; pushed screens have a small one. A screen's title is the page's `<svelte:head><title>`, without the app's name: `Your shelf · Shelf` shows as `Your shelf` when `mobile.name` is `Shelf` (a ` · `, ` | ` or ` - ` before the name is dropped). A first screen without a title has no navigation bar.
+
+`goto`, `invalidate`, `invalidateAll`, `preloadData`, `applyAction`, `page`, `navigating`, `beforeNavigate`, `afterNavigate` and `onNavigate` come from `@ternkit/tern` as on the web: the native build swaps the web router for the native one wherever it is imported, in the app, in Tern's UI components and in Tern itself.
+
+Tab bars are not supported yet.
+
+### Data
+
+A screen loads its page's data from the server, from the endpoint the web client uses for client-side navigation: `GET <path>/__data.json<query>` with `Accept: application/json`. The page's component gets `data` (and its layouts theirs) exactly as on the web, including redirects, errors (the app's `+error.svelte`, or Tern's default) and streamed data. A server that can't be reached shows the error page with status 503.
+
+### Actions
+
+A `<form method="post">` posts to its action with `x-tern-action: true`, as `use:enhance` does on the web, and the page gets `form` from the result. `use:enhance` with a callback works as on the web (`formData`, `cancel`, `update`, `applyAction`). A form without `use:enhance` behaves as if it had it: a native app has no full page load to fall back to. The submit button, the return key in a field of a form, and `requestSubmit()` submit. A `GET` form navigates with its fields as the query.
+
+### Sign-in, cookies and CSRF
+
+The app talks to the server with Go's `net/http` and a cookie jar, so Tern accounts' session cookies work as in a browser: Shelf's sign-in and sign-out work unchanged. Session cookies live as long as the app's process. Persistent cookies ("Keep me signed in", which sets `Max-Age`) are kept in `cookies.json` in the app's Application Support directory, which only the app can read, and are read again at the next start.
+
+Tern's CSRF protection (Go's `http.CrossOriginProtection`) rejects cross-origin browser requests: those with a `Sec-Fetch-Site` of `cross-site`, or an `Origin` that isn't the server's. The native app sends neither header, like `curl` or any other non-browser client, so its posts pass without any change on the server and without an allowance for native apps. Nothing about the web's defaults changes. A server behind `WithTrustedOrigins` or other origin checks of its own needs nothing for the app either.
+
+### Native variants
+
+A component that can't work natively can have a native variant next to it: `Card.native.svelte` replaces `Card.svelte` in the native build, and `+page.native.svelte` a page. Shelf needs none.
+
+Before Svelte compiles for the native renderer, the build also rewrites what a custom renderer rejects, so that pages written for the web compile: `<svelte:head>` becomes an element the layout hides (its `<title>` names the screen), `<svelte:window>`, `<svelte:document>` and `<svelte:body>` are dropped, as are `transition:`, `in:`, `out:` and `animate:`, `{@html x}` shows `x`'s text without its tags, `on:event` becomes `onevent`, and element bindings other than `bind:value`, `bind:checked`, `bind:group` and `bind:this` become one-way attributes (measuring ones such as `bind:clientWidth` are dropped).
+
+## fetch, timers and the host function
+
+Both engines get the same web APIs: `fetch` (with `Headers`, `Request`, `Response`, `FormData`, `URLSearchParams` bodies and `AbortController`), `setTimeout`, `setInterval`, `setImmediate`, `requestAnimationFrame` (every 16 ms) and their `clear` functions, plus a `location` and a small `document` for code that expects them.
+
+They are backed by one host function, `__tern_host`, which package `mobile` binds in both engines: QuickJS's `RegisterHostFunc` in the dev host, and the compiled bundle's realm in a release build. Requests run on Go's `net/http` in the background and timers on Go's timers; when one finishes, Go calls the host's waker from another thread, and the host calls `Tick` on the main thread, which delivers the results to the app and returns patches. Relative URLs resolve against the app's server; only `http` and `https` URLs are allowed, and a response is read up to 32 MB. `redirect: "manual"` gets the redirect itself.
+
+`examples/native-todo/core` checks that a fetch and a timer make the same patches in both engines (`TestEnginesFetchAndTimers`).
+
+## Images
+
+`<img src>` becomes a `UIImageView`. The host loads `http`, `https` and `data:` URLs in the background through `URLSession` (with a 100 MB disk cache), decodes them off the main thread and keeps them in a memory cache; relative URLs resolve against the app's server. `object-fit` (`fill`, `contain`, `cover`, `none`, `scale-down`) and `alt` (the accessibility label) work.
+
+The layout doesn't wait for images, so it can't know their size: give an image its size with `width` and `height` attributes (CSS pixels, which are points) or CSS. An image without either is 0 × 0. A tappable image (`onclick`, or inside a link) is a tap target.
+
+## Shelf, natively
+
+`examples/shelf` runs natively with a `mobile` section and nothing else:
+
+```json
+{
+  "mobile": { "name": "Shelf", "bundleId": "land.tern.spike.shelf", "server": "http://127.0.0.1:5173" }
+}
+```
+
+```bash
+cd examples/shelf
+go tool tern dev                          # the server, on 127.0.0.1:5173
+go tool tern native dev                   # the dev host on the Simulator, against it
+go tool tern native build                 # or a release build
+xcrun simctl install booted dist/ios/iphonesimulator/Shelf.app
+xcrun simctl launch booted land.tern.spike.shelf -TernServer http://127.0.0.1:5173
+```
+
+For an iPhone, the server has to be reachable on the local network: `go tool tern dev -host 0.0.0.0` (or the built binary on the Mac's LAN address), and `-TernServer http://<mac>:5173`. A release build for an `http` server allows local-network HTTP in its Info.plist; use `https` for anything else.
+
+The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/native-*.png`. What doesn't look like the web yet: `position: absolute` is laid out as static (the checkbox's custom box and the search icon sit in the flow), SVG icons are not drawn, and Shelf's own header shows under the navigation bar.
+
+`TestNative` in examples/shelf runs this flow headless in QuickJS against the app's server (it builds the bundle with Node, and needs `go tool tern build` first, as Shelf's other tests do): sign up, save a link, open it, mark it read, reload the bundle with the screens kept, go back, sign out and in with "Keep me signed in", and start again signed in from the kept cookies.
+
+Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES` (timings, and the time to the first screen) and `-TernScript "step;step"` (steps a second apart, for screenshots and smoke tests: `fill:N=text`, `tap:Text`, `tap:Text@N` for the Nth match, `back`, `wait:S`).
+
 ## What is supported
 
 The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 
-- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, password, checkbox, radio) and `<textarea>` (single line for now). Other elements lay out like `<div>` or `<span>`.
-- **Events.** `onclick` on any element, `oninput` and `onchange` on inputs, and `onkeydown` with `key: "Enter"` for the return key.
+- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio; hidden inputs take no space) and `<textarea>` (single line for now), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as blocks.
+- **Events.** `onclick` on any element, `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
+- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme: light`, `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would.
+- **Colors.** Hex, `rgb()`, `hsl()`, names, `oklch()`, `oklab()` and `color-mix()`, as Tern's UI theme uses them.
 - **`bind:`.** `bind:value`, `bind:checked` and `bind:group` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites these bindings into an attribute and an event handler before Svelte sees them. The same component keeps real bindings on the web. `bind:this` works as it does on the web. Other bindings, such as `bind:clientWidth`, are rejected.
 - **Viewport units.** `vw`, `vh`, `vmin` and `vmax` refer to the safe area of the screen. Use `height: 100vh` on the app's outer element to fill the screen.
 - **`overflow`.** An element with `overflow: auto` or `scroll` (also `overflow-x` and `overflow-y`) becomes a `UIScrollView`. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a scrolling list under a fixed header. `overflow: hidden` clips its children.
 - **Boxes.** Background color, borders (UIKit borders when all sides match, otherwise per side), `border-radius` (per corner) and `opacity`.
 - **Fonts.** `font-family: system-ui` and `-apple-system` use the system font (SF Pro on iOS) at every weight, in normal and italic. Go measures the text through a CoreText callback in the host, so lines break where UIKit draws them. Other families use the Go fonts, which the host registers. Headless runs without a host measure the system font with the Go fonts.
 
-Not supported yet: images, `position`, transforms, animations and transitions, `<select>` as a native picker, multi-line `<textarea>`, focus and blur events, keyboard avoidance beyond scrolling the page, dark mode, accessibility beyond labels and the header trait, and Android.
+Not supported yet: `position` (laid out as static), SVG, transforms, animations and transitions, `<select>` as a native picker, multi-line `<textarea>`, tab bars, dark mode, accessibility beyond labels and the header and link traits, and Android.
 
 ## Incremental layout
 
@@ -178,8 +269,16 @@ A patch is one of the following:
 | `move` | Moves a view to another position among its siblings. |
 | `shift` | Moves a run of siblings by the same offset. |
 | `page` | Sets the page size and background. |
-| `reset` | Removes every view: a reload in the dev host. The page keeps its offset. |
-| `offset` | Scrolls a scroll view, after a reload. |
+| `reset` | Removes every view and screen: a reload in the dev host. The new app opens its screens again. |
+| `offset` | Scrolls a scroll view, or the page (no key), after a reload. |
+| `screen` | Opens a screen (`s`) for a URL: pushed on the navigation stack. |
+| `close` | Closes a screen: popped. |
+| `title` | Sets a screen's title. |
+| `url` | A screen shows another URL now (a filter rendered in place). |
+| `focus` | Gives a text field the keyboard. |
+| `open` | Opens a URL in the system browser. |
+
+Every patch of a view names its screen (`s`). Keys are unique across screens.
 
 When a row is deleted from a list of 500, the rows below it don't each get a patch. One `shift` moves them all, and the delete costs about 11 patches in total.
 
@@ -232,6 +331,19 @@ The simulator runs at 60 Hz, so it can't show whether scrolling holds 120 Hz on 
 
 Most of the remaining time when a list is mounted or filtered is Svelte's own work running as compiled Go (the "js" column). For example, showing all 500 todos again after filtering spends 14 ms of its 21 ms there.
 
+### Milestone 3 (navigation, data, Shelf)
+
+iOS Simulator (iPhone 17, Release, M4 Mac; warm starts):
+
+| | |
+|---|---|
+| native-todo: first frame after process start (3 todos) | 338–347 ms |
+| Shelf: first screen after process start, including the server's redirect and the sign-in page's data (two requests to the local server) | 339–372 ms (430 ms once) |
+| native-todo `-bench`: type on the 1000-row screen | 0.47 ms median in Go (3.6 ms max), 0.72 ms with UIKit |
+| native-todo `-bench`: scroll the 1000 rows down and up in 8 s | 480 frames at 60 Hz, 0 dropped, at most 364 views, 1.8 ms work per frame (median) |
+
+The iPhone 15 Pro was locked again: the release build of native-todo is installed, but iOS refused to launch it (`Locked`), so there are no device numbers for start, typing or 120 Hz scrolling. Both apps opt into 120 Hz: the generated Info.plist sets `CADisableMinimumFrameDurationOnPhone`, and the `-bench` scroll test counts frames with a `CADisplayLink` at the display's rate. To measure: unlock the phone, then `xcrun devicectl device process launch --device <id> --terminate-existing --console land.tern.spike.nativetodo -bench`.
+
 ## Tests
 
 Everything runs headless with `go test`. No simulator is needed.
@@ -243,4 +355,8 @@ Everything runs headless with `go test`. No simulator is needed.
 - `mobile`: `Bridge.Reload` with a reset, scroll offsets kept and a failing bundle that leaves the old app running.
 - `mobile/dev`: the QuickJS engine, errors mapped through a source map, and the dev protocol end to end (start, change notification, reload, failed build, reload report).
 - `internal/nativeapp`: the generated go.mod, gomobile package and project.yml against golden files, the dev host's package compiled against Tern, and tern.json's `mobile` section.
-- `packages/tern/src/native/bind.test.ts`: the `bind:` rewrite, including a component compiled for both the web and native, and its source map.
+- `packages/tern/src/native/bind.test.ts`: the `bind:` rewrite, including a component compiled for both the web and native, and its source map. `compat.test.ts`: the compatibility rewrites, and that their result compiles for the native renderer.
+- `mobile`: the host function's HTTP (methods, headers, bodies, relative URLs, redirects followed and manual, refused schemes, connection errors) and timers against an `httptest` server (`TestHostHTTP`, `TestHostTimers`), cookies that persist across jars and go when the server clears them (`TestCookiesPersist`), image views (sizes from attributes and CSS, URLs, `object-fit`, `alt`) and link taps (`TestImageViews`), and screens: opening, titles, focus, URL changes, external URLs, navigation state and closing (`TestScreens`).
+- `examples/native-todo/core`: a `fetch` and a timer in both engines make the same patches (`TestEnginesFetchAndTimers`).
+- `examples/shelf`: the router, page data, actions, back with reloading, a hot reload that keeps the stack, sign-in and kept cookies, end to end against the app's server (`TestNative`, see Shelf, natively). It isn't part of `make test`: Shelf's tests need `go tool tern build` first.
+- `internal/layout`: intrinsic widths with a percentage `max-width`, and a single-line flex container that fills its `min-height`.

@@ -418,12 +418,32 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
         }
         if !shown, !order.isEmpty {
             shown = true
+            if verbose || UserDefaults.standard.bool(forKey: "TernVerbose") {
+                // The first frame with the first screen's views: the next
+                // display refresh.
+                DispatchQueue.main.async { [weak self] in
+                    self?.log(String(format: "first screen on screen %.0f ms after process start", TernHostController.sinceProcessStart() * 1000))
+                }
+            }
             onStart?()
             if let script = UserDefaults.standard.string(forKey: "TernScript") {
                 run(script.split(separator: ";").map(String.init))
             }
         }
         return patches.count
+    }
+
+    /// sinceProcessStart is the time since the kernel started the process,
+    /// in seconds.
+    public static func sinceProcessStart() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&mib, 4, &info, &size, nil, 0)
+        let t = info.kp_proc.p_un.__p_starttime
+        var now = timeval()
+        gettimeofday(&now, nil)
+        return Double(now.tv_sec - t.tv_sec) + Double(now.tv_usec - t.tv_usec) / 1e6
     }
 
     // MARK: Scripts

@@ -509,6 +509,10 @@ var init_renderer = __esmMin((() => {
 		setSelectionRange() {}
 		select() {}
 		/** A form's reset: its fields get their first values back. */
+		/** A form's requestSubmit: the submit event, then the default action. */
+		requestSubmit(submitter) {
+			submit(this, submitter ?? null);
+		}
 		reset() {
 			for (const f of this.querySelectorAll("input, textarea, select")) {
 				const t = f.type;

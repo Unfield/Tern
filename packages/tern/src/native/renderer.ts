@@ -238,6 +238,11 @@ export class NativeNode {
 	setSelectionRange(): void {}
 	select(): void {}
 	/** A form's reset: its fields get their first values back. */
+	/** A form's requestSubmit: the submit event, then the default action. */
+	requestSubmit(submitter?: NativeNode | null): void {
+		submit(this, submitter ?? null);
+	}
+
 	reset(): void {
 		for (const f of this.querySelectorAll('input, textarea, select')) {
 			const t = f.type;

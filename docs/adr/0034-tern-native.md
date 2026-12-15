@@ -83,6 +83,22 @@ Numbers (Simulator, Release, warm start): first frame 338–347 ms after process
 
 **The app's header.** The navigation bar shows the page's title, so an app's own top bar repeats it. Instead of guessing which element that is, Tern Native matches `@media (display-mode: native)`, which browsers never match. An app hides or slims its header there, and the web output is unchanged. Shelf keeps its account links as a line above the page. Dark mode: the host now stays light, because the pages lay out with `prefers-color-scheme: light` and a dark navigation bar over them showed white titles on a light page. Real dark mode is milestone 2.
 
+## Phase 2, milestone 2
+
+**Dark mode.** The phone's appearance is a media feature like the viewport's size: the host watches the window's trait (`registerForTraitChanges`), calls `SetDark`, and Go lays every screen out again with `prefers-color-scheme: dark` matching, then sends a `scheme` patch that the bars, status bar and controls follow. An app without dark rules stays light, bars included, which avoids milestone 1's white titles over a light page. The user agent's control colors have dark variants, as browsers' do.
+
+**Tabs come from `tern.json`.** `mobile.tabs` lists the tabs' paths, titles and SF Symbols. Alternatives were a layout-level declaration (an export or an attribute on a layout) or deriving tabs from top-level routes. Both put native-only structure into the route tree, which the web doesn't have, and the host needs the tabs before the first page has loaded. `tern.json` is where the app's other native settings live, and it keeps the web output unchanged. Each tab is its own `UINavigationController` and its own router stack; a link to another tab's page switches tabs and pops it to its root, as iOS apps do, and an action's redirect to a tab's page does too (after signing in, Shelf's "/" is the root of the Shelf tab again, not a screen pushed over the sign-in page).
+
+**Bar items come from the page.** `data-native-bar` on an element moves its links and buttons into the navigation bar (`menu` for one button with a menu, `leading` for the leading side, `data-native-icon` for SF Symbols). The account links are part of the layout's data and markup, so they belong in the page rather than in configuration; an attribute keeps them in one place for both targets, the web ignores it, and a tap is a click on the original element, so links, forms and actions work unchanged. A user agent `!important` rule hides the element natively.
+
+**Large titles come from the first `<h1>`.** A stack's first screen shows its page's first `<h1>` as the large title and doesn't draw it; pushed screens keep the `<title>`. The `<h1>` is the page's own heading, which is what an iOS large title is, while `<title>` is written for a browser tab and often carries the app's name. Pushed pages keep their `<h1>` in the content, because there it is usually more than a title (Shelf's link page). Shelf's header is now hidden natively, and the account menu is a bar button.
+
+**Controls.** `<select>` is a menu button, `<textarea>` a growing `UITextView`, `range` a `UISlider`, `checkbox switch` a `UISwitch`, and `date`/`time`/`datetime-local` a compact `UIDatePicker`, each with its binding and events. Plain checkboxes and radios stay drawn by the layout.
+
+**Baselines.** `align-items: baseline` was treated as `flex-start`, which is why Shelf's domains sat above their titles. Flex rows now align first baselines in live layout; pages keep the old behavior so PDF output stays byte-identical. A form's `reset` went back to the first value the user typed rather than the rendered one, so Shelf's add form kept its address after saving; it now resets to the value the field was created with.
+
+Not done: the device bench (the phone was unavailable to `devicectl`), `<select multiple>`, and native rendering of plain checkboxes and radios. Memory after the bench is 77 MB on the Simulator against 74 MB after milestone 1, with the same typing and scrolling numbers.
+
 ## Consequences
 
 - If it works, Tern is the only framework where the same Svelte page renders on the server, hydrates in the browser and runs as native views, with the backend in the same language as the native core.

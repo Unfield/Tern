@@ -129,7 +129,13 @@ func TestNative(t *testing.T) {
 	n.screen(2, "Your shelf", "/")
 	n.selectTab(1)
 	n.screen(2, "Search", "/search")
+	n.fill(0, "go")
+	n.shows("All results for “go”")
 	n.selectTab(0)
+	if got := n.bridge.App().ScreenTab(n.top()); got != 0 {
+		t.Fatalf("after searching, tab 0 shows a screen of tab %d", got)
+	}
+	n.shows("To read")
 
 	// Sign out, and in with Keep me signed in: a new app with the same
 	// data directory starts signed in.

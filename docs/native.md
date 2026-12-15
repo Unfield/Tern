@@ -79,6 +79,7 @@ Its native settings are the `mobile` section of `tern.json`:
 | `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
 | `ios.sources` | The app's own Swift files or folders, if any (see below). |
+| `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }` (see [Tabs](#tabs)). |
 
 The app's go.mod needs Tern as a tool, as for `tern dev`. `tern native build` and `tern native dev` also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Node with `@ternkit/tern` installed. They add nothing to the app's go.mod: gomobile runs in a generated module.
 
@@ -161,11 +162,58 @@ The app is a stack of screens in a `UINavigationController`. Each screen is one 
 | Back (button or swipe) | Pops the screen. A lower screen that an action made stale (`invalidateAll`) loads its data again when it is shown. |
 | A link to another site, or with `target="_blank"`, `download` or `rel="external"` | Opens in the system browser. |
 
-The first screen has a large title; pushed screens have a small one. A screen's title is the page's `<svelte:head><title>`, without the app's name: `Your shelf · Shelf` shows as `Your shelf` when `mobile.name` is `Shelf` (a ` · `, ` | ` or ` - ` before the name is dropped). A first screen without a title has no navigation bar.
+The first screen of a stack has a large title; pushed screens have a small one. The rule:
+
+- **The first screen's large title is the page's first `<h1>`**, and the page doesn't draw that `<h1>` natively (the bar shows it, as an iOS app would). Shelf's list shows "Your shelf" as its large title, where the web shows "Shelf" in the header and "Your shelf" below it.
+- **Other screens, and a first screen without an `<h1>`, use the page's `<svelte:head><title>`**, without the app's name: `Your shelf · Shelf` shows as `Your shelf` when `mobile.name` is `Shelf` (a ` · `, ` | ` or ` - ` before the name is dropped). A pushed page's `<h1>` stays in the page, where it is usually more than a title (Shelf's link page shows the link's title and its address under it).
+
+A first screen without either has no navigation bar. The `<h1>` rule needs nothing in the page, keeps the web's heading where it is, and puts in the bar what the page itself calls its heading, which the `<title>` often isn't (it is usually written for a browser tab).
 
 `goto`, `invalidate`, `invalidateAll`, `preloadData`, `applyAction`, `page`, `navigating`, `beforeNavigate`, `afterNavigate` and `onNavigate` come from `@ternkit/tern` as on the web: the native build swaps the web router for the native one wherever it is imported, in the app, in Tern's UI components and in Tern itself.
 
-Tab bars are not supported yet.
+### Tabs
+
+An app with pages gets a tab bar from `tern.json`:
+
+```json
+{
+  "mobile": {
+    "tabs": [
+      { "path": "/", "title": "Shelf", "icon": "books.vertical" },
+      { "path": "/search", "title": "Search", "icon": "magnifyingglass" }
+    ]
+  }
+}
+```
+
+Each tab is a `UITabBarController` tab with a navigation stack of its own; `icon` is an SF Symbol's name. The first tab opens at the start; another opens its page the first time it is shown. Navigation stays in the tab it happens in, with two exceptions: a link (or `goto`) to another tab's page (its path, and its query if the tab's path has one) shows that tab, popped to its first screen, and a form action's redirect to a tab's page (signing in, for example) does the same, in the tab of the form too. A stack that an action made stale loads again when its tab is shown. A reload in the dev host keeps every tab's stack and the tab shown.
+
+The tabs are in `tern.json` rather than in a layout because they are about the app, not about a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and `tern.json`'s `mobile` section is where the app's other native settings are. The web output doesn't change.
+
+### The navigation bar's items
+
+An element with `data-native-bar` puts its links and buttons into the screen's navigation bar and isn't drawn in the page natively (the web ignores the attribute):
+
+| Attribute | Native |
+|---|---|
+| `data-native-bar` | Each link or button is a bar button, on the trailing side, in document order. |
+| `data-native-bar="leading"` | The same, on the leading side. |
+| `data-native-bar="menu"` | One bar button with a menu of the links and buttons. The element's other text (Shelf: the user's name) is the menu's title, `data-native-icon` the button's SF Symbol (default `ellipsis.circle`). |
+
+A link or button is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead. A disabled button is a disabled item. A tap on an item is a click on its element: a link navigates, a submit button submits its form (Shelf's "Sign out" posts to `/logout`). The element can sit anywhere in a layout or a page; the items belong to the screen that renders it, and they follow it when it changes (signed in, signed out).
+
+Shelf's account links are a `<nav>` in the layout's header:
+
+```svelte
+<nav aria-label="Account" data-native-bar="menu" data-native-icon="person.crop.circle">
+	{#if data.user}
+		<span class="who">{data.user.name}</span>
+		<form method="POST" action="/logout"><Button type="submit">Sign out</Button></form>
+	{:else}
+		<a href="/login">Sign in</a>
+	{/if}
+</nav>
+```
 
 ### Data
 
@@ -222,32 +270,51 @@ xcrun simctl launch booted land.tern.spike.shelf -TernServer http://127.0.0.1:51
 
 For an iPhone, the server has to be reachable on the local network: `go tool tern dev -host 0.0.0.0` (or the built binary on the Mac's LAN address), and `-TernServer http://<mac>:5173`. A release build for an `http` server allows local-network HTTP in its Info.plist; use `https` for anything else.
 
-The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/`: `native-*.png` from before Phase 2, `native-p2m1-*.png` with positioning, SVG icons and the header rule below (sign-in, list, the search dropdown, a link's page, and the list with the phone in dark mode).
+The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/`: `native-*.png` from before Phase 2, `native-p2m1-*.png` with positioning, SVG icons and the header rule below (sign-in, list, the search dropdown, a link's page, and the list with the phone in dark mode), and `native-p2m2-*.png` with tabs, the account menu in the bar, large titles and dark mode (the list light and dark, the search tab dark, a link's page light and dark).
 
 ### The app's header and the navigation bar
 
-The navigation bar already shows the page's `<title>`, and the first screen's large title is usually the app's name. An app's own top bar would repeat both. The rule: hide or slim it natively in CSS with `@media (display-mode: native)`. Tern Native matches that query, and browsers never do (`native` isn't a display mode they know), so the web output doesn't change. Shelf keeps its account links (the user's name and "Sign out") as a line above the page and hides its brand and the bar's border and background:
+The navigation bar shows the screen's title, the tab bar the app's sections, and the bar's items the account links. An app's own top bar would repeat them. The rule: hide or slim it natively in CSS with `@media (display-mode: native)`. Tern Native matches that query, and browsers never do (`native` isn't a display mode they know), so the web output doesn't change. Shelf's account links are in the bar (`data-native-bar="menu"`), so its header goes entirely:
 
 ```css
 @media (display-mode: native) {
-	header { padding: 0.5rem 1.5rem 0; border-bottom: 0; background: none; }
-	.brand { display: none; }
+	header { display: none; }
+	main { margin-top: 1rem; }
 }
 ```
 
-For a header that should go entirely, `display: none` is enough. A component that differs a lot natively can still have a `.native.svelte` variant.
+Links back to a list, such as Shelf's "← Your shelf" on a link's page, go the same way: the bar has a back button. A component that differs a lot natively can still have a `.native.svelte` variant.
 
 `TestNative` in examples/shelf runs this flow headless in QuickJS against the app's server (it builds the bundle with Node, and needs `go tool tern build` first, as Shelf's other tests do): sign up, save a link, open it, mark it read, reload the bundle with the screens kept, go back, sign out and in with "Keep me signed in", and start again signed in from the kept cookies.
 
-Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES` (timings, and the time to the first screen) and `-TernScript "step;step"` (steps a second apart, for screenshots and smoke tests: `fill:N=text`, `tap:Text`, `tap:Text@N` for the Nth match, `back`, `wait:S`).
+Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES` (timings, and the time to the first screen) and `-TernScript "step;step"` (steps a second apart, for screenshots and smoke tests: `fill:N=text`, `tap:Text`, `tap:Text@N` for the Nth match, `back`, `tab:N`, `bar:Text` for a bar item or menu item, `wait:S`, `log:what`).
+
+## Dark mode
+
+The app follows the phone's appearance. The host watches the window's `userInterfaceStyle` (`registerForTraitChanges`) and tells Go (`SetDark`); `prefers-color-scheme: dark` then matches, every screen is laid out and styled again, and Go answers with a `scheme` patch that the navigation bar, tab bar, status bar and native controls follow. An app whose CSS has no `prefers-color-scheme: dark` rule stays light, bars included, as it does in a browser: a dark bar over a page that stays light would show white titles on a light page. Tern's UI theme has dark rules, so Shelf follows the phone; native-todo has a dark block of its own. The user agent's own styles have dark colors for fields and buttons, as browsers do.
+
+## Controls
+
+Form fields are UIKit controls, with the page's CSS for their box (size, border, background, font, padding):
+
+| Element | Native | Events |
+|---|---|---|
+| `<select>` | A button that shows the selected option and opens a menu of the options (`UIMenu`); `<optgroup>`s are flattened | `change` and `input`; `bind:value` |
+| `<textarea>` | A `UITextView` that grows with its text from its `min-height` (two lines by default), with the placeholder | `input`; `bind:value` |
+| `<input type="range">` | A `UISlider` with `min`, `max` and `step` | `input` while sliding, `change` at the end; `bind:value` |
+| `<input type="checkbox" switch>` | A `UISwitch` (the `switch` attribute is Safari's) | `change`; `bind:checked` |
+| `<input type="checkbox">`, `radio` | Drawn by the layout as before (a box, a ring) | `change`; `bind:checked`, `bind:group` |
+| `<input type="date">`, `time`, `datetime-local` | A compact `UIDatePicker` with `min` and `max`; values are `YYYY-MM-DD`, `HH:MM` and `YYYY-MM-DDTHH:MM` | `input` and `change`; `bind:value` |
+
+native-todo's "Formular" tab has one of each.
 
 ## What is supported
 
 The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 
-- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio; hidden inputs take no space) and `<textarea>` (single line for now), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
+- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio, range, date, time; hidden inputs take no space), `<textarea>` and `<select>` (see [Controls](#controls)), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
 - **Events.** `onclick` on any element, `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
-- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme: light`, `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
+- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme` (the phone's appearance, see [Dark mode](#dark-mode)), `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
 - **Colors.** Hex, `rgb()`, `hsl()`, names, `oklch()`, `oklab()` and `color-mix()`, as Tern's UI theme uses them.
 - **`bind:`.** `bind:value`, `bind:checked` and `bind:group` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites these bindings into an attribute and an event handler before Svelte sees them. The same component keeps real bindings on the web. `bind:this` works as it does on the web. Other bindings, such as `bind:clientWidth`, are rejected.
 - **Viewport units.** `vw`, `vh`, `vmin` and `vmax` refer to the safe area of the screen. Use `height: 100vh` on the app's outer element to fill the screen.
@@ -255,10 +322,10 @@ The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 - **Boxes.** Background color, borders (UIKit borders when all sides match, otherwise per side), `border-radius` (per corner) and `opacity`.
 - **`position`.** `relative` moves the element's view by `top`/`left` (or `bottom`/`right`) after layout; the flow stays as it was. `absolute` takes the element out of the flow and places it against the padding box of its nearest positioned ancestor (or the screen): `top`, `right`, `bottom`, `left`, `inset`, `calc(100% + 6px)` and percentages; without a width it shrinks to its content, with `left` and `right` it stretches. Without offsets on an axis it stays where it would have been: in a flex container, aligned as the container's only item (the search box's icon). `z-index` orders siblings (negative, then the flow, then positioned, then positive), and a positive `z-index` lifts the ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field and gets its taps. `pointer-events: none` passes taps through. `fixed` is laid out against the screen but scrolls with the page, and `sticky` stays in the flow without sticking. Limits: an absolute element whose containing block is a further ancestor of unknown height can't use that height (`bottom`, percentage `top`), and such subtrees are laid out again on every change; inline boxes have no view of their own, so an absolute element inside one belongs to the nearest block.
 - **Inline SVG.** An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from `viewBox`), and each shape a `CAShapeLayer`: `path` (all commands, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`, with `viewBox` (`preserveAspectRatio` `xMidYMid meet` or `none`), `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity` as attributes or CSS, with `currentColor`. Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
-- **Baselines.** An inline block sits on the baseline of its last line and an inline flex box on its first's, as in browsers, so a button inside a `<form>` lines up with the text beside the form (pages still use the bottom edge).
+- **Baselines.** An inline block sits on the baseline of its last line and an inline flex box on its first's, as in browsers, so a button inside a `<form>` lines up with the text beside the form (pages still use the bottom edge). `align-items: baseline` (and `align-self`) in a flex row lines up the items' first baselines, so text of different sizes side by side shares a baseline (Shelf's link titles and their domains); an item without text uses its bottom margin edge. Pages keep the start alignment for it, so PDF output doesn't change.
 - **Fonts.** `font-family: system-ui` and `-apple-system` use the system font (SF Pro on iOS) at every weight, in normal and italic. Go measures the text through a CoreText callback in the host, so lines break where UIKit draws them. Other families use the Go fonts, which the host registers. Headless runs without a host measure the system font with the Go fonts.
 
-Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select>` as a native picker, multi-line `<textarea>`, tab bars, dark mode (the host stays light when the phone is dark, matching the page's `prefers-color-scheme: light`), accessibility beyond labels and the header and link traits, and Android.
+Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select multiple>`, file inputs, color inputs, accessibility beyond labels and the header and link traits, and Android.
 
 ## Incremental layout
 
@@ -289,7 +356,11 @@ A patch is one of the following:
 | `offset` | Scrolls a scroll view, or the page (no key), after a reload. |
 | `screen` | Opens a screen (`s`) for a URL: pushed on the navigation stack. |
 | `close` | Closes a screen: popped. |
-| `title` | Sets a screen's title. |
+| `title` | Sets a screen's title (the first `<h1>` on a stack's first screen, else the `<title>`). |
+| `bar` | Sets a screen's navigation bar items (`bar`: buttons and menus that tap a node). |
+| `tabs` | Shows the tab bar with its tabs (path, title, SF Symbol). |
+| `tab` | Shows a tab (the router switched to it). A `screen` patch names its tab. |
+| `scheme` | The app's colors are light or dark now (`title`: `light` or `dark`); the bars and controls follow. |
 | `url` | A screen shows another URL now (a filter rendered in place). |
 | `focus` | Gives a text field the keyboard. |
 | `open` | Opens a URL in the system browser. |
@@ -386,6 +457,10 @@ Where the 1000-row app's memory went: almost all of it is Go's heap (live object
 
 Typing (0.10 ms headless, 0.43 ms median on the Simulator), ticking (0.83 ms headless) and scrolling (480 frames, 0 dropped) are as fast as before. The phone reported itself as unavailable to `devicectl` during this milestone, so there is no device number yet. On the device the bench measured 143 MB before. If the Simulator-to-device ratio from Phase 1 holds (0.92), the device lands at 60–68 MB after the bench, around the 60 MB target.
 
+### Phase 2, milestone 2 (dark mode, tabs, bar items, controls)
+
+native-todo's bench on the Simulator (Release, iPhone 17 simulator), after milestone 2: first frame 383 ms after process start, 48.2 MB at the first frame, 72.5 MB with the 1000 rows open, 77.0 MB after the bench and 65.3 MB two seconds later (milestone 1: 74.4 and 65.0 MB). Typing on the rows screen 0.43 ms median in Go (0.66 ms with the patches applied), ticking 1.45 ms, scrolling 42,242 points in 8 s with 480 frames, 0 dropped, 1.7 ms work per frame. The app now has a third tab with the form controls, which it doesn't show during the bench. The iPhone 15 Pro was unavailable to `devicectl` again, so there are no device numbers.
+
 ## Tests
 
 Everything runs headless with `go test`. No simulator is needed.
@@ -403,3 +478,7 @@ Everything runs headless with `go test`. No simulator is needed.
 - `examples/native-todo/core`: a `fetch` and a timer in both engines make the same patches (`TestEnginesFetchAndTimers`).
 - `examples/shelf`: the router, page data, actions, back with reloading, a hot reload that keeps the stack, sign-in and kept cookies, end to end against the app's server (`TestNative`, see Shelf, natively). It isn't part of `make test`: Shelf's tests need `go tool tern build` first.
 - `internal/layout`: intrinsic widths with a percentage `max-width`, and a single-line flex container that fills its `min-height`.
+- `internal/layout`: `align-items: baseline` in live layout with text of different sizes (`TestFlexBaseline`; the `pdf` tests show pages unchanged); `prefers-color-scheme` against `Media.Dark` (`TestDarkMedia`).
+- `mobile`: the large-title rule, `<title>` on pushed screens and the `<h1>` not drawn (`TestLargeTitle`), bar items, leading items, menus with icons and titles, and taps (`TestBarItems`), tabs, the screen's tab and navigation state per tab (`TestTabs`), dark mode switching the styles and making a `scheme` patch, and pages without dark styles staying light (`TestDark`), the controls' views (`TestControls`, `TestSelectDefault`).
+- `examples/native-todo/core`: the form tab through the compiled bundle: a select, a growing textarea, a range, a switch, a checkbox and a date, each with its binding (`TestForm`).
+- `examples/shelf`: `TestNative` covers the tabs (the search tab opening on first show, switching back after a search, a reload keeping both stacks), the large title, the account menu in the bar and "Sign out" through it, and the add form emptied after saving.

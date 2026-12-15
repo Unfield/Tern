@@ -34,7 +34,7 @@ select { padding: 1px 22px 1px 4px; border-radius: 4px }
 input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
 input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
-[data-native-bar], h1[data-tern-title] { display: none !important }
+[data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu] { display: none !important }
 `
 
 // nativeUADark is what a browser's defaults become in dark mode, for a
@@ -144,7 +144,14 @@ type App struct {
 	titles    map[*html.Node]bool
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
-	names     map[string]string   // intern
+	// gestures are elements with data-native-swipe or
+	// data-native-contextmenu, refreshers elements that listen to
+	// refresh, and refreshOf the refresher of each scroll view's node
+	// (gestures.go).
+	gestures   map[*html.Node]bool
+	refreshers map[*html.Node]bool
+	refreshOf  map[int]int
+	names      map[string]string // intern
 
 	screens map[int]*screen
 	order   []int // the screens, bottom of the stack first
@@ -250,6 +257,7 @@ func build(o Options) (*App, error) {
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
@@ -818,16 +826,24 @@ func (a *App) apply(ops []op) error {
 			if n := a.nodes[id]; n != nil {
 				k := a.intern(str(2))
 				setAttr(n, k, strings.Clone(str(3)))
-				if k == barAttr {
+				switch k {
+				case barAttr:
 					a.bars[n] = true
+				case swipeAttr, menuAttr:
+					a.gestures[n] = true
 				}
 				a.changed(n)
 			}
 		case 8:
 			if n := a.nodes[id]; n != nil {
 				removeAttr(n, str(2))
-				if str(2) == barAttr {
+				switch str(2) {
+				case barAttr:
 					delete(a.bars, n)
+				case swipeAttr, menuAttr:
+					if !hasGestureAttr(n) {
+						delete(a.gestures, n)
+					}
 				}
 				a.changed(n)
 			}
@@ -837,11 +853,17 @@ func (a *App) apply(ops []op) error {
 			}
 			a.listens[id][a.intern(str(2))] = true
 			if n := a.nodes[id]; n != nil {
+				if str(2) == "refresh" {
+					a.refreshers[n] = true
+				}
 				a.changed(n)
 			}
 		case 10:
 			delete(a.listens[id], str(2))
 			if n := a.nodes[id]; n != nil {
+				if str(2) == "refresh" {
+					delete(a.refreshers, n)
+				}
 				a.changed(n)
 			}
 		case 11:
@@ -872,6 +894,10 @@ func (a *App) apply(ops []op) error {
 				a.active = id
 				a.out = append(a.out, Patch{Op: "tab", Tab: id})
 			}
+		case 19:
+			a.out = append(a.out, feedback(str(2)))
+		case 20:
+			a.out = append(a.out, a.refreshed(id))
 		}
 	}
 	return nil
@@ -910,6 +936,8 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.gestures, n)
+	delete(a.refreshers, n)
 }
 
 // dropEmptyFragment forgets an emptied fragment but its id (node makes
@@ -1003,6 +1031,7 @@ func (a *App) update() []Patch {
 	}
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
+	a.findRefreshers()
 	// Every screen syncs: one whose layout didn't change may have
 	// scrolled, and comparing its frames is quick.
 	for _, id := range a.order {

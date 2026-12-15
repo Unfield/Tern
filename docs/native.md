@@ -224,6 +224,12 @@ The app is edge to edge. The host pads its bars by the status bar's and navigati
 | `plus`, `plus.circle` | add |
 | `books.vertical`, `book` | library_books |
 | `trash` | delete |
+| `checkmark` | check |
+| `circle` | radio_button_unchecked |
+| `arrow.uturn.backward`, `arrow.uturn.left`, `arrow.counterclockwise` | undo |
+| `arrow.up.to.line` | vertical_align_top |
+| `square.and.arrow.up` | share |
+| `archivebox`, `tray.and.arrow.down` | archive |
 | `star` | star |
 | `heart` | favorite |
 | `bell` | notifications |
@@ -242,6 +248,7 @@ The `.fill` variants of these names map to the same icon. A bar item with an unk
 - The large title doesn't collapse into the bar when the page scrolls; it is a bigger title in the same bar.
 - Leading bar items (`data-native-bar="leading"`) show at the end of the bar, before the others: the bar's start holds the back arrow and the title.
 - A bar menu is a `PopupMenu`, with the menu's title as its first, disabled item.
+- A context menu is the floating context menu without icons, and without its title (Android shows titles only in dialog context menus). Swipe actions and pull to refresh are drawn by the host, since Android has them only in AndroidX.
 - Selects use `PopupMenu` with radio items, not a wheel or `UIMenu`.
 - Only arm64 builds: emulators on Apple silicon and current phones. x86_64 emulators aren't supported.
 - minSdk is 30 (Android 11).
@@ -392,7 +399,7 @@ Links back to a list, such as Shelf's "← Your shelf" on a link's page, go the 
 
 `TestNative` in examples/shelf runs this flow headless in QuickJS against the app's server (it builds the bundle with Node, and needs `go tool tern build` first, as Shelf's other tests do): sign up, save a link, open it, mark it read, reload the bundle with the screens kept, go back, sign out and in with "Keep me signed in", and start again signed in from the kept cookies.
 
-Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES` (timings, and the time to the first screen) and `-TernScript "step;step"` (steps a second apart, for screenshots and smoke tests: `fill:N=text`, `tap:Text`, `tap:Text@N` for the Nth match, `back`, `tab:N`, `bar:Text` for a bar item or menu item, `wait:S`, `log:what`).
+Launch arguments of the host, for any app: `-TernServer URL`, `-TernVerbose YES` (timings, and the time to the first screen) and `-TernScript "step;step"` (steps a second apart, for screenshots and smoke tests: `fill:N=text`, `tap:Text`, `tap:Text@N` for the Nth match, `back`, `tab:N`, `bar:Text` for a bar item or menu item, `swipe:Text` and `lead:Text` to open the trailing or leading swipe actions of the row that shows Text, `refresh` to pull to refresh, `wait:S`, `log:what`).
 
 ## Dark mode
 
@@ -413,12 +420,84 @@ Form fields are UIKit controls, with the page's CSS for their box (size, border,
 
 native-todo's "Formular" tab has one of each. Android uses its own widgets for them (see [How it maps](#how-it-maps)). Screenshots from the Android emulator are in `examples/native-todo/screenshots/native-p2m3-android-*.png`: the todos, the 1000 rows and the form, each light and dark.
 
+## Gestures
+
+Gestures beyond a tap use each platform's recognizers, and are written as ordinary markup and DOM events, so the same component works in a browser ([ADR 0035](adr/0035-native-gestures-and-device-apis.md)). `examples/native-todo` uses all of them: swipe to delete or tick a todo, a long-press menu, pull to refresh, and a card to drag on the form tab.
+
+**Swipe actions.** An element with `data-native-swipe` holds the swipe actions of its parent: its links and buttons, at the trailing edge, or with `data-native-swipe="leading"` at the leading edge. Natively the element isn't drawn; a horizontal drag on the row reveals the actions behind it, a tap on one (or a full swipe, for the first) is a click on its element. In a browser the element is ordinary markup: the todo app shows its delete button there, and hides the leading action with `hidden`.
+
+```svelte
+<li>
+  <button onclick={() => toggle(todo)}>{todo.text}</button>
+  <span data-native-swipe>
+    <button aria-label="Delete" data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>×</button>
+  </span>
+  <span hidden data-native-swipe="leading">
+    <button data-native-icon="checkmark" data-native-color="#16a34a" onclick={() => toggle(todo)}>Done</button>
+  </span>
+</li>
+```
+
+An action is labeled by its `aria-label`, else its text; `data-native-icon` names its SF Symbol (a Material icon on Android, see [Icons](#icons)), `data-native-role="destructive"` makes it red (a destructive action slides the row out before its click), `data-native-color` sets its color, and a disabled button is a disabled action. A row shows the icon alone when it is lower than 56 points, as UIKit does. Submit buttons submit their forms: Shelf's list has hidden forms that post to a link's `?/read` and `?/delete` actions.
+
+**Context menus.** An element with `data-native-contextmenu` holds the items of its parent's context menu, which a long press opens: its links and buttons are the items (labeled, with icons and roles as swipe actions), its other text the menu's title. A `<menu hidden data-native-contextmenu>` stays out of the way in a browser. A long press also fires `contextmenu` on an element that listens for it, the event a long press or a right click fires in a browser, with `clientX` and `clientY`; an element with a listener and no items gets the event and a haptic, so an app can show its own menu.
+
+**Pull to refresh.** `onrefresh` on an element gives the nearest scroll view at or above it (an element with `overflow: auto` or `scroll`), or else the page, pull to refresh. The handler may return a promise, or pass one to `event.waitUntil`; the spinner stops when it settles. Browsers never fire `refresh`; the type of `onrefresh` comes with `@ternkit/tern/device` (`import type {} from '@ternkit/tern/device'` if nothing else imports it).
+
+```svelte
+<main class="list" onrefresh={() => invalidateAll()}>…</main>
+```
+
+**Drags.** `pointerdown`, `pointermove`, `pointerup` and `pointercancel` listeners on an element give it the platform's pan recognizer, which fires them as Pointer Events (`clientX`, `clientY`, `pointerId`, `pointerType: "touch"`, `timeStamp`). `pan` from `@ternkit/tern/device` turns them into a drag with translation and velocity, in a browser too:
+
+```svelte
+<script>
+  import { pan } from '@ternkit/tern/device';
+  let x = $state(0);
+</script>
+<div style="left: {x}px" use:pan={(e) => (x = e.phase === 'end' ? 0 : e.dx)}>Drag me</div>
+```
+
+Each `PanEvent` has `phase` (`start`, `move`, `end`, `cancel`), `x`, `y`, the translation `dx`, `dy` and the velocity `vx`, `vy` in pixels per second over the last 100 ms. `pan` sets `touch-action: none` and captures the pointer in a browser.
+
+| Gesture | iOS | Android | Browser |
+|---|---|---|---|
+| Swipe actions | A `UIPanGestureRecognizer` on the row, buttons behind it as `UIContextualAction`s look (those exist only for table cells); an impact when a full swipe arms | The row's own touch handling with the touch slop; the `GESTURE_THRESHOLD_ACTIVATE` haptic (Android 14+) when a full swipe arms | The element, as markup |
+| Context menu | `UIContextMenuInteraction` with a `UIMenu` (SF Symbols, destructive and disabled items); the row lifts | The floating context menu at the finger (`View.showContextMenu`), after `LONG_PRESS` feedback; destructive items in red | `contextmenu` on right click or long press; the items as markup |
+| Pull to refresh | `UIRefreshControl` | A Material circular indicator drawn by the scroll view (no AndroidX) | Not fired |
+| Drag | `UIPanGestureRecognizer` → Pointer Events | Touch events → Pointer Events | Pointer Events |
+
+Open swipe actions close when the list scrolls, another row is touched, or the row changes. A scroll view nested in the page takes a pull from its top, rather than the page.
+
+Screenshots: `examples/native-todo/screenshots/gestures-ios-*.png` (`swipe`, `swipe-leading`, `contextmenu`, `refresh`, `drag`) and `gestures-android-*.png`.
+
+## Haptics
+
+`navigator.vibrate(pattern)` vibrates in apps as it does in Android's browsers: Core Haptics plays the pattern on iOS (on an iPhone with haptics; the Simulator plays nothing), `Vibrator` on Android (the build adds the `VIBRATE` permission, granted at install). `navigator.vibrate(0)` or `[]` stops it.
+
+`haptics` from `@ternkit/tern/device` plays the platforms' haptic feedback, which the web has no standard for; in a browser it does nothing:
+
+```svelte
+<script>
+  import { haptics } from '@ternkit/tern/device';
+</script>
+<button onclick={() => haptics.impact('light')}>Tap</button>
+```
+
+| Call | iOS | Android |
+|---|---|---|
+| `haptics.impact('light' \| 'medium' \| 'heavy')` (default medium) | `UIImpactFeedbackGenerator` | `KEYBOARD_TAP`, `VIRTUAL_KEY`, `LONG_PRESS` |
+| `haptics.selection()` | `UISelectionFeedbackGenerator` | `CLOCK_TICK` |
+| `haptics.notification('success' \| 'warning' \| 'error')` (default success) | `UINotificationFeedbackGenerator` | `CONFIRM`, `LONG_PRESS`, `REJECT` |
+
+Android plays them through `View.performHapticFeedback`, which follows the user's touch feedback setting. `native` from the same module is true in the app and false in a browser. Swipe actions and context menus play the platforms' own feedback without any call.
+
 ## What is supported
 
 The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 
 - **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio, range, date, time; hidden inputs take no space), `<textarea>` and `<select>` (see [Controls](#controls)), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
-- **Events.** `onclick` on any element, `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
+- **Events.** `onclick` on any element, `oncontextmenu`, `onrefresh` and Pointer Events (see [Gestures](#gestures)), `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
 - **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme` (the phone's appearance, see [Dark mode](#dark-mode)), `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
 - **Colors.** Hex, `rgb()`, `hsl()`, names, `oklch()`, `oklab()` and `color-mix()`, as Tern's UI theme uses them.
 - **`bind:`.** `bind:value`, `bind:checked` and `bind:group` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites these bindings into an attribute and an event handler before Svelte sees them. The same component keeps real bindings on the web. `bind:this` works as it does on the web. Other bindings, such as `bind:clientWidth`, are rejected.
@@ -456,7 +535,7 @@ A patch is one of the following:
 | `del` | Removes a view and its children. |
 | `move` | Moves a view to another position among its siblings. |
 | `shift` | Moves a run of siblings by the same offset. |
-| `page` | Sets the page size and background. |
+| `page` | Sets the page size and background, and `n`, the node the page's pull to refresh fires on (0: none). |
 | `reset` | Removes every view and screen: a reload in the dev host. The new app opens its screens again. |
 | `offset` | Scrolls a scroll view, or the page (no key), after a reload. |
 | `screen` | Opens a screen (`s`) for a URL: pushed on the navigation stack. |
@@ -469,6 +548,11 @@ A patch is one of the following:
 | `url` | A screen shows another URL now (a filter rendered in place). |
 | `focus` | Gives a text field the keyboard. |
 | `open` | Opens a URL in the system browser. |
+| `haptic` | Plays haptic feedback (`title`: `light`, `medium`, `heavy`, `selection`, `success`, `warning`, `error`). |
+| `vibrate` | Vibrates in a pattern (`title`: milliseconds on, off, on, …; empty stops). |
+| `refreshed` | Ends the pull to refresh that fired on node `n`. |
+
+A view carries its gestures: `sw` (swipe actions) and `cm` (context menu items) as lines of tab-separated fields (see `mobile/gestures.go`), `lp` for a `contextmenu` listener, `pan` for pointer listeners and, on a scroll view, `rf`, the node its pull to refresh fires on.
 
 Every patch of a view names its screen (`s`). Keys are unique across screens.
 
@@ -615,4 +699,7 @@ Everything runs headless with `go test`. No simulator is needed.
 - `internal/layout`: `align-items: baseline` in live layout with text of different sizes (`TestFlexBaseline`; the `pdf` tests show pages unchanged); `prefers-color-scheme` against `Media.Dark` (`TestDarkMedia`).
 - `mobile`: the large-title rule, `<title>` on pushed screens and the `<h1>` not drawn (`TestLargeTitle`), bar items, leading items, menus with icons and titles, and taps (`TestBarItems`), tabs, the screen's tab and navigation state per tab (`TestTabs`), dark mode switching the styles and making a `scheme` patch, and pages without dark styles staying light (`TestDark`), the controls' views (`TestControls`, `TestSelectDefault`).
 - `examples/native-todo/core`: the form tab through the compiled bundle: a select, a growing textarea, a range, a switch, a checkbox and a date, each with its binding (`TestForm`).
+- `mobile`: swipe actions and context menu items from markup, their labels, icons, roles and colors, updates and removal (`TestSwipeAndMenu`), pull to refresh on a list and on the page and the `refreshed` patch (`TestRefresh`), haptic and vibrate patches and the long-press and drag flags (`TestFeedback`).
+- `examples/native-todo/core`: the gestures through both engines: swipe actions, ticking with a success haptic, the context menu's items and "Nach oben", deleting through the swipe action, pull to refresh ending after the app's promise, and the drag card's Pointer Events with its velocity (`TestGestures`). `packages/tern/src/native/renderer.test.ts`: `refresh` with a promise and `waitUntil`, listener operations, haptics and `navigator.vibrate`, and `pan`.
+- `examples/shelf`: `TestNative` also marks a link read and deletes one through their swipe actions.
 - `examples/shelf`: `TestNative` covers the tabs (the search tab opening on first show, switching back after a search, a reload keeping both stacks), the large title, the account menu in the bar and "Sign out" through it, and the add form emptied after saving.

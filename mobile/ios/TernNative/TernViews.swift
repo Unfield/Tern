@@ -16,6 +16,13 @@ public final class TernBox: UIView, TernView {
     public var node = 0
     var isRect = false
     var tap: UITapGestureRecognizer?
+    // Gestures (TernGestures.swift): swipe actions, the context menu (or
+    // a long press) and its items, and a drag.
+    var swipe: TernSwipe?
+    var menu: UIContextMenuInteraction?
+    var menuSpec = ""
+    var press = false
+    var drag: UIPanGestureRecognizer?
 
     /// Children may lie outside the box (position: absolute, such as a
     /// dropdown below a field): unless it clips, they get touches there.
@@ -33,6 +40,8 @@ public final class TernBox: UIView, TernView {
 public final class TernScroll: UIScrollView, TernView {
     public var key = ""
     public var node = 0
+    /// The node a pull to refresh fires on (0: no refresh control).
+    var refreshNode = 0
     public let content = UIView()
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -40,6 +49,25 @@ public final class TernScroll: UIScrollView, TernView {
         contentInsetAdjustmentBehavior = .never
     }
     required init?(coder: NSCoder) { fatalError() }
+}
+
+/// The page's scroll view. A pull down that starts in a scroll view with
+/// pull to refresh, scrolled to its top, is left to that one: UIKit would
+/// give it to the page, which bounces too.
+final class TernPageScroll: UIScrollView {
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === panGestureRecognizer, panGestureRecognizer.velocity(in: self).y > 0 {
+            var v = hitTest(g.location(in: self), with: nil)
+            while let c = v, c !== self {
+                if let sc = c as? TernScroll, sc.refreshNode != 0 {
+                    if sc.contentOffset.y <= -sc.adjustedContentInset.top + 0.5 { return false }
+                    break
+                }
+                v = c.superview
+            }
+        }
+        return super.gestureRecognizerShouldBegin(g)
+    }
 }
 
 /// A <button>; its label is a child.

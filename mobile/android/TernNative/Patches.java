@@ -39,6 +39,12 @@ final class Spec {
     boolean hdr;
     String u, fit, o, rg;
     boolean off;
+    /** Swipe actions and context menu items (mobile.View.Swipe, Menu);
+     * lp: a contextmenu listener; rf: the node pull to refresh fires on;
+     * pan: pointer listeners for a drag. */
+    String sw, cm;
+    boolean lp, pan;
+    int rf;
 
     double size() { return Double.isNaN(z) ? 16 : z; }
 }
@@ -68,6 +74,8 @@ final class Patch {
     double[] bg;
     int tab;
     boolean hasTab;
+    /** The page's refresh node, or the node a refresh ended on. */
+    int n;
     List<TabSpec> tabs;
     List<BarSpec> bar;
     /** The bar's JSON, to compare bars. */
@@ -108,6 +116,7 @@ final class Patch {
                 case "h": p.h = r.nextDouble(); break;
                 case "bg": p.bg = new double[4]; color(r, p.bg); break;
                 case "tab": p.tab = r.nextInt(); p.hasTab = true; break;
+                case "n": p.n = r.nextInt(); break;
                 case "tabs": p.tabs = tabs(r); break;
                 case "bar": {
                     StringBuilder key = new StringBuilder();
@@ -180,6 +189,11 @@ final class Patch {
                 case "o": s.o = r.nextString(); break;
                 case "rg": s.rg = r.nextString(); break;
                 case "off": s.off = r.nextBoolean(); break;
+                case "sw": s.sw = r.nextString(); break;
+                case "cm": s.cm = r.nextString(); break;
+                case "lp": s.lp = r.nextBoolean(); break;
+                case "pan": s.pan = r.nextBoolean(); break;
+                case "rf": s.rf = r.nextInt(); break;
                 default: r.skipValue();
             }
         }

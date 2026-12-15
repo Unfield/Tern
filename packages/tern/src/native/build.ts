@@ -193,15 +193,17 @@ export function nativeEach(): PluginOption {
 }
 
 /**
- * nativeModules makes a native build use Tern's native router and forms
- * wherever the web's would be imported (by @ternkit/tern, its UI
- * components and the app), and a component's native variant where there
+ * nativeModules makes a native build use Tern's native router, forms and
+ * device APIs wherever the web's would be imported (by @ternkit/tern, its
+ * UI components and the app), and a component's native variant where there
  * is one: Card.native.svelte instead of Card.svelte. Experimental.
  */
 export function nativeModules(root: string): PluginOption {
 	const swaps: [RegExp, string][] = [
 		[/[\\/]runtime[\\/]router\.svelte\.(js|ts)$/, 'router.svelte'],
 		[/[\\/]runtime[\\/]forms\.(js|ts)$/, 'forms'],
+		// @ternkit/tern/device: its native version (native/device.ts).
+		[/[\\/](?:src|dist)[\\/]device[\\/]index\.(js|ts)$/, 'device'],
 	];
 	return {
 		name: 'tern-native-modules',

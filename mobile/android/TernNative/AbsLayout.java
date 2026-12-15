@@ -27,6 +27,15 @@ public class AbsLayout extends ViewGroup implements TernView {
     /** The background, made when the view first has one. */
     Frames.Box box;
 
+    /** Gestures beyond a tap (Gestures.Row): it sees every touch first,
+     * and takes the rest of a touch from the children once it returns true. */
+    interface Hook {
+        boolean touch(AbsLayout v, MotionEvent ev);
+    }
+
+    Hook hook;
+    /** Whether the hook sees this touch (it began on the view), and has taken it. */
+    private boolean hookOn, hooked;
     private View target;
     private boolean targetSelf;
 
@@ -103,13 +112,28 @@ public class AbsLayout extends ViewGroup implements TernView {
         if (noHit || getVisibility() != VISIBLE) return false;
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
+            hooked = false;
+            hookOn = hook != null && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight();
+        }
+        if (hookOn && hook != null) {
+            boolean had = hooked;
+            if (hook.touch(this, ev) || had) {
+                if (!had) {
+                    hooked = true;
+                    cancelTarget(ev);
+                }
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) hooked = false;
+                return true;
+            }
+        }
+        if (a == MotionEvent.ACTION_DOWN) {
             target = null;
             targetSelf = false;
             float x = ev.getX() + getScrollX(), y = ev.getY() + getScrollY();
             for (int i = getChildCount() - 1; i >= 0; i--) {
                 View c = getChildAt(i);
                 if (c.getVisibility() != VISIBLE) continue;
-                float cx = x - c.getLeft(), cy = y - c.getTop();
+                float cx = x - c.getLeft() - c.getTranslationX(), cy = y - c.getTop() - c.getTranslationY();
                 boolean inside = cx >= 0 && cy >= 0 && cx < c.getWidth() && cy < c.getHeight();
                 if (!inside && c instanceof TernCheck) inside = ((TernCheck) c).near(cx, cy);
                 if (!inside && !(c instanceof AbsLayout && !((AbsLayout) c).clip)) continue;
@@ -120,9 +144,10 @@ public class AbsLayout extends ViewGroup implements TernView {
             }
             if (isClickable() && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight()) {
                 targetSelf = onTouchEvent(ev);
-                return targetSelf;
+                return targetSelf || hookOn;
             }
-            return false;
+            // A view with gestures keeps the touch to see it move.
+            return hookOn;
         }
         boolean handled = false;
         if (targetSelf) {
@@ -137,9 +162,20 @@ public class AbsLayout extends ViewGroup implements TernView {
         return handled;
     }
 
+    /** cancelTarget ends the touch for whatever has it: the hook took it. */
+    void cancelTarget(MotionEvent ev) {
+        MotionEvent e = MotionEvent.obtain(ev);
+        e.setAction(MotionEvent.ACTION_CANCEL);
+        if (targetSelf) onTouchEvent(e);
+        else if (target != null) forward(target, e, ev.getX() + getScrollX(), ev.getY() + getScrollY());
+        e.recycle();
+        target = null;
+        targetSelf = false;
+    }
+
     private static boolean forward(View c, MotionEvent ev, float x, float y) {
         MotionEvent e = MotionEvent.obtain(ev);
-        e.offsetLocation(x - ev.getX() - c.getLeft(), y - ev.getY() - c.getTop());
+        e.offsetLocation(x - ev.getX() - c.getLeft() - c.getTranslationX(), y - ev.getY() - c.getTop() - c.getTranslationY());
         boolean r = c.dispatchTouchEvent(e);
         e.recycle();
         return r;

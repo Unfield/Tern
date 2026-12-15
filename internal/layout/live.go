@@ -544,3 +544,18 @@ func structural(rules []rule) bool {
 	}
 	return false
 }
+
+// Scrolls reports whether element n, as last laid out, scrolls: overflow
+// auto or scroll on either axis. An element that wasn't laid out (not
+// shown, or not yet) doesn't.
+func (lv *Live) Scrolls(n *html.Node) bool {
+	b := lv.boxes[n]
+	return b != nil && b.st != nil && (b.st.scrollsX() || b.st.scrollsY())
+}
+
+// ParseColor parses a CSS color, as a style would: red, green, blue and
+// alpha from 0 to 1. currentcolor is black.
+func ParseColor(s string) ([4]float64, bool) {
+	c, ok := parseColor(s, Rgba{A: 1})
+	return [4]float64{c.R, c.G, c.B, c.A}, ok
+}

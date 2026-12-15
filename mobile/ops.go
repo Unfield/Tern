@@ -17,7 +17,7 @@ type op struct {
 
 // opArgs is how many arguments each kind of operation has, as
 // @ternkit/tern/native's renderer writes them (OP_ARGS there).
-var opArgs = [...]int{2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1}
+var opArgs = [...]int{2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1}
 
 // parseOps parses a JSON array of operations: flat, each kind followed by
 // its arguments, as the renderer writes them, or (older bundles) an array

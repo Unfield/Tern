@@ -146,6 +146,9 @@ function record(op) {
 function truthy(v) {
 	return v != null && v !== false && v !== "false";
 }
+function listening(n, type) {
+	return !!n.listeners?.[type] || (n.extra?.[type]?.length ?? 0) > 0;
+}
 /** Marks root as a screen's root (Experimental; the router calls it). */
 function screenRoot(root, open) {
 	if (open) screens.add(root);
@@ -274,9 +277,13 @@ function insertBefore(parent, n, anchor) {
 function setDefaultActions(d) {
 	defaults = d;
 }
-function fire(target, type, detail) {
+function fire(target, type, detail, waits) {
 	let stopped = false;
+	const wait = (r) => {
+		if (waits && r != null && typeof r.then === "function") waits.push(r);
+	};
 	const event = {
+		...detail,
 		type,
 		target,
 		currentTarget: target,
@@ -287,17 +294,26 @@ function fire(target, type, detail) {
 		stopPropagation() {
 			stopped = true;
 		},
-		...detail
+		waitUntil: wait
 	};
 	for (let n = target; n && !stopped; n = n.parent) {
 		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
 		if (!h && !more) continue;
 		event.currentTarget = n;
-		if (h) h.call(n, event);
-		if (more) for (const f of [...more]) f.call(n, event);
+		if (h) wait(h.call(n, event));
+		if (more) for (const f of [...more]) wait(f.call(n, event));
 	}
 	return event;
+}
+function refresh(target, detail) {
+	const waits = [];
+	fire(target, "refresh", detail, waits);
+	const done = () => {
+		ops.push(20, target.id);
+	};
+	if (waits.length === 0) return done();
+	Promise.all(waits.map((p) => Promise.resolve(p).catch((err) => console.error(err)))).then(done);
 }
 /** Submits a form as a browser would: a submit event, then the default action. Experimental. */
 function submit(form, submitter) {
@@ -331,6 +347,10 @@ function dispatch(id, type, detail) {
 		target.attrs.checked = detail.checked;
 	}
 	if (type === "focus") focused = target;
+	if (type === "refresh") {
+		refresh(target, detail);
+		return true;
+	}
 	if (fire(target, type, detail).defaultPrevented) return true;
 	if (type === "click") for (let n = target; n; n = n.parent) {
 		if (n.kind !== "element") continue;
@@ -537,14 +557,23 @@ var init_renderer = __esmMin((() => {
 			}
 		}
 		addEventListener(type, fn) {
+			const was = listening(this, type);
 			this.extra ??= {};
 			(this.extra[type] ??= []).push(fn);
+			if (!was && this.kind === "element") ops.push(9, this.id, type);
 		}
 		removeEventListener(type, fn) {
 			const list = this.extra?.[type];
 			if (!list) return;
 			const i = list.indexOf(fn);
 			if (i >= 0) list.splice(i, 1);
+			if (i >= 0 && !listening(this, type) && this.kind === "element") ops.push(10, this.id, type);
+		}
+		/** Pointer capture is the host's: a drag's events go to the element it started on. */
+		setPointerCapture(_id) {}
+		releasePointerCapture(_id) {}
+		hasPointerCapture(_id) {
+			return false;
 		}
 		dispatchEvent(event) {
 			return !fire(this, event.type, event).defaultPrevented;
@@ -627,7 +656,7 @@ var init_renderer = __esmMin((() => {
 		removeEventListener(target, type, handler) {
 			if (target.listeners?.[type] !== handler) return;
 			delete target.listeners[type];
-			ops.push(10, target.id, type);
+			if (!listening(target, type)) ops.push(10, target.id, type);
 		}
 	});
 	defaults = {};
@@ -684,7 +713,7 @@ var is_array, index_of, includes, array_from, define_property, get_descriptor, g
 	get_prototype_of = Object.getPrototypeOf;
 	has_own_property = Object.prototype.hasOwnProperty;
 	noop = () => {};
-})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
+})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, STYLE_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
 var init_constants = __esmMin((() => {
 	CLEAN = 1024;
 	DIRTY = 2048;
@@ -707,6 +736,7 @@ var init_constants = __esmMin((() => {
 	LEGACY_PROPS = Symbol("legacy props");
 	ATTRIBUTES_CACHE = Symbol("attributes");
 	CLASS_CACHE = Symbol("class");
+	STYLE_CACHE = Symbol("style");
 	TEXT_CACHE = Symbol("text");
 	FORM_RESET_HANDLER = Symbol("form reset");
 	STALE_REACTION = new class StaleReactionError extends Error {
@@ -3107,6 +3137,33 @@ function remove_event_listener(target, type, handler, options) {
 	target.removeEventListener(type, handler, options);
 }
 /**
+* @param {HTMLElement} element
+* @param {string} property
+* @param {string} value
+* @param {string} [priority]
+*/
+function style_set_property(element, property, value, priority) {
+	element.style.setProperty(property, value, priority);
+}
+/**
+* @param {HTMLElement} element
+* @param {string} property
+*/
+function style_remove_property(element, property) {
+	element.style.removeProperty(property);
+}
+/**
+* @param {HTMLElement} element
+* @param {string} value
+*/
+function set_css_text(element, value) {
+	if (current_renderer) {
+		current_renderer.setAttribute(element, "style", value);
+		return;
+	}
+	element.style.cssText = value;
+}
+/**
 * @param {Element} element
 * @param {string} name
 * @param {boolean} force
@@ -3310,6 +3367,20 @@ function component_root(fn) {
 			}
 		});
 	};
+}
+/**
+* @param {() => void | (() => void)} fn
+* @returns {Effect}
+*/
+function effect(fn) {
+	return create_effect(4, fn);
+}
+/**
+* @param {() => void | (() => void)} fn
+* @returns {Effect}
+*/
+function render_effect(fn, flags = 0) {
+	return create_effect(8 | flags, fn);
 }
 /**
 * @param {(...expressions: any) => void | (() => void)} fn
@@ -6088,6 +6159,90 @@ function to_class(value, hash, directives) {
 	}
 	return classname === "" ? null : classname;
 }
+/**
+*
+* @param {Record<string,any>} styles
+* @param {boolean} important
+*/
+function append_styles(styles, important = false) {
+	var separator = important ? " !important;" : ";";
+	var css = "";
+	for (var key of Object.keys(styles)) {
+		var value = styles[key];
+		if (value != null && value !== "") css += " " + key + ": " + value + separator;
+	}
+	return css;
+}
+/**
+* @param {string} name
+* @returns {string}
+*/
+function to_css_name(name) {
+	if (name[0] !== "-" || name[1] !== "-") return name.toLowerCase();
+	return name;
+}
+/**
+* @param {any} value
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [styles]
+* @returns {string | null}
+*/
+function to_style(value, styles) {
+	if (styles) {
+		var new_style = "";
+		/** @type {Record<string,any> | undefined} */
+		var normal_styles;
+		/** @type {Record<string,any> | undefined} */
+		var important_styles;
+		if (Array.isArray(styles)) {
+			normal_styles = styles[0];
+			important_styles = styles[1];
+		} else normal_styles = styles;
+		if (value) {
+			value = String(value).replaceAll(/\/\*.*?\*\//g, "").trim();
+			/** @type {boolean | '"' | "'"} */
+			var in_str = false;
+			var in_apo = 0;
+			var in_comment = false;
+			var reserved_names = [];
+			if (normal_styles) reserved_names.push(...Object.keys(normal_styles).map(to_css_name));
+			if (important_styles) reserved_names.push(...Object.keys(important_styles).map(to_css_name));
+			var start_index = 0;
+			var name_index = -1;
+			const len = value.length;
+			for (var i = 0; i < len; i++) {
+				var c = value[i];
+				if (in_comment) {
+					if (c === "/" && value[i - 1] === "*") in_comment = false;
+				} else if (in_str) {
+					if (in_str === c) in_str = false;
+				} else if (c === "/" && value[i + 1] === "*") in_comment = true;
+				else if (c === "\"" || c === "'") in_str = c;
+				else if (c === "(") in_apo++;
+				else if (c === ")") in_apo--;
+				if (!in_comment && in_str === false && in_apo === 0) {
+					if (c === ":" && name_index === -1) name_index = i;
+					else if (c === ";" || i === len - 1) {
+						if (name_index !== -1) {
+							var name = to_css_name(value.substring(start_index, name_index).trim());
+							if (!reserved_names.includes(name)) {
+								if (c !== ";") i++;
+								var property = value.substring(start_index, i).trim();
+								new_style += " " + property + ";";
+							}
+						}
+						start_index = i + 1;
+						name_index = -1;
+					}
+				}
+			}
+		}
+		if (normal_styles) new_style += append_styles(normal_styles);
+		if (important_styles) new_style += append_styles(important_styles, true);
+		new_style = new_style.trim();
+		return new_style === "" ? null : new_style;
+	}
+	return value == null ? null : String(value);
+}
 var whitespace;
 var init_attributes$1 = __esmMin((() => {
 	init_utils$2();
@@ -6714,6 +6869,33 @@ var init_css = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/actions.js
+/**
+* @template P
+* @param {Element} dom
+* @param {(dom: Element, value?: P) => ActionPayload<P>} action
+* @param {() => P} [get_value]
+* @returns {void}
+*/
+function action(dom, action, get_value) {
+	effect(() => {
+		var payload = untrack(() => action(dom, get_value?.()) || {});
+		if (get_value && payload?.update) {
+			var inited = false;
+			/** @type {P} */
+			var prev = {};
+			render_effect(() => {
+				var value = get_value();
+				deep_read_state(value);
+				if (inited && safe_not_equal(prev, value)) {
+					prev = value;
+					/** @type {Function} */ payload.update(value);
+				}
+			});
+			inited = true;
+		}
+		if (payload?.destroy) return () => payload.destroy();
+	});
+}
 var init_actions = __esmMin((() => {
 	init_effects();
 	init_runtime();
@@ -6757,8 +6939,47 @@ var init_class = __esmMin((() => {
 	init_operations();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/style.js
+/**
+* @param {Element & ElementCSSInlineStyle} dom
+* @param {Record<string, any>} prev
+* @param {Record<string, any>} next
+* @param {string} [priority]
+*/
+function update_styles(dom, prev = {}, next, priority) {
+	for (var key in next) {
+		var value = next[key];
+		if (prev[key] !== value) {
+			if (next[key] == null) style_remove_property(dom, key);
+			else style_set_property(dom, key, value, priority);
+		}
+	}
+}
+/**
+* @param {Element & ElementCSSInlineStyle} dom
+* @param {string | null} value
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [prev_styles]
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [next_styles]
+*/
+function set_style(dom, value, prev_styles, next_styles) {
+	var prev = dom[STYLE_CACHE];
+	if (hydrating || prev !== value || custom_renderers_flag && current_renderer !== null) {
+		var next_style_attr = to_style(value, next_styles);
+		if (!hydrating || next_style_attr !== get_attribute(dom, "style")) {
+			if (next_style_attr == null) remove_attribute(dom, "style");
+			else set_css_text(dom, next_style_attr);
+		}
+		/** @type {any} */ dom[STYLE_CACHE] = value;
+	} else if (next_styles) {
+		if (Array.isArray(next_styles)) {
+			update_styles(dom, prev_styles?.[0], next_styles[0]);
+			update_styles(dom, prev_styles?.[1], next_styles[1], "important");
+		} else update_styles(dom, prev_styles, next_styles);
+	}
+	return next_styles;
+}
 var init_style = __esmMin((() => {
 	init_attributes$1();
+	init_flags();
 	init_state();
 	init_constants();
 	init_hydration();
@@ -8435,6 +8656,15 @@ function resolve$1(url) {
 function setHere(url) {
 	here = url;
 }
+function vibrate(pattern) {
+	const list = (Array.isArray(pattern) ? pattern : [pattern]).map((n) => Math.max(0, Math.min(1e4, Math.floor(Number(n) || 0))));
+	record([
+		19,
+		0,
+		"vibrate:" + (list.some((n) => n > 0) ? list.join(",") : "")
+	]);
+	return true;
+}
 var Headers, FormData$1, Request, Response, pending, nextRequest, here, loc, g$1;
 var init_web = __esmMin((() => {
 	init_timers();
@@ -8678,6 +8908,7 @@ var init_web = __esmMin((() => {
 		languages: ["en-US"],
 		onLine: true
 	};
+	g$1.navigator.vibrate ??= vibrate;
 	g$1.addEventListener ??= () => {};
 	g$1.removeEventListener ??= () => {};
 }));
@@ -9999,6 +10230,116 @@ function createNativeApp(App, options = {}) {
 		}
 	}, options);
 }
+// ../../packages/tern/dist/device/pan.js
+/**
+* A Svelte action that reports drags of an element, with their
+* translation and velocity, from Pointer Events: in a browser and, as
+* the same events from the platform's pan recognizer, in Tern Native.
+* The element takes the drag: in a browser it gets `touch-action: none`.
+*
+* ```svelte
+* <div use:pan={(e) => (offset = e.phase === 'end' ? 0 : e.dx)}>…</div>
+* ```
+*/
+function pan(node, handler) {
+	let fn = handler;
+	let id;
+	let x0 = 0;
+	let y0 = 0;
+	let samples = [];
+	const style = node.style;
+	if (style) style.touchAction = "none";
+	function velocity() {
+		const last = samples[samples.length - 1];
+		if (!last) return [0, 0];
+		let first = last;
+		for (let i = samples.length - 1; i >= 0 && last[0] - samples[i][0] <= 100; i--) first = samples[i];
+		const dt = (last[0] - first[0]) / 1e3;
+		return dt > 0 ? [(last[1] - first[1]) / dt, (last[2] - first[2]) / dt] : [0, 0];
+	}
+	function emit(phase, e) {
+		samples.push([
+			e.timeStamp,
+			e.clientX,
+			e.clientY
+		]);
+		if (samples.length > 8) samples = samples.slice(-8);
+		const [vx, vy] = phase === "start" ? [0, 0] : velocity();
+		fn({
+			phase,
+			x: e.clientX,
+			y: e.clientY,
+			dx: e.clientX - x0,
+			dy: e.clientY - y0,
+			vx,
+			vy
+		});
+	}
+	const down = (e) => {
+		if (id !== void 0 || e.button !== void 0 && e.button !== 0) return;
+		id = e.pointerId ?? 1;
+		x0 = e.clientX;
+		y0 = e.clientY;
+		samples = [];
+		node.setPointerCapture?.(id);
+		emit("start", e);
+	};
+	const move = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		emit("move", e);
+	};
+	const up = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		id = void 0;
+		emit("end", e);
+	};
+	const cancel = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		id = void 0;
+		emit("cancel", e);
+	};
+	node.addEventListener("pointerdown", down);
+	node.addEventListener("pointermove", move);
+	node.addEventListener("pointerup", up);
+	node.addEventListener("pointercancel", cancel);
+	return {
+		update(h) {
+			fn = h;
+		},
+		destroy() {
+			node.removeEventListener("pointerdown", down);
+			node.removeEventListener("pointermove", move);
+			node.removeEventListener("pointerup", up);
+			node.removeEventListener("pointercancel", cancel);
+		}
+	};
+}
+// ../../packages/tern/dist/native/device.js
+init_renderer();
+/** Haptic feedback, played by the host (see @ternkit/tern/device). */
+var haptics = {
+	impact(style = "medium") {
+		record([
+			19,
+			0,
+			style === "light" || style === "heavy" ? style : "medium"
+		]);
+	},
+	selection() {
+		record([
+			19,
+			0,
+			"selection"
+		]);
+	},
+	notification(type = "success") {
+		record([
+			19,
+			0,
+			type === "warning" || type === "error" ? type : "success"
+		]);
+	}
+};
 // src/App.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -10030,9 +10371,69 @@ var root_2 = /* @__PURE__ */ from_tree([[
 	],
 	" ",
 	[
-		"button",
-		{ class: "del svelte-1n46o8q" },
-		"×"
+		"span",
+		{
+			class: "swipe svelte-1n46o8q",
+			"data-native-swipe": ""
+		},
+		[
+			"button",
+			{
+				class: "del svelte-1n46o8q",
+				"aria-label": "Löschen",
+				"data-native-icon": "trash",
+				"data-native-role": "destructive"
+			},
+			"×"
+		]
+	],
+	" ",
+	[
+		"span",
+		{
+			hidden: "",
+			"data-native-swipe": "leading"
+		},
+		[
+			"button",
+			{
+				"data-native-color": "#16a34a",
+				class: "svelte-1n46o8q"
+			},
+			" "
+		]
+	],
+	" ",
+	[
+		"menu",
+		{
+			hidden: "",
+			"data-native-contextmenu": ""
+		},
+		[
+			"button",
+			{ class: "svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		[
+			"button",
+			{
+				"data-native-icon": "arrow.up.to.line",
+				class: "svelte-1n46o8q"
+			},
+			"Nach oben"
+		],
+		" ",
+		[
+			"button",
+			{
+				"data-native-icon": "trash",
+				"data-native-role": "destructive",
+				class: "svelte-1n46o8q"
+			},
+			"Löschen"
+		]
 	]
 ]]);
 var root_3 = /* @__PURE__ */ from_tree([[
@@ -10147,6 +10548,12 @@ var root_5 = /* @__PURE__ */ from_tree([[
 		{ class: "line svelte-1n46o8q" },
 		"Fällig ",
 		["input", { type: "date" }]
+	],
+	" ",
+	[
+		"div",
+		null,
+		" "
 	],
 	" ",
 	[
@@ -10270,6 +10677,20 @@ function App($$anchor, $$props) {
 		function remove(todo) {
 			todos.splice(todos.indexOf(todo), 1);
 		}
+		function toggle(todo) {
+			todo.done = !todo.done;
+			if (todo.done) haptics.notification("success");
+		}
+		function toTop(todo) {
+			todos.splice(todos.indexOf(todo), 1);
+			todos.unshift(todo);
+		}
+		async function refresh() {
+			if (remote()) await load();
+			else await new Promise((done) => setTimeout(done, 600));
+			set(status, "aktualisiert");
+			setTimeout(() => set(status, ""), 1500);
+		}
 		let status = /* @__PURE__ */ state$1("");
 		async function load() {
 			set(status, "Lädt …");
@@ -10301,6 +10722,30 @@ function App($$anchor, $$props) {
 		let alerts = /* @__PURE__ */ state$1(true);
 		let done = /* @__PURE__ */ state$1(false);
 		let due = /* @__PURE__ */ state$1("2026-12-24");
+		let drag = /* @__PURE__ */ state$1(proxy({
+			x: 0,
+			y: 0,
+			v: 0,
+			moving: false
+		}));
+		function dragged(e) {
+			if (e.phase === "start" || e.phase === "move") {
+				set(drag, {
+					x: e.dx,
+					y: e.dy,
+					v: get(drag).v,
+					moving: true
+				}, true);
+				return;
+			}
+			set(drag, {
+				x: 0,
+				y: 0,
+				v: Math.round(Math.hypot(e.vx, e.vy)),
+				moving: false
+			}, true);
+			haptics.impact("light");
+		}
 		var div = root_8();
 		var header = child(div);
 		var h1 = child(header);
@@ -10349,22 +10794,41 @@ function App($$anchor, $$props) {
 			});
 			reset(div_2);
 			var ul = sibling(div_2, 2);
-			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo, $$index_1) => {
+			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo) => {
 				var li = root_2();
 				let classes_4;
 				var button_6 = child(li);
 				var text_5 = only_child(button_6, true);
 				var span = sibling(button_6, 2);
 				var text_6 = only_child(span, true);
-				var button_7 = sibling(span, 2);
+				var span_1 = sibling(span, 2);
+				var button_7 = only_child(span_1);
+				var span_2 = sibling(span_1, 2);
+				var button_8 = child(span_2);
+				var text_7 = only_child(button_8, true);
+				reset(span_2);
+				var menu = sibling(span_2, 2);
+				var button_9 = child(menu);
+				var text_8 = only_child(button_9, true);
+				var button_10 = sibling(button_9, 2);
+				var button_11 = sibling(button_10, 2);
+				reset(menu);
 				reset(li);
 				template_effect(() => {
 					classes_4 = set_class(li, 0, "svelte-1n46o8q", null, classes_4, { done: get(todo).done });
 					set_text(text_5, get(todo).done ? "✓" : "");
 					set_text(text_6, get(todo).title);
+					set_attribute(button_8, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
+					set_text(text_7, get(todo).done ? "Offen" : "Erledigt");
+					set_attribute(button_9, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
+					set_text(text_8, get(todo).done ? "Als offen markieren" : "Erledigt");
 				});
-				event("click", button_6, () => get(todo).done = !get(todo).done);
+				event("click", button_6, () => toggle(get(todo)));
 				event("click", button_7, () => remove(get(todo)));
+				event("click", button_8, () => toggle(get(todo)));
+				event("click", button_9, () => toggle(get(todo)));
+				event("click", button_10, () => toTop(get(todo)));
+				event("click", button_11, () => remove(get(todo)));
 				append($$anchor, li);
 			}, ($$anchor) => {
 				append($$anchor, root_3());
@@ -10375,6 +10839,7 @@ function App($$anchor, $$props) {
 				set_text(text_3, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}`);
 				set_value(input, get(draft));
 			});
+			event("refresh", main, refresh);
 			event("input", input, (__tern_e) => {
 				set(draft, __tern_e.target.value, true);
 			});
@@ -10394,8 +10859,8 @@ function App($$anchor, $$props) {
 			remove_textarea_child(textarea);
 			reset(label_1);
 			var label_2 = sibling(label_1, 2);
-			var text_7 = child(label_2);
-			var input_1 = sibling(text_7);
+			var text_9 = child(label_2);
+			var input_1 = sibling(text_9);
 			remove_input_defaults(input_1);
 			reset(label_2);
 			var label_3 = sibling(label_2, 2);
@@ -10410,18 +10875,25 @@ function App($$anchor, $$props) {
 			var input_4 = sibling(child(label_5));
 			remove_input_defaults(input_4);
 			reset(label_5);
-			var text_8 = only_child(sibling(label_5, 2));
+			var div_3 = sibling(label_5, 2);
+			let classes_5;
+			var text_10 = only_child(div_3, true);
+			action(div_3, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
+			var text_11 = only_child(sibling(div_3, 2));
 			reset(main_1);
-			template_effect(($0) => {
+			template_effect(($0, $1) => {
 				set_value(select, get(prio));
 				set_value(textarea, get(text));
-				set_text(text_7, `Lautstärke ${get(level) ?? ""} `);
+				set_text(text_9, `Lautstärke ${get(level) ?? ""} `);
 				set_value(input_1, get(level));
 				set_checked(input_2, get(alerts));
 				set_checked(input_3, get(done));
 				set_value(input_4, get(due));
-				set_text(text_8, `${get(prio) ?? ""} · ${$0 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
-			}, [() => get(text).split("\n").length]);
+				classes_5 = set_class(div_3, 0, "drag svelte-1n46o8q", null, classes_5, { moving: get(drag).moving });
+				set_style(div_3, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
+				set_text(text_10, $0);
+				set_text(text_11, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
+			}, [() => get(drag).moving ? `${Math.round(get(drag).x)}, ${Math.round(get(drag).y)}` : get(drag).v ? `Zieh mich · ${get(drag).v} px/s` : "Zieh mich", () => get(text).split("\n").length]);
 			event("change", select, (__tern_e) => {
 				set(prio, __tern_e.target.value, true);
 			});
@@ -10444,36 +10916,36 @@ function App($$anchor, $$props) {
 		};
 		var alternate = ($$anchor) => {
 			var fragment = root_7();
-			var div_3 = first_child(fragment);
-			var input_5 = child(div_3);
+			var div_4 = first_child(fragment);
+			var input_5 = child(div_4);
 			remove_input_defaults(input_5);
-			var text_9 = only_child(sibling(input_5, 2));
-			reset(div_3);
-			var main_2 = sibling(div_3, 2);
+			var text_12 = only_child(sibling(input_5, 2));
+			reset(div_4);
+			var main_2 = sibling(div_4, 2);
 			each(main_2, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_4 = root_6();
-				let classes_5;
-				var input_6 = child(div_4);
+				var div_5 = root_6();
+				let classes_6;
+				var input_6 = child(div_5);
 				remove_input_defaults(input_6);
-				var span_2 = sibling(input_6, 2);
-				var text_10 = only_child(span_2, true);
-				var text_11 = only_child(sibling(span_2, 2));
-				reset(div_4);
+				var span_4 = sibling(input_6, 2);
+				var text_13 = only_child(span_4, true);
+				var text_14 = only_child(sibling(span_4, 2));
+				reset(div_5);
 				template_effect(() => {
-					classes_5 = set_class(div_4, 0, "row svelte-1n46o8q", null, classes_5, { ticked: get(row).done });
+					classes_6 = set_class(div_5, 0, "row svelte-1n46o8q", null, classes_6, { ticked: get(row).done });
 					set_checked(input_6, get(row).done);
-					set_text(text_10, get(row).title);
-					set_text(text_11, `#${get(row).id ?? ""}`);
+					set_text(text_13, get(row).title);
+					set_text(text_14, `#${get(row).id ?? ""}`);
 				});
 				event("change", input_6, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_4);
+				append($$anchor, div_5);
 			});
 			reset(main_2);
 			template_effect(() => {
 				set_value(input_5, get(note));
-				set_text(text_9, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_text(text_12, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
 			event("input", input_5, (__tern_e) => {
 				set(note, __tern_e.target.value, true);

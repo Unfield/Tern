@@ -137,6 +137,25 @@
 		color: #6b7280;
 		justify-content: center;
 	}
+	.swipe.svelte-1n46o8q {
+		display: contents;
+	}
+	.drag.svelte-1n46o8q {
+		position: relative;
+		width: 220px;
+		margin-top: 8px;
+		padding: 14px 18px;
+		text-align: center;
+		border-radius: 14px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-weight: 600;
+		cursor: grab;
+		user-select: none;
+	}
+	.drag.moving.svelte-1n46o8q {
+		background-color: #4338ca;
+	}
 	.bar.svelte-1n46o8q {
 		display: flex;
 		align-items: center;

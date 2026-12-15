@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { enhance, invalidateAll } from '@ternkit/tern';
+	// For the type of onrefresh (pull to refresh in Tern Native).
+	import type {} from '@ternkit/tern/device';
 	import { api } from '$api';
 	import { route } from '$routes';
 	import { Button, Field, Form, Input, SearchBox } from '@ternkit/tern/ui';
@@ -41,11 +44,24 @@
 {#if data.links.length === 0}
 	<p class="empty">{data.show === 'read' ? 'Nothing read yet.' : 'Nothing here. Save a link above.'}</p>
 {:else}
-	<ul class="links">
+	<ul class="links" onrefresh={() => invalidateAll()}>
 		{#each data.links as link (link.id)}
 			<li class:read={link.read}>
 				<a href={route('/links/[id]', { id: link.id })}>{link.title}</a>
 				<span class="host">{new URL(link.url).host}</span>
+				<!-- Swipe actions in Tern Native; hidden in a browser, where the
+				     link's page has the same buttons. -->
+				<span hidden data-native-swipe="leading">
+					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/read" use:enhance>
+						<input type="hidden" name="read" value={link.read ? '' : 'on'} />
+						<button data-native-icon={link.read ? 'circle' : 'checkmark'} data-native-color="#16a34a">{link.read ? 'Unread' : 'Read'}</button>
+					</form>
+				</span>
+				<span hidden data-native-swipe>
+					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/delete" use:enhance>
+						<button data-native-icon="trash" data-native-role="destructive">Delete</button>
+					</form>
+				</span>
 			</li>
 		{/each}
 	</ul>

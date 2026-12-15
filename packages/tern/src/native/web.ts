@@ -7,7 +7,7 @@
 // document. Evaluated after timers.ts and before the server's polyfills
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
-import { activeElement, byId, type NativeNode } from './renderer.js';
+import { activeElement, byId, record, type NativeNode } from './renderer.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
 
@@ -366,5 +366,14 @@ g.document ??= {
 	set title(_v: string) {}
 };
 g.navigator ??= { userAgent: 'TernNative', language: 'en-US', languages: ['en-US'], onLine: true };
+// navigator.vibrate, as on the web: a pattern of milliseconds on, off,
+// on, …; 0 or [] stops. The host plays it with the platform's haptics.
+(g.navigator as Record<string, unknown>).vibrate ??= vibrate;
+
+function vibrate(pattern: number | number[]): boolean {
+	const list = (Array.isArray(pattern) ? pattern : [pattern]).map((n) => Math.max(0, Math.min(10000, Math.floor(Number(n) || 0))));
+	record([19, 0, 'vibrate:' + (list.some((n) => n > 0) ? list.join(',') : '')]);
+	return true;
+}
 g.addEventListener ??= () => {};
 g.removeEventListener ??= () => {};

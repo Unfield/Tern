@@ -18,6 +18,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -29,6 +31,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
@@ -1066,6 +1069,12 @@ public final class TernHost {
                     }
                     break;
                 }
+                case "haptic":
+                    haptic(p.title == null ? "" : p.title);
+                    break;
+                case "vibrate":
+                    vibrate(p.title == null ? "" : p.title);
+                    break;
                 case "open":
                     if (p.url != null) {
                         try {
@@ -1098,6 +1107,49 @@ public final class TernHost {
         return patches.size();
     }
 
+    // Haptics.
+
+    /** haptic plays haptic feedback (@ternkit/tern/device's haptics) with
+     * the platform's feedback constants, as the user's settings allow. */
+    void haptic(String kind) {
+        int c;
+        switch (kind) {
+            case "light": c = HapticFeedbackConstants.KEYBOARD_TAP; break;
+            case "medium": c = HapticFeedbackConstants.VIRTUAL_KEY; break;
+            case "heavy": c = HapticFeedbackConstants.LONG_PRESS; break;
+            case "selection": c = HapticFeedbackConstants.CLOCK_TICK; break;
+            case "success": c = HapticFeedbackConstants.CONFIRM; break;
+            case "warning": c = HapticFeedbackConstants.LONG_PRESS; break;
+            case "error": c = HapticFeedbackConstants.REJECT; break;
+            default: return;
+        }
+        if (verbose) log.log("haptic " + kind);
+        content.performHapticFeedback(c);
+    }
+
+    /** vibrate plays navigator.vibrate's pattern: milliseconds on, off,
+     * on, …; "" stops. */
+    void vibrate(String pattern) {
+        Vibrator v = activity.getSystemService(Vibrator.class);
+        if (v == null || !v.hasVibrator()) return;
+        String[] parts = pattern.isEmpty() ? new String[0] : pattern.split(",");
+        long[] timings = new long[parts.length + 1];
+        boolean any = false;
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                timings[i + 1] = Math.max(0, Long.parseLong(parts[i].trim()));
+            } catch (NumberFormatException ignored) {
+            }
+            if (i % 2 == 0 && timings[i + 1] > 0) any = true;
+        }
+        try {
+            v.cancel();
+            if (any) v.vibrate(VibrationEffect.createWaveform(timings, -1));
+        } catch (SecurityException e) {
+            log.log("vibrate: " + e.getMessage());
+        }
+    }
+
     /** sinceProcessStart is the time since the process started, in seconds. */
     public static double sinceProcessStart() {
         return (SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) / 1000.0;
@@ -1111,7 +1163,9 @@ public final class TernHost {
      * types text into the Nth text field of the top screen, tap:Text taps
      * the button or link that shows Text (tap:Text@1 the second one), back
      * goes back, tab:N shows tab N, bar:Text taps a bar item or menu item,
-     * wait:S waits S seconds more, log:what logs what.
+     * swipe:Text and lead:Text show the trailing or leading swipe actions
+     * of the row that shows Text, refresh pulls to refresh, wait:S waits S
+     * seconds more, log:what logs what.
      */
     public void run(List<String> steps) {
         if (steps.isEmpty()) return;
@@ -1164,6 +1218,16 @@ public final class TernHost {
                 else log.log("script: no bar item " + arg);
                 break;
             }
+            case "swipe":
+            case "lead": {
+                Gestures.Row r = top == null ? null : top.swipeRow(arg);
+                if (r != null) r.open(verb.equals("swipe") ? -1 : 1);
+                else log.log("script: no swipe actions on " + arg);
+                break;
+            }
+            case "refresh":
+                if (top == null || !top.pullToRefresh()) log.log("script: nothing to refresh");
+                break;
             case "wait":
                 try {
                     delay += Double.parseDouble(arg);

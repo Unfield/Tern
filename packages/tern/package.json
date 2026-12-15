@@ -64,6 +64,11 @@
       "types": "./dist/server/polyfills.d.ts",
       "default": "./dist/server/polyfills.js"
     },
+    "./device": {
+      "types": "./dist/device/index.d.ts",
+      "svelte": "./dist/device/index.js",
+      "default": "./dist/device/index.js"
+    },
     "./native": {
       "types": "./dist/native/index.d.ts",
       "svelte": "./dist/native/index.js",

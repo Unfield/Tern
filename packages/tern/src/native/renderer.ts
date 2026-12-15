@@ -31,6 +31,9 @@
 //   [16, 0, tabs]           show a tab bar: tabs is JSON, [{path, title, icon}]
 //   [17, screen, tab]       the next screen opens in tab's stack (before 11)
 //   [18, tab]               show a tab
+//   [19, 0, what]           haptic feedback: light, medium, heavy, selection,
+//                           success, warning, error, or vibrate:200,100,200
+//   [20, id]                the refresh that fired on id is done (its spinner stops)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -51,6 +54,11 @@ export interface NativeEvent {
 	defaultPrevented: boolean;
 	preventDefault(): void;
 	stopPropagation(): void;
+	/**
+	 * Extends the event until promise settles, as ExtendableEvent does: a
+	 * refresh's spinner stops then. Handlers may also return the promise.
+	 */
+	waitUntil(promise: PromiseLike<unknown>): void;
 	[detail: string]: unknown;
 }
 
@@ -58,7 +66,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1];
 
 let ops: (string | number)[] = [];
 
@@ -295,14 +303,25 @@ export class NativeNode {
 	}
 
 	addEventListener(type: string, fn: (event: NativeEvent) => void): void {
+		const was = listening(this, type);
 		this.extra ??= {};
 		(this.extra[type] ??= []).push(fn);
+		// The host learns what the element listens to: a use: action's
+		// pointermove makes a drag, its click a tap target.
+		if (!was && this.kind === 'element') ops.push(9, this.id, type);
 	}
 	removeEventListener(type: string, fn: (event: NativeEvent) => void): void {
 		const list = this.extra?.[type];
 		if (!list) return;
 		const i = list.indexOf(fn);
 		if (i >= 0) list.splice(i, 1);
+		if (i >= 0 && !listening(this, type) && this.kind === 'element') ops.push(10, this.id, type);
+	}
+	/** Pointer capture is the host's: a drag's events go to the element it started on. */
+	setPointerCapture(_id?: number): void {}
+	releasePointerCapture(_id?: number): void {}
+	hasPointerCapture(_id?: number): boolean {
+		return false;
 	}
 	dispatchEvent(event: { type: string } & Record<string, unknown>): boolean {
 		return !fire(this, event.type, event).defaultPrevented;
@@ -319,6 +338,11 @@ Object.assign(NativeNode.prototype, {
 	_style: null,
 	gone: false,
 });
+
+// listening reports whether n has a handler for type, Svelte's or added.
+function listening(n: NativeNode, type: string): boolean {
+	return !!n.listeners?.[type] || (n.extra?.[type]?.length ?? 0) > 0;
+}
 
 /** The element that has the keyboard, as far as the app knows. */
 let focused: NativeNode | null = null;
@@ -546,7 +570,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 	removeEventListener(target, type, handler: NativeHandler) {
 		if (target.listeners?.[type] !== handler) return;
 		delete target.listeners[type];
-		ops.push(10, target.id, type);
+		if (!listening(target, type)) ops.push(10, target.id, type);
 	},
 });
 
@@ -571,10 +595,15 @@ export function setDefaultActions(d: DefaultActions): void {
 	defaults = d;
 }
 
-// fire sends an event to target and its ancestors and returns it.
-function fire(target: NativeNode, type: string, detail?: Record<string, unknown>): NativeEvent {
+// fire sends an event to target and its ancestors and returns it. waits,
+// if given, gets the promises handlers return or pass to waitUntil.
+function fire(target: NativeNode, type: string, detail?: Record<string, unknown>, waits?: PromiseLike<unknown>[]): NativeEvent {
 	let stopped = false;
+	const wait = (r: unknown) => {
+		if (waits && r != null && typeof (r as PromiseLike<unknown>).then === 'function') waits.push(r as PromiseLike<unknown>);
+	};
 	const event: NativeEvent = {
+		...detail,
 		type,
 		target,
 		currentTarget: target,
@@ -585,7 +614,7 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 		stopPropagation() {
 			stopped = true;
 		},
-		...detail,
+		waitUntil: wait,
 	};
 	// A detail's own preventDefault (an Event passed to dispatchEvent) is replaced.
 	for (let n: NativeNode | null = target; n && !stopped; n = n.parent) {
@@ -593,10 +622,22 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 		const more = n.extra?.[type];
 		if (!h && !more) continue;
 		event.currentTarget = n;
-		if (h) h.call(n, event);
-		if (more) for (const f of [...more]) f.call(n, event);
+		if (h) wait(h.call(n, event));
+		if (more) for (const f of [...more]) wait(f.call(n, event));
 	}
 	return event;
+}
+
+// refresh fires a pull to refresh on target and tells the host when the
+// promises its handlers returned have settled: the spinner stops then.
+function refresh(target: NativeNode, detail?: Record<string, unknown>): void {
+	const waits: PromiseLike<unknown>[] = [];
+	fire(target, 'refresh', detail, waits);
+	const done = () => {
+		ops.push(20, target.id);
+	};
+	if (waits.length === 0) return done();
+	void Promise.all(waits.map((p) => Promise.resolve(p).catch((err) => console.error(err)))).then(done);
 }
 
 /** Submits a form as a browser would: a submit event, then the default action. Experimental. */
@@ -636,6 +677,10 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		target.attrs.checked = detail.checked;
 	}
 	if (type === 'focus') focused = target;
+	if (type === 'refresh') {
+		refresh(target, detail);
+		return true;
+	}
 	const event = fire(target, type, detail);
 	if (event.defaultPrevented) return true;
 	if (type === 'click') {

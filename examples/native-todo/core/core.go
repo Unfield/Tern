@@ -7,6 +7,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/Unfield/Tern/mobile"
 	"github.com/Unfield/Tern/native/js"
@@ -55,4 +56,26 @@ func Props(n, rows int, tab string) string {
 	}
 	b, _ := json.Marshal(map[string]any{"todos": todos, "rows": rows, "tab": tab})
 	return string(b)
+}
+
+// SwipeAction returns the node of the swipe action labeled label of the
+// first view (in the order of their keys) that has one, or 0: the todos'
+// delete button (Löschen) is one, since natively it is a swipe action.
+func SwipeAction(a *mobile.App, label string) int {
+	vs := a.Views()
+	keys := make([]string, 0, len(vs))
+	for k, v := range vs {
+		if v.Swipe != "" {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, act := range vs[k].SwipeActions() {
+			if act.Label == label {
+				return act.Node
+			}
+		}
+	}
+	return 0
 }

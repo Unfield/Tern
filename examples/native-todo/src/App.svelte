@@ -1,6 +1,8 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
+	import { haptics, pan } from '@ternkit/tern/device';
+
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '' } = $props();
 
 	// svelte-ignore state_referenced_locally
@@ -30,6 +32,26 @@
 
 	function remove(todo) {
 		todos.splice(todos.indexOf(todo), 1);
+	}
+
+	function toggle(todo) {
+		todo.done = !todo.done;
+		if (todo.done) haptics.notification('success');
+	}
+
+	function toTop(todo) {
+		todos.splice(todos.indexOf(todo), 1);
+		todos.unshift(todo);
+	}
+
+	// Pull to refresh (natively; browsers never fire refresh): load the
+	// remote todos if there are some. The spinner stays until the
+	// promise settles.
+	async function refresh() {
+		if (remote) await load();
+		else await new Promise((done) => setTimeout(done, 600));
+		status = 'aktualisiert';
+		setTimeout(() => (status = ''), 1500);
 	}
 
 	// With a remote (a URL of todos as JSON), Laden adds its todos: fetch
@@ -63,6 +85,18 @@
 	let alerts = $state(true);
 	let done = $state(false);
 	let due = $state('2026-12-24');
+
+	// A card to drag around (Pointer Events, through pan): it follows the
+	// finger and springs back when let go.
+	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
+	function dragged(e) {
+		if (e.phase === 'start' || e.phase === 'move') {
+			drag = { x: e.dx, y: e.dy, v: drag.v, moving: true };
+			return;
+		}
+		drag = { x: 0, y: 0, v: Math.round(Math.hypot(e.vx, e.vy)), moving: false };
+		haptics.impact('light');
+	}
 </script>
 
 <div class="app">
@@ -76,7 +110,7 @@
 	</header>
 
 	{#if tab === 'todos'}
-		<main class="scroll">
+		<main class="scroll" onrefresh={refresh}>
 			<p class="sub">{left} offen · {todos.length} insgesamt{status ? ` · ${status}` : ''}</p>
 
 			<div class="new">
@@ -94,9 +128,21 @@
 			<ul>
 				{#each shown as todo (todo.id)}
 					<li class:done={todo.done}>
-						<button class="check" onclick={() => (todo.done = !todo.done)}>{todo.done ? '✓' : ''}</button>
+						<button class="check" onclick={() => toggle(todo)}>{todo.done ? '✓' : ''}</button>
 						<span class="title">{todo.title}</span>
-						<button class="del" onclick={() => remove(todo)}>×</button>
+						<!-- In a browser the × button; natively a swipe action. -->
+						<span class="swipe" data-native-swipe>
+							<button class="del" aria-label="Löschen" data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>×</button>
+						</span>
+						<!-- Native only (hidden in a browser): a leading swipe and a long press menu. -->
+						<span hidden data-native-swipe="leading">
+							<button data-native-icon={todo.done ? 'arrow.uturn.backward' : 'checkmark'} data-native-color="#16a34a" onclick={() => toggle(todo)}>{todo.done ? 'Offen' : 'Erledigt'}</button>
+						</span>
+						<menu hidden data-native-contextmenu>
+							<button data-native-icon={todo.done ? 'circle' : 'checkmark.circle'} onclick={() => toggle(todo)}>{todo.done ? 'Als offen markieren' : 'Erledigt'}</button>
+							<button data-native-icon="arrow.up.to.line" onclick={() => toTop(todo)}>Nach oben</button>
+							<button data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>Löschen</button>
+						</menu>
 					</li>
 				{:else}
 					<li class="empty">Nichts zu tun.</li>
@@ -121,6 +167,9 @@
 			<label class="line">Erinnerungen <input type="checkbox" switch bind:checked={alerts} /></label>
 			<label class="line">Erledigt <input type="checkbox" bind:checked={done} /></label>
 			<label class="line">Fällig <input type="date" bind:value={due} /></label>
+			<div class="drag" class:moving={drag.moving} style="left: {drag.x}px; top: {drag.y}px" use:pan={dragged}>
+				{drag.moving ? `${Math.round(drag.x)}, ${Math.round(drag.y)}` : drag.v ? `Zieh mich · ${drag.v} px/s` : 'Zieh mich'}
+			</div>
 			<p class="sub">{prio} · {text.split('\n').length} Zeilen · {level} · {alerts ? 'an' : 'aus'} · {done ? 'erledigt' : 'offen'} · {due}</p>
 		</main>
 	{:else}
@@ -278,6 +327,25 @@
 	.empty {
 		color: #6b7280;
 		justify-content: center;
+	}
+	.swipe {
+		display: contents;
+	}
+	.drag {
+		position: relative;
+		width: 220px;
+		margin-top: 8px;
+		padding: 14px 18px;
+		text-align: center;
+		border-radius: 14px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-weight: 600;
+		cursor: grab;
+		user-select: none;
+	}
+	.drag.moving {
+		background-color: #4338ca;
 	}
 	.bar {
 		display: flex;

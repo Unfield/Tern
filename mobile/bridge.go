@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"time"
+
+	"github.com/Unfield/Tern/native/js"
 )
 
 // Bridge is one App behind calls that take and return strings and
@@ -23,11 +25,35 @@ type Bridge struct {
 	width, height float64
 	props         string
 	trim          *trimmer
+	// pre is the realm Prepare is making, for the first Start.
+	pre chan *js.Realm
 }
 
 // NewBridge returns a bridge that starts apps with opts. It sets the Go
 // heap up for a phone: see memory.go.
 func NewBridge(opts Options) *Bridge { return &Bridge{opts: opts, trim: newTrimmer()} }
+
+// Prepare makes the bundle's realm (runs its modules) on another
+// goroutine, for Start, which then only mounts: a host calls it as soon
+// as it can, so that the work overlaps its own setup, such as UIKit
+// making the window, which Start waits for, as it needs the viewport.
+// Call it from the thread that calls Start, at most once, before it.
+func (b *Bridge) Prepare() {
+	if b.opts.Bundle == nil || b.pre != nil || b.app != nil {
+		return
+	}
+	ch := make(chan *js.Realm, 1)
+	b.pre = ch
+	bundle := b.opts.Bundle
+	go func() {
+		defer func() {
+			if recover() != nil {
+				ch <- nil // Start makes the realm again, and reports the error
+			}
+		}()
+		ch <- bundle()
+	}()
+}
 
 // SetFonts sets the host's system font, before Start: faces is a JSON
 // list of FontFace, width measures text in them.
@@ -113,6 +139,12 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
 	o := b.opts
 	o.Width, o.Height = b.width, b.height
+	if b.pre != nil {
+		if r := <-b.pre; r != nil {
+			o.Bundle = func() *js.Realm { return r }
+		}
+		b.pre = nil
+	}
 	a, err := New(o)
 	if err != nil {
 		return nil, err

@@ -178,6 +178,10 @@ func Shown(ms float64) {}
 // Server returns the app's server: tern.json's, or SetServer's.
 func Server() string { return server }
 
+// Prepare runs the app's JavaScript modules on another thread, for
+// Start. Call it as early as possible, on the thread that calls Start.
+func Prepare() { bridge.Prepare() }
+
 // Start mounts the app in a viewport width by height points with props
 // (JSON; "" for tern.json's) and returns the patches that create its
 // views.
@@ -257,6 +261,9 @@ func Shown(ms float64) {
 		host.Shown(ms)
 	}
 }
+
+// Prepare does nothing in the dev host: Start fetches the bundle.
+func Prepare() {}
 
 // Start fetches the bundle and mounts it in a viewport width by height
 // points with props (JSON; "" for tern.json's), and returns the patches

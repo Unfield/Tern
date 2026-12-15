@@ -136,7 +136,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var started = false
     private var shown = false
     private let decoder = JSONDecoder()
-    private var waking = false
+    /// How long the last apply took to decode its patches, for -verbose.
+    private var decodeMs = 0.0
+    /// Go has something for Tick; tickObserver delivers it.
+    private var tickWanted = false
+    private var tickObserver: CFRunLoopObserver?
     private let placeholder = TernScreen(id: 0)
     private var viewport = CGSize.zero
     // The dev host loads the bundle off the main thread (see load).
@@ -147,6 +151,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     open override func viewDidLoad() {
         super.viewDidLoad()
+        // Start needs the viewport, which UIKit knows once it has laid
+        // the window out: meanwhile, the app's modules run and the system
+        // font is measured, on other threads.
+        TernnativePrepare()
+        SystemFonts.shared.prepare()
         // The app's scheme decides the bars' and the controls' (Go says
         // which, in a scheme patch); until then, the phone's.
         view.backgroundColor = .systemBackground
@@ -240,7 +249,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     private func start(_ size: CGSize) {
         var err: NSError?
+        let t00 = CACurrentMediaTime()
         TernnativeSetFonts(SystemFonts.shared, &err)
+        let tFonts = CACurrentMediaTime()
         if let err { log("system font: \(err.localizedDescription)") }
         if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
             TernnativeSetDataDir(dir.path)
@@ -260,23 +271,42 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             fail(devServer == nil ? "The app couldn't start" : "The app couldn't start in the dev host", err.localizedDescription)
             return
         }
+        let tGo = CACurrentMediaTime()
         registerFonts()
+        let tReg = CACurrentMediaTime()
         apply(json)
         running = true
+        let tApply = CACurrentMediaTime()
         TernnativeShown((CACurrentMediaTime() - t) * 1000)
+        if verbose {
+            log(String(format: "start: fonts %.2f ms, pre %.2f ms, go %.2f ms, register %.2f ms, apply %.2f ms", (tFonts - t00) * 1000, (t - tFonts) * 1000, (tGo - t) * 1000, (tReg - tGo) * 1000, (tApply - tReg) * 1000))
+        }
     }
 
     // MARK: Waking
 
     /// wake runs on any thread: Go has timers or responses for Tick.
+    /// Tick runs once the main run loop is about to sleep, after Core
+    /// Animation committed what the last event or tick changed: work an
+    /// app queues for later (a long list's next rows, setTimeout(fn, 0))
+    /// never holds back a frame, and a burst of wakes is one Tick.
     private func wake() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.waking else { return }
-            self.waking = true
-            // Let a burst of wakes through as one Tick.
-            DispatchQueue.main.async {
-                self.waking = false
-                self.tick()
+            guard let self else { return }
+            self.tickWanted = true
+            if self.tickObserver == nil {
+                // After Core Animation's commit (2_000_000) and other
+                // observers that look at what it committed.
+                let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 3_000_000) { [weak self] _, _ in
+                    guard let self, self.tickWanted else { return }
+                    self.tickWanted = false
+                    self.tick()
+                    // The run loop was about to sleep: one more pass commits
+                    // what the tick changed.
+                    CFRunLoopWakeUp(CFRunLoopGetMain())
+                }
+                CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+                self.tickObserver = o
             }
         }
     }
@@ -513,7 +543,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let n = apply(out)
         let t2 = CACurrentMediaTime()
         if verbose {
-            log(String(format: "event %@ #%d: go %.2f ms, apply %.2f ms, %d patches; go %@", type, node, (t1 - t0) * 1000, (t2 - t1) * 1000, n, TernnativeStats()))
+            log(String(format: "event %@ #%d: go %.2f ms, apply %.2f ms (decode %.2f), %d patches; go %@", type, node, (t1 - t0) * 1000, (t2 - t1) * 1000, decodeMs, n, TernnativeStats()))
         }
         return (t1 - t0, t2 - t1, n)
     }
@@ -631,10 +661,12 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     @discardableResult
     public func apply(_ json: String) -> Int {
         guard json != "[]", !json.isEmpty else { return 0 }
+        let td = CACurrentMediaTime()
         guard let patches = try? decoder.decode([Patch].self, from: Data(json.utf8)) else {
             log("bad patches: \(json.prefix(200))")
             return 0
         }
+        decodeMs = (CACurrentMediaTime() - td) * 1000
         var stack = false
         var reset = false
         for p in patches {

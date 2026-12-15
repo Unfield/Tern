@@ -35,8 +35,32 @@ public final class SystemFonts: NSObject, TernnativeFontsProtocol {
         return f
     }
 
+    private var prepared: DispatchGroup?
+    private var facesJSON: String?
+
+    /// prepare measures the faces on another thread, for faces: the host
+    /// calls it at launch, while UIKit sets up the window.
+    public func prepare() {
+        guard prepared == nil else { return }
+        let g = DispatchGroup()
+        prepared = g
+        DispatchQueue.global(qos: .userInteractive).async(group: g) {
+            self.facesJSON = self.measureFaces()
+        }
+    }
+
     /// faces describes the faces, with metrics in ems, as JSON (mobile.FontFace).
     public func faces() -> String {
+        if let g = prepared {
+            g.wait()
+            prepared = nil
+        }
+        if let f = facesJSON { return f }
+        facesJSON = measureFaces()
+        return facesJSON!
+    }
+
+    private func measureFaces() -> String {
         var out: [[String: Any]] = []
         for (w, _) in Self.weights {
             for italic in [false, true] {

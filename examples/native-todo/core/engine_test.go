@@ -207,7 +207,13 @@ func TestEnginesFetchAndTimers(t *testing.T) {
 			}
 		}
 		a, patches := newApp(t, o, string(props))
-		return a, wake, patches
+		// The views below the screen, which the mount leaves for a Tick.
+		<-wake
+		more, err := a.Tick()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a, wake, append(patches, more...)
 	}
 	goApp, goWake, goP := start(Options())
 	qjApp, qjWake, qjP := start(quickJS(t))
@@ -266,5 +272,52 @@ func TestEnginesFetchAndTimers(t *testing.T) {
 	same("timer", tick(goApp, goWake), tick(qjApp, qjWake))
 	if labelled(goApp, "2 geladen") {
 		t.Fatal("the timer didn't clear the note")
+	}
+}
+
+// TestEmptyFilter shows a filter with no todos in it, and all again: the
+// keyed each is its list's only child, so Svelte empties the list and
+// puts the block's anchor back, a node it removed.
+func TestEmptyFilter(t *testing.T) {
+	for _, eng := range []string{"go", "quickjs"} {
+		o := Options()
+		if eng == "quickjs" {
+			o = quickJS(t)
+		}
+		a, _ := newApp(t, o, Props(3, 10, "todos"))
+		texts := func() int {
+			n := 0
+			for _, v := range a.Views() {
+				if v.Kind == "text" && v.Text == "Nichts zu tun." {
+					n++
+				}
+			}
+			return n
+		}
+		// The first todo is the one done: untick it.
+		first := 0
+		for _, v := range a.Views() {
+			if v.Kind == "button" && v.Label == "✓" && (first == 0 || v.Node < first) {
+				first = v.Node
+			}
+		}
+		if _, err := a.Event(first, "click", ""); err != nil {
+			t.Fatalf("%s: %v", eng, err)
+		}
+		if _, err := a.Event(find(t, a, "button", "Erledigt"), "click", ""); err != nil {
+			t.Fatalf("%s: %v", eng, err)
+		}
+		if texts() != 1 {
+			t.Fatalf("%s: no empty note", eng)
+		}
+		if _, err := a.Event(find(t, a, "button", "Alle"), "click", ""); err != nil {
+			t.Fatalf("%s: %v", eng, err)
+		}
+		if got := count(a, "button"); got != 3+1+3+3*2 || texts() != 0 {
+			t.Fatalf("%s: %d buttons, %d empty notes after Alle", eng, got, texts())
+		}
+		if eng == "quickjs" {
+			a.Close()
+		}
 	}
 }

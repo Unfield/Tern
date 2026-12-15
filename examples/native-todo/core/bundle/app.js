@@ -235,8 +235,31 @@ function detach(n) {
 }
 function forget(n) {
 	nodes.delete(n.id);
+	n.gone = true;
 	if (focused === n) focused = null;
 	for (let c = n.first; c; c = c.next) forget(c);
+}
+function revive$1(n) {
+	n.gone = false;
+	switch (n.kind) {
+		case "element":
+			nodes.set(n.id, n);
+			ops.push(0, n.id, n.tag ?? "");
+			for (const k in n.attrs) ops.push(7, n.id, k, n.attrs[k] == null ? "" : String(n.attrs[k]));
+			for (const type in n.listeners ?? {}) ops.push(9, n.id, type);
+			break;
+		case "text":
+			ops.push(1, n.id, n.text);
+			break;
+		case "comment":
+			ops.push(2, n.id);
+			break;
+		default: ops.push(3, n.id);
+	}
+	for (let c = n.first; c; c = c.next) {
+		revive$1(c);
+		ops.push(4, n.id, c.id, 0);
+	}
 }
 function insertBefore(parent, n, anchor) {
 	n.parent = parent;
@@ -534,7 +557,8 @@ var init_renderer = __esmMin((() => {
 		value: "",
 		checked: false,
 		defaultValue: void 0,
-		_style: null
+		_style: null,
+		gone: false
 	});
 	focused = null;
 	screens = /* @__PURE__ */ new Set();
@@ -578,6 +602,7 @@ var init_renderer = __esmMin((() => {
 		getNextSibling: (n) => n.next,
 		getParent: (n) => n.parent,
 		insert(parent, n, anchor) {
+			if (n.gone) revive$1(n);
 			if (n.kind === "fragment") for (let c = n.first; c;) {
 				const next = c.next;
 				detach(c);
@@ -5912,7 +5937,7 @@ var init_index_client = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/attachments/index.js
 var init_attachments$1 = __esmMin((() => {
-	init_client();
+	init_each();
 	init_index_client();
 	init_effects();
 }));
@@ -6192,7 +6217,7 @@ function get_offscreen_anchor() {
 * @param {null | ((anchor: Node) => void)} fallback_fn
 * @returns {void}
 */
-function each(node, flags, get_collection, get_key, render_fn, fallback_fn = null) {
+function each$1(node, flags, get_collection, get_key, render_fn, fallback_fn = null) {
 	var anchor = node;
 	/** @type {Map<any, EachItem>} */
 	var items = /* @__PURE__ */ new Map();
@@ -6559,7 +6584,7 @@ function link(state, prev, next) {
 	else next.prev = prev;
 }
 var offscreen_anchors, dom_weak_key;
-var init_each = __esmMin((() => {
+var init_each$1 = __esmMin((() => {
 	init_constants$1();
 	init_hydration();
 	init_operations();
@@ -7196,7 +7221,7 @@ var init_client = __esmMin((() => {
 	init_if();
 	init_key();
 	init_css_props();
-	init_each();
+	init_each$1();
 	init_html();
 	init_slot();
 	init_snippet();
@@ -7253,6 +7278,52 @@ var init_client = __esmMin((() => {
 	init_state();
 	init_cross();
 }));
+// ../../packages/tern/dist/native/each.js
+function inSelect(node, controlled) {
+	const tag = (controlled ? node : node?.parent)?.tag;
+	return tag === "select" || tag === "optgroup" || tag === "datalist";
+}
+/** Svelte's each, with a long array rendered progressively; see above. */
+function each(node, flags, getCollection, getKey, render, fallback) {
+	const run = each$1;
+	if ((flags & EACH_IS_ANIMATED) !== 0 || inSelect(node, (flags & EACH_IS_CONTROLLED) !== 0)) {
+		run(node, flags, getCollection, getKey, render, fallback);
+		return;
+	}
+	const shown = /* @__PURE__ */ state$1(20);
+	let whole = false;
+	let armed = false;
+	const grow = () => {
+		armed = false;
+		set(shown, get(shown) + 40);
+	};
+	const view = () => {
+		const c = getCollection();
+		if (whole) return c;
+		if (!Array.isArray(c)) {
+			whole = true;
+			return c;
+		}
+		const n = get(shown);
+		if (c.length <= (n === 20 ? 40 : n)) {
+			whole = true;
+			return c;
+		}
+		if (!armed) {
+			armed = true;
+			setTimeout(grow, 0);
+		}
+		return c.slice(0, n);
+	};
+	run(node, flags, view, getKey, render, fallback);
+}
+var EACH_IS_CONTROLLED, EACH_IS_ANIMATED;
+var init_each = __esmMin((() => {
+	init_client();
+	init_client();
+	EACH_IS_CONTROLLED = 4;
+	EACH_IS_ANIMATED = 8;
+}));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/version.js
 var init_version = __esmMin((() => {}));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/disclose-version.js
@@ -7286,7 +7357,7 @@ function applyPayloadToPage(p, url, state, data) {
 }
 var PageState, page, NavigatingState, navigatingState, env;
 var init_state_svelte = __esmMin((() => {
-	init_client();
+	init_each();
 	PageState = class {
 		#url = /* @__PURE__ */ state$1(proxy(new URL("http://localhost/")));
 		get url() {
@@ -7386,7 +7457,7 @@ var init_DefaultError = __esmMin((() => {
 	init_custom_renderer$1();
 	init_disclose_version();
 	init_legacy();
-	init_client();
+	init_each();
 	init_state_svelte();
 	root$1 = /* @__PURE__ */ from_tree([[
 		"main",
@@ -7420,7 +7491,7 @@ var init_Passthrough = __esmMin((() => {
 	init_renderer();
 	init_custom_renderer$1();
 	init_disclose_version();
-	init_client();
+	init_each();
 }));
 // ../../packages/tern/dist/runtime/Root.svelte
 function Root($$anchor, $$props) {
@@ -7485,7 +7556,7 @@ var init_Root = __esmMin((() => {
 	init_renderer();
 	init_custom_renderer$1();
 	init_disclose_version();
-	init_client();
+	init_each();
 }));
 // ../../packages/tern/dist/runtime/base.js
 function setBase(b) {
@@ -7644,7 +7715,7 @@ async function useLocale(locale) {
 }
 var I18nState, state, config, loaded;
 var init_i18n_svelte = __esmMin((() => {
-	init_client();
+	init_each();
 	I18nState = class {
 		#locale = /* @__PURE__ */ state$1("");
 		get locale() {
@@ -8260,7 +8331,7 @@ function stackURLs() {
 }
 var MAX_REDIRECTS, manifest, tabs, stacks, active, nextScreen, token;
 var init_router_svelte = __esmMin((() => {
-	init_client();
+	init_each();
 	init_index_client();
 	init_DefaultError();
 	init_Passthrough();
@@ -9932,7 +10003,7 @@ function createNativeApp(App, options = {}) {
 init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
-init_client();
+init_each();
 var root = /* @__PURE__ */ from_tree([[
 	"button",
 	null,

@@ -71,6 +71,9 @@ func Shown(ms float64) {
 	}
 }
 
+// Prepare does nothing in the dev host: Start fetches the bundle.
+func Prepare() {}
+
 // Start fetches the bundle and mounts it in a viewport width by height
 // points with props (JSON; "" for tern.json's), and returns the patches
 // that create its views.

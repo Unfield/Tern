@@ -142,6 +142,8 @@ export class NativeNode {
 	declare defaultValue: string | undefined;
 	/** @internal The style object, made when first asked for. */
 	declare _style: NativeStyle | null;
+	/** @internal Removed: the host forgot it (see revive). */
+	declare gone: boolean;
 	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
 	get style(): NativeStyle {
 		return (this._style ??= Object.create(styleProto) as NativeStyle);
@@ -315,6 +317,7 @@ Object.assign(NativeNode.prototype, {
 	checked: false,
 	defaultValue: undefined,
 	_style: null,
+	gone: false,
 });
 
 /** The element that has the keyboard, as far as the app knows. */
@@ -431,12 +434,41 @@ function detach(n: NativeNode): void {
 	n.parent = n.prev = n.next = null;
 }
 
-// A removed node is gone for good: drop it and its subtree from nodes, so
-// that a long-running app doesn't keep every node it ever made.
+// A removed node is gone: drop it and its subtree from nodes, so that a
+// long-running app doesn't keep every node it ever made. The host forgets
+// it too.
 function forget(n: NativeNode): void {
 	nodes.delete(n.id);
+	n.gone = true;
 	if (focused === n) focused = null;
 	for (let c = n.first; c; c = c.next) forget(c);
+}
+
+// Svelte may insert a node it removed: an {#each} that is the only child
+// of its element empties the element and puts its anchor back. The host
+// forgot the node, so it is made again, with its subtree.
+function revive(n: NativeNode): void {
+	n.gone = false;
+	switch (n.kind) {
+		case 'element':
+			nodes.set(n.id, n);
+			ops.push(0, n.id, n.tag ?? '');
+			for (const k in n.attrs) ops.push(7, n.id, k, n.attrs[k] == null ? '' : String(n.attrs[k]));
+			for (const type in n.listeners ?? {}) ops.push(9, n.id, type);
+			break;
+		case 'text':
+			ops.push(1, n.id, n.text);
+			break;
+		case 'comment':
+			ops.push(2, n.id);
+			break;
+		default:
+			ops.push(3, n.id);
+	}
+	for (let c = n.first; c; c = c.next) {
+		revive(c);
+		ops.push(4, n.id, c.id, 0);
+	}
 }
 
 function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | null): void {
@@ -488,6 +520,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 	getNextSibling: (n) => n.next,
 	getParent: (n) => n.parent,
 	insert(parent, n, anchor) {
+		if (n.gone) revive(n);
 		if (n.kind === 'fragment') {
 			for (let c = n.first; c; ) {
 				const next: NativeNode | null = c.next;

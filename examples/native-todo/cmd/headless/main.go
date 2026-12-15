@@ -49,9 +49,10 @@ func main() {
 	t = time.Now()
 	patches, err := a.Mount(core.Props(*n, *rows, "todos"))
 	check(err)
-	mem("mount")
 	fmt.Printf("realm %v, mount+layout %v (%s), %d patches, %d views\n", boot.Round(time.Microsecond), time.Since(t).Round(time.Microsecond), timing(a.Last), len(patches), len(a.Views()))
 	show(patches, *verbose)
+	settle(a, "mount")
+	mem("mount")
 
 	find := func(kind, label string) int {
 		if id := lookup(a, kind, label); id != 0 {
@@ -99,6 +100,7 @@ func main() {
 
 	// The long list.
 	step(fmt.Sprintf("tap %d Zeilen", *rows), find("button", fmt.Sprintf("%d Zeilen", *rows)), "click", "")
+	settle(a, "the list")
 	fmt.Printf("    %d views on the list screen\n", len(a.Views()))
 	mem("list open")
 	note := find("input", "Notiz")
@@ -144,6 +146,28 @@ func main() {
 		f.Close()
 	}
 	runtime.KeepAlive(a)
+}
+
+// settle runs the timers a host would over the next frames, such as the
+// rest of a long list, and prints how long they took in all.
+func settle(a *mobile.App, what string) {
+	t := time.Now()
+	n := 0
+	for {
+		p, err := a.Settle(0)
+		check(err)
+		if len(p) > 0 || a.Pending() {
+			n++
+			continue
+		}
+		if _, err := a.Settle(5 * time.Millisecond); err != nil {
+			check(err)
+		}
+		if !a.Pending() {
+			break
+		}
+	}
+	fmt.Printf("    settle %s: %v after it, %d nodes\n", what, time.Since(t).Round(time.Microsecond), a.Nodes())
 }
 
 // mem prints the Go heap after a collection: what the app keeps.

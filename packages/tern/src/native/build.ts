@@ -161,6 +161,37 @@ export function mobileTabs(root: string): TabConfig[] {
 	});
 }
 
+/** The directory of this module, where the native modules are. */
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+/** The file of one of the native modules, .js when built, .ts in the sources. */
+function own(name: string): string | null {
+	for (const ext of ['.js', '.ts']) {
+		const f = path.join(here, name + ext);
+		if (fs.existsSync(f)) return f;
+	}
+	return null;
+}
+
+/**
+ * nativeEach makes a native build's components use Svelte's client
+ * runtime with Tern's {#each}, which renders a long list progressively
+ * (see each.ts): it resolves svelte/internal/client, which compiled
+ * components import, to the module that wraps it. Experimental.
+ */
+export function nativeEach(): PluginOption {
+	const shim = own('each');
+	return {
+		name: 'tern-native-each',
+		enforce: 'pre',
+		resolveId(source, importer) {
+			if (source !== 'svelte/internal/client' || !shim || !importer) return null;
+			if (path.resolve(importer.split('?')[0]!) === shim) return null;
+			return shim;
+		},
+	};
+}
+
 /**
  * nativeModules makes a native build use Tern's native router and forms
  * wherever the web's would be imported (by @ternkit/tern, its UI
@@ -172,14 +203,6 @@ export function nativeModules(root: string): PluginOption {
 		[/[\\/]runtime[\\/]router\.svelte\.(js|ts)$/, 'router.svelte'],
 		[/[\\/]runtime[\\/]forms\.(js|ts)$/, 'forms'],
 	];
-	const here = path.dirname(fileURLToPath(import.meta.url));
-	const own = (name: string) => {
-		for (const ext of ['.js', '.ts']) {
-			const f = path.join(here, name + ext);
-			if (fs.existsSync(f)) return f;
-		}
-		return null;
-	};
 	return {
 		name: 'tern-native-modules',
 		enforce: 'pre',
@@ -215,6 +238,7 @@ function viteConfig(options: BuildNativeOptions, out: string, watch: boolean): I
 		logLevel: watch ? 'silent' : 'warn',
 		configFile: false,
 		plugins: [
+			nativeEach(),
 			nativeModules(root),
 			svelte({
 				configFile: false,

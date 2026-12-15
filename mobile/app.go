@@ -419,9 +419,23 @@ func (a *App) flush() ([]op, error) {
 // last Tick (timers that fired, responses that came) and returns the
 // patches it caused. The host calls it on its main thread after Wake.
 func (a *App) Tick() ([]Patch, error) {
-	evs := a.rt.drain()
+	var evs []hostEvent
+	views := false
+	for _, e := range a.rt.drain() {
+		if e.Kind == viewsEvent {
+			views = true
+		} else {
+			evs = append(evs, e)
+		}
+	}
 	if len(evs) == 0 {
-		return nil, nil
+		if !views {
+			return nil, nil
+		}
+		// Only the views a first sync left for later (see views.more).
+		a.Last = Timing{}
+		a.out = a.out[:0]
+		return a.update(), nil
 	}
 	b, err := json.Marshal(evs)
 	if err != nil {
@@ -437,6 +451,29 @@ func (a *App) Tick() ([]Patch, error) {
 
 // Pending reports whether Tick has something to deliver.
 func (a *App) Pending() bool { return a.rt.pending() }
+
+// Settle runs Tick until no timer is armed and nothing is pending, for
+// at most max, and returns the patches: what a host's run loop would
+// apply over the next frames, such as the rest of a long list (see
+// @ternkit/tern/native's each). For tests and headless runs.
+func (a *App) Settle(max time.Duration) ([]Patch, error) {
+	var out []Patch
+	end := time.Now().Add(max)
+	for {
+		if a.rt.pending() {
+			p, err := a.Tick()
+			if err != nil {
+				return out, err
+			}
+			out = append(out, p...)
+			continue
+		}
+		if !a.rt.armed() || time.Now().After(end) {
+			return out, nil
+		}
+		time.Sleep(100 * time.Microsecond)
+	}
+}
 
 // Back tells a router app that the user went back to screen id (the
 // host's back button or swipe): the screens above it are gone. It
@@ -473,7 +510,7 @@ func (a *App) ScrollScreen(screenID, id int, x, y float64) []Patch {
 		return nil
 	}
 	sc.views.scrolled(id, x, y)
-	p := a.tag(sc, sc.views.sync(sc.frame))
+	p := a.sync(sc)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(p)
 	return p
 }
@@ -970,7 +1007,7 @@ func (a *App) update() []Patch {
 	// scrolled, and comparing its frames is quick.
 	for _, id := range a.order {
 		sc := a.screens[id]
-		out = append(out, a.tag(sc, sc.views.sync(sc.frame))...)
+		out = append(out, a.sync(sc)...)
 		if sc.fresh {
 			sc.fresh = false
 			if ps, ok := a.restore[indexOf(a.order, sc.id)]; ok {
@@ -982,6 +1019,20 @@ func (a *App) update() []Patch {
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)
 	return out
 }
+
+// sync returns the patches from what the host shows of sc to its layout.
+func (a *App) sync(sc *screen) []Patch {
+	p := a.tag(sc, sc.views.sync(sc.frame))
+	if sc.views.more {
+		sc.views.more = false
+		a.rt.push(hostEvent{Kind: viewsEvent})
+	}
+	return p
+}
+
+// viewsEvent asks Tick for the views a first sync left out: the host
+// calls it once the views on screen are shown.
+const viewsEvent = "tern:views"
 
 // tag marks patches with their screen.
 func (a *App) tag(sc *screen, ps []Patch) []Patch {
@@ -1115,7 +1166,7 @@ func (a *App) restoreScroll(sc *screen, ps []ScrollPos) []Patch {
 	if len(ps) == 0 {
 		return nil
 	}
-	p := a.tag(sc, sc.views.sync(sc.frame))
+	p := a.sync(sc)
 	return append(p, offs...)
 }
 

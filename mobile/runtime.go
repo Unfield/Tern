@@ -164,6 +164,13 @@ func (r *runtime) drain() []hostEvent {
 	return q
 }
 
+// armed reports whether a timer is set.
+func (r *runtime) armed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.timers) > 0
+}
+
 // pending reports whether events wait for Tick.
 func (r *runtime) pending() bool {
 	r.mu.Lock()
@@ -174,16 +181,40 @@ func (r *runtime) pending() bool {
 func (r *runtime) timer(id int, ms float64) {
 	d := time.Duration(max(0, ms) * float64(time.Millisecond))
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if old := r.timers[id]; old != nil {
 		old.Stop()
-	}
-	r.timers[id] = time.AfterFunc(d, func() {
-		r.mu.Lock()
 		delete(r.timers, id)
+	}
+	if d > 0 {
+		r.timers[id] = time.AfterFunc(d, func() { r.fire(id) })
 		r.mu.Unlock()
-		r.push(hostEvent{Kind: "timer", ID: id})
-	})
+		return
+	}
+	// Due now (setTimeout(fn, 0)): queued for the next Tick, without a
+	// runtime timer, whose arming wakes Go's poller with a system call.
+	first := r.ctx.Err() == nil && len(r.queue) == 0
+	if r.ctx.Err() == nil {
+		r.queue = append(r.queue, hostEvent{Kind: "timer", ID: id})
+	}
+	r.mu.Unlock()
+	if first {
+		r.wake()
+	}
+}
+
+// fire queues timer id, which is due.
+func (r *runtime) fire(id int) {
+	r.mu.Lock()
+	// Queued as it stops being armed: Settle sees one or the other.
+	delete(r.timers, id)
+	first := r.ctx.Err() == nil && len(r.queue) == 0
+	if r.ctx.Err() == nil {
+		r.queue = append(r.queue, hostEvent{Kind: "timer", ID: id})
+	}
+	r.mu.Unlock()
+	if first {
+		r.wake()
+	}
 }
 
 func (r *runtime) clear(id int) {

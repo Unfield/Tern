@@ -137,6 +137,9 @@ public final class TernHost {
 
     public TernHost(Activity activity) {
         this.activity = activity;
+        // Start needs the content's size, which comes after the first
+        // layout: meanwhile the app's modules run on another thread.
+        Ternnative.prepare();
         d = activity.getResources().getDisplayMetrics().density;
         Intent in = activity.getIntent();
         if (in != null) {

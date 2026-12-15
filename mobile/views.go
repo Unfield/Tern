@@ -166,8 +166,14 @@ type shown struct {
 
 // views is what the host shows, and the diff from it to the next layout.
 type views struct {
-	a       *App
-	margin  float64
+	a      *App
+	margin float64
+	// synced is set by the first sync. A scroll view's first sync (the
+	// page's, or one that just appeared) makes only the views on screen,
+	// and sets more: the next sync, a frame later, adds the margin, so
+	// that what appears first costs only what is seen.
+	synced  bool
+	more    bool
 	shown   map[string]*shown
 	scrolls map[int][2]float64 // scroll offsets by node (0: the page)
 	pageW   float64
@@ -217,7 +223,11 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg})
 	}
 	off := vs.scrolls[0]
-	vis := rect{math.Inf(-1), off[1] - vs.margin, math.Inf(1), off[1] + vs.a.height + vs.margin}
+	m := vs.margin
+	if !vs.synced {
+		vs.synced, vs.more, m = true, true, 0
+	}
+	vis := rect{math.Inf(-1), off[1] - m, math.Inf(1), off[1] + vs.a.height + m}
 	vs.kids("", []layout.Kid{{Frame: root}}, nil, vis)
 	out := make([]Patch, len(vs.out))
 	copy(out, vs.out)
@@ -254,7 +264,8 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 				full = false
 				continue
 			}
-			wants = append(wants, want{key: elemKey(vs.a.ids[f.Node]), frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y))})
+			key := elemKey(vs.a.ids[f.Node])
+			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil)})
 			continue
 		}
 		d := k.Draw
@@ -399,19 +410,24 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 }
 
 // inner is the part of a frame's coordinates whose content may be seen,
-// given vis, the area visible in its own coordinates.
-func (vs *views) inner(f *layout.Frame, vis rect) rect {
+// given vis, the area visible in its own coordinates. A scroll view that
+// is new gets no margin yet (see more).
+func (vs *views) inner(f *layout.Frame, vis rect, isNew bool) rect {
 	if f.Clip {
 		vis = vis.cut(rect{0, 0, f.W, f.H})
 	}
 	if f.ScrollX || f.ScrollY {
 		off := vs.scrolls[vs.a.ids[f.Node]]
 		vis = vis.move(off[0], off[1])
+		m := vs.margin
+		if isNew {
+			m, vs.more = 0, true
+		}
 		if f.ScrollY {
-			vis[1], vis[3] = vis[1]-vs.margin, vis[3]+vs.margin
+			vis[1], vis[3] = vis[1]-m, vis[3]+m
 		}
 		if f.ScrollX {
-			vis[0], vis[2] = vis[0]-vs.margin, vis[2]+vs.margin
+			vis[0], vis[2] = vis[0]-m, vis[2]+m
 		}
 	}
 	return vis

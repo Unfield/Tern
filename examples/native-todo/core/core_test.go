@@ -1,11 +1,16 @@
 package core
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"runtime"
+	"runtime/pprof"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Unfield/Tern/mobile"
 )
@@ -110,7 +115,17 @@ func mount(b *testing.B, props string) *mobile.App {
 	if err != nil {
 		b.Fatal(err)
 	}
+	settle(b, a)
 	return a
+}
+
+// settle renders what a long list renders after its first rows, as a
+// host's run loop would over the next frames.
+func settle(t testing.TB, a *mobile.App) {
+	t.Helper()
+	if _, err := a.Settle(5 * time.Second); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // BenchmarkType1000 types into the note field above the 1000-row list.
@@ -177,6 +192,10 @@ func TestMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settle(t, a)
+	if a.Nodes() < 8000 {
+		t.Fatalf("%d nodes: the list isn't all there", a.Nodes())
+	}
 	if mb := live() - before; mb > 30 {
 		t.Errorf("the 1000-row screen keeps %.1f MB", mb)
 	} else {
@@ -234,4 +253,93 @@ func TestForm(t *testing.T) {
 	if got := a.Views()[fmt.Sprintf("e%d", area)].H; got < h+15 {
 		t.Fatalf("the text area is %v tall with three lines, %v with none", got, h)
 	}
+}
+
+// BenchmarkMountRows starts the app on the 1000-row tab: the realm, the
+// mount and the first layout, what a cold start on that tab runs in Go
+// before its first frame; settle-µs/op is the rest of the list after it.
+func BenchmarkMountRows(b *testing.B) {
+	var rest time.Duration
+	for b.Loop() {
+		a, _, err := New(402, 778, Props(500, 1000, "rows"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		t := time.Now()
+		settle(b, a)
+		rest += time.Since(t)
+		a.Close()
+	}
+	b.ReportMetric(float64(rest.Microseconds())/float64(b.N), "settle-µs/op")
+}
+
+// BenchmarkMountTodos starts the app as it ships: 3 todos.
+func BenchmarkMountTodos(b *testing.B) {
+	for b.Loop() {
+		a, _, err := New(402, 778, Props(3, 1000, "todos"))
+		if err != nil {
+			b.Fatal(err)
+		}
+		a.Close()
+	}
+}
+
+// BenchmarkOpenRows switches from the todos to the 1000-row tab and back.
+func BenchmarkOpenRows(b *testing.B) {
+	a := mount(b, Props(openTodos, 1000, "todos"))
+	rows := find(b, a, "button", "1000 Zeilen")
+	todos := find(b, a, "button", "Todos")
+	var open, rest time.Duration
+	for b.Loop() {
+		t := time.Now()
+		pprof.Do(context.Background(), pprof.Labels("step", "open"), func(context.Context) {
+			if _, err := a.Event(rows, "click", ""); err != nil {
+				b.Fatal(err)
+			}
+		})
+		open += time.Since(t)
+		t = time.Now()
+		settle(b, a)
+		rest += time.Since(t)
+		if _, err := a.Event(todos, "click", ""); err != nil {
+			b.Fatal(err)
+		}
+		settle(b, a) // all 500 todos again
+	}
+	b.ReportMetric(float64(open.Microseconds())/float64(b.N), "open-µs/op")
+	b.ReportMetric(float64(rest.Microseconds())/float64(b.N), "settle-µs/op")
+}
+
+// openTodos is how many todos BenchmarkOpenRows has (the device bench's
+// scenario has 500); OPEN_TODOS sets it.
+var openTodos = func() int {
+	if n, err := strconv.Atoi(os.Getenv("OPEN_TODOS")); err == nil {
+		return n
+	}
+	return 500
+}()
+
+// BenchmarkDelete500 deletes the first todo of 500 and adds one back.
+func BenchmarkDelete500(b *testing.B) {
+	a := mount(b, Props(500, 10, "todos"))
+	input := find(b, a, "input", "Was ist zu tun?")
+	add := find(b, a, "button", "Hinzufügen")
+	var del time.Duration
+	for b.Loop() {
+		x := find(b, a, "button", "×")
+		t := time.Now()
+		pprof.Do(context.Background(), pprof.Labels("step", "delete"), func(context.Context) {
+			if _, err := a.Event(x, "click", ""); err != nil {
+				b.Fatal(err)
+			}
+		})
+		del += time.Since(t)
+		if _, err := a.Event(input, "input", `{"value":"neu"}`); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := a.Event(add, "click", ""); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(del.Microseconds())/float64(b.N), "del-µs/op")
 }

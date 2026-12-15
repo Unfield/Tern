@@ -478,6 +478,12 @@ When a row is deleted from a list of 500, the rows below it don't each get a pat
 
 Inside a scroll view, only rows that are visible, plus a margin of one screen height above and below, get views. While the user scrolls, the host reports the scroll offset to Go every quarter screen. Go then adds views for rows that come into view and removes views for rows that have left. A list of 1000 rows has about 210 views, and at most about 320 while scrolling. No attribute or component is needed: any element with `overflow: auto` or `scroll` works this way. The host reuses removed views.
 
+A scroll view that has just appeared (or the page, at start) first gets views only for what is on screen; the margin follows in the next tick, after that frame is committed. Opening a screen then costs what it shows.
+
+Long arrays render progressively. An `{#each}` block over an array of more than 40 items renders its first 20 items in the update that creates it, and the rest after it, 40 per host timer, until it has them all; from then on the block is Svelte's own, and later changes to the array render at once. React Native's `FlatList` does the same with its first rows and its batches. Keys, indices, bindings and `{:else}` are unchanged, since the block sees a prefix of the array, but code that counts the rendered rows right after the block appears sees only the first ones. Blocks with `animate:` and blocks inside a `<select>` render everything at once. This is done by the native build resolving `svelte/internal/client` to `@ternkit/tern/native`'s `each.ts`, which wraps Svelte's `each`.
+
+The iOS host runs ticks (timers, responses, the rest of a list) when the main run loop is about to sleep, after Core Animation committed the frame: work queued for later, such as `setTimeout(fn, 0)`, never holds back the frame of the event that queued it. On Android, ticks are messages on the main looper, and frames go first there anyway.
+
 ## Numbers
 
 A comparison with React Native on the same app, measured the same way on the iOS Simulator and the Android emulator, is in [native-vs-react-native.md](native-vs-react-native.md).

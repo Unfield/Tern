@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -40,6 +41,9 @@ func testProject(t *testing.T, dev bool) *Project {
 // TestGenerate checks the generated module, gomobile package and XcodeGen
 // project against testdata (go test -update rewrites them).
 func TestGenerate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the golden files hold slash paths; iOS projects are only generated and built on macOS")
+	}
 	for _, dev := range []bool{false, true} {
 		p := testProject(t, dev)
 		if err := p.Generate(); err != nil {

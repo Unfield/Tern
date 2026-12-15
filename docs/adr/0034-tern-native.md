@@ -99,6 +99,22 @@ Numbers (Simulator, Release, warm start): first frame 338–347 ms after process
 
 Not done: the device bench (the phone was unavailable to `devicectl`), `<select multiple>`, and native rendering of plain checkboxes and radios. Memory after the bench is 77 MB on the Simulator against 74 MB after milestone 1, with the same typing and scrolling numbers.
 
+## Phase 2, milestone 3 (Android)
+
+**An Android host with Android views, not Compose.** Go sends a stream of imperative patches: add this view at this frame, set these properties, move, delete. Android's view system takes that directly, as UIKit does: a `ViewGroup` that places its children at Go's frames, and platform widgets for text fields, switches, sliders and pickers. Compose would need the patches turned back into state for a declarative tree, which it would then diff again; that is a second reconciler on top of Svelte's, and Compose's layout would have to be overridden everywhere, since Go already did the layout. The host is about 4,000 lines of Java in `mobile/android/TernNative`, structured like the Swift host (`TernHost`, `TernScreen` per route, `TernViews`, `SystemFonts`).
+
+**Java and platform widgets only.** The host uses no AndroidX, Material Components or Kotlin. Those come through Gradle and Maven, and the host needs only what the platform has: `EditText`, `Switch`, `SeekBar`, `PopupMenu`, `DatePickerDialog`, `ScrollView`, `ImageView`, `Path`. The navigation bar and the tab bar are the host's own small views rather than `Toolbar` and `BottomNavigationView`, which keeps the look under the host's control in light and dark. Icons for SF Symbol names are Material icons' path data in the source (Apache 2.0), for the common names; docs/native.md lists the mapping.
+
+**No Gradle.** `tern native build -android` runs `gomobile bind -target android/arm64` and then the SDK's own tools: `javac` (against `android.jar` and the build tools' lambda stubs), `d8`, `aapt2 link`, `zipalign` and `apksigner`, with a debug keystore made by `keytool` in the user cache. Gradle would download its distribution, the Android Gradle plugin and their dependencies on first use, a few hundred megabytes, and it would need a project tree per app. The direct build needs only the SDK, is the same for every app, and takes 2–3 seconds after `gomobile bind`. The cost: no resource merging, no AndroidX, no R8 shrinking, and no App Bundles. An app that needs them later can take the generated AAR into a Gradle project.
+
+**The Go side is shared.** The gomobile package is the same, with one addition (`Server()`, so the host can rewrite a server on the Mac's loopback to the emulator's `10.0.2.2`). Text measurement goes through the same `Fonts` callback, answered with `Paint.measureText` in Roboto. The one platform difference in Go is the cookie jar: Go's jar sends `Secure` cookies over plain HTTP only to localhost, and in the emulator the dev server is at `10.0.2.2`, so on Android the jar treats that address as loopback. Without it, Shelf's session cookie was dropped after signing in.
+
+**Dev host.** `tern native dev -android` installs `land.tern.devhost` with `adb` and passes the dev server's URL as an intent extra: `10.0.2.2` in the emulator, `adb reverse` and `127.0.0.1` for a phone over USB. The app's server is rewritten the same way. The dev host loads the bundle on a background thread, not the main thread, so a slow or absent dev server never blocks the UI; while it loads, events are dropped and ticks, scheme and size changes wait. The waiting screen and its retry are as on iOS.
+
+**Scope.** arm64 only (Apple silicon emulators and current phones), minSdk 30 (Android 11), portrait. native-todo and Shelf run unchanged in the emulator: lists, adding, ticking, deleting, the 1000 virtualized rows, the form controls, sign-up and sign-in against the dev server, a link's page with back, marking it read, the tabs, the account menu and dark mode. The bench in the emulator: first frame 187–218 ms with 500 todos, typing 0.5–0.6 ms median in Go, 8 s of scrolling at 60 Hz without a dropped frame, 99–103 MB PSS after the bench (PSS includes the Android runtime, so it doesn't compare directly with iOS's footprint).
+
+Not done: release signing and App Bundles, other ABIs, accessibility beyond content descriptions, the large title collapsing on scroll, the predictive back animation, and numbers from an Android phone.
+
 ## Consequences
 
 - If it works, Tern is the only framework where the same Svelte page renders on the server, hydrates in the browser and runs as native views, with the backend in the same language as the native core.
@@ -106,4 +122,4 @@ Not done: the device bench (the phone was unavailable to `devicectl`), `<select 
 - It depends on an experimental Svelte API. If Svelte changes or drops `customRenderer`, Phase 0's work on the layouter and the host is still usable, but the component side needs another way in.
 - `bind:` on elements doesn't compile for custom renderers. The native build rewrites `bind:value`, `bind:checked` and `bind:group` into attributes and handlers (milestone 1); other element bindings still don't work natively.
 - The `pdf` package gains a second user. Its layout code has to stay target-neutral (no PDF types below `pages.go`), which ADR 0033 already asked for.
-- Android is not part of the decision; it needs its own host and its own measurements.
+- Android has its own host (milestone 3, Java and platform views). Each host has to follow the patch format; a change to the patches is a change to both hosts.

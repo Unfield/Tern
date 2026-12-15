@@ -1,10 +1,10 @@
 # Tern Native (experimental)
 
-Tern Native runs an ordinary Svelte 5 app, made of HTML elements and a subset of CSS, as a native iOS app. There is no web view, and a release build has no JavaScript engine. The Svelte code is compiled to Go, Go lays out the elements with CSS, and a small Swift host shows the result as UIKit views.
+Tern Native runs an ordinary Svelte 5 app, made of HTML elements and a subset of CSS, as a native iOS or Android app. There is no web view, and a release build has no JavaScript engine. The Svelte code is compiled to Go, Go lays out the elements with CSS, and a small host shows the result as native views: UIKit views from a Swift host on iOS, Android views from a Java host on Android (see [Android](#android)).
 
 In development, `tern native dev` runs the same code in a JavaScript engine (QuickJS, in Go) inside a dev host app, so a change shows in about 80 ms without a native build.
 
-A Tern app with pages runs natively too: its route tree becomes a stack of native screens in a `UINavigationController`, and each page gets its `data` from the same Tern server the web uses, through the same endpoints, and posts its forms to the same actions. `examples/shelf`, the tutorial app, runs on iOS unchanged.
+A Tern app with pages runs natively too: its route tree becomes a stack of native screens in a `UINavigationController`, and each page gets its `data` from the same Tern server the web uses, through the same endpoints, and posts its forms to the same actions. `examples/shelf`, the tutorial app, runs on iOS and Android unchanged.
 
 Everything here is experimental. Nothing in `kit` depends on it, and its APIs change without notice. [ADR 0034](adr/0034-tern-native.md) records the decision. `examples/native-todo` is the reference app for one component; `examples/shelf` for an app with pages.
 
@@ -33,10 +33,11 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
 | `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`) and the cookie jar (`cookies.go`). |
 | `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`. An app's Xcode project compiles these files. |
+| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
-| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild. |
-| `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json`, `core` (headless runs of the compiled bundle), `ios/NativeTodo` (a `TernSetup` for measurements). |
+| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild, and for Android the manifest, the APK build with the SDK's tools and `adb`. |
+| `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json`, `core` (headless runs of the compiled bundle), `ios/NativeTodo` and `android` (a `TernSetup` for measurements on each). |
 
 ## An app
 
@@ -143,6 +144,110 @@ It runs these steps, in `.tern/native/ios`:
 An `.ipa` for a device is the app zipped in `Payload/`, as for ad hoc and development installs. Install with `xcrun devicectl device install app --device <id> dist/ios/iphoneos/Todos.app`.
 
 `tern native bundle -o core/bundle` runs only step 1, into a package of the app's, for headless tests and measurements: `bundle.go` (`New`), `css.go` (`CSS`), `app.css` and `app.js`. `examples/native-todo/core` uses it.
+
+## Android
+
+The same apps run on Android, again as native views with no web view. Go is the same: the bundle, the layout, the router and the patches. Only the host differs. It lives in `mobile/android/TernNative` (Java, package `land.tern.host`) and uses the platform's own views, with no AndroidX or Gradle.
+
+```bash
+go tool tern native build -android         # dist/android/Todos.apk, debug-signed
+go tool tern native dev -android           # the emulator or phone adb lists
+go tool tern native dev -android -serial emulator-5554
+```
+
+### Requirements
+
+- The Android SDK (`ANDROID_HOME` or `ANDROID_SDK_ROOT`, else `~/Library/Android/sdk`) with a platform of API 36 or newer, build tools, platform tools and an NDK (gomobile builds Go for Android with it). Tern takes the newest of each.
+- A JDK 17 or newer (`JAVA_HOME`, else the one `/usr/libexec/java_home` names). Android Studio's works.
+- An arm64 emulator or phone with Android 11 (API 30) or newer.
+
+### Release builds
+
+`tern native build -android` runs in `.tern/native/android`:
+
+1. Vite and the JS→Go compiler build the bundle, as for iOS.
+2. It generates the Go module, the gomobile package and an `AndroidManifest.xml` (no XcodeGen project).
+3. `gomobile bind -target android/arm64` builds `ternnative.aar`.
+4. `javac` compiles the host, the gomobile classes' callers and the app's own Java (`mobile.android.sources` in tern.json), `d8` makes the dex, `aapt2 link` the APK, which gets the dex and `libgojni.so`, and `zipalign` and `apksigner` finish it.
+
+The APK is signed with a debug key that Tern makes once in the user cache (`~/Library/Caches/tern/native/android/debug.keystore`, with `keytool`). It installs with `adb install -r dist/android/Todos.apk`. There is no release signing or App Bundle yet.
+
+The build uses the SDK's tools directly instead of Gradle. A Gradle build would download Gradle, the Android Gradle plugin and their dependencies on first use, a few hundred megabytes, and needs a project tree per app. The direct build needs nothing beyond the SDK and takes 2–3 seconds after `gomobile bind`.
+
+The application ID is `mobile.bundleId` with `-` as `_` (Android doesn't allow `-`). `mobile.server` on `127.0.0.1` or `localhost` means this Mac: in the emulator the host uses `10.0.2.2` instead, the Mac's loopback as the emulator sees it.
+
+### Development
+
+`tern native dev -android` builds the Android dev host once (`land.tern.devhost`, in `~/Library/Caches/tern/native/devhost/android-*`), installs it with `adb` and starts it with the dev server's URL. In the emulator the URL is `http://10.0.2.2:8790`; on a phone over USB, `tern native dev` forwards the port with `adb reverse` and the URL is `http://127.0.0.1:8790`. The app's server gets the same treatment: `127.0.0.1:5173` becomes `10.0.2.2:5173` in the emulator and is forwarded for a phone. It doesn't start emulators; start one first (`emulator -avd NAME`).
+
+The dev host loads the bundle on a background thread. While it loads, events are dropped, and ticks, scheme changes and size changes wait. When the dev server doesn't answer, it shows how to start it and retries, as on iOS. A save shows in the emulator 160–200 ms after Vite's build started (fetch 80–90 ms, start 30 ms, views 1–2 ms).
+
+Launch extras replace iOS's launch arguments: `--es TernServer URL`, `--ez TernVerbose true`, `--es TernScript "step;step"` (the same steps) and `--es args "-bench"` for an app's setup class.
+
+### How it maps
+
+| Go view | Android |
+|---|---|
+| box, button, page | `AbsLayout`, a `ViewGroup` that places its children at the frames Go computed, with a drawable for the background, borders and radius |
+| text run | `TernLabel`, a view that draws the run at its baseline with a `TextPaint` |
+| `<input>` | `EditText` with the CSS box, input type and autofill hints from `type` and `autocomplete` |
+| `<textarea>` | A multi-line `EditText` that grows with its text |
+| `<select>` | A view showing the value and a chevron; a tap opens a `PopupMenu` with the options |
+| `checkbox switch` | `Switch`, at its own size, centered in its box |
+| `range` | `SeekBar`, the width of its box and its own height |
+| `date`, `time`, `datetime-local` | A pill with the value; a tap opens `DatePickerDialog` and `TimePickerDialog` |
+| checkbox, radio | Drawn by the host, as the layout describes them |
+| scroll | `ScrollView` or `HorizontalScrollView`, with only the visible rows' views (the same windowing as iOS) |
+| `<img>` | `ImageView`, loaded in the background, cached in memory and on disk (`HttpResponseCache`) |
+| `<svg>` shapes | Views drawing `android.graphics.Path`s |
+| screen | A view per route, pushed and popped with a slide; the system back button or gesture goes back (`OnBackInvokedCallback`) |
+| navigation bar | The host's own top bar: a back arrow, the title (large on a stack's first screen), and the bar items |
+| tabs | The host's own bottom bar with an icon and title per tab, the selected one in a pill |
+
+Text is measured as on iOS: Go calls the host's `Fonts.width` for the system font, which the host answers with `Paint.measureText` in Roboto, at every weight in normal and italic, so lines break where Android draws them.
+
+The app is edge to edge. The host pads its bars by the status bar's and navigation bar's insets, and the page by the keyboard's, so a focused field scrolls above the keyboard without the layout changing size. Dark mode follows the phone (`uiMode` without restarting the activity) as on iOS: Go lays out again with `prefers-color-scheme: dark`, and the bars and controls take the scheme's colors.
+
+### Icons
+
+`data-native-icon` and the tabs' `icon` name SF Symbols. On Android the host draws Material icons instead (Apache 2.0, the path data is in `Icons.java`):
+
+| SF Symbol | Material icon |
+|---|---|
+| `house` | home |
+| `magnifyingglass` | search |
+| `person.crop.circle`, `person.circle`, `person` | account_circle |
+| `ellipsis.circle`, `ellipsis` | more_vert |
+| `list.bullet`, `list.dash`, `checklist` | list |
+| `checkmark.circle` | check_circle |
+| `square.and.pencil`, `pencil` | edit |
+| `plus`, `plus.circle` | add |
+| `books.vertical`, `book` | library_books |
+| `trash` | delete |
+| `star` | star |
+| `heart` | favorite |
+| `bell` | notifications |
+| `calendar` | calendar_today |
+| `doc.text`, `doc` | description |
+| `square.grid.2x2` | grid_view |
+| `rectangle.portrait.and.arrow.right`, `arrow.right.square` | logout |
+| `slider.horizontal.3` | tune |
+| `gear`, `gearshape` | settings |
+| `chevron.left`, `arrow.left` | arrow_back |
+
+The `.fill` variants of these names map to the same icon. A bar item with an unknown name shows its text instead; a tab with an unknown name shows only its title.
+
+### Differences from iOS
+
+- The large title doesn't collapse into the bar when the page scrolls; it is a bigger title in the same bar.
+- Leading bar items (`data-native-bar="leading"`) show at the end of the bar, before the others: the bar's start holds the back arrow and the title.
+- A bar menu is a `PopupMenu`, with the menu's title as its first, disabled item.
+- Selects use `PopupMenu` with radio items, not a wheel or `UIMenu`.
+- Only arm64 builds: emulators on Apple silicon and current phones. x86_64 emulators aren't supported.
+- minSdk is 30 (Android 11).
+- Memory is the process's PSS, which counts the Android runtime's share of the zygote, so it is not comparable one to one with iOS's footprint.
+
+Not done on Android: release signing and App Bundles, the gomobile build for other ABIs, accessibility beyond content descriptions, haptics, and the swipe-from-the-edge back preview (`OnBackAnimationCallback`). The dev host can't open from the launcher without a prior `tern native dev`, which passes it the URL (it keeps the last one).
 
 ## Apps with pages
 
@@ -270,7 +375,7 @@ xcrun simctl launch booted land.tern.spike.shelf -TernServer http://127.0.0.1:51
 
 For an iPhone, the server has to be reachable on the local network: `go tool tern dev -host 0.0.0.0` (or the built binary on the Mac's LAN address), and `-TernServer http://<mac>:5173`. A release build for an `http` server allows local-network HTTP in its Info.plist; use `https` for anything else.
 
-The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/`: `native-*.png` from before Phase 2, `native-p2m1-*.png` with positioning, SVG icons and the header rule below (sign-in, list, the search dropdown, a link's page, and the list with the phone in dark mode), and `native-p2m2-*.png` with tabs, the account menu in the bar, large titles and dark mode (the list light and dark, the search tab dark, a link's page light and dark).
+The app opens on the sign-in page (Shelf redirects there), signs in or up, shows the shelf with its search box, the add form and the filters, pushes a link's page, and marks it read or deletes it with the page's actions; back shows the list loaded again. Screenshots from the Simulator are in `examples/shelf/screenshots/`: `native-*.png` from before Phase 2, `native-p2m1-*.png` with positioning, SVG icons and the header rule below (sign-in, list, the search dropdown, a link's page, and the list with the phone in dark mode), and `native-p2m2-*.png` with tabs, the account menu in the bar, large titles and dark mode (the list light and dark, the search tab dark, a link's page light and dark). On Android, `native-p2m3-android-*.png` from the emulator: sign-in, the list light and dark, a link marked read, the account menu, and the search tab dark with results.
 
 ### The app's header and the navigation bar
 
@@ -306,7 +411,7 @@ Form fields are UIKit controls, with the page's CSS for their box (size, border,
 | `<input type="checkbox">`, `radio` | Drawn by the layout as before (a box, a ring) | `change`; `bind:checked`, `bind:group` |
 | `<input type="date">`, `time`, `datetime-local` | A compact `UIDatePicker` with `min` and `max`; values are `YYYY-MM-DD`, `HH:MM` and `YYYY-MM-DDTHH:MM` | `input` and `change`; `bind:value` |
 
-native-todo's "Formular" tab has one of each.
+native-todo's "Formular" tab has one of each. Android uses its own widgets for them (see [How it maps](#how-it-maps)). Screenshots from the Android emulator are in `examples/native-todo/screenshots/native-p2m3-android-*.png`: the todos, the 1000 rows and the form, each light and dark.
 
 ## What is supported
 
@@ -325,7 +430,7 @@ The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 - **Baselines.** An inline block sits on the baseline of its last line and an inline flex box on its first's, as in browsers, so a button inside a `<form>` lines up with the text beside the form (pages still use the bottom edge). `align-items: baseline` (and `align-self`) in a flex row lines up the items' first baselines, so text of different sizes side by side shares a baseline (Shelf's link titles and their domains); an item without text uses its bottom margin edge. Pages keep the start alignment for it, so PDF output doesn't change.
 - **Fonts.** `font-family: system-ui` and `-apple-system` use the system font (SF Pro on iOS) at every weight, in normal and italic. Go measures the text through a CoreText callback in the host, so lines break where UIKit draws them. Other families use the Go fonts, which the host registers. Headless runs without a host measure the system font with the Go fonts.
 
-Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select multiple>`, file inputs, color inputs, accessibility beyond labels and the header and link traits, and Android.
+Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select multiple>`, file inputs, color inputs, and accessibility beyond labels and the header and link traits. Android has its own list of gaps (see [Android](#android)).
 
 ## Incremental layout
 
@@ -460,6 +565,27 @@ Typing (0.10 ms headless, 0.43 ms median on the Simulator), ticking (0.83 ms hea
 ### Phase 2, milestone 2 (dark mode, tabs, bar items, controls)
 
 native-todo's bench on the Simulator (Release, iPhone 17 simulator), after milestone 2: first frame 383 ms after process start, 48.2 MB at the first frame, 72.5 MB with the 1000 rows open, 77.0 MB after the bench and 65.3 MB two seconds later (milestone 1: 74.4 and 65.0 MB). Typing on the rows screen 0.43 ms median in Go (0.66 ms with the patches applied), ticking 1.45 ms, scrolling 42,242 points in 8 s with 480 frames, 0 dropped, 1.7 ms work per frame. The app now has a third tab with the form controls, which it doesn't show during the bench. The iPhone 15 Pro was unavailable to `devicectl` again, so there are no device numbers.
+
+### Phase 2, milestone 3 (Android)
+
+native-todo's bench in the Android emulator (`tern36`: Android 16, API 36, arm64, Pixel 8 profile, 60 Hz, on an Apple silicon MacBook Air), release APK, `--es args -bench`, three warm runs:
+
+| | Android emulator | iOS Simulator (milestone 2) |
+|---|---|---|
+| First frame after process start (500 todos) | 187–218 ms | 383 ms |
+| Typing on the 1000-row screen, Go (median / max) | 0.48–0.62 / 2.5–5.0 ms | 0.43 ms median |
+| Typing, with the patches applied (median) | 0.93–1.17 ms | 0.66 ms |
+| Ticking a row, Go (median) | 1.31–1.46 ms | 1.45 ms |
+| Toggling a todo, Go (median, 500 todos) | 0.80–1.27 ms | |
+| Deleting the first of 500 todos, Go (median) | 5.2–5.8 ms | |
+| Opening the 1000 rows, Go | 125 ms | |
+| Scroll the 1000 rows down and up in 8 s | 481 frames at 60 Hz, 0 dropped, 0.7–0.8 ms work per frame (median), at most 347 views | 480 frames at 60 Hz, 0 dropped, 1.7 ms |
+| Memory at the first frame | 62–64 MB PSS | 48.2 MB footprint |
+| Memory with the 1000 rows open | 95 MB PSS | 72.5 MB |
+| Memory after the bench | 99–103 MB PSS | 77.0 MB |
+| Memory 2 s after the bench | 99–101 MB PSS | 65.3 MB |
+
+The Go side is the same code, and its numbers are close to the Simulator's. Memory is not comparable one to one: PSS counts the app's share of the Android runtime and the zygote's memory, which every app carries, and iOS's footprint counts different things. Go's own heap after the bench is 35–42 MB (`Memory()`), 25 MB of it live. Unlike on iOS, PSS doesn't drop two seconds after the bench: Go returns memory to the OS, but the Java heap of the views and their drawables stays until Android collects it. The emulator is not a phone; there are no Android device numbers yet.
 
 ## Tests
 

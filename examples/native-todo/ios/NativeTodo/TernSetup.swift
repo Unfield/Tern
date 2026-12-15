@@ -3,10 +3,12 @@ import Ternnative
 
 /// TernSetup sets up Tern Native's host (mobile/ios/TernApp) for the
 /// measurements in ../../SPIKE.md. Launch arguments: -todos N, -rows N,
-/// -tab rows, -bench, -demo, -verbose. Without them the app starts with
+/// -tab rows, -bench, -demo, -verbose, and -probe for the comparison with
+/// React Native (bench/native-vs-rn). Without them the app starts with
 /// tern.json's props.
 final class TernSetup: NSObject, TernAppSetup {
     static func setUp(_ host: TernHostController) {
+        BenchProbe.install()
         Metrics.mark("setUp")
         let args = ProcessInfo.processInfo.arguments
         if Metrics.bench || ["-todos", "-rows", "-tab"].contains(where: args.contains) {

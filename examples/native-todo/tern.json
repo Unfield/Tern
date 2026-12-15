@@ -12,7 +12,7 @@
       "rows": 1000,
       "tab": "todos"
     },
-    "ios": { "sources": ["ios/NativeTodo"] },
-    "android": { "sources": ["android"] }
+    "ios": { "sources": ["ios/NativeTodo", "../../bench/native-vs-rn/probe/ios"] },
+    "android": { "sources": ["android", "../../bench/native-vs-rn/probe/android"] }
   }
 }

@@ -22,7 +22,8 @@ import ternnative.Ternnative;
 /**
  * TernSetup sets up Tern Native's Android host for native-todo's
  * measurements, as ios/NativeTodo/TernSetup.swift does on iOS. Launch
- * arguments (the "args" extra): -todos N, -rows N, -tab rows, -bench.
+ * arguments (the "args" extra): -todos N, -rows N, -tab rows, -bench, and
+ * -probe for the comparison with React Native (bench/native-vs-rn).
  * Without them the app starts with tern.json's props.
  *
  *   adb shell am start -S -n land.tern.spike.nativetodo/land.tern.host.TernActivity --es args -bench
@@ -33,6 +34,7 @@ public final class TernSetup implements TernAppSetup {
     @Override
     public void setUp(TernHost host) {
         List<String> args = host.arguments();
+        land.tern.bench.BenchProbe.install((android.app.Activity) host.root().getContext(), args);
         boolean bench = args.contains("-bench");
         if (bench || args.contains("-todos") || args.contains("-rows") || args.contains("-tab")) {
             int todos = number(host.argument("-todos"), bench ? 500 : 3);

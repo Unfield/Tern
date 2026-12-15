@@ -115,7 +115,8 @@ func mediaApplies(q string) bool {
 
 // screenMediaApplies reports whether a media query list matches a
 // phone's screen, m: the types screen and all, width and height
-// features, orientation, and a touch screen in light mode without hover.
+// features, orientation, and a touch screen without hover, in light or
+// dark mode (m.Dark).
 func screenMediaApplies(q string, m Media) bool {
 	for _, part := range strings.Split(strings.ToLower(q), ",") {
 		part = strings.TrimSpace(part)
@@ -179,6 +180,9 @@ func screenFeature(f string, m Media) bool {
 	case "hover", "any-hover":
 		return val == "none"
 	case "prefers-color-scheme":
+		if m.Dark {
+			return val == "dark"
+		}
 		return val == "light"
 	case "prefers-reduced-motion", "prefers-contrast":
 		return val == "no-preference"

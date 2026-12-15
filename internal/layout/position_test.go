@@ -228,3 +228,39 @@ func TestInlineFlexBaseline(t *testing.T) {
 		t.Errorf("label baseline %v, text beside it %v", labelBase, whoBase)
 	}
 }
+
+// TestFlexBaseline: align-items: baseline lines up the first baselines of
+// items with text of different sizes (Shelf's link title and its host);
+// an item without text sits on its bottom edge. Pages keep the start.
+func TestFlexBaseline(t *testing.T) {
+	css := `li{display:flex;align-items:baseline;gap:12px;padding:12px 0}
+		a{display:inline-block;font-size:16px;font-weight:500} .host{font-size:14px} .box{width:10px;height:30px}`
+	body := `<ul><li id="li"><a id="a" href="/">Go</a><span id="h" class="host">go.dev</span><div id="x" class="box"></div></li></ul>`
+	_, f := layPos(t, css, body)
+	base := func(id string) float64 {
+		fr := f[id]
+		for _, k := range fr.Kids {
+			if k.Draw != nil && k.Draw.Kind == DText {
+				return fr.Y + k.Draw.Baseline
+			}
+		}
+		t.Fatalf("%s: no text", id)
+		return 0
+	}
+	a, h := base("a"), base("h")
+	if d := math.Abs(a - h); d > 0.01 {
+		t.Errorf("baselines: title %v, host %v", a, h)
+	}
+	if x := f["x"]; !close2(x.Y+x.H, a) {
+		t.Errorf("the box's bottom is at %v, the baseline at %v", x.Y+x.H, a)
+	}
+	// align-self: baseline on one item, the others start.
+	_, g := layPos(t, `li{display:flex;font-size:14px} .big{font-size:30px} .b{align-self:baseline}`,
+		`<ul><li><span id="p" class="big b">A</span><span id="q" class="b">b</span><span id="r">c</span></li></ul>`)
+	if g["r"].Y != g["p"].Y {
+		t.Errorf("a start item at %v, the first item at %v", g["r"].Y, g["p"].Y)
+	}
+	if g["q"].Y <= g["p"].Y {
+		t.Errorf("the small baseline item at %v isn't below the big one's top %v", g["q"].Y, g["p"].Y)
+	}
+}

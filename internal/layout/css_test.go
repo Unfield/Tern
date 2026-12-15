@@ -219,3 +219,33 @@ func TestScreenMedia(t *testing.T) {
 		}
 	}
 }
+
+// TestDarkMedia: prefers-color-scheme follows Media.Dark, and a live
+// layout's colors with it.
+func TestDarkMedia(t *testing.T) {
+	light, dark := Media{Width: 390, Height: 844}, Media{Width: 390, Height: 844, Dark: true}
+	for q, want := range map[string][2]bool{
+		"(prefers-color-scheme: light)":           {true, false},
+		"(prefers-color-scheme: dark)":            {false, true},
+		"not (prefers-color-scheme: dark)":        {true, false},
+		"screen and (prefers-color-scheme: dark)": {false, true},
+	} {
+		if got := [2]bool{screenMediaApplies(q, light), screenMediaApplies(q, dark)}; got != want {
+			t.Errorf("%s: light, dark %v, want %v", q, got, want)
+		}
+	}
+	css := `:root{--bg:#fff} @media (prefers-color-scheme: dark){:root{--bg:#000}} body{margin:0;background:var(--bg);height:10px}`
+	doc := `<html><body></body></html>`
+	for _, m := range []Media{light, dark} {
+		lv := NewLiveMedia(css, "", mustFonts(t), m)
+		f := lv.Lay(liveDoc(t, doc), 390, 844)
+		bg := f.Kids[0].Frame.Background
+		want := [4]float64{1, 1, 1, 1}
+		if m.Dark {
+			want = [4]float64{0, 0, 0, 1}
+		}
+		if bg != want {
+			t.Errorf("dark %v: body background %v", m.Dark, bg)
+		}
+	}
+}

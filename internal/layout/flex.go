@@ -59,6 +59,8 @@ func alignOf(item, container *style) string {
 		return "end"
 	case "stretch", "normal":
 		return "stretch"
+	case "baseline", "first baseline", "last baseline":
+		return "baseline"
 	}
 	return "start"
 }
@@ -244,14 +246,33 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 		} else if free > 0 {
 			start, between = justify(st.justify, free, len(ln))
 		}
-		// Cross sizes.
+		// Cross sizes. Items aligned on the baseline (live layout only:
+		// pages place them at the start, as they always have) line up
+		// their first baselines, from their margin edge's top; an item
+		// without one uses its bottom margin edge.
 		lineCross := 0.0
+		bases := make([]float64, 0, len(ln))
+		maxBase, maxBelow := 0.0, 0.0
 		for _, it := range ln {
+			var rec baselines
 			it.cross = l.measure(func() float64 {
+				l.bl = &rec
 				return l.block(it.b, 0, 0, w, blockOpts{width: it.main, noCollapse: true})
 			})
-			lineCross = math.Max(lineCross, it.cross+it.m[Top]+it.m[Bottom])
+			outer := it.cross + it.m[Top] + it.m[Bottom]
+			lineCross = math.Max(lineCross, outer)
+			base := -1.0
+			if l.live != nil && alignOf(it.b.st, st) == "baseline" {
+				base = outer - it.m[Bottom]
+				if rec.set && it.b.kind != kImage {
+					base = rec.first + it.m[Top]
+				}
+				maxBase = math.Max(maxBase, base)
+				maxBelow = math.Max(maxBelow, outer-base)
+			}
+			bases = append(bases, base)
 		}
+		lineCross = math.Max(lineCross, maxBase+maxBelow)
 		if definite && len(lines) == 1 {
 			lineCross = math.Max(lineCross, innerH)
 		} else if len(lines) == 1 {
@@ -261,11 +282,15 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 		ly = l.fit(ly, lineCross)
 		ix := x + start
 		advance := lineCross
-		for _, it := range ln {
+		for i, it := range ln {
 			o := blockOpts{width: it.main, noCollapse: true}
 			off := 0.0
 			_, specH := it.b.st.specHeight(w)
 			switch alignOf(it.b.st, st) {
+			case "baseline":
+				if b := bases[i]; b >= 0 {
+					off = maxBase - b
+				}
 			case "stretch":
 				if !specH {
 					o.minH = lineCross - it.m[Top] - it.m[Bottom]

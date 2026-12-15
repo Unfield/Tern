@@ -337,8 +337,13 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 			}
 			for _, d := range r.decls {
 				p := prio
-				if d.important && prio > 0 {
+				switch {
+				case d.important && prio > 0:
 					p += 10
+				case d.important:
+					// The user agent's !important wins over everything
+					// (Tern Native's hides what it shows natively).
+					p = 20
 				}
 				ds = append(ds, matched{p, r.spec, r.order, d})
 			}

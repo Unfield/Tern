@@ -157,9 +157,11 @@ func NewLive(css, ua string, fonts *FontSet) *Live {
 
 // Media is what media queries match. The zero Media is print (pages);
 // one with a Width is a screen of that size in CSS pixels, with touch
-// input, light mode and no hover, as a phone.
+// input and no hover, as a phone, in light mode or, with Dark, in dark
+// mode (prefers-color-scheme).
 type Media struct {
 	Width, Height float64
+	Dark          bool
 }
 
 // liveUA is what live layout draws that pages don't: inline SVG.

@@ -78,9 +78,9 @@
 	<div class="backdrop" aria-hidden="true"></div>
 	<div class="container hero-inner">
 		<a class="announce" href="/docs/changelog">
-			<span class="pill">New in 1.17</span>
-			<span class="long">Email attachments, and Tern UI that fits phones</span>
-			<span class="short">Email attachments</span>
+			<span class="pill">New in 1.30</span>
+			<span class="long">PDF documents and email components, laid out in Go</span>
+			<span class="short">PDFs and email components</span>
 			<Icon name="arrow-right" size={14} />
 		</a>
 		<h1>Svelte on the client.<br /><span class="grad">Go on the server.</span></h1>
@@ -356,7 +356,9 @@
 		margin-top: var(--s-6);
 	}
 	.hero-code {
-		max-width: calc(940px + 2 * var(--gutter));
+		/* Narrower than the page: set --container, not max-width, so the
+		   container's whole-pixel centering uses the same width. */
+		--container: 940px;
 		margin-top: var(--s-16);
 	}
 
@@ -629,6 +631,8 @@
 	.start {
 		display: flex;
 		flex-direction: column;
+		/* Let the one-line command scroll instead of widening the card. */
+		min-width: 0;
 		padding: var(--s-10);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-xl);

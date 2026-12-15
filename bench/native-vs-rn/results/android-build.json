@@ -1,20 +1,20 @@
 {
     "platform": "android",
     "build_s": {
-        "tern_clean_cold": 26.9,
-        "tern_clean": 11.6,
-        "tern_incremental": 7.8,
-        "rn_clean": 31.4,
-        "rn_incremental": 5.8
+        "tern_clean_cold": 25.8,
+        "tern_clean": 10.2,
+        "tern_incremental": 8.6,
+        "rn_clean": 33.9,
+        "rn_incremental": 6.1
     },
     "size": {
         "tern": {
-            "apk_kb": 9756
+            "apk_kb": 9788
         },
         "rn": {
             "apk_kb": 20592,
             "apk_all_abis_kb": 56162
         }
     },
-    "date": "2026-12-15T16:32:41Z"
+    "date": "2026-12-15T21:10:30Z"
 }

@@ -1,65 +1,65 @@
-{"event":"install","since_start_ms":38,"app":"land.tern.bench.rntodo"}
-{"event":"first_frame","status":"333 offen · 500 insgesamt","draw_since_start_ms":95,"app":"land.tern.bench.rntodo"}
-{"event":"memory","when":"idle","pss_mb":76.9443359375,"cpu_ms":392,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":66.21925,"cpu_ms":483,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":25.255125,"cpu_ms":493,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":21.650958,"cpu_ms":506,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":27.707,"cpu_ms":519,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":18.302,"cpu_ms":531,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":27.38775,"cpu_ms":543,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":18.620833,"cpu_ms":563,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":28.650041,"cpu_ms":576,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":21.230208,"cpu_ms":587,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":29.427708,"cpu_ms":598,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 500 insgesamt","after":"333 offen · 499 insgesamt","draw_ms":20.072958,"cpu_ms":612,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"333 offen · 499 insgesamt","after":"332 offen · 498 insgesamt","draw_ms":26.938833,"cpu_ms":629,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"332 offen · 498 insgesamt","after":"331 offen · 497 insgesamt","draw_ms":32.582041,"cpu_ms":647,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"331 offen · 497 insgesamt","after":"331 offen · 496 insgesamt","draw_ms":21.262833,"cpu_ms":666,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"331 offen · 496 insgesamt","after":"330 offen · 495 insgesamt","draw_ms":30.010792,"cpu_ms":686,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"330 offen · 495 insgesamt","after":"329 offen · 494 insgesamt","draw_ms":21.994375,"cpu_ms":700,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"329 offen · 494 insgesamt","after":"329 offen · 493 insgesamt","draw_ms":28.441292,"cpu_ms":716,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"329 offen · 493 insgesamt","after":"328 offen · 492 insgesamt","draw_ms":24.46575,"cpu_ms":733,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"328 offen · 492 insgesamt","after":"327 offen · 491 insgesamt","draw_ms":30.973625,"cpu_ms":750,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"327 offen · 491 insgesamt","after":"327 offen · 490 insgesamt","draw_ms":20.424375,"cpu_ms":767,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"327 offen · 490 insgesamt","after":"0 Zeichen · 143 ✓","draw_ms":24.938708,"cpu_ms":819,"app":"land.tern.bench.rntodo"}
-{"event":"memory","when":"screen rows","pss_mb":84.8251953125,"cpu_ms":1157,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 143 ✓","after":"0 Zeichen · 144 ✓","draw_ms":50.9855,"cpu_ms":1211,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 144 ✓","after":"0 Zeichen · 145 ✓","draw_ms":32.376292,"cpu_ms":1255,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 145 ✓","after":"0 Zeichen · 146 ✓","draw_ms":28.554792,"cpu_ms":1298,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 146 ✓","after":"0 Zeichen · 147 ✓","draw_ms":33.123459,"cpu_ms":1341,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 147 ✓","after":"0 Zeichen · 148 ✓","draw_ms":27.984709,"cpu_ms":1382,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 148 ✓","after":"0 Zeichen · 149 ✓","draw_ms":18.680292,"cpu_ms":1421,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 149 ✓","after":"0 Zeichen · 148 ✓","draw_ms":18.442542,"cpu_ms":1459,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 148 ✓","after":"0 Zeichen · 149 ✓","draw_ms":32.56975,"cpu_ms":1498,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 149 ✓","after":"0 Zeichen · 150 ✓","draw_ms":22.797792,"cpu_ms":1540,"app":"land.tern.bench.rntodo"}
-{"event":"tap","before":"0 Zeichen · 150 ✓","after":"0 Zeichen · 151 ✓","draw_ms":33.429083,"cpu_ms":1583,"app":"land.tern.bench.rntodo"}
-{"frames":1256,"dropped":0,"worst_ms":16.666666,"moving_ms":25533.332312,"distance_dp":45981.715,"rows_at_rest":15,"min_rows":15,"blank_frames":0,"cpu_ms":6967,"wall_ms":27451.461138,"event":"scroll","refresh_ms":16.666665,"app":"land.tern.bench.rntodo"}
-{"event":"memory","when":"after scroll","pss_mb":152.7890625,"cpu_ms":8597,"app":"land.tern.bench.rntodo"}
+{"event":"install","since_start_ms":40,"app":"land.tern.bench.rntodo"}
+{"event":"first_frame","status":"333 offen · 500 insgesamt","draw_since_start_ms":110,"app":"land.tern.bench.rntodo"}
+{"event":"memory","when":"idle","pss_mb":76.794921875,"cpu_ms":401,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":63.487917,"cpu_ms":490,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":23.15375,"cpu_ms":501,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":32.347542,"cpu_ms":513,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":23.783209,"cpu_ms":525,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":31.093542,"cpu_ms":538,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":23.358,"cpu_ms":549,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":26.3595,"cpu_ms":559,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":21.200209,"cpu_ms":582,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"334 offen · 500 insgesamt","draw_ms":27.935083,"cpu_ms":593,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"334 offen · 500 insgesamt","after":"333 offen · 500 insgesamt","draw_ms":30.69925,"cpu_ms":603,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 500 insgesamt","after":"333 offen · 499 insgesamt","draw_ms":22.036625,"cpu_ms":620,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"333 offen · 499 insgesamt","after":"332 offen · 498 insgesamt","draw_ms":31.27475,"cpu_ms":643,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"332 offen · 498 insgesamt","after":"331 offen · 497 insgesamt","draw_ms":19.410084,"cpu_ms":663,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"331 offen · 497 insgesamt","after":"331 offen · 496 insgesamt","draw_ms":25.455792,"cpu_ms":684,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"331 offen · 496 insgesamt","after":"330 offen · 495 insgesamt","draw_ms":30.926042,"cpu_ms":705,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"330 offen · 495 insgesamt","after":"329 offen · 494 insgesamt","draw_ms":21.664292,"cpu_ms":721,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"329 offen · 494 insgesamt","after":"329 offen · 493 insgesamt","draw_ms":28.397375,"cpu_ms":738,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"329 offen · 493 insgesamt","after":"328 offen · 492 insgesamt","draw_ms":33.418042,"cpu_ms":755,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"328 offen · 492 insgesamt","after":"327 offen · 491 insgesamt","draw_ms":23.169583,"cpu_ms":771,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"327 offen · 491 insgesamt","after":"327 offen · 490 insgesamt","draw_ms":28.902542,"cpu_ms":790,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"327 offen · 490 insgesamt","after":"0 Zeichen · 143 ✓","draw_ms":34.458875,"cpu_ms":843,"app":"land.tern.bench.rntodo"}
+{"event":"memory","when":"screen rows","pss_mb":84.5576171875,"cpu_ms":1199,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 143 ✓","after":"0 Zeichen · 144 ✓","draw_ms":70.250709,"cpu_ms":1305,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 144 ✓","after":"0 Zeichen · 145 ✓","draw_ms":30.449209,"cpu_ms":1347,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 145 ✓","after":"0 Zeichen · 146 ✓","draw_ms":30.260625,"cpu_ms":1387,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 146 ✓","after":"0 Zeichen · 147 ✓","draw_ms":22.490791,"cpu_ms":1432,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 147 ✓","after":"0 Zeichen · 148 ✓","draw_ms":31.476542,"cpu_ms":1474,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 148 ✓","after":"0 Zeichen · 149 ✓","draw_ms":21.521625,"cpu_ms":1515,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 149 ✓","after":"0 Zeichen · 148 ✓","draw_ms":22.522959,"cpu_ms":1557,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 148 ✓","after":"0 Zeichen · 149 ✓","draw_ms":17.804666,"cpu_ms":1591,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 149 ✓","after":"0 Zeichen · 150 ✓","draw_ms":30.007791,"cpu_ms":1633,"app":"land.tern.bench.rntodo"}
+{"event":"tap","before":"0 Zeichen · 150 ✓","after":"0 Zeichen · 151 ✓","draw_ms":18.003542,"cpu_ms":1676,"app":"land.tern.bench.rntodo"}
+{"frames":1260,"dropped":0,"worst_ms":16.666666,"moving_ms":25599.998976,"distance_dp":45896.383,"rows_at_rest":15,"min_rows":15,"blank_frames":0,"cpu_ms":6995,"wall_ms":27507.780472,"event":"scroll","refresh_ms":16.666665,"app":"land.tern.bench.rntodo"}
+{"event":"memory","when":"after scroll","pss_mb":153.6416015625,"cpu_ms":8766,"app":"land.tern.bench.rntodo"}
 {"event":"tap","result":"superseded","app":"land.tern.bench.rntodo"}
-{"event":"type","before":"0 Zeichen · 151 ✓","after":"1 Zeichen · 151 ✓","draw_ms":34.241333,"cpu_ms":8632,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"1 Zeichen · 151 ✓","after":"2 Zeichen · 151 ✓","draw_ms":23.134917,"cpu_ms":8644,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"2 Zeichen · 151 ✓","after":"3 Zeichen · 151 ✓","draw_ms":31.685209,"cpu_ms":8655,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"3 Zeichen · 151 ✓","after":"4 Zeichen · 151 ✓","draw_ms":23.638,"cpu_ms":8668,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"4 Zeichen · 151 ✓","after":"5 Zeichen · 151 ✓","draw_ms":22.396375,"cpu_ms":8681,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"5 Zeichen · 151 ✓","after":"6 Zeichen · 151 ✓","draw_ms":21.94925,"cpu_ms":8693,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"6 Zeichen · 151 ✓","after":"7 Zeichen · 151 ✓","draw_ms":34.053333,"cpu_ms":8711,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"7 Zeichen · 151 ✓","after":"8 Zeichen · 151 ✓","draw_ms":21.058,"cpu_ms":8723,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"8 Zeichen · 151 ✓","after":"9 Zeichen · 151 ✓","draw_ms":20.832334,"cpu_ms":8737,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"9 Zeichen · 151 ✓","after":"10 Zeichen · 151 ✓","draw_ms":22.091625,"cpu_ms":8750,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"10 Zeichen · 151 ✓","after":"11 Zeichen · 151 ✓","draw_ms":32.701041,"cpu_ms":8762,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"11 Zeichen · 151 ✓","after":"12 Zeichen · 151 ✓","draw_ms":24.08825,"cpu_ms":8772,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"12 Zeichen · 151 ✓","after":"13 Zeichen · 151 ✓","draw_ms":28.014542,"cpu_ms":8785,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"13 Zeichen · 151 ✓","after":"14 Zeichen · 151 ✓","draw_ms":31.798667,"cpu_ms":8797,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"14 Zeichen · 151 ✓","after":"15 Zeichen · 151 ✓","draw_ms":20.545334,"cpu_ms":8806,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"15 Zeichen · 151 ✓","after":"16 Zeichen · 151 ✓","draw_ms":28.857333,"cpu_ms":8820,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"16 Zeichen · 151 ✓","after":"17 Zeichen · 151 ✓","draw_ms":27.447042,"cpu_ms":8832,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"17 Zeichen · 151 ✓","after":"18 Zeichen · 151 ✓","draw_ms":30.373917,"cpu_ms":8847,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"18 Zeichen · 151 ✓","after":"19 Zeichen · 151 ✓","draw_ms":25.841416,"cpu_ms":8858,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"19 Zeichen · 151 ✓","after":"20 Zeichen · 151 ✓","draw_ms":29.238583,"cpu_ms":8869,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"20 Zeichen · 151 ✓","after":"21 Zeichen · 151 ✓","draw_ms":28.519459,"cpu_ms":8880,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"21 Zeichen · 151 ✓","after":"22 Zeichen · 151 ✓","draw_ms":33.046375,"cpu_ms":8890,"app":"land.tern.bench.rntodo"}
-{"event":"type","before":"22 Zeichen · 151 ✓","after":"23 Zeichen · 151 ✓","draw_ms":33.804042,"cpu_ms":8904,"app":"land.tern.bench.rntodo"}
-{"event": "meminfo", "app": "land.tern.bench.rntodo", "when": "rows open", "pss_mb": 84.80078125, "rss_mb": 189.01171875}
-{"event":"scroll_cpu","app":"land.tern.bench.rntodo","cpu_ms":6930,"wall_ms":25000}
+{"event":"type","before":"0 Zeichen · 151 ✓","after":"1 Zeichen · 151 ✓","draw_ms":33.617208,"cpu_ms":8800,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"1 Zeichen · 151 ✓","after":"2 Zeichen · 151 ✓","draw_ms":24.127583,"cpu_ms":8810,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"2 Zeichen · 151 ✓","after":"3 Zeichen · 151 ✓","draw_ms":23.340541,"cpu_ms":8822,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"3 Zeichen · 151 ✓","after":"4 Zeichen · 151 ✓","draw_ms":25.86625,"cpu_ms":8836,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"4 Zeichen · 151 ✓","after":"5 Zeichen · 151 ✓","draw_ms":28.346126,"cpu_ms":8848,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"5 Zeichen · 151 ✓","after":"6 Zeichen · 151 ✓","draw_ms":21.494333,"cpu_ms":8860,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"6 Zeichen · 151 ✓","after":"7 Zeichen · 151 ✓","draw_ms":29.405584,"cpu_ms":8876,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"7 Zeichen · 151 ✓","after":"8 Zeichen · 151 ✓","draw_ms":31.81975,"cpu_ms":8886,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"8 Zeichen · 151 ✓","after":"9 Zeichen · 151 ✓","draw_ms":31.964417,"cpu_ms":8897,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"9 Zeichen · 151 ✓","after":"10 Zeichen · 151 ✓","draw_ms":30.126042,"cpu_ms":8910,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"10 Zeichen · 151 ✓","after":"11 Zeichen · 151 ✓","draw_ms":27.834208,"cpu_ms":8926,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"11 Zeichen · 151 ✓","after":"12 Zeichen · 151 ✓","draw_ms":30.722375,"cpu_ms":8938,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"12 Zeichen · 151 ✓","after":"13 Zeichen · 151 ✓","draw_ms":19.635333,"cpu_ms":8948,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"13 Zeichen · 151 ✓","after":"14 Zeichen · 151 ✓","draw_ms":24.90575,"cpu_ms":8961,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"14 Zeichen · 151 ✓","after":"15 Zeichen · 151 ✓","draw_ms":27.185083,"cpu_ms":8972,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"15 Zeichen · 151 ✓","after":"16 Zeichen · 151 ✓","draw_ms":30.080375,"cpu_ms":8984,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"16 Zeichen · 151 ✓","after":"17 Zeichen · 151 ✓","draw_ms":34.215542,"cpu_ms":8994,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"17 Zeichen · 151 ✓","after":"18 Zeichen · 151 ✓","draw_ms":32.247833,"cpu_ms":9009,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"18 Zeichen · 151 ✓","after":"19 Zeichen · 151 ✓","draw_ms":32.590583,"cpu_ms":9023,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"19 Zeichen · 151 ✓","after":"20 Zeichen · 151 ✓","draw_ms":27.552292,"cpu_ms":9033,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"20 Zeichen · 151 ✓","after":"21 Zeichen · 151 ✓","draw_ms":33.131708,"cpu_ms":9046,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"21 Zeichen · 151 ✓","after":"22 Zeichen · 151 ✓","draw_ms":36.247709,"cpu_ms":9058,"app":"land.tern.bench.rntodo"}
+{"event":"type","before":"22 Zeichen · 151 ✓","after":"23 Zeichen · 151 ✓","draw_ms":31.16725,"cpu_ms":9069,"app":"land.tern.bench.rntodo"}
+{"event": "meminfo", "app": "land.tern.bench.rntodo", "when": "rows open", "pss_mb": 84.5341796875, "rss_mb": 189.52734375}
+{"event":"scroll_cpu","app":"land.tern.bench.rntodo","cpu_ms":6950,"wall_ms":25000}
 {"event":"type_cpu","app":"land.tern.bench.rntodo","cpu_ms":280}
-{"event": "meminfo", "app": "land.tern.bench.rntodo", "when": "after bench", "pss_mb": 154.2392578125, "rss_mb": 261.796875}
+{"event": "meminfo", "app": "land.tern.bench.rntodo", "when": "after bench", "pss_mb": 154.86328125, "rss_mb": 262.72265625}

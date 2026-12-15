@@ -53,4 +53,10 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
+	/* The navigation bar has a back button on native. */
+	@media (display-mode: native) {
+		.back {
+			display: none;
+		}
+	}
 </style>

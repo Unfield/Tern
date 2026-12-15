@@ -1,0 +1,370 @@
+// Experimental: part of Tern Native.
+//
+// The web APIs a Tern app's client code uses that the native engines
+// don't have: fetch (Headers, Request, Response) and FormData, sent
+// through the host, which makes the request with Go's net/http and the
+// app's cookie jar; location, for the page the app shows; and a small
+// document. Evaluated after timers.ts and before the server's polyfills
+// (URL, TextEncoder, AbortController, Intl, …).
+import { host } from './timers.js';
+import { activeElement, byId, type NativeNode } from './renderer.js';
+
+type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
+
+/** fetch's Headers: names are case-insensitive, values joined with ", ". */
+export class Headers {
+	#map = new Map<string, string>();
+
+	constructor(init?: HeadersInit | null) {
+		if (!init) return;
+		if (init instanceof Headers) {
+			init.forEach((v, k) => this.append(k, v));
+		} else if (typeof (init as Iterable<[string, string]>)[Symbol.iterator] === 'function') {
+			for (const [k, v] of init as Iterable<[string, string]>) this.append(k, v);
+		} else {
+			for (const [k, v] of Object.entries(init as Record<string, string>)) this.append(k, v);
+		}
+	}
+	append(k: string, v: string): void {
+		const key = String(k).toLowerCase();
+		const old = this.#map.get(key);
+		this.#map.set(key, old === undefined ? String(v) : `${old}, ${v}`);
+	}
+	set(k: string, v: string): void {
+		this.#map.set(String(k).toLowerCase(), String(v));
+	}
+	get(k: string): string | null {
+		return this.#map.get(String(k).toLowerCase()) ?? null;
+	}
+	has(k: string): boolean {
+		return this.#map.has(String(k).toLowerCase());
+	}
+	delete(k: string): void {
+		this.#map.delete(String(k).toLowerCase());
+	}
+	forEach(fn: (value: string, key: string, h: Headers) => void): void {
+		for (const [k, v] of [...this.#map].sort()) fn(v, k, this);
+	}
+	*entries(): IterableIterator<[string, string]> {
+		yield* [...this.#map].sort();
+	}
+	*keys(): IterableIterator<string> {
+		for (const [k] of this.entries()) yield k;
+	}
+	*values(): IterableIterator<string> {
+		for (const [, v] of this.entries()) yield v;
+	}
+	[Symbol.iterator](): IterableIterator<[string, string]> {
+		return this.entries();
+	}
+	getSetCookie(): string[] {
+		return [];
+	}
+}
+
+/** A select's value when nothing set it: its selected option's, else its first's. */
+function selectedValue(sel: NativeNode): string {
+	const opts = sel.querySelectorAll('option');
+	const o = opts.filter((x) => x.attrs.selected != null && x.attrs.selected !== false).pop() ?? opts[0];
+	if (!o) return '';
+	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
+}
+
+/** A form's fields, or fields added by hand. Files are not supported. */
+export class FormData {
+	#list: [string, string][] = [];
+
+	constructor(form?: NativeNode | null, submitter?: NativeNode | null) {
+		if (!form) return;
+		for (const el of form.querySelectorAll('input, textarea, select, button')) {
+			const name = el.name;
+			if (!name || el.disabled || el.closest('fieldset[disabled]')) continue;
+			const tag = el.tag;
+			const type = el.type;
+			if (tag === 'button' || type === 'submit' || type === 'image' || type === 'reset' || type === 'button') {
+				if (el === submitter) this.#list.push([name, el.value || String(el.attrs.value ?? '')]);
+				continue;
+			}
+			if (type === 'checkbox' || type === 'radio') {
+				if (el.checked) this.#list.push([name, el.attrs.value != null && el.attrs.value !== '' ? String(el.attrs.value) : 'on']);
+				continue;
+			}
+			if (type === 'file') continue;
+			this.#list.push([name, tag === 'select' && !el.value ? selectedValue(el) : el.value]);
+		}
+	}
+	append(k: string, v: unknown): void {
+		this.#list.push([String(k), String(v)]);
+	}
+	set(k: string, v: unknown): void {
+		this.delete(k);
+		this.append(k, v);
+	}
+	get(k: string): string | null {
+		return this.#list.find(([n]) => n === k)?.[1] ?? null;
+	}
+	getAll(k: string): string[] {
+		return this.#list.filter(([n]) => n === k).map(([, v]) => v);
+	}
+	has(k: string): boolean {
+		return this.#list.some(([n]) => n === k);
+	}
+	delete(k: string): void {
+		this.#list = this.#list.filter(([n]) => n !== k);
+	}
+	forEach(fn: (value: string, key: string, f: FormData) => void): void {
+		for (const [k, v] of this.#list) fn(v, k, this);
+	}
+	*entries(): IterableIterator<[string, string]> {
+		yield* this.#list;
+	}
+	*keys(): IterableIterator<string> {
+		for (const [k] of this.#list) yield k;
+	}
+	*values(): IterableIterator<string> {
+		for (const [, v] of this.#list) yield v;
+	}
+	[Symbol.iterator](): IterableIterator<[string, string]> {
+		return this.entries();
+	}
+}
+
+type BodyInit = string | URLSearchParams | FormData | null | undefined;
+
+interface RequestInit {
+	method?: string;
+	headers?: HeadersInit;
+	body?: BodyInit;
+	redirect?: 'follow' | 'manual' | 'error';
+	signal?: AbortSignal | null;
+	credentials?: string;
+	cache?: string;
+	mode?: string;
+	keepalive?: boolean;
+}
+
+/** fetch's Request, enough to pass one to fetch. */
+export class Request {
+	readonly url: string;
+	readonly method: string;
+	readonly headers: Headers;
+	readonly body: BodyInit;
+	readonly redirect: string;
+	readonly signal: AbortSignal | null;
+	constructor(input: string | URL | Request, init: RequestInit = {}) {
+		const from = input instanceof Request ? input : null;
+		this.url = from ? from.url : resolve(String(input));
+		this.method = (init.method ?? from?.method ?? 'GET').toUpperCase();
+		this.headers = new Headers(init.headers ?? from?.headers);
+		this.body = init.body ?? from?.body ?? null;
+		this.redirect = init.redirect ?? from?.redirect ?? 'follow';
+		this.signal = init.signal ?? from?.signal ?? null;
+	}
+}
+
+/** fetch's Response: the body is text, read whole. */
+export class Response {
+	readonly status: number;
+	readonly statusText: string;
+	readonly headers: Headers;
+	readonly url: string;
+	readonly redirected = false;
+	readonly type = 'basic';
+	/** The body as a stream isn't supported: readers fall back to text(). */
+	readonly body = null;
+	bodyUsed = false;
+	#text: string;
+
+	constructor(body?: string | null, init: { status?: number; statusText?: string; headers?: HeadersInit; url?: string } = {}) {
+		this.#text = body ?? '';
+		this.status = init.status ?? 200;
+		this.statusText = init.statusText ?? '';
+		this.headers = new Headers(init.headers);
+		this.url = init.url ?? '';
+	}
+	get ok(): boolean {
+		return this.status >= 200 && this.status < 300;
+	}
+	async text(): Promise<string> {
+		this.bodyUsed = true;
+		return this.#text;
+	}
+	async json(): Promise<unknown> {
+		return JSON.parse(await this.text());
+	}
+	async arrayBuffer(): Promise<ArrayBuffer> {
+		return new TextEncoder().encode(await this.text()).buffer as ArrayBuffer;
+	}
+	clone(): Response {
+		return new Response(this.#text, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url });
+	}
+	static json(data: unknown, init: { status?: number; headers?: HeadersInit } = {}): Response {
+		const headers = new Headers(init.headers);
+		if (!headers.has('content-type')) headers.set('content-type', 'application/json');
+		return new Response(JSON.stringify(data), { ...init, headers });
+	}
+}
+
+interface Pending {
+	resolve(r: Response): void;
+	reject(e: unknown): void;
+}
+
+const pending = new Map<number, Pending>();
+let nextRequest = 1;
+
+/** The response or failure of request id, from the host. Experimental. */
+export interface HttpEvent {
+	k: 'http';
+	id: number;
+	status?: number;
+	url?: string;
+	headers?: [string, string][];
+	body?: string;
+	error?: string;
+}
+
+/** Settles the fetch the host answered. Experimental. */
+export function settleFetch(e: HttpEvent): void {
+	const p = pending.get(e.id);
+	if (!p) return; // aborted
+	pending.delete(e.id);
+	if (e.error) p.reject(new TypeError(`fetch failed: ${e.error}`));
+	else p.resolve(new Response(e.body ?? '', { status: e.status ?? 0, headers: e.headers ?? [], url: e.url }));
+}
+
+function abortError(): Error {
+	const e = new Error('The operation was aborted.');
+	e.name = 'AbortError';
+	return e;
+}
+
+/** fetch, through the host. Relative URLs are relative to the page the app shows, on its server. */
+export function fetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+	const req = new Request(input, init);
+	return new Promise((resolve, reject) => {
+		if (req.signal?.aborted) {
+			reject(abortError());
+			return;
+		}
+		const id = nextRequest++;
+		const headers = req.headers;
+		let body: string | null = null;
+		const b = req.body;
+		if (typeof b === 'string') {
+			body = b;
+			if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
+		} else if (b instanceof URLSearchParams || b instanceof FormData) {
+			body = new URLSearchParams(b instanceof FormData ? [...b] : b).toString();
+			if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+		} else if (b != null) {
+			body = String(b);
+		}
+		pending.set(id, { resolve, reject });
+		req.signal?.addEventListener('abort', () => {
+			if (pending.delete(id)) reject(abortError());
+		});
+		try {
+			host('http', JSON.stringify({ id, method: req.method, url: req.url, headers: [...headers], body, redirect: req.redirect }));
+		} catch (err) {
+			pending.delete(id);
+			reject(err instanceof Error ? new TypeError(err.message) : err);
+		}
+	});
+}
+
+// The page the app shows: its URL on the app's server. The router sets
+// it as it navigates.
+let here = '';
+
+/** The app's server, from the host ('' when it has none). Experimental. */
+export function baseURL(): string {
+	try {
+		return String(host('base') ?? '');
+	} catch {
+		return '';
+	}
+}
+
+/** Resolves a URL against the page the app shows. Experimental. */
+export function resolve(url: string): string {
+	const base = here || baseURL() || 'http://localhost/';
+	return new URL(url, base).href;
+}
+
+/** Sets the URL the app shows (the router does). Experimental. */
+export function setHere(url: string): void {
+	here = url;
+}
+
+const loc = {
+	get href() {
+		return here || baseURL() || 'http://localhost/';
+	},
+	set href(v: string) {
+		void import('./router.svelte.js').then((r) => r.goto(v));
+	},
+	get origin() {
+		return new URL(loc.href).origin;
+	},
+	get protocol() {
+		return new URL(loc.href).protocol;
+	},
+	get host() {
+		return new URL(loc.href).host;
+	},
+	get hostname() {
+		return new URL(loc.href).hostname;
+	},
+	get port() {
+		return new URL(loc.href).port;
+	},
+	get pathname() {
+		return new URL(loc.href).pathname;
+	},
+	get search() {
+		return new URL(loc.href).search;
+	},
+	get hash() {
+		return new URL(loc.href).hash;
+	},
+	assign(v: string) {
+		loc.href = v;
+	},
+	replace(v: string) {
+		void import('./router.svelte.js').then((r) => r.goto(v, { replaceState: true }));
+	},
+	reload() {
+		void import('./router.svelte.js').then((r) => r.invalidateAll());
+	},
+	toString() {
+		return loc.href;
+	}
+};
+
+const g = globalThis as Record<string, unknown>;
+g.fetch = fetch;
+g.Headers = Headers;
+g.Request = Request;
+g.Response = Response;
+g.FormData = FormData;
+g.location = loc;
+// Enough of document for components that look an element up by id or ask
+// what has focus. There is no document tree: each screen is its own.
+g.document ??= {
+	getElementById: byId,
+	get activeElement() {
+		return activeElement();
+	},
+	querySelector: () => null,
+	querySelectorAll: () => [],
+	addEventListener() {},
+	removeEventListener() {},
+	get title() {
+		return '';
+	},
+	set title(_v: string) {}
+};
+g.navigator ??= { userAgent: 'TernNative', language: 'en-US', languages: ['en-US'], onLine: true };
+g.addEventListener ??= () => {};
+g.removeEventListener ??= () => {};

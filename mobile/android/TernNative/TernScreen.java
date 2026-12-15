@@ -1,0 +1,840 @@
+package land.tern.host;
+
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** One screen: a page of the app, with its own views. */
+public final class TernScreen extends FrameLayout {
+    public final int id;
+    String url = "";
+    /** The tab whose stack the screen is in. */
+    int tabIndex;
+    String title = "";
+    /** The bar's items, and their nodes by their text (bar:Text). */
+    List<BarSpec> bar = new ArrayList<>();
+    String barKey = "";
+    final Map<String, Integer> barNodes = new HashMap<>();
+
+    final ScrollView pageScroll;
+    final AbsLayout page;
+    final Map<String, View> views = new HashMap<>();
+    final TernHost host;
+    private final float d;
+
+    private final Map<String, ArrayList<View>> pool = new HashMap<>();
+    private final Map<Integer, float[]> reported = new HashMap<>();
+    private final Map<Integer, View> moving = new HashMap<>();
+    private boolean applying;
+    /** The page's background, 0 for the scheme's. */
+    private int pageBg;
+
+    TernScreen(Context c, TernHost host, int id) {
+        super(c);
+        this.host = host;
+        this.id = id;
+        d = c.getResources().getDisplayMetrics().density;
+        pageScroll = new ScrollView(c);
+        pageScroll.setFillViewport(false);
+        pageScroll.setClipToPadding(false);
+        page = new AbsLayout(c);
+        page.kind = "page";
+        page.contentW = 0;
+        page.contentH = 0;
+        pageScroll.addView(page, new ScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addView(pageScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled(0, v));
+        setBackgroundColor(host.background());
+    }
+
+    /** The views of the screen. */
+    public Map<String, View> views() { return views; }
+
+    /** keyboard makes room under the page for the keyboard, px high. */
+    void keyboard(int px) {
+        if (pageScroll.getPaddingBottom() == px) return;
+        pageScroll.setPadding(0, 0, 0, px);
+        if (px > 0) {
+            View f = findFocus();
+            if (f != null) post(() -> {
+                android.graphics.Rect r = new android.graphics.Rect(0, 0, f.getWidth(), f.getHeight());
+                f.requestRectangleOnScreen(r, false);
+            });
+        }
+    }
+
+    // Scrolling tells Go when a scroll view has moved far enough that other
+    // rows come into view, and once more when it stops.
+
+    private final Runnable settle = this::settle;
+
+    private void settle() {
+        for (Map.Entry<Integer, View> e : new ArrayList<>(moving.entrySet())) {
+            float[] last = reported.get(e.getKey());
+            float x = e.getValue().getScrollX() / d, y = e.getValue().getScrollY() / d;
+            if (last == null || last[0] != x || last[1] != y) reportScroll(e.getKey(), x, y);
+        }
+        moving.clear();
+    }
+
+    void scrolled(int node, View sv) {
+        if (applying) return;
+        float x = sv.getScrollX() / d, y = sv.getScrollY() / d;
+        float[] last = reported.get(node);
+        if (last == null) last = new float[2];
+        float step = Math.max(40, Math.min(sv.getWidth(), sv.getHeight()) / d / 4);
+        if (Math.abs(y - last[1]) >= step || Math.abs(x - last[0]) >= step) reportScroll(node, x, y);
+        moving.put(node, sv);
+        removeCallbacks(settle);
+        postDelayed(settle, 120);
+    }
+
+    void reportScroll(int node, float x, float y) {
+        reported.put(node, new float[] {x, y});
+        host.scrolled(id, node, x, y);
+    }
+
+    // Events.
+
+    private void send(int node, String type) { host.send(node, type, null); }
+
+    private void send(int node, String type, String key, Object value) {
+        host.send(node, type, TernHost.detail(key, value));
+    }
+
+    private static boolean composing(EditText t) {
+        return BaseInputConnection.getComposingSpanStart(t.getText()) != -1;
+    }
+
+    // The navigation bar.
+
+    void showBar(List<BarSpec> items, String key) {
+        if (key.equals(barKey)) return;
+        bar = items == null ? new ArrayList<>() : items;
+        barKey = key;
+        barNodes.clear();
+        for (BarSpec b : bar) {
+            if (b.s != null && b.n != 0) barNodes.put(b.s, b.n);
+            if (b.items != null) for (BarSpec it : b.items) if (it.s != null && it.n != 0) barNodes.put(it.s, it.n);
+        }
+    }
+
+    /** ordered returns the screen's views of a kind, top to bottom. */
+    public List<View> ordered(String kind) {
+        List<View> out = new ArrayList<>();
+        for (View v : views.values()) {
+            if (v instanceof TernView && ((TernView) v).kind().equals(kind)) out.add(v);
+        }
+        final Map<View, int[]> at = new HashMap<>();
+        for (View v : out) {
+            int[] p = new int[2];
+            v.getLocationInWindow(p);
+            at.put(v, p);
+        }
+        Collections.sort(out, (a, b) -> {
+            int[] pa = at.get(a), pb = at.get(b);
+            return pa[1] != pb[1] ? Integer.compare(pa[1], pb[1]) : Integer.compare(pa[0], pb[0]);
+        });
+        return out;
+    }
+
+    /** tappable returns the button or tappable box around the text, the nth of them. */
+    public View tappable(String text, int nth) {
+        int seen = 0;
+        for (View l : ordered("text")) {
+            if (!((TernLabel) l).text.trim().equals(text)) continue;
+            View v = l;
+            while (v != null && v != page) {
+                if (v instanceof TernButton || v instanceof AbsLayout && v.isClickable() || v instanceof TernImage && v.isClickable()) {
+                    if (seen == nth) return v;
+                    seen++;
+                    break;
+                }
+                v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            }
+        }
+        return null;
+    }
+
+    // Patches.
+
+    /** apply applies one patch to this screen's views. */
+    void apply(Patch p) {
+        applying = true;
+        try {
+            apply1(p);
+        } finally {
+            applying = false;
+        }
+    }
+
+    private void apply1(Patch p) {
+        switch (p.op) {
+            case "page": {
+                page.contentW = (int) Math.round(p.w * d);
+                page.contentH = (int) Math.round(p.h * d);
+                sizeNow(page);
+                pageBg = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
+                setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+                break;
+            }
+            case "offset": {
+                int x = (int) Math.round(p.dx * d), y = (int) Math.round(p.dy * d);
+                if (p.k != null && !p.k.isEmpty()) {
+                    View v = views.get(p.k);
+                    if (v instanceof Scroller) {
+                        v.scrollTo(x, y);
+                        reported.put(((Scroller) v).node(), new float[] {(float) p.dx, (float) p.dy});
+                    }
+                } else {
+                    pageScroll.scrollTo(x, y);
+                    reported.put(0, new float[] {(float) p.dx, (float) p.dy});
+                }
+                break;
+            }
+            case "del": {
+                View v = p.k == null ? null : views.get(p.k);
+                if (v != null) {
+                    detach(v);
+                    drop(v);
+                }
+                break;
+            }
+            case "add": {
+                if (p.k == null || p.v == null) return;
+                View old = views.get(p.k);
+                if (old != null) {
+                    detach(old);
+                    drop(old);
+                }
+                View v = make(p.v.t, p.v);
+                setKey(v, p.k);
+                configure(v, p.v);
+                insert(v, p.p == null ? "" : p.p, p.after);
+                views.put(p.k, v);
+                break;
+            }
+            case "set": {
+                if (p.k == null || p.v == null) return;
+                View v = views.get(p.k);
+                if (v == null) return;
+                if (kindOf(v).equals(p.v.t) && axisOk(v, p.v)) {
+                    configure(v, p.v);
+                    return;
+                }
+                // Another kind: a new view in its place, with its children.
+                View nv = make(p.v.t, p.v);
+                setKey(nv, p.k);
+                configure(nv, p.v);
+                AbsLayout from = container(v), to = container(nv);
+                if (from != null && to != null) {
+                    List<View> kids = new ArrayList<>();
+                    for (int i = 0; i < from.getChildCount(); i++) kids.add(from.getChildAt(i));
+                    for (View c : kids) {
+                        from.remove(c);
+                        to.add(c, to.getChildCount());
+                    }
+                }
+                ViewGroup parent = (ViewGroup) v.getParent();
+                if (parent instanceof AbsLayout) {
+                    int i = parent.indexOfChild(v);
+                    ((AbsLayout) parent).remove(v);
+                    ((AbsLayout) parent).add(nv, i);
+                }
+                views.put(p.k, nv);
+                break;
+            }
+            case "move": {
+                View v = p.k == null ? null : views.get(p.k);
+                if (v == null) return;
+                detach(v);
+                insert(v, p.p == null ? "" : p.p, p.after);
+                break;
+            }
+            case "shift": {
+                if (p.p == null) return;
+                View from = p.from == null ? null : views.get(p.from), to = p.to == null ? null : views.get(p.to);
+                AbsLayout parent = containerOf(p.p);
+                if (from == null || to == null || parent == null) return;
+                int i = parent.indexOfChild(from), j = parent.indexOfChild(to);
+                if (i < 0 || j < i) return;
+                int dx = (int) Math.round(p.dx * d), dy = (int) Math.round(p.dy * d);
+                for (int k = i; k <= j; k++) Frames.offset(parent.getChildAt(k), dx, dy);
+                parent.invalidate();
+                break;
+            }
+            default:
+        }
+    }
+
+    /** sizeNow gives a scroll view's content its size at once, so that
+     * an offset in the same patches isn't cut to the old size. */
+    private static void sizeNow(AbsLayout content) {
+        content.measure(View.MeasureSpec.makeMeasureSpec(content.contentW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(content.contentH, View.MeasureSpec.EXACTLY));
+        content.layout(0, 0, content.contentW, content.contentH);
+        content.requestLayout();
+    }
+
+    private static boolean axisOk(View v, Spec s) {
+        if (v instanceof TernHScroll) return s.sx && !s.sy;
+        if (v instanceof TernScroll) return !(s.sx && !s.sy);
+        return true;
+    }
+
+    private void detach(View v) {
+        if (v.getParent() instanceof AbsLayout) ((AbsLayout) v.getParent()).remove(v);
+        else if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    private AbsLayout containerOf(String key) {
+        if (key == null || key.isEmpty()) return page;
+        View v = views.get(key);
+        if (v == null) return page;
+        AbsLayout c = container(v);
+        return c == null ? page : c;
+    }
+
+    private static AbsLayout container(View v) {
+        if (v instanceof Scroller) return ((Scroller) v).content();
+        if (v instanceof AbsLayout) return (AbsLayout) v;
+        return null;
+    }
+
+    private void insert(View v, String parentKey, String after) {
+        AbsLayout parent = containerOf(parentKey);
+        int index = 0;
+        if (after != null && !after.isEmpty()) {
+            View below = views.get(after);
+            if (below != null && below.getParent() == parent) index = parent.indexOfChild(below) + 1;
+        }
+        parent.add(v, index);
+    }
+
+    /** drop forgets a removed view and its subtree, and keeps views for reuse. */
+    private void drop(View v) {
+        AbsLayout c = container(v);
+        if (c != null) {
+            for (int i = c.getChildCount() - 1; i >= 0; i--) {
+                View k = c.getChildAt(i);
+                if (k instanceof TernView) {
+                    drop(k);
+                    c.remove(k);
+                }
+            }
+        }
+        if (v instanceof TernView) {
+            String key = ((TernView) v).key();
+            if (views.get(key) == v) views.remove(key);
+        }
+        String k = kindOf(v);
+        if (k.equals("text") || k.equals("box") || k.equals("rect")) {
+            ArrayList<View> list = pool.get(k);
+            if (list == null) pool.put(k, list = new ArrayList<>());
+            if (list.size() < 300) {
+                if (v instanceof TernLabel) ((TernLabel) v).set("", null, 1, 0, 0);
+                if (v instanceof AbsLayout) {
+                    AbsLayout a = (AbsLayout) v;
+                    a.setOnClickListener(null);
+                    a.setClickable(false);
+                    a.noHit = false;
+                }
+                v.setAlpha(1);
+                v.setVisibility(VISIBLE);
+                list.add(v);
+            }
+        }
+    }
+
+    private static String kindOf(View v) {
+        if (v instanceof TernView) return ((TernView) v).kind();
+        return "";
+    }
+
+    private static void setKey(View v, String key) {
+        if (v instanceof AbsLayout) ((AbsLayout) v).key = key;
+        else if (v instanceof TernLabel) ((TernLabel) v).key = key;
+        else if (v instanceof TernField) ((TernField) v).key = key;
+        else if (v instanceof TernTextArea) ((TernTextArea) v).key = key;
+        else if (v instanceof TernCheck) ((TernCheck) v).key = key;
+        else if (v instanceof TernSwitch) ((TernSwitch) v).key = key;
+        else if (v instanceof TernSlider) ((TernSlider) v).key = key;
+        else if (v instanceof TernSelect) ((TernSelect) v).key = key;
+        else if (v instanceof TernDate) ((TernDate) v).key = key;
+        else if (v instanceof TernImage) ((TernImage) v).key = key;
+        else if (v instanceof TernShape) ((TernShape) v).key = key;
+        else if (v instanceof TernScroll) ((TernScroll) v).key = key;
+        else if (v instanceof TernHScroll) ((TernHScroll) v).key = key;
+    }
+
+    private static void setNode(View v, int n) {
+        if (v instanceof AbsLayout) ((AbsLayout) v).node = n;
+        else if (v instanceof TernLabel) ((TernLabel) v).node = n;
+        else if (v instanceof TernField) ((TernField) v).node = n;
+        else if (v instanceof TernTextArea) ((TernTextArea) v).node = n;
+        else if (v instanceof TernCheck) ((TernCheck) v).node = n;
+        else if (v instanceof TernSwitch) ((TernSwitch) v).node = n;
+        else if (v instanceof TernSlider) ((TernSlider) v).node = n;
+        else if (v instanceof TernSelect) ((TernSelect) v).node = n;
+        else if (v instanceof TernDate) ((TernDate) v).node = n;
+        else if (v instanceof TernImage) ((TernImage) v).node = n;
+        else if (v instanceof TernShape) ((TernShape) v).node = n;
+        else if (v instanceof TernScroll) ((TernScroll) v).node = n;
+        else if (v instanceof TernHScroll) ((TernHScroll) v).node = n;
+    }
+
+    private View make(String kind, Spec spec) {
+        ArrayList<View> list = pool.get(kind);
+        if (list != null && !list.isEmpty()) return list.remove(list.size() - 1);
+        Context c = getContext();
+        switch (kind) {
+            case "button": {
+                TernButton b = new TernButton(c);
+                b.setOnClickListener(v -> send(b.node, "click"));
+                return b;
+            }
+            case "input": {
+                TernField f = new TernField(c);
+                f.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        String t = s.toString();
+                        if (f.applying || t.equals(f.sent)) return;
+                        f.sent = t;
+                        send(f.node, "input", "value", t);
+                    }
+                });
+                f.setOnFocusChangeListener((v, has) -> {
+                    if (has) {
+                        send(f.node, "focus");
+                    } else {
+                        send(f.node, "change", "value", f.getText().toString());
+                        send(f.node, "blur");
+                        send(f.node, "focusout");
+                    }
+                });
+                f.setOnEditorActionListener((v, action, ev) -> {
+                    boolean enter = action == EditorInfo.IME_ACTION_DONE || action == EditorInfo.IME_ACTION_GO
+                            || action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_NULL
+                            && ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER && ev.getAction() == KeyEvent.ACTION_DOWN;
+                    if (!enter) return false;
+                    hideKeyboard(f);
+                    f.clearFocus();
+                    send(f.node, "keydown", "key", "Enter");
+                    return true;
+                });
+                return f;
+            }
+            case "check": {
+                TernCheck ch = new TernCheck(c);
+                ch.setOnClickListener(v -> {
+                    ch.on = !ch.on;
+                    ch.invalidate();
+                    send(ch.node, "change", "checked", ch.on);
+                    send(ch.node, "click");
+                });
+                return ch;
+            }
+            case "textarea": {
+                TernTextArea a = new TernTextArea(c);
+                a.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int x, int y, int n) {}
+                    @Override public void onTextChanged(CharSequence s, int x, int y, int n) {}
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        String t = s.toString();
+                        if (a.applying || t.equals(a.sent)) return;
+                        a.sent = t;
+                        send(a.node, "input", "value", t);
+                    }
+                });
+                a.setOnFocusChangeListener((v, has) -> {
+                    if (has) {
+                        send(a.node, "focus");
+                    } else {
+                        send(a.node, "change", "value", a.getText().toString());
+                        send(a.node, "blur");
+                        send(a.node, "focusout");
+                    }
+                });
+                return a;
+            }
+            case "select": {
+                TernSelect sel = new TernSelect(c);
+                sel.setOnClickListener(v -> pick(sel));
+                return sel;
+            }
+            case "switch": {
+                TernSwitch sw = new TernSwitch(host.themed());
+                sw.setOnCheckedChangeListener((b, on) -> {
+                    if (sw.applying) return;
+                    send(sw.node, "change", "checked", on);
+                    send(sw.node, "click");
+                });
+                return sw;
+            }
+            case "range": {
+                TernSlider sl = new TernSlider(host.themed());
+                sl.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                    @Override
+                    public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                        if (!fromUser || sl.applying) return;
+                        String v = sl.snapped();
+                        if (v.equals(sl.sent)) return;
+                        sl.sent = v;
+                        send(sl.node, "input", "value", v);
+                    }
+
+                    @Override public void onStartTrackingTouch(SeekBar s) { sl.tracking = true; }
+
+                    @Override
+                    public void onStopTrackingTouch(SeekBar s) {
+                        sl.tracking = false;
+                        send(sl.node, "change", "value", sl.sent.isEmpty() ? sl.snapped() : sl.sent);
+                    }
+                });
+                return sl;
+            }
+            case "date": {
+                TernDate dt = new TernDate(c);
+                dt.setOnClickListener(v -> pickDate(dt));
+                return dt;
+            }
+            case "text":
+                return new TernLabel(c);
+            case "image":
+                return new TernImage(c);
+            case "shape":
+                return new TernShape(c);
+            case "scroll":
+                if (spec.sx && !spec.sy) return new TernHScroll(c);
+                return new TernScroll(c);
+            case "rect": {
+                AbsLayout b = new AbsLayout(c);
+                b.kind = "rect";
+                return b;
+            }
+            default:
+                return new AbsLayout(c);
+        }
+    }
+
+    private void hideKeyboard(View v) {
+        InputMethodManager im = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(v.getWindowToken(), 0);
+    }
+
+    /** pick shows a select's options in a menu. */
+    private void pick(TernSelect sel) {
+        PopupMenu m = new PopupMenu(host.themed(), sel);
+        Menu menu = m.getMenu();
+        for (int i = 0; i < sel.labels.length; i++) {
+            MenuItem it = menu.add(Menu.NONE, i, i, sel.labels[i]);
+            it.setCheckable(true);
+            it.setChecked(i == sel.picked);
+        }
+        menu.setGroupCheckable(Menu.NONE, true, true);
+        m.setOnMenuItemClickListener(it -> {
+            String v = sel.values[it.getItemId()];
+            send(sel.node, "input", "value", v);
+            send(sel.node, "change", "value", v);
+            return true;
+        });
+        m.show();
+    }
+
+    /** pickDate shows the platform's date or time picker for a date input. */
+    private void pickDate(TernDate dt) {
+        final Calendar cal = Calendar.getInstance();
+        Date now = dt.parse(dt.value);
+        if (now != null) cal.setTime(now);
+        int theme = host.dialogTheme();
+        final Runnable done = () -> {
+            String v = dt.format(cal.getTime());
+            dt.value = v;
+            dt.invalidate();
+            send(dt.node, "input", "value", v);
+            send(dt.node, "change", "value", v);
+        };
+        final Runnable time = () -> new TimePickerDialog(getContext(), theme, (tp, h, min) -> {
+            cal.set(Calendar.HOUR_OF_DAY, h);
+            cal.set(Calendar.MINUTE, min);
+            done.run();
+        }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(getContext())).show();
+        if (dt.type.equals("time")) {
+            time.run();
+            return;
+        }
+        DatePickerDialog dlg = new DatePickerDialog(getContext(), theme, (dp, y, mo, day) -> {
+            cal.set(Calendar.YEAR, y);
+            cal.set(Calendar.MONTH, mo);
+            cal.set(Calendar.DAY_OF_MONTH, day);
+            if (dt.type.equals("datetime-local")) time.run();
+            else done.run();
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
+        Date lo = dt.parse(dt.min), hi = dt.parse(dt.max);
+        if (lo != null) dlg.getDatePicker().setMinDate(lo.getTime());
+        if (hi != null) dlg.getDatePicker().setMaxDate(hi.getTime());
+        dlg.show();
+    }
+
+    private void configure(View v, Spec s) {
+        setNode(v, s.n);
+        if (v instanceof TernLabel) {
+            TernLabel l = (TernLabel) v;
+            double size = s.size();
+            float px = (float) (size * d);
+            double base = Double.isNaN(s.b) ? s.h : s.b;
+            l.set(s.s, host.font(s.f, size), px, Frames.color(s.c), (float) (base * d));
+            // The run's box, and room under the baseline for descenders.
+            Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
+            return;
+        }
+        if (v instanceof TernSwitch) {
+            TernSwitch sw = (TernSwitch) v;
+            sw.applying = true;
+            if (sw.isChecked() != s.on) sw.setChecked(s.on);
+            sw.applying = false;
+            sw.setEnabled(!s.off);
+            tint(sw);
+            // A switch is its own size, centered in the box layout gave it.
+            int[] in = sw.intrinsic();
+            int cx = (int) Math.round((s.x + s.w / 2) * d), cy = (int) Math.round((s.y + s.h / 2) * d);
+            Frames.setPx(v, cx - in[0] / 2, cy - in[1] / 2, in[0], in[1]);
+            return;
+        }
+        if (v instanceof TernSlider) {
+            TernSlider sl = (TernSlider) v;
+            sl.set(s.rg, s.s == null ? "50" : s.s);
+            sl.setEnabled(!s.off);
+            tint(sl);
+            // A slider is as wide as its box and its own height, centered.
+            int h = sl.intrinsicHeight();
+            int cy = (int) Math.round((s.y + s.h / 2) * d);
+            Frames.setPx(v, (int) Math.round(s.x * d), cy - h / 2, (int) Math.round(s.w * d), h);
+            return;
+        }
+        Frames.set(v, s.x, s.y, s.w, s.h, d);
+        if (v instanceof TernShape) {
+            ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
+                    (float) s.bw, s.it, d);
+            return;
+        }
+        Frames.Box box = box(v);
+        if (box != null) {
+            boolean shows = box.set(s, d);
+            if (v instanceof AbsLayout) {
+                if (shows && v.getBackground() != box) v.setBackground(box);
+                else if (!shows && v.getBackground() != null) v.setBackground(null);
+            }
+        }
+        float alpha = (float) (1 - s.fd);
+        if (v instanceof TernButton) ((TernButton) v).base = alpha;
+        if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
+        int vis = s.hd ? INVISIBLE : VISIBLE;
+        if (v.getVisibility() != vis) v.setVisibility(vis);
+        if (v instanceof AbsLayout) {
+            AbsLayout a = (AbsLayout) v;
+            if (a.clip != s.cl) a.setClip(s.cl);
+            a.noHit = s.nh;
+        } else if (!(v instanceof Scroller) && !(v instanceof TernImage)) {
+            v.setClipToOutline(s.cl);
+        }
+        if (v instanceof TernButton) {
+            TernButton b = (TernButton) v;
+            b.label = s.a11y;
+            b.setContentDescription(s.a11y);
+            b.setEnabled(!s.off);
+        } else if (v instanceof TernField) {
+            TernField f = (TernField) v;
+            f.applying = true;
+            Px.text(f, host.font(s.f, s.size()), (float) (s.size() * d));
+            f.setTextColor(Frames.color(s.fg));
+            f.setHintTextColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.45));
+            String hint = s.ph == null ? "" : s.ph;
+            if (!hint.equals(f.label())) f.setHint(hint);
+            pad(f, s);
+            f.setType(s.it);
+            f.setEnabled(!s.off);
+            // Only a value Go changed: what the user types is already there,
+            // and setting it again would move the caret.
+            String value = s.s == null ? "" : s.s;
+            if (!value.equals(f.getText().toString()) && !composing(f)) {
+                f.setText(value);
+                f.setSelection(value.length());
+            }
+            f.sent = f.getText().toString();
+            f.applying = false;
+        } else if (v instanceof TernTextArea) {
+            TernTextArea a = (TernTextArea) v;
+            a.applying = true;
+            Px.text(a, host.font(s.f, s.size()), (float) (s.size() * d));
+            a.setTextColor(Frames.color(s.fg));
+            a.setHintTextColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.45));
+            String hint = s.ph == null ? "" : s.ph;
+            if (!hint.equals(a.label())) a.setHint(hint);
+            pad(a, s);
+            String value = s.s == null ? "" : s.s;
+            if (!value.equals(a.getText().toString()) && !composing(a)) {
+                int at = Math.min(a.getSelectionEnd(), value.length());
+                a.setText(value);
+                a.setSelection(Math.max(0, at));
+            }
+            a.sent = a.getText().toString();
+            a.applying = false;
+            a.setEnabled(!s.off);
+        } else if (v instanceof TernSelect) {
+            TernSelect sel = (TernSelect) v;
+            sel.paint.setTypeface(host.font(s.f, s.size()));
+            sel.paint.setTextSize((float) (s.size() * d));
+            sel.paint.setColor(Frames.color(s.fg));
+            sel.chevron.setColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.6));
+            pad(sel, s);
+            int picked = -1;
+            try {
+                picked = Integer.parseInt(s.rg == null ? "" : s.rg);
+            } catch (NumberFormatException ignored) {
+            }
+            sel.set(s.o, picked, s.s);
+            sel.setEnabled(!s.off);
+        } else if (v instanceof TernDate) {
+            TernDate dt = (TernDate) v;
+            dt.type = s.it == null ? "date" : s.it;
+            dt.value = s.s == null ? "" : s.s;
+            String[] r = (s.rg == null ? "" : s.rg).split(" ", -1);
+            dt.min = r.length > 0 ? r[0] : "";
+            dt.max = r.length > 1 ? r[1] : "";
+            dt.paint.setTypeface(host.font(s.f, s.size()));
+            dt.paint.setTextSize((float) (s.size() * d));
+            dt.paint.setColor(Frames.color(s.fg));
+            dt.dark = host.dark();
+            dt.setEnabled(!s.off);
+            dt.invalidate();
+        } else if (v instanceof TernCheck) {
+            TernCheck c = (TernCheck) v;
+            c.on = s.on;
+            c.radio = "radio".equals(s.it);
+            c.tint = host.accent();
+            c.dark = host.dark();
+            c.invalidate();
+        } else if (v instanceof Scroller) {
+            AbsLayout content = ((Scroller) v).content();
+            int cw = (int) Math.round((s.cw >= 0 ? s.cw : s.w) * d), ch = (int) Math.round((s.ch >= 0 ? s.ch : s.h) * d);
+            if (content.contentW != cw || content.contentH != ch) {
+                content.contentW = cw;
+                content.contentH = ch;
+                sizeNow(content);
+            }
+            Scroller sc = (Scroller) v;
+            if (!(v.getTag() instanceof Boolean)) {
+                v.setTag(Boolean.TRUE);
+                v.setOnScrollChangeListener((sv, x, y, ox, oy) -> scrolled(sc.node(), sv));
+            }
+        } else if (v instanceof TernImage) {
+            TernImage img = (TernImage) v;
+            img.load(s.u);
+            img.fit(s.fit);
+            img.alt = s.a11y == null ? "" : s.a11y;
+            img.setContentDescription(s.a11y);
+            tappable(img, s.tap);
+        } else if (v instanceof AbsLayout) {
+            AbsLayout b = (AbsLayout) v;
+            if (!b.kind.equals("rect")) tappable(b, s.tap);
+            b.setAccessibilityHeading(s.hdr);
+        }
+    }
+
+    private void tappable(View v, boolean on) {
+        if (on == v.isClickable()) return;
+        if (on) {
+            final View t = v;
+            v.setOnClickListener(x -> send(nodeOf(t), "click"));
+        } else {
+            v.setOnClickListener(null);
+        }
+        v.setClickable(on);
+    }
+
+    private static int nodeOf(View v) { return v instanceof TernView ? ((TernView) v).node() : 0; }
+
+    private void pad(View v, Spec s) {
+        v.setPadding((int) Math.round(s.p[3] * d), (int) Math.round(s.p[0] * d), (int) Math.round(s.p[1] * d), (int) Math.round(s.p[2] * d));
+    }
+
+    private static Frames.Box box(View v) {
+        if (v instanceof TernField) return ((TernField) v).box;
+        if (v instanceof TernTextArea) return ((TernTextArea) v).box;
+        if (v instanceof TernSelect) return ((TernSelect) v).box;
+        if (v instanceof TernImage) return ((TernImage) v).box;
+        if (v instanceof TernScroll) return ((TernScroll) v).box;
+        if (v instanceof TernHScroll) return ((TernHScroll) v).box;
+        if (v instanceof AbsLayout) {
+            AbsLayout a = (AbsLayout) v;
+            if (a.box == null) a.box = new Frames.Box();
+            return a.box;
+        }
+        return null;
+    }
+
+    /** restyle follows the app's scheme in views that draw their own colors. */
+    void restyle() {
+        setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+        for (View v : views.values()) {
+            if (v instanceof TernCheck) {
+                ((TernCheck) v).tint = host.accent();
+                ((TernCheck) v).dark = host.dark();
+                v.invalidate();
+            } else if (v instanceof TernDate) {
+                ((TernDate) v).dark = host.dark();
+                v.invalidate();
+            } else if (v instanceof TernSwitch || v instanceof TernSlider) {
+                tint(v);
+            }
+        }
+    }
+
+    /** tint colors a switch or slider with the scheme's accent: the views
+     * outlive a change of scheme, and their theme's colors don't follow. */
+    private void tint(View v) {
+        int accent = host.accent();
+        boolean dark = host.dark();
+        int off = dark ? 0xff49454f : 0xffc4c6d0;
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        if (v instanceof TernSwitch) {
+            TernSwitch sw = (TernSwitch) v;
+            sw.setThumbTintList(new ColorStateList(states, new int[] {accent, dark ? 0xff938f99 : 0xfff4f4f6}));
+            sw.setTrackTintList(new ColorStateList(states, new int[] {(accent & 0x00ffffff) | 0x80000000, off}));
+        } else if (v instanceof TernSlider) {
+            TernSlider sl = (TernSlider) v;
+            sl.setThumbTintList(ColorStateList.valueOf(accent));
+            sl.setProgressTintList(ColorStateList.valueOf(accent));
+            sl.setProgressBackgroundTintList(ColorStateList.valueOf(off));
+        }
+    }
+}

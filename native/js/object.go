@@ -26,27 +26,17 @@ type Object struct {
 	shape *Shape
 	slots []Value
 	proto *Object
-	// childRoot is the root shape of objects whose prototype this is.
-	childRoot *Shape
 	// realm is a function's realm (and globalThis's), whose argument
 	// stack its calls use.
-	realm  *Realm
-	global bool
+	realm *Realm
 
 	// Functions.
-	call      func(this Value, args []Value) Value
-	construct func(args []Value, newTarget *Object) Value
+	call func(this Value, args []Value) Value
+	fn   *FnInfo
 
 	// Arrays keep their elements here, not in properties. holes is set
 	// once an element may be missing (see hole).
 	array *[]Value
-	holes bool
-	// Typed arrays read and write their buffer.
-	typed *typedArray
-	// The private members of class instances.
-	privates []privateSlot
-	// A proxy's target and handler.
-	proxy *proxyData
 
 	// Internal slots: Map and Set data, a RegExp, a Date's time, a boxed primitive.
 	Internal any
@@ -54,11 +44,79 @@ type Object struct {
 	// Object.prototype.toString and instanceof checks of built-ins.
 	Class string
 
+	// x holds what few objects have (constructors, proxies, typed arrays,
+	// prototypes, class instances with private members): most objects
+	// are plain, and an app keeps many of them.
+	x *objectExt
+
+	global bool
+	holes  bool
 	frozen bool
+	// nonArrow marks a function expression or declaration: new makes an
+	// object for it (plainConstruct) unless x has a construct.
+	nonArrow bool
 	// Functions get their name, length and prototype properties when first
 	// asked for: most closures never are.
 	fnLazy uint8 // lazyNameLength, or lazyPrototype for that and prototype
-	fn     *FnInfo
+}
+
+// objectExt is the part of an Object that most objects don't use.
+type objectExt struct {
+	// childRoot is the root shape of objects whose prototype this is.
+	childRoot *Shape
+	construct func(args []Value, newTarget *Object) Value
+	// Typed arrays read and write their buffer.
+	typed *typedArray
+	// The private members of class instances.
+	privates []privateSlot
+	// A proxy's target and handler.
+	proxy *proxyData
+}
+
+// mut returns o's rarely used fields, making them on first use.
+func (o *Object) mut() *objectExt {
+	if o.x == nil {
+		o.x = &objectExt{}
+	}
+	return o.x
+}
+
+func (o *Object) proxyOf() *proxyData {
+	if o.x == nil {
+		return nil
+	}
+	return o.x.proxy
+}
+
+func (o *Object) typedOf() *typedArray {
+	if o.x == nil {
+		return nil
+	}
+	return o.x.typed
+}
+
+func (o *Object) constructOf() func(args []Value, newTarget *Object) Value {
+	if o.x != nil && o.x.construct != nil {
+		return o.x.construct
+	}
+	if o.nonArrow {
+		return o.plainConstruct
+	}
+	return nil
+}
+
+func (o *Object) childRootOf() *Shape {
+	if o.x == nil {
+		return nil
+	}
+	return o.x.childRoot
+}
+
+func (o *Object) privatesOf() []privateSlot {
+	if o.x == nil {
+		return nil
+	}
+	return o.x.privates
 }
 
 const (
@@ -195,11 +253,38 @@ func (o *Object) add(p prop) {
 	default:
 		o.shape = s.with(p.key, a)
 	}
-	if o.slots == nil {
-		o.slots = make([]Value, 0, 4) // most objects have a few properties
+	if len(o.slots) == cap(o.slots) {
+		o.grow()
 	}
 	o.slots = append(o.slots, v)
 	o.touched()
+}
+
+// grow makes room in o's slots for the property being added, and for
+// those that objects of its shape got next before: when the shape has
+// one way on, as the fields of class instances or the properties a
+// constructor adds always do, they are likely to come too. Growing by
+// doubling instead left up to half of each object's slots empty.
+func (o *Object) grow() {
+	more := 0
+	if s := o.shape; s != nil && !s.dict {
+		for range 32 {
+			if len(s.trans) != 1 {
+				break
+			}
+			s = s.trans[0].to
+			more++
+		}
+	}
+	n := len(o.slots) + 1 + more
+	if more == 0 {
+		// Nothing known: half as many again, with room for a few to
+		// start with.
+		n = max(n, cap(o.slots)+cap(o.slots)/2, 4)
+	}
+	slots := make([]Value, len(o.slots), n)
+	copy(slots, o.slots)
+	o.slots = slots
 }
 
 func keyName(k PropKey) string {
@@ -228,17 +313,17 @@ func arrayIndex(key PropKey) (int, bool) {
 
 // GetOwn returns an own data property's value without running getters.
 func (o *Object) GetOwn(key PropKey) (Value, bool) {
-	if o.proxy != nil {
-		d, ok := o.proxy.ownDescriptor(key).(*Object)
+	if o.proxyOf() != nil {
+		d, ok := o.proxyOf().ownDescriptor(key).(*Object)
 		if !ok || d.HasOwn("get") || d.HasOwn("set") {
 			return Undefined, false
 		}
 		return d.Get("value"), true
 	}
-	if o.typed != nil {
+	if o.typedOf() != nil {
 		if i, num, idx := canonicalIndex(key); num {
-			if idx && i < o.typed.length {
-				return o.typed.at(i), true
+			if idx && i < o.typedOf().length {
+				return o.typedOf().at(i), true
 			}
 			return Undefined, false
 		}
@@ -278,13 +363,13 @@ func (o *Object) Get(key PropKey) Value { return o.GetFrom(key, o) }
 // for primitives' methods.
 func (o *Object) GetFrom(key PropKey, receiver Value) Value {
 	for p := o; p != nil; p = p.proto {
-		if p.proxy != nil {
-			return p.proxy.get(key, receiver)
+		if p.proxyOf() != nil {
+			return p.proxyOf().get(key, receiver)
 		}
-		if p.typed != nil {
+		if p.typedOf() != nil {
 			if i, num, idx := canonicalIndex(key); num {
-				if idx && i < p.typed.length {
-					return p.typed.at(i)
+				if idx && i < p.typedOf().length {
+					return p.typedOf().at(i)
 				}
 				return Undefined // typed arrays never look up numeric keys on prototypes
 			}
@@ -317,8 +402,8 @@ func (o *Object) GetFrom(key PropKey, receiver Value) Value {
 // Has is the in operator.
 func (o *Object) Has(key PropKey) bool {
 	for p := o; p != nil; p = p.proto {
-		if p.proxy != nil {
-			return p.proxy.has(key)
+		if p.proxyOf() != nil {
+			return p.proxyOf().has(key)
 		}
 		if p.HasOwn(key) {
 			return true
@@ -329,12 +414,12 @@ func (o *Object) Has(key PropKey) bool {
 
 // HasOwn is Object.hasOwn.
 func (o *Object) HasOwn(key PropKey) bool {
-	if o.proxy != nil {
-		return o.proxy.hasOwn(key)
+	if o.proxyOf() != nil {
+		return o.proxyOf().hasOwn(key)
 	}
-	if o.typed != nil {
+	if o.typedOf() != nil {
 		if i, num, idx := canonicalIndex(key); num {
-			return idx && i < o.typed.length
+			return idx && i < o.typedOf().length
 		}
 	}
 	if o.array != nil {
@@ -354,16 +439,16 @@ func (o *Object) Set(key PropKey, v Value) { o.SetFrom(key, v, o) }
 
 // SetFrom is [[Set]] with a receiver.
 func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
-	if o.proxy != nil {
-		o.proxy.set(key, v, receiver)
+	if o.proxyOf() != nil {
+		o.proxyOf().set(key, v, receiver)
 		return
 	}
-	if o.typed != nil && receiver == Value(o) {
+	if o.typedOf() != nil && receiver == Value(o) {
 		if i, num, idx := canonicalIndex(key); num {
 			if !idx {
 				i = -1
 			}
-			o.typed.put(i, v)
+			o.typedOf().put(i, v)
 			return
 		}
 	}
@@ -388,8 +473,8 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 		}
 	}
 	for p := o; p != nil; p = p.proto {
-		if p.proxy != nil && p != o {
-			p.proxy.set(key, v, receiver)
+		if p.proxyOf() != nil && p != o {
+			p.proxyOf().set(key, v, receiver)
 			return
 		}
 		if i := p.find(key); i >= 0 {
@@ -417,10 +502,10 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 	if !ok {
 		panic(TypeErrorf("Cannot create property '%s' on %s", keyName(key), Typeof(receiver)))
 	}
-	if r.proxy != nil && r.proxy.trap("defineProperty") == nil {
+	if r.proxyOf() != nil && r.proxyOf().trap("defineProperty") == nil {
 		// Receiver.[[DefineOwnProperty]] on a proxy without the trap is
 		// its target's: new Proxy([], {}) then p[0] = v writes the array.
-		r.proxy.target.SetFrom(key, v, r.proxy.target)
+		r.proxyOf().target.SetFrom(key, v, r.proxyOf().target)
 		return
 	}
 	if i := r.find(key); i >= 0 {
@@ -452,8 +537,8 @@ func setLength(o *Object, v Value) {
 // Define makes an own, enumerable, writable data property, as an object
 // literal does.
 func (o *Object) Define(key PropKey, v Value) {
-	if o.proxy != nil {
-		o.proxy.set(key, v, o)
+	if o.proxyOf() != nil {
+		o.proxyOf().set(key, v, o)
 		return
 	}
 	if o.array != nil {
@@ -503,8 +588,8 @@ func (o *Object) DefineAccessor(key PropKey, get, set *Object, enumerable bool) 
 
 // DefineProperty is Object.defineProperty with a parsed descriptor.
 func (o *Object) DefineProperty(key PropKey, desc *Object) {
-	if o.proxy != nil {
-		o.proxy.defineProperty(key, desc)
+	if o.proxyOf() != nil {
+		o.proxyOf().defineProperty(key, desc)
 		return
 	}
 	get, hasGet := desc.GetOwn("get")
@@ -549,15 +634,15 @@ func (o *Object) DefineProperty(key PropKey, desc *Object) {
 
 // Delete is the delete operator.
 func (o *Object) Delete(key PropKey) bool {
-	if o.proxy != nil {
-		return o.proxy.deleteProperty(key)
+	if o.proxyOf() != nil {
+		return o.proxyOf().deleteProperty(key)
 	}
 	if o.frozen {
 		panic(TypeErrorf("Cannot delete property '%s'", keyName(key)))
 	}
-	if o.typed != nil {
+	if o.typedOf() != nil {
 		if i, num, idx := canonicalIndex(key); num {
-			if idx && i < o.typed.length {
+			if idx && i < o.typedOf().length {
 				panic(TypeErrorf("Cannot delete property '%d' of typed array", i))
 			}
 			return true
@@ -589,22 +674,22 @@ func (o *Object) Delete(key PropKey) bool {
 // OwnKeys lists own property keys in JavaScript's order: array indexes
 // ascending, then strings in creation order, then symbols.
 func (o *Object) OwnKeys(onlyEnumerable, withSymbols bool) []PropKey {
-	if o.proxy != nil {
-		return o.proxy.ownKeys(onlyEnumerable, withSymbols)
+	if o.proxyOf() != nil {
+		return o.proxyOf().ownKeys(onlyEnumerable, withSymbols)
 	}
 	s := o.sh()
 	n := len(s.keys)
 	if o.array != nil {
 		n += len(*o.array) + 1
-	} else if o.typed != nil {
-		n += o.typed.length
+	} else if o.typedOf() != nil {
+		n += o.typedOf().length
 	}
 	out := make([]PropKey, 0, n)
 	elements := 0
 	if o.array != nil {
 		elements = len(*o.array)
-	} else if o.typed != nil {
-		elements = o.typed.length
+	} else if o.typedOf() != nil {
+		elements = o.typedOf().length
 	}
 	for i := range elements {
 		if o.holes && (*o.array)[i] == hole {
@@ -694,7 +779,7 @@ func (o *Object) IsFrozen() bool { return o.frozen }
 // proxy) whose own string-keyed properties are all data properties. ok
 // is false otherwise, for code with a fast path for plain objects.
 func (o *Object) PlainEntries() (keys []string, vals []Value, ok bool) {
-	if o.proxy != nil || o.array != nil || o.typed != nil || o.fnLazy != 0 {
+	if o.proxyOf() != nil || o.array != nil || o.typedOf() != nil || o.fnLazy != 0 {
 		return nil, nil, false
 	}
 	s := o.sh()
@@ -720,7 +805,7 @@ func (o *Object) PlainEntries() (keys []string, vals []Value, ok bool) {
 // where PlainEntries would be, and for objects with integer keys, which
 // come first in property order.
 func (o *Object) PlainEach(fn func(key string, v Value)) (ok bool) {
-	if o.proxy != nil || o.array != nil || o.typed != nil || o.fnLazy != 0 {
+	if o.proxyOf() != nil || o.array != nil || o.typedOf() != nil || o.fnLazy != 0 {
 		return false
 	}
 	s := o.sh()
@@ -746,7 +831,7 @@ func (o *Object) PlainEach(fn func(key string, v Value)) (ok bool) {
 // ordinary objects; ok is false for proxies and exotic objects, where it
 // could run code or needs the full algorithm.
 func (o *Object) HasOwnString(key string) (has, ok bool) {
-	if o.proxy != nil || o.array != nil || o.typed != nil || o.fnLazy != 0 {
+	if o.proxyOf() != nil || o.array != nil || o.typedOf() != nil || o.fnLazy != 0 {
 		return false, false
 	}
 	return o.sh().findString(key) >= 0, true
@@ -755,7 +840,7 @@ func (o *Object) HasOwnString(key string) (has, ok bool) {
 // ArrayElements is an array's elements, when it's a plain array: no
 // holes, no proxy. ok is false otherwise.
 func (o *Object) ArrayElements() ([]Value, bool) {
-	if o.array == nil || o.proxy != nil || o.holes {
+	if o.array == nil || o.proxyOf() != nil || o.holes {
 		return nil, false
 	}
 	return *o.array, true
@@ -763,4 +848,4 @@ func (o *Object) ArrayElements() ([]Value, bool) {
 
 // IsPlainArray reports whether o is an array whose length is there
 // without running code: an array, not a proxy of one.
-func IsPlainArray(o *Object) bool { return o.array != nil && o.proxy == nil }
+func IsPlainArray(o *Object) bool { return o.array != nil && o.proxyOf() == nil }

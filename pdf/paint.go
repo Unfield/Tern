@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // contentWriter writes a page's content stream. Layout coordinates have
@@ -11,7 +13,7 @@ import (
 type contentWriter struct {
 	b     bytes.Buffer
 	res   *resources
-	fonts *fontSet
+	fonts *layout.FontSet
 	h     float64 // page height
 }
 
@@ -19,43 +21,43 @@ func (c *contentWriter) printf(format string, args ...any) {
 	fmt.Fprintf(&c.b, format, args...)
 }
 
-func (c *contentWriter) item(it item) {
-	switch it.kind {
-	case iBox:
+func (c *contentWriter) item(it layout.Item) {
+	switch it.Kind {
+	case layout.IBox:
 		c.box(it)
-	case iRect:
-		c.fillRect(it.x, it.y, it.w, it.h, it.color)
-	case iText:
+	case layout.IRect:
+		c.fillRect(it.X, it.Y, it.W, it.H, it.Color)
+	case layout.IText:
 		c.text(it)
-	case iImage:
-		if it.w > 0 && it.h > 0 {
-			c.printf("q %s 0 0 %s %s %s cm /%s Do Q\n", num(it.w), num(it.h), num(it.x), num(c.h-it.y-it.h), c.res.image(it.img))
+	case layout.IImage:
+		if it.W > 0 && it.H > 0 {
+			c.printf("q %s 0 0 %s %s %s cm /%s Do Q\n", num(it.W), num(it.H), num(it.X), num(c.h-it.Y-it.H), c.res.image(it.Img))
 		}
 	}
 }
 
 // fill sets the fill color, in a graphics state the caller restores
 // when the color is translucent.
-func (c *contentWriter) fill(col rgba) {
-	if col.a < 1 {
-		c.printf("/%s gs ", c.res.alpha(col.a))
+func (c *contentWriter) fill(col layout.Rgba) {
+	if col.A < 1 {
+		c.printf("/%s gs ", c.res.alpha(col.A))
 	}
-	c.printf("%s %s %s rg\n", num3(col.r), num3(col.g), num3(col.b))
+	c.printf("%s %s %s rg\n", num3(col.R), num3(col.G), num3(col.B))
 }
 
-func (c *contentWriter) stroke(col rgba) {
-	if col.a < 1 {
-		c.printf("/%s gs ", c.res.alpha(col.a))
+func (c *contentWriter) stroke(col layout.Rgba) {
+	if col.A < 1 {
+		c.printf("/%s gs ", c.res.alpha(col.A))
 	}
-	c.printf("%s %s %s RG\n", num3(col.r), num3(col.g), num3(col.b))
+	c.printf("%s %s %s RG\n", num3(col.R), num3(col.G), num3(col.B))
 }
 
 func num3(v float64) string {
 	return num(math.Round(v*1000) / 1000)
 }
 
-func (c *contentWriter) fillRect(x, y, w, h float64, col rgba) {
-	if !col.visible() || w <= 0 || h <= 0 {
+func (c *contentWriter) fillRect(x, y, w, h float64, col layout.Rgba) {
+	if !col.Visible() || w <= 0 || h <= 0 {
 		return
 	}
 	c.printf("q ")
@@ -98,18 +100,18 @@ func (c *contentWriter) roundRect(x, y, w, h float64, r [4]float64) {
 	c.printf("h\n")
 }
 
-func (c *contentWriter) box(it item) {
-	if it.w <= 0 || it.h <= 0 {
+func (c *contentWriter) box(it layout.Item) {
+	if it.W <= 0 || it.H <= 0 {
 		return
 	}
-	if it.color.visible() {
+	if it.Color.Visible() {
 		c.printf("q ")
-		c.fill(it.color)
-		c.roundRect(it.x, it.y, it.w, it.h, it.radius)
+		c.fill(it.Color)
+		c.roundRect(it.X, it.Y, it.W, it.H, it.Radius)
 		c.printf("f Q\n")
 	}
-	b := it.border
-	uniform := b[0].visible()
+	b := it.Border
+	uniform := b[0].Visible()
 	for i := 1; i < 4; i++ {
 		if b[i] != b[0] {
 			uniform = false
@@ -117,37 +119,37 @@ func (c *contentWriter) box(it item) {
 	}
 	if uniform {
 		// One stroke along the middle of the border.
-		bw := b[0].width
-		r := it.radius
+		bw := b[0].Width
+		r := it.Radius
 		for i := range r {
 			r[i] = math.Max(0, r[i]-bw/2)
 		}
 		c.printf("q ")
-		c.stroke(b[0].color)
-		c.printf("%s w %s", num(bw), dash(b[0].style, bw))
-		c.roundRect(it.x+bw/2, it.y+bw/2, it.w-bw, it.h-bw, r)
+		c.stroke(b[0].Color)
+		c.printf("%s w %s", num(bw), dash(b[0].Style, bw))
+		c.roundRect(it.X+bw/2, it.Y+bw/2, it.W-bw, it.H-bw, r)
 		c.printf("S Q\n")
 		return
 	}
-	x0, y0, x1, y1 := it.x, it.y, it.x+it.w, it.y+it.h
+	x0, y0, x1, y1 := it.X, it.Y, it.X+it.W, it.Y+it.H
 	// Each side's outer and inner corners: top, right, bottom, left.
 	outer := [4][2][2]float64{{{x0, y0}, {x1, y0}}, {{x1, y0}, {x1, y1}}, {{x1, y1}, {x0, y1}}, {{x0, y1}, {x0, y0}}}
-	ix0, iy0, ix1, iy1 := x0+b[left].width*vis(b[left]), y0+b[top].width*vis(b[top]), x1-b[right].width*vis(b[right]), y1-b[bottom].width*vis(b[bottom])
+	ix0, iy0, ix1, iy1 := x0+b[layout.Left].Width*vis(b[layout.Left]), y0+b[layout.Top].Width*vis(b[layout.Top]), x1-b[layout.Right].Width*vis(b[layout.Right]), y1-b[layout.Bottom].Width*vis(b[layout.Bottom])
 	inner := [4][2][2]float64{{{ix0, iy0}, {ix1, iy0}}, {{ix1, iy0}, {ix1, iy1}}, {{ix1, iy1}, {ix0, iy1}}, {{ix0, iy1}, {ix0, iy0}}}
 	for side, s := range b {
-		if !s.visible() {
+		if !s.Visible() {
 			continue
 		}
-		if s.style == "solid" {
+		if s.Style == "solid" {
 			// A trapezoid, so corners meet at a miter. Where no border
 			// meets it, it reaches a little past the box, so the borders
 			// of adjacent table cells join without a seam.
 			o, in := outer[side], inner[side]
-			if s.color.a == 1 {
+			if s.Color.A == 1 {
 				o, in = extend(o, side, b), extend(in, side, b)
 			}
 			c.printf("q ")
-			c.fill(s.color)
+			c.fill(s.Color)
 			c.printf("%s %s m %s %s l %s %s l %s %s l h f Q\n",
 				num(o[0][0]), num(c.h-o[0][1]), num(o[1][0]), num(c.h-o[1][1]),
 				num(in[1][0]), num(c.h-in[1][1]), num(in[0][0]), num(c.h-in[0][1]))
@@ -155,44 +157,44 @@ func (c *contentWriter) box(it item) {
 		}
 		// Dashed and dotted sides: a stroke along the middle.
 		var ax, ay, bx, by float64
-		hw := s.width / 2
+		hw := s.Width / 2
 		switch side {
-		case top:
+		case layout.Top:
 			ax, ay, bx, by = x0, y0+hw, x1, y0+hw
-		case right:
+		case layout.Right:
 			ax, ay, bx, by = x1-hw, y0, x1-hw, y1
-		case bottom:
+		case layout.Bottom:
 			ax, ay, bx, by = x0, y1-hw, x1, y1-hw
-		case left:
+		case layout.Left:
 			ax, ay, bx, by = x0+hw, y0, x0+hw, y1
 		}
 		c.printf("q ")
-		c.stroke(s.color)
-		c.printf("%s w %s%s %s m %s %s l S Q\n", num(s.width), dash(s.style, s.width), num(ax), num(c.h-ay), num(bx), num(c.h-by))
+		c.stroke(s.Color)
+		c.printf("%s w %s%s %s m %s %s l S Q\n", num(s.Width), dash(s.Style, s.Width), num(ax), num(c.h-ay), num(bx), num(c.h-by))
 	}
 }
 
 // extend lengthens a side's edge by a hair at the ends where the
 // neighboring sides have no border.
-func extend(e [2][2]float64, side int, b [4]borderSide) [2][2]float64 {
+func extend(e [2][2]float64, side int, b [4]layout.BorderSide) [2][2]float64 {
 	const hair = 0.2
 	before, after := b[(side+3)%4], b[(side+1)%4]
 	// Directions of the edge, clockwise: right, down, left, up.
 	dx := [4]float64{1, 0, -1, 0}[side]
 	dy := [4]float64{0, 1, 0, -1}[side]
-	if !before.visible() {
+	if !before.Visible() {
 		e[0][0] -= dx * hair
 		e[0][1] -= dy * hair
 	}
-	if !after.visible() {
+	if !after.Visible() {
 		e[1][0] += dx * hair
 		e[1][1] += dy * hair
 	}
 	return e
 }
 
-func vis(b borderSide) float64 {
-	if b.visible() {
+func vis(b layout.BorderSide) float64 {
+	if b.Visible() {
 		return 1
 	}
 	return 0
@@ -210,28 +212,28 @@ func dash(style string, w float64) string {
 
 // text shows a run of text, switching fonts where its face lacks
 // glyphs.
-func (c *contentWriter) text(it item) {
-	if it.text == "" || !it.color.visible() {
+func (c *contentWriter) text(it layout.Item) {
+	if it.Text == "" || !it.Color.Visible() {
 		return
 	}
 	c.printf("q ")
-	c.fill(it.color)
+	c.fill(it.Color)
 	c.printf("BT\n")
-	if it.spacing != 0 {
-		c.printf("%s Tc\n", num(it.spacing))
+	if it.Spacing != 0 {
+		c.printf("%s Tc\n", num(it.Spacing))
 	}
-	x := it.x
-	for _, run := range c.fonts.shape(it.face, it.text) {
-		u := c.res.font(run.face)
-		c.printf("/%s %s Tf 1 0 0 1 %s %s Tm <", u.name, num(it.size), num(x), num(c.h-it.y))
-		for i, g := range run.gids {
+	x := it.X
+	for _, run := range c.fonts.Shape(it.Face, it.Text) {
+		u := c.res.font(run.Face)
+		c.printf("/%s %s Tf 1 0 0 1 %s %s Tm <", u.name, num(it.Size), num(x), num(c.h-it.Y))
+		for i, g := range run.Gids {
 			if _, ok := u.runes[g]; !ok {
-				u.runes[g] = run.runes[i]
+				u.runes[g] = run.Runes[i]
 			}
 			c.printf("%04X", g)
 		}
 		c.printf("> Tj\n")
-		x += run.width*it.size + it.spacing*float64(len(run.gids))
+		x += run.Width*it.Size + it.Spacing*float64(len(run.Gids))
 	}
 	c.printf("ET Q\n")
 }

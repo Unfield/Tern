@@ -1,0 +1,1468 @@
+import CoreText
+import Ternnative  // the app's Go side, built by gomobile bind from its package ternnative
+import UIKit
+
+// Tern Native's iOS host (experimental): it shows a Tern Native app as
+// UIKit views. The Go side (package mobile) lays the app out and sends
+// patches; this applies them to trees of views that mirror the elements,
+// and sends taps, text input and scrolling back. Go runs on the main
+// thread, inside each call.
+//
+// An app is a stack of screens in a UINavigationController: a Tern app's
+// pages, which its router pushes and pops, or one screen for an app with
+// one component; with tabs (tern.json's mobile.tabs), a UITabBarController
+// with a navigation stack for each tab. Each screen has its own views,
+// page, title and bar items. Timers and HTTP responses finish in Go on
+// other threads; Go then wakes the host, which calls Tick on the main
+// thread. The host follows the phone's dark mode: it tells Go, which lays
+// an app with dark styles out again and says which scheme it used.
+//
+// An app's Xcode project compiles these files with the app's own gomobile
+// framework, which must be named Ternnative: tern native build and tern
+// native dev generate it (see docs/native.md). In the dev host, the
+// bundle runs in QuickJS and comes from tern native dev, which tells the
+// app when it changed; the host then reloads it.
+
+/// One view as Go describes it (mobile.View).
+public struct ViewSpec: Decodable, Equatable {
+    public let t: String
+    public let n: Int?
+    public let x, y, w, h: Double
+    public let c: [Double]
+    public let r: Double?
+    public let rc: Int?
+    public let bw: Double?
+    public let bc: [Double]
+    public let be: String?
+    public let fd: Double?
+    public let hd: Bool?
+    public let cl: Bool?
+    public let nh: Bool?
+    public let sx, sy: Bool?
+    public let cw, ch: Double?
+    public let s: String?
+    public let b: Double?
+    public let f: String?
+    public let z: Double?
+    public let fg: [Double]
+    public let p: [Double]
+    public let ph: String?
+    public let it: String?
+    public let on: Bool?
+    public let tap: Bool?
+    public let a11y: String?
+    public let hdr: Bool?
+    public let u: String?
+    public let fit: String?
+    public let o: String?
+    public let rg: String?
+    public let off: Bool?
+}
+
+/// A tab of the tab bar (mobile.Tab).
+public struct TabSpec: Decodable, Equatable {
+    public let path: String
+    public let title: String
+    public let icon: String?
+}
+
+/// An item of a navigation bar (mobile.BarItem): a button that taps node
+/// n, or with items a menu.
+public struct BarSpec: Decodable, Equatable {
+    public let n: Int?
+    public let s: String?
+    public let i: String?
+    public let lead: Bool?
+    public let off: Bool?
+    public let items: [BarSpec]?
+}
+
+/// One change to the views or the screens (mobile.Patch).
+public struct Patch: Decodable {
+    public let op: String
+    public let s: Int?
+    public let url: String?
+    public let title: String?
+    public let k: String?
+    public let p: String?
+    public let after: String?
+    public let v: ViewSpec?
+    public let from: String?
+    public let to: String?
+    public let dx: Double?
+    public let dy: Double?
+    public let w: Double?
+    public let h: Double?
+    public let bg: [Double]?
+    public let tab: Int?
+    public let tabs: [TabSpec]?
+    public let bar: [BarSpec]?
+}
+
+/// TernHostController shows a Tern Native app. Start it with props, the
+/// JSON its root component gets.
+open class TernHostController: UIViewController, UINavigationControllerDelegate, UITabBarControllerDelegate {
+    /// The navigation stack: the first tab's, with tabs.
+    public let nav = UINavigationController()
+    /// The tab bar, when the app has tabs, and a navigation stack for each.
+    public private(set) var tabBar: UITabBarController?
+    public private(set) var navs: [UINavigationController] = []
+    private var tabSpecs: [TabSpec] = []
+    private var placeholders: [TernScreen] = []
+    /// The screens, by id, and their order in the stack.
+    public private(set) var screens: [Int: TernScreen] = [:]
+    public private(set) var order: [Int] = []
+    public var props = ""
+    /// Called after the first screen is on screen.
+    public var onStart: (() -> Void)?
+    /// Logs a line: errors, and timings when verbose.
+    public var log: (String) -> Void = { print("tern: \($0)") }
+    public var verbose = false
+    /// The dev server's URL in the dev host, nil in an app.
+    public private(set) var devServer: String?
+    /// The app's server: -TernServer from the launch arguments, or the
+    /// one the build has (tern.json: mobile.server).
+    public var server: String? = UserDefaults.standard.string(forKey: "TernServer")
+
+    /// Every screen's views, by key (keys are unique across screens).
+    public var views: [String: UIView] {
+        var all: [String: UIView] = [:]
+        for s in screens.values { all.merge(s.views) { a, _ in a } }
+        return all
+    }
+
+    private var fonts: [String: String] = [:]  // font key -> PostScript name
+    private var fontCache: [FontKey: UIFont] = [:]
+    private var started = false
+    private var shown = false
+    private let decoder = JSONDecoder()
+    /// How long the last apply took to decode its patches, for -verbose.
+    private var decodeMs = 0.0
+    /// Go has something for Tick; tickObserver delivers it.
+    private var tickWanted = false
+    private var tickObserver: CFRunLoopObserver?
+    private let placeholder = TernScreen(id: 0)
+    private var viewport = CGSize.zero
+    // The dev host loads the bundle off the main thread (see load).
+    private var loading = false
+    private var loadAgain = false
+    private var tickPending = false
+    private var running = false
+
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        // Start needs the viewport, which UIKit knows once it has laid
+        // the window out: meanwhile, the app's modules run and the system
+        // font is measured, on other threads.
+        TernnativePrepare()
+        SystemFonts.shared.prepare()
+        // The app's scheme decides the bars' and the controls' (Go says
+        // which, in a scheme patch); until then, the phone's.
+        view.backgroundColor = .systemBackground
+        nav.delegate = self
+        nav.navigationBar.prefersLargeTitles = true
+        placeholder.host = self
+        placeholder.navigationItem.largeTitleDisplayMode = .always
+        nav.setViewControllers([placeholder], animated: false)
+        navs = [nav]
+        placeholders = [placeholder]
+        addChild(nav)
+        nav.view.frame = view.bounds
+        nav.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(nav.view)
+        nav.didMove(toParent: self)
+    }
+
+    open override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard !started else { return }
+        // The area under a large title: the placeholder screen's.
+        placeholder.view.layoutIfNeeded()
+        let area = placeholder.contentArea
+        guard area.width > 0, area.height > 0 else { return }
+        started = true
+        watchScheme()
+        start(area)
+    }
+
+    // MARK: Dark mode
+
+    /// The phone's dark mode, as Go was last told.
+    private var phoneDark = false
+    private var darkPending = false
+
+    /// watchScheme tells Go the phone's scheme, and again whenever it
+    /// changes. The window's traits are the phone's: the host's own
+    /// follow the app's scheme (overrideUserInterfaceStyle), which an app
+    /// without dark styles keeps light.
+    private func watchScheme() {
+        guard let window = view.window else { return }
+        phoneDark = window.traitCollection.userInterfaceStyle == .dark
+        _ = TernnativeSetDark(phoneDark)
+        window.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (w: UIWindow, _: UITraitCollection) in
+            self?.schemeChanged(w.traitCollection.userInterfaceStyle == .dark)
+        }
+    }
+
+    private func schemeChanged(_ dark: Bool) {
+        guard dark != phoneDark else { return }
+        phoneDark = dark
+        if loading {
+            darkPending = true
+            return
+        }
+        let t0 = CACurrentMediaTime()
+        let n = apply(TernnativeSetDark(dark))
+        if verbose { log(String(format: "scheme %@: %.2f ms, %d patches; go %@", dark ? "dark" : "light", (CACurrentMediaTime() - t0) * 1000, n, TernnativeStats())) }
+    }
+
+    /// useScheme shows the bars, the status bar and the controls in the
+    /// scheme the app is laid out in.
+    private func useScheme(_ scheme: String) {
+        let style: UIUserInterfaceStyle = scheme == "dark" ? .dark : .light
+        guard overrideUserInterfaceStyle != style else { return }
+        overrideUserInterfaceStyle = style
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// The size layout gives a screen: the width of the window's safe
+    /// area, and the height under a large title.
+    func screenResized(_ s: TernScreen) {
+        guard started, s === topScreen else { return }
+        let area = s.contentArea
+        if abs(area.width - viewport.width) > 0.5 {
+            viewport = CGSize(width: area.width, height: viewport.height)
+            apply(TernnativeResize(Double(area.width), Double(viewport.height)))
+        }
+    }
+
+    /// The tab shown (0 without tabs).
+    private var activeTab: Int { tabBar?.selectedIndex ?? 0 }
+
+    /// The navigation stack shown.
+    public var currentNav: UINavigationController { navs.indices.contains(activeTab) ? navs[activeTab] : nav }
+
+    private var topScreen: TernScreen? {
+        order.reversed().lazy.compactMap { self.screens[$0] }.first { $0.tabIndex == self.activeTab }
+            ?? order.last.flatMap { screens[$0] }
+    }
+
+    private func start(_ size: CGSize) {
+        var err: NSError?
+        let t00 = CACurrentMediaTime()
+        TernnativeSetFonts(SystemFonts.shared, &err)
+        let tFonts = CACurrentMediaTime()
+        if let err { log("system font: \(err.localizedDescription)") }
+        if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
+            TernnativeSetDataDir(dir.path)
+        }
+        if let server { TernnativeSetServer(server) }
+        TernnativeSetWaker(Waker { [weak self] in self?.wake() })
+        startDev()
+        viewport = size
+        if devServer != nil {
+            waitForDev(nil)
+            load()
+            return
+        }
+        let t = CACurrentMediaTime()
+        let json = TernnativeStart(Double(size.width), Double(size.height), props, &err)
+        if let err {
+            fail(devServer == nil ? "The app couldn't start" : "The app couldn't start in the dev host", err.localizedDescription)
+            return
+        }
+        let tGo = CACurrentMediaTime()
+        registerFonts()
+        let tReg = CACurrentMediaTime()
+        apply(json)
+        running = true
+        let tApply = CACurrentMediaTime()
+        TernnativeShown((CACurrentMediaTime() - t) * 1000)
+        if verbose {
+            log(String(format: "start: fonts %.2f ms, pre %.2f ms, go %.2f ms, register %.2f ms, apply %.2f ms", (tFonts - t00) * 1000, (t - tFonts) * 1000, (tGo - t) * 1000, (tReg - tGo) * 1000, (tApply - tReg) * 1000))
+        }
+    }
+
+    // MARK: Waking
+
+    /// wake runs on any thread: Go has timers or responses for Tick.
+    /// Tick runs once the main run loop is about to sleep, after Core
+    /// Animation committed what the last event or tick changed: work an
+    /// app queues for later (a long list's next rows, setTimeout(fn, 0))
+    /// never holds back a frame, and a burst of wakes is one Tick.
+    private func wake() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.tickWanted = true
+            if self.tickObserver == nil {
+                // After Core Animation's commit (2_000_000) and other
+                // observers that look at what it committed.
+                let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 3_000_000) { [weak self] _, _ in
+                    guard let self, self.tickWanted else { return }
+                    self.tickWanted = false
+                    self.tick()
+                    // The run loop was about to sleep: one more pass commits
+                    // what the tick changed.
+                    CFRunLoopWakeUp(CFRunLoopGetMain())
+                }
+                CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+                self.tickObserver = o
+            }
+        }
+    }
+
+    /// tick delivers timers and responses to the app and applies the patches.
+    public func tick() {
+        if loading {
+            tickPending = true
+            return
+        }
+        var err: NSError?
+        let t0 = CACurrentMediaTime()
+        let out = TernnativeTick(&err)
+        if let err {
+            report("timer or response", err)
+            return
+        }
+        let n = apply(out)
+        if verbose, n > 0 { log(String(format: "tick: %.2f ms, %d patches; go %@", (CACurrentMediaTime() - t0) * 1000, n, TernnativeStats())) }
+    }
+
+    private func report(_ what: String, _ err: NSError) {
+        if devServer != nil {
+            fail("Error in \(what)", err.localizedDescription)
+        } else {
+            log("\(what): \(err.localizedDescription)")
+        }
+    }
+
+    // MARK: Dev host
+
+    /// startDev connects the dev host to tern native dev: the URL comes
+    /// from the launch argument -TernDevURL, which tern native dev passes;
+    /// launched from the home screen, from the last launch by tern native
+    /// dev, or from TernDevURL in Info.plist (the Mac's Bonjour name).
+    private func startDev() {
+        guard TernnativeIsDevHost() else { return }
+        let defaults = UserDefaults.standard
+        let arg = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["TernDevURL"] as? String
+        if let arg { defaults.set(arg, forKey: "TernLastDevURL") }
+        let url = arg ?? defaults.string(forKey: "TernLastDevURL")
+            ?? Bundle.main.object(forInfoDictionaryKey: "TernDevURL") as? String ?? ""
+        devServer = url
+        TernnativeConfigure(url)
+        TernnativeWatch(DevListener { [weak self] in self?.reload() })
+    }
+
+    /// reload loads the bundle from tern native dev again, after a change
+    /// or when tern native dev comes back.
+    public func reload() {
+        guard started, devServer != nil else { return }
+        load()
+    }
+
+    /// load fetches the bundle from tern native dev and runs it, off the
+    /// main thread: tern native dev may be slow, stopped or out of reach,
+    /// and iOS ends an app whose main thread waits more than a few seconds
+    /// at launch. Ticks and events wait until it is done.
+    private func load() {
+        if loading {
+            loadAgain = true
+            return
+        }
+        loading = true
+        let first = !running
+        let size = viewport, props = self.props
+        let t = CACurrentMediaTime()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var err: NSError?
+            let json = first
+                ? TernnativeStart(Double(size.width), Double(size.height), props, &err)
+                : TernnativeReload(&err)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading = false
+                self.loaded(json, err, t)
+                if self.darkPending {
+                    self.darkPending = false
+                    self.apply(TernnativeSetDark(self.phoneDark))
+                }
+                if self.loadAgain {
+                    self.loadAgain = false
+                    self.load()
+                } else if self.tickPending {
+                    self.tickPending = false
+                    self.tick()
+                }
+            }
+        }
+    }
+
+    private func loaded(_ json: String, _ err: NSError?, _ t: CFTimeInterval) {
+        if let err {
+            let msg = err.localizedDescription
+            if msg.hasPrefix("can't reach tern native dev") {
+                // Watch starts the app when tern native dev is back.
+                if running { log(msg) } else { waitForDev(msg) }
+            } else {
+                fail(running ? "Build or start failed" : "The app couldn't start in the dev host", msg)
+            }
+            return
+        }
+        hideError()
+        registerFonts()
+        let n = apply(json)
+        running = true
+        TernnativeShown((CACurrentMediaTime() - t) * 1000)
+        if verbose { log("loaded: \(n) patches") }
+    }
+
+    /// waitForDev says that the dev host waits for tern native dev, and
+    /// how to start it; detail is why the last try failed.
+    private func waitForDev(_ detail: String?) {
+        errorView?.removeFromSuperview()
+        let box = UIView(frame: view.bounds)
+        box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.backgroundColor = .systemBackground
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        let text = UILabel()
+        text.numberOfLines = 0
+        text.textAlignment = .center
+        let body = NSMutableAttributedString(
+            string: "Waiting for tern native dev\n\n",
+            attributes: [.font: UIFont.preferredFont(forTextStyle: .headline), .foregroundColor: UIColor.label])
+        let secondary: [NSAttributedString.Key: Any] = [.font: UIFont.preferredFont(forTextStyle: .subheadline), .foregroundColor: UIColor.secondaryLabel]
+        let code: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.label]
+        body.append(NSAttributedString(string: "On your Mac, in your app's folder:\n", attributes: secondary))
+        body.append(NSAttributedString(string: "go tool tern native dev -device\n\n", attributes: code))
+        body.append(NSAttributedString(
+            string: "The iPhone and the Mac need the same Wi-Fi, and TernDev needs Local Network access (Settings › Privacy & Security › Local Network). The app starts as soon as tern native dev answers at\n",
+            attributes: secondary))
+        body.append(NSAttributedString(string: devServer ?? "", attributes: code))
+        if let detail {
+            body.append(NSAttributedString(
+                string: "\n\n" + detail,
+                attributes: [.font: UIFont.preferredFont(forTextStyle: .caption2), .foregroundColor: UIColor.tertiaryLabel]))
+        }
+        text.attributedText = body
+        let stack = UIStackView(arrangedSubviews: [spinner, text])
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: box.layoutMarginsGuide.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: box.layoutMarginsGuide.trailingAnchor, constant: -8),
+            stack.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+        ])
+        view.addSubview(box)
+        errorView = box
+    }
+
+    private var errorView: UIView?
+
+    /// fail shows an error over the app: red, with the message, as React
+    /// Native's red box. In the dev host it goes away with the next reload
+    /// that works, or with a tap.
+    public func fail(_ title: String, _ message: String) {
+        log("\(title): \(message)")
+        errorView?.removeFromSuperview()
+        let box = UIView(frame: view.bounds)
+        box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.backgroundColor = UIColor(red: 0.75, green: 0.1, blue: 0.1, alpha: 1)
+        let text = UITextView()
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.backgroundColor = .clear
+        text.isEditable = false
+        text.textColor = .white
+        text.textContainerInset = UIEdgeInsets(top: 12, left: 16, bottom: 24, right: 16)
+        let body = NSMutableAttributedString(
+            string: title + "\n\n",
+            attributes: [.font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white])
+        body.append(NSAttributedString(
+            string: message,
+            attributes: [.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.white]))
+        if devServer != nil {
+            body.append(NSAttributedString(
+                string: "\n\nFix the code and save: the app reloads. Tap to dismiss.",
+                attributes: [.font: UIFont.systemFont(ofSize: 14), .foregroundColor: UIColor(white: 1, alpha: 0.75)]))
+        }
+        text.attributedText = body
+        box.addSubview(text)
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            text.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            text.topAnchor.constraint(equalTo: box.safeAreaLayoutGuide.topAnchor),
+            text.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        box.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(hideError)))
+        view.addSubview(box)
+        errorView = box
+    }
+
+    @objc public func hideError() {
+        errorView?.removeFromSuperview()
+        errorView = nil
+    }
+
+    /// registerFonts makes the Go fonts available to UIKit, so that text in
+    /// them is as wide here as in the layout.
+    private func registerFonts() {
+        for i in 0..<TernnativeFontCount() {
+            let key = TernnativeFontKey(i)
+            guard fonts[key] == nil, let data = TernnativeFontData(i), let provider = CGDataProvider(data: data as CFData),
+                let font = CGFont(provider)
+            else { continue }
+            var err: Unmanaged<CFError>?
+            CTFontManagerRegisterGraphicsFont(font, &err)
+            if let name = font.postScriptName as String? {
+                fonts[key] = name
+            }
+        }
+    }
+
+    // MARK: Events
+
+    /// send dispatches an event to a node in Go and applies the patches.
+    @discardableResult
+    public func send(_ node: Int, _ type: String, _ detail: [String: Any]? = nil) -> (go: Double, apply: Double, patches: Int) {
+        var json = ""
+        if let detail, let d = try? JSONSerialization.data(withJSONObject: detail) {
+            json = String(decoding: d, as: UTF8.self)
+        }
+        if loading { return (0, 0, 0) }
+        let t0 = CACurrentMediaTime()
+        var err: NSError?
+        let out = TernnativeEvent(node, type, json, &err)
+        let t1 = CACurrentMediaTime()
+        if let err {
+            report("\(type) handler", err)
+            return (0, 0, 0)
+        }
+        let n = apply(out)
+        let t2 = CACurrentMediaTime()
+        if verbose {
+            log(String(format: "event %@ #%d: go %.2f ms, apply %.2f ms (decode %.2f), %d patches; go %@", type, node, (t1 - t0) * 1000, (t2 - t1) * 1000, decodeMs, n, TernnativeStats()))
+        }
+        return (t1 - t0, t2 - t1, n)
+    }
+
+    /// reportScroll tells Go that a scroll view (node 0: the page of the
+    /// top screen) is at offset.
+    public func reportScroll(_ node: Int, _ offset: CGPoint) {
+        guard let s = node == 0 ? topScreen : screens.values.first(where: { $0.views["e\(node)"] != nil }) else { return }
+        s.reportScroll(node, offset)
+    }
+
+    func scrolled(_ screen: Int, _ node: Int, _ o: CGPoint) {
+        apply(TernnativeScrollScreen(screen, node, Double(o.x), Double(o.y)))
+    }
+
+    // MARK: Navigation
+
+    public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
+        // The user went back (the back button or swipe): tell the app,
+        // which closes the screens above.
+        let tab = navs.firstIndex(of: nc) ?? 0
+        let stack = order.filter { screens[$0]?.tabIndex == tab }
+        let ids = nc.viewControllers.compactMap { ($0 as? TernScreen)?.id }.filter { $0 != 0 }
+        guard !ids.isEmpty, ids.count < stack.count, Array(stack.prefix(ids.count)) == ids else { return }
+        var err: NSError?
+        let out = TernnativeBack(ids.last!, &err)
+        if let err {
+            report("back", err)
+            return
+        }
+        apply(out)
+    }
+
+    /// syncStack shows each tab's screens in order, pushing or popping.
+    private func syncStack(animated: Bool) {
+        for (tab, nc) in navs.enumerated() {
+            let vcs: [UIViewController] = order.compactMap { screens[$0] }.filter { $0.tabIndex == tab }
+            guard !vcs.isEmpty else { continue }
+            for (i, vc) in vcs.enumerated() {
+                vc.navigationItem.largeTitleDisplayMode = i == 0 ? .always : .never
+            }
+            if differs(nc, vcs) { nc.setViewControllers(vcs, animated: animated && tab == activeTab) }
+            let top = vcs.last as! TernScreen
+            let bare = vcs.count == 1 && (top.navigationItem.title ?? "").isEmpty
+            if nc.isNavigationBarHidden != bare { nc.setNavigationBarHidden(bare, animated: false) }
+        }
+    }
+
+    private func differs(_ nc: UINavigationController, _ vcs: [UIViewController]) -> Bool {
+        nc.viewControllers.count != vcs.count || zip(nc.viewControllers, vcs).contains { $0 !== $1 }
+    }
+
+    // MARK: Tabs
+
+    /// showTabs puts the navigation stacks in a tab bar, one for each tab.
+    private func showTabs(_ tabs: [TabSpec]) {
+        if tabs == tabSpecs { return }
+        tabSpecs = tabs
+        guard !tabs.isEmpty else { return }
+        let tb = tabBar ?? UITabBarController()
+        while navs.count < tabs.count {
+            let nc = UINavigationController()
+            nc.delegate = self
+            nc.navigationBar.prefersLargeTitles = true
+            let ph = TernScreen(id: 0)
+            ph.host = self
+            ph.navigationItem.largeTitleDisplayMode = .always
+            nc.setViewControllers([ph], animated: false)
+            navs.append(nc)
+            placeholders.append(ph)
+        }
+        for (i, t) in tabs.enumerated() {
+            navs[i].tabBarItem = UITabBarItem(title: t.title, image: t.icon.flatMap { UIImage(systemName: $0) }, tag: i)
+            placeholders[i].navigationItem.title = i == 0 ? placeholders[i].navigationItem.title : t.title
+        }
+        if tabBar == nil {
+            nav.willMove(toParent: nil)
+            nav.view.removeFromSuperview()
+            nav.removeFromParent()
+            tb.delegate = self
+            tabBar = tb
+            addChild(tb)
+            tb.view.frame = view.bounds
+            tb.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.insertSubview(tb.view, at: 0)
+            tb.didMove(toParent: self)
+        }
+        tb.setViewControllers(Array(navs.prefix(tabs.count)), animated: false)
+        // The tab bar takes room: lay the app out for what is left (the
+        // bar is taller than the home indicator's inset by its own height).
+        tb.view.layoutIfNeeded()
+        let bar = max(0, tb.tabBar.frame.height - view.safeAreaInsets.bottom)
+        let area = CGSize(width: viewport.width, height: viewport.height - bar)
+        if bar > 0, area.height > 0 {
+            viewport = area
+            apply(TernnativeResize(Double(area.width), Double(area.height)))
+        }
+    }
+
+    public func tabBarController(_ tb: UITabBarController, didSelect vc: UIViewController) {
+        guard let i = navs.firstIndex(where: { $0 === vc }) else { return }
+        if loading { return }
+        var err: NSError?
+        let out = TernnativeSelectTab(i, &err)
+        if let err {
+            report("tab", err)
+            return
+        }
+        apply(out)
+    }
+
+    // MARK: Patches
+
+    /// apply applies a JSON list of patches and returns how many there were.
+    @discardableResult
+    public func apply(_ json: String) -> Int {
+        guard json != "[]", !json.isEmpty else { return 0 }
+        let td = CACurrentMediaTime()
+        guard let patches = try? decoder.decode([Patch].self, from: Data(json.utf8)) else {
+            log("bad patches: \(json.prefix(200))")
+            return 0
+        }
+        decodeMs = (CACurrentMediaTime() - td) * 1000
+        var stack = false
+        var reset = false
+        for p in patches {
+            switch p.op {
+            case "reset":
+                // A reload: the new app opens its screens again.
+                screens.removeAll()
+                order.removeAll()
+                reset = true
+            case "screen":
+                guard let id = p.s, screens[id] == nil else { continue }
+                let s = TernScreen(id: id)
+                s.host = self
+                s.url = p.url ?? ""
+                s.tabIndex = p.tab ?? 0
+                s.loadViewIfNeeded()
+                s.view.frame = currentNav.view.bounds
+                screens[id] = s
+                order.append(id)
+                stack = true
+            case "close":
+                guard let id = p.s else { continue }
+                screens.removeValue(forKey: id)
+                order.removeAll { $0 == id }
+                stack = true
+            case "title":
+                guard let id = p.s, let s = screens[id] else { continue }
+                s.navigationItem.title = p.title
+                stack = true
+            case "url":
+                if let id = p.s { screens[id]?.url = p.url ?? "" }
+            case "scheme":
+                useScheme(p.title ?? "light")
+            case "tabs":
+                showTabs(p.tabs ?? [])
+            case "tab":
+                if let tb = tabBar, let i = p.tab, i < (tb.viewControllers?.count ?? 0), tb.selectedIndex != i {
+                    tb.selectedIndex = i
+                }
+            case "bar":
+                if let id = p.s, let s = screens[id] { s.showBar(p.bar ?? []) }
+            case "focus":
+                if let id = p.s, let k = p.k { _ = screens[id]?.views[k]?.becomeFirstResponder() }
+            case "open":
+                if let u = p.url.flatMap(URL.init(string:)) { UIApplication.shared.open(u) }
+            default:
+                guard let s = p.s.flatMap({ screens[$0] }) ?? topScreen else { continue }
+                s.apply(p)
+            }
+        }
+        if stack || reset {
+            syncStack(animated: shown && !reset)
+        }
+        if !shown, !order.isEmpty {
+            shown = true
+            if verbose || UserDefaults.standard.bool(forKey: "TernVerbose") {
+                // The first frame with the first screen's views: the next
+                // display refresh.
+                DispatchQueue.main.async { [weak self] in
+                    self?.log(String(format: "first screen on screen %.0f ms after process start", TernHostController.sinceProcessStart() * 1000))
+                }
+            }
+            onStart?()
+            if let script = UserDefaults.standard.string(forKey: "TernScript") {
+                run(script.split(separator: ";").map(String.init))
+            }
+        }
+        return patches.count
+    }
+
+    /// sinceProcessStart is the time since the kernel started the process,
+    /// in seconds.
+    public static func sinceProcessStart() -> Double {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        sysctl(&mib, 4, &info, &size, nil, 0)
+        let t = info.kp_proc.p_un.__p_starttime
+        var now = timeval()
+        gettimeofday(&now, nil)
+        return Double(now.tv_sec - t.tv_sec) + Double(now.tv_usec - t.tv_usec) / 1e6
+    }
+
+    // MARK: Scripts
+
+    /// run runs steps, one a second, as a user would: for screenshots and
+    /// smoke tests (launch argument -TernScript "step;step"). Steps:
+    /// fill:N=text types text into the Nth text field of the top screen,
+    /// tap:Text taps the button or link that shows Text (tap:Text@1 the
+    /// second one), back goes back, tab:N shows tab N, bar:Text taps a
+    /// bar item or menu item, wait:S waits S seconds more, log:what logs
+    /// what.
+    public func run(_ steps: [String]) {
+        guard let step = steps.first else { return }
+        var delay = 1.0
+        let (verb, arg) = step.firstIndex(of: ":").map { (String(step[..<$0]), String(step[step.index(after: $0)...])) } ?? (step, "")
+        switch verb {
+        case "fill":
+            let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
+            let fields = topScreen?.ordered(TernField.self) ?? []
+            if parts.count == 2, let i = Int(parts[0]), i < fields.count {
+                fields[i].text = parts[1]
+                send(fields[i].node, "input", ["value": parts[1]])
+            } else {
+                log("script: no field for \(step)")
+            }
+        case "tap":
+            // tap:Text@N: the Nth (from 0) of several.
+            var text = arg, nth = 0
+            if let at = arg.lastIndex(of: "@"), let n = Int(arg[arg.index(after: at)...]) {
+                text = String(arg[..<at])
+                nth = n
+            }
+            if let v = topScreen?.tappable(showing: text, nth) {
+                if let b = v as? TernButton {
+                    b.sendActions(for: .touchUpInside)
+                } else if let t = v as? TernView {
+                    send(t.node, "click")
+                }
+            } else {
+                log("script: nothing shows \(arg)")
+            }
+        case "back":
+            currentNav.popViewController(animated: true)
+        case "tab":
+            // tab:N shows tab N, as a tap on the tab bar does.
+            if let tb = tabBar, let i = Int(arg), i < (tb.viewControllers?.count ?? 0) {
+                tb.selectedIndex = i
+                tabBarController(tb, didSelect: tb.viewControllers![i])
+            }
+        case "bar":
+            // bar:Text taps the bar item, or menu item, that shows Text.
+            if let node = topScreen?.barNodes[arg] {
+                send(node, "click")
+            } else {
+                log("script: no bar item \(arg)")
+            }
+        case "wait":
+            delay += Double(arg) ?? 1
+        default:
+            log("script: \(arg)")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.run(Array(steps.dropFirst()))
+        }
+    }
+
+    // MARK: Fonts
+
+    private struct FontKey: Hashable {
+        let key: String
+        let size: Double
+    }
+
+    public func font(_ key: String?, _ size: Double) -> UIFont {
+        let k = FontKey(key: key ?? "", size: size)
+        if let f = fontCache[k] { return f }
+        var f: UIFont
+        if let key, let name = fonts[key], let gf = UIFont(name: name, size: size) {
+            f = gf
+        } else if let key {
+            f = SystemFonts.font(key, size)
+        } else {
+            f = .systemFont(ofSize: size)
+        }
+        fontCache[k] = f
+        return f
+    }
+}
+
+/// One screen: a page of the app, with its own views.
+open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate {
+    public let id: Int
+    public var url = ""
+    /// The tab whose stack the screen is in.
+    public var tabIndex = 0
+    /// The nodes of the bar's items and menu items, by their text.
+    public private(set) var barNodes: [String: Int] = [:]
+    private var barSpec: [BarSpec] = []
+    public let scroll = UIScrollView()
+    public let page = UIView()
+    public private(set) var views: [String: UIView] = [:]
+    weak var host: TernHostController?
+
+    private var pool: [String: [UIView]] = [:]
+    private var reported: [Int: CGPoint] = [:]
+    private var applying = false
+
+    init(id: Int) {
+        self.id = id
+        super.init(nibName: nil, bundle: nil)
+    }
+    required public init?(coder: NSCoder) { fatalError() }
+
+    open override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        scroll.frame = view.bounds
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scroll.alwaysBounceVertical = true
+        scroll.keyboardDismissMode = .interactive
+        scroll.contentInsetAdjustmentBehavior = .always
+        scroll.delegate = self
+        scroll.addSubview(page)
+        view.addSubview(scroll)
+        setContentScrollView(scroll, for: .top)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardChanged(_:)),
+            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// The area layout fills: the safe area's width, and its height.
+    var contentArea: CGSize {
+        view.bounds.inset(by: view.safeAreaInsets).size
+    }
+
+    open override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        host?.screenResized(self)
+    }
+
+    // MARK: Events
+
+    @objc private func tapped(_ sender: UITapGestureRecognizer) {
+        if let v = sender.view as? TernView { host?.send(v.node, "click") }
+    }
+
+    @objc private func pressed(_ sender: TernButton) {
+        host?.send(sender.node, "click")
+    }
+
+    @objc private func toggled(_ sender: TernCheck) {
+        sender.checked.toggle()
+        host?.send(sender.node, "change", ["checked": sender.checked])
+        host?.send(sender.node, "click")
+    }
+
+    @objc private func edited(_ sender: TernField) {
+        // Wait for a composition (IME, marked text) to end.
+        guard sender.markedTextRange == nil else { return }
+        host?.send(sender.node, "input", ["value": sender.text ?? ""])
+    }
+
+    public func textFieldDidBeginEditing(_ field: UITextField) {
+        if let f = field as? TernField { host?.send(f.node, "focus") }
+    }
+
+    public func textFieldDidEndEditing(_ field: UITextField) {
+        if let f = field as? TernField {
+            host?.send(f.node, "change", ["value": f.text ?? ""])
+            host?.send(f.node, "blur")
+            host?.send(f.node, "focusout")
+        }
+    }
+
+    public func textViewDidBeginEditing(_ tv: UITextView) {
+        if let a = tv as? TernTextArea { host?.send(a.node, "focus") }
+    }
+
+    public func textViewDidChange(_ tv: UITextView) {
+        guard let a = tv as? TernTextArea, tv.markedTextRange == nil else { return }
+        a.updateHint()
+        host?.send(a.node, "input", ["value": tv.text ?? ""])
+    }
+
+    public func textViewDidEndEditing(_ tv: UITextView) {
+        if let a = tv as? TernTextArea {
+            host?.send(a.node, "change", ["value": tv.text ?? ""])
+            host?.send(a.node, "blur")
+            host?.send(a.node, "focusout")
+        }
+    }
+
+    @objc private func switched(_ sender: TernSwitch) {
+        host?.send(sender.node, "change", ["checked": sender.isOn])
+        host?.send(sender.node, "click")
+    }
+
+    @objc private func slid(_ sender: TernSlider) {
+        let v = sender.snapped()
+        guard v != sender.sent else { return }
+        sender.sent = v
+        host?.send(sender.node, "input", ["value": v])
+    }
+
+    @objc private func slideEnded(_ sender: TernSlider) {
+        sender.value = Float(sender.sent) ?? sender.value
+        host?.send(sender.node, "change", ["value": sender.sent])
+    }
+
+    @objc private func dated(_ sender: TernDate) {
+        let v = sender.string()
+        host?.send(sender.node, "input", ["value": v])
+        host?.send(sender.node, "change", ["value": v])
+    }
+
+    // MARK: The navigation bar
+
+    /// showBar puts the page's bar items (data-native-bar) into the
+    /// navigation bar: buttons, and menus of them.
+    func showBar(_ items: [BarSpec]) {
+        guard items != barSpec else { return }
+        barSpec = items
+        barNodes = [:]
+        func image(_ name: String?) -> UIImage? { name.flatMap { $0.isEmpty ? nil : UIImage(systemName: $0) } }
+        func action(_ it: BarSpec) -> UIAction {
+            let node = it.n ?? 0
+            if let t = it.s, node != 0 { barNodes[t] = node }
+            let a = UIAction(title: it.s ?? "", image: image(it.i)) { [weak self] _ in self?.host?.send(node, "click") }
+            if it.off == true { a.attributes = .disabled }
+            return a
+        }
+        func button(_ it: BarSpec) -> UIBarButtonItem {
+            if let sub = it.items, !sub.isEmpty {
+                let b = UIBarButtonItem(image: image(it.i) ?? UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(action)))
+                b.accessibilityLabel = it.s
+                return b
+            }
+            let a = action(it)
+            let b = image(it.i) != nil ? UIBarButtonItem(image: image(it.i), primaryAction: a) : UIBarButtonItem(title: it.s, primaryAction: a)
+            b.accessibilityLabel = it.s
+            b.isEnabled = it.off != true
+            return b
+        }
+        let lead = items.filter { $0.lead == true }.map(button)
+        // UIKit lays trailing items out from the right edge: reversed,
+        // they read in the page's order.
+        let trail = items.filter { $0.lead != true }.map(button).reversed()
+        navigationItem.leftBarButtonItems = lead.isEmpty ? nil : lead
+        navigationItem.leftItemsSupplementBackButton = true
+        navigationItem.rightBarButtonItems = trail.isEmpty ? nil : Array(trail)
+    }
+
+    public func textFieldShouldReturn(_ field: UITextField) -> Bool {
+        if let f = field as? TernField {
+            f.resignFirstResponder()
+            host?.send(f.node, "keydown", ["key": "Enter"])
+        }
+        return false
+    }
+
+    /// The page's offset as Go counts it: from the top of the content,
+    /// under the navigation bar.
+    private func offset(_ sv: UIScrollView) -> CGPoint {
+        guard sv === scroll else { return sv.contentOffset }
+        let inset = sv.adjustedContentInset
+        return CGPoint(x: sv.contentOffset.x + inset.left, y: sv.contentOffset.y + inset.top)
+    }
+
+    /// Scrolling tells Go when a scroll view has moved far enough that
+    /// other rows come into view.
+    public func scrollViewDidScroll(_ sv: UIScrollView) {
+        guard !applying else { return }
+        let node = (sv as? TernScroll)?.node ?? 0
+        let o = offset(sv)
+        let last = reported[node] ?? .zero
+        let step = max(40, min(sv.bounds.height, sv.bounds.width) / 4)
+        if abs(o.y - last.y) >= step || abs(o.x - last.x) >= step {
+            reportScroll(node, o)
+        }
+    }
+
+    public func scrollViewDidEndDecelerating(_ sv: UIScrollView) {
+        reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv))
+    }
+
+    public func scrollViewDidEndDragging(_ sv: UIScrollView, willDecelerate: Bool) {
+        if !willDecelerate { reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv)) }
+    }
+
+    public func reportScroll(_ node: Int, _ o: CGPoint) {
+        reported[node] = o
+        host?.scrolled(id, node, o)
+    }
+
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, view.window != nil else { return }
+        let local = view.convert(end, from: nil)
+        let overlap = max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
+        scroll.contentInset.bottom = overlap
+        scroll.verticalScrollIndicatorInsets.bottom = overlap
+    }
+
+    /// ordered returns the screen's views of a kind, top to bottom.
+    func ordered<T: UIView>(_: T.Type) -> [T] {
+        views.values.compactMap { $0 as? T }.sorted {
+            let a = $0.convert(CGPoint.zero, to: page), b = $1.convert(CGPoint.zero, to: page)
+            return a.y != b.y ? a.y < b.y : a.x < b.x
+        }
+    }
+
+    /// tappable returns the button or tappable box around the text.
+    func tappable(showing text: String, _ nth: Int = 0) -> UIView? {
+        var seen = 0
+        for l in ordered(TernLabel.self) where l.text?.trimmingCharacters(in: .whitespaces) == text {
+            var v: UIView? = l
+            while let c = v, c !== page {
+                if c is TernButton || (c as? TernBox)?.tap?.isEnabled == true || (c as? TernImage)?.tap?.isEnabled == true {
+                    if seen == nth { return c }
+                    seen += 1
+                    break
+                }
+                v = c.superview
+            }
+        }
+        return nil
+    }
+
+    // MARK: Patches
+
+    /// apply applies one patch to this screen's views.
+    public func apply(_ p: Patch) {
+        applying = true
+        defer { applying = false }
+        switch p.op {
+        case "page":
+            page.frame = CGRect(x: 0, y: 0, width: p.w ?? 0, height: p.h ?? 0)
+            scroll.contentSize = page.frame.size
+            if let bg = p.bg, bg[3] > 0 {
+                scroll.backgroundColor = color(bg)
+                view.backgroundColor = color(bg)
+            } else {
+                scroll.backgroundColor = nil
+                view.backgroundColor = .systemBackground
+            }
+        case "offset":
+            if let k = p.k, !k.isEmpty {
+                if let sv = views[k] as? TernScroll {
+                    sv.contentOffset = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
+                    reported[sv.node] = sv.contentOffset
+                }
+            } else {
+                let inset = scroll.adjustedContentInset
+                scroll.contentOffset = CGPoint(x: (p.dx ?? 0) - inset.left, y: (p.dy ?? 0) - inset.top)
+                reported[0] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
+            }
+        case "del":
+            if let k = p.k, let v = views[k] {
+                v.removeFromSuperview()
+                drop(v)
+            }
+        case "add":
+            guard let k = p.k, let spec = p.v else { return }
+            if let old = views[k] {
+                old.removeFromSuperview()
+                drop(old)
+            }
+            let v = make(spec.t)
+            (v as? TernView)?.key = k
+            configure(v, spec)
+            insert(v, into: p.p ?? "", after: p.after)
+            views[k] = v
+        case "set":
+            guard let k = p.k, let spec = p.v, let v = views[k] else { return }
+            if kind(of: v) == spec.t {
+                configure(v, spec)
+                return
+            }
+            // Another kind: a new view in its place, with its children.
+            let nv = make(spec.t)
+            (nv as? TernView)?.key = k
+            configure(nv, spec)
+            for c in container(v).subviews { container(nv).addSubview(c) }
+            v.superview?.insertSubview(nv, aboveSubview: v)
+            v.removeFromSuperview()
+            views[k] = nv
+        case "move":
+            guard let k = p.k, let v = views[k] else { return }
+            v.removeFromSuperview()
+            insert(v, into: p.p ?? "", after: p.after)
+        case "shift":
+            guard let pk = p.p, let from = p.from.flatMap({ views[$0] }), let to = p.to.flatMap({ views[$0] }) else { return }
+            let parent = container(of: pk)
+            let subs = parent.subviews
+            guard let i = subs.firstIndex(of: from), let j = subs.firstIndex(of: to), i <= j else { return }
+            let dx = CGFloat(p.dx ?? 0), dy = CGFloat(p.dy ?? 0)
+            for v in subs[i...j] { v.frame = v.frame.offsetBy(dx: dx, dy: dy) }
+        default:
+            break
+        }
+    }
+
+    private func container(of key: String) -> UIView {
+        if key.isEmpty { return page }
+        return views[key].map(container) ?? page
+    }
+
+    private func container(_ v: UIView) -> UIView { (v as? TernScroll)?.content ?? v }
+
+    private func insert(_ v: UIView, into parentKey: String, after: String?) {
+        let parent = container(of: parentKey)
+        if let after, !after.isEmpty, let below = views[after], below.superview === parent {
+            parent.insertSubview(v, aboveSubview: below)
+        } else {
+            parent.insertSubview(v, at: 0)
+        }
+    }
+
+    /// drop forgets a removed view and its subtree, and keeps views for reuse.
+    private func drop(_ v: UIView) {
+        for c in container(v).subviews where c is TernView {
+            drop(c)
+            c.removeFromSuperview()
+        }
+        if let tv = v as? TernView {
+            if views[tv.key] === v { views[tv.key] = nil }
+        }
+        let k = kind(of: v)
+        if k == "text" || k == "box" || k == "rect", pool[k, default: []].count < 300 {
+            v.removeFromSuperview()
+            // A label in the pool keeps no text, so no bitmap of it: a
+            // label's backing store is its size times the screen's scale
+            // squared, and the pool holds hundreds.
+            (v as? UILabel)?.text = nil
+            pool[k, default: []].append(v)
+        }
+    }
+
+    private func kind(of v: UIView) -> String {
+        switch v {
+        case let b as TernBox: return b.isRect ? "rect" : "box"
+        case is TernScroll: return "scroll"
+        case is TernButton: return "button"
+        case is TernField: return "input"
+        case is TernTextArea: return "textarea"
+        case is TernSelect: return "select"
+        case is TernSwitch: return "switch"
+        case is TernSlider: return "range"
+        case is TernDate: return "date"
+        case is TernCheck: return "check"
+        case is TernLabel: return "text"
+        case is TernShape: return "shape"
+        case is TernImage: return "image"
+        default: return ""
+        }
+    }
+
+    private func make(_ kind: String) -> UIView {
+        if let v = pool[kind]?.popLast() { return v }
+        switch kind {
+        case "button":
+            let b = TernButton()
+            b.addTarget(self, action: #selector(pressed(_:)), for: .touchUpInside)
+            return b
+        case "input":
+            let f = TernField()
+            f.delegate = self
+            f.autocorrectionType = .default
+            f.returnKeyType = .done
+            f.addTarget(self, action: #selector(edited(_:)), for: .editingChanged)
+            return f
+        case "check":
+            let c = TernCheck()
+            c.addTarget(self, action: #selector(toggled(_:)), for: .touchUpInside)
+            return c
+        case "textarea":
+            let a = TernTextArea(frame: .zero, textContainer: nil)
+            a.delegate = self
+            return a
+        case "select":
+            let sel = TernSelect(frame: .zero)
+            sel.onPick = { [weak self, weak sel] v in
+                guard let self, let sel else { return }
+                self.host?.send(sel.node, "input", ["value": v])
+                self.host?.send(sel.node, "change", ["value": v])
+            }
+            return sel
+        case "switch":
+            let sw = TernSwitch()
+            sw.addTarget(self, action: #selector(switched(_:)), for: .valueChanged)
+            return sw
+        case "range":
+            let sl = TernSlider()
+            sl.addTarget(self, action: #selector(slid(_:)), for: .valueChanged)
+            sl.addTarget(self, action: #selector(slideEnded(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+            return sl
+        case "date":
+            let d = TernDate()
+            d.addTarget(self, action: #selector(dated(_:)), for: .valueChanged)
+            return d
+        case "text":
+            return TernLabel()
+        case "image":
+            return TernImage(frame: .zero)
+        case "shape":
+            return TernShape(frame: .zero)
+        case "scroll":
+            let s = TernScroll()
+            s.delegate = self
+            return s
+        case "rect":
+            let b = TernBox()
+            b.isRect = true
+            return b
+        default:
+            return TernBox()
+        }
+    }
+
+    private func configure(_ v: UIView, _ s: ViewSpec) {
+        (v as? TernView)?.node = s.n ?? 0
+        guard let host else { return }
+        if let l = v as? TernLabel {
+            let font = host.font(s.f, s.z ?? 16)
+            if l.font != font { l.font = font }
+            if l.text != s.s { l.text = s.s }
+            l.textColor = color(s.c)
+            // UIKit puts a label's baseline at ascender below its top.
+            let base = s.y + (s.b ?? s.h)
+            l.frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            return
+        }
+        let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
+        if v.frame != frame { v.frame = frame }
+        if let sh = v as? TernShape {
+            sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
+                   width: s.bw ?? 0, style: s.it)
+            return
+        }
+        v.backgroundColor = s.c[3] > 0 ? color(s.c) : nil
+        let r = min(s.r ?? 0, min(s.w, s.h) / 2)
+        v.layer.cornerRadius = r
+        if let rc = s.rc, rc != 0 {
+            var m: CACornerMask = []
+            if rc & 1 != 0 { m.insert(.layerMinXMinYCorner) }
+            if rc & 2 != 0 { m.insert(.layerMaxXMinYCorner) }
+            if rc & 4 != 0 { m.insert(.layerMaxXMaxYCorner) }
+            if rc & 8 != 0 { m.insert(.layerMinXMaxYCorner) }
+            v.layer.maskedCorners = m
+        } else {
+            v.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner, .layerMinXMaxYCorner]
+        }
+        v.layer.borderWidth = s.bw ?? 0
+        v.layer.borderColor = (s.bw ?? 0) > 0 ? color(s.bc).cgColor : nil
+        edges(v, s.be, frame.size)
+        v.alpha = 1 - (s.fd ?? 0)
+        v.isHidden = s.hd ?? false
+        v.clipsToBounds = s.cl ?? false
+        switch v {
+        case let b as TernButton:
+            b.accessibilityLabel = s.a11y
+        case let f as TernField:
+            f.font = host.font(s.f, s.z ?? 16)
+            f.textColor = color(s.fg)
+            f.placeholder = s.ph
+            f.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            switch s.it {
+            case "number": f.keyboardType = .decimalPad
+            case "email":
+                f.keyboardType = .emailAddress
+                f.autocapitalizationType = .none
+                f.autocorrectionType = .no
+                f.textContentType = .username
+            case "url":
+                f.keyboardType = .URL
+                f.autocapitalizationType = .none
+                f.autocorrectionType = .no
+            case "password":
+                f.autocapitalizationType = .none
+                f.autocorrectionType = .no
+                f.textContentType = .password
+            default: f.keyboardType = .default
+            }
+            f.isSecureTextEntry = s.it == "password"
+            // Only a value Go changed: what the user types is already
+            // there, and setting it again would move the caret.
+            let value = s.s ?? ""
+            if f.text != value && f.markedTextRange == nil { f.text = value }
+        case let a as TernTextArea:
+            let font = host.font(s.f, s.z ?? 16)
+            if a.font != font { a.font = font }
+            a.textColor = color(s.fg)
+            a.tintColor = nil
+            a.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            a.hint.text = s.ph
+            // As for a text field: only a value Go changed.
+            let value = s.s ?? ""
+            if a.text != value && a.markedTextRange == nil { a.text = value }
+            a.isEditable = s.off != true
+            a.updateHint()
+        case let sel as TernSelect:
+            sel.label.font = host.font(s.f, s.z ?? 16)
+            sel.label.textColor = color(s.fg)
+            sel.chevron.tintColor = color(s.fg).withAlphaComponent(0.6)
+            sel.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            sel.set(s.o ?? "", selected: Int(s.rg ?? "") ?? -1, text: s.s ?? "")
+            sel.isEnabled = s.off != true
+            sel.setNeedsLayout()
+        case let sw as TernSwitch:
+            if sw.isOn != (s.on ?? false) { sw.setOn(s.on ?? false, animated: sw.window != nil) }
+            sw.isEnabled = s.off != true
+            sw.backgroundColor = nil
+        case let sl as TernSlider:
+            sl.set(s.rg ?? "0 100 1", s.s ?? "50")
+            sl.isEnabled = s.off != true
+            sl.backgroundColor = nil
+        case let d as TernDate:
+            d.set(s.it ?? "date", s.s ?? "", s.rg ?? "")
+            d.isEnabled = s.off != true
+        case let c as TernCheck:
+            c.checked = s.on ?? false
+            c.radio = s.it == "radio"
+            c.tint = color(s.fg)
+        case let sc as TernScroll:
+            sc.clipsToBounds = true
+            sc.content.frame = CGRect(x: 0, y: 0, width: s.cw ?? s.w, height: s.ch ?? s.h)
+            sc.contentSize = sc.content.frame.size
+            sc.alwaysBounceVertical = s.sy ?? false
+            sc.alwaysBounceHorizontal = s.sx ?? false
+        case let img as TernImage:
+            img.load(s.u ?? "")
+            img.fit(s.fit)
+            img.clipsToBounds = true
+            img.accessibilityLabel = s.a11y
+            img.isAccessibilityElement = !(s.a11y ?? "").isEmpty
+            tappable(img, &img.tap, s.tap ?? false)
+        case let b as TernBox:
+            tappable(b, &b.tap, s.tap ?? false)
+            b.isUserInteractionEnabled = !b.isRect
+            b.accessibilityTraits = s.hdr == true ? .header : (s.tap == true ? .link : [])
+        default:
+            break
+        }
+        if let sw = v as? TernSwitch {
+            // A switch is its own size (51 by 31 points, larger since
+            // iOS 26): centered in the box layout gave it.
+            let size = sw.intrinsicContentSize
+            sw.frame = CGRect(x: s.x + (s.w - size.width) / 2, y: s.y + (s.h - size.height) / 2, width: size.width, height: size.height)
+        }
+        if s.nh == true { v.isUserInteractionEnabled = false }
+    }
+
+    private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {
+        if on && tap == nil {
+            let g = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            v.addGestureRecognizer(g)
+            tap = g
+        }
+        tap?.isEnabled = on
+        if on { v.isUserInteractionEnabled = true }
+    }
+
+    /// edges draws borders whose sides differ as four sublayers.
+    private func edges(_ v: UIView, _ spec: String?, _ size: CGSize) {
+        let old = v.layer.sublayers?.filter { $0.name == "tern.edge" } ?? []
+        guard let spec, !spec.isEmpty else {
+            old.forEach { $0.removeFromSuperlayer() }
+            return
+        }
+        let n = spec.split(separator: " ").compactMap { Double($0) }
+        guard n.count == 20 else { return }
+        var layers = old
+        while layers.count < 4 {
+            let l = CALayer()
+            l.name = "tern.edge"
+            v.layer.addSublayer(l)
+            layers.append(l)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for i in 0..<4 {
+            let w = n[i * 5]
+            let c = UIColor(red: n[i * 5 + 1], green: n[i * 5 + 2], blue: n[i * 5 + 3], alpha: n[i * 5 + 4])
+            let r: CGRect
+            switch i {
+            case 0: r = CGRect(x: 0, y: 0, width: size.width, height: w)
+            case 1: r = CGRect(x: size.width - w, y: 0, width: w, height: size.height)
+            case 2: r = CGRect(x: 0, y: size.height - w, width: size.width, height: w)
+            default: r = CGRect(x: 0, y: 0, width: w, height: size.height)
+            }
+            layers[i].frame = r
+            layers[i].backgroundColor = c.cgColor
+            layers[i].zPosition = 1000
+        }
+        CATransaction.commit()
+    }
+
+    private func color(_ c: [Double]) -> UIColor {
+        UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3])
+    }
+}
+
+/// DevListener hears from tern native dev, on another thread, that the
+/// bundle changed.
+final class DevListener: NSObject, TernnativeListenerProtocol {
+    private let onChange: () -> Void
+    init(_ onChange: @escaping () -> Void) { self.onChange = onChange }
+    func changed() {
+        DispatchQueue.main.async(execute: onChange)
+    }
+}
+
+/// Waker hears from Go, on another thread, that timers fired or responses
+/// came: the host then calls Tick.
+final class Waker: NSObject, TernnativeWakerProtocol {
+    private let onWake: () -> Void
+    init(_ onWake: @escaping () -> Void) { self.onWake = onWake }
+    func wake() { onWake() }
+}

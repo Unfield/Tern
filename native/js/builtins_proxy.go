@@ -17,8 +17,23 @@ func (p *proxyData) live() {
 	}
 }
 
+// Trap names as property keys, boxed once: a Proxy's traps run for
+// every access to a Svelte $state object.
+var (
+	trapApply                    PropKey = "apply"
+	trapConstruct                PropKey = "construct"
+	trapDefineProperty           PropKey = "defineProperty"
+	trapDeleteProperty           PropKey = "deleteProperty"
+	trapGet                      PropKey = "get"
+	trapGetOwnPropertyDescriptor PropKey = "getOwnPropertyDescriptor"
+	trapGetPrototypeOf           PropKey = "getPrototypeOf"
+	trapHas                      PropKey = "has"
+	trapOwnKeys                  PropKey = "ownKeys"
+	trapSet                      PropKey = "set"
+)
+
 // trap returns the handler's trap, or nil to use the target.
-func (p *proxyData) trap(name string) *Object {
+func (p *proxyData) trap(name PropKey) *Object {
 	p.live()
 	t := p.handler.Get(name)
 	if IsNullish(t) {
@@ -32,14 +47,14 @@ func (p *proxyData) trap(name string) *Object {
 }
 
 func (p *proxyData) get(key PropKey, receiver Value) Value {
-	if t := p.trap("get"); t != nil {
+	if t := p.trap(trapGet); t != nil {
 		return t.invoke(p.handler, p.target, key, receiver)
 	}
 	return p.target.GetFrom(key, receiver)
 }
 
 func (p *proxyData) set(key PropKey, v, receiver Value) {
-	if t := p.trap("set"); t != nil {
+	if t := p.trap(trapSet); t != nil {
 		if !Truthy(t.invoke(p.handler, p.target, key, v, receiver)) {
 			panic(TypeErrorf("'set' on proxy: trap returned falsish for property '%s'", keyName(key)))
 		}
@@ -53,14 +68,14 @@ func (p *proxyData) set(key PropKey, v, receiver Value) {
 }
 
 func (p *proxyData) has(key PropKey) bool {
-	if t := p.trap("has"); t != nil {
+	if t := p.trap(trapHas); t != nil {
 		return Truthy(t.invoke(p.handler, p.target, key))
 	}
 	return p.target.Has(key)
 }
 
 func (p *proxyData) deleteProperty(key PropKey) bool {
-	if t := p.trap("deleteProperty"); t != nil {
+	if t := p.trap(trapDeleteProperty); t != nil {
 		return Truthy(t.invoke(p.handler, p.target, key))
 	}
 	return p.target.Delete(key)
@@ -69,14 +84,14 @@ func (p *proxyData) deleteProperty(key PropKey) bool {
 // ownDescriptor is the trap's descriptor object, or the target's, or
 // undefined.
 func (p *proxyData) ownDescriptor(key PropKey) Value {
-	if t := p.trap("getOwnPropertyDescriptor"); t != nil {
+	if t := p.trap(trapGetOwnPropertyDescriptor); t != nil {
 		return t.invoke(p.handler, p.target, key)
 	}
 	return p.target.descriptor(p.rt, key)
 }
 
 func (p *proxyData) ownKeys(onlyEnumerable, withSymbols bool) []PropKey {
-	t := p.trap("ownKeys")
+	t := p.trap(trapOwnKeys)
 	if t == nil {
 		return p.target.OwnKeys(onlyEnumerable, withSymbols)
 	}
@@ -103,7 +118,7 @@ func (p *proxyData) ownKeys(onlyEnumerable, withSymbols bool) []PropKey {
 }
 
 func (p *proxyData) defineProperty(key PropKey, desc *Object) {
-	if t := p.trap("defineProperty"); t != nil {
+	if t := p.trap(trapDefineProperty); t != nil {
 		if !Truthy(t.invoke(p.handler, p.target, key, desc)) {
 			panic(TypeErrorf("'defineProperty' on proxy: trap returned falsish for property '%s'", keyName(key)))
 		}
@@ -113,14 +128,14 @@ func (p *proxyData) defineProperty(key PropKey, desc *Object) {
 }
 
 func (p *proxyData) getPrototypeOf() Value {
-	if t := p.trap("getPrototypeOf"); t != nil {
+	if t := p.trap(trapGetPrototypeOf); t != nil {
 		return t.invoke(p.handler, p.target)
 	}
 	return orUndefinedNull(p.target.proto)
 }
 
 func (p *proxyData) hasOwn(key PropKey) bool {
-	if t := p.trap("getOwnPropertyDescriptor"); t != nil {
+	if t := p.trap(trapGetOwnPropertyDescriptor); t != nil {
 		return t.invoke(p.handler, p.target, key) != Undefined
 	}
 	return p.target.HasOwn(key)
@@ -136,21 +151,21 @@ func orUndefinedNull(o *Object) Value {
 // NewProxy is new Proxy(target, handler).
 func (rt *Realm) NewProxy(target, handler *Object) *Object {
 	p := &proxyData{rt: rt, target: target, handler: handler}
-	o := &Object{proto: target.proto, shape: &Shape{dict: true}, proxy: p, Class: target.Class}
+	o := &Object{proto: target.proto, shape: &Shape{dict: true}, x: &objectExt{proxy: p}, Class: target.Class}
 	if target.call != nil {
 		o.realm = rt
 		o.call = func(this Value, args []Value) Value {
-			if t := p.trap("apply"); t != nil {
+			if t := p.trap(trapApply); t != nil {
 				return t.invoke(p.handler, p.target, this, rt.NewArray(append([]Value(nil), args...)))
 			}
 			return p.target.invoke(this, args...)
 		}
-		if target.construct != nil {
-			o.construct = func(args []Value, nt *Object) Value {
+		if target.constructOf() != nil {
+			o.mut().construct = func(args []Value, nt *Object) Value {
 				if nt == o {
 					nt = p.target
 				}
-				if t := p.trap("construct"); t != nil {
+				if t := p.trap(trapConstruct); t != nil {
 					r := t.invoke(p.handler, p.target, rt.NewArray(append([]Value(nil), args...)), nt)
 					if _, ok := r.(*Object); !ok {
 						panic(TypeErrorf("proxy [[Construct]] must return an object"))
@@ -181,7 +196,7 @@ func (rt *Realm) setupProxy() {
 	rt.method(ctor, "revocable", 2, func(_ Value, args []Value) Value {
 		p := rt.NewProxy(toObject(Arg(args, 0), "Proxy target"), toObject(Arg(args, 1), "Proxy handler"))
 		revoke := rt.NewFunction("", 0, func(Value, []Value) Value {
-			p.proxy.handler = nil
+			p.proxyOf().handler = nil
 			return Undefined
 		})
 		return rt.Obj("proxy", p, "revoke", revoke)
@@ -224,8 +239,8 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "getOwnPropertyDescriptor", 2, func(_ Value, args []Value) Value {
 		o := target(args, "getOwnPropertyDescriptor")
-		if o.proxy != nil {
-			return o.proxy.ownDescriptor(ToPropertyKey(Arg(args, 1)))
+		if o.proxyOf() != nil {
+			return o.proxyOf().ownDescriptor(ToPropertyKey(Arg(args, 1)))
 		}
 		return o.descriptor(rt, ToPropertyKey(Arg(args, 1)))
 	})
@@ -236,8 +251,8 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "getPrototypeOf", 1, func(_ Value, args []Value) Value {
 		o := target(args, "getPrototypeOf")
-		if o.proxy != nil {
-			return o.proxy.getPrototypeOf()
+		if o.proxyOf() != nil {
+			return o.proxyOf().getPrototypeOf()
 		}
 		return orUndefinedNull(o.proto)
 	})
@@ -267,13 +282,13 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "construct", 2, func(_ Value, args []Value) Value {
 		f, ok := Arg(args, 0).(*Object)
-		if !ok || f.construct == nil {
+		if !ok || f.constructOf() == nil {
 			panic(TypeErrorf("Reflect.construct target is not a constructor"))
 		}
 		nt := f
 		if len(args) > 2 {
 			n, ok := args[2].(*Object)
-			if !ok || n.construct == nil {
+			if !ok || n.constructOf() == nil {
 				panic(TypeErrorf("Reflect.construct newTarget is not a constructor"))
 			}
 			nt = n

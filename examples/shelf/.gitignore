@@ -6,3 +6,4 @@ tern_native.gen.go
 shelf.db*
 test-results/
 playwright-report/
+dist/

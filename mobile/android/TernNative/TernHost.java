@@ -1,0 +1,1180 @@
+package land.tern.host;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import ternnative.Ternnative;
+
+/**
+ * Tern Native's Android host (experimental): it shows a Tern Native app as
+ * Android views. The Go side (package mobile) lays the app out and sends
+ * patches; this applies them to trees of views that mirror the elements,
+ * and sends taps, text input and scrolling back. Go runs on the main
+ * thread, inside each call. It is the Android counterpart of
+ * mobile/ios/TernNative/TernHost.swift, and behaves the same where the
+ * platforms allow.
+ *
+ * An app is a stack of screens: a Tern app's pages, which its router
+ * pushes and pops, or one screen for an app with one component; with tabs
+ * (tern.json's mobile.tabs), a bottom bar with a stack for each tab. Each
+ * screen has its own views, page, title and bar items. The top bar and the
+ * tab bar are the host's own views, so that the app needs no AndroidX.
+ * Timers and HTTP responses finish in Go on other threads; Go then wakes
+ * the host, which calls Tick on the main thread. The host follows the
+ * phone's dark mode: it tells Go, which lays an app with dark styles out
+ * again and says which scheme it used.
+ *
+ * In the dev host, the bundle runs in QuickJS and comes from tern native
+ * dev, which tells the app when it changed; the host then reloads it, off
+ * the main thread.
+ */
+public final class TernHost {
+    /** Logs a line: errors, and timings when verbose. */
+    public interface Logger {
+        void log(String line);
+    }
+
+    final Activity activity;
+    private final float d;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService loader = Executors.newSingleThreadExecutor();
+
+    private final FrameLayout frame;
+    private final LinearLayout column;
+    private final View topSpace, bottomSpace;
+    private final LinearLayout bar;
+    private final ImageView backButton;
+    private final TextView titleView;
+    private final LinearLayout actions;
+    private final FrameLayout content;
+    private final LinearLayout tabBar;
+    private final View barLine, tabLine;
+
+    /** The screens, by id, and their order in the stacks. */
+    final Map<Integer, TernScreen> screens = new HashMap<>();
+    final List<Integer> order = new ArrayList<>();
+    private List<TabSpec> tabSpecs = new ArrayList<>();
+    private String tabsKey = "";
+    private int activeTab;
+    private TernScreen shownScreen;
+    private String shownBar = "";
+
+    /** The root component's props (JSON); "" for tern.json's. */
+    public String props = "";
+    /** Called after the first screen is on screen. */
+    public Runnable onStart;
+    public Logger log = line -> Log.i("tern", line);
+    public boolean verbose;
+    /** The app's server: the TernServer extra, or the one the build has. */
+    public String server;
+    /** The dev server's URL in the dev host, null in an app. */
+    private String devServer;
+
+    private final Map<String, Typeface> goFonts = new HashMap<>();
+    private boolean started, shown, waking, running;
+    // The dev host loads the bundle off the main thread (see load).
+    private boolean loading, loadAgain, tickPending, darkPending, resizePending;
+    private boolean phoneDark, appDark;
+    private float vw, vh;
+    private View errorView;
+    private int navInset, imeInset;
+    private Object backCallback;
+    private boolean backRegistered;
+
+    public TernHost(Activity activity) {
+        this.activity = activity;
+        // Start needs the content's size, which comes after the first
+        // layout: meanwhile the app's modules run on another thread.
+        Ternnative.prepare();
+        d = activity.getResources().getDisplayMetrics().density;
+        Intent in = activity.getIntent();
+        if (in != null) {
+            server = in.getStringExtra("TernServer");
+            verbose = in.getBooleanExtra("TernVerbose", false);
+        }
+        phoneDark = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+
+        frame = new FrameLayout(activity);
+        column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        frame.addView(column, new FrameLayout.LayoutParams(-1, -1));
+
+        topSpace = new View(activity);
+        column.addView(topSpace, new LinearLayout.LayoutParams(-1, 0));
+
+        bar = new LinearLayout(activity);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(4), 0, px(4), 0);
+        backButton = new ImageView(activity);
+        backButton.setScaleType(ImageView.ScaleType.CENTER);
+        backButton.setContentDescription("Back");
+        backButton.setOnClickListener(v -> back());
+        bar.addView(backButton, new LinearLayout.LayoutParams(px(48), px(48)));
+        titleView = new TextView(activity);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        titleView.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+        tp.leftMargin = px(12);
+        bar.addView(titleView, tp);
+        actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(actions, new LinearLayout.LayoutParams(-2, -1));
+        column.addView(bar, new LinearLayout.LayoutParams(-1, px(64)));
+        barLine = new View(activity);
+        column.addView(barLine, new LinearLayout.LayoutParams(-1, Math.max(1, Math.round(d * 0.5f))));
+
+        content = new FrameLayout(activity);
+        column.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        tabLine = new View(activity);
+        column.addView(tabLine, new LinearLayout.LayoutParams(-1, Math.max(1, Math.round(d * 0.5f))));
+        tabBar = new LinearLayout(activity);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        column.addView(tabBar, new LinearLayout.LayoutParams(-1, px(68)));
+        bottomSpace = new View(activity);
+        column.addView(bottomSpace, new LinearLayout.LayoutParams(-1, 0));
+        bar.setVisibility(View.GONE);
+        barLine.setVisibility(View.GONE);
+        tabBar.setVisibility(View.GONE);
+        tabLine.setVisibility(View.GONE);
+
+        frame.setOnApplyWindowInsetsListener((v, ins) -> {
+            Insets sys = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            Insets ime = ins.getInsets(WindowInsets.Type.ime());
+            size(topSpace, sys.top);
+            size(bottomSpace, sys.bottom);
+            column.setPadding(sys.left, 0, sys.right, 0);
+            navInset = sys.bottom;
+            imeInset = ime.bottom;
+            keyboard();
+            return WindowInsets.CONSUMED;
+        });
+        content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) main.post(this::contentResized);
+        });
+        colors();
+    }
+
+    /** The view to show: the activity's content. */
+    public View root() { return frame; }
+
+    private int px(float pt) { return Math.round(pt * d); }
+
+    private static void size(View v, int h) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp.height == h) return;
+        lp.height = h;
+        v.setLayoutParams(lp);
+    }
+
+    /** keyboard makes room for the keyboard under the shown screen's page. */
+    private void keyboard() {
+        int below = navInset + (tabBar.getVisibility() == View.VISIBLE ? tabBar.getHeight() + tabLine.getHeight() : 0);
+        int kb = Math.max(0, imeInset - below);
+        for (TernScreen s : screens.values()) s.keyboard(s == shownScreen ? kb : 0);
+    }
+
+    /** The launch arguments: the "args" extra, split at spaces (as -bench). */
+    public List<String> arguments() {
+        Intent in = activity.getIntent();
+        String a = in == null ? null : in.getStringExtra("args");
+        if (a == null || a.trim().isEmpty()) return new ArrayList<>();
+        return new ArrayList<>(Arrays.asList(a.trim().split("\\s+")));
+    }
+
+    /** argument returns the launch argument after name, or null. */
+    public String argument(String name) {
+        List<String> args = arguments();
+        int i = args.indexOf(name);
+        return i >= 0 && i + 1 < args.size() ? args.get(i + 1) : null;
+    }
+
+    // Colors: the app's scheme decides the bars' (Go says which, in a scheme
+    // patch); until then, the phone's.
+
+    boolean dark() { return appDark; }
+
+    int background() { return appDark ? 0xff000000 : 0xffffffff; }
+
+    private int barColor() { return appDark ? 0xff1c1b1f : 0xfff7f7f8; }
+
+    private int textColor() { return appDark ? 0xffe6e1e5 : 0xff1c1b1f; }
+
+    private int secondaryColor() { return appDark ? 0xff9aa0a6 : 0xff5f6368; }
+
+    int accent() { return appDark ? 0xffa8c7fa : 0xff0b57d0; }
+
+    /** A context in the app's scheme, for platform controls and menus. */
+    Context themed() {
+        return new ContextThemeWrapper(activity, appDark
+                ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light);
+    }
+
+    int dialogTheme() {
+        return appDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
+
+    private void colors() {
+        int barBg = barColor();
+        bar.setBackgroundColor(barBg);
+        tabBar.setBackgroundColor(barBg);
+        barLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
+        tabLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
+        titleView.setTextColor(textColor());
+        backButton.setImageDrawable(Icons.back(px(24), textColor()));
+        frame.setBackgroundColor(background());
+        edges();
+        WindowInsetsController c = activity.getWindow().getInsetsController();
+        if (c != null) {
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            c.setSystemBarsAppearance(appDark ? 0 : light, light);
+        }
+        shownBar = "";
+        tabsKey = "";
+        if (!tabSpecs.isEmpty()) {
+            List<TabSpec> t = tabSpecs;
+            tabSpecs = new ArrayList<>();
+            showTabs(t);
+        }
+        for (TernScreen s : screens.values()) s.restyle();
+        if (started) syncStack(false);
+    }
+
+    /** edges colors the areas under the status bar and the navigation bar
+     * as what is next to them. */
+    private void edges() {
+        int top = bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        topSpace.setBackgroundColor(top);
+        bottomSpace.setBackgroundColor(bottom);
+    }
+
+    private int screenColor() {
+        if (shownScreen != null && shownScreen.getBackground() instanceof android.graphics.drawable.ColorDrawable) {
+            return ((android.graphics.drawable.ColorDrawable) shownScreen.getBackground()).getColor();
+        }
+        return background();
+    }
+
+    // Dark mode.
+
+    /** phoneDark tells Go the phone's scheme when it changes. */
+    void phoneDark(boolean dark) {
+        if (dark == phoneDark) return;
+        phoneDark = dark;
+        if (!started) return;
+        if (loading) {
+            darkPending = true;
+            return;
+        }
+        long t0 = System.nanoTime();
+        int n = apply(Ternnative.setDark(dark));
+        if (verbose) log.log(String.format(Locale.US, "scheme %s: %.2f ms, %d patches; go %s", dark ? "dark" : "light", ms(t0), n, Ternnative.stats()));
+    }
+
+    /** useScheme shows the bars, the status bar and the controls in the
+     * scheme the app is laid out in. */
+    private void useScheme(String scheme) {
+        boolean dark = "dark".equals(scheme);
+        if (dark == appDark) return;
+        appDark = dark;
+        colors();
+    }
+
+    // Starting.
+
+    private void contentResized() {
+        int w = content.getWidth(), h = content.getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (!started) {
+            started = true;
+            start(w / d, h / d);
+            return;
+        }
+        if (Math.abs(w / d - vw) < 0.5 && Math.abs(h / d - vh) < 0.5) return;
+        if (loading || !running) {
+            resizePending = true;
+            return;
+        }
+        vw = w / d;
+        vh = h / d;
+        apply(Ternnative.resize(vw, vh));
+    }
+
+    private void start(float w, float h) {
+        try {
+            Ternnative.setFonts(new SystemFonts(d));
+        } catch (Exception e) {
+            log.log("system font: " + e.getMessage());
+        }
+        Ternnative.setDataDir(new File(activity.getFilesDir(), "tern").getPath());
+        String s = server != null ? server : Ternnative.server();
+        if (s != null && !s.isEmpty()) {
+            String local = emulatorLocal(s);
+            if (server != null || !local.equals(s)) Ternnative.setServer(local);
+        }
+        Ternnative.setWaker(this::wake);
+        Ternnative.setDark(phoneDark);
+        startDev();
+        vw = w;
+        vh = h;
+        if (devServer != null) {
+            waitForDev(null);
+            load();
+            return;
+        }
+        long t = System.nanoTime();
+        String json;
+        try {
+            json = Ternnative.start(w, h, props);
+        } catch (Exception e) {
+            fail("The app couldn't start", e.getMessage());
+            return;
+        }
+        registerFonts();
+        apply(json);
+        running = true;
+        Ternnative.shown(ms(t));
+    }
+
+    /** isEmulator reports whether the app runs in the Android emulator. */
+    public static boolean isEmulator() {
+        return Build.FINGERPRINT.startsWith("generic") || Build.FINGERPRINT.contains("emulator")
+                || Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish") || Build.PRODUCT.contains("sdk");
+    }
+
+    /** emulatorLocal points a server on the Mac's loopback (127.0.0.1,
+     * localhost) at the Mac from the emulator, where it is 10.0.2.2. */
+    static String emulatorLocal(String url) {
+        if (!isEmulator()) return url;
+        try {
+            URI u = new URI(url);
+            String h = u.getHost();
+            if (h == null || !(h.equals("127.0.0.1") || h.equals("localhost") || h.equals("[::1]") || h.equals("::1"))) return url;
+            return new URI(u.getScheme(), u.getUserInfo(), "10.0.2.2", u.getPort(), u.getPath(), u.getQuery(), u.getFragment()).toString();
+        } catch (Exception e) {
+            return url;
+        }
+    }
+
+    static double ms(long since) { return (System.nanoTime() - since) / 1e6; }
+
+    // Waking.
+
+    /** wake runs on any thread: Go has timers or responses for Tick. */
+    private void wake() {
+        main.post(() -> {
+            if (waking) return;
+            waking = true;
+            // Let a burst of wakes through as one Tick.
+            main.post(() -> {
+                waking = false;
+                tick();
+            });
+        });
+    }
+
+    /** tick delivers timers and responses to the app and applies the patches. */
+    public void tick() {
+        if (loading) {
+            tickPending = true;
+            return;
+        }
+        long t0 = System.nanoTime();
+        String out;
+        try {
+            out = Ternnative.tick();
+        } catch (Exception e) {
+            report("timer or response", e);
+            return;
+        }
+        int n = apply(out);
+        if (verbose && n > 0) log.log(String.format(Locale.US, "tick: %.2f ms, %d patches; go %s", ms(t0), n, Ternnative.stats()));
+    }
+
+    private void report(String what, Exception e) {
+        if (devServer != null) fail("Error in " + what, e.getMessage());
+        else log.log(what + ": " + e.getMessage());
+    }
+
+    // The dev host.
+
+    /** startDev connects the dev host to tern native dev: the URL comes
+     * from the TernDevURL extra, which tern native dev passes; launched
+     * from the home screen, from the last launch by tern native dev, or in
+     * the emulator from the Mac's address there (10.0.2.2), or else from
+     * the manifest (the Mac's Bonjour name). */
+    private void startDev() {
+        if (!Ternnative.isDevHost()) return;
+        SharedPreferences prefs = activity.getSharedPreferences("tern", Context.MODE_PRIVATE);
+        Intent in = activity.getIntent();
+        String arg = in == null ? null : in.getStringExtra("TernDevURL");
+        if (arg != null) prefs.edit().putString("TernLastDevURL", arg).apply();
+        String url = arg != null ? arg : prefs.getString("TernLastDevURL", null);
+        if (url == null) url = isEmulator() ? "http://10.0.2.2:8790" : meta("TernDevURL");
+        devServer = url == null ? "" : url;
+        Ternnative.configure(devServer);
+        Ternnative.watch(() -> main.post(this::reload));
+    }
+
+    private String meta(String key) {
+        try {
+            ApplicationInfo ai = activity.getPackageManager().getApplicationInfo(activity.getPackageName(), PackageManager.GET_META_DATA);
+            return ai.metaData == null ? null : ai.metaData.getString(key);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** reload loads the bundle from tern native dev again, after a change
+     * or when tern native dev comes back. */
+    public void reload() {
+        if (!started || devServer == null) return;
+        load();
+    }
+
+    /** load fetches the bundle from tern native dev and runs it, off the
+     * main thread: tern native dev may be slow, stopped or out of reach,
+     * and Android stops an app whose main thread doesn't answer for a few
+     * seconds. Ticks and events wait until it is done. */
+    private void load() {
+        if (loading) {
+            loadAgain = true;
+            return;
+        }
+        loading = true;
+        final boolean first = !running;
+        final float w = vw, h = vh;
+        final String p = props;
+        final long t = System.nanoTime();
+        loader.execute(() -> {
+            String json = null;
+            Exception err = null;
+            try {
+                json = first ? Ternnative.start(w, h, p) : Ternnative.reload();
+            } catch (Exception e) {
+                err = e;
+            }
+            final String out = json;
+            final Exception e = err;
+            main.post(() -> {
+                loading = false;
+                loaded(out, e, t);
+                if (darkPending) {
+                    darkPending = false;
+                    apply(Ternnative.setDark(phoneDark));
+                }
+                if (resizePending && running) {
+                    resizePending = false;
+                    contentResized();
+                }
+                if (loadAgain) {
+                    loadAgain = false;
+                    load();
+                } else if (tickPending) {
+                    tickPending = false;
+                    tick();
+                }
+            });
+        });
+    }
+
+    private void loaded(String json, Exception err, long t) {
+        if (err != null) {
+            String msg = String.valueOf(err.getMessage());
+            if (msg.startsWith("can't reach tern native dev")) {
+                // Watch starts the app when tern native dev is back.
+                if (running) log.log(msg);
+                else waitForDev(msg);
+            } else {
+                fail(running ? "Build or start failed" : "The app couldn't start in the dev host", msg);
+            }
+            return;
+        }
+        hideError();
+        registerFonts();
+        int n = apply(json);
+        running = true;
+        Ternnative.shown(ms(t));
+        if (verbose) log.log("loaded: " + n + " patches");
+    }
+
+    /** waitForDev says that the dev host waits for tern native dev, and how
+     * to start it; detail is why the last try failed. */
+    private void waitForDev(String detail) {
+        if (errorView != null) frame.removeView(errorView);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(px(32), px(32), px(32), px(32));
+        box.setBackgroundColor(phoneDark ? 0xff000000 : 0xffffffff);
+        box.setClickable(true);
+        ProgressBar spin = new ProgressBar(activity);
+        spin.setIndeterminate(true);
+        box.addView(spin, new LinearLayout.LayoutParams(px(36), px(36)));
+        TextView text = new TextView(activity);
+        text.setGravity(Gravity.CENTER);
+        int fg = phoneDark ? 0xffe6e1e5 : 0xff1c1b1f, dim = phoneDark ? 0xff9aa0a6 : 0xff5f6368;
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        span(b, "Waiting for tern native dev\n\n", fg, 1.25f, Typeface.BOLD, false);
+        span(b, "On your Mac, in your app's folder:\n", dim, 1f, Typeface.NORMAL, false);
+        span(b, "go tool tern native dev -android\n\n", fg, 0.95f, Typeface.NORMAL, true);
+        span(b, isEmulator()
+                ? "The app starts as soon as tern native dev answers at\n"
+                : "The phone and the Mac need the same network (or adb reverse tcp:8790 tcp:8790 over USB). The app starts as soon as tern native dev answers at\n",
+                dim, 1f, Typeface.NORMAL, false);
+        span(b, devServer == null ? "" : devServer, fg, 0.95f, Typeface.NORMAL, true);
+        if (detail != null) span(b, "\n\n" + detail, dim, 0.8f, Typeface.NORMAL, false);
+        text.setText(b);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = px(16);
+        box.addView(text, lp);
+        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        errorView = box;
+    }
+
+    private static void span(SpannableStringBuilder b, String s, int color, float size, int style, boolean mono) {
+        int start = b.length();
+        b.append(s);
+        int end = b.length();
+        b.setSpan(new ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (size != 1f) b.setSpan(new RelativeSizeSpan(size), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (style != Typeface.NORMAL) b.setSpan(new StyleSpan(style), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (mono) b.setSpan(new TypefaceSpan("monospace"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /** fail shows an error over the app: red, with the message. In the dev
+     * host it goes away with the next reload that works, or with a tap. */
+    public void fail(String title, String message) {
+        log.log(title + ": " + message);
+        if (errorView != null) frame.removeView(errorView);
+        ScrollView box = new ScrollView(activity);
+        box.setBackgroundColor(Color.rgb(191, 26, 26));
+        TextView text = new TextView(activity);
+        text.setTextIsSelectable(false);
+        text.setPadding(px(16), topSpace.getHeight() + px(12), px(16), px(24));
+        SpannableStringBuilder b = new SpannableStringBuilder();
+        span(b, title + "\n\n", 0xffffffff, 1.4f, Typeface.BOLD, false);
+        span(b, message == null ? "" : message, 0xffffffff, 0.9f, Typeface.NORMAL, true);
+        if (devServer != null) span(b, "\n\nFix the code and save: the app reloads. Tap to dismiss.", 0xbfffffff, 1f, Typeface.NORMAL, false);
+        text.setText(b);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        text.setOnClickListener(v -> hideError());
+        box.addView(text, new ScrollView.LayoutParams(-1, -2));
+        frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        errorView = box;
+    }
+
+    public void hideError() {
+        if (errorView != null) frame.removeView(errorView);
+        errorView = null;
+    }
+
+    /** registerFonts writes the Go fonts views may name to files, as
+     * Android loads typefaces, so that text in them is as wide here as in
+     * the layout. */
+    private void registerFonts() {
+        long n = Ternnative.fontCount();
+        for (long i = 0; i < n; i++) {
+            String key = Ternnative.fontKey(i);
+            if (goFonts.containsKey(key)) continue;
+            try {
+                File dir = new File(activity.getCacheDir(), "tern-fonts");
+                if (!dir.isDirectory() && !dir.mkdirs()) continue;
+                File f = new File(dir, Integer.toHexString(key.hashCode()) + ".ttf");
+                try (FileOutputStream out = new FileOutputStream(f)) {
+                    out.write(Ternnative.fontData(i));
+                }
+                goFonts.put(key, Typeface.createFromFile(f));
+            } catch (Exception e) {
+                log.log("font " + key + ": " + e.getMessage());
+            }
+        }
+    }
+
+    /** font returns the typeface of a font key: a Go font's, or the system font's. */
+    Typeface font(String key, double size) {
+        if (key == null || key.isEmpty()) return Typeface.DEFAULT;
+        Typeface f = goFonts.get(key);
+        if (f != null) return f;
+        return SystemFonts.typeface(key);
+    }
+
+    // Events.
+
+    /** detail is an event's detail as JSON: one key and its value. */
+    public static String detail(String key, Object value) {
+        StringBuilder b = new StringBuilder("{");
+        b.append(org.json.JSONObject.quote(key)).append(':');
+        if (value instanceof Boolean || value instanceof Number) b.append(value);
+        else b.append(org.json.JSONObject.quote(String.valueOf(value)));
+        return b.append('}').toString();
+    }
+
+    /** send dispatches an event to a node in Go and applies the patches;
+     * it returns the time in Go and applying, in milliseconds, and the
+     * number of patches. */
+    public double[] send(int node, String type, String detail) {
+        if (loading) return new double[3];
+        long t0 = System.nanoTime();
+        String out;
+        try {
+            out = Ternnative.event(node, type, detail == null ? "" : detail);
+        } catch (Exception e) {
+            report(type + " handler", e);
+            return new double[3];
+        }
+        long t1 = System.nanoTime();
+        int n = apply(out);
+        long t2 = System.nanoTime();
+        if (verbose) {
+            log.log(String.format(Locale.US, "event %s #%d: go %.2f ms, apply %.2f ms, %d patches; go %s",
+                    type, node, (t1 - t0) / 1e6, (t2 - t1) / 1e6, n, Ternnative.stats()));
+        }
+        return new double[] {(t1 - t0) / 1e6, (t2 - t1) / 1e6, n};
+    }
+
+    /** reportScroll tells Go that a scroll view (node 0: the page of the
+     * top screen) is at an offset in points. */
+    public void reportScroll(int node, float x, float y) {
+        TernScreen s = node == 0 ? topScreen() : null;
+        if (s == null) {
+            for (TernScreen c : screens.values()) {
+                if (c.views.containsKey("e" + node)) {
+                    s = c;
+                    break;
+                }
+            }
+        }
+        if (s != null) s.reportScroll(node, x, y);
+    }
+
+    void scrolled(int screen, int node, float x, float y) {
+        if (loading) return;
+        apply(Ternnative.scrollScreen(screen, node, x, y));
+    }
+
+    // Navigation.
+
+    private List<TernScreen> stack(int tab) {
+        List<TernScreen> out = new ArrayList<>();
+        for (int id : order) {
+            TernScreen s = screens.get(id);
+            if (s != null && s.tabIndex == tab) out.add(s);
+        }
+        return out;
+    }
+
+    /** topScreen is the screen shown: the top of the shown tab's stack. */
+    public TernScreen topScreen() {
+        List<TernScreen> st = stack(activeTab);
+        if (!st.isEmpty()) return st.get(st.size() - 1);
+        return order.isEmpty() ? null : screens.get(order.get(order.size() - 1));
+    }
+
+    /** All screens' views, by key (keys are unique across screens). */
+    public Map<String, View> views() {
+        Map<String, View> all = new HashMap<>();
+        for (TernScreen s : screens.values()) all.putAll(s.views);
+        return all;
+    }
+
+    /** back pops the shown stack, as the back button and gesture do; it
+     * returns false at a stack's first screen. */
+    public boolean back() {
+        if (loading) return true;
+        List<TernScreen> st = stack(activeTab);
+        if (st.size() < 2) return false;
+        TernScreen top = st.get(st.size() - 1);
+        screens.remove(top.id);
+        order.remove(Integer.valueOf(top.id));
+        syncStack(true);
+        TernScreen now = st.get(st.size() - 2);
+        try {
+            apply(Ternnative.back(now.id));
+        } catch (Exception e) {
+            report("back", e);
+        }
+        return true;
+    }
+
+    /** syncStack shows the shown tab's top screen, its title and bar items. */
+    private void syncStack(boolean animated) {
+        List<TernScreen> st = stack(activeTab);
+        TernScreen top = st.isEmpty() ? null : st.get(st.size() - 1);
+        TernScreen old = shownScreen;
+        if (top != old) {
+            boolean push = old != null && top != null && st.contains(old);
+            if (top != null && top.getParent() == null) content.addView(top, new FrameLayout.LayoutParams(-1, -1));
+            if (top != null) top.setVisibility(View.VISIBLE);
+            shownScreen = top;
+            if (animated && old != null && top != null && old.getParent() != null) {
+                float w = content.getWidth();
+                if (push) {
+                    top.setTranslationX(w);
+                    top.animate().translationX(0).setDuration(220).withEndAction(() -> hide(old)).start();
+                } else {
+                    old.bringToFront();
+                    top.setTranslationX(-w / 4);
+                    top.animate().translationX(0).setDuration(220).start();
+                    old.animate().translationX(w).setDuration(220).withEndAction(() -> hide(old)).start();
+                }
+            } else if (old != null) {
+                hide(old);
+            }
+        }
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View c = content.getChildAt(i);
+            if (c != top && c != old && c.getVisibility() != View.GONE) c.setVisibility(View.GONE);
+        }
+        // Screens that are gone leave the content.
+        for (int i = content.getChildCount() - 1; i >= 0; i--) {
+            View c = content.getChildAt(i);
+            if (c instanceof TernScreen && !screens.containsValue(c) && c != old) content.removeView(c);
+        }
+        showBar(top, st.size());
+        backCallback(st.size() > 1);
+        keyboard();
+        edges();
+    }
+
+    private void hide(TernScreen s) {
+        s.animate().cancel();
+        s.setTranslationX(0);
+        if (s == shownScreen) return;
+        s.setVisibility(View.GONE);
+        if (!screens.containsValue(s)) content.removeView(s);
+    }
+
+    /** showBar shows the top screen's title, back button and bar items. A
+     * stack's only screen without a title has no bar. */
+    private void showBar(TernScreen top, int depth) {
+        String title = top != null ? top.title : "";
+        if (top == null && activeTab < tabSpecs.size()) title = tabSpecs.get(activeTab).title;
+        if (title == null) title = "";
+        boolean bare = depth <= 1 && title.isEmpty() && (top == null || top.bar.isEmpty());
+        int vis = bare ? View.GONE : View.VISIBLE;
+        if (bar.getVisibility() != vis) {
+            bar.setVisibility(vis);
+            barLine.setVisibility(vis);
+        }
+        titleView.setText(title);
+        boolean large = depth <= 1;
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, large ? 26 : 20);
+        titleView.setTypeface(Typeface.create(Typeface.DEFAULT, large ? 700 : 500, false));
+        backButton.setVisibility(depth > 1 ? View.VISIBLE : View.GONE);
+        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = depth > 1 ? px(4) : px(12);
+        String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
+        if (key.equals(shownBar)) return;
+        shownBar = key;
+        actions.removeAllViews();
+        if (top == null) return;
+        // Leading items first: Android's bar has no leading side but the
+        // back button.
+        List<BarSpec> items = new ArrayList<>();
+        for (BarSpec b : top.bar) if (b.lead) items.add(b);
+        for (BarSpec b : top.bar) if (!b.lead) items.add(b);
+        for (BarSpec it : items) actions.addView(barButton(it));
+    }
+
+    private View barButton(BarSpec it) {
+        boolean menu = it.items != null && !it.items.isEmpty();
+        String iconName = it.i != null && !it.i.isEmpty() ? it.i : menu ? "ellipsis.circle" : null;
+        Drawable icon = Icons.icon(iconName, px(24), textColor());
+        View v;
+        if (icon != null) {
+            ImageView b = new ImageView(activity);
+            b.setImageDrawable(icon);
+            b.setScaleType(ImageView.ScaleType.CENTER);
+            v = b;
+            actionsParams(v, px(48));
+        } else {
+            TextView b = new TextView(activity);
+            b.setText(it.s == null ? "" : it.s);
+            b.setTextColor(accent());
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            b.setTypeface(Typeface.create(Typeface.DEFAULT, 500, false));
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(px(12), 0, px(12), 0);
+            v = b;
+            actionsParams(v, -2);
+        }
+        v.setContentDescription(it.s);
+        v.setEnabled(!it.off);
+        v.setAlpha(it.off ? 0.4f : 1f);
+        GradientDrawable ripple = new GradientDrawable();
+        ripple.setColor(0);
+        v.setBackground(ripple);
+        v.setOnClickListener(x -> {
+            if (menu) barMenu(x, it);
+            else if (it.n != 0) send(it.n, "click", null);
+        });
+        return v;
+    }
+
+    private void actionsParams(View v, int w) {
+        v.setLayoutParams(new LinearLayout.LayoutParams(w, px(48)));
+    }
+
+    /** barMenu shows a bar item's menu: its title, then its items. */
+    private void barMenu(View anchor, BarSpec it) {
+        PopupMenu m = new PopupMenu(themed(), anchor, Gravity.END);
+        Menu menu = m.getMenu();
+        int order = 0;
+        if (it.s != null && !it.s.isEmpty()) menu.add(Menu.NONE, -1, order++, it.s).setEnabled(false);
+        for (int i = 0; i < it.items.size(); i++) {
+            BarSpec sub = it.items.get(i);
+            menu.add(Menu.NONE, i, order++, sub.s == null ? "" : sub.s).setEnabled(!sub.off);
+        }
+        m.setOnMenuItemClickListener(mi -> {
+            if (mi.getItemId() < 0) return false;
+            BarSpec sub = it.items.get(mi.getItemId());
+            if (sub.n != 0) send(sub.n, "click", null);
+            return true;
+        });
+        m.show();
+    }
+
+    private void backCallback(boolean on) {
+        if (Build.VERSION.SDK_INT < 33) return;
+        OnBackInvokedDispatcher disp = activity.getOnBackInvokedDispatcher();
+        if (backCallback == null) backCallback = (OnBackInvokedCallback) this::back;
+        if (on && !backRegistered) {
+            disp.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) backCallback);
+            backRegistered = true;
+        } else if (!on && backRegistered) {
+            disp.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);
+            backRegistered = false;
+        }
+    }
+
+    // Tabs.
+
+    /** showTabs shows the tab bar, a stack for each tab. */
+    private void showTabs(List<TabSpec> tabs) {
+        StringBuilder k = new StringBuilder();
+        for (TabSpec t : tabs) k.append(t.path).append('\t').append(t.title).append('\t').append(t.icon).append('\n');
+        if (k.toString().equals(tabsKey) && tabSpecs.size() == tabs.size()) {
+            highlightTabs();
+            return;
+        }
+        tabsKey = k.toString();
+        tabSpecs = tabs;
+        tabBar.removeAllViews();
+        int vis = tabs.isEmpty() ? View.GONE : View.VISIBLE;
+        tabBar.setVisibility(vis);
+        tabLine.setVisibility(vis);
+        for (int i = 0; i < tabs.size(); i++) {
+            final int index = i;
+            TabSpec t = tabs.get(i);
+            LinearLayout item = new LinearLayout(activity);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setContentDescription(t.title);
+            FrameLayout pill = new FrameLayout(activity);
+            ImageView icon = new ImageView(activity);
+            icon.setScaleType(ImageView.ScaleType.CENTER);
+            Drawable dr = Icons.icon(t.icon, px(24), secondaryColor());
+            if (dr != null) icon.setImageDrawable(dr);
+            pill.addView(icon, new FrameLayout.LayoutParams(-1, -1));
+            item.addView(pill, new LinearLayout.LayoutParams(px(56), px(30)));
+            TextView label = new TextView(activity);
+            label.setText(t.title);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            label.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = px(4);
+            item.addView(label, lp);
+            item.setOnClickListener(v -> selectTab(index));
+            tabBar.addView(item, new LinearLayout.LayoutParams(0, -1, 1));
+        }
+        highlightTabs();
+        keyboard();
+        edges();
+    }
+
+    private void highlightTabs() {
+        for (int i = 0; i < tabBar.getChildCount(); i++) {
+            LinearLayout item = (LinearLayout) tabBar.getChildAt(i);
+            boolean on = i == activeTab;
+            FrameLayout pill = (FrameLayout) item.getChildAt(0);
+            ImageView icon = (ImageView) pill.getChildAt(0);
+            TextView label = (TextView) item.getChildAt(1);
+            int c = on ? (appDark ? 0xffe6e1e5 : 0xff1c1b1f) : secondaryColor();
+            if (icon.getDrawable() instanceof Icons.Glyph) ((Icons.Glyph) icon.getDrawable()).setColor(c);
+            label.setTextColor(c);
+            label.setTypeface(Typeface.create(Typeface.DEFAULT, on ? 700 : 500, false));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(px(15));
+            g.setColor(on ? (appDark ? 0x40a8c7fa : 0x260b57d0) : 0);
+            pill.setBackground(g);
+            item.setSelected(on);
+        }
+    }
+
+    /** selectTab shows tab i, as a tap on the tab bar does. */
+    public void selectTab(int i) {
+        if (loading || i < 0 || i >= tabSpecs.size()) return;
+        activeTab = i;
+        highlightTabs();
+        syncStack(false);
+        try {
+            apply(Ternnative.selectTab(i));
+        } catch (Exception e) {
+            report("tab", e);
+        }
+    }
+
+    // Patches.
+
+    /** apply applies a JSON list of patches and returns how many there were. */
+    public int apply(String json) {
+        if (json == null || json.isEmpty() || json.equals("[]")) return 0;
+        List<Patch> patches;
+        try {
+            patches = Patch.parse(json);
+        } catch (Exception e) {
+            log.log("bad patches: " + json.substring(0, Math.min(200, json.length())));
+            return 0;
+        }
+        boolean stack = false, reset = false;
+        for (Patch p : patches) {
+            switch (p.op) {
+                case "reset":
+                    // A reload: the new app opens its screens again.
+                    for (TernScreen s : screens.values()) content.removeView(s);
+                    screens.clear();
+                    order.clear();
+                    shownScreen = null;
+                    reset = true;
+                    break;
+                case "screen": {
+                    if (!p.hasS || screens.containsKey(p.s)) continue;
+                    TernScreen s = new TernScreen(activity, this, p.s);
+                    s.url = p.url == null ? "" : p.url;
+                    s.tabIndex = p.tab;
+                    s.setVisibility(View.GONE);
+                    content.addView(s, new FrameLayout.LayoutParams(-1, -1));
+                    screens.put(p.s, s);
+                    order.add(p.s);
+                    stack = true;
+                    break;
+                }
+                case "close":
+                    if (!p.hasS) continue;
+                    screens.remove(p.s);
+                    order.remove(Integer.valueOf(p.s));
+                    stack = true;
+                    break;
+                case "title": {
+                    TernScreen s = screens.get(p.s);
+                    if (s == null) continue;
+                    s.title = p.title == null ? "" : p.title;
+                    stack = true;
+                    break;
+                }
+                case "url": {
+                    TernScreen s = screens.get(p.s);
+                    if (s != null) s.url = p.url == null ? "" : p.url;
+                    break;
+                }
+                case "scheme":
+                    useScheme(p.title == null ? "light" : p.title);
+                    break;
+                case "tabs":
+                    showTabs(p.tabs == null ? new ArrayList<>() : p.tabs);
+                    break;
+                case "tab":
+                    if (p.tab < tabSpecs.size() && p.tab != activeTab) {
+                        activeTab = p.tab;
+                        highlightTabs();
+                        stack = true;
+                    }
+                    break;
+                case "bar": {
+                    TernScreen s = screens.get(p.s);
+                    if (s != null) {
+                        s.showBar(p.bar, p.barKey);
+                        stack = true;
+                    }
+                    break;
+                }
+                case "focus": {
+                    TernScreen s = screens.get(p.s);
+                    View v = s == null || p.k == null ? null : s.views.get(p.k);
+                    if (v != null && v.requestFocus()) {
+                        InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (im != null) im.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                    break;
+                }
+                case "open":
+                    if (p.url != null) {
+                        try {
+                            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(p.url)));
+                        } catch (Exception e) {
+                            log.log("open " + p.url + ": " + e.getMessage());
+                        }
+                    }
+                    break;
+                default: {
+                    TernScreen s = p.hasS ? screens.get(p.s) : topScreen();
+                    if (s == null) continue;
+                    s.apply(p);
+                }
+            }
+        }
+        if (stack || reset) syncStack(shown && !reset);
+        else edges();
+        if (!shown && !order.isEmpty()) {
+            shown = true;
+            if (verbose || activity.getIntent().getBooleanExtra("TernVerbose", false)) {
+                // The first frame with the first screen's views: the next
+                // display refresh.
+                frame.post(() -> log.log(String.format(Locale.US, "first screen on screen %.0f ms after process start", sinceProcessStart() * 1000)));
+            }
+            if (onStart != null) onStart.run();
+            String script = activity.getIntent().getStringExtra("TernScript");
+            if (script != null) run(new ArrayList<>(Arrays.asList(script.split(";"))));
+        }
+        return patches.size();
+    }
+
+    /** sinceProcessStart is the time since the process started, in seconds. */
+    public static double sinceProcessStart() {
+        return (SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) / 1000.0;
+    }
+
+    // Scripts.
+
+    /**
+     * run runs steps, one a second, as a user would: for screenshots and
+     * smoke tests (the TernScript extra, "step;step"). Steps: fill:N=text
+     * types text into the Nth text field of the top screen, tap:Text taps
+     * the button or link that shows Text (tap:Text@1 the second one), back
+     * goes back, tab:N shows tab N, bar:Text taps a bar item or menu item,
+     * wait:S waits S seconds more, log:what logs what.
+     */
+    public void run(List<String> steps) {
+        if (steps.isEmpty()) return;
+        String step = steps.get(0);
+        double delay = 1.0;
+        int colon = step.indexOf(':');
+        String verb = colon < 0 ? step : step.substring(0, colon), arg = colon < 0 ? "" : step.substring(colon + 1);
+        TernScreen top = topScreen();
+        switch (verb) {
+            case "fill": {
+                String[] parts = arg.split("=", 2);
+                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input");
+                int i = -1;
+                try {
+                    i = Integer.parseInt(parts[0]);
+                } catch (NumberFormatException ignored) {
+                }
+                if (parts.length == 2 && i >= 0 && i < fields.size()) ((TernField) fields.get(i)).setText(parts[1]);
+                else log.log("script: no field for " + step);
+                break;
+            }
+            case "tap": {
+                String text = arg;
+                int nth = 0;
+                int at = arg.lastIndexOf('@');
+                if (at >= 0) {
+                    try {
+                        nth = Integer.parseInt(arg.substring(at + 1));
+                        text = arg.substring(0, at);
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+                View v = top == null ? null : top.tappable(text, nth);
+                if (v != null) v.performClick();
+                else log.log("script: nothing shows " + arg);
+                break;
+            }
+            case "back":
+                back();
+                break;
+            case "tab":
+                try {
+                    selectTab(Integer.parseInt(arg));
+                } catch (NumberFormatException ignored) {
+                }
+                break;
+            case "bar": {
+                Integer node = top == null ? null : top.barNodes.get(arg);
+                if (node != null) send(node, "click", null);
+                else log.log("script: no bar item " + arg);
+                break;
+            }
+            case "wait":
+                try {
+                    delay += Double.parseDouble(arg);
+                } catch (NumberFormatException e) {
+                    delay += 1;
+                }
+                break;
+            default:
+                log.log("script: " + arg);
+        }
+        List<String> rest = new ArrayList<>(steps.subList(1, steps.size()));
+        main.postDelayed(() -> run(rest), (long) (delay * 1000));
+    }
+}

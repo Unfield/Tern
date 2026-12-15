@@ -1,0 +1,11 @@
+{
+  "mobile": {
+    "name": "Shelf",
+    "bundleId": "land.tern.spike.shelf",
+    "server": "http://127.0.0.1:5173",
+    "tabs": [
+      { "path": "/", "title": "Shelf", "icon": "books.vertical" },
+      { "path": "/search", "title": "Search", "icon": "magnifyingglass" }
+    ]
+  }
+}

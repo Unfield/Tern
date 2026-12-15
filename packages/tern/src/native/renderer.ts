@@ -1,0 +1,672 @@
+// Experimental: Tern Native, which runs Svelte 5 components as native views.
+// The protocol below may change between releases.
+//
+// A Svelte custom renderer (svelte/renderer) whose nodes are plain objects.
+// It keeps no tree for anyone to read: every change Svelte makes is
+// recorded as an operation, and the native host drains them after each
+// flush and replays them on its own tree, which it lays out with CSS and
+// turns into native views.
+//
+// Operations, each a kind and its arguments. drain returns them flat, one
+// after the other: [0, 5, "div", 4, 1, 5, 0] is a create and an insert.
+// Each kind has a fixed number of arguments (OP_ARGS), so the host can
+// read them without an array per operation, which a long list would make
+// tens of thousands of.
+//   [0, id, tag]            create element
+//   [1, id, text]           create text
+//   [2, id]                 create comment
+//   [3, id]                 create fragment
+//   [4, parent, id, anchor] insert (anchor 0: append); a fragment moves its children
+//   [5, id]                 remove
+//   [6, id, text]           set text
+//   [7, id, name, value]    set attribute
+//   [8, id, name]           remove attribute
+//   [9, id, type]           listen
+//   [10, id, type]          stop listening
+//   [11, screen, root, url] open a screen, with root (an element) as its body
+//   [12, screen]            close a screen
+//   [13, screen, url]       a screen shows another URL
+//   [14, id]                focus an element (a text field)
+//   [15, 0, url]            open a URL in the system's browser
+//   [16, 0, tabs]           show a tab bar: tabs is JSON, [{path, title, icon}]
+//   [17, screen, tab]       the next screen opens in tab's stack (before 11)
+//   [18, tab]               show a tab
+//
+// The default export is the renderer itself, so this module can be given to
+// Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
+// @ternkit/tern/native/build).
+import { createRenderer } from 'svelte/renderer';
+
+/** The kind of a node, as Svelte's renderer API names it. */
+export type NativeNodeType = 'fragment' | 'element' | 'text' | 'comment';
+
+/** An event handler as Svelte attaches it. */
+export type NativeHandler = (this: NativeNode, event: NativeEvent) => void;
+
+/** The event a handler receives: the event's detail plus the DOM's basics. Experimental. */
+export interface NativeEvent {
+	type: string;
+	target: NativeNode;
+	currentTarget: NativeNode;
+	defaultPrevented: boolean;
+	preventDefault(): void;
+	stopPropagation(): void;
+	[detail: string]: unknown;
+}
+
+/** One recorded operation; see the list at the top of this module. */
+export type NativeOp = (string | number)[];
+
+/** How many arguments each kind of operation has, by kind. */
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1];
+
+let ops: (string | number)[] = [];
+
+/** Fields made since the last drain, whose first value it keeps. */
+const fresh: NativeNode[] = [];
+
+/** Every live element by id, so the host can address them in events. */
+export const nodes = new Map<number, NativeNode>();
+
+/** Returns the operations recorded since the last call, flat, and forgets them. */
+export function drain(): (string | number)[] {
+	// A field's first value is the one it was rendered with, in the flush
+	// that made it: what a later render or the user sets isn't (reset).
+	for (const f of fresh) f.defaultValue ??= f.value ?? '';
+	fresh.length = 0;
+	const out = ops;
+	ops = [];
+	return out;
+}
+
+/** Records an operation that isn't Svelte's, such as opening a screen. Experimental. */
+export function record(op: NativeOp): void {
+	for (const v of op) ops.push(v);
+}
+
+let ids = 0;
+
+/** The attributes of nodes that aren't elements: none. */
+const noAttrs: Record<string, unknown> = Object.freeze({});
+
+/** An element's style object: properties set on it are kept, not applied. */
+export type NativeStyle = Record<string, unknown> & { setProperty(k: string, v: string): void; removeProperty(k: string): void };
+
+const styleProto = {
+	setProperty(this: Record<string, unknown>, k: string, v: string) {
+		this[k] = v;
+	},
+	removeProperty(this: Record<string, unknown>, k: string) {
+		delete this[k];
+	}
+};
+
+// A boolean attribute's value as Svelte passes it: true/false for checked,
+// or a string as in markup ('' means present).
+function truthy(v: unknown): boolean {
+	return v != null && v !== false && v !== 'false';
+}
+
+/**
+ * A node of the native tree. Experimental.
+ *
+ * value and checked mirror the attributes of the same name, and dispatch
+ * updates them from the event's detail, so handlers can read
+ * `event.target.value` and `event.target.checked` as in the DOM. Elements
+ * also have the parts of the DOM's API that components commonly use:
+ * attributes, closest, querySelector, focus, and event listeners.
+ */
+export class NativeNode {
+	/** The tag of an element, lower case; undefined for other nodes. */
+	tag: string | undefined;
+	id: number;
+	parent: NativeNode | null = null;
+	first: NativeNode | null = null;
+	last: NativeNode | null = null;
+	prev: NativeNode | null = null;
+	next: NativeNode | null = null;
+	/** The attributes of an element; other nodes share an empty, frozen object. */
+	attrs: Record<string, unknown>;
+	// The fields below are on few nodes: they are declared, with their
+	// defaults on the prototype (after the class), so that a node gets
+	// its own only when one is set. An app keeps thousands of nodes.
+	/** Svelte's handlers, one per event type; null until it has one. */
+	declare listeners: Record<string, NativeHandler> | null;
+	/** Handlers added with addEventListener, as use: actions do. */
+	declare extra: Record<string, ((event: NativeEvent) => void)[]> | null;
+	/** The text of a text node or the data of a comment. */
+	declare text: string;
+	declare value: string;
+	declare checked: boolean;
+	/** A form's value as it was first rendered, for reset(). */
+	declare defaultValue: string | undefined;
+	/** @internal The style object, made when first asked for. */
+	declare _style: NativeStyle | null;
+	/** @internal Removed: the host forgot it (see revive). */
+	declare gone: boolean;
+	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
+	get style(): NativeStyle {
+		return (this._style ??= Object.create(styleProto) as NativeStyle);
+	}
+
+	/** What kind of node this is. */
+	kind: NativeNodeType;
+
+	constructor(kind: NativeNodeType, tag?: string) {
+		this.kind = kind;
+		this.tag = tag;
+		this.id = ++ids;
+		// Most nodes are text and anchors: objects for each would add up.
+		this.attrs = kind === 'element' ? {} : noAttrs;
+	}
+
+	get tagName(): string {
+		return (this.tag ?? '').toUpperCase();
+	}
+	get nodeName(): string {
+		return this.kind === 'element' ? this.tagName : this.kind === 'text' ? '#text' : '#' + this.kind;
+	}
+	get nodeType(): number {
+		return this.kind === 'element' ? 1 : this.kind === 'text' ? 3 : this.kind === 'comment' ? 8 : 11;
+	}
+	get parentNode(): NativeNode | null {
+		return this.parent;
+	}
+	get parentElement(): NativeNode | null {
+		return this.parent?.kind === 'element' ? this.parent : null;
+	}
+	get firstChild(): NativeNode | null {
+		return this.first;
+	}
+	get nextSibling(): NativeNode | null {
+		return this.next;
+	}
+	get children(): NativeNode[] {
+		const out: NativeNode[] = [];
+		for (let c = this.first; c; c = c.next) if (c.kind === 'element') out.push(c);
+		return out;
+	}
+	get textContent(): string {
+		if (this.kind === 'text') return this.text;
+		let s = '';
+		for (let c = this.first; c; c = c.next) if (c.kind !== 'comment') s += c.textContent;
+		return s;
+	}
+	/** The name attribute, as on a form control. */
+	get name(): string {
+		return String(this.attrs.name ?? '');
+	}
+	/** The type attribute of a control, with the DOM's defaults. */
+	get type(): string {
+		return String(this.attrs.type ?? (this.tag === 'button' ? 'submit' : this.tag === 'input' ? 'text' : ''));
+	}
+	get disabled(): boolean {
+		return truthy(this.attrs.disabled);
+	}
+	/** The form an input belongs to. */
+	get form(): NativeNode | null {
+		return this.closest('form');
+	}
+	get isConnected(): boolean {
+		let n: NativeNode | null = this;
+		while (n.parent) n = n.parent;
+		return screens.has(n);
+	}
+
+	getAttribute(k: string): string | null {
+		return k in this.attrs && this.attrs[k] !== false && this.attrs[k] != null ? String(this.attrs[k]) : null;
+	}
+	hasAttribute(k: string): boolean {
+		return this.getAttribute(k) !== null;
+	}
+	setAttribute(k: string, v: unknown): void {
+		setAttr(this, k, v);
+	}
+	removeAttribute(k: string): void {
+		removeAttr(this, k);
+	}
+	toggleAttribute(k: string, force?: boolean): boolean {
+		const on = force ?? !this.hasAttribute(k);
+		if (on) setAttr(this, k, '');
+		else removeAttr(this, k);
+		return on;
+	}
+
+	matches(selector: string): boolean {
+		return this.kind === 'element' && matches(this, selector);
+	}
+	closest(selector: string): NativeNode | null {
+		for (let n: NativeNode | null = this; n; n = n.parent) {
+			if (n.kind === 'element' && matches(n, selector)) return n;
+		}
+		return null;
+	}
+	querySelectorAll(selector: string): NativeNode[] {
+		const out: NativeNode[] = [];
+		const walk = (n: NativeNode) => {
+			for (let c = n.first; c; c = c.next) {
+				if (c.kind === 'element' && matches(c, selector)) out.push(c);
+				walk(c);
+			}
+		};
+		walk(this);
+		return out;
+	}
+	querySelector(selector: string): NativeNode | null {
+		return this.querySelectorAll(selector)[0] ?? null;
+	}
+	contains(other: NativeNode | null): boolean {
+		for (let n = other; n; n = n.parent) if (n === this) return true;
+		return false;
+	}
+
+	/** Shows the keyboard for a text field. */
+	focus(): void {
+		if (this.kind === 'element') {
+			focused = this;
+			ops.push(14, this.id);
+		}
+	}
+	blur(): void {
+		if (focused === this) focused = null;
+	}
+	click(): void {
+		dispatch(this.id, 'click');
+	}
+	scrollIntoView(): void {}
+	getBoundingClientRect() {
+		return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+	}
+	setSelectionRange(): void {}
+	select(): void {}
+	/** A form's reset: its fields get their first values back. */
+	/** A form's requestSubmit: the submit event, then the default action. */
+	requestSubmit(submitter?: NativeNode | null): void {
+		submit(this, submitter ?? null);
+	}
+
+	reset(): void {
+		for (const f of this.querySelectorAll('input, textarea, select')) {
+			const t = f.type;
+			if (t === 'checkbox' || t === 'radio') continue;
+			if (t === 'hidden' || t === 'submit' || t === 'button') continue;
+			setAttr(f, 'value', f.defaultValue ?? '');
+		}
+	}
+
+	addEventListener(type: string, fn: (event: NativeEvent) => void): void {
+		this.extra ??= {};
+		(this.extra[type] ??= []).push(fn);
+	}
+	removeEventListener(type: string, fn: (event: NativeEvent) => void): void {
+		const list = this.extra?.[type];
+		if (!list) return;
+		const i = list.indexOf(fn);
+		if (i >= 0) list.splice(i, 1);
+	}
+	dispatchEvent(event: { type: string } & Record<string, unknown>): boolean {
+		return !fire(this, event.type, event).defaultPrevented;
+	}
+}
+
+Object.assign(NativeNode.prototype, {
+	listeners: null,
+	extra: null,
+	text: '',
+	value: '',
+	checked: false,
+	defaultValue: undefined,
+	_style: null,
+	gone: false,
+});
+
+/** The element that has the keyboard, as far as the app knows. */
+let focused: NativeNode | null = null;
+
+/** The roots of the open screens: a node under one of them is on screen. */
+const screens = new Set<NativeNode>();
+
+/** Marks root as a screen's root (Experimental; the router calls it). */
+export function screenRoot(root: NativeNode, open: boolean): void {
+	if (open) screens.add(root);
+	else screens.delete(root);
+}
+
+function setAttr(e: NativeNode, k: string, v: unknown): void {
+	e.attrs[k] = v;
+	if (k === 'value') {
+		e.value = v == null ? '' : String(v);
+	} else if (k === 'checked') e.checked = truthy(v);
+	ops.push(7, e.id, k, v == null ? '' : String(v));
+}
+
+function removeAttr(e: NativeNode, k: string): void {
+	delete e.attrs[k];
+	if (k === 'value') e.value = '';
+	else if (k === 'checked') e.checked = false;
+	ops.push(8, e.id, k);
+}
+
+// Selectors, enough for what components look for: compound selectors of
+// a tag, #id, .class and [attr], [attr=value] (with ^= $= *= ~=), and
+// :not() of those; descendant combinators; and lists.
+function matches(n: NativeNode, selector: string): boolean {
+	return selector.split(',').some((s) => {
+		const parts = s.trim().split(/\s+/).filter(Boolean);
+		if (parts.length === 0) return false;
+		if (!compound(n, parts[parts.length - 1]!)) return false;
+		let at: NativeNode | null = n.parent;
+		for (let i = parts.length - 2; i >= 0; i--) {
+			while (at && !(at.kind === 'element' && compound(at, parts[i]!))) at = at.parent;
+			if (!at) return false;
+			at = at.parent;
+		}
+		return true;
+	});
+}
+
+const TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
+
+function compound(n: NativeNode, sel: string): boolean {
+	let m: RegExpExecArray | null;
+	TOKEN.lastIndex = 0;
+	let rest = sel;
+	const tokens: string[] = [];
+	while ((m = TOKEN.exec(sel))) tokens.push(m[0]);
+	rest = tokens.join('');
+	if (rest.length !== sel.length) return false; // something we don't read
+	for (const t of tokens) {
+		if (t.startsWith(':not(')) {
+			if (compound(n, t.slice(5, -1))) return false;
+		} else if (t[0] === '#') {
+			if (n.attrs.id !== t.slice(1)) return false;
+		} else if (t[0] === '.') {
+			if (!String(n.attrs.class ?? '').split(/\s+/).includes(t.slice(1))) return false;
+		} else if (t[0] === '[') {
+			const am = /^\[\s*([\w:-]+)\s*(?:([~^$*|]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*)))?\s*\]$/.exec(t);
+			if (!am) return false;
+			const have = n.getAttribute(am[1]!);
+			if (have === null) return false;
+			const want = am[3] ?? am[4] ?? am[5];
+			if (want === undefined) continue;
+			switch (am[2]) {
+				case '=':
+					if (have !== want) return false;
+					break;
+				case '^=':
+					if (!have.startsWith(want)) return false;
+					break;
+				case '$=':
+					if (!have.endsWith(want)) return false;
+					break;
+				case '*=':
+					if (!have.includes(want)) return false;
+					break;
+				case '~=':
+					if (!have.split(/\s+/).includes(want)) return false;
+					break;
+				case '|=':
+					if (have !== want && !have.startsWith(want + '-')) return false;
+			}
+		} else if (t !== '*' && t.toLowerCase() !== n.tag) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Children are a doubly linked list: Svelte walks siblings a lot, and an
+// array's indexOf made a list of 500 rows quadratic.
+function node(type: NativeNodeType, name?: string): NativeNode {
+	const n = new NativeNode(type, name);
+	// Only elements get events, so only they need to be found by id.
+	if (type === 'element') nodes.set(n.id, n);
+	return n;
+}
+
+function detach(n: NativeNode): void {
+	const p = n.parent;
+	if (!p) return;
+	if (n.prev) n.prev.next = n.next;
+	else p.first = n.next;
+	if (n.next) n.next.prev = n.prev;
+	else p.last = n.prev;
+	n.parent = n.prev = n.next = null;
+}
+
+// A removed node is gone: drop it and its subtree from nodes, so that a
+// long-running app doesn't keep every node it ever made. The host forgets
+// it too.
+function forget(n: NativeNode): void {
+	nodes.delete(n.id);
+	n.gone = true;
+	if (focused === n) focused = null;
+	for (let c = n.first; c; c = c.next) forget(c);
+}
+
+// Svelte may insert a node it removed: an {#each} that is the only child
+// of its element empties the element and puts its anchor back. The host
+// forgot the node, so it is made again, with its subtree.
+function revive(n: NativeNode): void {
+	n.gone = false;
+	switch (n.kind) {
+		case 'element':
+			nodes.set(n.id, n);
+			ops.push(0, n.id, n.tag ?? '');
+			for (const k in n.attrs) ops.push(7, n.id, k, n.attrs[k] == null ? '' : String(n.attrs[k]));
+			for (const type in n.listeners ?? {}) ops.push(9, n.id, type);
+			break;
+		case 'text':
+			ops.push(1, n.id, n.text);
+			break;
+		case 'comment':
+			ops.push(2, n.id);
+			break;
+		default:
+			ops.push(3, n.id);
+	}
+	for (let c = n.first; c; c = c.next) {
+		revive(c);
+		ops.push(4, n.id, c.id, 0);
+	}
+}
+
+function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | null): void {
+	n.parent = parent;
+	n.next = anchor;
+	n.prev = anchor ? anchor.prev : parent.last;
+	if (n.prev) n.prev.next = n;
+	else parent.first = n;
+	if (anchor) anchor.prev = n;
+	else parent.last = n;
+}
+
+const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; text: NativeNode; comment: NativeNode }>({
+	createFragment() {
+		const n = node('fragment');
+		ops.push(3, n.id);
+		return n;
+	},
+	createElement(name) {
+		const n = node('element', name);
+		if (name === 'input' || name === 'textarea' || name === 'select') fresh.push(n);
+		ops.push(0, n.id, name);
+		return n;
+	},
+	createText(data) {
+		const n = node('text');
+		n.text = data;
+		ops.push(1, n.id, data);
+		return n;
+	},
+	createComment(data) {
+		const n = node('comment');
+		n.text = data;
+		ops.push(2, n.id);
+		return n;
+	},
+	getNodeType: (n) => n.kind,
+	getText: (n) => n.text,
+	setText(n, text) {
+		n.text = text;
+		ops.push(6, n.id, text);
+	},
+	getAttribute: (e, k) => (k in e.attrs ? String(e.attrs[k]) : null),
+	setAttribute: setAttr,
+	removeAttribute: removeAttr,
+	hasAttribute: (e, k) => k in e.attrs,
+	getFirstChild: (e) => e.first,
+	getLastChild: (e) => e.last,
+	getNextSibling: (n) => n.next,
+	getParent: (n) => n.parent,
+	insert(parent, n, anchor) {
+		if (n.gone) revive(n);
+		if (n.kind === 'fragment') {
+			for (let c = n.first; c; ) {
+				const next: NativeNode | null = c.next;
+				detach(c);
+				insertBefore(parent, c, anchor);
+				c = next;
+			}
+		} else {
+			detach(n);
+			insertBefore(parent, n, anchor);
+		}
+		ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
+	},
+	remove(n) {
+		detach(n);
+		forget(n);
+		ops.push(5, n.id);
+	},
+	addEventListener(target, type, handler: NativeHandler) {
+		(target.listeners ??= {})[type] = handler;
+		ops.push(9, target.id, type);
+	},
+	removeEventListener(target, type, handler: NativeHandler) {
+		if (target.listeners?.[type] !== handler) return;
+		delete target.listeners[type];
+		ops.push(10, target.id, type);
+	},
+});
+
+export default renderer;
+
+/**
+ * What a tap or a key does when no handler prevents it, as a browser's
+ * default actions: follow a link, submit a form. The router installs
+ * them. Experimental.
+ */
+export interface DefaultActions {
+	/** A tap on a link, a, which has an href. */
+	link?(a: NativeNode): void;
+	/** A form submitted with submitter (a button, or null for the return key). */
+	submit?(form: NativeNode, submitter: NativeNode | null): void;
+}
+
+let defaults: DefaultActions = {};
+
+/** Sets the default actions (the router does). Experimental. */
+export function setDefaultActions(d: DefaultActions): void {
+	defaults = d;
+}
+
+// fire sends an event to target and its ancestors and returns it.
+function fire(target: NativeNode, type: string, detail?: Record<string, unknown>): NativeEvent {
+	let stopped = false;
+	const event: NativeEvent = {
+		type,
+		target,
+		currentTarget: target,
+		defaultPrevented: false,
+		preventDefault() {
+			this.defaultPrevented = true;
+		},
+		stopPropagation() {
+			stopped = true;
+		},
+		...detail,
+	};
+	// A detail's own preventDefault (an Event passed to dispatchEvent) is replaced.
+	for (let n: NativeNode | null = target; n && !stopped; n = n.parent) {
+		const h = n.listeners?.[type];
+		const more = n.extra?.[type];
+		if (!h && !more) continue;
+		event.currentTarget = n;
+		if (h) h.call(n, event);
+		if (more) for (const f of [...more]) f.call(n, event);
+	}
+	return event;
+}
+
+/** Submits a form as a browser would: a submit event, then the default action. Experimental. */
+export function submit(form: NativeNode, submitter: NativeNode | null): void {
+	const e = fire(form, 'submit', { submitter });
+	if (!e.defaultPrevented) defaults.submit?.(form, submitter);
+}
+
+// A button that submits its form: <button> without type or with type
+// submit, and <input type="submit">.
+function submitsForm(n: NativeNode): boolean {
+	if (n.tag === 'button') return (String(n.attrs.type ?? 'submit') || 'submit') === 'submit';
+	return n.tag === 'input' && (n.attrs.type === 'submit' || n.attrs.type === 'image');
+}
+
+/**
+ * Sends an event to a node and lets it bubble to its ancestors, as the DOM
+ * does. Experimental.
+ *
+ * detail is copied onto the event (key for keydown). Its value is also set
+ * on the target (input), and so is checked when it is a boolean (change on
+ * a checkbox or radio), before any handler runs. A click on a link or a
+ * submit button, and the return key in a form's field, then do what they
+ * do in a browser unless a handler called preventDefault. Returns false
+ * when no node has the id.
+ */
+export function dispatch(id: number, type: string, detail?: Record<string, unknown>): boolean {
+	const target = nodes.get(id);
+	if (!target) return false;
+	if (detail && 'value' in detail) {
+		const v = detail.value;
+		target.value = v == null ? '' : String(v);
+		target.attrs.value = v;
+	}
+	if (detail && typeof detail.checked === 'boolean') {
+		target.checked = detail.checked;
+		target.attrs.checked = detail.checked;
+	}
+	if (type === 'focus') focused = target;
+	const event = fire(target, type, detail);
+	if (event.defaultPrevented) return true;
+	if (type === 'click') {
+		for (let n: NativeNode | null = target; n; n = n.parent) {
+			if (n.kind !== 'element') continue;
+			if (n.tag === 'a' && n.attrs.href != null && n.attrs.href !== false) {
+				defaults.link?.(n);
+				break;
+			}
+			if ((n.tag === 'button' || n.tag === 'input') && !n.disabled) {
+				if (submitsForm(n)) {
+					const form = n.closest('form');
+					if (form) submit(form, n);
+				}
+				break;
+			}
+		}
+	} else if (type === 'keydown' && detail?.key === 'Enter' && target.tag === 'input') {
+		const form = target.closest('form');
+		if (form) submit(form, form.querySelectorAll('button, input').find((b) => submitsForm(b) && !b.disabled) ?? null);
+	}
+	return true;
+}
+
+/** The element with the given id attribute, on any screen, or null. Experimental. */
+export function byId(id: string): NativeNode | null {
+	for (const n of nodes.values()) if (n.attrs.id === id && n.isConnected) return n;
+	return null;
+}
+
+/** The element that has the keyboard, or null. Experimental. */
+export function activeElement(): NativeNode | null {
+	return focused;
+}

@@ -1,0 +1,180 @@
+package nativeapp
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// TestGenerateAndroid checks the Android manifest against testdata (go
+// test -update rewrites it), and that an Android project has no XcodeGen
+// project.
+func TestGenerateAndroid(t *testing.T) {
+	for _, dev := range []bool{false, true} {
+		p := testProject(t, dev)
+		p.Android = true
+		if !dev {
+			p.Config.Server = "http://127.0.0.1:5173"
+		}
+		if err := p.Generate(); err != nil {
+			t.Fatal(err)
+		}
+		kind := "release"
+		if dev {
+			kind = "dev"
+		}
+		if _, err := os.Stat(filepath.Join(p.Dir, "project.yml")); err == nil {
+			t.Errorf("%s: an Android project has a project.yml", kind)
+		}
+		got, err := os.ReadFile(filepath.Join(p.Dir, "AndroidManifest.xml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		golden := filepath.Join("testdata", kind+".AndroidManifest.xml.golden")
+		if *update {
+			if err := os.WriteFile(golden, got, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		want, err := os.ReadFile(golden)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s manifest differs from %s:\n%s", kind, golden, got)
+		}
+	}
+}
+
+func TestAndroidManifestEscapes(t *testing.T) {
+	p := testProject(t, false)
+	p.Config.Name = `Tom & Jerry's "Todos"`
+	p.Config.Server = "https://example.com"
+	m := p.androidManifest()
+	if !strings.Contains(m, `android:label="Tom &amp; Jerry&#39;s &#34;Todos&#34;"`) {
+		t.Errorf("label not escaped:\n%s", m)
+	}
+	if !strings.Contains(m, `android:usesCleartextTraffic="false"`) {
+		t.Errorf("an https server allows plain HTTP:\n%s", m)
+	}
+}
+
+func TestApplicationID(t *testing.T) {
+	for in, want := range map[string]string{
+		"land.tern.spike.nativetodo": "land.tern.spike.nativetodo",
+		"com.example.my-app":         "com.example.my_app",
+	} {
+		if got := (Config{BundleID: in}).ApplicationID(); got != want {
+			t.Errorf("ApplicationID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAndroidConfig(t *testing.T) {
+	app := t.TempDir()
+	err := os.WriteFile(filepath.Join(app, "tern.json"), []byte(`{"mobile": {"name": "A", "bundleId": "com.example.a",
+		"android": {"sources": ["android", "more/Extra.java"]}}}`), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadConfig(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"android", "more/Extra.java"}; !reflect.DeepEqual(c.Android.Sources, want) {
+		t.Errorf("android sources: %v, want %v", c.Android.Sources, want)
+	}
+}
+
+func TestVersions(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		less bool
+	}{
+		{"9.0.0", "27.1.12297006", true},
+		{"27.1.12297006", "9.0.0", false},
+		{"android-36", "android-36.1", true},
+		{"android-36.1", "android-37.0", true},
+		{"36.1.0", "37.0.0", true},
+		{"37.0.0", "37.0.0", false},
+	} {
+		if got := versionLess(c.a, c.b); got != c.less {
+			t.Errorf("versionLess(%q, %q) = %t", c.a, c.b, got)
+		}
+	}
+	for name, want := range map[string]int{"android-30": 30, "android-36.1": 36, "android-TiramisuPrivacySandbox": 0} {
+		if got := apiLevel(name); got != want {
+			t.Errorf("apiLevel(%q) = %d, want %d", name, got, want)
+		}
+	}
+	dir := t.TempDir()
+	for _, d := range []string{"30.0.3", "37.0.0", "36.1.0", "38.0.0-rc1"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Only directories ok accepts: here, not the release candidate.
+	got := newest(dir, func(p string) bool { return !strings.Contains(p, "rc") })
+	if filepath.Base(got) != "37.0.0" {
+		t.Errorf("newest = %q", got)
+	}
+	if newest(filepath.Join(dir, "missing"), isDir) != "" {
+		t.Error("newest in a missing directory")
+	}
+}
+
+func TestParseADBDevices(t *testing.T) {
+	out := "List of devices attached\nemulator-5554\tdevice\n0A1B2C\tunauthorized\nemulator-5556\toffline\nR5CT\tdevice\n\n"
+	if got, want := parseADBDevices(out), []string{"emulator-5554", "R5CT"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("devices: %v, want %v", got, want)
+	}
+	if got := parseADBDevices("List of devices attached\n\n"); len(got) != 0 {
+		t.Errorf("no devices: %v", got)
+	}
+}
+
+func TestDeviceURL(t *testing.T) {
+	var forwarded []int
+	forward := func(port int) error {
+		forwarded = append(forwarded, port)
+		return nil
+	}
+	for _, c := range []struct {
+		in       string
+		emulator bool
+		want     string
+		port     int
+	}{
+		{"http://127.0.0.1:5173", true, "http://10.0.2.2:5173", 0},
+		{"http://localhost:5173/app", true, "http://10.0.2.2:5173/app", 0},
+		{"http://localhost", true, "http://10.0.2.2:80", 0},
+		{"https://example.com", true, "https://example.com", 0},
+		{"http://192.168.1.4:5173", true, "http://192.168.1.4:5173", 0},
+		{"http://127.0.0.1:5173", false, "http://127.0.0.1:5173", 5173},
+		{"https://example.com", false, "https://example.com", 0},
+	} {
+		forwarded = nil
+		got, err := deviceURL(c.in, c.emulator, forward)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("deviceURL(%q, %t) = %q, want %q", c.in, c.emulator, got, c.want)
+		}
+		if c.port != 0 && !reflect.DeepEqual(forwarded, []int{c.port}) || c.port == 0 && len(forwarded) != 0 {
+			t.Errorf("deviceURL(%q, %t) forwarded %v", c.in, c.emulator, forwarded)
+		}
+	}
+}
+
+func TestHostOS(t *testing.T) {
+	if goos := hostOS(Target{Android: true}); goos != "android" {
+		t.Errorf("android: %s", goos)
+	}
+	if goos := hostOS(Target{}); goos != "ios" {
+		t.Errorf("ios: %s", goos)
+	}
+}

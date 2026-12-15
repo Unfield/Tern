@@ -1,0 +1,317 @@
+package mobile
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// HostFunc is a function the app's JavaScript calls in Go, as both
+// engines bind it (js.Realm.HostFunc, quickjs.VM.RegisterHostFunc):
+// arguments are strings, numbers, bools or nil, and so is the result.
+type HostFunc func(args []any) (any, error)
+
+// hostName is the global the bundle calls the host through
+// (@ternkit/tern/native's globals).
+const hostName = "__tern_host"
+
+// runtime is what an app's JavaScript reaches outside itself: timers
+// and HTTP. Both finish on other goroutines; what they deliver waits in
+// a queue until the host calls Tick on its main thread, after wake told
+// it there is something. Each App has its own runtime, so that a timer
+// of an app that was replaced (a reload) never reaches the new one.
+type runtime struct {
+	client *http.Client
+	base   *url.URL
+	wake   func()
+
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	mu     sync.Mutex
+	queue  []hostEvent
+	timers map[int]*time.Timer
+}
+
+// hostEvent is something that happened outside JavaScript, for
+// app.tick: a timer that fired or a response that came.
+type hostEvent struct {
+	Kind    string      `json:"k"`
+	ID      int         `json:"id"`
+	Status  int         `json:"status,omitempty"`
+	URL     string      `json:"url,omitempty"`
+	Headers [][2]string `json:"headers,omitempty"`
+	Body    string      `json:"body,omitempty"`
+	Error   string      `json:"error,omitempty"`
+}
+
+func newRuntime(client *http.Client, base string, wake func()) *runtime {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	if wake == nil {
+		wake = func() {}
+	}
+	r := &runtime{client: client, wake: wake, timers: map[int]*time.Timer{}}
+	r.ctx, r.cancel = context.WithCancel(context.Background())
+	if base != "" {
+		r.base, _ = url.Parse(base)
+	}
+	return r
+}
+
+// call is the host function: call(kind, ...).
+//
+//	"timer", id, ms   after ms milliseconds, deliver {k: "timer", id}
+//	"clear", id       forget timer id
+//	"http", request   send request (JSON: id, method, url, headers,
+//	                  body, redirect), deliver {k: "http", id, status,
+//	                  url, headers, body} or {k: "http", id, error}
+//	"base"            the backend's URL ("" if none)
+func (r *runtime) call(args []any) (any, error) {
+	if len(args) == 0 {
+		return nil, errors.New("__tern_host: no arguments")
+	}
+	kind, _ := args[0].(string)
+	switch kind {
+	case "timer":
+		if len(args) < 3 {
+			return nil, errors.New("__tern_host timer: want id and ms")
+		}
+		r.timer(toInt(args[1]), toFloat(args[2]))
+		return nil, nil
+	case "clear":
+		if len(args) < 2 {
+			return nil, errors.New("__tern_host clear: want id")
+		}
+		r.clear(toInt(args[1]))
+		return nil, nil
+	case "http":
+		s, _ := arg(args, 1).(string)
+		var req httpRequest
+		if err := json.Unmarshal([]byte(s), &req); err != nil {
+			return nil, fmt.Errorf("__tern_host http: %w", err)
+		}
+		return nil, r.request(req)
+	case "base":
+		if r.base == nil {
+			return "", nil
+		}
+		return r.base.String(), nil
+	}
+	return nil, fmt.Errorf("__tern_host: unknown call %q", kind)
+}
+
+func arg(args []any, i int) any {
+	if i < len(args) {
+		return args[i]
+	}
+	return nil
+}
+
+func toInt(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case int64:
+		return int(x)
+	case float64:
+		return int(x)
+	}
+	return 0
+}
+
+func toFloat(v any) float64 {
+	switch x := v.(type) {
+	case int:
+		return float64(x)
+	case int64:
+		return float64(x)
+	case float64:
+		return x
+	}
+	return 0
+}
+
+// push queues an event and wakes the host if the queue was empty.
+func (r *runtime) push(e hostEvent) {
+	r.mu.Lock()
+	if r.ctx.Err() != nil {
+		r.mu.Unlock()
+		return
+	}
+	first := len(r.queue) == 0
+	r.queue = append(r.queue, e)
+	r.mu.Unlock()
+	if first {
+		r.wake()
+	}
+}
+
+// drain returns the queued events and empties the queue.
+func (r *runtime) drain() []hostEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	q := r.queue
+	r.queue = nil
+	return q
+}
+
+// armed reports whether a timer is set.
+func (r *runtime) armed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.timers) > 0
+}
+
+// pending reports whether events wait for Tick.
+func (r *runtime) pending() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.queue) > 0
+}
+
+func (r *runtime) timer(id int, ms float64) {
+	d := time.Duration(max(0, ms) * float64(time.Millisecond))
+	r.mu.Lock()
+	if old := r.timers[id]; old != nil {
+		old.Stop()
+		delete(r.timers, id)
+	}
+	if d > 0 {
+		r.timers[id] = time.AfterFunc(d, func() { r.fire(id) })
+		r.mu.Unlock()
+		return
+	}
+	// Due now (setTimeout(fn, 0)): queued for the next Tick, without a
+	// runtime timer, whose arming wakes Go's poller with a system call.
+	first := r.ctx.Err() == nil && len(r.queue) == 0
+	if r.ctx.Err() == nil {
+		r.queue = append(r.queue, hostEvent{Kind: "timer", ID: id})
+	}
+	r.mu.Unlock()
+	if first {
+		r.wake()
+	}
+}
+
+// fire queues timer id, which is due.
+func (r *runtime) fire(id int) {
+	r.mu.Lock()
+	// Queued as it stops being armed: Settle sees one or the other.
+	delete(r.timers, id)
+	first := r.ctx.Err() == nil && len(r.queue) == 0
+	if r.ctx.Err() == nil {
+		r.queue = append(r.queue, hostEvent{Kind: "timer", ID: id})
+	}
+	r.mu.Unlock()
+	if first {
+		r.wake()
+	}
+}
+
+func (r *runtime) clear(id int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t := r.timers[id]; t != nil {
+		t.Stop()
+		delete(r.timers, id)
+	}
+}
+
+// close stops the timers and the requests; nothing is delivered after.
+func (r *runtime) close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cancel()
+	for id, t := range r.timers {
+		t.Stop()
+		delete(r.timers, id)
+	}
+	r.queue = nil
+}
+
+// httpRequest is a fetch from the app (globals.ts in @ternkit/tern/native).
+type httpRequest struct {
+	ID      int         `json:"id"`
+	Method  string      `json:"method"`
+	URL     string      `json:"url"`
+	Headers [][2]string `json:"headers"`
+	Body    *string     `json:"body"`
+	// Redirect is fetch's: follow (the default), manual or error.
+	Redirect string `json:"redirect"`
+}
+
+// maxBody bounds a response the app reads, so a large download can't
+// take the app's memory.
+const maxBody = 32 << 20
+
+func (r *runtime) request(in httpRequest) error {
+	u, err := url.Parse(in.URL)
+	if err != nil {
+		return fmt.Errorf("fetch: %w", err)
+	}
+	if !u.IsAbs() {
+		if r.base == nil {
+			return fmt.Errorf("fetch %s: a relative URL, and the app has no server (tern.json: mobile.server)", in.URL)
+		}
+		u = r.base.ResolveReference(u)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("fetch %s: only http and https", in.URL)
+	}
+	method := strings.ToUpper(in.Method)
+	if method == "" {
+		method = http.MethodGet
+	}
+	var body io.Reader
+	if in.Body != nil {
+		body = strings.NewReader(*in.Body)
+	}
+	req, err := http.NewRequestWithContext(r.ctx, method, u.String(), body)
+	if err != nil {
+		return fmt.Errorf("fetch: %w", err)
+	}
+	for _, h := range in.Headers {
+		req.Header.Add(h[0], h[1])
+	}
+	client := r.client
+	if in.Redirect == "manual" || in.Redirect == "error" {
+		c := *client
+		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &c
+	}
+	go func() {
+		res, err := client.Do(req)
+		if err != nil {
+			if r.ctx.Err() == nil {
+				r.push(hostEvent{Kind: "http", ID: in.ID, Error: err.Error()})
+			}
+			return
+		}
+		defer func() { _ = res.Body.Close() }()
+		b, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
+		if err != nil {
+			r.push(hostEvent{Kind: "http", ID: in.ID, Error: err.Error()})
+			return
+		}
+		e := hostEvent{Kind: "http", ID: in.ID, Status: res.StatusCode, URL: res.Request.URL.String(), Body: string(b)}
+		for k, vs := range res.Header {
+			for _, v := range vs {
+				e.Headers = append(e.Headers, [2]string{strings.ToLower(k), v})
+			}
+		}
+		if in.Redirect == "error" && res.StatusCode >= 300 && res.StatusCode < 400 {
+			e = hostEvent{Kind: "http", ID: in.ID, Error: "redirect"}
+		}
+		r.push(e)
+	}()
+	return nil
+}

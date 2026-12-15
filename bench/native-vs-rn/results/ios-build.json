@@ -1,0 +1,21 @@
+{
+    "platform": "ios",
+    "build_s": {
+        "tern_clean_cold": 32.4,
+        "tern_clean": 16.8,
+        "tern_incremental": 14.1,
+        "rn_clean": 42.9,
+        "rn_incremental": 7.1
+    },
+    "size": {
+        "tern": {
+            "app_kb": 16112,
+            "zip_kb": 6023
+        },
+        "rn": {
+            "app_kb": 29324,
+            "zip_kb": 9865
+        }
+    },
+    "date": "2026-12-15T20:40:25Z"
+}

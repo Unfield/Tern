@@ -357,7 +357,7 @@ func (rt *Realm) setupRegExp() {
 		}
 		return rt.NewRegExp(src, fl)
 	}, rt.RegExpPrototype)
-	ctor.call = func(_ Value, args []Value) Value { return ctor.construct(args, ctor) }
+	ctor.call = func(_ Value, args []Value) Value { return ctor.constructOf()(args, ctor) }
 	rt.Global.DefineHidden("RegExp", ctor)
 	p := rt.RegExpPrototype
 	this := func(v Value) *Object {

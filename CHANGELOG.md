@@ -6,9 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native (experimental): Svelte apps as native iOS views. `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative` with a `bind:` rewrite), package `mobile` (incremental layout, nested views, virtualized scroll views) and the Swift host in `mobile/ios/TernNative`. See docs/native.md.
+- Tern Native: `tern native dev` runs the app in a dev host on the iOS Simulator or an iPhone (`-device`) and reloads it about 60–90 ms after a save, without a native rebuild: the bundle runs in QuickJS (package `mobile/dev`) and comes from the dev server. Build and runtime errors show on a red screen and in the terminal, with the component's file and line; `console` goes to the terminal. The dev host is built once per machine and serves every app.
+- Tern Native: `tern native build` builds a release `.app` for the Simulator, or with `-device -team TEAMID` a signed `.app` and `.ipa`: the bundle compiled to Go, a generated gomobile package and XcodeGen project, `gomobile bind` and `xcodebuild`. The app's name, bundle id and props are in tern.json's `mobile` section; apps need no Swift of their own (`mobile/ios/TernApp`). `tern native bundle -o dir` compiles the bundle to a Go package for headless tests.
+- `mobile.Engine`: the compiled bundle and QuickJS behind one interface; `mobile.Bridge.Reload` swaps the bundle and keeps fonts, viewport and scroll offsets.
+- `@ternkit/tern/native/build`: `watchNative`, and `sourcemap` and `ir` options for `buildNative`. The `bind:` rewrite keeps a source map.
+- Tern Native: apps with pages. Without `src/native.js`, the native build starts a native router on the app's route tree: each page is a screen in a `UINavigationController` (links and `goto` push, back pops, titles from `<title>`), with its `data` from the server's `__data.json` and its forms posted to the same actions as on the web. `goto`, `invalidateAll`, `applyAction` and `use:enhance` work natively. `examples/shelf` runs on iOS unchanged (`mobile` section in its tern.json, `TestNative`, screenshots in `examples/shelf/screenshots`).
+- Tern Native: `fetch`, `setTimeout`, `setInterval` and `requestAnimationFrame` in both engines, backed by Go's `net/http` and timers through one host function; cookies persist in the app's container, so "Keep me signed in" survives a restart. The app needs no CSRF allowance: like any non-browser client it sends no `Origin`.
+- Tern Native: `<img>` as `UIImageView` with background loading and caching, sized by `width`/`height` attributes or CSS; `object-fit`; tappable links; `focus()`; screen media queries; `oklch()`, `oklab()` and `color-mix()`; `.native.svelte` variants; rewrites for `<svelte:head>`, `<svelte:window>`, transitions, `{@html}` and `on:` in the native build.
+- Tern Native: tern.json `mobile.server`, `tern native dev -server`, and the host's launch arguments `-TernServer`, `-TernVerbose` and `-TernScript` (scripted taps and typing for screenshots and smoke tests). A hot reload keeps the navigation stack.
+- Tern Native on Android: plain Android views from a Java host (`mobile/android/TernNative`), built with the SDK's tools without Gradle. `tern native dev -android` runs the dev host in an emulator or on a device; `tern native build -android` builds an APK.
+- Tern Native: dark mode follows the system on both platforms; tab bars from tern.json `mobile.tabs`, each with its own navigation stack; `data-native-bar` puts links and buttons in the navigation bar; a page's first `<h1>` becomes its large title.
+- Tern Native: `<select>`, growing `<textarea>`, range, checkbox switches and date and time inputs as native controls, all with `bind:value`; `position: absolute` and `relative`; SVG icons drawn natively; `@media (display-mode: native)` for native-only styles.
+- Tern Native: long lists (`{#each}` over more than 40 items) render their first 20 rows at once and the rest over the next ticks; the bundle's module code and font measurement run off the main thread at start; on iOS, queued work runs after the frame is committed.
+- bench/native-vs-rn: Tern Native measured against a React Native twin of examples/native-todo on the iOS Simulator, the Android emulator and an iPhone 15 Pro. See docs/native-vs-react-native.md.
+
 ### Fixed
 
+- Tern Native: the renderer and package `mobile` forget removed nodes and emptied fragments, so a long-running app no longer keeps every node it made.
 - Native JS runtime: iterating a Proxy of an array, such as a Svelte `$state` list in `{#each}`, no longer copies the whole array on every step.
+- Native JS runtime: `Array.isArray` sees through a Proxy of an array, and array methods on a Proxy follow the spec instead of reading one element at a time through the proxy.
+- Tern Native: a filtered `{#each}` that shows nothing no longer fails with "insert of unknown node".
+- Layout: an intrinsic width no longer takes a percentage `max-width` as 0 (a `max-width: 100%` button in a flex row collapsed), and a single-line flex container fills its `min-height`, so `align-items: center` centers in it.
 
 ## [1.30.0] - 2026-12-14
 

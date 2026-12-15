@@ -20,6 +20,60 @@ func IsArray(v Value) bool {
 	return ok && o.array != nil
 }
 
+// search is indexOf: the first index from from on whose element is ===
+// x, or -1. Svelte's runtime searches its arrays of signals and effects
+// for an object on every dependency it tracks, so an object is compared
+// by pointer, without StrictEquals' type switch for each element.
+func search(a []Value, from int, x Value) int {
+	switch v := x.(type) {
+	case *Object:
+		for i := from; i < len(a); i++ {
+			if o, ok := a[i].(*Object); ok && o == v {
+				return i
+			}
+		}
+	case string:
+		for i := from; i < len(a); i++ {
+			if s, ok := a[i].(string); ok && s == v {
+				return i
+			}
+		}
+	case float64:
+		for i := from; i < len(a); i++ {
+			if f, ok := a[i].(float64); ok && f == v {
+				return i
+			}
+		}
+	default:
+		for i := from; i < len(a); i++ {
+			if StrictEquals(a[i], x) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// isArray is IsArray as Array.isArray sees it: a Proxy of an array is an
+// array too (the spec's IsArray), as Svelte's $state arrays are.
+func isArray(v Value) bool {
+	for {
+		o, ok := v.(*Object)
+		if !ok {
+			return false
+		}
+		if o.array != nil {
+			return true
+		}
+		p := o.proxyOf()
+		if p == nil {
+			return false
+		}
+		p.live()
+		v = p.target
+	}
+}
+
 // Elems returns an array's elements, which the caller may read but not keep.
 func (o *Object) Elems() []Value {
 	if o.array == nil {
@@ -128,9 +182,9 @@ func (rt *Realm) setupArray() {
 		}
 		return rt.NewArray(append([]Value(nil), args...))
 	}, rt.ArrayPrototype)
-	rt.ArrayCtor.call = func(_ Value, args []Value) Value { return rt.ArrayCtor.construct(args, rt.ArrayCtor) }
+	rt.ArrayCtor.call = func(_ Value, args []Value) Value { return rt.ArrayCtor.constructOf()(args, rt.ArrayCtor) }
 	rt.ArrayPrototype.array = &[]Value{}
-	rt.method(rt.ArrayCtor, "isArray", 1, func(_ Value, args []Value) Value { return IsArray(Arg(args, 0)) })
+	rt.method(rt.ArrayCtor, "isArray", 1, func(_ Value, args []Value) Value { return isArray(Arg(args, 0)) })
 	rt.method(rt.ArrayCtor, "of", 0, func(_ Value, args []Value) Value { return rt.NewArray(append([]Value(nil), args...)) })
 	rt.method(rt.ArrayCtor, "from", 1, func(_ Value, args []Value) Value {
 		src := Arg(args, 0)
@@ -177,27 +231,30 @@ func (rt *Realm) setupArray() {
 	rt.method(p, "concat", 1, func(this Value, args []Value) Value {
 		out := append([]Value(nil), rt.rawElems(this)...)
 		for _, a := range args {
-			if IsArray(a) {
+			switch {
+			case IsArray(a):
 				out = append(out, *a.(*Object).array...)
-			} else {
+			case isArray(a):
+				out = append(out, rt.elems(a)...)
+			default:
 				out = append(out, a)
 			}
 		}
 		return rt.newHoley(out)
 	})
-	iterating := func(name string, fn func(f *Object, thisArg Value, a []Value, arr Value) Value) {
-		rt.method(p, name, 1, func(this Value, args []Value) Value {
-			return fn(callback(args, name), Arg(args, 1), rt.elems(this), this)
-		})
-	}
-	// skipping is iterating for the methods that skip missing elements:
-	// their callbacks never see a hole.
+	// skipping is for the methods that skip missing elements: their
+	// callbacks never see a hole.
 	skipping := func(name string, fn func(f *Object, thisArg Value, a []Value, arr Value) Value) {
 		rt.method(p, name, 1, func(this Value, args []Value) Value {
 			return fn(callback(args, name), Arg(args, 1), rt.rawElems(this), this)
 		})
 	}
-	skipping("every", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "every", 1, func(this Value, args []Value) Value {
+		f := callback(args, "every")
+		if o, ok := genericOf(this); ok {
+			return genericSome(o, f, Arg(args, 1), false)
+		}
+		a, t, arr := rt.rawElems(this), Arg(args, 1), this
 		for i := 0; i < len(a); i++ {
 			if a[i] == hole {
 				continue
@@ -208,7 +265,12 @@ func (rt *Realm) setupArray() {
 		}
 		return true
 	})
-	skipping("some", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "some", 1, func(this Value, args []Value) Value {
+		f := callback(args, "some")
+		if o, ok := genericOf(this); ok {
+			return genericSome(o, f, Arg(args, 1), true)
+		}
+		a, t, arr := rt.rawElems(this), Arg(args, 1), this
 		for i := 0; i < len(a); i++ {
 			if a[i] == hole {
 				continue
@@ -251,7 +313,12 @@ func (rt *Realm) setupArray() {
 		}
 		return Undefined
 	})
-	iterating("find", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "find", 1, func(this Value, args []Value) Value {
+		f := callback(args, "find")
+		if o, ok := genericOf(this); ok {
+			return genericFind(o, f, Arg(args, 1), false, false)
+		}
+		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := 0; i < len(a); i++ {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
 				return a[i]
@@ -259,7 +326,12 @@ func (rt *Realm) setupArray() {
 		}
 		return Undefined
 	})
-	iterating("findIndex", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "findIndex", 1, func(this Value, args []Value) Value {
+		f := callback(args, "findIndex")
+		if o, ok := genericOf(this); ok {
+			return genericFind(o, f, Arg(args, 1), false, true)
+		}
+		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := 0; i < len(a); i++ {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
 				return float64(i)
@@ -267,7 +339,12 @@ func (rt *Realm) setupArray() {
 		}
 		return -1.0
 	})
-	iterating("findLast", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "findLast", 1, func(this Value, args []Value) Value {
+		f := callback(args, "findLast")
+		if o, ok := genericOf(this); ok {
+			return genericFind(o, f, Arg(args, 1), true, false)
+		}
+		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := len(a) - 1; i >= 0; i-- {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
 				return a[i]
@@ -275,7 +352,12 @@ func (rt *Realm) setupArray() {
 		}
 		return Undefined
 	})
-	iterating("findLastIndex", func(f *Object, t Value, a []Value, arr Value) Value {
+	rt.method(p, "findLastIndex", 1, func(this Value, args []Value) Value {
+		f := callback(args, "findLastIndex")
+		if o, ok := genericOf(this); ok {
+			return genericFind(o, f, Arg(args, 1), true, true)
+		}
+		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := len(a) - 1; i >= 0; i-- {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
 				return float64(i)
@@ -361,24 +443,34 @@ func (rt *Realm) setupArray() {
 		return rt.NewArray(flatten(nil, rt.rawElems(this), depth))
 	})
 	rt.method(p, "includes", 1, func(this Value, args []Value) Value {
+		if o, ok := genericOf(this); ok {
+			return genericIncludes(o, args)
+		}
 		a := rt.elems(this)
-		for i := relIndex(Arg(args, 1), len(a), 0); i < len(a); i++ {
-			if SameValueZero(a[i], Arg(args, 0)) {
+		x := Arg(args, 0)
+		from := relIndex(Arg(args, 1), len(a), 0)
+		if f, ok := x.(float64); !ok || f == f {
+			// Not NaN: SameValueZero is ===.
+			return search(a, from, x) >= 0
+		}
+		for i := from; i < len(a); i++ {
+			if SameValueZero(a[i], x) {
 				return true
 			}
 		}
 		return false
 	})
 	rt.method(p, "indexOf", 1, func(this Value, args []Value) Value {
-		a := rt.rawElems(this) // a hole matches nothing
-		for i := relIndex(Arg(args, 1), len(a), 0); i < len(a); i++ {
-			if StrictEquals(a[i], Arg(args, 0)) {
-				return float64(i)
-			}
+		if o, ok := genericOf(this); ok {
+			return genericIndexOf(o, args)
 		}
-		return -1.0
+		a := rt.rawElems(this) // a hole matches nothing
+		return float64(search(a, relIndex(Arg(args, 1), len(a), 0), Arg(args, 0)))
 	})
 	rt.method(p, "lastIndexOf", 1, func(this Value, args []Value) Value {
+		if o, ok := genericOf(this); ok {
+			return genericLastIndexOf(o, args)
+		}
 		a := rt.rawElems(this) // a hole matches nothing
 		from := len(a) - 1
 		if len(args) > 1 {
@@ -408,7 +500,7 @@ func (rt *Realm) setupArray() {
 		return Join(rt.elems(this), ",")
 	})
 	rt.method(p, "toLocaleString", 0, func(this Value, _ []Value) Value { return Join(rt.elems(this), ",") })
-	rt.arrayPush = rt.method(p, "push", 1, rt.onCopy(func(this Value, args []Value) Value {
+	rt.arrayPush = rt.method(p, "push", 1, rt.generic(genericPush, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		if o.frozen {
 			panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
@@ -416,7 +508,7 @@ func (rt *Realm) setupArray() {
 		*o.array = append(*o.array, args...)
 		return float64(len(*o.array))
 	}))
-	rt.method(p, "pop", 0, rt.onCopy(func(this Value, _ []Value) Value {
+	rt.method(p, "pop", 0, rt.generic(func(o *Object, _ []Value) Value { return genericPop(o) }, func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if len(a) == 0 {
@@ -426,7 +518,7 @@ func (rt *Realm) setupArray() {
 		*o.array = a[:len(a)-1]
 		return v
 	}))
-	rt.method(p, "shift", 0, rt.onCopy(func(this Value, _ []Value) Value {
+	rt.method(p, "shift", 0, rt.generic(func(o *Object, _ []Value) Value { return genericShift(o) }, func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if len(a) == 0 {
@@ -436,7 +528,7 @@ func (rt *Realm) setupArray() {
 		*o.array = append([]Value(nil), a[1:]...)
 		return v
 	}))
-	rt.method(p, "unshift", 1, rt.onCopy(func(this Value, args []Value) Value {
+	rt.method(p, "unshift", 1, rt.generic(genericUnshift, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		*o.array = append(append([]Value(nil), args...), *o.array...)
 		return float64(len(*o.array))
@@ -467,7 +559,7 @@ func (rt *Realm) setupArray() {
 		kept = append(append(append([]Value(nil), a[:start]...), items...), a[start+del:]...)
 		return kept, removed
 	}
-	rt.method(p, "splice", 2, rt.onCopy(func(this Value, args []Value) Value {
+	rt.method(p, "splice", 2, rt.generic(rt.genericSplice, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		kept, removed := splice(*o.array, args)
 		*o.array = kept
@@ -743,7 +835,7 @@ var _ = math.Inf
 // false, doing nothing, for anything else, which the caller then calls.
 func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 	o, ok := v.(*Object)
-	if !ok || o.array == nil || o.proxy != nil || o.frozen {
+	if !ok || o.array == nil || o.proxyOf() != nil || o.frozen {
 		return false
 	}
 	if f, ok := rt.GetIC(ic, o, "push").(*Object); !ok || f != rt.arrayPush {
@@ -757,6 +849,17 @@ func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 // Svelte's $state arrays in the client runtime: the method runs on a copy
 // of the elements, which are then written back through the object's own
 // [[Get]] and [[Set]]. Real arrays take the fast path.
+// generic runs fn for an array and slow for other objects (and for
+// primitives, as objects).
+func (rt *Realm) generic(slow func(o *Object, args []Value) Value, fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
+	return func(this Value, args []Value) Value {
+		if o, ok := this.(*Object); ok && o.array != nil {
+			return fn(this, args)
+		}
+		return slow(rt.ToObject(this), args)
+	}
+}
+
 func (rt *Realm) onCopy(fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
 	return func(this Value, args []Value) Value {
 		o, ok := this.(*Object)

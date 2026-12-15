@@ -45,7 +45,7 @@ func (rt *Realm) NewConstructor(name string, length int, call func(this Value, a
 		}
 	}
 	f := rt.NewFunction(name, length, call)
-	f.construct = construct
+	f.mut().construct = construct
 	if proto == nil {
 		proto = rt.NewPlainObject()
 	}
@@ -55,12 +55,12 @@ func (rt *Realm) NewConstructor(name string, length int, call func(this Value, a
 }
 
 // SetConstruct makes an existing function a constructor.
-func (o *Object) SetConstruct(fn func(args []Value, newTarget *Object) Value) { o.construct = fn }
+func (o *Object) SetConstruct(fn func(args []Value, newTarget *Object) Value) { o.mut().construct = fn }
 
 // IsConstructor reports whether new can call v.
 func IsConstructor(v Value) bool {
 	o, ok := v.(*Object)
-	return ok && o.construct != nil
+	return ok && o.constructOf() != nil
 }
 
 // Arg returns args[i], or undefined.
@@ -94,14 +94,14 @@ func (o *Object) invoke(this Value, args ...Value) Value {
 func (o *Object) constructArgs(args []Value, newTarget *Object) Value {
 	rt := o.realm
 	if rt == nil {
-		return o.construct(append([]Value(nil), args...), newTarget)
+		return o.constructOf()(append([]Value(nil), args...), newTarget)
 	}
 	rt.enter()
 	base := len(rt.argStack)
 	rt.argStack = append(rt.argStack, args...)
 	top := len(rt.argStack)
 	defer rt.leave(base)
-	return o.construct(rt.argStack[base:top:top], newTarget)
+	return o.constructOf()(rt.argStack[base:top:top], newTarget)
 }
 
 // MaxDepth is how deep calls may nest before a RangeError, as engines
@@ -146,7 +146,7 @@ func (rt *Realm) CallMethod(obj Value, key PropKey, args ...Value) Value {
 // Construct is the new operator.
 func Construct(f Value, args ...Value) Value {
 	o, ok := f.(*Object)
-	if !ok || o.construct == nil {
+	if !ok || o.constructOf() == nil {
 		panic(TypeErrorf("%s is not a constructor", describeForError(f)))
 	}
 	return o.constructArgs(args, o)
@@ -155,7 +155,7 @@ func Construct(f Value, args ...Value) Value {
 // ConstructWith is construct with an explicit new target, for super(...).
 func ConstructWith(f Value, newTarget *Object, args ...Value) Value {
 	o, ok := f.(*Object)
-	if !ok || o.construct == nil {
+	if !ok || o.constructOf() == nil {
 		panic(TypeErrorf("Super constructor %s is not a constructor", describeForError(f)))
 	}
 	return o.constructArgs(args, newTarget)

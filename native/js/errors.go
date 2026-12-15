@@ -27,7 +27,7 @@ func (t *Throw) Error() string {
 func (t *Throw) In(r *Realm) Value {
 	if t.Value == nil {
 		ctor, _ := r.Global.Get(t.Kind).(*Object)
-		if ctor == nil || ctor.construct == nil {
+		if ctor == nil || ctor.constructOf() == nil {
 			ctor = r.Error
 		}
 		t.Value = ctor.constructArgs([]Value{t.Message}, ctor)

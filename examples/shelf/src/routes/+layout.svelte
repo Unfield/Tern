@@ -11,7 +11,7 @@
 	<header>
 		<a class="brand" href="/">Shelf</a>
 		{#if navigating.current}<Spinner size="1rem" label="Loading" />{/if}
-		<nav aria-label="Account">
+		<nav aria-label="Account" data-native-bar="menu" data-native-icon="person.crop.circle">
 			{#if data.user}
 				{#if data.admin}<a href="/admin">Admin</a>{/if}
 				<span class="who">{data.user.name}</span>
@@ -76,5 +76,16 @@
 	}
 	main :global(.tern-auth) {
 		margin: 0 auto;
+	}
+	/* In the native app the navigation bar shows the page's title, and
+	   the account's links are a menu in it (data-native-bar): the header
+	   has nothing left to show. Browsers never match display-mode: native. */
+	@media (display-mode: native) {
+		header {
+			display: none;
+		}
+		main {
+			margin-top: 1rem;
+		}
 	}
 </style>

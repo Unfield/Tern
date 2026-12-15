@@ -1,7 +1,6 @@
 package js
 
 import (
-	"math"
 	"math/big"
 )
 
@@ -11,24 +10,37 @@ type ordered struct {
 	values []Value
 	index  map[any]int
 	live   int
+	// gen counts clears: an iterator from before one starts over, at
+	// the entries added since.
+	gen int
 }
 
+// Keys in an ordered's index that aren't the value itself: NaN is one
+// key, and so is each BigInt value. Strings, numbers and objects are
+// their own keys, without an allocation, as Svelte's proxies look up
+// their sources by property name on every access.
+type (
+	nanKey    struct{}
+	bigIntKey string
+)
+
 func mapKey(v Value) any {
-	if f, ok := v.(float64); ok {
-		if f == 0 {
+	switch x := v.(type) {
+	case float64:
+		if x == 0 {
 			return 0.0 // -0 and +0 are one key
 		}
-		if math.IsNaN(f) {
-			return "\x00NaN"
+		if x != x {
+			return nanKey{}
 		}
-	}
-	if s, ok := v.(string); ok {
-		return "s" + s
-	}
-	if b, ok := v.(*big.Int); ok {
-		return "n" + b.String() // equal BigInts are one key
+	case *big.Int:
+		return bigIntKey(x.String()) // equal BigInts are one key
 	}
 	return v
+}
+
+func newOrdered(size int) *ordered {
+	return &ordered{index: make(map[any]int, size), keys: make([]Value, 0, size), values: make([]Value, 0, size)}
 }
 
 var deleted = &Symbol{"deleted"}
@@ -69,17 +81,21 @@ func (m *ordered) del(k Value) bool {
 }
 
 func (m *ordered) clear() {
-	for i := range m.keys {
-		m.keys[i] = deleted
-	}
-	m.index = map[any]int{}
+	clear(m.keys)
+	clear(m.values)
+	m.keys, m.values = m.keys[:0], m.values[:0]
+	clear(m.index)
 	m.live = 0
+	m.gen++
 }
 
 // iterate visits entries added during iteration too, as Map iteration does.
 func (m *ordered) iterate(rt *Realm, kind string) func() (Value, bool) {
-	i := 0
+	i, gen := 0, m.gen
 	return func() (Value, bool) {
+		if gen != m.gen {
+			i, gen = 0, m.gen // cleared: what is there now was added since
+		}
 		for i < len(m.keys) {
 			k, v := m.keys[i], m.values[i]
 			i++
@@ -110,9 +126,14 @@ func (rt *Realm) setupCollections() {
 		}
 		ctor := rt.NewConstructor(name, 0, nil, func(args []Value, nt *Object) Value {
 			o := OrdinaryCreateFromConstructor(nt, proto)
-			m := &ordered{index: map[any]int{}}
+			it := Arg(args, 0)
+			size := 0
+			if a, ok := it.(*Object); ok && a.array != nil {
+				size = len(*a.array) // a hint: new Set(array) is common
+			}
+			m := newOrdered(size)
 			o.Class, o.Internal = name, m
-			if it := Arg(args, 0); !IsNullish(it) {
+			if !IsNullish(it) {
 				rt.ForOf(it, func(e Value) bool {
 					if isSet {
 						m.set(e, e)

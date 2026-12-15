@@ -1,0 +1,621 @@
+app,metric,value
+React Native,start rows: am start TotalTime (ms),94.0
+React Native,start rows: Fully drawn (ms),126.0
+React Native,start rows: frame since process start (ms),87.0
+React Native,start rows: am start TotalTime (ms),90.0
+React Native,start rows: Fully drawn (ms),123.0
+React Native,start rows: frame since process start (ms),89.0
+React Native,start rows: am start TotalTime (ms),95.0
+React Native,start rows: Fully drawn (ms),127.0
+React Native,start rows: frame since process start (ms),88.0
+React Native,start rows: am start TotalTime (ms),96.0
+React Native,start rows: Fully drawn (ms),143.0
+React Native,start rows: frame since process start (ms),94.0
+React Native,start rows: am start TotalTime (ms),91.0
+React Native,start rows: Fully drawn (ms),124.0
+React Native,start rows: frame since process start (ms),86.0
+React Native,start rows: am start TotalTime (ms),93.0
+React Native,start rows: Fully drawn (ms),127.0
+React Native,start rows: frame since process start (ms),86.0
+React Native,start rows: am start TotalTime (ms),90.0
+React Native,start rows: Fully drawn (ms),120.0
+React Native,start rows: frame since process start (ms),87.0
+React Native,start rows: am start TotalTime (ms),88.0
+React Native,start rows: Fully drawn (ms),140.0
+React Native,start rows: frame since process start (ms),107.0
+React Native,start rows: am start TotalTime (ms),95.0
+React Native,start rows: Fully drawn (ms),126.0
+React Native,start rows: frame since process start (ms),89.0
+React Native,start rows: am start TotalTime (ms),93.0
+React Native,start rows: Fully drawn (ms),127.0
+React Native,start rows: frame since process start (ms),89.0
+React Native,start rows: am start TotalTime (ms),91.0
+React Native,start rows: Fully drawn (ms),122.0
+React Native,start rows: frame since process start (ms),85.0
+React Native,start rows: am start TotalTime (ms),84.0
+React Native,start rows: Fully drawn (ms),133.0
+React Native,start rows: frame since process start (ms),102.0
+Tern Native,start default: am start TotalTime (ms),86.0
+Tern Native,start default: Fully drawn (ms),117.0
+Tern Native,start default: frame since process start (ms),83.0
+Tern Native,memory idle 3 s after start (MB PSS),44.808
+Tern Native,memory idle 3 s after start (MB RSS),139.531
+Tern Native,start default: am start TotalTime (ms),85.0
+Tern Native,start default: Fully drawn (ms),126.0
+Tern Native,start default: frame since process start (ms),95.0
+Tern Native,memory idle 3 s after start (MB PSS),44.097
+Tern Native,memory idle 3 s after start (MB RSS),139.504
+Tern Native,start default: am start TotalTime (ms),84.0
+Tern Native,start default: Fully drawn (ms),117.0
+Tern Native,start default: frame since process start (ms),85.0
+Tern Native,memory idle 3 s after start (MB PSS),43.837
+Tern Native,memory idle 3 s after start (MB RSS),139.242
+Tern Native,start default: am start TotalTime (ms),80.0
+Tern Native,start default: Fully drawn (ms),109.0
+Tern Native,start default: frame since process start (ms),80.0
+Tern Native,memory idle 3 s after start (MB PSS),44.243
+Tern Native,memory idle 3 s after start (MB RSS),139.664
+Tern Native,start default: am start TotalTime (ms),86.0
+Tern Native,start default: Fully drawn (ms),111.0
+Tern Native,start default: frame since process start (ms),78.0
+Tern Native,memory idle 3 s after start (MB PSS),44.114
+Tern Native,memory idle 3 s after start (MB RSS),139.5
+Tern Native,start default: am start TotalTime (ms),100.0
+Tern Native,start default: Fully drawn (ms),129.0
+Tern Native,start default: frame since process start (ms),88.0
+Tern Native,memory idle 3 s after start (MB PSS),44.146
+Tern Native,memory idle 3 s after start (MB RSS),139.547
+Tern Native,start default: am start TotalTime (ms),86.0
+Tern Native,start default: Fully drawn (ms),115.0
+Tern Native,start default: frame since process start (ms),84.0
+Tern Native,memory idle 3 s after start (MB PSS),44.274
+Tern Native,memory idle 3 s after start (MB RSS),139.68
+Tern Native,start default: am start TotalTime (ms),90.0
+Tern Native,start default: Fully drawn (ms),118.0
+Tern Native,start default: frame since process start (ms),90.0
+Tern Native,memory idle 3 s after start (MB PSS),43.958
+Tern Native,memory idle 3 s after start (MB RSS),139.422
+Tern Native,start default: am start TotalTime (ms),95.0
+Tern Native,start default: Fully drawn (ms),131.0
+Tern Native,start default: frame since process start (ms),91.0
+Tern Native,memory idle 3 s after start (MB PSS),43.767
+Tern Native,memory idle 3 s after start (MB RSS),139.188
+Tern Native,start default: am start TotalTime (ms),85.0
+Tern Native,start default: Fully drawn (ms),117.0
+Tern Native,start default: frame since process start (ms),87.0
+Tern Native,memory idle 3 s after start (MB PSS),43.815
+Tern Native,memory idle 3 s after start (MB RSS),139.227
+Tern Native,start default: am start TotalTime (ms),74.0
+Tern Native,start default: Fully drawn (ms),104.0
+Tern Native,start default: frame since process start (ms),80.0
+Tern Native,memory idle 3 s after start (MB PSS),44.583
+Tern Native,memory idle 3 s after start (MB RSS),139.969
+Tern Native,start default: am start TotalTime (ms),74.0
+Tern Native,start default: Fully drawn (ms),107.0
+Tern Native,start default: frame since process start (ms),79.0
+Tern Native,memory idle 3 s after start (MB PSS),44.338
+Tern Native,memory idle 3 s after start (MB RSS),139.84
+React Native,start default: am start TotalTime (ms),96.0
+React Native,start default: Fully drawn (ms),129.0
+React Native,start default: frame since process start (ms),85.0
+React Native,memory idle 3 s after start (MB PSS),50.086
+React Native,memory idle 3 s after start (MB RSS),152.461
+React Native,start default: am start TotalTime (ms),93.0
+React Native,start default: Fully drawn (ms),124.0
+React Native,start default: frame since process start (ms),88.0
+React Native,memory idle 3 s after start (MB PSS),50.036
+React Native,memory idle 3 s after start (MB RSS),152.496
+React Native,start default: am start TotalTime (ms),84.0
+React Native,start default: Fully drawn (ms),126.0
+React Native,start default: frame since process start (ms),97.0
+React Native,memory idle 3 s after start (MB PSS),49.894
+React Native,memory idle 3 s after start (MB RSS),152.254
+React Native,start default: am start TotalTime (ms),87.0
+React Native,start default: Fully drawn (ms),117.0
+React Native,start default: frame since process start (ms),85.0
+React Native,memory idle 3 s after start (MB PSS),50.23
+React Native,memory idle 3 s after start (MB RSS),152.672
+React Native,start default: am start TotalTime (ms),88.0
+React Native,start default: Fully drawn (ms),120.0
+React Native,start default: frame since process start (ms),87.0
+React Native,memory idle 3 s after start (MB PSS),50.258
+React Native,memory idle 3 s after start (MB RSS),152.68
+React Native,start default: am start TotalTime (ms),91.0
+React Native,start default: Fully drawn (ms),122.0
+React Native,start default: frame since process start (ms),86.0
+React Native,memory idle 3 s after start (MB PSS),49.868
+React Native,memory idle 3 s after start (MB RSS),152.23
+React Native,start default: am start TotalTime (ms),93.0
+React Native,start default: Fully drawn (ms),124.0
+React Native,start default: frame since process start (ms),92.0
+React Native,memory idle 3 s after start (MB PSS),50.229
+React Native,memory idle 3 s after start (MB RSS),152.629
+React Native,start default: am start TotalTime (ms),89.0
+React Native,start default: Fully drawn (ms),119.0
+React Native,start default: frame since process start (ms),82.0
+React Native,memory idle 3 s after start (MB PSS),50.31
+React Native,memory idle 3 s after start (MB RSS),152.684
+React Native,start default: am start TotalTime (ms),90.0
+React Native,start default: Fully drawn (ms),121.0
+React Native,start default: frame since process start (ms),83.0
+React Native,memory idle 3 s after start (MB PSS),50.15
+React Native,memory idle 3 s after start (MB RSS),152.566
+React Native,start default: am start TotalTime (ms),113.0
+React Native,start default: Fully drawn (ms),146.0
+React Native,start default: frame since process start (ms),100.0
+React Native,memory idle 3 s after start (MB PSS),50.285
+React Native,memory idle 3 s after start (MB RSS),152.738
+React Native,start default: am start TotalTime (ms),90.0
+React Native,start default: Fully drawn (ms),122.0
+React Native,start default: frame since process start (ms),82.0
+React Native,memory idle 3 s after start (MB PSS),50.179
+React Native,memory idle 3 s after start (MB RSS),152.617
+React Native,start default: am start TotalTime (ms),91.0
+React Native,start default: Fully drawn (ms),135.0
+React Native,start default: frame since process start (ms),93.0
+React Native,memory idle 3 s after start (MB PSS),49.882
+React Native,memory idle 3 s after start (MB RSS),152.316
+Tern Native,start rows: am start TotalTime (ms),85.0
+Tern Native,start rows: Fully drawn (ms),129.0
+Tern Native,start rows: frame since process start (ms),99.0
+Tern Native,start rows: am start TotalTime (ms),92.0
+Tern Native,start rows: Fully drawn (ms),139.0
+Tern Native,start rows: frame since process start (ms),103.0
+Tern Native,start rows: am start TotalTime (ms),91.0
+Tern Native,start rows: Fully drawn (ms),135.0
+Tern Native,start rows: frame since process start (ms),104.0
+Tern Native,start rows: am start TotalTime (ms),88.0
+Tern Native,start rows: Fully drawn (ms),133.0
+Tern Native,start rows: frame since process start (ms),101.0
+Tern Native,start rows: am start TotalTime (ms),78.0
+Tern Native,start rows: Fully drawn (ms),123.0
+Tern Native,start rows: frame since process start (ms),94.0
+Tern Native,start rows: am start TotalTime (ms),96.0
+Tern Native,start rows: Fully drawn (ms),158.0
+Tern Native,start rows: frame since process start (ms),119.0
+Tern Native,start rows: am start TotalTime (ms),85.0
+Tern Native,start rows: Fully drawn (ms),130.0
+Tern Native,start rows: frame since process start (ms),102.0
+Tern Native,start rows: am start TotalTime (ms),97.0
+Tern Native,start rows: Fully drawn (ms),143.0
+Tern Native,start rows: frame since process start (ms),112.0
+Tern Native,start rows: am start TotalTime (ms),116.0
+Tern Native,start rows: Fully drawn (ms),172.0
+Tern Native,start rows: frame since process start (ms),147.0
+Tern Native,start rows: am start TotalTime (ms),79.0
+Tern Native,start rows: Fully drawn (ms),124.0
+Tern Native,start rows: frame since process start (ms),98.0
+Tern Native,start rows: am start TotalTime (ms),89.0
+Tern Native,start rows: Fully drawn (ms),135.0
+Tern Native,start rows: frame since process start (ms),100.0
+Tern Native,start rows: am start TotalTime (ms),92.0
+Tern Native,start rows: Fully drawn (ms),156.0
+Tern Native,start rows: frame since process start (ms),123.0
+React Native,tick todo: input to drawn frame (ms),54.952
+React Native,tick todo: input to drawn frame (ms),29.934
+React Native,tick todo: input to drawn frame (ms),27.623
+React Native,tick todo: input to drawn frame (ms),20.801
+React Native,tick todo: input to drawn frame (ms),28.401
+React Native,tick todo: input to drawn frame (ms),20.521
+React Native,tick todo: input to drawn frame (ms),30.327
+React Native,tick todo: input to drawn frame (ms),24.795
+React Native,tick todo: input to drawn frame (ms),32.344
+React Native,tick todo: input to drawn frame (ms),23.328
+React Native,delete todo: input to drawn frame (ms),29.755
+React Native,delete todo: input to drawn frame (ms),21.416
+React Native,delete todo: input to drawn frame (ms),27.987
+React Native,delete todo: input to drawn frame (ms),21.819
+React Native,delete todo: input to drawn frame (ms),27.29
+React Native,delete todo: input to drawn frame (ms),33.144
+React Native,delete todo: input to drawn frame (ms),23.733
+React Native,delete todo: input to drawn frame (ms),29.695
+React Native,delete todo: input to drawn frame (ms),20.541
+React Native,delete todo: input to drawn frame (ms),24.742
+React Native,open rows: input to drawn frame (ms),21.987
+React Native,tick row: input to drawn frame (ms),59.728
+React Native,tick row: input to drawn frame (ms),29.996
+React Native,tick row: input to drawn frame (ms),21.583
+React Native,tick row: input to drawn frame (ms),26.298
+React Native,tick row: input to drawn frame (ms),20.469
+React Native,tick row: input to drawn frame (ms),19.486
+React Native,tick row: input to drawn frame (ms),29.797
+React Native,tick row: input to drawn frame (ms),18.299
+React Native,tick row: input to drawn frame (ms),29.874
+React Native,tick row: input to drawn frame (ms),21.019
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),25.361
+React Native,type: input to drawn frame (ms),34.782
+React Native,type: input to drawn frame (ms),18.825
+React Native,type: input to drawn frame (ms),20.882
+React Native,type: input to drawn frame (ms),24.081
+React Native,type: input to drawn frame (ms),31.472
+React Native,type: input to drawn frame (ms),21.68
+React Native,type: input to drawn frame (ms),31.513
+React Native,type: input to drawn frame (ms),26.738
+React Native,type: input to drawn frame (ms),31.101
+React Native,type: input to drawn frame (ms),32.37
+React Native,type: input to drawn frame (ms),34.355
+React Native,type: input to drawn frame (ms),21.195
+React Native,type: input to drawn frame (ms),35.074
+React Native,type: input to drawn frame (ms),28.243
+React Native,type: input to drawn frame (ms),22.562
+React Native,type: input to drawn frame (ms),23.969
+React Native,type: input to drawn frame (ms),27.464
+React Native,type: input to drawn frame (ms),32.395
+React Native,type: input to drawn frame (ms),19.908
+React Native,type: input to drawn frame (ms),26.699
+React Native,type: input to drawn frame (ms),26.912
+React Native,type: input to drawn frame (ms),29.05
+React Native,type: input to drawn frame (ms),26.44
+React Native,memory 1000 rows open (MB PSS),84.571
+React Native,memory 1000 rows open (MB RSS),188.258
+React Native,scroll: CPU over the 10 flicks (% of one core),27.72
+React Native,memory after the bench (MB PSS),156.172
+React Native,memory after the bench (MB RSS),263.98
+React Native,typing: CPU time per keystroke (ms),12.455
+React Native,scroll (gfxinfo): frames rendered,1347.0
+React Native,scroll (gfxinfo): janky frames,11.0
+React Native,scroll (gfxinfo): janky frames (%),0.817
+React Native,scroll (gfxinfo): frame time p90 (ms),18.0
+React Native,scroll (gfxinfo): frame time p99 (ms),22.0
+React Native,tick todo: input to drawn frame (ms),51.539
+React Native,tick todo: input to drawn frame (ms),24.59
+React Native,tick todo: input to drawn frame (ms),25.357
+React Native,tick todo: input to drawn frame (ms),33.182
+React Native,tick todo: input to drawn frame (ms),24.433
+React Native,tick todo: input to drawn frame (ms),19.492
+React Native,tick todo: input to drawn frame (ms),27.153
+React Native,tick todo: input to drawn frame (ms),19.519
+React Native,tick todo: input to drawn frame (ms),26.99
+React Native,tick todo: input to drawn frame (ms),18.294
+React Native,delete todo: input to drawn frame (ms),25.345
+React Native,delete todo: input to drawn frame (ms),30.344
+React Native,delete todo: input to drawn frame (ms),26.172
+React Native,delete todo: input to drawn frame (ms),20.177
+React Native,delete todo: input to drawn frame (ms),26.707
+React Native,delete todo: input to drawn frame (ms),31.471
+React Native,delete todo: input to drawn frame (ms),18.272
+React Native,delete todo: input to drawn frame (ms),32.364
+React Native,delete todo: input to drawn frame (ms),23.307
+React Native,delete todo: input to drawn frame (ms),33.299
+React Native,open rows: input to drawn frame (ms),22.197
+React Native,tick row: input to drawn frame (ms),58.449
+React Native,tick row: input to drawn frame (ms),26.963
+React Native,tick row: input to drawn frame (ms),32.677
+React Native,tick row: input to drawn frame (ms),24.33
+React Native,tick row: input to drawn frame (ms),20.478
+React Native,tick row: input to drawn frame (ms),29.328
+React Native,tick row: input to drawn frame (ms),22.928
+React Native,tick row: input to drawn frame (ms),20.892
+React Native,tick row: input to drawn frame (ms),29.217
+React Native,tick row: input to drawn frame (ms),24.887
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),25.207
+React Native,type: input to drawn frame (ms),34.28
+React Native,type: input to drawn frame (ms),18.494
+React Native,type: input to drawn frame (ms),23.283
+React Native,type: input to drawn frame (ms),23.801
+React Native,type: input to drawn frame (ms),29.929
+React Native,type: input to drawn frame (ms),31.904
+React Native,type: input to drawn frame (ms),33.412
+React Native,type: input to drawn frame (ms),28.857
+React Native,type: input to drawn frame (ms),30.249
+React Native,type: input to drawn frame (ms),32.16
+React Native,type: input to drawn frame (ms),32.421
+React Native,type: input to drawn frame (ms),34.906
+React Native,type: input to drawn frame (ms),19.48
+React Native,type: input to drawn frame (ms),32.434
+React Native,type: input to drawn frame (ms),21.044
+React Native,type: input to drawn frame (ms),27.633
+React Native,type: input to drawn frame (ms),31.013
+React Native,type: input to drawn frame (ms),33.571
+React Native,type: input to drawn frame (ms),33.107
+React Native,type: input to drawn frame (ms),23.959
+React Native,type: input to drawn frame (ms),27.632
+React Native,type: input to drawn frame (ms),26.068
+React Native,type: input to drawn frame (ms),31.99
+React Native,memory 1000 rows open (MB PSS),84.384
+React Native,memory 1000 rows open (MB RSS),188.453
+React Native,scroll: CPU over the 10 flicks (% of one core),27.56
+React Native,memory after the bench (MB PSS),154.46
+React Native,memory after the bench (MB RSS),262.953
+React Native,typing: CPU time per keystroke (ms),11.818
+React Native,scroll (gfxinfo): frames rendered,1350.0
+React Native,scroll (gfxinfo): janky frames,11.0
+React Native,scroll (gfxinfo): janky frames (%),0.815
+React Native,scroll (gfxinfo): frame time p90 (ms),18.0
+React Native,scroll (gfxinfo): frame time p99 (ms),23.0
+React Native,tick todo: input to drawn frame (ms),63.488
+React Native,tick todo: input to drawn frame (ms),23.154
+React Native,tick todo: input to drawn frame (ms),32.348
+React Native,tick todo: input to drawn frame (ms),23.783
+React Native,tick todo: input to drawn frame (ms),31.094
+React Native,tick todo: input to drawn frame (ms),23.358
+React Native,tick todo: input to drawn frame (ms),26.36
+React Native,tick todo: input to drawn frame (ms),21.2
+React Native,tick todo: input to drawn frame (ms),27.935
+React Native,tick todo: input to drawn frame (ms),30.699
+React Native,delete todo: input to drawn frame (ms),22.037
+React Native,delete todo: input to drawn frame (ms),31.275
+React Native,delete todo: input to drawn frame (ms),19.41
+React Native,delete todo: input to drawn frame (ms),25.456
+React Native,delete todo: input to drawn frame (ms),30.926
+React Native,delete todo: input to drawn frame (ms),21.664
+React Native,delete todo: input to drawn frame (ms),28.397
+React Native,delete todo: input to drawn frame (ms),33.418
+React Native,delete todo: input to drawn frame (ms),23.17
+React Native,delete todo: input to drawn frame (ms),28.903
+React Native,open rows: input to drawn frame (ms),34.459
+React Native,tick row: input to drawn frame (ms),70.251
+React Native,tick row: input to drawn frame (ms),30.449
+React Native,tick row: input to drawn frame (ms),30.261
+React Native,tick row: input to drawn frame (ms),22.491
+React Native,tick row: input to drawn frame (ms),31.477
+React Native,tick row: input to drawn frame (ms),21.522
+React Native,tick row: input to drawn frame (ms),22.523
+React Native,tick row: input to drawn frame (ms),17.805
+React Native,tick row: input to drawn frame (ms),30.008
+React Native,tick row: input to drawn frame (ms),18.004
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),25.429
+React Native,type: input to drawn frame (ms),33.617
+React Native,type: input to drawn frame (ms),24.128
+React Native,type: input to drawn frame (ms),23.341
+React Native,type: input to drawn frame (ms),25.866
+React Native,type: input to drawn frame (ms),28.346
+React Native,type: input to drawn frame (ms),21.494
+React Native,type: input to drawn frame (ms),29.406
+React Native,type: input to drawn frame (ms),31.82
+React Native,type: input to drawn frame (ms),31.964
+React Native,type: input to drawn frame (ms),30.126
+React Native,type: input to drawn frame (ms),27.834
+React Native,type: input to drawn frame (ms),30.722
+React Native,type: input to drawn frame (ms),19.635
+React Native,type: input to drawn frame (ms),24.906
+React Native,type: input to drawn frame (ms),27.185
+React Native,type: input to drawn frame (ms),30.08
+React Native,type: input to drawn frame (ms),34.216
+React Native,type: input to drawn frame (ms),32.248
+React Native,type: input to drawn frame (ms),32.591
+React Native,type: input to drawn frame (ms),27.552
+React Native,type: input to drawn frame (ms),33.132
+React Native,type: input to drawn frame (ms),36.248
+React Native,type: input to drawn frame (ms),31.167
+React Native,memory 1000 rows open (MB PSS),84.534
+React Native,memory 1000 rows open (MB RSS),189.527
+React Native,scroll: CPU over the 10 flicks (% of one core),27.8
+React Native,memory after the bench (MB PSS),154.863
+React Native,memory after the bench (MB RSS),262.723
+React Native,typing: CPU time per keystroke (ms),12.227
+React Native,scroll (gfxinfo): frames rendered,1351.0
+React Native,scroll (gfxinfo): janky frames,11.0
+React Native,scroll (gfxinfo): janky frames (%),0.814
+React Native,scroll (gfxinfo): frame time p90 (ms),19.0
+React Native,scroll (gfxinfo): frame time p99 (ms),22.0
+Tern Native,tick todo: input to drawn frame (ms),53.9
+Tern Native,tick todo: input to drawn frame (ms),20.405
+Tern Native,tick todo: input to drawn frame (ms),28.404
+Tern Native,tick todo: input to drawn frame (ms),20.53
+Tern Native,tick todo: input to drawn frame (ms),18.283
+Tern Native,tick todo: input to drawn frame (ms),17.785
+Tern Native,tick todo: input to drawn frame (ms),24.688
+Tern Native,tick todo: input to drawn frame (ms),24.05
+Tern Native,tick todo: input to drawn frame (ms),18.42
+Tern Native,tick todo: input to drawn frame (ms),29.61
+Tern Native,delete todo: input to drawn frame (ms),18.867
+Tern Native,delete todo: input to drawn frame (ms),24.636
+Tern Native,delete todo: input to drawn frame (ms),20.016
+Tern Native,delete todo: input to drawn frame (ms),25.907
+Tern Native,delete todo: input to drawn frame (ms),31.439
+Tern Native,delete todo: input to drawn frame (ms),22.738
+Tern Native,delete todo: input to drawn frame (ms),28.826
+Tern Native,delete todo: input to drawn frame (ms),18.946
+Tern Native,delete todo: input to drawn frame (ms),28.88
+Tern Native,delete todo: input to drawn frame (ms),25.159
+Tern Native,open rows: input to drawn frame (ms),20.549
+Tern Native,tick row: input to drawn frame (ms),45.778
+Tern Native,tick row: input to drawn frame (ms),8.177
+Tern Native,tick row: input to drawn frame (ms),2.645
+Tern Native,tick row: input to drawn frame (ms),2.877
+Tern Native,tick row: input to drawn frame (ms),2.445
+Tern Native,tick row: input to drawn frame (ms),4.995
+Tern Native,tick row: input to drawn frame (ms),17.062
+Tern Native,tick row: input to drawn frame (ms),4.148
+Tern Native,tick row: input to drawn frame (ms),15.962
+Tern Native,tick row: input to drawn frame (ms),9.929
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),15.086
+Tern Native,type: input to drawn frame (ms),14.877
+Tern Native,type: input to drawn frame (ms),4.803
+Tern Native,type: input to drawn frame (ms),9.034
+Tern Native,type: input to drawn frame (ms),9.776
+Tern Native,type: input to drawn frame (ms),11.395
+Tern Native,type: input to drawn frame (ms),4.968
+Tern Native,type: input to drawn frame (ms),11.727
+Tern Native,type: input to drawn frame (ms),7.037
+Tern Native,type: input to drawn frame (ms),4.337
+Tern Native,type: input to drawn frame (ms),3.456
+Tern Native,type: input to drawn frame (ms),4.027
+Tern Native,type: input to drawn frame (ms),3.427
+Tern Native,type: input to drawn frame (ms),3.972
+Tern Native,type: input to drawn frame (ms),3.573
+Tern Native,type: input to drawn frame (ms),5.165
+Tern Native,type: input to drawn frame (ms),4.31
+Tern Native,type: input to drawn frame (ms),7.017
+Tern Native,type: input to drawn frame (ms),15.935
+Tern Native,type: input to drawn frame (ms),16.094
+Tern Native,type: input to drawn frame (ms),2.24
+Tern Native,type: input to drawn frame (ms),14.26
+Tern Native,type: input to drawn frame (ms),9.829
+Tern Native,type: input to drawn frame (ms),12.001
+Tern Native,memory 1000 rows open (MB PSS),78.129
+Tern Native,memory 1000 rows open (MB RSS),176.844
+Tern Native,scroll: CPU over the 10 flicks (% of one core),16.32
+Tern Native,memory after the bench (MB PSS),93.217
+Tern Native,memory after the bench (MB RSS),196.516
+Tern Native,typing: CPU time per keystroke (ms),7.727
+Tern Native,scroll (gfxinfo): frames rendered,1358.0
+Tern Native,scroll (gfxinfo): janky frames,20.0
+Tern Native,scroll (gfxinfo): janky frames (%),1.473
+Tern Native,scroll (gfxinfo): frame time p90 (ms),18.0
+Tern Native,scroll (gfxinfo): frame time p99 (ms),22.0
+Tern Native,tick todo: input to drawn frame (ms),20.773
+Tern Native,tick todo: input to drawn frame (ms),29.894
+Tern Native,tick todo: input to drawn frame (ms),22.366
+Tern Native,tick todo: input to drawn frame (ms),31.824
+Tern Native,tick todo: input to drawn frame (ms),23.274
+Tern Native,tick todo: input to drawn frame (ms),33.251
+Tern Native,tick todo: input to drawn frame (ms),25.247
+Tern Native,tick todo: input to drawn frame (ms),24.014
+Tern Native,tick todo: input to drawn frame (ms),34.154
+Tern Native,tick todo: input to drawn frame (ms),24.641
+Tern Native,delete todo: input to drawn frame (ms),29.874
+Tern Native,delete todo: input to drawn frame (ms),27.424
+Tern Native,delete todo: input to drawn frame (ms),17.26
+Tern Native,delete todo: input to drawn frame (ms),28.415
+Tern Native,delete todo: input to drawn frame (ms),19.506
+Tern Native,delete todo: input to drawn frame (ms),27.44
+Tern Native,delete todo: input to drawn frame (ms),19.873
+Tern Native,delete todo: input to drawn frame (ms),26.448
+Tern Native,delete todo: input to drawn frame (ms),19.593
+Tern Native,delete todo: input to drawn frame (ms),27.956
+Tern Native,open rows: input to drawn frame (ms),17.394
+Tern Native,tick row: input to drawn frame (ms),47.163
+Tern Native,tick row: input to drawn frame (ms),3.293
+Tern Native,tick row: input to drawn frame (ms),7.565
+Tern Native,tick row: input to drawn frame (ms),4.103
+Tern Native,tick row: input to drawn frame (ms),4.973
+Tern Native,tick row: input to drawn frame (ms),15.345
+Tern Native,tick row: input to drawn frame (ms),14.437
+Tern Native,tick row: input to drawn frame (ms),14.069
+Tern Native,tick row: input to drawn frame (ms),12.109
+Tern Native,tick row: input to drawn frame (ms),13.378
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),15.385
+Tern Native,type: input to drawn frame (ms),15.772
+Tern Native,type: input to drawn frame (ms),3.108
+Tern Native,type: input to drawn frame (ms),8.286
+Tern Native,type: input to drawn frame (ms),13.929
+Tern Native,type: input to drawn frame (ms),10.31
+Tern Native,type: input to drawn frame (ms),10.596
+Tern Native,type: input to drawn frame (ms),15.31
+Tern Native,type: input to drawn frame (ms),6.064
+Tern Native,type: input to drawn frame (ms),18.428
+Tern Native,type: input to drawn frame (ms),13.425
+Tern Native,type: input to drawn frame (ms),14.775
+Tern Native,type: input to drawn frame (ms),16.321
+Tern Native,type: input to drawn frame (ms),16.741
+Tern Native,type: input to drawn frame (ms),11.611
+Tern Native,type: input to drawn frame (ms),11.19
+Tern Native,type: input to drawn frame (ms),13.372
+Tern Native,type: input to drawn frame (ms),16.15
+Tern Native,type: input to drawn frame (ms),16.687
+Tern Native,type: input to drawn frame (ms),13.776
+Tern Native,type: input to drawn frame (ms),11.235
+Tern Native,type: input to drawn frame (ms),15.671
+Tern Native,type: input to drawn frame (ms),3.446
+Tern Native,type: input to drawn frame (ms),3.199
+Tern Native,memory 1000 rows open (MB PSS),75.684
+Tern Native,memory 1000 rows open (MB RSS),174.977
+Tern Native,scroll: CPU over the 10 flicks (% of one core),16.56
+Tern Native,memory after the bench (MB PSS),88.39
+Tern Native,memory after the bench (MB RSS),195.664
+Tern Native,typing: CPU time per keystroke (ms),7.273
+Tern Native,scroll (gfxinfo): frames rendered,1350.0
+Tern Native,scroll (gfxinfo): janky frames,21.0
+Tern Native,scroll (gfxinfo): janky frames (%),1.556
+Tern Native,scroll (gfxinfo): frame time p90 (ms),18.0
+Tern Native,scroll (gfxinfo): frame time p99 (ms),22.0
+Tern Native,tick todo: input to drawn frame (ms),56.861
+Tern Native,tick todo: input to drawn frame (ms),22.989
+Tern Native,tick todo: input to drawn frame (ms),31.89
+Tern Native,tick todo: input to drawn frame (ms),18.439
+Tern Native,tick todo: input to drawn frame (ms),25.43
+Tern Native,tick todo: input to drawn frame (ms),20.602
+Tern Native,tick todo: input to drawn frame (ms),32.03
+Tern Native,tick todo: input to drawn frame (ms),22.761
+Tern Native,tick todo: input to drawn frame (ms),31.365
+Tern Native,tick todo: input to drawn frame (ms),24.243
+Tern Native,delete todo: input to drawn frame (ms),28.723
+Tern Native,delete todo: input to drawn frame (ms),21.134
+Tern Native,delete todo: input to drawn frame (ms),27.876
+Tern Native,delete todo: input to drawn frame (ms),21.431
+Tern Native,delete todo: input to drawn frame (ms),32.159
+Tern Native,delete todo: input to drawn frame (ms),22.112
+Tern Native,delete todo: input to drawn frame (ms),29.344
+Tern Native,delete todo: input to drawn frame (ms),22.718
+Tern Native,delete todo: input to drawn frame (ms),17.835
+Tern Native,delete todo: input to drawn frame (ms),30.723
+Tern Native,open rows: input to drawn frame (ms),31.649
+Tern Native,tick row: input to drawn frame (ms),42.235
+Tern Native,tick row: input to drawn frame (ms),15.584
+Tern Native,tick row: input to drawn frame (ms),9.965
+Tern Native,tick row: input to drawn frame (ms),4.022
+Tern Native,tick row: input to drawn frame (ms),3.197
+Tern Native,tick row: input to drawn frame (ms),5.526
+Tern Native,tick row: input to drawn frame (ms),5.631
+Tern Native,tick row: input to drawn frame (ms),3.332
+Tern Native,tick row: input to drawn frame (ms),10.886
+Tern Native,tick row: input to drawn frame (ms),15.017
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),15.277
+Tern Native,type: input to drawn frame (ms),17.376
+Tern Native,type: input to drawn frame (ms),9.887
+Tern Native,type: input to drawn frame (ms),6.081
+Tern Native,type: input to drawn frame (ms),8.388
+Tern Native,type: input to drawn frame (ms),8.853
+Tern Native,type: input to drawn frame (ms),6.596
+Tern Native,type: input to drawn frame (ms),14.723
+Tern Native,type: input to drawn frame (ms),6.88
+Tern Native,type: input to drawn frame (ms),11.61
+Tern Native,type: input to drawn frame (ms),8.391
+Tern Native,type: input to drawn frame (ms),5.473
+Tern Native,type: input to drawn frame (ms),17.043
+Tern Native,type: input to drawn frame (ms),4.274
+Tern Native,type: input to drawn frame (ms),5.602
+Tern Native,type: input to drawn frame (ms),15.797
+Tern Native,type: input to drawn frame (ms),15.307
+Tern Native,type: input to drawn frame (ms),19.178
+Tern Native,type: input to drawn frame (ms),16.044
+Tern Native,type: input to drawn frame (ms),14.414
+Tern Native,type: input to drawn frame (ms),16.91
+Tern Native,type: input to drawn frame (ms),13.993
+Tern Native,type: input to drawn frame (ms),15.225
+Tern Native,type: input to drawn frame (ms),16.448
+Tern Native,memory 1000 rows open (MB PSS),78.085
+Tern Native,memory 1000 rows open (MB RSS),176.371
+Tern Native,scroll: CPU over the 10 flicks (% of one core),16.56
+Tern Native,memory after the bench (MB PSS),92.814
+Tern Native,memory after the bench (MB RSS),195.559
+Tern Native,typing: CPU time per keystroke (ms),7.5
+Tern Native,scroll (gfxinfo): frames rendered,1352.0
+Tern Native,scroll (gfxinfo): janky frames,20.0
+Tern Native,scroll (gfxinfo): janky frames (%),1.479
+Tern Native,scroll (gfxinfo): frame time p90 (ms),18.0
+Tern Native,scroll (gfxinfo): frame time p99 (ms),22.0
+React Native,"scroll: frames scrolled (all flicks, all runs)",3780.0
+React Native,"scroll: dropped frames (all flicks, all runs)",0.0
+React Native,"scroll: frames with rows missing (all flicks, all runs)",0.0
+Tern Native,"scroll: frames scrolled (all flicks, all runs)",3734.0
+Tern Native,"scroll: dropped frames (all flicks, all runs)",0.0
+Tern Native,"scroll: frames with rows missing (all flicks, all runs)",0.0
+Tern Native,build clean cold (s),25.8
+Tern Native,build clean (s),10.2
+Tern Native,build incremental (s),8.6
+React Native,build clean (s),33.9
+React Native,build incremental (s),6.1
+Tern Native,size apk (MB),9.559
+React Native,size apk (MB),20.109
+React Native,size apk_all_abis (MB),54.846

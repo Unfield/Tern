@@ -1,0 +1,243 @@
+// Package dev is Tern Native's development mode (experimental): it runs
+// an app's bundle in QuickJS (modernc.org/quickjs, pure Go) instead of
+// compiled Go, and fetches it from tern native dev, which tells it when
+// the bundle changed. A change to a component then needs no native
+// rebuild: the dev host app loads the new bundle and mounts it again.
+//
+// Package mobile does the rest, as in a release build: Engine is a
+// mobile.Engine.
+package dev
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"modernc.org/quickjs"
+
+	"github.com/Unfield/Tern/mobile"
+)
+
+// prelude is what the bundle needs that QuickJS doesn't have, as the
+// compiled realm has it (queueMicrotask), plus console, which goes to
+// the log.
+const prelude = `
+globalThis.queueMicrotask ??= (f) => { Promise.resolve().then(f) };
+(() => {
+	const show = (v) => {
+		if (typeof v === 'string') return v;
+		if (v instanceof Error) return v.stack ? v.name + ': ' + v.message + '\n' + v.stack : String(v);
+		try { const s = JSON.stringify(v); return s === undefined ? String(v) : s } catch { return String(v) }
+	};
+	const log = (level) => (...args) => __tern_log(level, args.map(show).join(' '));
+	globalThis.console = { log: log('info'), info: log('info'), debug: log('debug'), warn: log('warn'), error: log('error') };
+})();
+`
+
+// call is how Go calls the app: VM.Call calls a global function by name.
+const call = `
+function __tern_call(name, a, b, c) {
+	const app = globalThis.app;
+	if (!app || typeof app[name] !== 'function') throw new TypeError('the bundle has no global app with ' + name + ' (createNativeApp from @ternkit/tern/native)');
+	return app[name](a, b, c);
+}
+`
+
+// Engine runs a bundle in QuickJS.
+type Engine struct {
+	vm  *quickjs.VM
+	src *SourceMap
+}
+
+// Log receives the app's console output: level is debug, info, warn or
+// error.
+type Log func(level, msg string)
+
+// NewEngine evaluates the bundle (a script that calls createNativeApp)
+// in a new QuickJS VM. sourceMap, if not empty, is the bundle's source
+// map, which errors use to name the app's files and lines.
+func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
+	vm, err := quickjs.NewVM()
+	if err != nil {
+		return nil, err
+	}
+	e := &Engine{vm: vm}
+	if sourceMap != "" {
+		e.src, _ = ParseSourceMap([]byte(sourceMap))
+	}
+	vm.SetMaxStackSize(8 << 20)
+	if log == nil {
+		log = func(string, string) {}
+	}
+	err = vm.RegisterHostFunc("__tern_log", func(args []any) (any, error) {
+		if len(args) == 2 {
+			level, _ := args[0].(string)
+			msg, _ := args[1].(string)
+			log(level, msg)
+		}
+		return nil, nil
+	})
+	if err == nil {
+		_, err = vm.Eval(prelude+call, quickjs.EvalGlobal)
+	}
+	if err != nil {
+		_ = vm.Close()
+		return nil, err
+	}
+	if _, err := vm.Eval(bundle, quickjs.EvalGlobal); err != nil {
+		_ = vm.Close()
+		return nil, e.scriptError(err)
+	}
+	if err := e.jobs(); err != nil {
+		_ = vm.Close()
+		return nil, err
+	}
+	return e, nil
+}
+
+// Call calls app[name] with args and returns its result.
+func (e *Engine) Call(name string, args ...any) (string, error) {
+	if e.vm == nil {
+		return "", errors.New("dev: the engine is closed")
+	}
+	a := make([]any, 1, 4)
+	a[0] = name
+	a = append(a, args...)
+	r, err := e.vm.Call("__tern_call", a...)
+	if err != nil {
+		return "", e.scriptError(err)
+	}
+	if err := e.jobs(); err != nil {
+		return "", err
+	}
+	s, ok := r.(string)
+	if !ok {
+		return "", fmt.Errorf("dev: app.%s returned %T, not a string", name, r)
+	}
+	return s, nil
+}
+
+func (e *Engine) jobs() error {
+	if _, err := e.vm.ExecutePendingJobs(); err != nil {
+		return e.scriptError(err)
+	}
+	return nil
+}
+
+// Bind makes fn the global name, a function the app calls in Go.
+func (e *Engine) Bind(name string, fn mobile.HostFunc) error {
+	if e.vm == nil {
+		return errors.New("dev: the engine is closed")
+	}
+	return e.vm.RegisterHostFunc(name, quickjs.HostFunc(fn))
+}
+
+// Close frees the VM.
+func (e *Engine) Close() {
+	if e.vm != nil {
+		_ = e.vm.Close()
+		e.vm = nil
+	}
+}
+
+var _ mobile.Engine = (*Engine)(nil)
+
+// scriptError turns a QuickJS error into a mobile.ScriptError whose
+// stack names the app's sources, through the source map.
+func (e *Engine) scriptError(err error) error {
+	var qe *quickjs.Error
+	if !errors.As(err, &qe) {
+		return err
+	}
+	se := &mobile.ScriptError{Message: qe.Name + ": " + qe.Message}
+	if qe.Name == "" {
+		se.Message = qe.Message
+	}
+	var lines []string
+	best := 0 // how good se's place is: 2 a component, 1 the app's code
+	for _, l := range strings.Split(strings.TrimRight(qe.Stack, "\n"), "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		fn, file, line, col, ok := parseFrame(l)
+		if ok && e.src != nil {
+			if f, ln, c, ok := e.src.Lookup(line, col); ok {
+				file, line, col = f, ln, c
+				if r := rank(file); r > best {
+					best = r
+					se.File, se.Line, se.Column = file, line, col
+				}
+			}
+		}
+		if ok {
+			l = fmt.Sprintf("at %s (%s:%d:%d)", fn, file, line, col)
+		}
+		lines = append(lines, l)
+	}
+	if se.Line == 0 && qe.LineNumber > 0 {
+		se.File, se.Line, se.Column = qe.FileName, qe.LineNumber, qe.ColumnNumber
+		if e.src != nil {
+			if f, ln, c, ok := e.src.Lookup(qe.LineNumber, qe.ColumnNumber); ok {
+				se.File, se.Line, se.Column = f, ln, c
+			}
+		}
+	}
+	se.Stack = strings.Join(lines, "\n")
+	return se
+}
+
+// rank says how much a source file tells where an error is: a component
+// most, then the app's own code; libraries and Tern's runtime not.
+func rank(file string) int {
+	switch {
+	case strings.Contains(file, "node_modules/") || strings.Contains(file, "packages/tern/") || strings.Contains(file, "@ternkit/"):
+		return 0
+	case strings.HasSuffix(file, ".svelte"):
+		return 2
+	default:
+		return 1
+	}
+}
+
+// parseFrame reads "at fn (file:line:col)", as QuickJS writes frames.
+func parseFrame(l string) (fn, file string, line, col int, ok bool) {
+	l = strings.TrimPrefix(l, "at ")
+	open := strings.LastIndexByte(l, '(')
+	if open < 0 || !strings.HasSuffix(l, ")") {
+		return "", "", 0, 0, false
+	}
+	fn = strings.TrimSpace(l[:open])
+	loc := l[open+1 : len(l)-1]
+	j := strings.LastIndexByte(loc, ':')
+	if j < 0 {
+		return "", "", 0, 0, false
+	}
+	i := strings.LastIndexByte(loc[:j], ':')
+	if i < 0 {
+		return "", "", 0, 0, false
+	}
+	if _, err := fmt.Sscanf(loc[i+1:j]+" "+loc[j+1:], "%d %d", &line, &col); err != nil {
+		return "", "", 0, 0, false
+	}
+	return fn, loc[:i], line, col, true
+}
+
+// Format describes an error for the error screen and the terminal: the
+// message, where it was thrown and the stack.
+func Format(err error) string {
+	var se *mobile.ScriptError
+	if !errors.As(err, &se) {
+		return err.Error()
+	}
+	var b strings.Builder
+	b.WriteString(se.Message)
+	if se.Line > 0 {
+		fmt.Fprintf(&b, "\n\n%s:%d:%d", se.File, se.Line, se.Column)
+	}
+	if se.Stack != "" {
+		b.WriteString("\n\n")
+		b.WriteString(se.Stack)
+	}
+	return b.String()
+}

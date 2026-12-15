@@ -64,6 +64,20 @@
       "types": "./dist/server/polyfills.d.ts",
       "default": "./dist/server/polyfills.js"
     },
+    "./native": {
+      "types": "./dist/native/index.d.ts",
+      "svelte": "./dist/native/index.js",
+      "default": "./dist/native/index.js"
+    },
+    "./native/renderer": {
+      "types": "./dist/native/renderer.d.ts",
+      "svelte": "./dist/native/renderer.js",
+      "default": "./dist/native/renderer.js"
+    },
+    "./native/build": {
+      "types": "./dist/native/build.d.ts",
+      "default": "./dist/native/build.js"
+    },
     "./vite": {
       "types": "./dist/vite/index.d.ts",
       "default": "./dist/vite/index.js"

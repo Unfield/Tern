@@ -1,0 +1,322 @@
+package mobile
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"golang.org/x/net/html"
+)
+
+// The app's chrome: what the host shows around a screen's views rather
+// than in them. A screen's title (and large title), its navigation bar's
+// items, and the tab bar.
+//
+// Titles. The first screen of a stack shows a large title: the text of
+// the page's first <h1>, which the page then doesn't draw (the bar
+// shows it). Other screens, and a first screen without an <h1>, show
+// the page's <title>, without the app's name at its end.
+//
+// Bar items. An element with data-native-bar puts its links and buttons
+// into the screen's navigation bar and isn't drawn in the page:
+//
+//	data-native-bar            each link or button is a bar button
+//	data-native-bar="leading"  the same, on the bar's leading side
+//	data-native-bar="menu"     one bar button with a menu of them; the
+//	                           element's other text is the menu's title,
+//	                           data-native-icon its SF Symbol
+//
+// A link or button is labeled by its aria-label, else its text; with
+// data-native-icon="name" it shows that SF Symbol instead. A tap on an
+// item is a click on its element: a link navigates, a submit button
+// submits its form.
+//
+// Tabs: tern.json's mobile.tabs, which the router gets from the native
+// build (see docs/native.md).
+
+const barAttr = "data-native-bar"
+
+// Tab is one tab of the tab bar: the path of its first page, its title
+// and its SF Symbol.
+type Tab struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	Icon  string `json:"icon,omitempty"`
+}
+
+// BarItem is an item of a screen's navigation bar: a button that taps
+// node N, or, with Items, a menu (Text its title).
+type BarItem struct {
+	Node  int       `json:"n,omitempty"`
+	Text  string    `json:"s,omitempty"`
+	Icon  string    `json:"i,omitempty"`
+	Lead  bool      `json:"lead,omitempty"`
+	Off   bool      `json:"off,omitempty"`
+	Items []BarItem `json:"items,omitempty"`
+}
+
+// setTabs sets the tab bar's tabs, from the router's JSON.
+func (a *App) setTabs(js string) error {
+	var tabs []Tab
+	if err := json.Unmarshal([]byte(js), &tabs); err != nil {
+		return fmt.Errorf("mobile: tabs: %w", err)
+	}
+	a.tabs = tabs
+	if a.active >= len(tabs) {
+		a.active = 0
+	}
+	a.out = append(a.out, Patch{Op: "tabs", Tabs: tabs})
+	return nil
+}
+
+// Tabs returns the tab bar's tabs (none without a tab bar) and the
+// active one.
+func (a *App) Tabs() ([]Tab, int) { return a.tabs, a.active }
+
+// TopScreen returns the screen on top of the stack shown (of the tab
+// shown, with tabs), or 0.
+func (a *App) TopScreen() int {
+	if sc := a.top(); sc != nil {
+		return sc.id
+	}
+	return 0
+}
+
+// ScreenBar returns a screen's navigation bar items.
+func (a *App) ScreenBar(id int) []BarItem {
+	if sc := a.screens[id]; sc != nil {
+		return sc.items
+	}
+	return nil
+}
+
+// ScreenTab returns the tab whose stack a screen is in.
+func (a *App) ScreenTab(id int) int {
+	if sc := a.screens[id]; sc != nil {
+		return sc.tab
+	}
+	return 0
+}
+
+// SelectTab tells a router app that the user chose tab i, and returns
+// the patches: the tab's first screen opens when it is first chosen.
+func (a *App) SelectTab(i int) ([]Patch, error) {
+	if i < 0 || i >= len(a.tabs) {
+		return nil, nil
+	}
+	a.active = i
+	t := time.Now()
+	out, err := a.call("tab", i)
+	if err != nil {
+		return nil, err
+	}
+	return a.after(t, out)
+}
+
+// isRoot reports whether sc is the first screen of its stack.
+func (a *App) isRoot(sc *screen) bool {
+	for _, id := range a.order {
+		if o := a.screens[id]; o.tab == sc.tab {
+			return o == sc
+		}
+	}
+	return false
+}
+
+// chromePatches finds each screen's title and bar items, and returns a
+// patch for each that changed.
+func (a *App) chromePatches() []Patch {
+	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 {
+		return nil
+	}
+	titles := map[*screen]*html.Node{}
+	for n := range a.titles {
+		if sc := a.screenOf(n); sc != nil {
+			// The last: a page's comes after its layouts'.
+			if b := titles[sc]; b == nil || a.ids[n] > a.ids[b] {
+				titles[sc] = n
+			}
+		}
+	}
+	heads := map[*screen]*html.Node{}
+	for n := range a.heads {
+		if sc := a.screenOf(n); sc != nil && !inside(n, "tern-head") {
+			if b := heads[sc]; b == nil || before(n, b) {
+				heads[sc] = n
+			}
+		}
+	}
+	bars := map[*screen][]*html.Node{}
+	for n := range a.bars {
+		if sc := a.screenOf(n); sc != nil {
+			bars[sc] = append(bars[sc], n)
+		}
+	}
+	var out []Patch
+	for _, id := range a.order {
+		sc := a.screens[id]
+		h1 := heads[sc]
+		if !a.isRoot(sc) {
+			h1 = nil
+		}
+		if h1 != sc.h1 {
+			if old := sc.h1; old != nil && a.screenOf(old) == sc {
+				removeAttr(old, "data-tern-title")
+				a.changed(old)
+			}
+			if h1 != nil {
+				setAttr(h1, "data-tern-title", "")
+				a.changed(h1)
+			}
+			sc.h1 = h1
+		}
+		title := ""
+		switch {
+		case h1 != nil:
+			title = strings.Join(strings.Fields(textOf(h1)), " ")
+		case titles[sc] != nil:
+			title = a.trimTitle(strings.Join(strings.Fields(textOf(titles[sc])), " "))
+		}
+		if title != sc.title {
+			sc.title = title
+			out = append(out, Patch{Op: "title", S: sc.id, Title: title})
+		}
+		list := bars[sc]
+		if len(list) == 0 && sc.bar == "" {
+			continue
+		}
+		sortDoc(list)
+		var items []BarItem
+		for _, n := range list {
+			items = append(items, a.barItems(n)...)
+		}
+		b, _ := json.Marshal(items)
+		if string(b) != sc.bar {
+			sc.bar, sc.items = string(b), items
+			if len(items) == 0 {
+				sc.bar = ""
+			}
+			out = append(out, Patch{Op: "bar", S: sc.id, Bar: items})
+		}
+	}
+	return out
+}
+
+// barItems returns the bar items of an element with data-native-bar.
+func (a *App) barItems(c *html.Node) []BarItem {
+	mode, _ := attr(c, barAttr)
+	lead := mode == "leading"
+	var items []BarItem
+	var text []string
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			switch {
+			case k.Type == html.TextNode:
+				if t := strings.TrimSpace(k.Data); t != "" {
+					text = append(text, t)
+				}
+			case k.Type != html.ElementNode || k.Data == "tern-head" || k.Data == "svg":
+			case a.actionable(k):
+				it := BarItem{Node: a.ids[k], Lead: lead, Off: hasAttr(k, "disabled")}
+				it.Icon, _ = attr(k, "data-native-icon")
+				it.Text, _ = attr(k, "aria-label")
+				if it.Text == "" {
+					it.Text = strings.Join(strings.Fields(textOf(k)), " ")
+				}
+				if it.Text != "" || it.Icon != "" {
+					items = append(items, it)
+				}
+			default:
+				walk(k)
+			}
+		}
+	}
+	walk(c)
+	if mode != "menu" || (len(items) == 1 && len(text) == 0) {
+		return items
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	m := BarItem{Text: strings.Join(text, " "), Lead: false, Items: items}
+	m.Icon, _ = attr(c, "data-native-icon")
+	if m.Icon == "" {
+		m.Icon = "ellipsis.circle"
+	}
+	for i := range m.Items {
+		m.Items[i].Lead = false
+	}
+	return []BarItem{m}
+}
+
+// actionable reports whether a tap on n does something: a link, a
+// button, or an element that listens to click.
+func (a *App) actionable(n *html.Node) bool {
+	switch n.Data {
+	case "a":
+		if _, ok := attr(n, "href"); ok {
+			return true
+		}
+	case "button":
+		return true
+	case "input":
+		typ, _ := attr(n, "type")
+		if typ == "submit" || typ == "button" || typ == "reset" {
+			return true
+		}
+	}
+	return a.listens[a.ids[n]]["click"]
+}
+
+// inside reports whether n has an ancestor named tag.
+func inside(n *html.Node, tag string) bool {
+	for p := n.Parent; p != nil; p = p.Parent {
+		if p.Type == html.ElementNode && p.Data == tag {
+			return true
+		}
+	}
+	return false
+}
+
+// before reports whether x comes before y in document order (both in
+// one tree).
+func before(x, y *html.Node) bool {
+	if x == y {
+		return false
+	}
+	path := func(n *html.Node) []*html.Node {
+		var p []*html.Node
+		for ; n != nil; n = n.Parent {
+			p = append(p, n)
+		}
+		return p
+	}
+	px, py := path(x), path(y)
+	i, j := len(px)-1, len(py)-1
+	for i >= 0 && j >= 0 && px[i] == py[j] {
+		i, j = i-1, j-1
+	}
+	switch {
+	case i < 0:
+		return true // x is an ancestor of y
+	case j < 0:
+		return false
+	}
+	for s := px[i].NextSibling; s != nil; s = s.NextSibling {
+		if s == py[j] {
+			return true
+		}
+	}
+	return false
+}
+
+// sortDoc sorts nodes of one tree in document order.
+func sortDoc(ns []*html.Node) {
+	for i := 1; i < len(ns); i++ {
+		for j := i; j > 0 && before(ns[j], ns[j-1]); j-- {
+			ns[j], ns[j-1] = ns[j-1], ns[j]
+		}
+	}
+}

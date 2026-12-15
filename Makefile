@@ -14,6 +14,8 @@ build: ## Build the tern CLI into ./bin
 .PHONY: test
 test: ## Run Go tests with the race detector
 	go test -race -count=1 ./...
+	# Tern Native: the compiled bundle and QuickJS make the same views.
+	cd examples/native-todo && go test -count=1 ./core/
 
 .PHONY: vet
 vet: ## Run go vet

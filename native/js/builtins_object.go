@@ -293,12 +293,12 @@ func (rt *Realm) setupFunction() {
 		f := rt.NewFunction("bound "+name, int(length), func(_ Value, more []Value) Value {
 			return target.call(boundThis, append(append([]Value(nil), bound...), more...))
 		})
-		if target.construct != nil {
-			f.construct = func(more []Value, nt *Object) Value {
+		if target.constructOf() != nil {
+			f.mut().construct = func(more []Value, nt *Object) Value {
 				if nt == f {
 					nt = target
 				}
-				return target.construct(append(append([]Value(nil), bound...), more...), nt)
+				return target.constructOf()(append(append([]Value(nil), bound...), more...), nt)
 			}
 		}
 		return f

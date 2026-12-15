@@ -1,0 +1,358 @@
+package mobile
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"path/filepath"
+	goruntime "runtime"
+	"time"
+
+	"github.com/Unfield/Tern/native/js"
+)
+
+// Bridge is one App behind calls that take and return strings and
+// numbers, as gomobile binds them. An app's binding package (named
+// ternnative, which the Swift host in mobile/ios imports) wraps a Bridge
+// in a few functions; see examples/native-todo/ternnative.
+type Bridge struct {
+	opts  Options
+	app   *App
+	total time.Duration
+	fonts []FontFile
+	// The viewport and props of the last Start, which Reload keeps.
+	width, height float64
+	props         string
+	trim          *trimmer
+	// pre is the realm Prepare is making, for the first Start.
+	pre chan *js.Realm
+}
+
+// NewBridge returns a bridge that starts apps with opts. It sets the Go
+// heap up for a phone: see memory.go.
+func NewBridge(opts Options) *Bridge { return &Bridge{opts: opts, trim: newTrimmer()} }
+
+// Prepare makes the bundle's realm (runs its modules) on another
+// goroutine, for Start, which then only mounts: a host calls it as soon
+// as it can, so that the work overlaps its own setup, such as UIKit
+// making the window, which Start waits for, as it needs the viewport.
+// Call it from the thread that calls Start, at most once, before it.
+func (b *Bridge) Prepare() {
+	if b.opts.Bundle == nil || b.pre != nil || b.app != nil {
+		return
+	}
+	ch := make(chan *js.Realm, 1)
+	b.pre = ch
+	bundle := b.opts.Bundle
+	go func() {
+		defer func() {
+			if recover() != nil {
+				ch <- nil // Start makes the realm again, and reports the error
+			}
+		}()
+		ch <- bundle()
+	}()
+}
+
+// SetFonts sets the host's system font, before Start: faces is a JSON
+// list of FontFace, width measures text in them.
+func (b *Bridge) SetFonts(faces string, width func(key string, size float64, text string) float64) error {
+	var fs []FontFace
+	if err := json.Unmarshal([]byte(faces), &fs); err != nil {
+		return err
+	}
+	b.opts.Fonts = hostFonts{fs, width}
+	return nil
+}
+
+type hostFonts struct {
+	faces []FontFace
+	width func(key string, size float64, text string) float64
+}
+
+func (h hostFonts) Faces() []FontFace { return h.faces }
+func (h hostFonts) Width(key string, size float64, text string) float64 {
+	return h.width(key, size, text)
+}
+
+// SetServer sets the app's server, which fetch and a router app's pages
+// use, and where to keep its cookies: dataDir is a directory only the app
+// reads ("" keeps no cookies between launches). Call it before Start.
+func (b *Bridge) SetServer(baseURL, dataDir string) error {
+	path := ""
+	if dataDir != "" {
+		path = filepath.Join(dataDir, "cookies.json")
+	}
+	jar, err := NewCookieJar(path)
+	if err != nil {
+		return err
+	}
+	b.opts.BaseURL = baseURL
+	b.opts.HTTP = &http.Client{Jar: jar, Timeout: 60 * time.Second}
+	return nil
+}
+
+// SetWake sets what is called, from any goroutine, when the app has
+// something for Tick: the host then calls Tick on its main thread.
+func (b *Bridge) SetWake(wake func()) { b.opts.Wake = wake }
+
+// SetAppName sets the app's name, which page titles drop at their end.
+func (b *Bridge) SetAppName(name string) { b.opts.AppName = name }
+
+// Server returns the app's server ("" if none).
+func (b *Bridge) Server() string { return b.opts.BaseURL }
+
+// SetBundle sets the bundle (o's Bundle, Engine and CSS) the next Start
+// runs; the fonts and the margin stay.
+func (b *Bridge) SetBundle(o Options) {
+	b.opts.Bundle, b.opts.Engine, b.opts.CSS = o.Bundle, o.Engine, o.CSS
+}
+
+// SetViewport sets the viewport and props Reload starts an app with when
+// none is running, as when Start failed.
+func (b *Bridge) SetViewport(width, height float64, props string) {
+	b.width, b.height, b.props = width, height, props
+}
+
+// SetProps sets the props the next Reload mounts the app with.
+func (b *Bridge) SetProps(props string) { b.props = props }
+
+// Start mounts the app in a viewport width by height points with props
+// (JSON) and returns the patches that create its views, as JSON.
+func (b *Bridge) Start(width, height float64, props string) (string, error) {
+	t := time.Now()
+	b.width, b.height, b.props = width, height, props
+	p, err := b.mount(nil, "")
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
+// mount makes and mounts a new app with b's options, viewport and props,
+// and replaces the running one with it (only if that works); keep is
+// what to restore of the old app's scroll offsets, state the old app's
+// navigation (a router app opens its screens again).
+func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
+	o := b.opts
+	o.Width, o.Height = b.width, b.height
+	if b.pre != nil {
+		if r := <-b.pre; r != nil {
+			o.Bundle = func() *js.Realm { return r }
+		}
+		b.pre = nil
+	}
+	a, err := New(o)
+	if err != nil {
+		return nil, err
+	}
+	p, err := a.MountState(b.props, state)
+	if err != nil {
+		a.Close()
+		return nil, err
+	}
+	if b.app != nil {
+		b.app.Close()
+	}
+	b.app = a
+	b.fonts = a.FontFiles()
+	return append(p, a.RestoreScroll(keep)...), nil
+}
+
+// Reload replaces the running app with one made with o's Bundle, Engine
+// and CSS (fonts and margin stay), in the same viewport and with the
+// same props, and returns the patches: a reset, which removes all views,
+// and the new app's views. Scroll views keep their offsets where the
+// new app has a scroll view at the same place. Component state starts
+// over. If the new app fails to start, the old one keeps running.
+func (b *Bridge) Reload(o Options) (string, error) {
+	if b.width <= 0 {
+		return "", errors.New("mobile: not started")
+	}
+	t := time.Now()
+	old := b.opts
+	b.SetBundle(o)
+	var keep []ScrollPos
+	state := ""
+	if b.app != nil {
+		keep = b.app.ScrollState()
+		state = b.app.NavState()
+	}
+	p, err := b.mount(keep, state)
+	if err != nil {
+		b.opts = old
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(append([]Patch{{Op: "reset"}}, p...))
+}
+
+// Event sends an event to node id and returns the patches it caused.
+func (b *Bridge) Event(id int, typ, detail string) (string, error) {
+	if b.app == nil {
+		return "", errors.New("mobile: not started")
+	}
+	t := time.Now()
+	p, err := b.app.Event(id, typ, detail)
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
+// Scroll reports a scroll view's offset (node 0: the top screen's
+// page) and returns the patches for views that come into view or leave
+// it.
+func (b *Bridge) Scroll(id int, x, y float64) string {
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.Scroll(id, x, y)
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// ScrollScreen is Scroll on a screen: node 0 is that screen's page.
+func (b *Bridge) ScrollScreen(screen, id int, x, y float64) string {
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.ScrollScreen(screen, id, x, y)
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// Tick delivers timers that fired and responses that came, after Wake,
+// and returns the patches.
+func (b *Bridge) Tick() (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.Tick()
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
+// Back tells the app the user went back to screen id.
+func (b *Bridge) Back(id int) (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.Back(id)
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
+// SetDark tells the app whether the phone is in dark mode, before
+// Start or when it changes, and returns the patches: an app with dark
+// styles is laid out again, with a scheme patch for the host's bars.
+func (b *Bridge) SetDark(dark bool) string {
+	b.opts.Dark = dark
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetDark(dark)
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// SelectTab tells the app that the user chose tab i of its tab bar.
+func (b *Bridge) SelectTab(i int) (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.SelectTab(i)
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	b.trim.after()
+	return encode(p)
+}
+
+// Resize lays the app out for a new viewport.
+func (b *Bridge) Resize(width, height float64) string {
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	b.width, b.height = width, height
+	p := b.app.Resize(width, height)
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// Stats is where the last call's time went, as JSON, in microseconds.
+func (b *Bridge) Stats() string {
+	if b.app == nil {
+		return "{}"
+	}
+	l := b.app.Last
+	out, _ := json.Marshal(map[string]any{
+		"total": b.total.Microseconds(), "js": l.JS.Microseconds(), "apply": l.Apply.Microseconds(),
+		"layout": l.Layout.Microseconds(), "diff": l.Diff.Microseconds(), "ops": l.Ops, "patches": l.Patches,
+	})
+	return string(out)
+}
+
+// Memory reports the Go heap, as JSON, in megabytes: what is live, what
+// the heap holds (live and free slots in its spans), and what it took from
+// the system and hasn't given back.
+func (b *Bridge) Memory() string {
+	var m goruntime.MemStats
+	goruntime.ReadMemStats(&m)
+	mb := func(v uint64) float64 { return math.Round(float64(v)/(1<<20)*10) / 10 }
+	out, _ := json.Marshal(map[string]any{
+		"live": mb(m.HeapAlloc), "heap": mb(m.HeapInuse), "kept": mb(m.Sys - m.HeapReleased), "gcs": m.NumGC,
+	})
+	return string(out)
+}
+
+// FontCount returns how many Go fonts views may name; the host registers
+// them (FontKey, FontData) before it applies patches.
+func (b *Bridge) FontCount() int { return len(b.fonts) }
+
+// FontKey returns the key views name the ith Go font by.
+func (b *Bridge) FontKey(i int) string { return b.fonts[i].Key }
+
+// FontData returns the ith Go font's TrueType file.
+func (b *Bridge) FontData(i int) []byte { return b.fonts[i].Data }
+
+// App returns the running app, or nil.
+func (b *Bridge) App() *App { return b.app }
+
+func encode(p []Patch) (string, error) {
+	if len(p) == 0 {
+		return "[]", nil
+	}
+	out, err := json.Marshal(p)
+	return string(out), err
+}

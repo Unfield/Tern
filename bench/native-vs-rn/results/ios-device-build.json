@@ -1,0 +1,8 @@
+{
+    "platform": "ios-device",
+    "size": {
+        "tern": {"app_kb": 16044, "zip_kb": 5931},
+        "rn": {"app_kb": 15264, "zip_kb": 5128}
+    },
+    "date": "2026-12-15T17:07:48Z"
+}

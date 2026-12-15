@@ -74,10 +74,10 @@ func rootShape(p *Object) *Shape {
 		// its own dictionary shape.
 		return &Shape{dict: true}
 	}
-	if p.childRoot == nil {
-		p.childRoot = &Shape{proto: p}
+	if p.childRootOf() == nil {
+		p.mut().childRoot = &Shape{proto: p}
 	}
-	return p.childRoot
+	return p.childRootOf()
 }
 
 // find returns the slot of key, or -1.

@@ -1,0 +1,1058 @@
+app,metric,value
+React Native,start rows: frame since process start (ms),379.692
+React Native,start rows: launch command to frame (ms),473.55
+React Native,start rows: frame since process start (ms),406.829
+React Native,start rows: launch command to frame (ms),521.146
+React Native,start rows: frame since process start (ms),358.249
+React Native,start rows: launch command to frame (ms),457.127
+React Native,start rows: frame since process start (ms),372.896
+React Native,start rows: launch command to frame (ms),476.419
+React Native,start rows: frame since process start (ms),382.586
+React Native,start rows: launch command to frame (ms),488.583
+React Native,start rows: frame since process start (ms),368.876
+React Native,start rows: launch command to frame (ms),467.468
+React Native,start rows: frame since process start (ms),384.867
+React Native,start rows: launch command to frame (ms),496.536
+React Native,start rows: frame since process start (ms),373.948
+React Native,start rows: launch command to frame (ms),490.816
+React Native,start rows: frame since process start (ms),365.137
+React Native,start rows: launch command to frame (ms),466.315
+React Native,start rows: frame since process start (ms),376.463
+React Native,start rows: launch command to frame (ms),472.3
+React Native,start rows: frame since process start (ms),384.562
+React Native,start rows: launch command to frame (ms),493.954
+React Native,start rows: frame since process start (ms),349.115
+React Native,start rows: launch command to frame (ms),443.109
+Tern Native,start default: frame since process start (ms),330.288
+Tern Native,start default: launch command to frame (ms),436.418
+Tern Native,memory idle 3 s after start (MB footprint),26.143
+Tern Native,start default: frame since process start (ms),365.464
+Tern Native,start default: launch command to frame (ms),462.199
+Tern Native,memory idle 3 s after start (MB footprint),25.752
+Tern Native,start default: frame since process start (ms),480.49
+Tern Native,start default: launch command to frame (ms),633.423
+Tern Native,memory idle 3 s after start (MB footprint),26.002
+Tern Native,start default: frame since process start (ms),344.633
+Tern Native,start default: launch command to frame (ms),450.583
+Tern Native,memory idle 3 s after start (MB footprint),26.221
+Tern Native,start default: frame since process start (ms),355.092
+Tern Native,start default: launch command to frame (ms),452.258
+Tern Native,memory idle 3 s after start (MB footprint),25.971
+Tern Native,start default: frame since process start (ms),373.997
+Tern Native,start default: launch command to frame (ms),471.027
+Tern Native,memory idle 3 s after start (MB footprint),26.221
+Tern Native,start default: frame since process start (ms),413.822
+Tern Native,start default: launch command to frame (ms),542.343
+Tern Native,memory idle 3 s after start (MB footprint),25.924
+Tern Native,start default: frame since process start (ms),392.855
+Tern Native,start default: launch command to frame (ms),502.118
+Tern Native,memory idle 3 s after start (MB footprint),25.893
+Tern Native,start default: frame since process start (ms),376.809
+Tern Native,start default: launch command to frame (ms),485.756
+Tern Native,memory idle 3 s after start (MB footprint),25.83
+Tern Native,start default: frame since process start (ms),413.721
+Tern Native,start default: launch command to frame (ms),523.319
+Tern Native,memory idle 3 s after start (MB footprint),25.815
+Tern Native,start default: frame since process start (ms),344.829
+Tern Native,start default: launch command to frame (ms),442.739
+Tern Native,memory idle 3 s after start (MB footprint),25.768
+Tern Native,start default: frame since process start (ms),356.078
+Tern Native,start default: launch command to frame (ms),454.76
+Tern Native,memory idle 3 s after start (MB footprint),25.83
+React Native,start default: frame since process start (ms),330.097
+React Native,start default: launch command to frame (ms),423.967
+React Native,memory idle 3 s after start (MB footprint),19.471
+React Native,start default: frame since process start (ms),347.179
+React Native,start default: launch command to frame (ms),440.431
+React Native,memory idle 3 s after start (MB footprint),19.221
+React Native,start default: frame since process start (ms),337.719
+React Native,start default: launch command to frame (ms),431.316
+React Native,memory idle 3 s after start (MB footprint),19.424
+React Native,start default: frame since process start (ms),342.791
+React Native,start default: launch command to frame (ms),436.054
+React Native,memory idle 3 s after start (MB footprint),19.377
+React Native,start default: frame since process start (ms),370.155
+React Native,start default: launch command to frame (ms),488.09
+React Native,memory idle 3 s after start (MB footprint),19.299
+React Native,start default: frame since process start (ms),339.394
+React Native,start default: launch command to frame (ms),434.461
+React Native,memory idle 3 s after start (MB footprint),19.346
+React Native,start default: frame since process start (ms),397.623
+React Native,start default: launch command to frame (ms),492.455
+React Native,memory idle 3 s after start (MB footprint),19.58
+React Native,start default: frame since process start (ms),393.198
+React Native,start default: launch command to frame (ms),562.22
+React Native,memory idle 3 s after start (MB footprint),19.346
+React Native,start default: frame since process start (ms),376.588
+React Native,start default: launch command to frame (ms),510.896
+React Native,memory idle 3 s after start (MB footprint),19.424
+React Native,start default: frame since process start (ms),406.159
+React Native,start default: launch command to frame (ms),501.002
+React Native,memory idle 3 s after start (MB footprint),19.283
+React Native,start default: frame since process start (ms),383.709
+React Native,start default: launch command to frame (ms),487.575
+React Native,memory idle 3 s after start (MB footprint),19.315
+React Native,start default: frame since process start (ms),352.131
+React Native,start default: launch command to frame (ms),483.566
+React Native,memory idle 3 s after start (MB footprint),19.408
+Tern Native,start rows: frame since process start (ms),332.35
+Tern Native,start rows: launch command to frame (ms),421.731
+Tern Native,start rows: frame since process start (ms),358.034
+Tern Native,start rows: launch command to frame (ms),451.727
+Tern Native,start rows: frame since process start (ms),356.748
+Tern Native,start rows: launch command to frame (ms),451.162
+Tern Native,start rows: frame since process start (ms),377.351
+Tern Native,start rows: launch command to frame (ms),470.944
+Tern Native,start rows: frame since process start (ms),352.859
+Tern Native,start rows: launch command to frame (ms),448.964
+Tern Native,start rows: frame since process start (ms),337.504
+Tern Native,start rows: launch command to frame (ms),423.764
+Tern Native,start rows: frame since process start (ms),379.386
+Tern Native,start rows: launch command to frame (ms),471.573
+Tern Native,start rows: frame since process start (ms),370.516
+Tern Native,start rows: launch command to frame (ms),464.593
+Tern Native,start rows: frame since process start (ms),389.52
+Tern Native,start rows: launch command to frame (ms),504.071
+Tern Native,start rows: frame since process start (ms),381.615
+Tern Native,start rows: launch command to frame (ms),489.532
+Tern Native,start rows: frame since process start (ms),360.604
+Tern Native,start rows: launch command to frame (ms),462.029
+Tern Native,start rows: frame since process start (ms),353.775
+Tern Native,start rows: launch command to frame (ms),446.78
+React Native,tick todo: input to commit (ms),9.668
+React Native,tick todo: input to frame (ms),14.962
+React Native,tick todo: input to commit (ms),6.317
+React Native,tick todo: input to frame (ms),15.997
+React Native,tick todo: input to commit (ms),5.392
+React Native,tick todo: input to frame (ms),16.012
+React Native,tick todo: input to commit (ms),5.199
+React Native,tick todo: input to frame (ms),16.018
+React Native,tick todo: input to commit (ms),4.738
+React Native,tick todo: input to frame (ms),15.992
+React Native,tick todo: input to commit (ms),5.448
+React Native,tick todo: input to frame (ms),16.023
+React Native,tick todo: input to commit (ms),5.09
+React Native,tick todo: input to frame (ms),16.043
+React Native,tick todo: input to commit (ms),4.747
+React Native,tick todo: input to frame (ms),16.018
+React Native,tick todo: input to commit (ms),4.835
+React Native,tick todo: input to frame (ms),16.051
+React Native,tick todo: input to commit (ms),4.44
+React Native,tick todo: input to frame (ms),16.141
+React Native,delete todo: input to commit (ms),7.576
+React Native,delete todo: input to frame (ms),16.018
+React Native,delete todo: input to commit (ms),6.42
+React Native,delete todo: input to frame (ms),16.066
+React Native,delete todo: input to commit (ms),8.118
+React Native,delete todo: input to frame (ms),16.043
+React Native,delete todo: input to commit (ms),7.22
+React Native,delete todo: input to frame (ms),16.025
+React Native,delete todo: input to commit (ms),6.37
+React Native,delete todo: input to frame (ms),16.12
+React Native,delete todo: input to commit (ms),7.242
+React Native,delete todo: input to frame (ms),16.109
+React Native,delete todo: input to commit (ms),7.171
+React Native,delete todo: input to frame (ms),16.022
+React Native,delete todo: input to commit (ms),6.056
+React Native,delete todo: input to frame (ms),16.075
+React Native,delete todo: input to commit (ms),7.604
+React Native,delete todo: input to frame (ms),16.006
+React Native,delete todo: input to commit (ms),8.382
+React Native,delete todo: input to frame (ms),15.993
+React Native,open rows: input to commit (ms),38.157
+React Native,open rows: input to frame (ms),54.499
+React Native,memory 1000 rows open (MB footprint),71.674
+React Native,tick row: input to commit (ms),8.075
+React Native,tick row: input to frame (ms),16.069
+React Native,tick row: input to commit (ms),6.368
+React Native,tick row: input to frame (ms),16.052
+React Native,tick row: input to commit (ms),6.045
+React Native,tick row: input to frame (ms),16.038
+React Native,tick row: input to commit (ms),6.582
+React Native,tick row: input to frame (ms),16.083
+React Native,tick row: input to commit (ms),6.295
+React Native,tick row: input to frame (ms),16.122
+React Native,tick row: input to commit (ms),5.639
+React Native,tick row: input to frame (ms),16.111
+React Native,tick row: input to commit (ms),5.855
+React Native,tick row: input to frame (ms),16.035
+React Native,tick row: input to commit (ms),5.785
+React Native,tick row: input to frame (ms),16.01
+React Native,tick row: input to commit (ms),6.744
+React Native,tick row: input to frame (ms),16.032
+React Native,tick row: input to commit (ms),6.63
+React Native,tick row: input to frame (ms),16.007
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.064
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.799
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),15.309
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.592
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.742
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),17.604
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),21.842
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.521
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),14.961
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.296
+React Native,type: input to commit (ms),62.617
+React Native,type: input to frame (ms),93.233
+React Native,type: input to commit (ms),9.465
+React Native,type: input to frame (ms),29.465
+React Native,type: input to commit (ms),18.538
+React Native,type: input to frame (ms),37.705
+React Native,type: input to commit (ms),17.598
+React Native,type: input to frame (ms),42.192
+React Native,type: input to commit (ms),11.641
+React Native,type: input to frame (ms),30.19
+React Native,type: input to commit (ms),19.994
+React Native,type: input to frame (ms),23.77
+React Native,type: input to commit (ms),8.747
+React Native,type: input to frame (ms),21.531
+React Native,type: input to commit (ms),16.035
+React Native,type: input to frame (ms),49.268
+React Native,type: input to commit (ms),8.468
+React Native,type: input to frame (ms),39.057
+React Native,type: input to commit (ms),11.855
+React Native,type: input to frame (ms),33.032
+React Native,type: input to commit (ms),21.782
+React Native,type: input to frame (ms),45.282
+React Native,type: input to commit (ms),13.563
+React Native,type: input to frame (ms),41.564
+React Native,type: input to commit (ms),2.851
+React Native,type: input to frame (ms),34.439
+React Native,type: input to commit (ms),6.939
+React Native,type: input to frame (ms),32.431
+React Native,type: input to commit (ms),2.914
+React Native,type: input to frame (ms),12.343
+React Native,type: input to commit (ms),10.677
+React Native,type: input to frame (ms),30.76
+React Native,type: input to commit (ms),5.695
+React Native,type: input to frame (ms),35.037
+React Native,type: input to commit (ms),10.679
+React Native,type: input to frame (ms),30.952
+React Native,type: input to commit (ms),11.273
+React Native,type: input to frame (ms),42.791
+React Native,type: input to commit (ms),12.037
+React Native,type: input to frame (ms),37.034
+React Native,type: input to commit (ms),3.149
+React Native,type: input to frame (ms),30.851
+React Native,type: input to commit (ms),3.222
+React Native,type: input to frame (ms),28.345
+React Native,type: input to commit (ms),16.458
+React Native,type: input to frame (ms),43.37
+React Native,memory after the bench (MB footprint),85.237
+React Native,typing: CPU time per keystroke (ms),16.182
+React Native,tick todo: input to commit (ms),4.979
+React Native,tick todo: input to frame (ms),15.087
+React Native,tick todo: input to commit (ms),4.895
+React Native,tick todo: input to frame (ms),16.005
+React Native,tick todo: input to commit (ms),4.427
+React Native,tick todo: input to frame (ms),16.119
+React Native,tick todo: input to commit (ms),4.31
+React Native,tick todo: input to frame (ms),16.117
+React Native,tick todo: input to commit (ms),4.565
+React Native,tick todo: input to frame (ms),16.08
+React Native,tick todo: input to commit (ms),4.881
+React Native,tick todo: input to frame (ms),16.099
+React Native,tick todo: input to commit (ms),4.303
+React Native,tick todo: input to frame (ms),16.126
+React Native,tick todo: input to commit (ms),5.499
+React Native,tick todo: input to frame (ms),16.075
+React Native,tick todo: input to commit (ms),4.484
+React Native,tick todo: input to frame (ms),16.056
+React Native,tick todo: input to commit (ms),5.152
+React Native,tick todo: input to frame (ms),16.063
+React Native,delete todo: input to commit (ms),8.38
+React Native,delete todo: input to frame (ms),16.066
+React Native,delete todo: input to commit (ms),7.505
+React Native,delete todo: input to frame (ms),16.0
+React Native,delete todo: input to commit (ms),7.794
+React Native,delete todo: input to frame (ms),16.034
+React Native,delete todo: input to commit (ms),7.418
+React Native,delete todo: input to frame (ms),16.044
+React Native,delete todo: input to commit (ms),7.624
+React Native,delete todo: input to frame (ms),16.041
+React Native,delete todo: input to commit (ms),7.249
+React Native,delete todo: input to frame (ms),16.04
+React Native,delete todo: input to commit (ms),5.786
+React Native,delete todo: input to frame (ms),16.104
+React Native,delete todo: input to commit (ms),7.792
+React Native,delete todo: input to frame (ms),16.027
+React Native,delete todo: input to commit (ms),7.223
+React Native,delete todo: input to frame (ms),16.038
+React Native,delete todo: input to commit (ms),8.25
+React Native,delete todo: input to frame (ms),16.013
+React Native,open rows: input to commit (ms),62.71
+React Native,open rows: input to frame (ms),79.073
+React Native,memory 1000 rows open (MB footprint),70.752
+React Native,tick row: input to commit (ms),7.799
+React Native,tick row: input to frame (ms),15.983
+React Native,tick row: input to commit (ms),6.773
+React Native,tick row: input to frame (ms),16.092
+React Native,tick row: input to commit (ms),7.163
+React Native,tick row: input to frame (ms),15.946
+React Native,tick row: input to commit (ms),6.879
+React Native,tick row: input to frame (ms),16.049
+React Native,tick row: input to commit (ms),6.743
+React Native,tick row: input to frame (ms),16.051
+React Native,tick row: input to commit (ms),6.526
+React Native,tick row: input to frame (ms),16.037
+React Native,tick row: input to commit (ms),6.052
+React Native,tick row: input to frame (ms),16.06
+React Native,tick row: input to commit (ms),5.066
+React Native,tick row: input to frame (ms),16.117
+React Native,tick row: input to commit (ms),6.297
+React Native,tick row: input to frame (ms),16.008
+React Native,tick row: input to commit (ms),6.691
+React Native,tick row: input to frame (ms),16.058
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.754
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.755
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.931
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.81
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),21.466
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.31
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),17.889
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.948
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.789
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),17.193
+React Native,type: input to commit (ms),90.089
+React Native,type: input to frame (ms),114.28
+React Native,type: input to commit (ms),9.608
+React Native,type: input to frame (ms),35.334
+React Native,type: input to commit (ms),11.841
+React Native,type: input to frame (ms),32.035
+React Native,type: input to commit (ms),11.711
+React Native,type: input to frame (ms),44.534
+React Native,type: input to commit (ms),3.717
+React Native,type: input to frame (ms),22.972
+React Native,type: input to commit (ms),7.243
+React Native,type: input to frame (ms),38.048
+React Native,type: input to commit (ms),12.373
+React Native,type: input to frame (ms),33.688
+React Native,type: input to commit (ms),12.527
+React Native,type: input to frame (ms),45.394
+React Native,type: input to commit (ms),2.614
+React Native,type: input to frame (ms),23.725
+React Native,type: input to commit (ms),9.706
+React Native,type: input to frame (ms),38.439
+React Native,type: input to commit (ms),13.024
+React Native,type: input to frame (ms),34.216
+React Native,type: input to commit (ms),13.424
+React Native,type: input to frame (ms),46.092
+React Native,type: input to commit (ms),13.198
+React Native,type: input to frame (ms),41.093
+React Native,type: input to commit (ms),12.904
+React Native,type: input to frame (ms),36.037
+React Native,type: input to commit (ms),14.081
+React Native,type: input to frame (ms),31.122
+React Native,type: input to commit (ms),12.681
+React Native,type: input to frame (ms),43.361
+React Native,type: input to commit (ms),9.648
+React Native,type: input to frame (ms),38.794
+React Native,type: input to commit (ms),11.724
+React Native,type: input to frame (ms),34.264
+React Native,type: input to commit (ms),5.941
+React Native,type: input to frame (ms),29.542
+React Native,type: input to commit (ms),4.791
+React Native,type: input to frame (ms),25.964
+React Native,type: input to commit (ms),13.069
+React Native,type: input to frame (ms),40.492
+React Native,type: input to commit (ms),12.711
+React Native,type: input to frame (ms),35.455
+React Native,type: input to commit (ms),12.585
+React Native,type: input to frame (ms),30.987
+React Native,memory after the bench (MB footprint),83.628
+React Native,typing: CPU time per keystroke (ms),19.088
+React Native,tick todo: input to commit (ms),5.86
+React Native,tick todo: input to frame (ms),14.85
+React Native,tick todo: input to commit (ms),6.088
+React Native,tick todo: input to frame (ms),16.026
+React Native,tick todo: input to commit (ms),4.452
+React Native,tick todo: input to frame (ms),16.138
+React Native,tick todo: input to commit (ms),4.389
+React Native,tick todo: input to frame (ms),16.136
+React Native,tick todo: input to commit (ms),4.321
+React Native,tick todo: input to frame (ms),16.13
+React Native,tick todo: input to commit (ms),4.735
+React Native,tick todo: input to frame (ms),16.118
+React Native,tick todo: input to commit (ms),5.233
+React Native,tick todo: input to frame (ms),16.048
+React Native,tick todo: input to commit (ms),4.241
+React Native,tick todo: input to frame (ms),16.107
+React Native,tick todo: input to commit (ms),4.417
+React Native,tick todo: input to frame (ms),16.111
+React Native,tick todo: input to commit (ms),4.4
+React Native,tick todo: input to frame (ms),16.137
+React Native,delete todo: input to commit (ms),8.621
+React Native,delete todo: input to frame (ms),16.044
+React Native,delete todo: input to commit (ms),7.725
+React Native,delete todo: input to frame (ms),15.758
+React Native,delete todo: input to commit (ms),7.923
+React Native,delete todo: input to frame (ms),16.049
+React Native,delete todo: input to commit (ms),7.481
+React Native,delete todo: input to frame (ms),16.031
+React Native,delete todo: input to commit (ms),7.556
+React Native,delete todo: input to frame (ms),16.034
+React Native,delete todo: input to commit (ms),7.544
+React Native,delete todo: input to frame (ms),15.976
+React Native,delete todo: input to commit (ms),7.471
+React Native,delete todo: input to frame (ms),16.051
+React Native,delete todo: input to commit (ms),7.176
+React Native,delete todo: input to frame (ms),16.044
+React Native,delete todo: input to commit (ms),7.347
+React Native,delete todo: input to frame (ms),16.047
+React Native,delete todo: input to commit (ms),8.049
+React Native,delete todo: input to frame (ms),15.994
+React Native,open rows: input to commit (ms),34.425
+React Native,open rows: input to frame (ms),51.38
+React Native,memory 1000 rows open (MB footprint),71.409
+React Native,tick row: input to commit (ms),7.665
+React Native,tick row: input to frame (ms),16.049
+React Native,tick row: input to commit (ms),6.292
+React Native,tick row: input to frame (ms),16.038
+React Native,tick row: input to commit (ms),6.035
+React Native,tick row: input to frame (ms),16.032
+React Native,tick row: input to commit (ms),6.626
+React Native,tick row: input to frame (ms),15.988
+React Native,tick row: input to commit (ms),6.653
+React Native,tick row: input to frame (ms),16.044
+React Native,tick row: input to commit (ms),6.906
+React Native,tick row: input to frame (ms),16.053
+React Native,tick row: input to commit (ms),5.982
+React Native,tick row: input to frame (ms),16.043
+React Native,tick row: input to commit (ms),5.753
+React Native,tick row: input to frame (ms),16.121
+React Native,tick row: input to commit (ms),6.451
+React Native,tick row: input to frame (ms),16.05
+React Native,tick row: input to commit (ms),7.487
+React Native,tick row: input to frame (ms),16.002
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.47
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.432
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.389
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.113
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.566
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.677
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),20.117
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),19.208
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),17.122
+React Native,scroll: worst frame interval (ms),16.667
+React Native,scroll: dropped frames per flick,0.0
+React Native,scroll: frames with rows missing per flick,0.0
+React Native,scroll: CPU per flick (% of one core),18.477
+React Native,type: input to commit (ms),79.118
+React Native,type: input to frame (ms),97.489
+React Native,type: input to commit (ms),2.594
+React Native,type: input to frame (ms),35.605
+React Native,type: input to commit (ms),11.589
+React Native,type: input to frame (ms),16.714
+React Native,type: input to commit (ms),3.274
+React Native,type: input to frame (ms),29.249
+React Native,type: input to commit (ms),10.491
+React Native,type: input to frame (ms),43.813
+React Native,type: input to commit (ms),11.484
+React Native,type: input to frame (ms),39.077
+React Native,type: input to commit (ms),3.946
+React Native,type: input to frame (ms),20.651
+React Native,type: input to commit (ms),5.256
+React Native,type: input to frame (ms),14.234
+React Native,type: input to commit (ms),2.852
+React Native,type: input to frame (ms),10.956
+React Native,type: input to commit (ms),11.9
+React Native,type: input to frame (ms),42.728
+React Native,type: input to commit (ms),3.465
+React Native,type: input to frame (ms),20.383
+React Native,type: input to commit (ms),3.028
+React Native,type: input to frame (ms),20.832
+React Native,type: input to commit (ms),4.168
+React Native,type: input to frame (ms),33.21
+React Native,type: input to commit (ms),3.082
+React Native,type: input to frame (ms),31.026
+React Native,type: input to commit (ms),11.486
+React Native,type: input to frame (ms),28.965
+React Native,type: input to commit (ms),10.029
+React Native,type: input to frame (ms),30.251
+React Native,type: input to commit (ms),12.12
+React Native,type: input to frame (ms),35.837
+React Native,type: input to commit (ms),11.018
+React Native,type: input to frame (ms),31.072
+React Native,type: input to commit (ms),9.389
+React Native,type: input to frame (ms),42.516
+React Native,type: input to commit (ms),13.223
+React Native,type: input to frame (ms),21.025
+React Native,type: input to commit (ms),3.066
+React Native,type: input to frame (ms),16.122
+React Native,type: input to commit (ms),7.421
+React Native,type: input to frame (ms),13.675
+React Native,type: input to commit (ms),10.296
+React Native,type: input to frame (ms),42.82
+React Native,memory after the bench (MB footprint),84.706
+React Native,typing: CPU time per keystroke (ms),14.968
+Tern Native,tick todo: input to commit (ms),6.447
+Tern Native,tick todo: input to frame (ms),15.016
+Tern Native,tick todo: input to commit (ms),2.729
+Tern Native,tick todo: input to frame (ms),16.052
+Tern Native,tick todo: input to commit (ms),2.406
+Tern Native,tick todo: input to frame (ms),16.039
+Tern Native,tick todo: input to commit (ms),2.106
+Tern Native,tick todo: input to frame (ms),16.134
+Tern Native,tick todo: input to commit (ms),2.337
+Tern Native,tick todo: input to frame (ms),16.048
+Tern Native,tick todo: input to commit (ms),2.687
+Tern Native,tick todo: input to frame (ms),16.081
+Tern Native,tick todo: input to commit (ms),2.166
+Tern Native,tick todo: input to frame (ms),16.075
+Tern Native,tick todo: input to commit (ms),2.026
+Tern Native,tick todo: input to frame (ms),16.096
+Tern Native,tick todo: input to commit (ms),1.868
+Tern Native,tick todo: input to frame (ms),16.147
+Tern Native,tick todo: input to commit (ms),2.142
+Tern Native,tick todo: input to frame (ms),16.109
+Tern Native,delete todo: input to commit (ms),11.998
+Tern Native,delete todo: input to frame (ms),15.981
+Tern Native,delete todo: input to commit (ms),9.948
+Tern Native,delete todo: input to frame (ms),16.009
+Tern Native,delete todo: input to commit (ms),7.465
+Tern Native,delete todo: input to frame (ms),16.037
+Tern Native,delete todo: input to commit (ms),7.182
+Tern Native,delete todo: input to frame (ms),16.044
+Tern Native,delete todo: input to commit (ms),7.912
+Tern Native,delete todo: input to frame (ms),16.06
+Tern Native,delete todo: input to commit (ms),6.907
+Tern Native,delete todo: input to frame (ms),16.009
+Tern Native,delete todo: input to commit (ms),7.369
+Tern Native,delete todo: input to frame (ms),16.04
+Tern Native,delete todo: input to commit (ms),6.294
+Tern Native,delete todo: input to frame (ms),15.933
+Tern Native,delete todo: input to commit (ms),5.396
+Tern Native,delete todo: input to frame (ms),16.106
+Tern Native,delete todo: input to commit (ms),8.146
+Tern Native,delete todo: input to frame (ms),16.059
+Tern Native,open rows: input to commit (ms),29.208
+Tern Native,open rows: input to frame (ms),52.684
+Tern Native,memory 1000 rows open (MB footprint),65.331
+Tern Native,tick row: input to commit (ms),4.434
+Tern Native,tick row: input to frame (ms),16.041
+Tern Native,tick row: input to commit (ms),4.266
+Tern Native,tick row: input to frame (ms),16.055
+Tern Native,tick row: input to commit (ms),3.88
+Tern Native,tick row: input to frame (ms),16.046
+Tern Native,tick row: input to commit (ms),3.744
+Tern Native,tick row: input to frame (ms),16.03
+Tern Native,tick row: input to commit (ms),3.958
+Tern Native,tick row: input to frame (ms),16.047
+Tern Native,tick row: input to commit (ms),4.113
+Tern Native,tick row: input to frame (ms),15.977
+Tern Native,tick row: input to commit (ms),3.744
+Tern Native,tick row: input to frame (ms),16.038
+Tern Native,tick row: input to commit (ms),3.917
+Tern Native,tick row: input to frame (ms),16.05
+Tern Native,tick row: input to commit (ms),3.887
+Tern Native,tick row: input to frame (ms),16.04
+Tern Native,tick row: input to commit (ms),2.97
+Tern Native,tick row: input to frame (ms),16.0
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.804
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.322
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.347
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.801
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.98
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.226
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.499
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.795
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.552
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.914
+Tern Native,type: input to commit (ms),23.752
+Tern Native,type: input to frame (ms),48.523
+Tern Native,type: input to commit (ms),8.723
+Tern Native,type: input to frame (ms),26.602
+Tern Native,type: input to commit (ms),8.297
+Tern Native,type: input to frame (ms),35.963
+Tern Native,type: input to commit (ms),2.445
+Tern Native,type: input to frame (ms),29.054
+Tern Native,type: input to commit (ms),8.5
+Tern Native,type: input to frame (ms),27.029
+Tern Native,type: input to commit (ms),10.259
+Tern Native,type: input to frame (ms),37.443
+Tern Native,type: input to commit (ms),9.47
+Tern Native,type: input to frame (ms),28.626
+Tern Native,type: input to commit (ms),8.107
+Tern Native,type: input to frame (ms),38.069
+Tern Native,type: input to commit (ms),7.944
+Tern Native,type: input to frame (ms),31.642
+Tern Native,type: input to commit (ms),8.202
+Tern Native,type: input to frame (ms),25.468
+Tern Native,type: input to commit (ms),8.79
+Tern Native,type: input to frame (ms),35.727
+Tern Native,type: input to commit (ms),8.847
+Tern Native,type: input to frame (ms),28.351
+Tern Native,type: input to commit (ms),2.331
+Tern Native,type: input to frame (ms),21.145
+Tern Native,type: input to commit (ms),8.053
+Tern Native,type: input to frame (ms),35.026
+Tern Native,type: input to commit (ms),9.485
+Tern Native,type: input to frame (ms),29.404
+Tern Native,type: input to commit (ms),5.765
+Tern Native,type: input to frame (ms),38.66
+Tern Native,type: input to commit (ms),7.913
+Tern Native,type: input to frame (ms),32.238
+Tern Native,type: input to commit (ms),8.859
+Tern Native,type: input to frame (ms),26.021
+Tern Native,type: input to commit (ms),8.602
+Tern Native,type: input to frame (ms),35.873
+Tern Native,type: input to commit (ms),8.623
+Tern Native,type: input to frame (ms),29.06
+Tern Native,type: input to commit (ms),2.45
+Tern Native,type: input to frame (ms),22.033
+Tern Native,type: input to commit (ms),8.753
+Tern Native,type: input to frame (ms),36.091
+Tern Native,type: input to commit (ms),8.632
+Tern Native,type: input to frame (ms),30.05
+Tern Native,memory after the bench (MB footprint),75.94
+Tern Native,typing: CPU time per keystroke (ms),12.804
+Tern Native,tick todo: input to commit (ms),8.082
+Tern Native,tick todo: input to frame (ms),14.974
+Tern Native,tick todo: input to commit (ms),2.571
+Tern Native,tick todo: input to frame (ms),16.057
+Tern Native,tick todo: input to commit (ms),2.157
+Tern Native,tick todo: input to frame (ms),16.049
+Tern Native,tick todo: input to commit (ms),6.532
+Tern Native,tick todo: input to frame (ms),15.998
+Tern Native,tick todo: input to commit (ms),19.404
+Tern Native,tick todo: input to frame (ms),35.996
+Tern Native,tick todo: input to commit (ms),2.909
+Tern Native,tick todo: input to frame (ms),16.025
+Tern Native,tick todo: input to commit (ms),2.272
+Tern Native,tick todo: input to frame (ms),15.976
+Tern Native,tick todo: input to commit (ms),2.035
+Tern Native,tick todo: input to frame (ms),16.126
+Tern Native,tick todo: input to commit (ms),2.518
+Tern Native,tick todo: input to frame (ms),16.053
+Tern Native,tick todo: input to commit (ms),2.053
+Tern Native,tick todo: input to frame (ms),16.129
+Tern Native,delete todo: input to commit (ms),58.882
+Tern Native,delete todo: input to frame (ms),75.484
+Tern Native,delete todo: input to commit (ms),6.947
+Tern Native,delete todo: input to frame (ms),16.127
+Tern Native,delete todo: input to commit (ms),5.982
+Tern Native,delete todo: input to frame (ms),16.073
+Tern Native,delete todo: input to commit (ms),7.379
+Tern Native,delete todo: input to frame (ms),15.976
+Tern Native,delete todo: input to commit (ms),6.631
+Tern Native,delete todo: input to frame (ms),16.091
+Tern Native,delete todo: input to commit (ms),6.906
+Tern Native,delete todo: input to frame (ms),16.11
+Tern Native,delete todo: input to commit (ms),6.186
+Tern Native,delete todo: input to frame (ms),16.107
+Tern Native,delete todo: input to commit (ms),7.689
+Tern Native,delete todo: input to frame (ms),16.038
+Tern Native,delete todo: input to commit (ms),6.777
+Tern Native,delete todo: input to frame (ms),16.125
+Tern Native,delete todo: input to commit (ms),7.125
+Tern Native,delete todo: input to frame (ms),16.04
+Tern Native,open rows: input to commit (ms),52.375
+Tern Native,open rows: input to frame (ms),68.905
+Tern Native,memory 1000 rows open (MB footprint),69.565
+Tern Native,tick row: input to commit (ms),4.026
+Tern Native,tick row: input to frame (ms),16.042
+Tern Native,tick row: input to commit (ms),3.795
+Tern Native,tick row: input to frame (ms),16.02
+Tern Native,tick row: input to commit (ms),3.816
+Tern Native,tick row: input to frame (ms),16.005
+Tern Native,tick row: input to commit (ms),4.207
+Tern Native,tick row: input to frame (ms),16.07
+Tern Native,tick row: input to commit (ms),3.792
+Tern Native,tick row: input to frame (ms),16.028
+Tern Native,tick row: input to commit (ms),3.898
+Tern Native,tick row: input to frame (ms),16.044
+Tern Native,tick row: input to commit (ms),3.034
+Tern Native,tick row: input to frame (ms),16.119
+Tern Native,tick row: input to commit (ms),3.854
+Tern Native,tick row: input to frame (ms),16.056
+Tern Native,tick row: input to commit (ms),3.103
+Tern Native,tick row: input to frame (ms),16.07
+Tern Native,tick row: input to commit (ms),3.77
+Tern Native,tick row: input to frame (ms),15.952
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.566
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),4.376
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.929
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),4.829
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),4.592
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),4.577
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.011
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.064
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.28
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.948
+Tern Native,type: input to commit (ms),99.975
+Tern Native,type: input to frame (ms),116.667
+Tern Native,type: input to commit (ms),3.408
+Tern Native,type: input to frame (ms),24.646
+Tern Native,type: input to commit (ms),14.57
+Tern Native,type: input to frame (ms),38.099
+Tern Native,type: input to commit (ms),13.596
+Tern Native,type: input to frame (ms),42.236
+Tern Native,type: input to commit (ms),6.088
+Tern Native,type: input to frame (ms),30.304
+Tern Native,type: input to commit (ms),17.963
+Tern Native,type: input to frame (ms),42.012
+Tern Native,type: input to commit (ms),7.083
+Tern Native,type: input to frame (ms),24.429
+Tern Native,type: input to commit (ms),8.4
+Tern Native,type: input to frame (ms),26.733
+Tern Native,type: input to commit (ms),6.773
+Tern Native,type: input to frame (ms),26.911
+Tern Native,type: input to commit (ms),8.991
+Tern Native,type: input to frame (ms),27.296
+Tern Native,type: input to commit (ms),28.899
+Tern Native,type: input to frame (ms),45.686
+Tern Native,type: input to commit (ms),5.791
+Tern Native,type: input to frame (ms),12.368
+Tern Native,type: input to commit (ms),7.334
+Tern Native,type: input to frame (ms),24.359
+Tern Native,type: input to commit (ms),10.193
+Tern Native,type: input to frame (ms),14.694
+Tern Native,type: input to commit (ms),8.343
+Tern Native,type: input to frame (ms),27.149
+Tern Native,type: input to commit (ms),8.047
+Tern Native,type: input to frame (ms),32.344
+Tern Native,type: input to commit (ms),8.898
+Tern Native,type: input to frame (ms),26.45
+Tern Native,type: input to commit (ms),7.63
+Tern Native,type: input to frame (ms),37.051
+Tern Native,type: input to commit (ms),8.472
+Tern Native,type: input to frame (ms),30.53
+Tern Native,type: input to commit (ms),6.45
+Tern Native,type: input to frame (ms),23.328
+Tern Native,type: input to commit (ms),8.19
+Tern Native,type: input to frame (ms),26.393
+Tern Native,type: input to commit (ms),8.093
+Tern Native,type: input to frame (ms),26.636
+Tern Native,type: input to commit (ms),14.51
+Tern Native,type: input to frame (ms),36.588
+Tern Native,memory after the bench (MB footprint),81.44
+Tern Native,typing: CPU time per keystroke (ms),16.736
+Tern Native,tick todo: input to commit (ms),6.977
+Tern Native,tick todo: input to frame (ms),14.673
+Tern Native,tick todo: input to commit (ms),2.518
+Tern Native,tick todo: input to frame (ms),16.108
+Tern Native,tick todo: input to commit (ms),2.5
+Tern Native,tick todo: input to frame (ms),16.086
+Tern Native,tick todo: input to commit (ms),2.075
+Tern Native,tick todo: input to frame (ms),16.136
+Tern Native,tick todo: input to commit (ms),1.946
+Tern Native,tick todo: input to frame (ms),16.143
+Tern Native,tick todo: input to commit (ms),2.576
+Tern Native,tick todo: input to frame (ms),16.026
+Tern Native,tick todo: input to commit (ms),2.393
+Tern Native,tick todo: input to frame (ms),16.046
+Tern Native,tick todo: input to commit (ms),2.035
+Tern Native,tick todo: input to frame (ms),16.139
+Tern Native,tick todo: input to commit (ms),2.262
+Tern Native,tick todo: input to frame (ms),16.13
+Tern Native,tick todo: input to commit (ms),2.69
+Tern Native,tick todo: input to frame (ms),16.035
+Tern Native,delete todo: input to commit (ms),11.259
+Tern Native,delete todo: input to frame (ms),15.962
+Tern Native,delete todo: input to commit (ms),7.281
+Tern Native,delete todo: input to frame (ms),16.071
+Tern Native,delete todo: input to commit (ms),7.336
+Tern Native,delete todo: input to frame (ms),16.081
+Tern Native,delete todo: input to commit (ms),7.504
+Tern Native,delete todo: input to frame (ms),16.117
+Tern Native,delete todo: input to commit (ms),7.451
+Tern Native,delete todo: input to frame (ms),16.136
+Tern Native,delete todo: input to commit (ms),7.653
+Tern Native,delete todo: input to frame (ms),16.055
+Tern Native,delete todo: input to commit (ms),6.846
+Tern Native,delete todo: input to frame (ms),16.118
+Tern Native,delete todo: input to commit (ms),6.806
+Tern Native,delete todo: input to frame (ms),15.988
+Tern Native,delete todo: input to commit (ms),6.699
+Tern Native,delete todo: input to frame (ms),16.043
+Tern Native,delete todo: input to commit (ms),8.969
+Tern Native,delete todo: input to frame (ms),16.037
+Tern Native,open rows: input to commit (ms),34.62
+Tern Native,open rows: input to frame (ms),58.127
+Tern Native,memory 1000 rows open (MB footprint),65.737
+Tern Native,tick row: input to commit (ms),5.291
+Tern Native,tick row: input to frame (ms),16.037
+Tern Native,tick row: input to commit (ms),4.065
+Tern Native,tick row: input to frame (ms),16.086
+Tern Native,tick row: input to commit (ms),3.208
+Tern Native,tick row: input to frame (ms),16.084
+Tern Native,tick row: input to commit (ms),3.482
+Tern Native,tick row: input to frame (ms),16.088
+Tern Native,tick row: input to commit (ms),3.501
+Tern Native,tick row: input to frame (ms),16.012
+Tern Native,tick row: input to commit (ms),3.222
+Tern Native,tick row: input to frame (ms),16.094
+Tern Native,tick row: input to commit (ms),3.542
+Tern Native,tick row: input to frame (ms),16.006
+Tern Native,tick row: input to commit (ms),3.526
+Tern Native,tick row: input to frame (ms),16.099
+Tern Native,tick row: input to commit (ms),3.35
+Tern Native,tick row: input to frame (ms),16.084
+Tern Native,tick row: input to commit (ms),3.247
+Tern Native,tick row: input to frame (ms),16.088
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.05
+Tern Native,scroll: worst frame interval (ms),33.333
+Tern Native,scroll: dropped frames per flick,1.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.056
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.536
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.572
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.495
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.933
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.159
+Tern Native,scroll: worst frame interval (ms),120.983
+Tern Native,scroll: dropped frames per flick,7.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),6.404
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),7.658
+Tern Native,scroll: worst frame interval (ms),16.667
+Tern Native,scroll: dropped frames per flick,0.0
+Tern Native,scroll: frames with rows missing per flick,0.0
+Tern Native,scroll: CPU per flick (% of one core),5.282
+Tern Native,type: input to commit (ms),19.211
+Tern Native,type: input to frame (ms),48.441
+Tern Native,type: input to commit (ms),6.285
+Tern Native,type: input to frame (ms),14.074
+Tern Native,type: input to commit (ms),1.788
+Tern Native,type: input to frame (ms),7.403
+Tern Native,type: input to commit (ms),5.296
+Tern Native,type: input to frame (ms),25.248
+Tern Native,type: input to commit (ms),7.15
+Tern Native,type: input to frame (ms),15.98
+Tern Native,type: input to commit (ms),8.453
+Tern Native,type: input to frame (ms),41.693
+Tern Native,type: input to commit (ms),6.463
+Tern Native,type: input to frame (ms),23.354
+Tern Native,type: input to commit (ms),6.222
+Tern Native,type: input to frame (ms),27.731
+Tern Native,type: input to commit (ms),2.506
+Tern Native,type: input to frame (ms),22.26
+Tern Native,type: input to commit (ms),7.293
+Tern Native,type: input to frame (ms),27.705
+Tern Native,type: input to commit (ms),8.933
+Tern Native,type: input to frame (ms),27.673
+Tern Native,type: input to commit (ms),8.128
+Tern Native,type: input to frame (ms),37.052
+Tern Native,type: input to commit (ms),1.609
+Tern Native,type: input to frame (ms),14.511
+Tern Native,type: input to commit (ms),6.681
+Tern Native,type: input to frame (ms),12.085
+Tern Native,type: input to commit (ms),8.641
+Tern Native,type: input to frame (ms),26.743
+Tern Native,type: input to commit (ms),5.765
+Tern Native,type: input to frame (ms),14.306
+Tern Native,type: input to commit (ms),6.56
+Tern Native,type: input to frame (ms),24.585
+Tern Native,type: input to commit (ms),8.106
+Tern Native,type: input to frame (ms),34.326
+Tern Native,type: input to commit (ms),5.928
+Tern Native,type: input to frame (ms),10.903
+Tern Native,type: input to commit (ms),7.984
+Tern Native,type: input to frame (ms),26.321
+Tern Native,type: input to commit (ms),6.567
+Tern Native,type: input to frame (ms),14.899
+Tern Native,type: input to commit (ms),2.146
+Tern Native,type: input to frame (ms),8.876
+Tern Native,type: input to commit (ms),7.02
+Tern Native,type: input to frame (ms),27.176
+Tern Native,memory after the bench (MB footprint),81.034
+Tern Native,typing: CPU time per keystroke (ms),13.235
+React Native,"scroll: frames scrolled (all flicks, all runs)",5145.0
+React Native,"scroll: dropped frames (all flicks, all runs)",0.0
+React Native,"scroll: frames with rows missing (all flicks, all runs)",0.0
+Tern Native,"scroll: frames scrolled (all flicks, all runs)",5101.0
+Tern Native,"scroll: dropped frames (all flicks, all runs)",8.0
+Tern Native,"scroll: frames with rows missing (all flicks, all runs)",0.0
+Tern Native,build clean cold (s),32.4
+Tern Native,build clean (s),16.8
+Tern Native,build incremental (s),14.1
+React Native,build clean (s),42.9
+React Native,build incremental (s),7.1
+Tern Native,size app (MB),15.734
+Tern Native,size zip (MB),5.882
+React Native,size app (MB),28.637
+React Native,size zip (MB),9.634
+Tern Native,dev loop: save to visible (ms),1196.315
+Tern Native,dev loop: save to visible (ms),153.22
+Tern Native,dev loop: save to visible (ms),148.358
+Tern Native,dev loop: save to visible (ms),123.233
+Tern Native,dev loop: save to visible (ms),138.697
+Tern Native,dev loop: save to visible (ms),143.889
+Tern Native,dev loop: save to visible (ms),150.215
+Tern Native,dev loop: save to visible (ms),141.207
+React Native,dev loop: save to visible (ms),189.568
+React Native,dev loop: save to visible (ms),158.376
+React Native,dev loop: save to visible (ms),164.996
+React Native,dev loop: save to visible (ms),177.795
+React Native,dev loop: save to visible (ms),174.555
+React Native,dev loop: save to visible (ms),125.969
+React Native,dev loop: save to visible (ms),152.125
+React Native,dev loop: save to visible (ms),155.642

@@ -1,0 +1,695 @@
+package mobile
+
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"golang.org/x/net/html"
+
+	"github.com/Unfield/Tern/internal/layout"
+)
+
+// View is one native view, as the host makes it. Kinds:
+//
+//	box     a view: background, border, corner radius, clipping (UIView)
+//	scroll  a scroll view: a box whose children scroll (UIScrollView)
+//	button  a <button> (UIControl)
+//	input   an <input>: a native text field (UITextField)
+//	textarea a <textarea>: a text view (UITextView) as tall as its lines
+//	check   a checkbox or radio button
+//	switch  <input type=checkbox switch> (UISwitch)
+//	range   <input type=range> (UISlider): Text the value, Range
+//	date    <input type=date>, time or datetime-local (UIDatePicker)
+//	select  a <select>: a button with a menu (UIMenu) of Opts, Text the
+//	        selected option's label
+//	text    a run of text on a baseline (UILabel)
+//	rect    a filled rectangle: a line-through, an inline background
+//	image   an <img> (UIImageView), which the host loads from Src
+//	shape   a shape of an inline <svg> (CAShapeLayer): Text is its outline
+//	        in absolute M, L, C and Z commands from the view's top left,
+//	        Fill its fill, Fg and BorderW its stroke, Type the stroke's
+//	        cap and join and the fill rule ("round round evenodd"; ""
+//	        parts are butt, miter and nonzero)
+//
+// Coordinates are CSS pixels (points) from the parent view's top left; a
+// scroll view's children are in its content's coordinates.
+type View struct {
+	Kind string  `json:"t"`
+	Node int     `json:"n,omitempty"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	W    float64 `json:"w"`
+	H    float64 `json:"h"`
+	// Fill is the background; for text, the text's color.
+	Fill [4]float64 `json:"c"`
+	// Radius is the largest corner radius and Corners the corners that
+	// have one (1 top left, 2 top right, 4 bottom right, 8 bottom left):
+	// UIKit rounds the corners it rounds alike.
+	Radius  float64    `json:"r,omitempty"`
+	Corners int        `json:"rc,omitempty"`
+	BorderW float64    `json:"bw,omitempty"`
+	BorderC [4]float64 `json:"bc"`
+	// Edges are the border's sides when they differ (then BorderW is
+	// 0): for top, right, bottom and left, width red green blue alpha,
+	// separated by spaces.
+	Edges string `json:"be,omitempty"`
+	// Fade is 1 - opacity.
+	Fade float64 `json:"fd,omitempty"`
+	// Hidden is visibility: hidden.
+	Hidden bool `json:"hd,omitempty"`
+	Clip   bool `json:"cl,omitempty"`
+	// NoHit is pointer-events: none: touches pass through the view.
+	NoHit bool `json:"nh,omitempty"`
+	// Scroll views: which axes scroll, and the content's size.
+	ScrollX bool    `json:"sx,omitempty"`
+	ScrollY bool    `json:"sy,omitempty"`
+	CW      float64 `json:"cw,omitempty"`
+	CH      float64 `json:"ch,omitempty"`
+	// Text: the text and its baseline; input: the value.
+	Text string  `json:"s,omitempty"`
+	Base float64 `json:"b,omitempty"`
+	Font string  `json:"f,omitempty"`
+	Size float64 `json:"z,omitempty"`
+	// Inputs: text color, padding (top, right, bottom, left), placeholder,
+	// type, whether a checkbox is checked.
+	Fg      [4]float64 `json:"fg"`
+	Pad     [4]float64 `json:"p"`
+	Hint    string     `json:"ph,omitempty"`
+	Type    string     `json:"it,omitempty"`
+	Checked bool       `json:"on,omitempty"`
+	// Tap: the element listens to click.
+	Tap   bool   `json:"tap,omitempty"`
+	Label string `json:"a11y,omitempty"` // accessibility label
+	Head  bool   `json:"hdr,omitempty"`  // a heading (h1-h6)
+	// Image: the image's URL, absolute or data:, and how it fits its
+	// box (object-fit: fill, contain, cover, none or scale-down).
+	Src string `json:"u,omitempty"`
+	Fit string `json:"fit,omitempty"`
+	// Controls: a select's options, one per line, label and value
+	// separated by a tab, and the selected one's index in Range; a
+	// range's "min max step" (step 0 is any); a date's "min max".
+	Opts  string `json:"o,omitempty"`
+	Range string `json:"rg,omitempty"`
+	// Off is a disabled control.
+	Off bool `json:"off,omitempty"`
+}
+
+// Patch is one change to the views. Ops:
+//
+//	add    make view K with V as a child of P, above sibling After ("" is
+//	       the bottom); P "" is the page
+//	set    change view K to V
+//	del    remove view K and its subtree
+//	move   put view K above sibling After in P
+//	shift  move P's children From through To (in their order) by DX, DY
+//	page   the page's content size W by H and background BG
+//	reset  remove every screen and view (a reload)
+//	offset scroll scroll view K (or the page, K "") to DX, DY
+//	screen open screen S, for URL, on top of the others
+//	close  close screen S
+//	title  set screen S's title to Title
+//	url    screen S shows URL now (it rendered another page in place)
+//	focus  give view K (a text field) the keyboard
+//	open   open URL, which isn't the app's, in the system's browser
+//	scheme the app is laid out in Title's color scheme, light or dark:
+//	       the host's bars follow it
+//	tabs   show a tab bar with Tabs, each tab a stack of screens
+//	tab    show tab Tab
+//	bar    the items of screen S's navigation bar are Bar
+//
+// A screen patch's Tab is the tab whose stack the screen is pushed on.
+// Every patch but reset is for screen S: each screen has its own views
+// and its own page.
+type Patch struct {
+	Op    string      `json:"op"`
+	S     int         `json:"s,omitempty"`
+	URL   string      `json:"url,omitempty"`
+	Title string      `json:"title,omitempty"`
+	Key   string      `json:"k,omitempty"`
+	P     string      `json:"p,omitempty"`
+	After string      `json:"after,omitempty"`
+	View  *View       `json:"v,omitempty"`
+	From  string      `json:"from,omitempty"`
+	To    string      `json:"to,omitempty"`
+	DX    float64     `json:"dx,omitempty"`
+	DY    float64     `json:"dy,omitempty"`
+	W     float64     `json:"w,omitempty"`
+	H     float64     `json:"h,omitempty"`
+	BG    *[4]float64 `json:"bg,omitempty"`
+	Tab   int         `json:"tab,omitempty"`
+	Tabs  []Tab       `json:"tabs,omitempty"`
+	Bar   []BarItem   `json:"bar,omitempty"`
+}
+
+// rect is left, top, right, bottom.
+type rect [4]float64
+
+func (r rect) move(dx, dy float64) rect { return rect{r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy} }
+func (r rect) meets(o rect) bool        { return r[0] <= o[2] && o[0] <= r[2] && r[1] <= o[3] && o[1] <= r[3] }
+func (r rect) holds(o rect) bool        { return r[0] <= o[0] && r[1] <= o[1] && o[2] <= r[2] && o[3] <= r[3] }
+func (r rect) cut(o rect) rect {
+	return rect{math.Max(r[0], o[0]), math.Max(r[1], o[1]), math.Min(r[2], o[2]), math.Min(r[3], o[3])}
+}
+
+// shown is what the host has of a view.
+type shown struct {
+	v     View
+	frame *layout.Frame // an element's frame as last synced
+	vis   rect          // the area that was visible, in the frame's coordinates
+	full  bool          // every descendant is shown
+	kids  []string      // the children's keys in the host's order
+	p     string        // the parent's key
+	// stale marks a view with a scroll view under it that scrolled.
+	stale bool
+}
+
+// views is what the host shows, and the diff from it to the next layout.
+type views struct {
+	a      *App
+	margin float64
+	// synced is set by the first sync. A scroll view's first sync (the
+	// page's, or one that just appeared) makes only the views on screen,
+	// and sets more: the next sync, a frame later, adds the margin, so
+	// that what appears first costs only what is seen.
+	synced  bool
+	more    bool
+	shown   map[string]*shown
+	scrolls map[int][2]float64 // scroll offsets by node (0: the page)
+	pageW   float64
+	pageH   float64
+	pageBG  [4]float64
+	out     []Patch
+}
+
+func newViews(a *App, margin float64) *views {
+	return &views{a: a, margin: margin, shown: map[string]*shown{"": {}}, scrolls: map[int][2]float64{}}
+}
+
+func (vs *views) scrolled(id int, x, y float64) {
+	vs.scrolls[id] = [2]float64{x, y}
+	for k := elemKey(id); k != ""; {
+		s := vs.shown[k]
+		if s == nil {
+			break
+		}
+		s.stale = true
+		k = s.p
+	}
+}
+
+// elemKey is the key of an element's view.
+func elemKey(id int) string {
+	b := make([]byte, 0, 8)
+	b = append(b, 'e')
+	return string(strconv.AppendInt(b, int64(id), 10))
+}
+
+// sync returns the patches from what the host shows to root.
+func (vs *views) sync(root *layout.Frame) []Patch {
+	vs.out = vs.out[:0]
+	if root == nil {
+		return nil
+	}
+	w, h := math.Max(vs.a.width, root.X+root.Extent[2]), root.Y+root.Extent[3]
+	bg := root.Background
+	if bg[3] == 0 && len(root.Kids) > 0 && root.Kids[0].Frame != nil {
+		if b := root.Kids[0].Frame; b.Node != nil && b.Node.Data == "body" {
+			bg = b.Background
+		}
+	}
+	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG {
+		vs.pageW, vs.pageH, vs.pageBG = w, h, bg
+		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg})
+	}
+	off := vs.scrolls[0]
+	m := vs.margin
+	if !vs.synced {
+		vs.synced, vs.more, m = true, true, 0
+	}
+	vis := rect{math.Inf(-1), off[1] - m, math.Inf(1), off[1] + vs.a.height + m}
+	vs.kids("", []layout.Kid{{Frame: root}}, nil, vis)
+	out := make([]Patch, len(vs.out))
+	copy(out, vs.out)
+	return out
+}
+
+// want is a child the host should show.
+type want struct {
+	key   string
+	frame *layout.Frame
+	draw  *layout.Draw
+	vis   rect // a frame's visible area in its own coordinates
+}
+
+// kids syncs the children of view pk: the frames and drawing in kids
+// that meet vis (in pk's coordinates). owner is pk's element, whose
+// drawing is keyed by its id.
+func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rect) (full bool) {
+	p := vs.shown[pk]
+	full = true
+	var wants []want
+	draws := 0
+	ownerID := 0
+	skipDraws := false
+	if owner != nil {
+		ownerID = vs.a.ids[owner.Node]
+		skipDraws = isField(owner.Node)
+	}
+	for i := range kids {
+		k := &kids[i]
+		if f := k.Frame; f != nil {
+			ext := rect{f.X + f.Extent[0], f.Y + f.Extent[1], f.X + f.Extent[2], f.Y + f.Extent[3]}
+			if !vis.meets(ext) {
+				full = false
+				continue
+			}
+			key := elemKey(vs.a.ids[f.Node])
+			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil)})
+			continue
+		}
+		d := k.Draw
+		n := draws
+		draws++
+		if skipDraws {
+			continue
+		}
+		if !vis.meets(rect{d.X, d.Y, d.X + d.W, d.Y + d.H}) {
+			full = false
+			continue
+		}
+		wants = append(wants, want{key: "d" + strconv.Itoa(ownerID) + "." + strconv.Itoa(n), draw: d})
+	}
+
+	// Remove what is gone.
+	keep := make(map[string]int, len(wants))
+	for i, w := range wants {
+		keep[w.key] = i
+	}
+	var old []string
+	for _, k := range p.kids {
+		if _, ok := keep[k]; ok {
+			old = append(old, k)
+			continue
+		}
+		if s := vs.shown[k]; s == nil || s.p != pk {
+			continue // moved to another parent
+		}
+		vs.out = append(vs.out, Patch{Op: "del", Key: k})
+		vs.forget(k)
+	}
+	// Keep the longest run of children already in order; move the rest.
+	pos := make(map[string]int, len(old))
+	for i, k := range old {
+		pos[k] = i
+	}
+	seq := make([]int, len(wants))
+	for i, w := range wants {
+		if j, ok := pos[w.key]; ok {
+			seq[i] = j
+		} else {
+			seq[i] = -1
+		}
+	}
+	stay := increasing(seq)
+	type delta struct {
+		dx, dy float64
+		ok     bool
+		from   [2]float64 // where the host has it
+	}
+	moves := make([]delta, len(wants))
+	var sets []Patch
+	prev := ""
+	for i, w := range wants {
+		s := vs.shown[w.key]
+		var v View
+		switch {
+		case w.draw != nil:
+			v = drawView(w.draw)
+		case s != nil && s.frame == w.frame:
+			// The same frame: only where it is can have changed.
+			v = s.v
+			v.X, v.Y = round(w.frame.X), round(w.frame.Y)
+		default:
+			v = vs.frameView(w.frame)
+		}
+		switch {
+		case s == nil:
+			s = &shown{v: v, p: pk}
+			vs.shown[w.key] = s
+			vv := v
+			vs.out = append(vs.out, Patch{Op: "add", Key: w.key, P: pk, After: prev, View: &vv})
+		case seq[i] < 0 || !stay[i]:
+			vs.out = append(vs.out, Patch{Op: "move", Key: w.key, P: pk, After: prev})
+			s.p = pk
+			fallthrough
+		default:
+			if s.v != v {
+				moved := s.v
+				moved.X, moved.Y = v.X, v.Y
+				if moved == v && seq[i] >= 0 && stay[i] {
+					moves[i] = delta{v.X - s.v.X, v.Y - s.v.Y, true, [2]float64{s.v.X, s.v.Y}}
+				} else {
+					vv := v
+					sets = append(sets, Patch{Op: "set", Key: w.key, View: &vv})
+				}
+				s.v = v
+			}
+		}
+		prev = w.key
+	}
+	vs.out = append(vs.out, sets...)
+	// Runs of children that moved alike are one shift. Rounding makes
+	// alike within a hundredth; the host's position is what counts.
+	near := func(a, b float64) bool { return math.Abs(a-b) < 0.0101 }
+	for i := 0; i < len(wants); {
+		m := moves[i]
+		if !m.ok {
+			i++
+			continue
+		}
+		j := i
+		for j+1 < len(wants) && moves[j+1].ok && near(moves[j+1].dx, m.dx) && near(moves[j+1].dy, m.dy) {
+			j++
+		}
+		if i == j {
+			vv := vs.shown[wants[i].key].v
+			vs.out = append(vs.out, Patch{Op: "set", Key: wants[i].key, View: &vv})
+		} else {
+			dx, dy := round(m.dx), round(m.dy)
+			for k := i; k <= j; k++ {
+				s := vs.shown[wants[k].key]
+				s.v.X, s.v.Y = round(moves[k].from[0]+dx), round(moves[k].from[1]+dy)
+			}
+			vs.out = append(vs.out, Patch{Op: "shift", P: pk, From: wants[i].key, To: wants[j].key, DX: dx, DY: dy})
+		}
+		i = j + 1
+	}
+
+	p.kids = p.kids[:0]
+	for _, w := range wants {
+		p.kids = append(p.kids, w.key)
+	}
+	// Then each child frame's own children.
+	for _, w := range wants {
+		if w.frame == nil {
+			continue
+		}
+		s := vs.shown[w.key]
+		f := w.frame
+		ext := rect{f.Extent[0], f.Extent[1], f.Extent[2], f.Extent[3]}
+		if s.frame == f && !s.stale && (s.vis == w.vis || (s.full && w.vis.holds(ext) && s.vis.holds(ext))) {
+			full = full && s.full
+			continue
+		}
+		s.frame, s.vis, s.stale = f, w.vis, false
+		s.full = vs.kids(w.key, f.Kids, f, w.vis)
+		full = full && s.full
+	}
+	return full
+}
+
+// inner is the part of a frame's coordinates whose content may be seen,
+// given vis, the area visible in its own coordinates. A scroll view that
+// is new gets no margin yet (see more).
+func (vs *views) inner(f *layout.Frame, vis rect, isNew bool) rect {
+	if f.Clip {
+		vis = vis.cut(rect{0, 0, f.W, f.H})
+	}
+	if f.ScrollX || f.ScrollY {
+		off := vs.scrolls[vs.a.ids[f.Node]]
+		vis = vis.move(off[0], off[1])
+		m := vs.margin
+		if isNew {
+			m, vs.more = 0, true
+		}
+		if f.ScrollY {
+			vis[1], vis[3] = vis[1]-m, vis[3]+m
+		}
+		if f.ScrollX {
+			vis[0], vis[2] = vis[0]-m, vis[2]+m
+		}
+	}
+	return vis
+}
+
+// forget drops a view and its subtree from what the host shows.
+func (vs *views) forget(k string) {
+	s := vs.shown[k]
+	if s == nil {
+		return
+	}
+	for _, c := range s.kids {
+		vs.forget(c)
+	}
+	delete(vs.shown, k)
+}
+
+// increasing marks a longest increasing subsequence of seq, ignoring
+// negative entries: the children that can stay where they are.
+func increasing(seq []int) []bool {
+	stay := make([]bool, len(seq))
+	var tails []int // indexes into seq
+	prev := make([]int, len(seq))
+	for i, v := range seq {
+		if v < 0 {
+			continue
+		}
+		lo, hi := 0, len(tails)
+		for lo < hi {
+			m := (lo + hi) / 2
+			if seq[tails[m]] < v {
+				lo = m + 1
+			} else {
+				hi = m
+			}
+		}
+		if lo > 0 {
+			prev[i] = tails[lo-1]
+		} else {
+			prev[i] = -1
+		}
+		if lo == len(tails) {
+			tails = append(tails, i)
+		} else {
+			tails[lo] = i
+		}
+	}
+	if len(tails) > 0 {
+		for i := tails[len(tails)-1]; i >= 0; i = prev[i] {
+			stay[i] = true
+		}
+	}
+	return stay
+}
+
+func isField(n *html.Node) bool {
+	return n != nil && (n.Data == "input" || n.Data == "textarea" || n.Data == "select")
+}
+
+// frameView is the view of an element's frame.
+func (vs *views) frameView(f *layout.Frame) View {
+	n := f.Node
+	id := vs.a.ids[n]
+	v := View{Kind: "box", Node: id, X: round(f.X), Y: round(f.Y), W: round(f.W), H: round(f.H),
+		Fill: col(f.Background), Hidden: f.Hidden, Clip: f.Clip, NoHit: f.NoHit}
+	v.Radius, v.Corners = radius(f.Radius)
+	// UIKit borders are the same on every side; others are edges.
+	if b := f.Border; b[1] == b[0] && b[2] == b[0] && b[3] == b[0] {
+		v.BorderW, v.BorderC = round(f.Border[0].Width), col(f.Border[0].Color)
+	} else {
+		var e []string
+		for _, b := range f.Border {
+			c := col(b.Color)
+			for _, x := range []float64{round(b.Width), c[0], c[1], c[2], c[3]} {
+				e = append(e, strconv.FormatFloat(x, 'f', -1, 64))
+			}
+		}
+		v.Edges = strings.Join(e, " ")
+	}
+	if f.Opacity < 1 {
+		v.Fade = round(1 - f.Opacity)
+	}
+	v.Tap = vs.a.listens[id]["click"]
+	if n.Data == "a" {
+		// A link's default action is to follow it.
+		_, href := attr(n, "href")
+		v.Tap = v.Tap || href
+	}
+	switch n.Data {
+	case "button":
+		v.Kind = "button"
+		v.Label = strings.Join(strings.Fields(textOf(n)), " ")
+	case "input", "textarea", "select":
+		typ, _ := attr(n, "type")
+		v.Font, v.Size, v.Fg = f.Font, round(f.FontSize), col(f.Color)
+		for i, p := range f.Padding {
+			v.Pad[i] = round(p + f.Border[i].Width)
+		}
+		_, v.Off = attr(n, "disabled")
+		if d, _ := attr(n, "disabled"); d == "false" {
+			v.Off = false
+		}
+		switch {
+		case controlView(&v, n, typ):
+			if v.Kind == "switch" {
+				v.Checked = hasAttr(n, "checked")
+			}
+		case typ == "checkbox" || typ == "radio":
+			v.Kind = "check"
+			v.Checked = hasAttr(n, "checked")
+			v.Font, v.Size, v.Pad = "", 0, [4]float64{}
+		default:
+			if v.Kind != "textarea" {
+				v.Kind = "input"
+			}
+			v.Text, _ = attr(n, "value")
+			v.Hint, _ = attr(n, "placeholder")
+			if n.Data == "textarea" {
+				typ = "textarea"
+			}
+		}
+		v.Type = typ
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		v.Head = true
+	case "img":
+		v.Kind = "image"
+		src, _ := attr(n, "src")
+		v.Src = vs.a.resolve(src)
+		v.Fit = f.Fit
+		v.Label, _ = attr(n, "alt")
+		for i, p := range f.Padding {
+			v.Pad[i] = round(p + f.Border[i].Width)
+		}
+	}
+	if f.ScrollX || f.ScrollY {
+		v.Kind = "scroll"
+		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
+		v.CW, v.CH = round(f.ContentW), round(f.ContentH)
+	}
+	return v
+}
+
+func drawView(d *layout.Draw) View {
+	switch d.Kind {
+	case layout.DText:
+		return View{Kind: "text", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Base: round(d.Baseline - d.Y),
+			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size)}
+	case layout.DBox:
+		v := View{Kind: "rect", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Fill: col(d.Color)}
+		v.Radius, v.Corners = radius(d.Radius)
+		for _, b := range d.Border {
+			if b.Width > v.BorderW {
+				v.BorderW, v.BorderC = round(b.Width), col(b.Color)
+			}
+		}
+		return v
+	case layout.DShape:
+		s := d.Shape
+		v := View{Kind: "shape", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Text: s.Path,
+			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth)}
+		if s.Cap != "" || s.Join != "" || s.EvenOdd {
+			rule := ""
+			if s.EvenOdd {
+				rule = "evenodd"
+			}
+			v.Type = s.Cap + " " + s.Join + " " + rule
+		}
+		return v
+	}
+	return View{Kind: "rect", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Fill: col(d.Color)}
+}
+
+func radius(r [4]float64) (float64, int) {
+	m, corners := 0.0, 0
+	for i, c := range r {
+		if c > 0 {
+			corners |= 1 << i
+			m = math.Max(m, c)
+		}
+	}
+	if corners == 15 {
+		corners = 0 // all: the default
+	}
+	return round(m), corners
+}
+
+func textOf(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		b.WriteString(textOf(c))
+	}
+	return b.String()
+}
+
+func round(v float64) float64 { return math.Round(v*100) / 100 }
+
+func col(c [4]float64) [4]float64 {
+	for i := range c {
+		c[i] = math.Round(c[i]*1000) / 1000
+	}
+	return c
+}
+
+// Views returns the views the host has now on every screen, by key, for
+// tests and tools.
+func (a *App) Views() map[string]View {
+	out := map[string]View{}
+	for _, sc := range a.screens {
+		for k, s := range sc.views.shown {
+			if k != "" {
+				out[k] = s.v
+			}
+		}
+	}
+	return out
+}
+
+// ScreenViews returns the views of one screen.
+func (a *App) ScreenViews(id int) map[string]View {
+	out := map[string]View{}
+	if sc := a.screens[id]; sc != nil {
+		for k, s := range sc.views.shown {
+			if k != "" {
+				out[k] = s.v
+			}
+		}
+	}
+	return out
+}
+
+// shownOf finds a view on any screen; key "" is the top screen's page.
+func (a *App) shownOf(key string) *shown {
+	if key == "" {
+		if sc := a.top(); sc != nil {
+			return sc.views.shown[""]
+		}
+		return nil
+	}
+	for _, sc := range a.screens {
+		if s := sc.views.shown[key]; s != nil {
+			return s
+		}
+	}
+	return nil
+}
+
+// Parent returns the key of a view's parent ("" is the page).
+func (a *App) Parent(key string) string {
+	if s := a.shownOf(key); s != nil {
+		return s.p
+	}
+	return ""
+}
+
+// Children returns the keys of a view's children in the host's order
+// ("" is the top screen's page).
+func (a *App) Children(key string) []string {
+	if s := a.shownOf(key); s != nil {
+		return append([]string(nil), s.kids...)
+	}
+	return nil
+}

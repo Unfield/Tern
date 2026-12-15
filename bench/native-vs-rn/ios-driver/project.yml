@@ -1,0 +1,30 @@
+# The iOS input driver for bench/native-vs-rn: an XCUITest that drives
+# either app (by bundle id) with real touches. Generate with xcodegen.
+name: BenchDriver
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  BenchDriver:
+    type: application
+    platform: iOS
+    sources: [BenchDriver]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: land.tern.bench.driver
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+  BenchDriverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [BenchDriverUITests]
+    dependencies:
+      - target: BenchDriver
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: land.tern.bench.driver.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: BenchDriver
+        CODE_SIGNING_ALLOWED: NO

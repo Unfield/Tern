@@ -28,6 +28,7 @@ var commands = []command{
 	{"add", "<plugin>", "Add a plugin to the app"},
 	{"doctor", "[target]", "Check the project before a deploy"},
 	{"fix", "access", "Mark routes without an Access rule public, after upgrading"},
+	{"native", "dev | build", "Run or build the app as a native iOS app (experimental)"},
 	{"mcp", "", "Serve the Model Context Protocol for AI coding tools"},
 	{"lsp", "", "Serve the language server for editors"},
 	{"version", "", "Print the Tern version"},
@@ -102,6 +103,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdFix(args[1:], stdout, stderr)
 	case "doctor":
 		return cmdDoctor(args[1:], stdout, stderr)
+	case "native":
+		return cmdNative(args[1:], stdout, stderr)
 	default:
 		ui.New(stderr).Error(fmt.Errorf("unknown command %q", cmd))
 		printUsage(stderr)

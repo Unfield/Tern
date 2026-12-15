@@ -1,0 +1,456 @@
+import Ternnative
+import UIKit
+
+// The views Tern Native's host makes (experimental): one class per kind
+// of mobile.View.
+
+/// What the host's views have in common: the Go key and node.
+public protocol TernView: UIView {
+    var key: String { get set }
+    var node: Int { get set }
+}
+
+/// A box: background, border, radius; tappable if the element listens.
+public final class TernBox: UIView, TernView {
+    public var key = ""
+    public var node = 0
+    var isRect = false
+    var tap: UITapGestureRecognizer?
+
+    /// Children may lie outside the box (position: absolute, such as a
+    /// dropdown below a field): unless it clips, they get touches there.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let v = super.hitTest(point, with: event) { return v }
+        guard !clipsToBounds, !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
+        for s in subviews.reversed() {
+            if let v = s.hitTest(convert(point, to: s), with: event) { return v }
+        }
+        return nil
+    }
+}
+
+/// A scroll view; its children are in content.
+public final class TernScroll: UIScrollView, TernView {
+    public var key = ""
+    public var node = 0
+    public let content = UIView()
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(content)
+        contentInsetAdjustmentBehavior = .never
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A <button>; its label is a child.
+public final class TernButton: UIControl, TernView {
+    public var key = ""
+    public var node = 0
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    public override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.6 : 1 }
+    }
+}
+
+/// A checkbox or radio button.
+public final class TernCheck: UIControl, TernView {
+    public var key = ""
+    public var node = 0
+    var checked = false { didSet { if checked != oldValue { setNeedsDisplay(); accessibilityValue = checked ? "1" : "0" } } }
+    var radio = false
+    var tint = UIColor.systemBlue
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        contentMode = .redraw
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    public override func draw(_ rect: CGRect) {
+        let r = bounds.insetBy(dx: 1, dy: 1)
+        let shape = radio ? UIBezierPath(ovalIn: r) : UIBezierPath(roundedRect: r, cornerRadius: r.width * 0.22)
+        if checked {
+            UIColor.systemBlue.setFill()
+            shape.fill()
+            let mark = UIBezierPath()
+            mark.move(to: CGPoint(x: r.minX + r.width * 0.25, y: r.midY))
+            mark.addLine(to: CGPoint(x: r.minX + r.width * 0.43, y: r.minY + r.height * 0.7))
+            mark.addLine(to: CGPoint(x: r.minX + r.width * 0.76, y: r.minY + r.height * 0.3))
+            mark.lineWidth = max(1.5, r.width * 0.12)
+            mark.lineCapStyle = .round
+            mark.lineJoinStyle = .round
+            UIColor.white.setStroke()
+            mark.stroke()
+        } else {
+            UIColor.systemBackground.setFill()
+            shape.fill()
+            UIColor.systemGray.setStroke()
+            shape.lineWidth = 1.5
+            shape.stroke()
+        }
+    }
+    // A finger is bigger than a checkbox.
+    public override func point(inside p: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: min(0, bounds.width - 44) / 2, dy: min(0, bounds.height - 44) / 2).contains(p)
+    }
+}
+
+/// An <input> or <textarea>: a native text field, padded as the CSS says.
+public final class TernField: UITextField, TernView {
+    public var key = ""
+    public var node = 0
+    var padding = UIEdgeInsets.zero
+    public override func textRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
+    public override func editingRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
+    public override func placeholderRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
+}
+
+/// A run of text.
+public final class TernLabel: UILabel, TernView {
+    public var key = ""
+    public var node = 0
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        lineBreakMode = .byClipping
+        isUserInteractionEnabled = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A shape of an inline <svg>, drawn by its CAShapeLayer.
+public final class TernShape: UIView, TernView {
+    public var key = ""
+    public var node = 0
+    private var d = ""
+    public override class var layerClass: AnyClass { CAShapeLayer.self }
+    var shape: CAShapeLayer { layer as! CAShapeLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// set draws path data of absolute M, L, C and Z commands, with fill,
+    /// stroke and style ("cap join rule", "" parts the defaults).
+    func set(_ path: String, fill: UIColor?, stroke: UIColor?, width: Double, style: String?) {
+        if path != d {
+            d = path
+            shape.path = TernShape.parse(path)
+        }
+        shape.fillColor = fill?.cgColor
+        shape.strokeColor = stroke?.cgColor
+        shape.lineWidth = width
+        let parts = (style ?? "").split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        let part = { (i: Int) in i < parts.count ? parts[i] : "" }
+        switch part(0) {
+        case "round": shape.lineCap = .round
+        case "square": shape.lineCap = .square
+        default: shape.lineCap = .butt
+        }
+        switch part(1) {
+        case "round": shape.lineJoin = .round
+        case "bevel": shape.lineJoin = .bevel
+        default: shape.lineJoin = .miter
+        }
+        shape.fillRule = part(2) == "evenodd" ? .evenOdd : .nonZero
+    }
+
+    static func parse(_ d: String) -> CGPath {
+        let p = CGMutablePath()
+        var nums: [CGFloat] = []
+        var cmd: Character = " "
+        func flush() {
+            switch cmd {
+            case "M" where nums.count >= 2: p.move(to: CGPoint(x: nums[0], y: nums[1]))
+            case "L" where nums.count >= 2: p.addLine(to: CGPoint(x: nums[0], y: nums[1]))
+            case "C" where nums.count >= 6:
+                p.addCurve(to: CGPoint(x: nums[4], y: nums[5]), control1: CGPoint(x: nums[0], y: nums[1]), control2: CGPoint(x: nums[2], y: nums[3]))
+            case "Z": p.closeSubpath()
+            default: break
+            }
+            nums.removeAll(keepingCapacity: true)
+        }
+        for tok in d.split(separator: " ") {
+            if let c = tok.first, tok.count == 1, "MLCZ".contains(c) {
+                flush()
+                cmd = c
+            } else if let v = Double(tok) {
+                nums.append(CGFloat(v))
+            }
+        }
+        flush()
+        return p
+    }
+}
+
+/// An <img>: loads its URL in the background, through TernImages' cache.
+public final class TernImage: UIImageView, TernView {
+    public var key = ""
+    public var node = 0
+    private(set) var url = ""
+    var tap: UITapGestureRecognizer?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// load shows the image at url, from the cache or once it arrives.
+    func load(_ src: String) {
+        guard src != url else { return }
+        url = src
+        image = TernImages.shared.cached(src)
+        if image != nil || src.isEmpty { return }
+        TernImages.shared.load(src) { [weak self] img in
+            guard let self, self.url == src else { return }
+            self.image = img
+        }
+    }
+
+    /// fit sets how the image fills its box: CSS's object-fit.
+    func fit(_ f: String?) {
+        switch f {
+        case "contain": contentMode = .scaleAspectFit
+        case "cover": contentMode = .scaleAspectFill
+        case "none": contentMode = .center
+        case "scale-down":
+            if let i = image, i.size.width > bounds.width || i.size.height > bounds.height {
+                contentMode = .scaleAspectFit
+            } else {
+                contentMode = .center
+            }
+        default: contentMode = .scaleToFill
+        }
+    }
+}
+
+/// TernImages loads images for <img>: data: URLs and http(s) URLs through
+/// URLSession (with its URL cache on disk), decoded off the main thread,
+/// and kept in memory while memory allows.
+public final class TernImages {
+    public static let shared = TernImages()
+    private let cache = NSCache<NSString, UIImage>()
+    private var waiting: [String: [(UIImage?) -> Void]] = [:]
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 100 << 20)
+        c.requestCachePolicy = .useProtocolCachePolicy
+        return URLSession(configuration: c)
+    }()
+
+    init() { cache.totalCostLimit = 64 << 20 }
+
+    func cached(_ url: String) -> UIImage? { cache.object(forKey: url as NSString) }
+
+    func load(_ url: String, _ done: @escaping (UIImage?) -> Void) {
+        if waiting[url] != nil {
+            waiting[url]!.append(done)
+            return
+        }
+        waiting[url] = [done]
+        let finish: (UIImage?) -> Void = { [weak self] img in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let img { self.cache.setObject(img, forKey: url as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4)) }
+                let list = self.waiting.removeValue(forKey: url) ?? []
+                for f in list { f(img) }
+            }
+        }
+        if url.hasPrefix("data:") {
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let comma = url.firstIndex(of: ",") else { return finish(nil) }
+                let meta = url[..<comma]
+                let payload = String(url[url.index(after: comma)...])
+                let data = meta.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
+                finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+            }
+            return
+        }
+        guard let u = URL(string: url) else { return finish(nil) }
+        session.dataTask(with: u) { data, _, _ in
+            finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+        }.resume()
+    }
+}
+
+/// A <textarea>: a text view as tall as layout makes it (its lines),
+/// padded as the CSS says, with its placeholder.
+public final class TernTextArea: UITextView, TernView {
+    public var key = ""
+    public var node = 0
+    let hint = UILabel()
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        textContainer?.lineFragmentPadding = 0
+        backgroundColor = nil
+        hint.textColor = .placeholderText
+        hint.numberOfLines = 0
+        hint.isUserInteractionEnabled = false
+        addSubview(hint)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    var padding: UIEdgeInsets {
+        get { textContainerInset }
+        set {
+            if textContainerInset != newValue { textContainerInset = newValue }
+        }
+    }
+
+    func updateHint() {
+        hint.isHidden = !text.isEmpty
+        hint.font = font
+        let r = bounds.inset(by: textContainerInset)
+        hint.frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: hint.sizeThatFits(r.size).height)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        updateHint()
+    }
+}
+
+/// A <select>: a button with a menu of its options, showing the
+/// selected one's label and a chevron.
+public final class TernSelect: UIButton, TernView {
+    public var key = ""
+    public var node = 0
+    let label = UILabel()
+    let chevron = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down"))
+    var padding = UIEdgeInsets.zero
+    var options: [(label: String, value: String)] = []
+    var picked = -1
+    /// Called with the value the user picked.
+    var onPick: ((String) -> Void)?
+    private var spec = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        showsMenuAsPrimaryAction = true
+        label.isUserInteractionEnabled = false
+        label.lineBreakMode = .byTruncatingTail
+        chevron.contentMode = .scaleAspectFit
+        chevron.isUserInteractionEnabled = false
+        addSubview(label)
+        addSubview(chevron)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// set shows opts ("label\tvalue" lines) with the selected index.
+    func set(_ opts: String, selected i: Int, text: String) {
+        label.text = text
+        accessibilityValue = text
+        let key = opts + "#\(i)"
+        guard key != spec else { return }
+        spec = key
+        options = opts.isEmpty ? [] : opts.split(separator: "\n", omittingEmptySubsequences: false).map {
+            let parts = $0.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            return (parts[0], parts.count > 1 ? parts[1] : parts[0])
+        }
+        picked = i
+        let actions = options.enumerated().map { (j, o) in
+            UIAction(title: o.label, state: j == i ? .on : .off) { [weak self] _ in self?.onPick?(o.value) }
+        }
+        menu = UIMenu(children: actions)
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        let r = bounds.inset(by: padding)
+        let c = min(14, r.height)
+        chevron.frame = CGRect(x: bounds.width - padding.right + (padding.right - c) / 2 - 1, y: (bounds.height - c) / 2, width: c, height: c)
+        label.frame = CGRect(x: r.minX, y: r.minY, width: max(0, r.width), height: r.height)
+    }
+}
+
+/// <input type=checkbox switch>: a UISwitch.
+public final class TernSwitch: UISwitch, TernView {
+    public var key = ""
+    public var node = 0
+}
+
+/// <input type=range>: a slider whose value snaps to its step.
+public final class TernSlider: UISlider, TernView {
+    public var key = ""
+    public var node = 0
+    var step: Float = 1
+    /// The value as last sent or set, as the app writes it.
+    var sent = ""
+
+    /// set takes "min max step" and the value.
+    func set(_ range: String, _ value: String) {
+        let n = range.split(separator: " ").compactMap { Float($0) }
+        if n.count == 3 {
+            if minimumValue != n[0] { minimumValue = n[0] }
+            if maximumValue != n[1] { maximumValue = n[1] }
+            step = n[2]
+        }
+        if value != sent, let v = Float(value) {
+            sent = value
+            if !isTracking { self.value = v }
+        }
+    }
+
+    /// snapped is the value on its step, as a string, as an <input>'s
+    /// value is.
+    func snapped() -> String {
+        var v = value
+        if step > 0 {
+            v = minimumValue + ((v - minimumValue) / step).rounded() * step
+            v = Swift.min(Swift.max(v, minimumValue), maximumValue)
+        }
+        if v == v.rounded(), abs(v) < 1e9 { return String(Int(v)) }
+        return String(v)
+    }
+}
+
+/// <input type=date>, time or datetime-local: a compact date picker.
+public final class TernDate: UIDatePicker, TernView {
+    public var key = ""
+    public var node = 0
+    private(set) var type = ""
+    private var shown = ""
+
+    private static let formats = ["date": "yyyy-MM-dd", "time": "HH:mm", "datetime-local": "yyyy-MM-dd'T'HH:mm"]
+    private func formatter() -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = TernDate.formats[type] ?? "yyyy-MM-dd"
+        return f
+    }
+
+    func set(_ type: String, _ value: String, _ range: String) {
+        if type != self.type {
+            self.type = type
+            preferredDatePickerStyle = .compact
+            datePickerMode = type == "time" ? .time : type == "datetime-local" ? .dateAndTime : .date
+            contentHorizontalAlignment = .leading
+        }
+        let f = formatter()
+        let r = range.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        minimumDate = r.first.flatMap { f.date(from: $0) }
+        maximumDate = r.count > 1 ? f.date(from: r[1]) : nil
+        if value != shown {
+            shown = value
+            if let d = f.date(from: value) { setDate(d, animated: false) }
+        }
+    }
+
+    /// The date as the input's value.
+    func string() -> String {
+        shown = formatter().string(from: date)
+        return shown
+    }
+}

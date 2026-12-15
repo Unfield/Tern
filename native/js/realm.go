@@ -213,7 +213,7 @@ func (rt *Realm) setupErrors() {
 			o.DefineHidden("stack", name+": "+ToString(o.Get("message")))
 			return o
 		}, proto)
-		ctor.call = func(_ Value, args []Value) Value { return ctor.construct(args, ctor) }
+		ctor.call = func(_ Value, args []Value) Value { return ctor.constructOf()(args, ctor) }
 		if parent != nil {
 			ctor.SetProto(parent)
 		}
@@ -249,13 +249,13 @@ func (rt *Realm) setupErrors() {
 	rt.Global.DefineHidden("EvalError", mk("EvalError", rt.Error, &Object{proto: rt.ErrorPrototype}))
 	rt.Global.DefineHidden("URIError", mk("URIError", rt.Error, &Object{proto: rt.ErrorPrototype}))
 	agg := mk("AggregateError", rt.Error, &Object{proto: rt.ErrorPrototype})
-	base := agg.construct
-	agg.construct = func(args []Value, nt *Object) Value {
+	base := agg.constructOf()
+	agg.mut().construct = func(args []Value, nt *Object) Value {
 		o := base(args[min(1, len(args)):], nt).(*Object)
 		o.DefineHidden("errors", rt.NewArray(rt.Spread(Arg(args, 0))))
 		return o
 	}
-	agg.call = func(_ Value, args []Value) Value { return agg.construct(args, agg) }
+	agg.call = func(_ Value, args []Value) Value { return agg.constructOf()(args, agg) }
 	rt.Global.DefineHidden("AggregateError", agg)
 }
 

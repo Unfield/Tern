@@ -1,0 +1,56 @@
+package land.tern.host;
+
+import android.app.Activity;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.util.Log;
+
+/**
+ * The app around Tern Native's Android host (experimental): one activity
+ * that shows a TernHost. tern native build and tern native dev compile it
+ * into every app, so an app needs no Java of its own. An app that wants to
+ * set the host up adds Java sources (tern.json: mobile.android.sources)
+ * with a class TernSetup, in no package, that implements TernAppSetup.
+ */
+public class TernActivity extends Activity {
+    private TernHost host;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        // Edge to edge: the host lays its bars out under the system's.
+        getWindow().getDecorView();
+        getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarContrastEnforced(false);
+        host = new TernHost(this);
+        try {
+            Class<?> c = Class.forName("TernSetup");
+            Object setup = c.getDeclaredConstructor().newInstance();
+            if (setup instanceof TernAppSetup) ((TernAppSetup) setup).setUp(host);
+        } catch (ClassNotFoundException ignored) {
+            // No setup: the app as it is.
+        } catch (ReflectiveOperationException e) {
+            Log.w("tern", "TernSetup: " + e);
+        }
+        setContentView(host.root());
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        host.phoneDark((c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        // Before Android 13; from 13 on the host registers a callback.
+        if (!host.back()) super.onBackPressed();
+    }
+
+    /** The host this activity shows. */
+    public TernHost host() { return host; }
+}

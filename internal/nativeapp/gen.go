@@ -136,7 +136,21 @@ import (
 // props are tern.json's mobile.props.
 const props = {{.Props}}
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS})
+// server is tern.json's mobile.server: the app's server, which the host's
+// -TernServer launch argument overrides (SetServer).
+var server = {{.Server}}
+
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}})
+
+var dataDir string
+
+// SetDataDir sets the directory the app keeps its cookies in. Call it
+// before Start.
+func SetDataDir(dir string) { dataDir = dir }
+
+// SetServer sets the app's server, instead of tern.json's. Call it
+// before Start.
+func SetServer(url string) { server = url }
 
 // IsDevHost reports whether this is the dev host.
 func IsDevHost() bool { return false }
@@ -160,16 +174,27 @@ func Start(width, height float64, p string) (string, error) {
 	if p == "" {
 		p = props
 	}
+	if err := bridge.SetServer(server, dataDir); err != nil {
+		return "", err
+	}
 	return bridge.Start(width, height, p)
 }
 
 // Event sends an event (click, input, change, keydown) to node id and
 // returns the patches it caused; detail is JSON or "".
 func Event(id int, typ, detail string) (string, error) { return bridge.Event(id, typ, detail) }
+
+// Tick delivers timers that fired and responses that came, after the
+// Waker's Wake, and returns the patches.
+func Tick() (string, error) { return bridge.Tick() }
+
+// Back tells the app that the user went back to screen id.
+func Back(id int) (string, error) { return bridge.Back(id) }
 {{else}}
 var (
-	host   *dev.Host
-	bridge = mobile.NewBridge(mobile.Options{})
+	host    *dev.Host
+	bridge  = mobile.NewBridge(mobile.Options{})
+	dataDir string
 )
 
 // IsDevHost reports whether this is the dev host.
@@ -179,7 +204,20 @@ func IsDevHost() bool { return true }
 func Configure(url string) {
 	// The bridge keeps the fonts SetFonts gave it.
 	host = dev.NewHost(url, bridge)
+	host.SetDataDir(dataDir)
 }
+
+// SetDataDir sets the directory the app keeps its cookies in.
+func SetDataDir(dir string) {
+	dataDir = dir
+	if host != nil {
+		host.SetDataDir(dir)
+	}
+}
+
+// SetServer does nothing in the dev host: tern native dev says which
+// server the app uses.
+func SetServer(url string) {}
 
 // Watch calls l.Changed, from another thread, when tern native dev has a
 // new bundle; the host then calls Reload on the main thread.
@@ -224,11 +262,37 @@ func Event(id int, typ, detail string) (string, error) {
 	}
 	return host.Event(id, typ, detail)
 }
+
+// Tick delivers timers that fired and responses that came, after the
+// Waker's Wake, and returns the patches.
+func Tick() (string, error) {
+	if host == nil {
+		return "[]", nil
+	}
+	return host.Tick()
+}
+
+// Back tells the app that the user went back to screen id.
+func Back(id int) (string, error) {
+	if host == nil {
+		return "[]", nil
+	}
+	return host.Back(id)
+}
 {{end}}
 // Listener hears that the dev host's bundle changed.
 type Listener interface {
 	Changed()
 }
+
+// Waker hears, on another thread, that the app has timers or responses
+// for Tick.
+type Waker interface {
+	Wake()
+}
+
+// SetWaker sets the Waker. Call it before Start.
+func SetWaker(w Waker) { bridge.SetWake(w.Wake) }
 
 // Fonts is the host's text engine (CoreText): the system font's faces as
 // JSON (mobile.FontFace) and the width of text in one of them.
@@ -241,8 +305,13 @@ type Fonts interface {
 // it before Start; without it text uses the Go fonts.
 func SetFonts(f Fonts) error { return bridge.SetFonts(f.Faces(), f.Width) }
 
-// Scroll reports that the scroll view of node id (0: the page) is at x, y.
+// Scroll reports that the scroll view of node id (0: the top screen's
+// page) is at x, y.
 func Scroll(id int, x, y float64) string { return bridge.Scroll(id, x, y) }
+
+// ScrollScreen reports that the scroll view of node id (0: the page) on
+// a screen is at x, y.
+func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScreen(screen, id, x, y) }
 
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }
@@ -271,6 +340,7 @@ func (p *Project) bindSource() ([]byte, error) {
 	}
 	err := bindTmpl.Execute(&buf, map[string]any{
 		"Dev": p.Dev, "Module": p.ModulePath(), "Props": strconv.Quote(props),
+		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name),
 	})
 	if err != nil {
 		return nil, err
@@ -322,6 +392,14 @@ func (p *Project) projectYML() string {
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
 `)
+	if !p.Dev && strings.HasPrefix(p.Config.Server, "http://") {
+		b.WriteString(`        # The app's server is plain HTTP (tern.json: mobile.server), on
+        # the local network: images load through URLSession.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: "The app loads its data from a server on your local network."
+`)
+	}
 	if p.Dev {
 		fmt.Fprintf(&b, "        TernDevURL: %s\n", q(p.DevURL))
 		b.WriteString(`        # The dev server is on the local network, over HTTP.

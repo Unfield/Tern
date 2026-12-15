@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	host   *dev.Host
-	bridge = mobile.NewBridge(mobile.Options{})
+	host    *dev.Host
+	bridge  = mobile.NewBridge(mobile.Options{})
+	dataDir string
 )
 
 // IsDevHost reports whether this is the dev host.
@@ -27,7 +28,20 @@ func IsDevHost() bool { return true }
 func Configure(url string) {
 	// The bridge keeps the fonts SetFonts gave it.
 	host = dev.NewHost(url, bridge)
+	host.SetDataDir(dataDir)
 }
+
+// SetDataDir sets the directory the app keeps its cookies in.
+func SetDataDir(dir string) {
+	dataDir = dir
+	if host != nil {
+		host.SetDataDir(dir)
+	}
+}
+
+// SetServer does nothing in the dev host: tern native dev says which
+// server the app uses.
+func SetServer(url string) {}
 
 // Watch calls l.Changed, from another thread, when tern native dev has a
 // new bundle; the host then calls Reload on the main thread.
@@ -73,10 +87,36 @@ func Event(id int, typ, detail string) (string, error) {
 	return host.Event(id, typ, detail)
 }
 
+// Tick delivers timers that fired and responses that came, after the
+// Waker's Wake, and returns the patches.
+func Tick() (string, error) {
+	if host == nil {
+		return "[]", nil
+	}
+	return host.Tick()
+}
+
+// Back tells the app that the user went back to screen id.
+func Back(id int) (string, error) {
+	if host == nil {
+		return "[]", nil
+	}
+	return host.Back(id)
+}
+
 // Listener hears that the dev host's bundle changed.
 type Listener interface {
 	Changed()
 }
+
+// Waker hears, on another thread, that the app has timers or responses
+// for Tick.
+type Waker interface {
+	Wake()
+}
+
+// SetWaker sets the Waker. Call it before Start.
+func SetWaker(w Waker) { bridge.SetWake(w.Wake) }
 
 // Fonts is the host's text engine (CoreText): the system font's faces as
 // JSON (mobile.FontFace) and the width of text in one of them.
@@ -89,8 +129,13 @@ type Fonts interface {
 // it before Start; without it text uses the Go fonts.
 func SetFonts(f Fonts) error { return bridge.SetFonts(f.Faces(), f.Width) }
 
-// Scroll reports that the scroll view of node id (0: the page) is at x, y.
+// Scroll reports that the scroll view of node id (0: the top screen's
+// page) is at x, y.
 func Scroll(id int, x, y float64) string { return bridge.Scroll(id, x, y) }
+
+// ScrollScreen reports that the scroll view of node id (0: the page) on
+// a screen is at x, y.
+func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScreen(screen, id, x, y) }
 
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }

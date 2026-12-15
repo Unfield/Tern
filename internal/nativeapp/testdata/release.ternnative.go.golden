@@ -15,7 +15,21 @@ import (
 // props are tern.json's mobile.props.
 const props = "{\"a\":[1,2]}"
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS})
+// server is tern.json's mobile.server: the app's server, which the host's
+// -TernServer launch argument overrides (SetServer).
+var server = ""
+
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: "My Todos"})
+
+var dataDir string
+
+// SetDataDir sets the directory the app keeps its cookies in. Call it
+// before Start.
+func SetDataDir(dir string) { dataDir = dir }
+
+// SetServer sets the app's server, instead of tern.json's. Call it
+// before Start.
+func SetServer(url string) { server = url }
 
 // IsDevHost reports whether this is the dev host.
 func IsDevHost() bool { return false }
@@ -39,6 +53,9 @@ func Start(width, height float64, p string) (string, error) {
 	if p == "" {
 		p = props
 	}
+	if err := bridge.SetServer(server, dataDir); err != nil {
+		return "", err
+	}
 	return bridge.Start(width, height, p)
 }
 
@@ -46,10 +63,26 @@ func Start(width, height float64, p string) (string, error) {
 // returns the patches it caused; detail is JSON or "".
 func Event(id int, typ, detail string) (string, error) { return bridge.Event(id, typ, detail) }
 
+// Tick delivers timers that fired and responses that came, after the
+// Waker's Wake, and returns the patches.
+func Tick() (string, error) { return bridge.Tick() }
+
+// Back tells the app that the user went back to screen id.
+func Back(id int) (string, error) { return bridge.Back(id) }
+
 // Listener hears that the dev host's bundle changed.
 type Listener interface {
 	Changed()
 }
+
+// Waker hears, on another thread, that the app has timers or responses
+// for Tick.
+type Waker interface {
+	Wake()
+}
+
+// SetWaker sets the Waker. Call it before Start.
+func SetWaker(w Waker) { bridge.SetWake(w.Wake) }
 
 // Fonts is the host's text engine (CoreText): the system font's faces as
 // JSON (mobile.FontFace) and the width of text in one of them.
@@ -62,8 +95,13 @@ type Fonts interface {
 // it before Start; without it text uses the Go fonts.
 func SetFonts(f Fonts) error { return bridge.SetFonts(f.Faces(), f.Width) }
 
-// Scroll reports that the scroll view of node id (0: the page) is at x, y.
+// Scroll reports that the scroll view of node id (0: the top screen's
+// page) is at x, y.
 func Scroll(id int, x, y float64) string { return bridge.Scroll(id, x, y) }
+
+// ScrollScreen reports that the scroll view of node id (0: the page) on
+// a screen is at x, y.
+func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScreen(screen, id, x, y) }
 
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }

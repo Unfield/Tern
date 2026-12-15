@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Unfield/Tern/internal/codegen"
 	"github.com/Unfield/Tern/internal/native"
 )
 
@@ -128,6 +129,9 @@ func Bundle(appDir string, c Config, dir string, log io.Writer) (*BundleResult, 
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
+	if err := genRoutes(appDir); err != nil {
+		return nil, err
+	}
 	cmd, err := nodeCommand(appDir, buildScript, map[string]any{"entry": c.Entry, "outDir": tmp})
 	if err != nil {
 		return nil, err
@@ -183,4 +187,18 @@ func Bundle(appDir string, c Config, dir string, log io.Writer) (*BundleResult, 
 		r.Problems = append(r.Problems, fmt.Sprint(p))
 	}
 	return r, nil
+}
+
+// genRoutes runs tern gen for an app with pages (src/routes): the native
+// router's entry imports its client manifest.
+func genRoutes(appDir string) error {
+	if fi, err := os.Stat(filepath.Join(appDir, "src", "routes")); errors.Is(err, os.ErrNotExist) || (err == nil && !fi.IsDir()) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := codegen.Generate(appDir); err != nil {
+		return fmt.Errorf("tern gen: %w", err)
+	}
+	return nil
 }

@@ -67,6 +67,13 @@ func (e *realmEngine) Call(name string, args ...any) (out string, err error) {
 
 func (e *realmEngine) Close() {}
 
+// Bind makes fn the global name: the host function the app's timers and
+// fetch call.
+func (e *realmEngine) Bind(name string, fn HostFunc) error {
+	e.rt.HostFunc(name, fn)
+	return nil
+}
+
 // catch runs f and turns a JavaScript exception into an error.
 func (e *realmEngine) catch(f func()) (err error) {
 	defer func() {

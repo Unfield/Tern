@@ -107,6 +107,8 @@ type style struct {
 	// Pages ignore them; native views clip and scroll.
 	overflowX, overflowY string
 	opacity              float64
+	// objectFit is an image's object-fit; native views use it.
+	objectFit string
 }
 
 // Sides index margin, padding and border.
@@ -798,6 +800,11 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		o, ok := parseAlpha(lower)
 		if ok {
 			s.opacity = o
+		}
+	case "object-fit":
+		switch lower {
+		case "fill", "contain", "cover", "none", "scale-down":
+			s.objectFit = lower
 		}
 	}
 }

@@ -36,6 +36,11 @@ type Bundle struct {
 	CSS string `json:"css"`
 	// Props are the props from tern.json's mobile section.
 	Props json.RawMessage `json:"props,omitempty"`
+	// Server is the app's server, which fetch and a router app's pages
+	// use: tern.json's mobile.server or -server, as the phone reaches it.
+	Server string `json:"server,omitempty"`
+	// Name is the app's name (tern.json's mobile.name).
+	Name string `json:"name,omitempty"`
 	// Error is why the last build failed, with the file and line; JS is
 	// then the last bundle that built.
 	Error string `json:"error,omitempty"`

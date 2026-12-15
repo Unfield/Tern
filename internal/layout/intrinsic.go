@@ -61,7 +61,7 @@ func (l *layouter) intrinsic(b *box) (minW, maxW float64) {
 			mn, mx = l.inlineIntrinsic(b)
 		}
 		frame := st.frameX(0)
-		minW, maxW = st.clampWidth(mn+frame, 0), st.clampWidth(mx+frame, 0)
+		minW, maxW = st.clampIntrinsic(mn+frame), st.clampIntrinsic(mx+frame)
 	}
 	minW, maxW = minW+outer, math.Max(maxW, minW)+outer
 	b.minW, b.maxW, b.intrinsicDone = minW, maxW, true
@@ -107,4 +107,21 @@ func (l *layouter) inlineIntrinsic(b *box) (minW, maxW float64) {
 	minW = math.Max(minW, chunk-trail)
 	maxW = math.Max(maxW, lineW-trail)
 	return minW, maxW
+}
+
+// clampIntrinsic applies min-width and max-width to an intrinsic width:
+// percentages of the unknown containing block don't count (CSS Sizing:
+// a percentage max-width behaves as none there).
+func (st *style) clampIntrinsic(w float64) float64 {
+	frame := 0.0
+	if !st.borderBox {
+		frame = st.frameX(0)
+	}
+	if mw, ok := st.maxW(); ok && mw.u != uPct {
+		w = math.Min(w, mw.of(0)+frame)
+	}
+	if !st.minWidth.isAuto() && st.minWidth.u != uPct {
+		w = math.Max(w, st.minWidth.of(0)+frame)
+	}
+	return w
 }

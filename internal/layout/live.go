@@ -27,6 +27,8 @@ type Frame struct {
 	Border     [4]Border  // top, right, bottom, left
 	Padding    [4]float64 // top, right, bottom, left
 	Opacity    float64
+	// Fit is an image's object-fit ("" is fill).
+	Fit string
 	// Hidden is visibility: hidden: the frame and its own drawing aren't
 	// shown, though children may be.
 	Hidden bool
@@ -122,9 +124,23 @@ const (
 )
 
 // NewLive parses css, the app's stylesheet, with ua as the user agent's
-// sheet before it (after layout's own defaults for documents).
+// sheet before it (after layout's own defaults for documents). Media
+// queries match print, as for pages.
 func NewLive(css, ua string, fonts *FontSet) *Live {
+	return NewLiveMedia(css, ua, fonts, Media{})
+}
+
+// Media is what media queries match. The zero Media is print (pages);
+// one with a Width is a screen of that size in CSS pixels, with touch
+// input, light mode and no hover, as a phone.
+type Media struct {
+	Width, Height float64
+}
+
+// NewLiveMedia is NewLive for a screen: media queries match m.
+func NewLiveMedia(css, ua string, fonts *FontSet, m Media) *Live {
 	lv := &Live{fonts: fonts, boxes: map[*html.Node]*box{}, dirty: map[*html.Node]uint8{}, faces: map[*style]*Face{}}
+	lv.ua.media, lv.css.media = m, m
 	lv.ua.parse(uaCSS + ua)
 	lv.css.parse(css)
 	for i := range lv.css.rules {
@@ -333,6 +349,7 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	f.Background = col(st.bg)
 	f.Opacity = st.opacity
 	f.Hidden = st.hidden
+	f.Fit = st.objectFit
 	for i := range 4 {
 		f.Radius[i] = st.radius[i] * ptToPx
 		f.Padding[i] = fb.pd[i] * ptToPx

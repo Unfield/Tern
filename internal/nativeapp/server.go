@@ -33,6 +33,14 @@ func NewServer(props json.RawMessage) *Server {
 	return &Server{bundle: dev.Bundle{Props: props}, subs: map[chan int]bool{}}
 }
 
+// SetApp sets the app's name and the URL of its server, which the dev
+// host gets with the bundle.
+func (s *Server) SetApp(name, server string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bundle.Name, s.bundle.Server = name, server
+}
+
 // Building notes that a build started, for the reload's time.
 func (s *Server) Building() {
 	s.mu.Lock()

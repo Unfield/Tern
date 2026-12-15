@@ -34,6 +34,19 @@ func innerHeight(st *style, cb float64) (float64, bool) {
 	return math.Max(0, h-st.frameY(cb)), true
 }
 
+// innerMinHeight is the content-box height min-height asks for: 0 for
+// none, and for a percentage of an unknown height.
+func innerMinHeight(st *style, cb float64) float64 {
+	if st.minHeight.isAuto() || (st.minHeight.u == uPct && cb <= 0) {
+		return 0
+	}
+	h := st.minHeight.of(cb)
+	if st.borderBox {
+		h -= st.frameY(cb)
+	}
+	return math.Max(0, h)
+}
+
 func alignOf(item, container *style) string {
 	a := item.alignSelf
 	if a == "" || a == "auto" {
@@ -238,6 +251,9 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 		}
 		if definite && len(lines) == 1 {
 			lineCross = math.Max(lineCross, innerH)
+		} else if len(lines) == 1 {
+			// A single line fills a min-height too (CSS Flexbox 9.4).
+			lineCross = math.Max(lineCross, innerMinHeight(st, cb))
 		}
 		ly = l.fit(ly, lineCross)
 		ix := x + start

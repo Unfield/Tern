@@ -1,11 +1,11 @@
 /**
- * Tern Native (experimental): runs an ordinary Svelte 5 component as native
- * views. The component is compiled for the custom renderer in this module
- * and, with Svelte's client runtime, compiled to Go; the native host calls
- * the functions createNativeApp installs. The API may change between
- * releases.
+ * Tern Native (experimental): runs an ordinary Svelte 5 component, or a
+ * Tern app's pages, as native views. The components are compiled for the
+ * custom renderer in this module and, with Svelte's client runtime,
+ * compiled to Go; the native host calls the functions createNativeApp or
+ * createNativeRouter installs. The API may change between releases.
  *
- * An app's native entry:
+ * An app's native entry, for one component:
  *
  * ```js
  * import { createNativeApp } from '@ternkit/tern/native';
@@ -13,25 +13,50 @@
  * createNativeApp(App);
  * ```
  *
+ * A Tern app with pages (src/routes) needs no entry: the native build
+ * starts createNativeRouter on the app's route tree.
+ *
  * Build it with buildNative from `@ternkit/tern/native/build`.
  */
+// Globals first: timers, then fetch and the like, then the server's
+// polyfills (URL, TextEncoder, Intl, …), which fill in what is missing.
+import './timers.js';
+import './web.js';
+import '../server/polyfills.js';
 import { flushSync, mount, unmount, type Component } from 'svelte';
-import renderer, { dispatch, drain } from './renderer.js';
+import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
+import { fireTimer } from './timers.js';
+import { settleFetch, type HttpEvent } from './web.js';
+import { back, open, stackURLs, startRouter } from './router.svelte.js';
+import type { ClientManifest } from '../runtime/types.js';
 
-export { default as renderer, dispatch, drain, nodes } from './renderer.js';
-export type { NativeEvent, NativeHandler, NativeNode, NativeNodeType, NativeOp } from './renderer.js';
+export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
+export type { NativeEvent, NativeHandler, NativeNodeType, NativeOp } from './renderer.js';
 
 /** What the native host calls. Every function returns JSON. Experimental. */
 export interface NativeApp {
 	/**
-	 * Mounts the component on a fresh root with the given props (JSON) and
-	 * returns `{"root": id, "ops": [...]}`: the root's id and the operations
-	 * that built the tree.
+	 * Mounts the app with the given props (JSON) and returns
+	 * `{"root": id, "ops": [...]}`: the operations that built the tree,
+	 * which open its first screen. state, after a reload in tern native
+	 * dev, is the old app's navigation (`{"stack": [urls]}`).
 	 */
-	mount(props: string): string;
+	mount(props: string, state?: string): string;
 	/** Dispatches an event (detail as JSON, or empty) and returns the operations it caused. */
 	event(id: number, type: string, detail?: string): string;
-	/** Unmounts the component and returns the operations that took the tree down. */
+	/**
+	 * Delivers what happened outside JavaScript (JSON: timers that fired,
+	 * responses that came) and returns the operations it caused.
+	 */
+	tick(events: string): string;
+	/** The user went back to screen id (the back button or swipe). */
+	back(id: number): string;
+	/**
+	 * Returns the operations of promise callbacks, which the engine runs
+	 * after each call: the host calls flush after every other call.
+	 */
+	flush(): string;
+	/** Unmounts the app and returns the operations that took the tree down. */
 	unmount(): string;
 }
 
@@ -43,17 +68,44 @@ export interface NativeAppOptions {
 	global?: string;
 }
 
+type HostEvent = { k: 'timer'; id: number } | HttpEvent;
+
+// deliver runs the host's events, then lets promises settle.
+function deliver(events: string): void {
+	for (const e of JSON.parse(events) as HostEvent[]) {
+		try {
+			if (e.k === 'timer') fireTimer(e.id);
+			else if (e.k === 'http') settleFetch(e);
+		} catch (err) {
+			console.error(err);
+		}
+	}
+}
+
+function flush(): string {
+	flushSync();
+	return JSON.stringify(drain());
+}
+
+function install(app: NativeApp, options: NativeAppOptions): NativeApp {
+	(globalThis as Record<string, unknown>)[options.global ?? 'app'] = app;
+	return app;
+}
+
 /**
  * Installs the functions the native host calls (globalThis.app by default)
- * for the component and returns them. Experimental.
+ * for the component and returns them. The component is the app's one
+ * screen. Experimental.
  */
 export function createNativeApp(App: Component<any>, options: NativeAppOptions = {}): NativeApp {
 	let inst: ReturnType<typeof mount> | undefined;
 	const app: NativeApp = {
 		mount(props) {
 			const root = renderer.createElement(options.root ?? 'body');
+			screenRoot(root, true);
 			inst = mount(App, { target: root, renderer, props: props ? JSON.parse(props) : {} });
 			flushSync();
+			record([11, 1, root.id, '']);
 			return JSON.stringify({ root: root.id, ops: drain() });
 		},
 		event(id, type, detail) {
@@ -61,6 +113,15 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 			flushSync();
 			return JSON.stringify(drain());
 		},
+		tick(events) {
+			deliver(events);
+			flushSync();
+			return JSON.stringify(drain());
+		},
+		back() {
+			return '[]';
+		},
+		flush,
 		unmount() {
 			if (inst) unmount(inst);
 			inst = undefined;
@@ -68,6 +129,54 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 			return JSON.stringify(drain());
 		},
 	};
-	(globalThis as Record<string, unknown>)[options.global ?? 'app'] = app;
-	return app;
+	return install(app, options);
 }
+
+/** Options for createNativeRouter. Experimental. */
+export interface NativeRouterOptions extends NativeAppOptions {
+	/** The first page's path. Default: /. */
+	start?: string;
+}
+
+/**
+ * Installs the functions the native host calls for a Tern app's pages:
+ * manifest is the route tree tern gen writes (.tern/generated/manifest.js).
+ * Each page the app navigates to is a screen of its own, which the host
+ * pushes on a navigation stack; pages load their data from the app's
+ * server and post their forms to its actions, as on the web. Experimental.
+ */
+export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
+	startRouter(manifest);
+	const app: NativeApp = {
+		mount(_props, state) {
+			let stack: string[] | undefined;
+			if (state) stack = (JSON.parse(state) as { stack?: string[] }).stack;
+			void open(options.start ?? '/', stack).catch((err) => console.error(err));
+			flushSync();
+			return JSON.stringify({ root: 0, ops: drain() });
+		},
+		event(id, type, detail) {
+			dispatch(id, type, detail ? JSON.parse(detail) : undefined);
+			flushSync();
+			return JSON.stringify(drain());
+		},
+		tick(events) {
+			deliver(events);
+			flushSync();
+			return JSON.stringify(drain());
+		},
+		back(id) {
+			back(id);
+			flushSync();
+			return JSON.stringify(drain());
+		},
+		flush,
+		unmount() {
+			flushSync();
+			return JSON.stringify(drain());
+		},
+	};
+	return install(app, options);
+}
+
+export { goto, invalidate, invalidateAll, stackURLs } from './router.svelte.js';

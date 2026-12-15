@@ -78,10 +78,19 @@ func TestConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Name != filepath.Base(dir) || c.Entry != "src/native.js" || c.IOS.DeploymentTarget != "17.0" {
+	if c.Name != filepath.Base(dir) || c.Entry != "" || c.IOS.DeploymentTarget != "17.0" {
 		t.Fatalf("defaults: %+v", c)
 	}
-	for _, bad := range []string{`{"mobile": {"bundleId": "no spaces allowed"}}`, `{"mobile": 3}`} {
+	_ = os.MkdirAll(filepath.Join(dir, "src"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "src", "native.js"), nil, 0o644)
+	if c, _ := LoadConfig(dir); c.Entry != "src/native.js" {
+		t.Fatalf("entry: %q", c.Entry)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"server": "http://192.168.1.2:5173/"}}`), 0o644)
+	if c, _ := LoadConfig(dir); c.Server != "http://192.168.1.2:5173" {
+		t.Fatalf("server: %q", c.Server)
+	}
+	for _, bad := range []string{`{"mobile": {"bundleId": "no spaces allowed"}}`, `{"mobile": 3}`, `{"mobile": {"server": "ftp://x"}}`} {
 		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
 		if _, err := LoadConfig(dir); err == nil {
 			t.Errorf("%s: no error", bad)

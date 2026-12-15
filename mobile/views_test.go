@@ -101,6 +101,8 @@ func (h *host) apply(t *testing.T, ps []Patch) {
 			}
 		case "reset":
 			h.views = map[string]*hostView{"": {}}
+		case "screen", "close", "title", "url", "focus", "open":
+			// One screen in these tests.
 		case "offset":
 			if h.views[p.Key] == nil {
 				t.Fatalf("offset of %q, which doesn't exist", p.Key)
@@ -350,7 +352,7 @@ func randomEdits(t *testing.T, seed uint64, margin float64) {
 			if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
 				t.Fatal(err)
 			}
-			a.views.scrolled(list, 0, scrollY)
+			a.top().views.scrolled(list, 0, scrollY)
 			ps = a.update()
 		} else {
 			ps = a.Scroll(list, 0, scrollY)
@@ -358,7 +360,7 @@ func randomEdits(t *testing.T, seed uint64, margin float64) {
 		h.apply(t, ps)
 
 		b, bp := buildApp(t, tr, body, true, margin)
-		b.views.scrolled(list, 0, scrollY)
+		b.top().views.scrolled(list, 0, scrollY)
 		bp = append(bp, b.update()...)
 		want := newHost()
 		want.apply(t, bp)

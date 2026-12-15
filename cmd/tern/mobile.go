@@ -63,6 +63,7 @@ func cmdNativeDev(args []string, stdout, stderr io.Writer) int {
 	fl.StringVar(&o.Team, "team", "", "the team that signs the dev host for a device (default: mobile.ios.team)")
 	fl.StringVar(&o.HostID, "host-id", "", "the dev host's bundle identifier (default: land.tern.devhost, plus the team for a device)")
 	fl.StringVar(&o.LANHost, "lan", "", "the address the iPhone reaches this Mac at (default: the local network's)")
+	fl.StringVar(&o.Server, "server", "", "the app's server, such as http://127.0.0.1:5173 (default: mobile.server, or tern dev's address)")
 	fl.BoolVar(&o.RebuildHost, "rebuild-host", false, "build the dev host again")
 	fl.BoolVar(&o.BuildOnly, "build-host", false, "only build the dev host")
 	fl.BoolVar(&o.Verbose, "v", false, "show the tools' output")

@@ -19,6 +19,7 @@ import (
 //	check   a checkbox or radio button
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
+//	image   an <img> (UIImageView), which the host loads from Src
 //
 // Coordinates are CSS pixels (points) from the parent view's top left; a
 // scroll view's children are in its content's coordinates.
@@ -68,6 +69,10 @@ type View struct {
 	Tap   bool   `json:"tap,omitempty"`
 	Label string `json:"a11y,omitempty"` // accessibility label
 	Head  bool   `json:"hdr,omitempty"`  // a heading (h1-h6)
+	// Image: the image's URL, absolute or data:, and how it fits its
+	// box (object-fit: fill, contain, cover, none or scale-down).
+	Src string `json:"u,omitempty"`
+	Fit string `json:"fit,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -79,10 +84,22 @@ type View struct {
 //	move   put view K above sibling After in P
 //	shift  move P's children From through To (in their order) by DX, DY
 //	page   the page's content size W by H and background BG
-//	reset  remove every view (a reload); the page keeps its offset
-//	offset scroll scroll view K to DX, DY
+//	reset  remove every screen and view (a reload)
+//	offset scroll scroll view K (or the page, K "") to DX, DY
+//	screen open screen S, for URL, on top of the others
+//	close  close screen S
+//	title  set screen S's title to Title
+//	url    screen S shows URL now (it rendered another page in place)
+//	focus  give view K (a text field) the keyboard
+//	open   open URL, which isn't the app's, in the system's browser
+//
+// Every patch but reset is for screen S: each screen has its own views
+// and its own page.
 type Patch struct {
 	Op    string      `json:"op"`
+	S     int         `json:"s,omitempty"`
+	URL   string      `json:"url,omitempty"`
+	Title string      `json:"title,omitempty"`
 	Key   string      `json:"k,omitempty"`
 	P     string      `json:"p,omitempty"`
 	After string      `json:"after,omitempty"`
@@ -449,6 +466,11 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Fade = round(1 - f.Opacity)
 	}
 	v.Tap = vs.a.listens[id]["click"]
+	if n.Data == "a" {
+		// A link's default action is to follow it.
+		_, href := attr(n, "href")
+		v.Tap = v.Tap || href
+	}
 	switch n.Data {
 	case "button":
 		v.Kind = "button"
@@ -478,6 +500,15 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Type = typ
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		v.Head = true
+	case "img":
+		v.Kind = "image"
+		src, _ := attr(n, "src")
+		v.Src = vs.a.resolve(src)
+		v.Fit = f.Fit
+		v.Label, _ = attr(n, "alt")
+		for i, p := range f.Padding {
+			v.Pad[i] = round(p + f.Border[i].Width)
+		}
 	}
 	if f.ScrollX || f.ScrollY {
 		v.Kind = "scroll"
@@ -539,28 +570,61 @@ func col(c [4]float64) [4]float64 {
 	return c
 }
 
-// Views returns the views the host has now, by key, for tests and tools.
+// Views returns the views the host has now on every screen, by key, for
+// tests and tools.
 func (a *App) Views() map[string]View {
-	out := make(map[string]View, len(a.views.shown))
-	for k, s := range a.views.shown {
-		if k != "" {
-			out[k] = s.v
+	out := map[string]View{}
+	for _, sc := range a.screens {
+		for k, s := range sc.views.shown {
+			if k != "" {
+				out[k] = s.v
+			}
 		}
 	}
 	return out
 }
 
+// ScreenViews returns the views of one screen.
+func (a *App) ScreenViews(id int) map[string]View {
+	out := map[string]View{}
+	if sc := a.screens[id]; sc != nil {
+		for k, s := range sc.views.shown {
+			if k != "" {
+				out[k] = s.v
+			}
+		}
+	}
+	return out
+}
+
+// shownOf finds a view on any screen; key "" is the top screen's page.
+func (a *App) shownOf(key string) *shown {
+	if key == "" {
+		if sc := a.top(); sc != nil {
+			return sc.views.shown[""]
+		}
+		return nil
+	}
+	for _, sc := range a.screens {
+		if s := sc.views.shown[key]; s != nil {
+			return s
+		}
+	}
+	return nil
+}
+
 // Parent returns the key of a view's parent ("" is the page).
 func (a *App) Parent(key string) string {
-	if s := a.views.shown[key]; s != nil {
+	if s := a.shownOf(key); s != nil {
 		return s.p
 	}
 	return ""
 }
 
-// Children returns the keys of a view's children in the host's order.
+// Children returns the keys of a view's children in the host's order
+// ("" is the top screen's page).
 func (a *App) Children(key string) []string {
-	if s := a.views.shown[key]; s != nil {
+	if s := a.shownOf(key); s != nil {
 		return append([]string(nil), s.kids...)
 	}
 	return nil

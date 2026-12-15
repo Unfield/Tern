@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -23,6 +25,9 @@ input, textarea, select { display: inline-block; padding: 1px 2px; border: 2px s
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; padding: 0; margin: 3px 3px 3px 4px; border: 1px solid #767676 }
 input[type=radio] { border-radius: 50% }
 textarea { white-space: pre-wrap }
+tern-head, input[type=hidden] { display: none }
+img { display: inline-block }
+a[href] { display: inline-block }
 `
 
 // Options configure an App.
@@ -44,6 +49,19 @@ type Options struct {
 	// Margin is how far beyond a scroll view's visible area views are
 	// made, in CSS pixels; the default is one viewport height.
 	Margin float64
+	// BaseURL is the app's server, such as https://example.com: fetch
+	// resolves relative URLs against it, and a router app loads its pages'
+	// data and posts its forms there.
+	BaseURL string
+	// HTTP sends the app's requests; nil is http.DefaultClient. Give it a
+	// cookie jar (NewCookieJar) for sessions.
+	HTTP *http.Client
+	// Wake is called, from any goroutine, when a timer fired or a response
+	// came: the host then calls Tick on its main thread.
+	Wake func()
+	// AppName is the app's name: a page title that ends with it, such as
+	// "Sign in · Shelf", shows without it in the navigation bar.
+	AppName string
 }
 
 // HostFonts is a host's text engine: the faces of its system font and a
@@ -83,25 +101,55 @@ type Timing struct {
 	Ops, Patches            int
 }
 
-// App is a mounted Svelte app and its views.
+// App is a mounted Svelte app and its views. An app has one or more
+// screens, each a tree of elements with its own layout and views: a
+// router app (@ternkit/tern/native's createNativeRouter) opens a screen
+// for each page it pushes, which the host shows in a navigation stack.
 type App struct {
-	js     Engine
-	live   *layout.Live
-	fonts  *layout.FontSet
-	width  float64
-	height float64
+	js      Engine
+	rt      *runtime
+	fonts   *layout.FontSet
+	css     string
+	opts    Options
+	width   float64
+	height  float64
+	margin  float64
+	appName string
 
 	nodes     map[int]*html.Node
 	ids       map[*html.Node]int
 	fragments map[int]bool
 	listens   map[int]map[string]bool
 	inputs    map[*html.Node]bool
-	root      *html.Node // <html>, holding the renderer's root
+	titles    map[*html.Node]bool
 
-	frame *layout.Frame
-	views *views
+	screens map[int]*screen
+	order   []int // the screens, bottom of the stack first
+	byRoot  map[*html.Node]*screen
+	// loose are the tops of detached subtrees that changed while
+	// detached: inserting them marks them changed in their screen.
+	loose map[*html.Node]bool
+	out   []Patch // navigation patches of the current call
+	// restore are scroll offsets for screens yet to open, by their
+	// place in the stack (a reload).
+	restore map[int][]ScrollPos
+	full    bool
+	noFlush bool
 
 	Last Timing
+}
+
+// screen is one screen of an app: its tree, layout and views.
+type screen struct {
+	id    int
+	url   string
+	title string
+	root  *html.Node // <html>, holding the renderer's root
+	live  *layout.Live
+	frame *layout.Frame
+	views *views
+	dirty bool
+	fresh bool // opened in this call
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -119,9 +167,23 @@ func New(o Options) (*App, error) {
 		a.js, err = RealmEngine(o.Bundle())
 	}
 	if err != nil {
+		a.rt.close()
 		return nil, err
 	}
+	if b, ok := a.js.(HostBinder); ok {
+		if err := b.Bind(hostName, a.rt.call); err != nil {
+			a.Close()
+			return nil, err
+		}
+	}
 	return a, nil
+}
+
+// HostBinder is an Engine that can give the app's JavaScript a host
+// function: a global that calls Go. Both engines are; New binds the
+// app's timers and HTTP (__tern_host) through it.
+type HostBinder interface {
+	Bind(name string, fn HostFunc) error
 }
 
 // build makes an App without its realm.
@@ -147,12 +209,13 @@ func build(o Options) (*App, error) {
 		margin = o.Height
 	}
 	a := &App{
-		live: layout.NewLive(o.CSS, nativeUA, fonts), fonts: fonts,
-		width: o.Width, height: o.Height,
+		fonts: fonts, css: o.CSS, opts: o, appName: o.AppName,
+		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
-		listens: map[int]map[string]bool{}, inputs: map[*html.Node]bool{},
+		listens: map[int]map[string]bool{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
+		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
+		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
-	a.views = newViews(a, margin)
 	return a, nil
 }
 
@@ -176,8 +239,9 @@ func (a *App) call(name string, args ...any) (string, error) {
 	return a.js.Call(name, args...)
 }
 
-// Close frees the app's engine.
+// Close frees the app's engine and stops its timers and requests.
 func (a *App) Close() {
+	a.rt.close()
 	if a.js != nil {
 		a.js.Close()
 		a.js = nil
@@ -186,9 +250,17 @@ func (a *App) Close() {
 
 // Mount mounts the app with props (JSON) and returns the patches that
 // create its views.
-func (a *App) Mount(props string) ([]Patch, error) {
+func (a *App) Mount(props string) ([]Patch, error) { return a.MountState(props, "") }
+
+// MountState is Mount with the navigation of the app it replaces (a
+// reload), from NavState: a router app opens the same screens.
+func (a *App) MountState(props, state string) ([]Patch, error) {
 	t := time.Now()
-	out, err := a.call("mount", props)
+	args := []any{props}
+	if state != "" {
+		args = append(args, state)
+	}
+	out, err := a.call("mount", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -199,25 +271,32 @@ func (a *App) Mount(props string) ([]Patch, error) {
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		return nil, err
 	}
-	a.Last = Timing{JS: time.Since(t)}
 	ops, err := parseOps(string(res.Ops))
 	if err != nil {
 		return nil, err
 	}
-	return a.mount(res.Root, ops)
+	more, err := a.flush()
+	if err != nil {
+		return nil, err
+	}
+	a.Last = Timing{JS: time.Since(t)}
+	return a.mount(res.Root, append(ops, more...))
 }
 
-// mount builds the tree from the operations that mounted it under root.
+// mount builds the tree from the operations that mounted it. An app
+// whose operations open no screen (an older bundle, tests) gets one
+// screen, with root.
 func (a *App) mount(root int, ops []op) ([]Patch, error) {
+	a.out = a.out[:0]
 	if err := a.apply(ops); err != nil {
 		return nil, err
 	}
-	body := a.nodes[root]
-	if body == nil {
-		return nil, errors.New("mobile: mount returned no root")
+	if len(a.screens) == 0 && root != 0 {
+		if a.nodes[root] == nil {
+			return nil, errors.New("mobile: mount returned no root")
+		}
+		a.open(1, root, "")
 	}
-	a.root = &html.Node{Type: html.ElementNode, Data: "html", DataAtom: atom.Html}
-	a.root.AppendChild(body)
 	return a.update(), nil
 }
 
@@ -235,7 +314,7 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 		if json.Unmarshal([]byte(detail), &d) == nil {
 			if d.Value != nil {
 				setAttr(n, "value", *d.Value)
-				a.live.Changed(n)
+				a.changed(n)
 			}
 			if d.Checked != nil {
 				if *d.Checked {
@@ -243,7 +322,7 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 				} else {
 					removeAttr(n, "checked")
 				}
-				a.live.Changed(n)
+				a.changed(n)
 			}
 		}
 	}
@@ -255,25 +334,108 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.Last = Timing{JS: time.Since(t)}
+	return a.after(t, out)
+}
+
+// after applies the operations a call into the app returned, and those
+// of the promise callbacks that ran after it (flush), and lays out what
+// changed.
+func (a *App) after(t time.Time, out string) ([]Patch, error) {
 	ops, err := parseOps(out)
 	if err != nil {
 		return nil, err
 	}
+	more, err := a.flush()
+	if err != nil {
+		return nil, err
+	}
+	ops = append(ops, more...)
+	a.Last = Timing{JS: time.Since(t)}
+	a.out = a.out[:0]
 	if err := a.apply(ops); err != nil {
 		return nil, err
 	}
 	return a.update(), nil
 }
 
+// flush collects the operations of promise callbacks: the engines run
+// them after each call, after the call returned its operations. A
+// bundle without app.flush (older ones) has none to give.
+func (a *App) flush() ([]op, error) {
+	if a.noFlush {
+		return nil, nil
+	}
+	out, err := a.call("flush")
+	if err != nil {
+		var se *ScriptError
+		if errors.As(err, &se) && !strings.Contains(se.Message, "flush") {
+			return nil, err
+		}
+		a.noFlush = true
+		return nil, nil
+	}
+	return parseOps(out)
+}
+
+// Tick delivers what happened outside the app's JavaScript since the
+// last Tick (timers that fired, responses that came) and returns the
+// patches it caused. The host calls it on its main thread after Wake.
+func (a *App) Tick() ([]Patch, error) {
+	evs := a.rt.drain()
+	if len(evs) == 0 {
+		return nil, nil
+	}
+	b, err := json.Marshal(evs)
+	if err != nil {
+		return nil, err
+	}
+	t := time.Now()
+	out, err := a.call("tick", string(b))
+	if err != nil {
+		return nil, err
+	}
+	return a.after(t, out)
+}
+
+// Pending reports whether Tick has something to deliver.
+func (a *App) Pending() bool { return a.rt.pending() }
+
+// Back tells a router app that the user went back to screen id (the
+// host's back button or swipe): the screens above it are gone. It
+// returns the patches.
+func (a *App) Back(id int) ([]Patch, error) {
+	t := time.Now()
+	out, err := a.call("back", id)
+	if err != nil {
+		return nil, err
+	}
+	return a.after(t, out)
+}
+
 // Scroll tells the app that the host scrolled the scroll view of node id
-// (0: the page) to x, y, and returns the patches that bring views into
-// the visible area, and take away those far from it.
+// (0: the page of the top screen) to x, y, and returns the patches that
+// bring views into the visible area, and take away those far from it.
 func (a *App) Scroll(id int, x, y float64) []Patch {
+	sc := a.top()
+	if id != 0 {
+		sc = a.screenOf(a.nodes[id])
+	}
+	if sc == nil {
+		return nil
+	}
+	return a.ScrollScreen(sc.id, id, x, y)
+}
+
+// ScrollScreen is Scroll for a screen: node 0 is that screen's page.
+func (a *App) ScrollScreen(screenID, id int, x, y float64) []Patch {
 	t := time.Now()
 	a.Last = Timing{}
-	a.views.scrolled(id, x, y)
-	p := a.views.sync(a.frame)
+	sc := a.screens[screenID]
+	if sc == nil {
+		return nil
+	}
+	sc.views.scrolled(id, x, y)
+	p := a.tag(sc, sc.views.sync(sc.frame))
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(p)
 	return p
 }
@@ -282,7 +444,147 @@ func (a *App) Scroll(id int, x, y float64) []Patch {
 func (a *App) Resize(width, height float64) []Patch {
 	a.width, a.height = width, height
 	a.Last = Timing{}
+	a.out = a.out[:0]
+	for _, sc := range a.screens {
+		sc.dirty = true
+	}
 	return a.update()
+}
+
+// top is the screen on top of the stack, or nil.
+func (a *App) top() *screen {
+	if len(a.order) == 0 {
+		return nil
+	}
+	return a.screens[a.order[len(a.order)-1]]
+}
+
+// NavState is the app's navigation, for MountState: the URLs of its
+// screens, bottom first, as JSON ("" if it has none).
+func (a *App) NavState() string {
+	var urls []string
+	for _, id := range a.order {
+		if u := a.screens[id].url; u != "" {
+			urls = append(urls, u)
+		}
+	}
+	if len(urls) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(map[string]any{"stack": urls})
+	return string(b)
+}
+
+// Screens returns the screens' ids, bottom of the stack first.
+func (a *App) Screens() []int { return append([]int(nil), a.order...) }
+
+// ScreenTitle returns a screen's title, from its <title>.
+func (a *App) ScreenTitle(id int) string {
+	if sc := a.screens[id]; sc != nil {
+		return sc.title
+	}
+	return ""
+}
+
+// ScreenURL returns the URL a router app opened a screen for.
+func (a *App) ScreenURL(id int) string {
+	if sc := a.screens[id]; sc != nil {
+		return sc.url
+	}
+	return ""
+}
+
+// open opens screen id with root (an element) as its body.
+func (a *App) open(id, root int, url string) {
+	body := a.nodes[root]
+	if body == nil || a.screens[id] != nil {
+		return
+	}
+	if body.Parent != nil {
+		body.Parent.RemoveChild(body)
+	}
+	html0 := &html.Node{Type: html.ElementNode, Data: "html", DataAtom: atom.Html}
+	html0.AppendChild(body)
+	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true}
+	sc.views = newViews(a, a.margin)
+	a.screens[id] = sc
+	a.byRoot[html0] = sc
+	a.order = append(a.order, id)
+	delete(a.loose, body)
+	a.out = append(a.out, Patch{Op: "screen", S: id, URL: url})
+}
+
+// close closes screen id, which the router left.
+func (a *App) close(id int) {
+	sc := a.screens[id]
+	if sc == nil {
+		return
+	}
+	delete(a.screens, id)
+	delete(a.byRoot, sc.root)
+	if i := indexOf(a.order, id); i >= 0 {
+		a.order = append(a.order[:i], a.order[i+1:]...)
+	}
+	a.out = append(a.out, Patch{Op: "close", S: id})
+}
+
+func indexOf(s []int, v int) int {
+	for i, x := range s {
+		if x == v {
+			return i
+		}
+	}
+	return -1
+}
+
+// newLive makes a screen's layout.
+func (a *App) newLive() *layout.Live {
+	lv := layout.NewLiveMedia(a.css, nativeUA, a.fonts, layout.Media{Width: a.width, Height: a.height})
+	lv.Full = a.full
+	return lv
+}
+
+// top returns the top of n's tree: a screen's <html> or a detached
+// subtree's root.
+func topOf(n *html.Node) *html.Node {
+	for n.Parent != nil {
+		n = n.Parent
+	}
+	return n
+}
+
+// screenOf returns the screen n is in, or nil.
+func (a *App) screenOf(n *html.Node) *screen {
+	if n == nil {
+		return nil
+	}
+	return a.byRoot[topOf(n)]
+}
+
+// changed marks a node whose attributes or text changed in its screen's
+// layout, or, detached, for when it is inserted.
+func (a *App) changed(n *html.Node) {
+	if n.Type == html.TextNode && n.Parent != nil {
+		n = n.Parent
+	}
+	t := topOf(n)
+	if sc := a.byRoot[t]; sc != nil {
+		sc.live.Changed(n)
+		sc.dirty = true
+		return
+	}
+	a.loose[t] = true
+}
+
+// childrenChanged marks an element that gained or lost children.
+func (a *App) childrenChanged(n *html.Node) {
+	t := topOf(n)
+	if sc := a.byRoot[t]; sc != nil {
+		sc.live.ChildrenChanged(n)
+		sc.dirty = true
+		return
+	}
+	a.loose[t] = true
 }
 
 // apply replays the renderer's operations (@ternkit/tern/native) on the
@@ -299,9 +601,12 @@ func (a *App) apply(ops []op) error {
 		case 0:
 			n := &html.Node{Type: html.ElementNode, Data: str(2), DataAtom: atom.Lookup([]byte(str(2)))}
 			a.add(id, n)
-			if n.Data == "input" || n.Data == "textarea" {
+			switch n.Data {
+			case "input", "textarea":
 				a.inputs[n] = true
 				n.AppendChild(&html.Node{Type: html.TextNode, Data: " "})
+			case "title":
+				a.titles[n] = true
 			}
 		case 1:
 			a.add(id, &html.Node{Type: html.TextNode, Data: str(2)})
@@ -320,6 +625,7 @@ func (a *App) apply(ops []op) error {
 				return fmt.Errorf("mobile: insert of unknown node %v", o.num)
 			}
 			moved := []*html.Node{n}
+			wasLoose := a.loose[n]
 			if a.fragments[num(2)] {
 				moved = nil
 				for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -328,35 +634,43 @@ func (a *App) apply(ops []op) error {
 			}
 			for _, c := range moved {
 				if old := c.Parent; old != nil {
-					a.live.ChildrenChanged(old)
+					a.childrenChanged(old)
 					old.RemoveChild(c)
 					a.dropEmptyFragment(old)
 				}
 				parent.InsertBefore(c, anchor)
+				if wasLoose || a.loose[c] {
+					delete(a.loose, c)
+					a.changed(c)
+				}
 			}
-			a.live.ChildrenChanged(parent)
+			delete(a.loose, n)
+			a.childrenChanged(parent)
 			a.dropEmptyFragment(n)
 		case 5:
 			if n := a.nodes[id]; n != nil && n.Parent != nil {
-				a.live.ChildrenChanged(n.Parent)
+				if sc := a.screenOf(n); sc != nil {
+					sc.live.ChildrenChanged(n.Parent)
+					sc.live.Removed(n)
+					sc.dirty = true
+				}
 				n.Parent.RemoveChild(n)
-				a.live.Removed(n)
 				a.forget(n)
 			}
 		case 6:
 			if n := a.nodes[id]; n != nil {
 				n.Data = str(2)
-				a.live.Changed(n)
+				a.changed(n)
 			}
 		case 7:
 			if n := a.nodes[id]; n != nil {
 				setAttr(n, str(2), str(3))
-				a.live.Changed(n)
+				a.changed(n)
 			}
 		case 8:
 			if n := a.nodes[id]; n != nil {
 				removeAttr(n, str(2))
-				a.live.Changed(n)
+				a.changed(n)
 			}
 		case 9:
 			if a.listens[id] == nil {
@@ -364,13 +678,30 @@ func (a *App) apply(ops []op) error {
 			}
 			a.listens[id][str(2)] = true
 			if n := a.nodes[id]; n != nil {
-				a.live.Changed(n)
+				a.changed(n)
 			}
 		case 10:
 			delete(a.listens[id], str(2))
 			if n := a.nodes[id]; n != nil {
-				a.live.Changed(n)
+				a.changed(n)
 			}
+		case 11:
+			a.open(id, num(2), str(3))
+		case 12:
+			a.close(id)
+		case 13:
+			if sc := a.screens[id]; sc != nil && sc.url != str(2) {
+				sc.url = str(2)
+				a.out = append(a.out, Patch{Op: "url", S: id, URL: sc.url})
+			}
+		case 14:
+			if n := a.nodes[id]; n != nil {
+				if sc := a.screenOf(n); sc != nil {
+					a.out = append(a.out, Patch{Op: "focus", S: sc.id, Key: elemKey(id)})
+				}
+			}
+		case 15:
+			a.out = append(a.out, Patch{Op: "open", URL: str(2)})
 		}
 	}
 	return nil
@@ -382,6 +713,7 @@ func (a *App) forget(n *html.Node) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		a.forget(c)
 	}
+	delete(a.loose, n)
 	id, ok := a.ids[n]
 	if !ok {
 		return
@@ -390,6 +722,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.nodes, id)
 	delete(a.listens, id)
 	delete(a.inputs, n)
+	delete(a.titles, n)
 }
 
 // dropEmptyFragment forgets an emptied fragment but its id (node makes
@@ -398,6 +731,7 @@ func (a *App) dropEmptyFragment(n *html.Node) {
 	if n.Type != html.DocumentNode || n.FirstChild != nil || n.Parent != nil {
 		return
 	}
+	delete(a.loose, n)
 	if id, ok := a.ids[n]; ok {
 		delete(a.ids, n)
 		delete(a.nodes, id)
@@ -450,19 +784,13 @@ func attr(n *html.Node, k string) (string, bool) {
 	return "", false
 }
 
-// update lays the tree out and returns the patches from the views the
-// host has to the new ones.
+// update lays out the screens that changed and returns the patches: the
+// navigation patches of this call (a.out), then each screen's.
 func (a *App) update() []Patch {
-	if a.root == nil {
-		return nil
-	}
 	t := time.Now()
 	// A text field's content is its value or placeholder, so that it is
 	// as tall as a line of its font; the native field draws it.
 	for in := range a.inputs {
-		if in.Parent == nil && in != a.root {
-			continue
-		}
 		s, _ := attr(in, "value")
 		if s == "" {
 			s, _ = attr(in, "placeholder")
@@ -478,57 +806,143 @@ func (a *App) update() []Patch {
 		}
 		if c := in.FirstChild; c != nil && c.Data != s {
 			c.Data = s
-			a.live.Changed(in)
+			a.changed(in)
 		}
 	}
-	a.frame = a.live.Lay(a.root, a.width, a.height)
+	out := append([]Patch(nil), a.out...)
+	a.out = a.out[:0]
+	out = append(out, a.titlePatches()...)
+	for _, id := range a.order {
+		sc := a.screens[id]
+		if sc.dirty {
+			sc.dirty = false
+			sc.frame = sc.live.Lay(sc.root, a.width, a.height)
+		}
+	}
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
-	p := a.views.sync(a.frame)
-	a.Last.Diff, a.Last.Patches = time.Since(t), len(p)
-	return p
+	// Every screen syncs: one whose layout didn't change may have
+	// scrolled, and comparing its frames is quick.
+	for _, id := range a.order {
+		sc := a.screens[id]
+		out = append(out, a.tag(sc, sc.views.sync(sc.frame))...)
+		if sc.fresh {
+			sc.fresh = false
+			if ps, ok := a.restore[indexOf(a.order, sc.id)]; ok {
+				delete(a.restore, indexOf(a.order, sc.id))
+				out = append(out, a.restoreScroll(sc, ps)...)
+			}
+		}
+	}
+	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)
+	return out
+}
+
+// tag marks patches with their screen.
+func (a *App) tag(sc *screen, ps []Patch) []Patch {
+	for i := range ps {
+		ps[i].S = sc.id
+	}
+	return ps
+}
+
+// titlePatches finds each screen's title: the text of its last <title>
+// (a page's comes after its layouts'), without the app's name at the
+// end; and returns a patch for each that changed.
+func (a *App) titlePatches() []Patch {
+	if len(a.titles) == 0 {
+		return nil
+	}
+	best := map[*screen]*html.Node{}
+	for n := range a.titles {
+		sc := a.screenOf(n)
+		if sc == nil {
+			continue
+		}
+		if b := best[sc]; b == nil || a.ids[n] > a.ids[b] {
+			best[sc] = n
+		}
+	}
+	var out []Patch
+	for _, id := range a.order {
+		sc := a.screens[id]
+		title := ""
+		if n := best[sc]; n != nil {
+			title = a.trimTitle(strings.Join(strings.Fields(textOf(n)), " "))
+		}
+		if title != sc.title {
+			sc.title = title
+			out = append(out, Patch{Op: "title", S: sc.id, Title: title})
+		}
+	}
+	return out
+}
+
+// trimTitle takes the app's name off the end of a page title, as in
+// "Sign in · Shelf".
+func (a *App) trimTitle(t string) string {
+	if a.appName == "" || t == a.appName {
+		return t
+	}
+	for _, sep := range []string{" · ", " | ", " - ", " – ", " — "} {
+		if s, ok := strings.CutSuffix(t, sep+a.appName); ok {
+			return s
+		}
+	}
+	return t
 }
 
 // FullLayout turns incremental layout off (on): every update lays out
 // the whole tree, for tests and measurements.
-func (a *App) FullLayout(on bool) { a.live.Full = on }
+func (a *App) FullLayout(on bool) {
+	a.full = on
+	for _, sc := range a.screens {
+		sc.live.Full = on
+	}
+}
 
 // ScrollPos is a scroll view's offset and where its element is in the
 // tree, which a reloaded app may have at the same place.
 type ScrollPos struct {
+	// Screen is the screen's place in the stack, from 0 at the bottom.
+	Screen int
 	// Path is the element's index among its parent's elements, for each
 	// ancestor from the root down; nil is the page.
 	Path []int
 	X, Y float64
 }
 
-// ScrollState returns the offsets of the scroll views that scrolled.
+// ScrollState returns the offsets of the scroll views that scrolled, on
+// every screen.
 func (a *App) ScrollState() []ScrollPos {
 	var out []ScrollPos
-	for id, off := range a.views.scrolls {
-		if off == [2]float64{} {
-			continue
-		}
-		if id == 0 {
-			out = append(out, ScrollPos{X: off[0], Y: off[1]})
-			continue
-		}
-		n := a.nodes[id]
-		if n == nil {
-			continue
-		}
-		var path []int
-		for ; n != nil && n != a.root && n.Parent != nil; n = n.Parent {
-			i := 0
-			for c := n.Parent.FirstChild; c != n; c = c.NextSibling {
-				if c.Type == html.ElementNode {
-					i++
-				}
+	for i, sid := range a.order {
+		sc := a.screens[sid]
+		for id, off := range sc.views.scrolls {
+			if off == [2]float64{} {
+				continue
 			}
-			path = append([]int{i}, path...)
-		}
-		if n == a.root {
-			out = append(out, ScrollPos{Path: path, X: off[0], Y: off[1]})
+			if id == 0 {
+				out = append(out, ScrollPos{Screen: i, X: off[0], Y: off[1]})
+				continue
+			}
+			n := a.nodes[id]
+			if n == nil {
+				continue
+			}
+			var path []int
+			for ; n != nil && n != sc.root && n.Parent != nil; n = n.Parent {
+				i := 0
+				for c := n.Parent.FirstChild; c != n; c = c.NextSibling {
+					if c.Type == html.ElementNode {
+						i++
+					}
+				}
+				path = append([]int{i}, path...)
+			}
+			if n == sc.root {
+				out = append(out, ScrollPos{Screen: i, Path: path, X: off[0], Y: off[1]})
+			}
 		}
 	}
 	return out
@@ -536,15 +950,36 @@ func (a *App) ScrollState() []ScrollPos {
 
 // RestoreScroll scrolls the views at the places in ps (from another
 // app's ScrollState) and returns the patches: views that come into view,
-// and an offset patch for each scroll view.
+// and an offset patch for each scroll view. Offsets for screens the app
+// hasn't opened yet (a router app loads its pages) wait until it does.
 func (a *App) RestoreScroll(ps []ScrollPos) []Patch {
+	by := map[int][]ScrollPos{}
+	for _, p := range ps {
+		by[p.Screen] = append(by[p.Screen], p)
+	}
+	var out []Patch
+	for i, list := range by {
+		if i < len(a.order) && !a.screens[a.order[i]].fresh {
+			out = append(out, a.restoreScroll(a.screens[a.order[i]], list)...)
+			continue
+		}
+		if a.restore == nil {
+			a.restore = map[int][]ScrollPos{}
+		}
+		a.restore[i] = list
+	}
+	return out
+}
+
+func (a *App) restoreScroll(sc *screen, ps []ScrollPos) []Patch {
 	var offs []Patch
 	for _, p := range ps {
 		if p.Path == nil {
-			a.views.scrolled(0, p.X, p.Y)
+			sc.views.scrolled(0, p.X, p.Y)
+			offs = append(offs, Patch{Op: "offset", S: sc.id, DX: p.X, DY: p.Y})
 			continue
 		}
-		n := a.root
+		n := sc.root
 		for _, i := range p.Path {
 			c := n.FirstChild
 			for ; c != nil; c = c.NextSibling {
@@ -560,13 +995,26 @@ func (a *App) RestoreScroll(ps []ScrollPos) []Patch {
 			}
 		}
 		if id, ok := a.ids[n]; ok && n != nil {
-			a.views.scrolled(id, p.X, p.Y)
-			offs = append(offs, Patch{Op: "offset", Key: elemKey(id), DX: p.X, DY: p.Y})
+			sc.views.scrolled(id, p.X, p.Y)
+			offs = append(offs, Patch{Op: "offset", S: sc.id, Key: elemKey(id), DX: p.X, DY: p.Y})
 		}
 	}
 	if len(ps) == 0 {
 		return nil
 	}
-	p := a.views.sync(a.frame)
+	p := a.tag(sc, sc.views.sync(sc.frame))
 	return append(p, offs...)
+}
+
+// resolve makes a URL in the app (an image's src) absolute, against the
+// app's server.
+func (a *App) resolve(s string) string {
+	if s == "" || a.rt.base == nil || strings.HasPrefix(s, "data:") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.IsAbs() {
+		return s
+	}
+	return a.rt.base.ResolveReference(u).String()
 }

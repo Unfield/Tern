@@ -3,8 +3,12 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Unfield/Tern/mobile"
 	"github.com/Unfield/Tern/mobile/dev"
@@ -172,5 +176,95 @@ func BenchmarkEngines(b *testing.B) {
 				a.Close()
 			}
 		})
+	}
+}
+
+// TestEnginesFetchAndTimers loads todos from a server (fetch, through the
+// host's HTTP client) and lets a timer clear the note, in both engines:
+// the patches of each step must match.
+func TestEnginesFetchAndTimers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/todos.json" || r.Header.Get("Origin") != "" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"title":"Vom Server"},{"title":"Auch vom Server","done":true}]`))
+	}))
+	defer srv.Close()
+	var p map[string]any
+	_ = json.Unmarshal([]byte(Props(3, 10, "todos")), &p)
+	p["remote"] = "/todos.json"
+	props, _ := json.Marshal(p)
+
+	start := func(o mobile.Options) (*mobile.App, chan struct{}, []mobile.Patch) {
+		wake := make(chan struct{}, 1)
+		o.BaseURL, o.HTTP = srv.URL, srv.Client()
+		o.Wake = func() {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}
+		a, patches := newApp(t, o, string(props))
+		return a, wake, patches
+	}
+	goApp, goWake, goP := start(Options())
+	qjApp, qjWake, qjP := start(quickJS(t))
+	defer goApp.Close()
+	defer qjApp.Close()
+	same := func(step string, a, b []mobile.Patch) {
+		t.Helper()
+		ja, _ := json.Marshal(a)
+		jb, _ := json.Marshal(b)
+		if string(ja) != string(jb) {
+			t.Fatalf("%s: the engines' patches differ:\ncompiled %.400s\nQuickJS  %.400s", step, ja, jb)
+		}
+		if len(a) == 0 {
+			t.Fatalf("%s: no patches", step)
+		}
+	}
+	same("mount", goP, qjP)
+	tick := func(a *mobile.App, wake chan struct{}) []mobile.Patch {
+		t.Helper()
+		select {
+		case <-wake:
+		case <-time.After(5 * time.Second):
+			t.Fatal("no wake")
+		}
+		p, err := a.Tick()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	id := find(t, goApp, "button", "Laden")
+	a, err := goApp.Event(id, "click", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := qjApp.Event(id, "click", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same("click Laden", a, b)
+	same("response", tick(goApp, goWake), tick(qjApp, qjWake))
+	if got := count(goApp, "button"); got < 5 {
+		t.Fatalf("%d buttons after loading", got)
+	}
+	labelled := func(a *mobile.App, s string) bool {
+		for _, v := range a.Views() {
+			if strings.Contains(v.Label, s) || strings.Contains(v.Text, s) {
+				return true
+			}
+		}
+		return false
+	}
+	if !labelled(goApp, "Vom Server") || !labelled(goApp, "2 geladen") {
+		t.Fatal("the loaded todos or the note aren't shown")
+	}
+	same("timer", tick(goApp, goWake), tick(qjApp, qjWake))
+	if labelled(goApp, "2 geladen") {
+		t.Fatal("the timer didn't clear the note")
 	}
 }

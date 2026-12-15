@@ -528,6 +528,10 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	switch {
 	case hasW && hasH:
 		w, h = sw, sh
+	case nw == 0 || nh == 0:
+		// No intrinsic size (a native image without width and height
+		// attributes): what CSS gives, else nothing.
+		w, h = sw, sh
 	case hasW:
 		w, h = sw, sw*nh/nw
 	case hasH:

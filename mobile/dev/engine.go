@@ -124,6 +124,14 @@ func (e *Engine) jobs() error {
 	return nil
 }
 
+// Bind makes fn the global name, a function the app calls in Go.
+func (e *Engine) Bind(name string, fn mobile.HostFunc) error {
+	if e.vm == nil {
+		return errors.New("dev: the engine is closed")
+	}
+	return e.vm.RegisterHostFunc(name, quickjs.HostFunc(fn))
+}
+
 // Close frees the VM.
 func (e *Engine) Close() {
 	if e.vm != nil {

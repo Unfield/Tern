@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -295,6 +296,13 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	case "br":
 		return &box{kind: kBreak, st: st}
 	case "img":
+		if b.live != nil {
+			// A native view loads the image itself: its size comes from
+			// the width and height attributes, or CSS.
+			bx.kind = kImage
+			bx.img = &Bitmap{W: attrPixels(n, "width"), H: attrPixels(n, "height")}
+			return bx
+		}
 		src := attr(n, "src")
 		img, err := b.d.image(src)
 		if err != nil {
@@ -552,4 +560,13 @@ func roman(i int) string {
 		}
 	}
 	return b.String()
+}
+
+// attrPixels reads a width or height attribute, in pixels; 0 if absent.
+func attrPixels(n *html.Node, name string) int {
+	v, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(attr(n, name)), "px"), 64)
+	if err != nil || v < 0 || v > 1e6 {
+		return 0
+	}
+	return int(math.Round(v))
 }

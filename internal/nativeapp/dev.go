@@ -44,6 +44,9 @@ type DevOptions struct {
 	// LANHost is the address the iPhone reaches this Mac at; default: the
 	// first IPv4 address of the local network.
 	LANHost string
+	// Server is the app's server; default: tern.json's mobile.server, or
+	// tern dev's default address (port 5173) on this Mac.
+	Server string
 	// RebuildHost builds the dev host again even if it is up to date.
 	RebuildHost bool
 	// BuildOnly builds the dev host and stops.
@@ -106,6 +109,19 @@ func Dev(ctx context.Context, o DevOptions) error {
 		}
 		url = "http://" + o.LANHost + ":" + strconv.Itoa(o.Port)
 	}
+	if o.Server == "" {
+		o.Server = c.Server
+	}
+	if o.Server == "" {
+		// tern dev's default: the iPhone reaches it on the local network
+		// if it runs with -host 0.0.0.0.
+		host := "127.0.0.1"
+		if o.Device != "" {
+			host = o.LANHost
+		}
+		o.Server = "http://" + host + ":5173"
+	}
+	srv.SetApp(c.Name, strings.TrimRight(o.Server, "/"))
 	var ln net.Listener
 	if !o.BuildOnly {
 		ln, err = net.Listen("tcp", net.JoinHostPort(addr, strconv.Itoa(o.Port)))
@@ -150,6 +166,7 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	p.Println()
 	p.Printf("  %s %s\n", p.Brand(p.Bold("tern native dev")), p.Dim(url))
+	p.Printf("  %s %s\n", p.Dim("app server"), p.Dim(o.Server))
 	p.Printf("  %s\n\n", p.Dim("Edit a component and save: the app reloads. Ctrl-C stops."))
 	<-ctx.Done()
 	return nil
@@ -177,6 +194,9 @@ func indent(s string) string { return strings.ReplaceAll(s, "\n", "\n    ") }
 // watchBundle runs Vite's watcher: every build goes to srv. first is
 // closed after the first build (or failure).
 func watchBundle(appDir string, c Config, srv *Server, p *ui.Printer) (stop func(), first chan struct{}, err error) {
+	if err := genRoutes(appDir); err != nil {
+		return nil, nil, err
+	}
 	out := filepath.Join(appDir, ".tern", "native", "dev")
 	abs, err := filepath.Abs(appDir)
 	if err != nil {

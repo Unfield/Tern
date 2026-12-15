@@ -11,6 +11,7 @@ import (
 type stylesheet struct {
 	rules []rule
 	page  []decl // @page declarations
+	media Media  // what @media matches; the zero Media is print
 }
 
 type rule struct {
@@ -77,7 +78,7 @@ func (s *stylesheet) atRule(prelude, body string) {
 	name = strings.ToLower(name)
 	switch name {
 	case "media":
-		if mediaApplies(rest) {
+		if s.media.Width > 0 && screenMediaApplies(rest, s.media) || s.media.Width == 0 && mediaApplies(rest) {
 			s.parseBlock(body)
 		}
 	case "supports", "layer", "container":
@@ -108,6 +109,81 @@ func mediaApplies(q string) bool {
 		if match != not {
 			return true
 		}
+	}
+	return false
+}
+
+// screenMediaApplies reports whether a media query list matches a
+// phone's screen, m: the types screen and all, width and height
+// features, orientation, and a touch screen in light mode without hover.
+func screenMediaApplies(q string, m Media) bool {
+	for _, part := range strings.Split(strings.ToLower(q), ",") {
+		part = strings.TrimSpace(part)
+		not := strings.HasPrefix(part, "not ")
+		part = strings.TrimPrefix(strings.TrimPrefix(part, "not "), "only ")
+		match := part != ""
+		for _, term := range strings.Split(part, " and ") {
+			term = strings.TrimSpace(term)
+			if term == "" {
+				continue
+			}
+			if !strings.HasPrefix(term, "(") {
+				match = match && (term == "screen" || term == "all")
+				continue
+			}
+			match = match && screenFeature(strings.Trim(term, "()"), m)
+		}
+		if match != not {
+			return true
+		}
+	}
+	return false
+}
+
+// screenFeature evaluates one media feature, such as max-width: 40rem.
+func screenFeature(f string, m Media) bool {
+	name, val, _ := strings.Cut(f, ":")
+	name, val = strings.TrimSpace(name), strings.TrimSpace(val)
+	px := func() (float64, bool) {
+		// em and rem in media queries are the initial font size, 16px.
+		l, ok := parseLength(val, 16*pxToPt, 16*pxToPt)
+		if !ok || !l.fixed() {
+			return 0, false
+		}
+		return l.v * ptToPx, true
+	}
+	switch name {
+	case "min-width", "max-width", "width", "min-height", "max-height", "height":
+		v, ok := px()
+		if !ok {
+			return false
+		}
+		have := m.Width
+		if strings.HasSuffix(name, "height") {
+			have = m.Height
+		}
+		switch {
+		case strings.HasPrefix(name, "min-"):
+			return have >= v
+		case strings.HasPrefix(name, "max-"):
+			return have <= v
+		}
+		return have == v
+	case "orientation":
+		if m.Height >= m.Width {
+			return val == "portrait"
+		}
+		return val == "landscape"
+	case "pointer", "any-pointer":
+		return val == "coarse"
+	case "hover", "any-hover":
+		return val == "none"
+	case "prefers-color-scheme":
+		return val == "light"
+	case "prefers-reduced-motion", "prefers-contrast":
+		return val == "no-preference"
+	case "display-mode":
+		return val == "standalone"
 	}
 	return false
 }

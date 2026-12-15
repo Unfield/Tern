@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,10 +31,16 @@ type Config struct {
 	// com.example.todos. tern native build needs it.
 	BundleID string `json:"bundleId"`
 	// Entry is the native entry, which calls createNativeApp. Default:
-	// src/native.js.
+	// src/native.js if there is one; otherwise, for an app with pages
+	// (src/routes), an entry that runs them with the native router.
 	Entry string `json:"entry"`
 	// Props are the root component's props, as JSON.
 	Props json.RawMessage `json:"props"`
+	// Server is the app's server, such as https://example.com: fetch
+	// resolves relative URLs against it, and an app with pages loads
+	// their data and posts their forms there. tern native dev uses its
+	// -server flag or, without one, the app's tern dev server.
+	Server string `json:"server"`
 	// Version is the version users see (CFBundleShortVersionString).
 	// Default: 1.0.
 	Version string `json:"version"`
@@ -79,7 +86,7 @@ func LoadConfig(root string) (Config, error) {
 	if c.Name == "" {
 		c.Name = filepath.Base(abs)
 	}
-	if c.Entry == "" {
+	if _, err := os.Stat(filepath.Join(root, "src", "native.js")); c.Entry == "" && err == nil {
 		c.Entry = "src/native.js"
 	}
 	if c.Version == "" {
@@ -93,6 +100,13 @@ func LoadConfig(root string) (Config, error) {
 	}
 	if len(c.Props) > 0 && !json.Valid(c.Props) {
 		return c, errors.New("tern.json: mobile.props is not valid JSON")
+	}
+	if c.Server != "" {
+		u, err := url.Parse(c.Server)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return c, fmt.Errorf("tern.json: mobile.server %q: use an http or https URL, such as https://example.com", c.Server)
+		}
+		c.Server = strings.TrimRight(c.Server, "/")
 	}
 	if c.BundleID != "" && !bundleIDRe.MatchString(c.BundleID) {
 		return c, fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)

@@ -1,0 +1,7 @@
+{
+  "mobile": {
+    "name": "Shelf",
+    "bundleId": "land.tern.spike.shelf",
+    "server": "http://127.0.0.1:5173"
+  }
+}

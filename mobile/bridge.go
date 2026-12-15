@@ -3,6 +3,8 @@ package mobile
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"path/filepath"
 	"time"
 )
 
@@ -44,6 +46,33 @@ func (h hostFonts) Width(key string, size float64, text string) float64 {
 	return h.width(key, size, text)
 }
 
+// SetServer sets the app's server, which fetch and a router app's pages
+// use, and where to keep its cookies: dataDir is a directory only the app
+// reads ("" keeps no cookies between launches). Call it before Start.
+func (b *Bridge) SetServer(baseURL, dataDir string) error {
+	path := ""
+	if dataDir != "" {
+		path = filepath.Join(dataDir, "cookies.json")
+	}
+	jar, err := NewCookieJar(path)
+	if err != nil {
+		return err
+	}
+	b.opts.BaseURL = baseURL
+	b.opts.HTTP = &http.Client{Jar: jar, Timeout: 60 * time.Second}
+	return nil
+}
+
+// SetWake sets what is called, from any goroutine, when the app has
+// something for Tick: the host then calls Tick on its main thread.
+func (b *Bridge) SetWake(wake func()) { b.opts.Wake = wake }
+
+// SetAppName sets the app's name, which page titles drop at their end.
+func (b *Bridge) SetAppName(name string) { b.opts.AppName = name }
+
+// Server returns the app's server ("" if none).
+func (b *Bridge) Server() string { return b.opts.BaseURL }
+
 // SetBundle sets the bundle (o's Bundle, Engine and CSS) the next Start
 // runs; the fonts and the margin stay.
 func (b *Bridge) SetBundle(o Options) {
@@ -64,7 +93,7 @@ func (b *Bridge) SetProps(props string) { b.props = props }
 func (b *Bridge) Start(width, height float64, props string) (string, error) {
 	t := time.Now()
 	b.width, b.height, b.props = width, height, props
-	p, err := b.mount(nil)
+	p, err := b.mount(nil, "")
 	if err != nil {
 		return "", err
 	}
@@ -74,15 +103,16 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 
 // mount makes and mounts a new app with b's options, viewport and props,
 // and replaces the running one with it (only if that works); keep is
-// what to restore of the old app's scroll offsets.
-func (b *Bridge) mount(keep []ScrollPos) ([]Patch, error) {
+// what to restore of the old app's scroll offsets, state the old app's
+// navigation (a router app opens its screens again).
+func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
 	o := b.opts
 	o.Width, o.Height = b.width, b.height
 	a, err := New(o)
 	if err != nil {
 		return nil, err
 	}
-	p, err := a.Mount(b.props)
+	p, err := a.MountState(b.props, state)
 	if err != nil {
 		a.Close()
 		return nil, err
@@ -109,10 +139,12 @@ func (b *Bridge) Reload(o Options) (string, error) {
 	old := b.opts
 	b.SetBundle(o)
 	var keep []ScrollPos
+	state := ""
 	if b.app != nil {
 		keep = b.app.ScrollState()
+		state = b.app.NavState()
 	}
-	p, err := b.mount(keep)
+	p, err := b.mount(keep, state)
 	if err != nil {
 		b.opts = old
 		return "", err
@@ -135,8 +167,9 @@ func (b *Bridge) Event(id int, typ, detail string) (string, error) {
 	return encode(p)
 }
 
-// Scroll reports a scroll view's offset (node 0: the page) and returns
-// the patches for views that come into view or leave it.
+// Scroll reports a scroll view's offset (node 0: the top screen's
+// page) and returns the patches for views that come into view or leave
+// it.
 func (b *Bridge) Scroll(id int, x, y float64) string {
 	if b.app == nil {
 		return "[]"
@@ -146,6 +179,47 @@ func (b *Bridge) Scroll(id int, x, y float64) string {
 	b.total = time.Since(t)
 	s, _ := encode(p)
 	return s
+}
+
+// ScrollScreen is Scroll on a screen: node 0 is that screen's page.
+func (b *Bridge) ScrollScreen(screen, id int, x, y float64) string {
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.ScrollScreen(screen, id, x, y)
+	b.total = time.Since(t)
+	s, _ := encode(p)
+	return s
+}
+
+// Tick delivers timers that fired and responses that came, after Wake,
+// and returns the patches.
+func (b *Bridge) Tick() (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.Tick()
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	return encode(p)
+}
+
+// Back tells the app the user went back to screen id.
+func (b *Bridge) Back(id int) (string, error) {
+	if b.app == nil {
+		return "[]", nil
+	}
+	t := time.Now()
+	p, err := b.app.Back(id)
+	if err != nil {
+		return "", err
+	}
+	b.total = time.Since(t)
+	return encode(p)
 }
 
 // Resize lays the app out for a new viewport.

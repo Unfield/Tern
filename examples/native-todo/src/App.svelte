@@ -1,7 +1,7 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos' } = $props();
+	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '' } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let tab = $state(startTab);
@@ -32,6 +32,24 @@
 		todos.splice(todos.indexOf(todo), 1);
 	}
 
+	// With a remote (a URL of todos as JSON), Laden adds its todos: fetch
+	// in the browser, the app's HTTP client natively. The note that it
+	// worked goes away after a second.
+	let status = $state('');
+	async function load() {
+		status = 'Lädt …';
+		try {
+			const res = await fetch(remote);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const list = await res.json();
+			for (const t of list) todos.push({ id: nextId++, title: t.title, done: !!t.done });
+			status = `${list.length} geladen`;
+			setTimeout(() => (status = ''), 1000);
+		} catch (e) {
+			status = `Fehler: ${e.message}`;
+		}
+	}
+
 	// The long list: rows with a checkbox each, and a note field above it.
 	// svelte-ignore state_referenced_locally
 	let rows = $state(Array.from({ length: rowCount }, (_, i) => ({ id: i + 1, title: `Zeile ${i + 1}`, done: i % 7 === 0 })));
@@ -50,7 +68,7 @@
 
 	{#if tab === 'todos'}
 		<main class="scroll">
-			<p class="sub">{left} offen · {todos.length} insgesamt</p>
+			<p class="sub">{left} offen · {todos.length} insgesamt{status ? ` · ${status}` : ''}</p>
 
 			<div class="new">
 				<input class="field" placeholder="Was ist zu tun?" bind:value={draft} onkeydown={(e) => e.key === 'Enter' && add()} />
@@ -61,6 +79,7 @@
 				{#each filters as f (f.id)}
 					<button class="filter" class:active={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
 				{/each}
+				{#if remote}<button class="filter" onclick={load}>Laden</button>{/if}
 			</div>
 
 			<ul>

@@ -20,6 +20,9 @@ type Host struct {
 	client *Client
 	bridge *mobile.Bridge
 
+	dataDir string
+	server  string // the app server the bridge has
+
 	mu      sync.Mutex
 	version int    // of the bundle running
 	props   string // the host app's, "" for tern.json's
@@ -43,6 +46,21 @@ func NewHost(url string, bridge *mobile.Bridge) *Host {
 	return &Host{client: NewClient(url), bridge: bridge}
 }
 
+// SetDataDir sets the directory the app keeps its cookies in.
+func (h *Host) SetDataDir(dir string) { h.dataDir = dir }
+
+// server points the bridge at the bundle's app server, if it changed.
+func (h *Host) setServer(b *Bundle) error {
+	if b.Name != "" {
+		h.bridge.SetAppName(b.Name)
+	}
+	if b.Server == h.server && h.bridge.Server() == b.Server {
+		return nil
+	}
+	h.server = b.Server
+	return h.bridge.SetServer(b.Server, h.dataDir)
+}
+
 // Bridge returns the bridge that runs the app.
 func (h *Host) Bridge() *mobile.Bridge { return h.bridge }
 
@@ -61,6 +79,9 @@ func (h *Host) Start(width, height float64, props string) (string, error) {
 	}
 	if b.Error != "" {
 		return "", errors.New(b.Error)
+	}
+	if err := h.setServer(b); err != nil {
+		return "", err
 	}
 	h.bridge.SetViewport(width, height, h.propsFor(b))
 	h.bridge.SetBundle(h.options(b))
@@ -109,6 +130,9 @@ func (h *Host) Reload() (string, error) {
 		return "[]", nil // already running
 	}
 	fetched := time.Now()
+	if err := h.setServer(b); err != nil {
+		return "", err
+	}
 	if h.props == "" {
 		h.bridge.SetProps(h.propsFor(b))
 	}
@@ -146,6 +170,24 @@ func msOf(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 // Event is the bridge's Event; an error goes to the terminal too.
 func (h *Host) Event(id int, typ, detail string) (string, error) {
 	out, err := h.bridge.Event(id, typ, detail)
+	if err != nil {
+		return "", h.fail(err)
+	}
+	return out, nil
+}
+
+// Tick is the bridge's Tick; an error goes to the terminal too.
+func (h *Host) Tick() (string, error) {
+	out, err := h.bridge.Tick()
+	if err != nil {
+		return "", h.fail(err)
+	}
+	return out, nil
+}
+
+// Back is the bridge's Back; an error goes to the terminal too.
+func (h *Host) Back(id int) (string, error) {
+	out, err := h.bridge.Back(id)
 	if err != nil {
 		return "", h.fail(err)
 	}

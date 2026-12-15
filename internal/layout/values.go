@@ -407,6 +407,9 @@ func parseColor(s string, current Rgba) (Rgba, bool) {
 	if strings.HasPrefix(s, "#") {
 		return parseHex(s[1:])
 	}
+	if strings.HasPrefix(s, "color-mix(") && strings.HasSuffix(s, ")") {
+		return parseColorMix(s[len("color-mix("):len(s)-1], current)
+	}
 	if open := strings.IndexByte(s, '('); open > 0 && strings.HasSuffix(s, ")") {
 		fn := s[:open]
 		args := strings.FieldsFunc(s[open+1:len(s)-1], func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
@@ -441,6 +444,32 @@ func parseColor(s string, current Rgba) (Rgba, bool) {
 			}
 			r, g, b := hslToRGB(h, sat, lig)
 			return Rgba{r, g, b, alpha}, true
+		case "oklch", "oklab":
+			l, ok := parseUnitOrPercent(args[0], 1)
+			if !ok {
+				return Rgba{}, false
+			}
+			var a, b float64
+			if fn == "oklch" {
+				c, ok1 := parseUnitOrPercent(args[1], 0.4)
+				h, err := strconv.ParseFloat(strings.TrimSuffix(args[2], "deg"), 64)
+				if args[2] == "none" {
+					h, err = 0, nil
+				}
+				if !ok1 || err != nil {
+					return Rgba{}, false
+				}
+				a, b = c*math.Cos(h*math.Pi/180), c*math.Sin(h*math.Pi/180)
+			} else {
+				var ok1, ok2 bool
+				a, ok1 = parseUnitOrPercent(args[1], 0.4)
+				b, ok2 = parseUnitOrPercent(args[2], 0.4)
+				if !ok1 || !ok2 {
+					return Rgba{}, false
+				}
+			}
+			r, g, bb := oklabToSRGB(l, a, b)
+			return Rgba{r, g, bb, alpha}, true
 		}
 		return Rgba{}, false
 	}
@@ -558,4 +587,119 @@ var namedColors = map[string]uint32{
 	"springgreen": 0x00ff7f, "steelblue": 0x4682b4, "tan": 0xd2b48c, "teal": 0x008080, "thistle": 0xd8bfd8,
 	"tomato": 0xff6347, "turquoise": 0x40e0d0, "violet": 0xee82ee, "wheat": 0xf5deb3, "white": 0xffffff,
 	"whitesmoke": 0xf5f5f5, "yellow": 0xffff00, "yellowgreen": 0x9acd32,
+}
+
+// parseUnitOrPercent reads a number, or a percentage of full.
+func parseUnitOrPercent(s string, full float64) (float64, bool) {
+	if s == "none" {
+		return 0, true
+	}
+	if p, ok := strings.CutSuffix(s, "%"); ok {
+		v, err := strconv.ParseFloat(p, 64)
+		return v / 100 * full, err == nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return v, err == nil
+}
+
+// oklabToSRGB converts OKLab to sRGB, clamped to the gamut.
+func oklabToSRGB(lightness, a, b float64) (float64, float64, float64) {
+	l := lightness + 0.3963377774*a + 0.2158037573*b
+	m := lightness - 0.1055613458*a - 0.0638541728*b
+	s := lightness - 0.0894841775*a - 1.2914855480*b
+	l, m, s = l*l*l, m*m*m, s*s*s
+	r := 4.0767416621*l - 3.3077115913*m + 0.2309699292*s
+	g := -1.2684380046*l + 2.6097574011*m - 0.3413193965*s
+	bl := -0.0041960863*l - 0.7034186147*m + 1.7076147010*s
+	return clamp01(gammaEncode(r)), clamp01(gammaEncode(g)), clamp01(gammaEncode(bl))
+}
+
+// srgbToOklab converts sRGB to OKLab.
+func srgbToOklab(r, g, b float64) (float64, float64, float64) {
+	r, g, b = gammaDecode(r), gammaDecode(g), gammaDecode(b)
+	l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
+	m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
+	s := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+	return 0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
+		1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
+		0.0259040371*l + 0.7827717662*m - 0.8086757660*s
+}
+
+func gammaEncode(v float64) float64 {
+	if v <= 0.0031308 {
+		return 12.92 * v
+	}
+	return 1.055*math.Pow(v, 1/2.4) - 0.055
+}
+
+func gammaDecode(v float64) float64 {
+	if v <= 0.04045 {
+		return v / 12.92
+	}
+	return math.Pow((v+0.055)/1.055, 2.4)
+}
+
+// parseColorMix parses color-mix()'s arguments: "in space, a [p%], b [p%]".
+// Colors mix with premultiplied alpha, in OKLab for the OK spaces and in
+// sRGB otherwise.
+func parseColorMix(args string, current Rgba) (Rgba, bool) {
+	parts := splitOutside(args, ',')
+	if len(parts) != 3 {
+		return Rgba{}, false
+	}
+	space := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(parts[0]), "in "))
+	type stop struct {
+		c   Rgba
+		p   float64
+		has bool
+	}
+	read := func(s string) (stop, bool) {
+		s = strings.TrimSpace(s)
+		var st stop
+		if i := strings.LastIndexByte(s, ' '); i > 0 && strings.HasSuffix(s, "%") && !strings.HasSuffix(s, ")") {
+			v, err := strconv.ParseFloat(strings.TrimSuffix(s[i+1:], "%"), 64)
+			if err != nil {
+				return st, false
+			}
+			st.p, st.has = clamp01(v/100), true
+			s = strings.TrimSpace(s[:i])
+		}
+		c, ok := parseColor(s, current)
+		st.c = c
+		return st, ok
+	}
+	x, ok1 := read(parts[1])
+	y, ok2 := read(parts[2])
+	if !ok1 || !ok2 {
+		return Rgba{}, false
+	}
+	switch {
+	case x.has && !y.has:
+		y.p = 1 - x.p
+	case y.has && !x.has:
+		x.p = 1 - y.p
+	case !x.has && !y.has:
+		x.p, y.p = 0.5, 0.5
+	}
+	sum := x.p + y.p
+	if sum <= 0 {
+		return Rgba{}, false
+	}
+	alphaScale := math.Min(1, sum)
+	px, py := x.p/sum, y.p/sum
+	alpha := x.c.A*px + y.c.A*py
+	if alpha <= 0 {
+		return Rgba{0, 0, 0, 0}, true
+	}
+	var r, g, b float64
+	if strings.HasPrefix(space, "ok") {
+		l1, a1, b1 := srgbToOklab(x.c.R, x.c.G, x.c.B)
+		l2, a2, b2 := srgbToOklab(y.c.R, y.c.G, y.c.B)
+		w1, w2 := x.c.A*px/alpha, y.c.A*py/alpha
+		r, g, b = oklabToSRGB(l1*w1+l2*w2, a1*w1+a2*w2, b1*w1+b2*w2)
+	} else {
+		w1, w2 := x.c.A*px/alpha, y.c.A*py/alpha
+		r, g, b = x.c.R*w1+y.c.R*w2, x.c.G*w1+y.c.G*w2, x.c.B*w1+y.c.B*w2
+	}
+	return Rgba{r, g, b, alpha * alphaScale}, true
 }

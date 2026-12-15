@@ -105,6 +105,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
     private var waking = false
     private let placeholder = TernScreen(id: 0)
     private var viewport = CGSize.zero
+    // The dev host loads the bundle off the main thread (see load).
+    private var loading = false
+    private var loadAgain = false
+    private var tickPending = false
+    private var running = false
 
     open override func viewDidLoad() {
         super.viewDidLoad()
@@ -156,6 +161,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
         TernnativeSetWaker(Waker { [weak self] in self?.wake() })
         startDev()
         viewport = size
+        if devServer != nil {
+            waitForDev(nil)
+            load()
+            return
+        }
         let t = CACurrentMediaTime()
         let json = TernnativeStart(Double(size.width), Double(size.height), props, &err)
         if let err {
@@ -164,6 +174,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
         }
         registerFonts()
         apply(json)
+        running = true
         TernnativeShown((CACurrentMediaTime() - t) * 1000)
     }
 
@@ -184,6 +195,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
 
     /// tick delivers timers and responses to the app and applies the patches.
     public func tick() {
+        if loading {
+            tickPending = true
+            return
+        }
         var err: NSError?
         let t0 = CACurrentMediaTime()
         let out = TernnativeTick(&err)
@@ -206,31 +221,121 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
     // MARK: Dev host
 
     /// startDev connects the dev host to tern native dev: the URL comes
-    /// from the launch argument -TernDevURL, which tern native dev passes,
-    /// or from TernDevURL in Info.plist.
+    /// from the launch argument -TernDevURL, which tern native dev passes;
+    /// launched from the home screen, from the last launch by tern native
+    /// dev, or from TernDevURL in Info.plist (the Mac's Bonjour name).
     private func startDev() {
         guard TernnativeIsDevHost() else { return }
-        let url = UserDefaults.standard.string(forKey: "TernDevURL")
+        let defaults = UserDefaults.standard
+        let arg = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["TernDevURL"] as? String
+        if let arg { defaults.set(arg, forKey: "TernLastDevURL") }
+        let url = arg ?? defaults.string(forKey: "TernLastDevURL")
             ?? Bundle.main.object(forInfoDictionaryKey: "TernDevURL") as? String ?? ""
         devServer = url
         TernnativeConfigure(url)
         TernnativeWatch(DevListener { [weak self] in self?.reload() })
     }
 
-    /// reload loads the bundle from tern native dev again, after a change.
+    /// reload loads the bundle from tern native dev again, after a change
+    /// or when tern native dev comes back.
     public func reload() {
-        var err: NSError?
+        guard started, devServer != nil else { return }
+        load()
+    }
+
+    /// load fetches the bundle from tern native dev and runs it, off the
+    /// main thread: tern native dev may be slow, stopped or out of reach,
+    /// and iOS ends an app whose main thread waits more than a few seconds
+    /// at launch. Ticks and events wait until it is done.
+    private func load() {
+        if loading {
+            loadAgain = true
+            return
+        }
+        loading = true
+        let first = !running
+        let size = viewport, props = self.props
         let t = CACurrentMediaTime()
-        let json = TernnativeReload(&err)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var err: NSError?
+            let json = first
+                ? TernnativeStart(Double(size.width), Double(size.height), props, &err)
+                : TernnativeReload(&err)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loading = false
+                self.loaded(json, err, t)
+                if self.loadAgain {
+                    self.loadAgain = false
+                    self.load()
+                } else if self.tickPending {
+                    self.tickPending = false
+                    self.tick()
+                }
+            }
+        }
+    }
+
+    private func loaded(_ json: String, _ err: NSError?, _ t: CFTimeInterval) {
         if let err {
-            fail("Build or start failed", err.localizedDescription)
+            let msg = err.localizedDescription
+            if msg.hasPrefix("can't reach tern native dev") {
+                // Watch starts the app when tern native dev is back.
+                if running { log(msg) } else { waitForDev(msg) }
+            } else {
+                fail(running ? "Build or start failed" : "The app couldn't start in the dev host", msg)
+            }
             return
         }
         hideError()
         registerFonts()
         let n = apply(json)
+        running = true
         TernnativeShown((CACurrentMediaTime() - t) * 1000)
-        if verbose { log("reloaded: \(n) patches") }
+        if verbose { log("loaded: \(n) patches") }
+    }
+
+    /// waitForDev says that the dev host waits for tern native dev, and
+    /// how to start it; detail is why the last try failed.
+    private func waitForDev(_ detail: String?) {
+        errorView?.removeFromSuperview()
+        let box = UIView(frame: view.bounds)
+        box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.backgroundColor = .systemBackground
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        let text = UILabel()
+        text.numberOfLines = 0
+        text.textAlignment = .center
+        let body = NSMutableAttributedString(
+            string: "Waiting for tern native dev\n\n",
+            attributes: [.font: UIFont.preferredFont(forTextStyle: .headline), .foregroundColor: UIColor.label])
+        let secondary: [NSAttributedString.Key: Any] = [.font: UIFont.preferredFont(forTextStyle: .subheadline), .foregroundColor: UIColor.secondaryLabel]
+        let code: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.label]
+        body.append(NSAttributedString(string: "On your Mac, in your app's folder:\n", attributes: secondary))
+        body.append(NSAttributedString(string: "go tool tern native dev -device\n\n", attributes: code))
+        body.append(NSAttributedString(
+            string: "The iPhone and the Mac need the same Wi-Fi, and TernDev needs Local Network access (Settings › Privacy & Security › Local Network). The app starts as soon as tern native dev answers at\n",
+            attributes: secondary))
+        body.append(NSAttributedString(string: devServer ?? "", attributes: code))
+        if let detail {
+            body.append(NSAttributedString(
+                string: "\n\n" + detail,
+                attributes: [.font: UIFont.preferredFont(forTextStyle: .caption2), .foregroundColor: UIColor.tertiaryLabel]))
+        }
+        text.attributedText = body
+        let stack = UIStackView(arrangedSubviews: [spinner, text])
+        stack.axis = .vertical
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: box.layoutMarginsGuide.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: box.layoutMarginsGuide.trailingAnchor, constant: -8),
+            stack.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+        ])
+        view.addSubview(box)
+        errorView = box
     }
 
     private var errorView: UIView?
@@ -304,6 +409,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate 
         if let detail, let d = try? JSONSerialization.data(withJSONObject: detail) {
             json = String(decoding: d, as: UTF8.self)
         }
+        if loading { return (0, 0, 0) }
         let t0 = CACurrentMediaTime()
         var err: NSError?
         let out = TernnativeEvent(node, type, json, &err)

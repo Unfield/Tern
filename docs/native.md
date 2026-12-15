@@ -123,7 +123,7 @@ Errors show on a red screen in the app and in the terminal:
 
 `console.log`, `warn` and `error` in the app go to the terminal. So does a line for each reload, with its time.
 
-On an iPhone the dev host reaches the Mac over the local network: `tern native dev` listens on all interfaces and passes the Mac's address (`-lan` overrides it). iOS asks once for permission to use the local network. The port is fixed (`-port`, default 8790), so the dev host also finds the server at `<computer>.local:8790` when it's opened from the home screen.
+On an iPhone the dev host reaches the Mac over the local network: `tern native dev` listens on all interfaces and passes the Mac's address (`-lan` overrides it). iOS asks once for permission to use the local network. The port is fixed (`-port`, default 8790), so the dev host also finds the server when it's opened from the home screen: at the address of its last launch by `tern native dev`, or else at the Mac's Bonjour name (`scutil --get LocalHostName`), `<name>.local:8790`. It loads the bundle off the main thread and, while `tern native dev` doesn't answer, shows how to start it; it starts the app as soon as the server is there. If the iPhone is locked, `tern native dev` installs the dev host, keeps running and asks you to open it.
 
 ## Release builds: tern native build
 
@@ -342,7 +342,18 @@ iOS Simulator (iPhone 17, Release, M4 Mac; warm starts):
 | native-todo `-bench`: type on the 1000-row screen | 0.47 ms median in Go (3.6 ms max), 0.72 ms with UIKit |
 | native-todo `-bench`: scroll the 1000 rows down and up in 8 s | 480 frames at 60 Hz, 0 dropped, at most 364 views, 1.8 ms work per frame (median) |
 
-The iPhone 15 Pro was locked again: the release build of native-todo is installed, but iOS refused to launch it (`Locked`), so there are no device numbers for start, typing or 120 Hz scrolling. Both apps opt into 120 Hz: the generated Info.plist sets `CADisableMinimumFrameDurationOnPhone`, and the `-bench` scroll test counts frames with a `CADisplayLink` at the display's rate. To measure: unlock the phone, then `xcrun devicectl device process launch --device <id> --terminate-existing --console land.tern.spike.nativetodo -bench`.
+iPhone 15 Pro (Release build of native-todo, `-bench`, unlocked, 15 December 2026):
+
+| | |
+|---|---|
+| Launch to first frame | 108 ms (3 todos, 20 MB); 163 ms with the 1000-row props (71 MB) |
+| Type on the 1000-row screen | 0.60 ms median in Go (5.5 ms max), 0.94 ms with UIKit (6.6 ms max) |
+| Tick a row | 1.85 ms median in Go (5.2 ms max) |
+| Toggle a todo / delete the first | 1.09 ms / 5.9 ms median in Go |
+| Scroll the 1000 rows down and up in 8 s | 960 frames at 120 Hz, 0 dropped, worst frame 8.37 ms (refresh 8.34 ms), at most 353 views |
+| Memory after the bench | 143 MB |
+
+The gates hold on the device: launch under 400 ms, typing under 4 ms (median; single keystrokes reach 5.5 ms), and 120 Hz scrolling without a dropped frame. Memory is the number to watch.
 
 ## Tests
 

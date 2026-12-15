@@ -158,6 +158,11 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	if o.Device != "" {
 		err = runOnDevice(o.Device, app, o.HostID, url)
+		if errors.Is(err, errLocked) {
+			// The dev host finds tern native dev by itself when it opens.
+			p.Printf("  %s the iPhone is locked: unlock it and open Tern Dev\n", p.Yellow("!"))
+			err = nil
+		}
 	} else {
 		err = runOnSimulator(o.Simulator, app, o.HostID, url, p)
 	}
@@ -271,8 +276,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	if err != nil {
 		return "", err
 	}
-	host, _ := os.Hostname()
-	host = strings.TrimSuffix(host, ".local")
+	host := bonjourName()
 	proj := &Project{
 		Dev:       true,
 		Config:    Config{Name: "Tern Dev", BundleID: hostID, Version: "1.0", Build: "1"},
@@ -282,7 +286,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 		DevURL:    "http://" + host + ".local:" + strconv.Itoa(DefaultPort),
 	}
 	proj.Config.IOS.DeploymentTarget = "17.0"
-	key := sha256.Sum256([]byte(strings.Join([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID}, "\x00")))
+	key := sha256.Sum256([]byte(strings.Join([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID, host}, "\x00")))
 	proj.Dir = filepath.Join(base, hex.EncodeToString(key[:6]))
 	if err := proj.Generate(); err != nil {
 		return "", err
@@ -370,6 +374,21 @@ func sourceStamp(modDir, ternDir string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// bonjourName is this Mac's name on the local network, without
+// ".local": its LocalHostName, which Bonjour answers for. os.Hostname may
+// be a DNS name from the router, such as "mac.fritz.box", that
+// "mac.fritz.box.local" doesn't resolve.
+func bonjourName() string {
+	if out, err := exec.Command("scutil", "--get", "LocalHostName").Output(); err == nil {
+		if name := strings.TrimSpace(string(out)); name != "" {
+			return name
+		}
+	}
+	host, _ := os.Hostname()
+	host, _, _ = strings.Cut(strings.TrimSuffix(host, ".local"), ".")
+	return host
+}
+
 // lanAddress is this Mac's IPv4 address on the local network.
 func lanAddress() string {
 	ifs, err := net.Interfaces()
@@ -446,6 +465,10 @@ func runOnSimulator(want, app, id, url string, p *ui.Printer) error {
 	return nil
 }
 
+// errLocked is runOnDevice's error when the dev host is installed but
+// iOS doesn't launch it, because the iPhone is locked.
+var errLocked = errors.New("the iPhone is locked")
+
 // runOnDevice installs the dev host on an iPhone and launches it.
 func runOnDevice(device, app, id, url string) error {
 	if out, err := exec.Command("xcrun", "devicectl", "device", "install", "app", "--device", device, app).CombinedOutput(); err != nil {
@@ -454,7 +477,7 @@ func runOnDevice(device, app, id, url string) error {
 	out, err := exec.Command("xcrun", "devicectl", "device", "process", "launch", "--device", device, "--terminate-existing", "--", id, "-TernDevURL", url).CombinedOutput()
 	if err != nil {
 		if strings.Contains(string(out), "Locked") || strings.Contains(string(out), "locked") {
-			return fmt.Errorf("the iPhone is locked: unlock it and run tern native dev again (the dev host is installed)")
+			return errLocked
 		}
 		return fmt.Errorf("launching on %s: %w: %s", device, err, out)
 	}

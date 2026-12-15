@@ -42,6 +42,9 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race -count=1 ./...
+      - name: Tern Native (compiled bundle and QuickJS)
+        working-directory: examples/native-todo
+        run: go test -count=1 ./core/
 
   postgres:
     name: PostgreSQL, Redis and S3

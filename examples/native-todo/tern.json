@@ -1,0 +1,17 @@
+{
+  "mobile": {
+    "name": "Todos",
+    "bundleId": "land.tern.spike.nativetodo",
+    "entry": "src/native.js",
+    "props": {
+      "todos": [
+        { "id": 1, "title": "Release v1.30 schreiben", "done": true },
+        { "id": 2, "title": "Tern Native: Phase 1", "done": false },
+        { "id": 3, "title": "Simulator-Screenshots", "done": false }
+      ],
+      "rows": 1000,
+      "tab": "todos"
+    },
+    "ios": { "sources": ["ios/NativeTodo"] }
+  }
+}

@@ -1,6 +1,8 @@
 # Tern Native (experimental)
 
-Tern Native runs an ordinary Svelte 5 app, made of HTML elements and a subset of CSS, as a native iOS app. There is no web view and no JavaScript engine on the device. The Svelte code is compiled to Go, Go lays out the elements with CSS, and a small Swift host shows the result as UIKit views.
+Tern Native runs an ordinary Svelte 5 app, made of HTML elements and a subset of CSS, as a native iOS app. There is no web view, and a release build has no JavaScript engine. The Svelte code is compiled to Go, Go lays out the elements with CSS, and a small Swift host shows the result as UIKit views.
+
+In development, `tern native dev` runs the same code in a JavaScript engine (QuickJS, in Go) inside a dev host app, so a change shows in about 80 ms without a native build.
 
 Everything here is experimental. Nothing in `kit` depends on it, and its APIs change without notice. [ADR 0034](adr/0034-tern-native.md) records the decision. `examples/native-todo` is the reference app.
 
@@ -29,11 +31,14 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
 | `mobile/` | The Go side: `App` (operations, events, layout, view diff) and `Bridge`, which is the small API an app exposes to gomobile. |
 | `mobile/ios/TernNative/` | The Swift host: `TernHostController` and `SystemFonts`. An app's Xcode project compiles these files. |
-| `examples/native-todo/` | An app that uses all of the above: Svelte source, `core` (the bundle and options), `ternnative` (the gomobile package), `ios` (the Xcode project, built with XcodeGen). |
+| `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
+| `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
+| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild. |
+| `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json`, `core` (headless runs of the compiled bundle), `ios/NativeTodo` (a `TernSetup` for measurements). |
 
 ## An app
 
-The native entry is a small JS file:
+An app has a native entry, a small JS file:
 
 ```js
 // src/native.js
@@ -42,27 +47,97 @@ import App from './App.svelte';
 createNativeApp(App);
 ```
 
-The build script bundles it and writes the components' CSS:
+The entry must not export anything: in development it runs as a script.
 
-```js
-// build.mjs
-import { buildNative } from '@ternkit/tern/native/build';
-await buildNative({ root: import.meta.dirname, entry: 'src/native.js', outDir: 'dist/native', cssOut: 'core/app.css' });
+Its native settings are the `mobile` section of `tern.json`:
+
+```json
+{
+  "mobile": {
+    "name": "Todos",
+    "bundleId": "com.example.todos",
+    "entry": "src/native.js",
+    "props": { "todos": [] },
+    "version": "1.0",
+    "build": "1",
+    "ios": { "team": "ABCDE12345", "deploymentTarget": "17.0", "sources": ["ios/Extra"] }
+  }
+}
 ```
 
-`examples/native-todo/gen.sh` runs the build and compiles the bundle to Go. The Go side wraps it in a `mobile.Bridge`, and gomobile exposes that bridge to Swift. The gomobile package must be named `ternnative`, because the Swift host imports the framework as `Ternnative`:
+| Key | Meaning |
+|---|---|
+| `name` | The name on the home screen. Default: the directory's name. |
+| `bundleId` | The bundle identifier. `tern native build` needs it. |
+| `entry` | The native entry. Default: `src/native.js`. |
+| `props` | The root component's props. |
+| `version`, `build` | `CFBundleShortVersionString` and `CFBundleVersion`. Default: `1.0` and `1`. |
+| `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
+| `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
+| `ios.sources` | The app's own Swift files or folders, if any (see below). |
 
-```go
-package ternnative
+The app's go.mod needs Tern as a tool, as for `tern dev`. `tern native build` and `tern native dev` also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Node with `@ternkit/tern` installed. They add nothing to the app's go.mod: gomobile runs in a generated module.
 
-var bridge = mobile.NewBridge(core.Options())
+To add a native app to an existing Tern project, add `src/native.js`, a `mobile` section in `tern.json`, and `.tern/` to `.gitignore` if it isn't there. `tern new` doesn't do this yet.
 
-func Start(width, height float64, props string) (string, error) { return bridge.Start(width, height, props) }
-func Event(id int, typ, detail string) (string, error)          { return bridge.Event(id, typ, detail) }
-// SetFonts, Scroll, Resize, Stats, FontCount, FontKey, FontData likewise.
+An app needs no Swift. Every app is the Swift host (`mobile/ios/TernNative`) plus a small app entry (`mobile/ios/TernApp`) that shows one `TernHostController`. To set the host up, for example to pick props from launch arguments or to log, an app adds Swift sources (`ios.sources`) with a class named `TernSetup`:
+
+```swift
+import Foundation
+
+final class TernSetup: NSObject, TernAppSetup {
+    static func setUp(_ host: TernHostController) {
+        host.verbose = ProcessInfo.processInfo.arguments.contains("-verbose")
+    }
+}
 ```
 
-On iOS, an app shows a `TernHostController` and sets its `props`, the JSON its root component gets. `examples/native-todo/ios/build.sh` does everything from the Svelte source to a signed app.
+## Development: tern native dev
+
+```bash
+go tool tern native dev                    # the booted iPhone Simulator
+go tool tern native dev -sim "iPhone 17"   # a Simulator by name or UDID
+go tool tern native dev -device "My iPhone" -team ABCDE12345
+```
+
+`tern native dev` starts a dev server, builds the bundle with Vite in watch mode, and runs the **dev host** on the Simulator or an iPhone. Save a component and the app shows the change about 60–90 ms later, without a native build:
+
+1. Vite rebuilds the bundle (25–40 ms) and the server tells the dev host, over server-sent events.
+2. The dev host fetches the bundle (`GET /__tern/native/bundle`, with the CSS, a source map and the props), starts it in a new QuickJS VM, mounts it, and swaps it for the running app (Go, 30–40 ms).
+3. The host replaces its views with the new app's (`reset` patch).
+
+The window size, the fonts and the page's scroll offset stay. A scroll view keeps its offset if the new app has a scroll view at the same place in the tree. Component state starts over.
+
+The dev host runs the bundle in [QuickJS](https://pkg.go.dev/modernc.org/quickjs), a JavaScript engine written in Go, instead of compiled Go. Both run behind the same interface (`mobile.Engine`), so layout, patches and the Swift host are the same as in a release build, and `examples/native-todo/core` checks that both engines make the same patches for the same steps. QuickJS is slower (see Numbers), which is fine for development.
+
+The dev host is generic: it has no app in it. `tern native dev` builds it once into the user cache directory (`~/Library/Caches/tern/native/devhost`), signed with your team for an iPhone, and builds it again only when Tern's sources change. The first build takes a minute or two; after that, `tern native dev` starts in a few seconds. `-rebuild-host` forces a build, `-build-host` only builds. Its bundle identifier is `land.tern.devhost`, plus the team for an iPhone (bundle identifiers are unique across teams); `-host-id` sets another.
+
+Errors show on a red screen in the app and in the terminal:
+
+- A build error (Svelte, Vite) with its file, line and the lines around it. The app keeps running underneath; the next build that works replaces it.
+- An exception in the app's JavaScript, at mount or in an event handler, with the message, the component's file and line, and the stack, mapped through the source map.
+
+`console.log`, `warn` and `error` in the app go to the terminal. So does a line for each reload, with its time.
+
+On an iPhone the dev host reaches the Mac over the local network: `tern native dev` listens on all interfaces and passes the Mac's address (`-lan` overrides it). iOS asks once for permission to use the local network. The port is fixed (`-port`, default 8790), so the dev host also finds the server at `<computer>.local:8790` when it's opened from the home screen.
+
+## Release builds: tern native build
+
+```bash
+go tool tern native build                              # the Simulator: dist/ios/iphonesimulator/Todos.app
+go tool tern native build -device -team ABCDE12345     # an iPhone: dist/ios/iphoneos/Todos.app and Todos.ipa
+```
+
+It runs these steps, in `.tern/native/ios`:
+
+1. Vite builds the bundle (`buildNative`), and Tern's JS→Go compiler compiles it to a Go package, `bundle`.
+2. It generates a Go module (`ternnativeapp`, with Tern replaced by the app's copy), the gomobile package `ternnative` with tern.json's props, and an XcodeGen `project.yml` with the Swift host, the app entry and `ios.sources`.
+3. `gomobile bind` builds `Ternnative.xcframework`, for this Mac's architecture on the Simulator. If Xcode's path has a space in it, which gomobile can't handle, it goes through an `xcrun` that names Xcode by a link without one.
+4. XcodeGen and `xcodebuild` build the app, Release by default (`-debug`), with automatic signing for a device.
+
+An `.ipa` for a device is the app zipped in `Payload/`, as for ad hoc and development installs. Install with `xcrun devicectl device install app --device <id> dist/ios/iphoneos/Todos.app`.
+
+`tern native bundle -o core/bundle` runs only step 1, into a package of the app's, for headless tests and measurements: `bundle.go` (`New`), `css.go` (`CSS`), `app.css` and `app.js`. `examples/native-todo/core` uses it.
 
 ## What is supported
 
@@ -103,6 +178,8 @@ A patch is one of the following:
 | `move` | Moves a view to another position among its siblings. |
 | `shift` | Moves a run of siblings by the same offset. |
 | `page` | Sets the page size and background. |
+| `reset` | Removes every view: a reload in the dev host. The page keeps its offset. |
+| `offset` | Scrolls a scroll view, after a reload. |
 
 When a row is deleted from a list of 500, the rows below it don't each get a patch. One `shift` moves them all, and the delete costs about 11 patches in total.
 
@@ -111,6 +188,20 @@ When a row is deleted from a list of 500, the rows below it don't each get a pat
 Inside a scroll view, only rows that are visible, plus a margin of one screen height above and below, get views. While the user scrolls, the host reports the scroll offset to Go every quarter screen. Go then adds views for rows that come into view and removes views for rows that have left. A list of 1000 rows has about 210 views, and at most about 320 while scrolling. No attribute or component is needed: any element with `overflow: auto` or `scroll` works this way. The host reuses removed views.
 
 ## Numbers
+
+### Development
+
+Save to visible in `tern native dev` on the iOS Simulator (M4 Mac, native-todo, from the start of Vite's build to the views on screen): 55–90 ms. Vite's build takes 25–40 ms; in the app, fetching the bundle (230 KB, plus its source map) takes 5–12 ms, starting QuickJS and mounting 15–30 ms, and replacing the views 5–10 ms. The first start of `tern native dev` with a built dev host takes a few seconds; building the dev host takes 10–20 s with Go's build cache warm, a few minutes cold.
+
+The bundle in QuickJS compared with compiled Go, headless on the M4 (`go test -bench Engines ./core` in examples/native-todo, layout included):
+
+| | Compiled Go | QuickJS |
+|---|---|---|
+| Tick a todo in a list of 500 | 0.44 ms | 1.7 ms |
+| Type in the field on the 1000-row screen | 0.12 ms | 0.22 ms |
+| Start and mount 500 todos | 36 ms | 148 ms |
+
+### Release
 
 These numbers come from `examples/native-todo`. The todo screen has 500 todos and the list screen has 1000 rows. "Before" means layout from scratch on every change, which is what Phase 0 did; `go run ./cmd/headless -full` measures it.
 
@@ -148,4 +239,8 @@ Everything runs headless with `go test`. No simulator is needed.
 - `mobile`: random edits compared with a full layout, deleting the first of 500 rows (at most 6 patches besides the deleted row's), windowing a 1000-row list while scrolling, and the operation parser.
 - `internal/layout` and `pdf`: the layouter's tests. `pdf` produces the same files it did before the layout was moved out of it.
 - `examples/native-todo/core`: the app's flow through the compiled bundle (add with `bind:value`, toggle, filter, delete, the 1000-row screen, typing, ticking), plus benchmarks (`go test -bench . ./core`).
-- `packages/tern/src/native/bind.test.ts`: the `bind:` rewrite, including a component compiled for both the web and native.
+- `examples/native-todo/core`: the same steps with the compiled bundle and with the bundle in QuickJS make the same patches (`TestEnginesMatch`), and the app keeps a bounded number of nodes while todos come and go (`TestNodesBounded`). `make test` and CI run them.
+- `mobile`: `Bridge.Reload` with a reset, scroll offsets kept and a failing bundle that leaves the old app running.
+- `mobile/dev`: the QuickJS engine, errors mapped through a source map, and the dev protocol end to end (start, change notification, reload, failed build, reload report).
+- `internal/nativeapp`: the generated go.mod, gomobile package and project.yml against golden files, the dev host's package compiled against Tern, and tern.json's `mobile` section.
+- `packages/tern/src/native/bind.test.ts`: the `bind:` rewrite, including a component compiled for both the web and native, and its source map.

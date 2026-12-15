@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build:web": "vite build",
-    "build:native": "node build.mjs"
+    "build:native": "go tool tern native build",
+    "dev:native": "go tool tern native dev",
+    "bundle": "go tool tern native bundle -o core/bundle"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

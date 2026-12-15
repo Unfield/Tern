@@ -1,0 +1,442 @@
+package nativeapp
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Unfield/Tern/internal/ui"
+	"github.com/Unfield/Tern/mobile/dev"
+)
+
+// DefaultPort is tern native dev's port. It is fixed, so that the dev host
+// finds the server when it is opened from the home screen.
+const DefaultPort = 8790
+
+// DevOptions configure Dev.
+type DevOptions struct {
+	// AppDir is the app's directory.
+	AppDir string
+	// Port is the server's; default DefaultPort.
+	Port int
+	// Simulator is the Simulator's UDID or name; default: the booted one.
+	Simulator string
+	// Device, if set, runs the app on this iPhone (devicectl's identifier
+	// or name), signed with Team, instead of the Simulator.
+	Device string
+	Team   string
+	// HostID is the dev host's bundle identifier.
+	HostID string
+	// LANHost is the address the iPhone reaches this Mac at; default: the
+	// first IPv4 address of the local network.
+	LANHost string
+	// RebuildHost builds the dev host again even if it is up to date.
+	RebuildHost bool
+	// BuildOnly builds the dev host and stops.
+	BuildOnly bool
+	Out       io.Writer
+	Verbose   bool
+}
+
+// DefaultHostID is the dev host's bundle identifier for team ("" for the
+// Simulator): identifiers are unique across teams, so each team has its own.
+func DefaultHostID(team string) string {
+	if team == "" {
+		return "land.tern.devhost"
+	}
+	return "land.tern.devhost." + strings.ToLower(team)
+}
+
+// DevDir is where the dev host is built, in the user's cache directory.
+func DevDir() (string, error) {
+	c, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(c, "tern", "native", "devhost"), nil
+}
+
+// Dev runs tern native dev: it serves the app's bundle, rebuilds it on
+// every change, and runs the dev host on the Simulator or an iPhone,
+// which reloads the bundle after each build. It returns when ctx ends.
+func Dev(ctx context.Context, o DevOptions) error {
+	p := ui.New(o.Out)
+	c, err := LoadConfig(o.AppDir)
+	if err != nil {
+		return err
+	}
+	if o.Port == 0 {
+		o.Port = DefaultPort
+	}
+	if o.Device != "" && o.Team == "" {
+		o.Team = c.IOS.Team
+	}
+	if o.Device != "" && o.Team == "" {
+		return errors.New("running on a device needs a team to sign the dev host: -team TEAMID or mobile.ios.team in tern.json")
+	}
+	if o.HostID == "" {
+		o.HostID = DefaultHostID(o.Team)
+	}
+
+	// The server first: the bundle builds while the dev host does.
+	srv := NewServer(c.Props)
+	addr := "127.0.0.1"
+	url := "http://127.0.0.1:" + strconv.Itoa(o.Port)
+	if o.Device != "" {
+		addr = "0.0.0.0"
+		if o.LANHost == "" {
+			o.LANHost = lanAddress()
+		}
+		if o.LANHost == "" {
+			return errors.New("no local network address: connect to Wi-Fi, or pass -lan")
+		}
+		url = "http://" + o.LANHost + ":" + strconv.Itoa(o.Port)
+	}
+	var ln net.Listener
+	if !o.BuildOnly {
+		ln, err = net.Listen("tcp", net.JoinHostPort(addr, strconv.Itoa(o.Port)))
+		if err != nil {
+			return fmt.Errorf("tern native dev's port %d: %w (is it running already?)", o.Port, err)
+		}
+		hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
+		go func() { _ = hs.Serve(ln) }()
+		defer func() { _ = hs.Close() }()
+		srv.OnLog = func(e dev.LogEntry) { printLog(p, srv, e) }
+
+		stop, first, err := watchBundle(o.AppDir, c, srv, p)
+		if err != nil {
+			return err
+		}
+		defer stop()
+		select {
+		case <-first:
+		case <-time.After(2 * time.Minute):
+			return errors.New("the first build of the bundle took longer than 2 minutes")
+		case <-ctx.Done():
+			return nil
+		}
+	}
+
+	target := Target{Device: o.Device != "", Team: o.Team, Release: true}
+	app, err := DevHost(o.AppDir, target, o.HostID, o.RebuildHost, o.Out, o.Verbose)
+	if err != nil {
+		return err
+	}
+	if o.BuildOnly {
+		p.Success("dev host: %s", app)
+		return nil
+	}
+	if o.Device != "" {
+		err = runOnDevice(o.Device, app, o.HostID, url)
+	} else {
+		err = runOnSimulator(o.Simulator, app, o.HostID, url, p)
+	}
+	if err != nil {
+		return err
+	}
+	p.Println()
+	p.Printf("  %s %s\n", p.Brand(p.Bold("tern native dev")), p.Dim(url))
+	p.Printf("  %s\n\n", p.Dim("Edit a component and save: the app reloads. Ctrl-C stops."))
+	<-ctx.Done()
+	return nil
+}
+
+// printLog prints what the app sent.
+func printLog(p *ui.Printer, srv *Server, e dev.LogEntry) {
+	switch e.Level {
+	case "reload":
+		m := e.Millis
+		p.Printf("  %s v%d on screen %s after the build started %s\n", p.Green("↻"), e.Version,
+			p.Bold(fmt.Sprintf("%.0f ms", float64(srv.SinceBuild().Microseconds())/1000)),
+			p.Dim(fmt.Sprintf("(in the app %.0f ms: fetch %.0f, start %.0f, views %.0f)", m["total"], m["fetch"], m["mount"], m["apply"])))
+	case "error":
+		p.Printf("  %s %s\n", p.Red("app error"), indent(e.Message))
+	case "warn":
+		p.Printf("  %s %s\n", p.Yellow("console.warn"), indent(e.Message))
+	default:
+		p.Printf("  %s %s\n", p.Dim("console."+e.Level), indent(e.Message))
+	}
+}
+
+func indent(s string) string { return strings.ReplaceAll(s, "\n", "\n    ") }
+
+// watchBundle runs Vite's watcher: every build goes to srv. first is
+// closed after the first build (or failure).
+func watchBundle(appDir string, c Config, srv *Server, p *ui.Printer) (stop func(), first chan struct{}, err error) {
+	out := filepath.Join(appDir, ".tern", "native", "dev")
+	abs, err := filepath.Abs(appDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd, err := nodeCommand(appDir, watchScript, map[string]any{"entry": c.Entry, "outDir": out, "sourcemap": true})
+	if err != nil {
+		return nil, nil, err
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd.Stderr = p.Writer()
+	if err := cmd.Start(); err != nil {
+		return nil, nil, fmt.Errorf("node: %w", err)
+	}
+	first = make(chan struct{})
+	once := false
+	done := func() {
+		if !once {
+			once = true
+			close(first)
+		}
+	}
+	go func() {
+		readEvents(stdout, p.Writer(), func(e nodeEvent) {
+			switch e.Type {
+			case "start":
+				srv.Building()
+			case "built":
+				if err := srv.UpdateFrom(out); err != nil {
+					srv.Fail(err.Error())
+				}
+				p.Printf("  %s bundle v%d built in %.0f ms\n", p.Green("✓"), srv.Version(), e.MS)
+			case "error":
+				msg := strings.ReplaceAll(e.describe(), abs+string(filepath.Separator), "")
+				srv.Fail(msg)
+				p.Printf("  %s %s\n", p.Red("build failed"), indent(msg))
+			}
+			done()
+		})
+		done()
+	}()
+	stop = func() {
+		_ = stdin.Close()
+		ch := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(ch) }()
+		select {
+		case <-ch:
+		case <-time.After(3 * time.Second):
+			_ = cmd.Process.Kill()
+		}
+	}
+	return stop, first, nil
+}
+
+// DevHost returns the dev host app for target, built once into DevDir:
+// it is built again only when Tern's sources, the target, the team or
+// the bundle identifier change, or with rebuild.
+func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.Writer, verbose bool) (string, error) {
+	p := ui.New(out)
+	base, err := DevDir()
+	if err != nil {
+		return "", err
+	}
+	tern, mobile, goVersion, err := ResolveTern(appDir)
+	if err != nil {
+		return "", err
+	}
+	host, _ := os.Hostname()
+	host = strings.TrimSuffix(host, ".local")
+	proj := &Project{
+		Dev:       true,
+		Config:    Config{Name: "Tern Dev", BundleID: hostID, Version: "1.0", Build: "1"},
+		Tern:      tern,
+		Mobile:    mobile,
+		GoVersion: goVersion,
+		DevURL:    "http://" + host + ".local:" + strconv.Itoa(DefaultPort),
+	}
+	proj.Config.IOS.DeploymentTarget = "17.0"
+	key := sha256.Sum256([]byte(strings.Join([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID}, "\x00")))
+	proj.Dir = filepath.Join(base, hex.EncodeToString(key[:6]))
+	if err := proj.Generate(); err != nil {
+		return "", err
+	}
+	tools := &Tools{Log: out, Verbose: verbose}
+	if err := tools.Tidy(proj, filepath.Join(appDir, "go.sum")); err != nil {
+		return "", err
+	}
+	stamp, err := sourceStamp(proj.Dir, tern.Dir)
+	if err != nil {
+		return "", err
+	}
+	app := filepath.Join(proj.Dir, "products", target.config()+"-"+target.sdk(), proj.Config.ProjectName()+".app")
+	stampFile := filepath.Join(proj.Dir, "stamp")
+	if old, err := os.ReadFile(stampFile); err == nil && string(old) == stamp && !rebuild {
+		if _, err := os.Stat(app); err == nil {
+			return app, nil
+		}
+	}
+	p.Printf("  %s %s\n", p.Cyan("building the dev host"), p.Dim("(once per Tern version; a few minutes)"))
+	t := time.Now()
+	work, err := os.MkdirTemp("", "tern-native-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+	if err := tools.Bind(proj, target, work); err != nil {
+		return "", err
+	}
+	built, err := tools.Xcode(proj, target)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(stampFile, []byte(stamp), 0o644); err != nil {
+		return "", err
+	}
+	p.Printf("  %s dev host built in %s\n", p.Green("✓"), time.Since(t).Round(time.Second))
+	return built, nil
+}
+
+// sourceStamp describes the sources the dev host is built from: the Go
+// packages the binding package imports from Tern, and the Swift host.
+func sourceStamp(modDir, ternDir string) (string, error) {
+	cmd := exec.Command("go", "list", "-deps", "-f", "{{.Dir}}", "./"+bindPkg)
+	cmd.Dir = modDir
+	cmd.Env = append(os.Environ(), "GOOS=ios", "GOARCH=arm64", "CGO_ENABLED=1")
+	outb, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("go list in the dev host: %w", err)
+	}
+	var dirs []string
+	for _, d := range strings.Split(strings.TrimSpace(string(outb)), "\n") {
+		if strings.HasPrefix(d, ternDir) {
+			dirs = append(dirs, d)
+		}
+	}
+	dirs = append(dirs, filepath.Join(ternDir, "mobile", "ios"))
+	sort.Strings(dirs)
+	h := sha256.New()
+	for _, d := range dirs {
+		err := filepath.WalkDir(d, func(path string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if e.IsDir() {
+				if path != d && !strings.HasPrefix(d, filepath.Join(ternDir, "mobile", "ios")) {
+					return filepath.SkipDir // a package's own files only
+				}
+				return nil
+			}
+			if ext := filepath.Ext(path); ext != ".go" && ext != ".swift" || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			info, err := e.Info()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(h, "%s %d %d\n", path, info.Size(), info.ModTime().UnixNano())
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// lanAddress is this Mac's IPv4 address on the local network.
+func lanAddress() string {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	sort.SliceStable(ifs, func(i, j int) bool { return ifs[i].Name == "en0" && ifs[j].Name != "en0" })
+	for _, in := range ifs {
+		if in.Flags&net.FlagUp == 0 || in.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := in.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLinkLocalUnicast() {
+				return ipn.IP.String()
+			}
+		}
+	}
+	return ""
+}
+
+type simDevice struct {
+	UDID, Name, State string
+	IsAvailable       bool
+}
+
+// runOnSimulator installs the dev host on the Simulator and launches it
+// with the server's URL.
+func runOnSimulator(want, app, id, url string, p *ui.Printer) error {
+	out, err := exec.Command("xcrun", "simctl", "list", "devices", "available", "-j").Output()
+	if err != nil {
+		return fmt.Errorf("xcrun simctl list: %w", err)
+	}
+	var list struct{ Devices map[string][]simDevice }
+	if err := json.Unmarshal(out, &list); err != nil {
+		return err
+	}
+	var all []simDevice
+	runtimes := make([]string, 0, len(list.Devices))
+	for r := range list.Devices {
+		runtimes = append(runtimes, r)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(runtimes)))
+	for _, r := range runtimes {
+		all = append(all, list.Devices[r]...)
+	}
+	var sim *simDevice
+	for i, d := range all {
+		if want != "" && (d.UDID == want || d.Name == want) || want == "" && d.State == "Booted" && strings.HasPrefix(d.Name, "iPhone") {
+			sim = &all[i]
+			break
+		}
+	}
+	if sim == nil {
+		if want != "" {
+			return fmt.Errorf("no Simulator %q (xcrun simctl list devices)", want)
+		}
+		return errors.New("no iPhone Simulator is booted: boot one, or pass -sim NAME")
+	}
+	if sim.State != "Booted" {
+		p.Printf("  booting %s\n", sim.Name)
+		if out, err := exec.Command("xcrun", "simctl", "boot", sim.UDID).CombinedOutput(); err != nil {
+			return fmt.Errorf("xcrun simctl boot: %w: %s", err, out)
+		}
+		_ = exec.Command("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", sim.UDID).Run()
+	}
+	if out, err := exec.Command("xcrun", "simctl", "install", sim.UDID, app).CombinedOutput(); err != nil {
+		return fmt.Errorf("xcrun simctl install: %w: %s", err, out)
+	}
+	if out, err := exec.Command("xcrun", "simctl", "launch", "--terminate-running-process", sim.UDID, id, "-TernDevURL", url).CombinedOutput(); err != nil {
+		return fmt.Errorf("xcrun simctl launch: %w: %s", err, out)
+	}
+	p.Printf("  %s running on %s\n", p.Green("✓"), sim.Name)
+	return nil
+}
+
+// runOnDevice installs the dev host on an iPhone and launches it.
+func runOnDevice(device, app, id, url string) error {
+	if out, err := exec.Command("xcrun", "devicectl", "device", "install", "app", "--device", device, app).CombinedOutput(); err != nil {
+		return fmt.Errorf("installing on %s: %w: %s", device, err, out)
+	}
+	out, err := exec.Command("xcrun", "devicectl", "device", "process", "launch", "--device", device, "--terminate-existing", "--", id, "-TernDevURL", url).CombinedOutput()
+	if err != nil {
+		if strings.Contains(string(out), "Locked") || strings.Contains(string(out), "locked") {
+			return fmt.Errorf("the iPhone is locked: unlock it and run tern native dev again (the dev host is installed)")
+		}
+		return fmt.Errorf("launching on %s: %w: %s", device, err, out)
+	}
+	return nil
+}

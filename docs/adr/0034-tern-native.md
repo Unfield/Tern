@@ -53,6 +53,14 @@ Phase 1 steps, each with a measurement: upstream the `native/js` fix; `tern nati
 
 The reusable parts left `examples/`: `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative`), `internal/layout` (the layouter, now shared by `pdf` and native; `pdf`'s API and output are unchanged), `mobile` (Go side) and `mobile/ios/TernNative` (Swift host). Layout is incremental, the host's views are nested, scroll containers become `UIScrollView`s that only have views for visible rows, `system-ui` is measured with CoreText, and the native build rewrites `bind:value`, `bind:checked` and `bind:group`, which resolves the `bind:` consequence below. Typing on a 1000-row screen takes 0.12 ms in Go on a Mac (9.7 ms with full layout); deleting the first of 500 rows takes 11 patches instead of 1310. See [docs/native.md](../native.md).
 
+## Phase 1, milestone 2
+
+Development and release builds are commands now. `tern native dev` runs the app in a generic dev host, built once per machine and signed with the user's team, like Expo Go but built locally. The dev host runs the bundle in QuickJS (`modernc.org/quickjs`, pure Go, so no system JavaScript engine and nothing new in the host) and fetches it from the dev server; Vite rebuilds on save and the server tells the app over server-sent events. Both engines sit behind `mobile.Engine`, so layout, patches and the Swift host are shared, and a test checks that they make the same patches for the native-todo flow. Save to visible on the Simulator: 55–90 ms (Vite 25–40 ms, the app 30–50 ms). QuickJS costs about 4× compiled Go on Svelte's part (ticking one of 500 todos: 1.7 ms against 0.44 ms; mounting 500: 148 ms against 36 ms), which is fine in development and is why release builds stay compiled.
+
+`tern native build` replaces the example's shell scripts: Vite, the JS→Go compiler, a generated Go module with the gomobile package, an XcodeGen project around the shared Swift host and a shared app entry (`mobile/ios/TernApp`), `gomobile bind` and `xcodebuild` with automatic signing; for a device also an `.ipa`. App settings live in tern.json's `mobile` section. Apps need no Swift; an optional `TernSetup` class hooks into the start. XcodeGen stays a dependency: writing `.pbxproj` files by hand is possible but not worth it yet.
+
+Not done: `tern new` doesn't add a native entry, component state doesn't survive a reload, and the dev host on an iPhone was built, signed and installed but not run, because the phone was locked. Device numbers are still open.
+
 ## Consequences
 
 - If it works, Tern is the only framework where the same Svelte page renders on the server, hydrates in the browser and runs as native views, with the backend in the same language as the native core.

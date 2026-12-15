@@ -1,4 +1,3 @@
 node_modules/
 dist/
-ios/build/
-ios/NativeTodo.xcodeproj/
+.tern/

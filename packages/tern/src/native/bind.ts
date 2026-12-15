@@ -52,6 +52,10 @@ export class NativeBindError extends Error {
  * static type or a value, bind:value on <select multiple>). Experimental.
  */
 export function rewriteBinds(source: string, filename?: string): string | null {
+	return rewrite(source, filename)?.code ?? null;
+}
+
+function rewrite(source: string, filename?: string): { code: string; edits: Edit[] } | null {
 	if (!source.includes('bind:')) return null;
 	const ast = parse(maskStyles(source), { modern: true });
 	const edits: Edit[] = [];
@@ -62,7 +66,7 @@ export function rewriteBinds(source: string, filename?: string): string | null {
 	edits.sort((a, b) => b.start - a.start);
 	let out = source;
 	for (const e of edits) out = out.slice(0, e.start) + e.text + out.slice(e.end);
-	return out;
+	return { code: out, edits };
 }
 
 /**
@@ -74,10 +78,92 @@ export function nativeBind(): PreprocessorGroup {
 	return {
 		name: 'tern-native-bind',
 		markup({ content, filename }) {
-			const code = rewriteBinds(content, filename);
-			return code == null ? undefined : { code };
+			const r = rewrite(content, filename);
+			// The map keeps the component's lines in the bundle's source map,
+			// for errors in tern native dev.
+			return r == null ? undefined : { code: r.code, map: editMap(content, r.edits, filename) };
 		},
 	};
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function vlq(n: number): string {
+	let v = n < 0 ? (-n << 1) | 1 : n << 1;
+	let out = '';
+	do {
+		let d = v & 31;
+		v >>>= 5;
+		if (v > 0) d |= 32;
+		out += B64[d];
+	} while (v > 0);
+	return out;
+}
+
+/**
+ * editMap is the source map of applying edits (any order) to source: text
+ * outside the edits maps to itself, and an edit's text to where it starts.
+ */
+function editMap(source: string, edits: Edit[], filename = 'input.svelte') {
+	const sorted = [...edits].sort((a, b) => a.start - b.start);
+	const lines: string[] = [];
+	let seg: string[] = [];
+	let genCol = 0;
+	let prevGenCol = 0;
+	let prevLine = 0;
+	let prevCol = 0;
+	let srcLine = 0;
+	let srcCol = 0;
+	const mark = (line: number, col: number) => {
+		seg.push(vlq(genCol - prevGenCol) + 'A' + vlq(line - prevLine) + vlq(col - prevCol));
+		prevGenCol = genCol;
+		prevLine = line;
+		prevCol = col;
+	};
+	const newline = () => {
+		lines.push(seg.join(','));
+		seg = [];
+		genCol = 0;
+		prevGenCol = 0;
+	};
+	// copy emits source[from, to), which is unchanged.
+	const copy = (from: number, to: number) => {
+		mark(srcLine, srcCol);
+		for (let i = from; i < to; i++) {
+			if (source[i] === '\n') {
+				newline();
+				srcLine++;
+				srcCol = 0;
+				if (i + 1 < to) mark(srcLine, 0);
+			} else {
+				genCol++;
+				srcCol++;
+			}
+		}
+	};
+	let at = 0;
+	for (const e of sorted) {
+		copy(at, e.start);
+		const line = srcLine;
+		const col = srcCol;
+		mark(line, col);
+		for (let i = 0; i < e.text.length; i++) {
+			if (e.text[i] === '\n') {
+				newline();
+				mark(line, col);
+			} else genCol++;
+		}
+		for (let i = e.start; i < e.end; i++) {
+			if (source[i] === '\n') {
+				srcLine++;
+				srcCol = 0;
+			} else srcCol++;
+		}
+		at = e.end;
+	}
+	copy(at, source.length);
+	lines.push(seg.join(','));
+	return { version: 3, sources: [filename], sourcesContent: [source], names: [], mappings: lines.join(';') };
 }
 
 // The parser reads <style> as CSS, which fails on SCSS and the like; blank

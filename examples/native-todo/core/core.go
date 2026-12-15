@@ -1,10 +1,10 @@
-// Package core is the native todo app's Go side: the compiled Svelte
-// bundle (package bundle, written by gen.sh), its CSS, and the props it
+// Package core runs the native todo app headless, for tests and
+// measurements: the compiled Svelte bundle and its CSS (package bundle,
+// written by go tool tern native bundle -o core/bundle) and the props it
 // starts with. Package mobile at the repository's root does the rest.
 package core
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 
@@ -14,12 +14,9 @@ import (
 	"nativetodo/core/bundle"
 )
 
-//go:embed app.css
-var css string
-
 // Options are the app's mobile.Options, without a viewport.
 func Options() mobile.Options {
-	return mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: css}
+	return mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS}
 }
 
 // New mounts the app in a viewport width by height points with props.

@@ -72,7 +72,7 @@ export type NativeOp = (string | number)[];
 
 let ops: NativeOp[] = [];
 
-/** Every live node by id, so the host can address them in events. */
+/** Every live element by id, so the host can address them in events. */
 export const nodes = new Map<number, NativeNode>();
 
 /** Returns the operations recorded since the last call and forgets them. */
@@ -101,7 +101,8 @@ function node(type: NativeNodeType, name?: string): NativeNode {
 		value: '',
 		checked: false,
 	};
-	nodes.set(n.id, n);
+	// Only elements get events, so only they need to be found by id.
+	if (type === 'element') nodes.set(n.id, n);
 	return n;
 }
 
@@ -113,6 +114,13 @@ function detach(n: NativeNode): void {
 	if (n.next) n.next.prev = n.prev;
 	else p.last = n.prev;
 	n.parent = n.prev = n.next = null;
+}
+
+// A removed node is gone for good: drop it and its subtree from nodes, so
+// that a long-running app doesn't keep every node it ever made.
+function forget(n: NativeNode): void {
+	nodes.delete(n.id);
+	for (let c = n.first; c; c = c.next) forget(c);
 }
 
 function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | null): void {
@@ -194,6 +202,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 	},
 	remove(n) {
 		detach(n);
+		forget(n);
 		ops.push([5, n.id]);
 	},
 	addEventListener(target, type, handler: NativeHandler) {

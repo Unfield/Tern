@@ -2,7 +2,9 @@
 
 > **Phase 1, Meilenstein 1.** Die wiederverwendbaren Teile liegen jetzt außerhalb von `examples/`: `@ternkit/tern/native`, `internal/layout`, `mobile` und `mobile/ios/TernNative`. Diese App benutzt sie nur noch. Aufbau, unterstützte Elemente und CSS sowie aktuelle Zahlen stehen in [docs/native.md](../../docs/native.md). Neu in der App: ein Tab mit 1000 Zeilen (eigener Scroll-View, nur sichtbare Zeilen haben Views), `bind:value` und `bind:checked`, SF Pro über CoreText.
 >
-> Starten: `ios/build.sh` (Simulator) oder `ios/build.sh -release -device TEAMID`. Startargumente: `-bench` (Messlauf: 500 Todos, danach die 1000 Zeilen mit Tippen, Häkchen und Scrollen über 8 s), `-demo` (Schritte für Screenshots), `-todos N`, `-rows N`, `-tab rows`, `-verbose`. Die `tern:`-Zeilen stehen in der Konsole und in `Documents/tern.log`.
+> **Meilenstein 2.** `go tool tern native dev` startet die App im Dev-Host (Simulator, oder `-device ID -team TEAMID`) und lädt sie nach jedem Speichern in 55–90 ms neu, ohne nativen Build; das Bundle läuft dort in QuickJS. `go tool tern native build` (`-device -team TEAMID` für das iPhone) ersetzt `gen.sh` und `ios/build.sh`; die Einstellungen stehen in `tern.json`, `ios/NativeTodo/TernSetup.swift` übernimmt die Startargumente. `go tool tern native bundle -o core/bundle` erzeugt das Go-Bundle für die Tests in `core`. Siehe docs/native.md.
+>
+> Starten (Meilenstein 1, jetzt mit `tern native build`): `go tool tern native build`, dann `xcrun simctl install booted dist/ios/iphonesimulator/Todos.app`. Startargumente: `-bench` (Messlauf: 500 Todos, danach die 1000 Zeilen mit Tippen, Häkchen und Scrollen über 8 s), `-demo` (Schritte für Screenshots), `-todos N`, `-rows N`, `-tab rows`, `-verbose`. Die `tern:`-Zeilen stehen in der Konsole und in `Documents/tern.log`.
 >
 > Gerätezahlen (iPhone 15 Pro) für Meilenstein 1: noch offen, das Gerät war beim Messen gesperrt. Der Release-Build ist installiert. Messen mit `xcrun devicectl device process launch --device <id> --terminate-existing --console land.tern.spike.nativetodo -bench`.
 >

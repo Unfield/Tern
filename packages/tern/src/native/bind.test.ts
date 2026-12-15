@@ -198,3 +198,18 @@ console.log(JSON.stringify(steps));
 		});
 	});
 });
+
+describe('native bind: source map', () => {
+	it('maps the rewritten component back to its lines', async () => {
+		const src = '<script>\n\tlet name = $state("");\n</script>\n\n<input bind:value={name} />\n<p>{name}</p>\n';
+		const out = await preprocess(src, [nativeBind()], { filename: 'A.svelte' });
+		const map = out.map as { sources: string[]; mappings: string };
+		expect(map.sources).toEqual(['A.svelte']);
+		// Every line of the component, before and after the rewritten one, is mapped.
+		const lines = map.mappings.split(';');
+		expect(lines.length).toBeGreaterThanOrEqual(6);
+		expect(lines.slice(0, 6).every((l) => l !== '')).toBe(true);
+		const c = compile(out.code, { filename: 'A.svelte', sourcemap: out.map as never });
+		expect(c.js.map.sources).toEqual(['A.svelte']);
+	});
+});

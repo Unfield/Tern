@@ -79,6 +79,8 @@ type View struct {
 //	move   put view K above sibling After in P
 //	shift  move P's children From through To (in their order) by DX, DY
 //	page   the page's content size W by H and background BG
+//	reset  remove every view (a reload); the page keeps its offset
+//	offset scroll scroll view K to DX, DY
 type Patch struct {
 	Op    string      `json:"op"`
 	Key   string      `json:"k,omitempty"`

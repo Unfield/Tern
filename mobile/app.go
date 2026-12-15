@@ -30,6 +30,9 @@ type Options struct {
 	// Bundle makes the realm of the compiled bundle (the package Tern's
 	// JS→Go compiler wrote), whose global app has mount and event.
 	Bundle func() *js.Realm
+	// Engine, if not nil, is used instead of Bundle: it starts another
+	// engine for the bundle, such as QuickJS in tern native dev.
+	Engine func() (Engine, error)
 	// CSS is the app's stylesheet: the components' scoped CSS.
 	CSS string
 	// Width and Height are the viewport in CSS pixels (points on iOS).
@@ -82,8 +85,7 @@ type Timing struct {
 
 // App is a mounted Svelte app and its views.
 type App struct {
-	rt     *js.Realm
-	app    *js.Object
+	js     Engine
 	live   *layout.Live
 	fonts  *layout.FontSet
 	width  float64
@@ -104,20 +106,21 @@ type App struct {
 
 // New makes an App: the bundle's realm and the layouter.
 func New(o Options) (*App, error) {
-	if o.Bundle == nil {
+	if o.Bundle == nil && o.Engine == nil {
 		return nil, errors.New("mobile: Options.Bundle is nil")
 	}
 	a, err := build(o)
 	if err != nil {
 		return nil, err
 	}
-	a.rt = o.Bundle()
-	a.rt.RunJobs()
-	obj, ok := a.rt.Global.Get("app").(*js.Object)
-	if !ok {
-		return nil, errors.New("mobile: the bundle has no global app (createNativeApp from @ternkit/tern/native)")
+	if o.Engine != nil {
+		a.js, err = o.Engine()
+	} else {
+		a.js, err = RealmEngine(o.Bundle())
 	}
-	a.app = obj
+	if err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
@@ -169,14 +172,16 @@ type FontFile struct {
 	Data []byte
 }
 
-func (a *App) call(name string, args ...js.Value) (string, error) {
-	fn, ok := a.app.Get(name).(*js.Object)
-	if !ok {
-		return "", fmt.Errorf("mobile: app.%s is not a function", name)
+func (a *App) call(name string, args ...any) (string, error) {
+	return a.js.Call(name, args...)
+}
+
+// Close frees the app's engine.
+func (a *App) Close() {
+	if a.js != nil {
+		a.js.Close()
+		a.js = nil
 	}
-	out := js.ToString(js.Call(fn, a.app, args...))
-	a.rt.RunJobs()
-	return out, nil
 }
 
 // Mount mounts the app with props (JSON) and returns the patches that
@@ -242,7 +247,7 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			}
 		}
 	}
-	args := []js.Value{float64(id), typ}
+	args := []any{id, typ}
 	if detail != "" {
 		args = append(args, detail)
 	}
@@ -306,7 +311,7 @@ func (a *App) apply(ops []op) error {
 			a.add(id, &html.Node{Type: html.DocumentNode})
 			a.fragments[id] = true
 		case 4:
-			parent, n := a.nodes[id], a.nodes[num(2)]
+			parent, n := a.node(id), a.node(num(2))
 			var anchor *html.Node
 			if num(3) != 0 {
 				anchor = a.nodes[num(3)]
@@ -322,18 +327,21 @@ func (a *App) apply(ops []op) error {
 				}
 			}
 			for _, c := range moved {
-				if c.Parent != nil {
-					a.live.ChildrenChanged(c.Parent)
-					c.Parent.RemoveChild(c)
+				if old := c.Parent; old != nil {
+					a.live.ChildrenChanged(old)
+					old.RemoveChild(c)
+					a.dropEmptyFragment(old)
 				}
 				parent.InsertBefore(c, anchor)
 			}
 			a.live.ChildrenChanged(parent)
+			a.dropEmptyFragment(n)
 		case 5:
 			if n := a.nodes[id]; n != nil && n.Parent != nil {
 				a.live.ChildrenChanged(n.Parent)
 				n.Parent.RemoveChild(n)
 				a.live.Removed(n)
+				a.forget(n)
 			}
 		case 6:
 			if n := a.nodes[id]; n != nil {
@@ -367,6 +375,47 @@ func (a *App) apply(ops []op) error {
 	}
 	return nil
 }
+
+// forget drops a removed node and its subtree from the maps: the
+// renderer doesn't use their ids again.
+func (a *App) forget(n *html.Node) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		a.forget(c)
+	}
+	id, ok := a.ids[n]
+	if !ok {
+		return
+	}
+	delete(a.ids, n)
+	delete(a.nodes, id)
+	delete(a.listens, id)
+	delete(a.inputs, n)
+}
+
+// dropEmptyFragment forgets an emptied fragment but its id (node makes
+// it again if Svelte fills it later): most are never used again.
+func (a *App) dropEmptyFragment(n *html.Node) {
+	if n.Type != html.DocumentNode || n.FirstChild != nil || n.Parent != nil {
+		return
+	}
+	if id, ok := a.ids[n]; ok {
+		delete(a.ids, n)
+		delete(a.nodes, id)
+	}
+}
+
+// node returns the node with id; an emptied fragment comes back empty.
+func (a *App) node(id int) *html.Node {
+	n := a.nodes[id]
+	if n == nil && a.fragments[id] {
+		n = &html.Node{Type: html.DocumentNode}
+		a.add(id, n)
+	}
+	return n
+}
+
+// Nodes is how many nodes the app keeps, for tests.
+func (a *App) Nodes() int { return len(a.nodes) }
 
 func (a *App) add(id int, n *html.Node) {
 	a.nodes[id] = n
@@ -443,3 +492,81 @@ func (a *App) update() []Patch {
 // FullLayout turns incremental layout off (on): every update lays out
 // the whole tree, for tests and measurements.
 func (a *App) FullLayout(on bool) { a.live.Full = on }
+
+// ScrollPos is a scroll view's offset and where its element is in the
+// tree, which a reloaded app may have at the same place.
+type ScrollPos struct {
+	// Path is the element's index among its parent's elements, for each
+	// ancestor from the root down; nil is the page.
+	Path []int
+	X, Y float64
+}
+
+// ScrollState returns the offsets of the scroll views that scrolled.
+func (a *App) ScrollState() []ScrollPos {
+	var out []ScrollPos
+	for id, off := range a.views.scrolls {
+		if off == [2]float64{} {
+			continue
+		}
+		if id == 0 {
+			out = append(out, ScrollPos{X: off[0], Y: off[1]})
+			continue
+		}
+		n := a.nodes[id]
+		if n == nil {
+			continue
+		}
+		var path []int
+		for ; n != nil && n != a.root && n.Parent != nil; n = n.Parent {
+			i := 0
+			for c := n.Parent.FirstChild; c != n; c = c.NextSibling {
+				if c.Type == html.ElementNode {
+					i++
+				}
+			}
+			path = append([]int{i}, path...)
+		}
+		if n == a.root {
+			out = append(out, ScrollPos{Path: path, X: off[0], Y: off[1]})
+		}
+	}
+	return out
+}
+
+// RestoreScroll scrolls the views at the places in ps (from another
+// app's ScrollState) and returns the patches: views that come into view,
+// and an offset patch for each scroll view.
+func (a *App) RestoreScroll(ps []ScrollPos) []Patch {
+	var offs []Patch
+	for _, p := range ps {
+		if p.Path == nil {
+			a.views.scrolled(0, p.X, p.Y)
+			continue
+		}
+		n := a.root
+		for _, i := range p.Path {
+			c := n.FirstChild
+			for ; c != nil; c = c.NextSibling {
+				if c.Type == html.ElementNode {
+					if i == 0 {
+						break
+					}
+					i--
+				}
+			}
+			if n = c; n == nil {
+				break
+			}
+		}
+		if id, ok := a.ids[n]; ok && n != nil {
+			a.views.scrolled(id, p.X, p.Y)
+			offs = append(offs, Patch{Op: "offset", Key: elemKey(id), DX: p.X, DY: p.Y})
+		}
+	}
+	if len(ps) == 0 {
+		return nil
+	}
+	p := a.views.sync(a.frame)
+	return append(p, offs...)
+}

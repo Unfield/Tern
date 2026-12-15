@@ -13,8 +13,9 @@ import (
 // host is a host's views as the patches leave them: what the Swift host
 // keeps, without UIKit.
 type host struct {
-	views map[string]*hostView
-	pageH float64
+	views   map[string]*hostView
+	offsets map[string][2]float64
+	pageH   float64
 }
 
 type hostView struct {
@@ -23,7 +24,9 @@ type hostView struct {
 	kids []string
 }
 
-func newHost() *host { return &host{views: map[string]*hostView{"": {}}} }
+func newHost() *host {
+	return &host{views: map[string]*hostView{"": {}}, offsets: map[string][2]float64{}}
+}
 
 func (h *host) apply(t *testing.T, ps []Patch) {
 	t.Helper()
@@ -96,6 +99,13 @@ func (h *host) apply(t *testing.T, ps []Patch) {
 				v := &h.views[k].v
 				v.X, v.Y = round(v.X+p.DX), round(v.Y+p.DY)
 			}
+		case "reset":
+			h.views = map[string]*hostView{"": {}}
+		case "offset":
+			if h.views[p.Key] == nil {
+				t.Fatalf("offset of %q, which doesn't exist", p.Key)
+			}
+			h.offsets[p.Key] = [2]float64{p.DX, p.DY}
 		default:
 			t.Fatalf("unknown op %q", p.Op)
 		}

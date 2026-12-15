@@ -15,6 +15,9 @@ type Bridge struct {
 	app   *App
 	total time.Duration
 	fonts []FontFile
+	// The viewport and props of the last Start, which Reload keeps.
+	width, height float64
+	props         string
 }
 
 // NewBridge returns a bridge that starts apps with opts.
@@ -41,24 +44,81 @@ func (h hostFonts) Width(key string, size float64, text string) float64 {
 	return h.width(key, size, text)
 }
 
+// SetBundle sets the bundle (o's Bundle, Engine and CSS) the next Start
+// runs; the fonts and the margin stay.
+func (b *Bridge) SetBundle(o Options) {
+	b.opts.Bundle, b.opts.Engine, b.opts.CSS = o.Bundle, o.Engine, o.CSS
+}
+
+// SetViewport sets the viewport and props Reload starts an app with when
+// none is running, as when Start failed.
+func (b *Bridge) SetViewport(width, height float64, props string) {
+	b.width, b.height, b.props = width, height, props
+}
+
+// SetProps sets the props the next Reload mounts the app with.
+func (b *Bridge) SetProps(props string) { b.props = props }
+
 // Start mounts the app in a viewport width by height points with props
 // (JSON) and returns the patches that create its views, as JSON.
 func (b *Bridge) Start(width, height float64, props string) (string, error) {
 	t := time.Now()
-	o := b.opts
-	o.Width, o.Height = width, height
-	a, err := New(o)
-	if err != nil {
-		return "", err
-	}
-	b.app = a
-	b.fonts = a.FontFiles()
-	p, err := a.Mount(props)
+	b.width, b.height, b.props = width, height, props
+	p, err := b.mount(nil)
 	if err != nil {
 		return "", err
 	}
 	b.total = time.Since(t)
 	return encode(p)
+}
+
+// mount makes and mounts a new app with b's options, viewport and props,
+// and replaces the running one with it (only if that works); keep is
+// what to restore of the old app's scroll offsets.
+func (b *Bridge) mount(keep []ScrollPos) ([]Patch, error) {
+	o := b.opts
+	o.Width, o.Height = b.width, b.height
+	a, err := New(o)
+	if err != nil {
+		return nil, err
+	}
+	p, err := a.Mount(b.props)
+	if err != nil {
+		a.Close()
+		return nil, err
+	}
+	if b.app != nil {
+		b.app.Close()
+	}
+	b.app = a
+	b.fonts = a.FontFiles()
+	return append(p, a.RestoreScroll(keep)...), nil
+}
+
+// Reload replaces the running app with one made with o's Bundle, Engine
+// and CSS (fonts and margin stay), in the same viewport and with the
+// same props, and returns the patches: a reset, which removes all views,
+// and the new app's views. Scroll views keep their offsets where the
+// new app has a scroll view at the same place. Component state starts
+// over. If the new app fails to start, the old one keeps running.
+func (b *Bridge) Reload(o Options) (string, error) {
+	if b.width <= 0 {
+		return "", errors.New("mobile: not started")
+	}
+	t := time.Now()
+	old := b.opts
+	b.SetBundle(o)
+	var keep []ScrollPos
+	if b.app != nil {
+		keep = b.app.ScrollState()
+	}
+	p, err := b.mount(keep)
+	if err != nil {
+		b.opts = old
+		return "", err
+	}
+	b.total = time.Since(t)
+	return encode(append([]Patch{{Op: "reset"}}, p...))
 }
 
 // Event sends an event to node id and returns the patches it caused.

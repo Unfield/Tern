@@ -1,0 +1,113 @@
+package mobile
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Unfield/Tern/native/js"
+)
+
+// Engine runs an app's bundle: the functions createNativeApp (from
+// @ternkit/tern/native) installs as the global app. A release build runs
+// the bundle compiled to Go (RealmEngine); tern native dev runs it in
+// QuickJS (package mobile/dev), so a change needs no native rebuild. The
+// rest of package mobile, and the host, are the same for both.
+type Engine interface {
+	// Call calls app[name] with args (strings and numbers) and returns
+	// its result, which is JSON. A JavaScript exception is an error.
+	Call(name string, args ...any) (string, error)
+	// Close frees the engine; it is not called again.
+	Close()
+}
+
+// RealmEngine runs a bundle compiled to Go: r is its realm, as the
+// compiled package's New returns it.
+func RealmEngine(r *js.Realm) (Engine, error) {
+	e := &realmEngine{rt: r}
+	err := e.catch(func() {
+		r.RunJobs()
+		if obj, ok := r.Global.Get("app").(*js.Object); ok {
+			e.app = obj
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	if e.app == nil {
+		return nil, errors.New("mobile: the bundle has no global app (createNativeApp from @ternkit/tern/native)")
+	}
+	return e, nil
+}
+
+type realmEngine struct {
+	rt  *js.Realm
+	app *js.Object
+}
+
+func (e *realmEngine) Call(name string, args ...any) (out string, err error) {
+	fn, ok := e.app.Get(name).(*js.Object)
+	if !ok {
+		return "", fmt.Errorf("mobile: app.%s is not a function", name)
+	}
+	vals := make([]js.Value, len(args))
+	for i, a := range args {
+		switch v := a.(type) {
+		case int:
+			vals[i] = float64(v)
+		default:
+			vals[i] = v
+		}
+	}
+	err = e.catch(func() {
+		out = js.ToString(js.Call(fn, e.app, vals...))
+		e.rt.RunJobs()
+	})
+	return out, err
+}
+
+func (e *realmEngine) Close() {}
+
+// catch runs f and turns a JavaScript exception into an error.
+func (e *realmEngine) catch(f func()) (err error) {
+	defer func() {
+		switch x := recover().(type) {
+		case nil:
+		case *js.Throw:
+			se := &ScriptError{Message: js.ToDisplay(x.In(e.rt))}
+			if o, ok := x.Value.(*js.Object); ok {
+				if s, ok := o.Get("stack").(string); ok {
+					se.Stack = s
+				}
+			}
+			err = se
+		case error:
+			err = x
+		default:
+			panic(x)
+		}
+	}()
+	f()
+	return nil
+}
+
+// ScriptError is an exception the app's JavaScript threw.
+type ScriptError struct {
+	// Message is the error's name and message, such as "TypeError: x is
+	// undefined".
+	Message string
+	// Stack is the call stack, one "at ..." line per frame, in the
+	// app's sources where a source map tells.
+	Stack string
+	// File, Line and Column are where it was thrown in the app's
+	// sources, when known (Line 0 otherwise).
+	File         string
+	Line, Column int
+}
+
+func (e *ScriptError) Error() string {
+	s := e.Message
+	if e.Line > 0 {
+		s += fmt.Sprintf(" (%s:%d:%d)", e.File, e.Line, e.Column)
+	}
+	return s
+}

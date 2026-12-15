@@ -1,0 +1,37 @@
+import UIKit
+
+// The app around Tern Native's host (experimental): one window that shows
+// a TernHostController. tern native build and tern native dev compile it
+// into every app, so an app needs no Swift of its own.
+//
+// An app that wants to set up the host itself (props from launch
+// arguments, logging, measurements) adds Swift sources (tern.json:
+// mobile.ios.sources) with a class named TernSetup that conforms to
+// TernAppSetup; see examples/native-todo/ios.
+
+/// A hook into the app's start. Name the class TernSetup.
+@objc public protocol TernAppSetup {
+    /// Called before the host is shown: set props, log, onStart.
+    static func setUp(_ host: TernHostController)
+}
+
+@main
+final class TernAppDelegate: UIResponder, UIApplicationDelegate {}
+
+final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        let host = TernHostController()
+        if let name = Bundle.main.object(forInfoDictionaryKey: "TernSetup") as? String,
+            let setup = NSClassFromString(name) as? TernAppSetup.Type
+        {
+            setup.setUp(host)
+        }
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+}

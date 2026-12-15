@@ -9,9 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Tern Native (experimental): Svelte apps as native iOS views. `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative` with a `bind:` rewrite), package `mobile` (incremental layout, nested views, virtualized scroll views) and the Swift host in `mobile/ios/TernNative`. See docs/native.md.
+- Tern Native: `tern native dev` runs the app in a dev host on the iOS Simulator or an iPhone (`-device`) and reloads it about 60–90 ms after a save, without a native rebuild: the bundle runs in QuickJS (package `mobile/dev`) and comes from the dev server. Build and runtime errors show on a red screen and in the terminal, with the component's file and line; `console` goes to the terminal. The dev host is built once per machine and serves every app.
+- Tern Native: `tern native build` builds a release `.app` for the Simulator, or with `-device -team TEAMID` a signed `.app` and `.ipa`: the bundle compiled to Go, a generated gomobile package and XcodeGen project, `gomobile bind` and `xcodebuild`. The app's name, bundle id and props are in tern.json's `mobile` section; apps need no Swift of their own (`mobile/ios/TernApp`). `tern native bundle -o dir` compiles the bundle to a Go package for headless tests.
+- `mobile.Engine`: the compiled bundle and QuickJS behind one interface; `mobile.Bridge.Reload` swaps the bundle and keeps fonts, viewport and scroll offsets.
+- `@ternkit/tern/native/build`: `watchNative`, and `sourcemap` and `ir` options for `buildNative`. The `bind:` rewrite keeps a source map.
 
 ### Fixed
 
+- Tern Native: the renderer and package `mobile` forget removed nodes and emptied fragments, so a long-running app no longer keeps every node it made.
 - Native JS runtime: iterating a Proxy of an array, such as a Svelte `$state` list in `{#each}`, no longer copies the whole array on every step.
 
 ## [1.30.0] - 2026-12-14

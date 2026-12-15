@@ -9,8 +9,10 @@ import UIKit
 // main thread, inside each call.
 //
 // An app's Xcode project compiles these files with the app's own gomobile
-// framework, which must be named Ternnative (see mobile/doc.go and
-// examples/native-todo/ternnative).
+// framework, which must be named Ternnative: tern native build and tern
+// native dev generate it (see docs/native.md). In the dev host, the
+// bundle runs in QuickJS and comes from tern native dev, which tells the
+// app when it changed; the host then reloads it.
 
 /// One view as Go describes it (mobile.View).
 public struct ViewSpec: Decodable, Equatable {
@@ -76,6 +78,8 @@ open class TernHostController: UIViewController, UITextFieldDelegate, UIScrollVi
     /// Logs a line: errors, and timings when verbose.
     public var log: (String) -> Void = { print("tern: \($0)") }
     public var verbose = false
+    /// The dev server's URL in the dev host, nil in an app.
+    public private(set) var devServer: String?
 
     private var fonts: [String: String] = [:]  // font key -> PostScript name
     private var fontCache: [FontKey: UIFont] = [:]
@@ -118,22 +122,93 @@ open class TernHostController: UIViewController, UITextFieldDelegate, UIScrollVi
         var err: NSError?
         TernnativeSetFonts(SystemFonts.shared, &err)
         if let err { log("system font: \(err.localizedDescription)") }
+        startDev()
+        let t = CACurrentMediaTime()
         let json = TernnativeStart(Double(size.width), Double(size.height), props, &err)
         if let err {
-            fail("The app couldn't start: \(err.localizedDescription)")
+            fail(devServer == nil ? "The app couldn't start" : "The app couldn't start in the dev host", err.localizedDescription)
             return
         }
         registerFonts()
         apply(json)
+        TernnativeShown((CACurrentMediaTime() - t) * 1000)
         onStart?()
     }
 
-    private func fail(_ message: String) {
-        let label = UILabel(frame: view.bounds.insetBy(dx: 20, dy: 80))
-        label.numberOfLines = 0
-        label.text = message
-        view.addSubview(label)
-        log(message)
+    // MARK: Dev host
+
+    /// startDev connects the dev host to tern native dev: the URL comes
+    /// from the launch argument -TernDevURL, which tern native dev passes,
+    /// or from TernDevURL in Info.plist.
+    private func startDev() {
+        guard TernnativeIsDevHost() else { return }
+        let url = UserDefaults.standard.string(forKey: "TernDevURL")
+            ?? Bundle.main.object(forInfoDictionaryKey: "TernDevURL") as? String ?? ""
+        devServer = url
+        TernnativeConfigure(url)
+        TernnativeWatch(DevListener { [weak self] in self?.reload() })
+    }
+
+    /// reload loads the bundle from tern native dev again, after a change.
+    public func reload() {
+        var err: NSError?
+        let t = CACurrentMediaTime()
+        let json = TernnativeReload(&err)
+        if let err {
+            fail("Build or start failed", err.localizedDescription)
+            return
+        }
+        hideError()
+        registerFonts()
+        let n = apply(json)
+        TernnativeShown((CACurrentMediaTime() - t) * 1000)
+        if verbose { log("reloaded: \(n) patches") }
+    }
+
+    private var errorView: UIView?
+
+    /// fail shows an error over the app: red, with the message, as React
+    /// Native's red box. In the dev host it goes away with the next reload
+    /// that works, or with a tap.
+    public func fail(_ title: String, _ message: String) {
+        log("\(title): \(message)")
+        errorView?.removeFromSuperview()
+        let box = UIView(frame: view.bounds)
+        box.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.backgroundColor = UIColor(red: 0.75, green: 0.1, blue: 0.1, alpha: 1)
+        let text = UITextView()
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.backgroundColor = .clear
+        text.isEditable = false
+        text.textColor = .white
+        text.textContainerInset = UIEdgeInsets(top: 12, left: 16, bottom: 24, right: 16)
+        let body = NSMutableAttributedString(
+            string: title + "\n\n",
+            attributes: [.font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white])
+        body.append(NSAttributedString(
+            string: message,
+            attributes: [.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.white]))
+        if devServer != nil {
+            body.append(NSAttributedString(
+                string: "\n\nFix the code and save: the app reloads. Tap to dismiss.",
+                attributes: [.font: UIFont.systemFont(ofSize: 14), .foregroundColor: UIColor(white: 1, alpha: 0.75)]))
+        }
+        text.attributedText = body
+        box.addSubview(text)
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: box.leadingAnchor),
+            text.trailingAnchor.constraint(equalTo: box.trailingAnchor),
+            text.topAnchor.constraint(equalTo: box.safeAreaLayoutGuide.topAnchor),
+            text.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+        ])
+        box.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(hideError)))
+        view.addSubview(box)
+        errorView = box
+    }
+
+    @objc public func hideError() {
+        errorView?.removeFromSuperview()
+        errorView = nil
     }
 
     /// registerFonts makes the Go fonts available to UIKit, so that text in
@@ -165,7 +240,11 @@ open class TernHostController: UIViewController, UITextFieldDelegate, UIScrollVi
         let out = TernnativeEvent(node, type, json, &err)
         let t1 = CACurrentMediaTime()
         if let err {
-            log("event \(type) #\(node): \(err.localizedDescription)")
+            if devServer != nil {
+                fail("Error in \(type) handler", err.localizedDescription)
+            } else {
+                log("event \(type) #\(node): \(err.localizedDescription)")
+            }
             return (0, 0, 0)
         }
         let n = apply(out)
@@ -255,6 +334,17 @@ open class TernHostController: UIViewController, UITextFieldDelegate, UIScrollVi
                 if let bg = p.bg, bg[3] > 0 {
                     scroll.backgroundColor = color(bg)
                     view.backgroundColor = color(bg)
+                }
+            case "reset":
+                // A reload: the new app's views replace all of these. The
+                // page keeps its offset.
+                for v in page.subviews { v.removeFromSuperview() }
+                views.removeAll()
+                reported.removeAll()
+            case "offset":
+                if let k = p.k, let sv = views[k] as? TernScroll {
+                    sv.contentOffset = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
+                    reported[sv.node] = sv.contentOffset
                 }
             case "del":
                 if let k = p.k, let v = views[k] {
@@ -510,6 +600,16 @@ open class TernHostController: UIViewController, UITextFieldDelegate, UIScrollVi
 
     private func color(_ c: [Double]) -> UIColor {
         UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3])
+    }
+}
+
+/// DevListener hears from tern native dev, on another thread, that the
+/// bundle changed.
+final class DevListener: NSObject, TernnativeListenerProtocol {
+    private let onChange: () -> Void
+    init(_ onChange: @escaping () -> Void) { self.onChange = onChange }
+    func changed() {
+        DispatchQueue.main.async(execute: onChange)
     }
 }
 

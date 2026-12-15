@@ -128,7 +128,7 @@ func (rt *Realm) setupArray() {
 		}
 		return rt.NewArray(append([]Value(nil), args...))
 	}, rt.ArrayPrototype)
-	rt.ArrayCtor.call = func(_ Value, args []Value) Value { return rt.ArrayCtor.construct(args, rt.ArrayCtor) }
+	rt.ArrayCtor.call = func(_ Value, args []Value) Value { return rt.ArrayCtor.constructOf()(args, rt.ArrayCtor) }
 	rt.ArrayPrototype.array = &[]Value{}
 	rt.method(rt.ArrayCtor, "isArray", 1, func(_ Value, args []Value) Value { return IsArray(Arg(args, 0)) })
 	rt.method(rt.ArrayCtor, "of", 0, func(_ Value, args []Value) Value { return rt.NewArray(append([]Value(nil), args...)) })
@@ -743,7 +743,7 @@ var _ = math.Inf
 // false, doing nothing, for anything else, which the caller then calls.
 func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 	o, ok := v.(*Object)
-	if !ok || o.array == nil || o.proxy != nil || o.frozen {
+	if !ok || o.array == nil || o.proxyOf() != nil || o.frozen {
 		return false
 	}
 	if f, ok := rt.GetIC(ic, o, "push").(*Object); !ok || f != rt.arrayPush {

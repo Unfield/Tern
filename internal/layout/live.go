@@ -22,6 +22,26 @@ import (
 type Frame struct {
 	Node       *html.Node
 	X, Y, W, H float64
+	// Look is how the frame looks: elements styled alike share one.
+	*Look
+	// ContentW by ContentH is the size of the content from the border
+	// box's top left, for a frame that scrolls (Look.ScrollX, ScrollY):
+	// it may be larger than the frame.
+	ContentW, ContentH float64
+	// Kids are the frame's children and drawing in paint order.
+	Kids []Kid
+	// Extent is what the frame and its subtree cover, as left, top, right
+	// and bottom relative to its top left: the frame's box unless
+	// something overflows it.
+	Extent [4]float64
+
+	pass int
+}
+
+// Look is the style of a frame: its box's paint and the font of the
+// controls that draw their own text. A list's rows share theirs, which
+// keeps frames small: a live layout keeps one for every element.
+type Look struct {
 	Background [4]float64 // red, green, blue, alpha from 0 to 1
 	Radius     [4]float64 // top left, top right, bottom right, bottom left
 	Border     [4]Border  // top, right, bottom, left
@@ -35,24 +55,16 @@ type Frame struct {
 	// Clip is overflow other than visible: children are cut at the
 	// border box (UIKit clips at the bounds, not at the padding box).
 	Clip bool
-	// ScrollX and ScrollY are overflow: auto or scroll on that axis; the
-	// content, ContentW by ContentH from the border box's top left, may
-	// be larger than the frame.
-	ScrollX, ScrollY   bool
-	ContentW, ContentH float64
+	// ScrollX and ScrollY are overflow: auto or scroll on that axis.
+	ScrollX, ScrollY bool
 	// The element's font, for controls that draw their own text.
 	Font     string
 	FontSize float64
 	Color    [4]float64
-	// Kids are the frame's children and drawing in paint order.
-	Kids []Kid
-	// Extent is what the frame and its subtree cover, as left, top, right
-	// and bottom relative to its top left: the frame's box unless
-	// something overflows it.
-	Extent [4]float64
-
-	pass int
 }
+
+// plainLook is the look of a frame without style.
+var plainLook = &Look{Opacity: 1}
 
 // Border is one side of a frame's border.
 type Border struct {
@@ -60,10 +72,11 @@ type Border struct {
 	Color [4]float64
 }
 
-// Kid is a child frame or something the frame draws itself.
+// Kid is a child frame or something the frame draws itself: one of the
+// two is set.
 type Kid struct {
-	Frame *Frame // a child element's frame, or nil for Draw
-	Draw  Draw
+	Frame *Frame
+	Draw  *Draw
 }
 
 // DrawKind is what a Draw is.
@@ -106,6 +119,10 @@ type Live struct {
 	shared     map[sharedKey]*style
 	structural bool
 	faces      map[*style]*Face
+	// blocked and anon share the styles derived from a computed style:
+	// blockified (flex items) and anonymous blocks'.
+	blocked, anon map[*style]*style
+	looks         map[Look]*Look
 
 	boxes map[*html.Node]*box
 	dirty map[*html.Node]uint8
@@ -225,6 +242,7 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 			lv.shared = map[sharedKey]*style{}
 		}
 		clear(lv.faces)
+		lv.blocked, lv.anon = nil, nil
 	}
 	if len(lv.faces) > 1<<14 {
 		clear(lv.faces)
@@ -236,7 +254,7 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 	rb := b.element(root, lv.root)
 	clear(lv.dirty)
 	if rb == nil {
-		return &Frame{Node: root, W: width, Opacity: 1}
+		return &Frame{Node: root, W: width, Look: plainLook}
 	}
 	ctx := &liveCtx{lv: lv, pass: lv.pass}
 	l := &layouter{d: d, faces: lv.faces, c: &canvas{}, live: ctx}
@@ -244,12 +262,40 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 	rm := rb.st.marginsOf(cw)
 	l.block(rb, 0, rm[Top], cw, blockOpts{noCollapse: true})
 	if ctx.root == nil {
-		return &Frame{Node: root, W: width, Opacity: 1}
+		return &Frame{Node: root, W: width, Look: plainLook}
 	}
 	f := ctx.root
 	// The page: the root's margin box.
 	f.Extent[3] = math.Max(f.Extent[3], f.H+rm[Bottom]*ptToPx)
 	return f
+}
+
+// look returns the shared copy of lk.
+func (lv *Live) look(lk Look) *Look {
+	if p, ok := lv.looks[lk]; ok {
+		return p
+	}
+	if lv.looks == nil || len(lv.looks) > 1<<12 {
+		lv.looks = map[Look]*Look{}
+	}
+	p := &lk
+	lv.looks[lk] = p
+	return p
+}
+
+// derived returns fn(st), made once per style and kept in *m. Without
+// the style cache (structural selectors) styles are made anew at each
+// build, so the map is emptied when it grows large.
+func (lv *Live) derived(m *map[*style]*style, st *style, fn func(*style) *style) *style {
+	if d, ok := (*m)[st]; ok {
+		return d
+	}
+	if *m == nil || len(*m) > 1<<12 {
+		*m = map[*style]*style{}
+	}
+	d := fn(st)
+	(*m)[st] = d
+	return d
 }
 
 // reuse is what the builder asks before it builds an element: the box
@@ -284,6 +330,7 @@ type openFrame struct {
 
 // liveMemo is what a box laid out last time with some constraints.
 type liveMemo struct {
+	key   heightKey
 	frame *Frame
 	dx    float64 // the border box's left from the containing block's x
 	ret   float64 // what block returned
@@ -299,7 +346,7 @@ func (c *liveCtx) reuse(b *box, x, y, cw float64, o blockOpts, marker bool) (flo
 	if marker || len(c.stack) == 0 {
 		return 0, false
 	}
-	m := b.live[heightKey{cw, o}]
+	m := b.memo(heightKey{cw, o})
 	if m == nil || m.frame.pass == c.pass {
 		return 0, false
 	}
@@ -346,20 +393,18 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	st := b.st
 	f.W, f.H = fb.w*ptToPx, fb.h*ptToPx
 	col := func(c Rgba) [4]float64 { return [4]float64{c.R, c.G, c.B, c.A} }
-	f.Background = col(st.bg)
-	f.Opacity = st.opacity
-	f.Hidden = st.hidden
-	f.Fit = st.objectFit
+	lk := Look{Background: col(st.bg), Opacity: st.opacity, Hidden: st.hidden, Fit: st.objectFit}
 	for i := range 4 {
-		f.Radius[i] = st.radius[i] * ptToPx
-		f.Padding[i] = fb.pd[i] * ptToPx
+		lk.Radius[i] = st.radius[i] * ptToPx
+		lk.Padding[i] = fb.pd[i] * ptToPx
 		if s := st.border[i]; s.Visible() {
-			f.Border[i] = Border{Width: s.Width * ptToPx, Color: col(s.used(st.color))}
+			lk.Border[i] = Border{Width: s.Width * ptToPx, Color: col(s.used(st.color))}
 		}
 	}
-	f.Font, f.FontSize, f.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
-	f.Clip = st.clips()
-	f.ScrollX, f.ScrollY = st.scrollsX(), st.scrollsY()
+	lk.Font, lk.FontSize, lk.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
+	lk.Clip = st.clips()
+	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
+	f.Look = c.lv.look(lk)
 	ext := o.ext
 	if len(f.Kids) == 0 {
 		ext = [4]float64{}
@@ -373,10 +418,35 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	if len(c.stack) > 0 {
 		c.top().add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])
 	}
-	if b.live == nil {
-		b.live = map[heightKey]*liveMemo{}
+	b.remember(liveMemo{key: heightKey{fb.cw, fb.o}, frame: f, dx: fb.bx - fb.x, ret: fb.by - fb.y + fb.h})
+}
+
+// maxMemos is how many layouts a box remembers, for different
+// constraints: almost always one.
+const maxMemos = 2
+
+// memo returns what the box laid out last with key, or nil.
+func (b *box) memo(key heightKey) *liveMemo {
+	for i := range b.live {
+		if b.live[i].key == key {
+			return &b.live[i]
+		}
 	}
-	b.live[heightKey{fb.cw, fb.o}] = &liveMemo{frame: f, dx: fb.bx - fb.x, ret: fb.by - fb.y + fb.h}
+	return nil
+}
+
+// remember keeps a layout of the box, in place of the one with the same
+// constraints or, if it has maxMemos, of the oldest.
+func (b *box) remember(m liveMemo) {
+	if old := b.memo(m.key); old != nil {
+		*old = m
+		return
+	}
+	if len(b.live) == maxMemos {
+		copy(b.live, b.live[1:])
+		b.live = b.live[:maxMemos-1]
+	}
+	b.live = append(b.live, m)
 }
 
 // draw adds an item to the frame open on top.
@@ -408,7 +478,7 @@ func (c *liveCtx) draw(it Item) {
 	default:
 		return
 	}
-	o.f.Kids = append(o.f.Kids, Kid{Draw: d})
+	o.f.Kids = append(o.f.Kids, Kid{Draw: &d})
 	o.add(d.X, d.Y, d.X+d.W, d.Y+d.H)
 }
 

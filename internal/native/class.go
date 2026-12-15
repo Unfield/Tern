@@ -115,6 +115,13 @@ func (c *Compiler) class(s *scope, n *Node, name string) string {
 				f.classCtor = true
 			})
 			length = len(ctorNode.Child("value").List("params"))
+			if !usesNewTarget(ctorNode.Child("value")) {
+				// The body's function is made once, not at every new: it
+				// needs nothing of the construct call but this.
+				body := "cb" + id
+				w.line("%s := %s", body, fn)
+				fn = body
+			}
 			cw.line("res := js.Call(%s, this, args...)", fn)
 			cw.line("if o, ok := res.(*js.Object); ok { return o }")
 		}

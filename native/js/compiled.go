@@ -134,7 +134,7 @@ func (rt *Realm) ForInKeys(v Value) func() (Value, bool) {
 				continue
 			}
 			seen[s] = true
-			if p.array != nil || p.typed != nil {
+			if p.array != nil || p.typedOf() != nil {
 				if _, ok := arrayIndex(s); ok {
 					keys = append(keys, s)
 					continue
@@ -167,7 +167,7 @@ func (o *Object) hasEnumerable() bool {
 	if o.fnLazy != 0 {
 		return false // name, length and prototype aren't enumerable
 	}
-	if (o.array != nil && len(*o.array) > 0) || (o.typed != nil && o.typed.length > 0) {
+	if (o.array != nil && len(*o.array) > 0) || (o.typedOf() != nil && o.typedOf().length > 0) {
 		return true
 	}
 	s := o.sh()
@@ -367,14 +367,23 @@ func (rt *Realm) NonArrow(f *Object) *Object {
 		proto.DefineHidden("constructor", f)
 		f.add(prop{key: "prototype", value: proto, writable: true})
 	}
-	f.construct = func(args []Value, nt *Object) Value {
-		this := OrdinaryCreateFromConstructor(nt, rt.ObjectPrototype)
-		if r, ok := f.call(this, args).(*Object); ok {
-			return r
-		}
-		return this
+	// Its construct is plainConstruct, made when new asks for it: most
+	// function expressions are never constructed.
+	f.nonArrow = true
+	if f.realm == nil {
+		f.realm = rt
 	}
 	return f
+}
+
+// plainConstruct is new on a function expression: this is a new object
+// whose prototype is the new target's prototype.
+func (o *Object) plainConstruct(args []Value, nt *Object) Value {
+	this := OrdinaryCreateFromConstructor(nt, o.realm.ObjectPrototype)
+	if r, ok := o.call(this, args).(*Object); ok {
+		return r
+	}
+	return this
 }
 
 // ProtoOf is an object's prototype, for super in object literal methods.
@@ -395,7 +404,7 @@ func ClassParentProto(parent Value) *Object {
 		return nil
 	}
 	p, ok := parent.(*Object)
-	if !ok || p.construct == nil {
+	if !ok || p.constructOf() == nil {
 		panic(TypeErrorf("Class extends value %s is not a constructor or null", describeForError(parent)))
 	}
 	switch pp := p.Get("prototype").(type) {
@@ -447,9 +456,9 @@ type privateSlot struct {
 // private finds an object's slot for name. Objects have few private
 // members, so a list beats a map.
 func (o *Object) private(name *PrivateName) *privateSlot {
-	for i := range o.privates {
-		if o.privates[i].name == name {
-			return &o.privates[i]
+	for i := range o.privatesOf() {
+		if o.privatesOf()[i].name == name {
+			return &o.privatesOf()[i]
 		}
 	}
 	return nil
@@ -461,7 +470,7 @@ func PrivateDefine(obj Value, name *PrivateName, v Value) {
 	if o.private(name) != nil {
 		panic(TypeErrorf("Cannot initialize %s twice on the same object", name.Description))
 	}
-	o.privates = append(o.privates, privateSlot{name: name, value: v})
+	o.mut().privates = append(o.privatesOf(), privateSlot{name: name, value: v})
 }
 
 // PrivateAccessor adds a private getter or setter.
@@ -469,8 +478,8 @@ func PrivateAccessor(obj Value, name *PrivateName, get, set Value) {
 	o := obj.(*Object)
 	s := o.private(name)
 	if s == nil {
-		o.privates = append(o.privates, privateSlot{name: name, accessor: true})
-		s = &o.privates[len(o.privates)-1]
+		o.mut().privates = append(o.privatesOf(), privateSlot{name: name, accessor: true})
+		s = &o.privatesOf()[len(o.privatesOf())-1]
 	}
 	if g, ok := get.(*Object); ok {
 		s.get = g
@@ -591,7 +600,7 @@ func (rt *Realm) TreeShaken(spec, name string) Value {
 func (rt *Realm) NonArrowNewTarget(f *Object) *Object {
 	rt.NonArrow(f)
 	call := f.call
-	f.construct = func(args []Value, nt *Object) Value {
+	f.mut().construct = func(args []Value, nt *Object) Value {
 		this := OrdinaryCreateFromConstructor(nt, f.realm.ObjectPrototype)
 		f.realm.newTarget = nt
 		if r, ok := call(this, args).(*Object); ok {

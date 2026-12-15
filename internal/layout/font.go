@@ -67,6 +67,7 @@ type Face struct {
 
 	// host marks a host font (hostfont.go): no file, measured by the host.
 	host bool
+	key  string // Key
 
 	mu   sync.Mutex
 	buf  sfnt.Buffer
@@ -102,6 +103,7 @@ func parseFace(family string, weight int, italic bool, data []byte) (*Face, erro
 	if fc.Upem <= 0 {
 		return nil, fmt.Errorf("pdf: font %q has no units per em", family)
 	}
+	fc.key = faceKey(fc)
 	ppem := fixed.Int26_6(f.UnitsPerEm()) << 6
 	m, err := f.Metrics(&fc.buf, ppem, font.HintingNone)
 	if err != nil {

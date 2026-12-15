@@ -131,7 +131,7 @@ var init_renderer$1 = __esmMin((() => {
 	init_custom_renderer$1();
 }));
 // ../../packages/tern/dist/native/renderer.js
-/** Returns the operations recorded since the last call and forgets them. */
+/** Returns the operations recorded since the last call, flat, and forgets them. */
 function drain() {
 	const out = ops;
 	ops = [];
@@ -139,7 +139,7 @@ function drain() {
 }
 /** Records an operation that isn't Svelte's, such as opening a screen. Experimental. */
 function record(op) {
-	ops.push(op);
+	for (const v of op) ops.push(v);
 }
 function truthy(v) {
 	return v != null && v !== false && v !== "false";
@@ -155,22 +155,13 @@ function setAttr(e, k, v) {
 		e.value = v == null ? "" : String(v);
 		e.defaultValue ??= e.value;
 	} else if (k === "checked") e.checked = truthy(v);
-	ops.push([
-		7,
-		e.id,
-		k,
-		v == null ? "" : String(v)
-	]);
+	ops.push(7, e.id, k, v == null ? "" : String(v));
 }
 function removeAttr(e, k) {
 	delete e.attrs[k];
 	if (k === "value") e.value = "";
 	else if (k === "checked") e.checked = false;
-	ops.push([
-		8,
-		e.id,
-		k
-	]);
+	ops.push(8, e.id, k);
 }
 function matches(n, selector) {
 	return selector.split(",").some((s) => {
@@ -276,7 +267,7 @@ function fire(target, type, detail) {
 		...detail
 	};
 	for (let n = target; n && !stopped; n = n.parent) {
-		const h = n.listeners[type];
+		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
 		if (!h && !more) continue;
 		event.currentTarget = n;
@@ -347,12 +338,21 @@ function byId(id) {
 function activeElement() {
 	return focused;
 }
-var ops, nodes, ids, NativeNode, focused, screens, TOKEN, renderer, defaults;
+var ops, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, TOKEN, renderer, defaults;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
 	ops = [];
 	nodes = /* @__PURE__ */ new Map();
 	ids = 0;
+	noAttrs = Object.freeze({});
+	styleProto = {
+		setProperty(k, v) {
+			this[k] = v;
+		},
+		removeProperty(k) {
+			delete this[k];
+		}
+	};
 	NativeNode = class {
 		/** The tag of an element, lower case; undefined for other nodes. */
 		tag;
@@ -362,28 +362,19 @@ var init_renderer = __esmMin((() => {
 		last = null;
 		prev = null;
 		next = null;
-		attrs = {};
-		/** Svelte's handlers, one per event type. */
-		listeners = {};
-		/** Handlers added with addEventListener, as use: actions do. */
-		extra = null;
-		/** The text of a text node or the data of a comment. */
-		text = "";
-		value = "";
-		checked = false;
-		/** A form's value as it was first rendered, for reset(). */
-		defaultValue;
+		/** The attributes of an element; other nodes share an empty, frozen object. */
+		attrs;
 		/** What CSS would set: kept, not applied (native views follow the stylesheet). */
-		style = {
-			setProperty() {},
-			removeProperty() {}
-		};
+		get style() {
+			return this._style ??= Object.create(styleProto);
+		}
 		/** What kind of node this is. */
 		kind;
 		constructor(kind, tag) {
 			this.kind = kind;
 			this.tag = tag;
 			this.id = ++ids;
+			this.attrs = kind === "element" ? {} : noAttrs;
 		}
 		get tagName() {
 			return (this.tag ?? "").toUpperCase();
@@ -484,7 +475,7 @@ var init_renderer = __esmMin((() => {
 		focus() {
 			if (this.kind === "element") {
 				focused = this;
-				ops.push([14, this.id]);
+				ops.push(14, this.id);
 			}
 		}
 		blur() {
@@ -535,49 +526,46 @@ var init_renderer = __esmMin((() => {
 			return !fire(this, event.type, event).defaultPrevented;
 		}
 	};
+	Object.assign(NativeNode.prototype, {
+		listeners: null,
+		extra: null,
+		text: "",
+		value: "",
+		checked: false,
+		defaultValue: void 0,
+		_style: null
+	});
 	focused = null;
 	screens = /* @__PURE__ */ new Set();
 	TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
 	renderer = createRenderer({
 		createFragment() {
 			const n = node("fragment");
-			ops.push([3, n.id]);
+			ops.push(3, n.id);
 			return n;
 		},
 		createElement(name) {
 			const n = node("element", name);
-			ops.push([
-				0,
-				n.id,
-				name
-			]);
+			ops.push(0, n.id, name);
 			return n;
 		},
 		createText(data) {
 			const n = node("text");
 			n.text = data;
-			ops.push([
-				1,
-				n.id,
-				data
-			]);
+			ops.push(1, n.id, data);
 			return n;
 		},
 		createComment(data) {
 			const n = node("comment");
 			n.text = data;
-			ops.push([2, n.id]);
+			ops.push(2, n.id);
 			return n;
 		},
 		getNodeType: (n) => n.kind,
 		getText: (n) => n.text,
 		setText(n, text) {
 			n.text = text;
-			ops.push([
-				6,
-				n.id,
-				text
-			]);
+			ops.push(6, n.id, text);
 		},
 		getAttribute: (e, k) => k in e.attrs ? String(e.attrs[k]) : null,
 		setAttribute: setAttr,
@@ -598,54 +586,36 @@ var init_renderer = __esmMin((() => {
 				detach(n);
 				insertBefore(parent, n, anchor);
 			}
-			ops.push([
-				4,
-				parent.id,
-				n.id,
-				anchor ? anchor.id : 0
-			]);
+			ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
 		},
 		remove(n) {
 			detach(n);
 			forget(n);
-			ops.push([5, n.id]);
+			ops.push(5, n.id);
 		},
 		addEventListener(target, type, handler) {
-			target.listeners[type] = handler;
-			ops.push([
-				9,
-				target.id,
-				type
-			]);
+			(target.listeners ??= {})[type] = handler;
+			ops.push(9, target.id, type);
 		},
 		removeEventListener(target, type, handler) {
-			if (target.listeners[type] !== handler) return;
+			if (target.listeners?.[type] !== handler) return;
 			delete target.listeners[type];
-			ops.push([
-				10,
-				target.id,
-				type
-			]);
+			ops.push(10, target.id, type);
 		}
 	});
 	defaults = {};
-})), HYDRATION_ERROR, UNINITIALIZED, FILENAME, NAMESPACE_SVG, NAMESPACE_MATHML;
+})), HYDRATION_ERROR, UNINITIALIZED, NAMESPACE_SVG, NAMESPACE_MATHML;
 var init_constants$1 = __esmMin((() => {
 	HYDRATION_ERROR = {};
 	UNINITIALIZED = Symbol("uninitialized");
-	FILENAME = Symbol("filename");
 	NAMESPACE_SVG = "http://www.w3.org/2000/svg";
 	NAMESPACE_MATHML = "http://www.w3.org/1998/Math/MathML";
 }));
-// ../../node_modules/.pnpm/esm-env@1.2.2/node_modules/esm-env/dev-fallback.js
-var node_env, dev_fallback_default;
-var init_dev_fallback = __esmMin((() => {
-	node_env = globalThis.process?.env?.NODE_ENV;
-	dev_fallback_default = node_env && !node_env.toLowerCase().startsWith("prod");
-}));
+// ../../node_modules/.pnpm/esm-env@1.2.2/node_modules/esm-env/false.js
+var init_false = __esmMin((() => {}));
 // ../../node_modules/.pnpm/esm-env@1.2.2/node_modules/esm-env/index.js
 var init_esm_env = __esmMin((() => {
-	init_dev_fallback();
+	init_false();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/utils.js
 /** @param {Function} fn */
@@ -674,8 +644,7 @@ function deferred() {
 		reject
 	};
 }
-var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop;
-var init_utils$2 = __esmMin((() => {
+var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop, init_utils$2 = __esmMin((() => {
 	is_array = Array.isArray;
 	index_of = Array.prototype.indexOf;
 	includes = Array.prototype.includes;
@@ -688,7 +657,7 @@ var init_utils$2 = __esmMin((() => {
 	get_prototype_of = Object.getPrototypeOf;
 	has_own_property = Object.prototype.hasOwnProperty;
 	noop = () => {};
-})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, PROXY_PATH_SYMBOL, ATTRIBUTES_CACHE, CLASS_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, HMR_ANCHOR, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
+})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
 var init_constants = __esmMin((() => {
 	CLEAN = 1024;
 	DIRTY = 2048;
@@ -709,12 +678,10 @@ var init_constants = __esmMin((() => {
 	STATE_SYMBOL = Symbol("$state");
 	COMPONENT_SYMBOL = Symbol("component");
 	LEGACY_PROPS = Symbol("legacy props");
-	PROXY_PATH_SYMBOL = Symbol("proxy path");
 	ATTRIBUTES_CACHE = Symbol("attributes");
 	CLASS_CACHE = Symbol("class");
 	TEXT_CACHE = Symbol("text");
 	FORM_RESET_HANDLER = Symbol("form reset");
-	HMR_ANCHOR = Symbol("hmr anchor");
 	STALE_REACTION = new class StaleReactionError extends Error {
 		name = "StaleReactionError";
 		message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
@@ -727,59 +694,27 @@ var init_constants = __esmMin((() => {
 		comment: 8
 	};
 }));
-// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/warnings.js
-/**
-* Detected reactivity loss when reading `%name%`. This happens when state is read in an async function after an earlier `await`
-* @param {string} name
-*/
-function await_reactivity_loss(name) {
-	if (dev_fallback_default) console.warn(`%c[svelte] await_reactivity_loss\n%cDetected reactivity loss when reading \`${name}\`. This happens when state is read in an async function after an earlier \`await\`\nhttps://svelte.dev/e/await_reactivity_loss`, bold, normal);
-	else console.warn(`https://svelte.dev/e/await_reactivity_loss`);
-}
 /**
 * Reading a derived belonging to a now-destroyed effect may result in stale values
 */
 function derived_inert() {
-	if (dev_fallback_default) console.warn(`%c[svelte] derived_inert\n%cReading a derived belonging to a now-destroyed effect may result in stale values\nhttps://svelte.dev/e/derived_inert`, bold, normal);
-	else console.warn(`https://svelte.dev/e/derived_inert`);
-}
-/**
-* The `%attribute%` attribute on `%html%` changed its value between server and client renders. The client value, `%value%`, will be ignored in favour of the server value
-* @param {string} attribute
-* @param {string} html
-* @param {string} value
-*/
-function hydration_attribute_changed(attribute, html, value) {
-	if (dev_fallback_default) console.warn(`%c[svelte] hydration_attribute_changed\n%cThe \`${attribute}\` attribute on \`${html}\` changed its value between server and client renders. The client value, \`${value}\`, will be ignored in favour of the server value\nhttps://svelte.dev/e/hydration_attribute_changed`, bold, normal);
-	else console.warn(`https://svelte.dev/e/hydration_attribute_changed`);
+	console.warn(`https://svelte.dev/e/derived_inert`);
 }
 /**
 * Hydration failed because the initial UI does not match what was rendered on the server. The error occurred near %location%
 * @param {string | undefined | null} [location]
 */
 function hydration_mismatch(location) {
-	if (dev_fallback_default) console.warn(`%c[svelte] hydration_mismatch\n%c${location ? `Hydration failed because the initial UI does not match what was rendered on the server. The error occurred near ${location}` : "Hydration failed because the initial UI does not match what was rendered on the server"}\nhttps://svelte.dev/e/hydration_mismatch`, bold, normal);
-	else console.warn(`https://svelte.dev/e/hydration_mismatch`);
-}
-/**
-* Tried to unmount a component that was not mounted
-*/
-function lifecycle_double_unmount() {
-	if (dev_fallback_default) console.warn(`%c[svelte] lifecycle_double_unmount\n%cTried to unmount a component that was not mounted\nhttps://svelte.dev/e/lifecycle_double_unmount`, bold, normal);
-	else console.warn(`https://svelte.dev/e/lifecycle_double_unmount`);
+	console.warn(`https://svelte.dev/e/hydration_mismatch`);
 }
 /**
 * A `<svelte:boundary>` `reset` function only resets the boundary the first time it is called
 */
 function svelte_boundary_reset_noop() {
-	if (dev_fallback_default) console.warn(`%c[svelte] svelte_boundary_reset_noop\n%cA \`<svelte:boundary>\` \`reset\` function only resets the boundary the first time it is called\nhttps://svelte.dev/e/svelte_boundary_reset_noop`, bold, normal);
-	else console.warn(`https://svelte.dev/e/svelte_boundary_reset_noop`);
+	console.warn(`https://svelte.dev/e/svelte_boundary_reset_noop`);
 }
-var bold, normal;
-var init_warnings$1 = __esmMin((() => {
+var init_warnings = __esmMin((() => {
 	init_esm_env();
-	bold = "font-weight: bold";
-	normal = "font-weight: normal";
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/hydration.js
 /** @param {boolean} value */
@@ -849,7 +784,7 @@ var hydrating, hydrate_node;
 var init_hydration = __esmMin((() => {
 	init_constants();
 	init_constants$1();
-	init_warnings$1();
+	init_warnings();
 	init_operations();
 	hydrating = false;
 }));
@@ -872,31 +807,7 @@ function safe_equals(value) {
 	return !safe_not_equal(value, this.v);
 }
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/errors.js
-/**
-* Could not `{@render}` a non-snippet value
-* @returns {never}
-*/
-function invalid_snippet() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`invalid_snippet\nCould not \`{@render}\` a non-snippet value\nhttps://svelte.dev/e/invalid_snippet`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/invalid_snippet`);
-}
-/**
-* Could not `{@render}` snippet due to the expression being `null` or `undefined`. Consider using optional chaining `{@render snippet?.()}`
-* @returns {never}
-*/
-function invalid_snippet_nullish() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`invalid_snippet_nullish\nCould not \`{@render}\` snippet due to the expression being \`null\` or \`undefined\`. Consider using optional chaining \`{@render snippet?.()}\`\nhttps://svelte.dev/e/invalid_snippet_nullish`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/invalid_snippet_nullish`);
-}
-var init_errors$1 = __esmMin((() => {
-	init_esm_env();
-}));
+var init_errors$1 = __esmMin((() => {}));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/errors.js
 /**
 * `%operation%` is not supported when rendering with a custom renderer
@@ -904,22 +815,7 @@ var init_errors$1 = __esmMin((() => {
 * @returns {never}
 */
 function custom_renderer_unsupported_operation(operation) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`custom_renderer_unsupported_operation\n\`${operation}\` is not supported when rendering with a custom renderer\nhttps://svelte.dev/e/custom_renderer_unsupported_operation`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/custom_renderer_unsupported_operation`);
-}
-/**
-* A derived value cannot reference itself recursively
-* @returns {never}
-*/
-function derived_references_self() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`derived_references_self\nA derived value cannot reference itself recursively\nhttps://svelte.dev/e/derived_references_self`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/derived_references_self`);
+	throw new Error(`https://svelte.dev/e/custom_renderer_unsupported_operation`);
 }
 /**
 * Keyed each block has duplicate key `%value%` at indexes %a% and %b%
@@ -929,25 +825,7 @@ function derived_references_self() {
 * @returns {never}
 */
 function each_key_duplicate(a, b, value) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`each_key_duplicate\n${value ? `Keyed each block has duplicate key \`${value}\` at indexes ${a} and ${b}` : `Keyed each block has duplicate key at indexes ${a} and ${b}`}\nhttps://svelte.dev/e/each_key_duplicate`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/each_key_duplicate`);
-}
-/**
-* Keyed each block has key that is not idempotent — the key for item at index %index% was `%a%` but is now `%b%`. Keys must be the same each time for a given item
-* @param {string} index
-* @param {string} a
-* @param {string} b
-* @returns {never}
-*/
-function each_key_volatile(index, a, b) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`each_key_volatile\nKeyed each block has key that is not idempotent — the key for item at index ${index} was \`${a}\` but is now \`${b}\`. Keys must be the same each time for a given item\nhttps://svelte.dev/e/each_key_volatile`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/each_key_volatile`);
+	throw new Error(`https://svelte.dev/e/each_key_duplicate`);
 }
 /**
 * `%rune%` cannot be used inside an effect cleanup function
@@ -955,22 +833,14 @@ function each_key_volatile(index, a, b) {
 * @returns {never}
 */
 function effect_in_teardown(rune) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`effect_in_teardown\n\`${rune}\` cannot be used inside an effect cleanup function\nhttps://svelte.dev/e/effect_in_teardown`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/effect_in_teardown`);
+	throw new Error(`https://svelte.dev/e/effect_in_teardown`);
 }
 /**
 * Effect cannot be created inside a `$derived` value that was not itself created inside an effect
 * @returns {never}
 */
 function effect_in_unowned_derived() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`effect_in_unowned_derived\nEffect cannot be created inside a \`$derived\` value that was not itself created inside an effect\nhttps://svelte.dev/e/effect_in_unowned_derived`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/effect_in_unowned_derived`);
+	throw new Error(`https://svelte.dev/e/effect_in_unowned_derived`);
 }
 /**
 * `%rune%` can only be used inside an effect (e.g. during component initialisation)
@@ -978,33 +848,21 @@ function effect_in_unowned_derived() {
 * @returns {never}
 */
 function effect_orphan(rune) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`effect_orphan\n\`${rune}\` can only be used inside an effect (e.g. during component initialisation)\nhttps://svelte.dev/e/effect_orphan`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/effect_orphan`);
+	throw new Error(`https://svelte.dev/e/effect_orphan`);
 }
 /**
 * Maximum update depth exceeded. This typically indicates that an effect reads and writes the same piece of state
 * @returns {never}
 */
 function effect_update_depth_exceeded() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`effect_update_depth_exceeded\nMaximum update depth exceeded. This typically indicates that an effect reads and writes the same piece of state\nhttps://svelte.dev/e/effect_update_depth_exceeded`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/effect_update_depth_exceeded`);
+	throw new Error(`https://svelte.dev/e/effect_update_depth_exceeded`);
 }
 /**
 * Svelte's DOM operations have not been initialized. This can happen if a bundler incorrectly removes side-effect-only imports. Check the `sideEffects` setting in your package.json
 * @returns {never}
 */
 function invalid_bundler_config() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`invalid_bundler_config\nSvelte's DOM operations have not been initialized. This can happen if a bundler incorrectly removes side-effect-only imports. Check the \`sideEffects\` setting in your package.json\nhttps://svelte.dev/e/invalid_bundler_config`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/invalid_bundler_config`);
+	throw new Error(`https://svelte.dev/e/invalid_bundler_config`);
 }
 /**
 * Cannot do `bind:%key%={undefined}` when `%key%` has a fallback value
@@ -1012,11 +870,7 @@ function invalid_bundler_config() {
 * @returns {never}
 */
 function props_invalid_value(key) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`props_invalid_value\nCannot do \`bind:${key}={undefined}\` when \`${key}\` has a fallback value\nhttps://svelte.dev/e/props_invalid_value`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/props_invalid_value`);
+	throw new Error(`https://svelte.dev/e/props_invalid_value`);
 }
 /**
 * Cannot render content belonging to %guest% inside %host%. A custom renderer must define `embed` or `host` to be combined with another renderer
@@ -1025,91 +879,49 @@ function props_invalid_value(key) {
 * @returns {never}
 */
 function renderer_cannot_cross(guest, host) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`renderer_cannot_cross\nCannot render content belonging to ${guest} inside ${host}. A custom renderer must define \`embed\` or \`host\` to be combined with another renderer\nhttps://svelte.dev/e/renderer_cannot_cross`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/renderer_cannot_cross`);
-}
-/**
-* The `%rune%` rune is only available inside `.svelte` and `.svelte.js/ts` files
-* @param {string} rune
-* @returns {never}
-*/
-function rune_outside_svelte(rune) {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`rune_outside_svelte\nThe \`${rune}\` rune is only available inside \`.svelte\` and \`.svelte.js/ts\` files\nhttps://svelte.dev/e/rune_outside_svelte`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/rune_outside_svelte`);
+	throw new Error(`https://svelte.dev/e/renderer_cannot_cross`);
 }
 /**
 * A snippet created in a component that was compiled without `experimental.customRenderer` cannot be rendered by a custom renderer
 * @returns {never}
 */
 function snippet_renderer_mismatch() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`snippet_renderer_mismatch\nA snippet created in a component that was compiled without \`experimental.customRenderer\` cannot be rendered by a custom renderer\nhttps://svelte.dev/e/snippet_renderer_mismatch`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/snippet_renderer_mismatch`);
+	throw new Error(`https://svelte.dev/e/snippet_renderer_mismatch`);
 }
 /**
 * Property descriptors defined on `$state` objects must contain `value` and always be `enumerable`, `configurable` and `writable`.
 * @returns {never}
 */
 function state_descriptors_fixed() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`state_descriptors_fixed\nProperty descriptors defined on \`$state\` objects must contain \`value\` and always be \`enumerable\`, \`configurable\` and \`writable\`.\nhttps://svelte.dev/e/state_descriptors_fixed`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/state_descriptors_fixed`);
+	throw new Error(`https://svelte.dev/e/state_descriptors_fixed`);
 }
 /**
 * Cannot set prototype of `$state` object
 * @returns {never}
 */
 function state_prototype_fixed() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`state_prototype_fixed\nCannot set prototype of \`$state\` object\nhttps://svelte.dev/e/state_prototype_fixed`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/state_prototype_fixed`);
+	throw new Error(`https://svelte.dev/e/state_prototype_fixed`);
 }
 /**
 * Updating state inside `$derived(...)`, `$inspect(...)` or a template expression is forbidden. If the value should not be reactive, declare it without `$state`
 * @returns {never}
 */
 function state_unsafe_mutation() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`state_unsafe_mutation\nUpdating state inside \`$derived(...)\`, \`$inspect(...)\` or a template expression is forbidden. If the value should not be reactive, declare it without \`$state\`\nhttps://svelte.dev/e/state_unsafe_mutation`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/state_unsafe_mutation`);
+	throw new Error(`https://svelte.dev/e/state_unsafe_mutation`);
 }
 /**
 * A `<svelte:boundary>` `reset` function cannot be called while an error is still being handled
 * @returns {never}
 */
 function svelte_boundary_reset_onerror() {
-	if (dev_fallback_default) {
-		const error = /* @__PURE__ */ new Error(`svelte_boundary_reset_onerror\nA \`<svelte:boundary>\` \`reset\` function cannot be called while an error is still being handled\nhttps://svelte.dev/e/svelte_boundary_reset_onerror`);
-		error.name = "Svelte error";
-		throw error;
-	} else throw new Error(`https://svelte.dev/e/svelte_boundary_reset_onerror`);
+	throw new Error(`https://svelte.dev/e/svelte_boundary_reset_onerror`);
 }
 var init_errors = __esmMin((() => {
 	init_esm_env();
 	init_errors$1();
 }));
-// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/warnings.js
-var init_warnings = __esmMin((() => {
-	init_esm_env();
-}));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/clone.js
 var init_clone = __esmMin((() => {
-	init_esm_env();
-	init_warnings();
 	init_utils$2();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/task.js
@@ -1163,62 +975,13 @@ var init_status = __esmMin((() => {
 	init_constants();
 	STATUS_MASK = ~(DIRTY | MAYBE_DIRTY | CLEAN);
 }));
-// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/dev.js
-/**
-* @param {string} label
-* @returns {Error & { stack: string } | null}
-*/
-function get_error(label) {
-	const error = /* @__PURE__ */ new Error();
-	const stack = get_stack();
-	if (stack.length === 0) return null;
-	stack.unshift("\n");
-	define_property(error, "stack", { value: stack.join("\n") });
-	define_property(error, "name", { value: label });
-	return error;
-}
-/**
-* @returns {string[]}
-*/
-function get_stack() {
-	const limit = Error.stackTraceLimit;
-	Error.stackTraceLimit = 1e400;
-	const stack = (/* @__PURE__ */ new Error()).stack;
-	Error.stackTraceLimit = limit;
-	if (!stack) return [];
-	const lines = stack.split("\n");
-	const new_lines = [];
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i];
-		const posixified = line.replaceAll("\\", "/");
-		if (line.trim() === "Error") continue;
-		if (line.includes("validate_each_keys")) return [];
-		if (posixified.includes("svelte/src/internal") || posixified.includes("node_modules/.vite")) continue;
-		new_lines.push(line);
-	}
-	return new_lines;
-}
 var init_dev = __esmMin((() => {
-	init_esm_env();
 	init_utils$2();
-	init_errors$1();
-}));
-// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/context.js
-var init_context$1 = __esmMin((() => {
-	init_errors$1();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/context.js
 /** @param {ComponentContext | null} context */
 function set_component_context(context) {
 	component_context = context;
-}
-/** @param {DevStackEntry | null} stack */
-function set_dev_stack(stack) {
-	dev_stack = stack;
-}
-/** @param {ComponentContext['function']} fn */
-function set_dev_current_component_function(fn) {
-	dev_current_component_function = fn;
 }
 /**
 * @param {Record<string, unknown>} props
@@ -1241,10 +1004,6 @@ function push(props, runes = false, fn) {
 			$: []
 		} : null
 	};
-	if (dev_fallback_default) {
-		component_context.function = fn;
-		dev_current_component_function = fn;
-	}
 }
 /**
 * @template {Record<string, any>} T
@@ -1261,7 +1020,6 @@ function pop(component) {
 	if (component !== void 0) context.x = component;
 	context.i = true;
 	component_context = context.p;
-	if (dev_fallback_default) dev_current_component_function = component_context?.function ?? null;
 	return mark_as_component(component);
 }
 /**
@@ -1276,7 +1034,7 @@ function mark_as_component(component = {}) {
 function is_runes() {
 	return !legacy_mode_flag || component_context !== null && component_context.l === null;
 }
-var component_context, dev_stack, dev_current_component_function;
+var component_context;
 var init_context = __esmMin((() => {
 	init_esm_env();
 	init_errors();
@@ -1285,10 +1043,7 @@ var init_context = __esmMin((() => {
 	init_flags();
 	init_constants();
 	init_utils$2();
-	init_context$1();
 	component_context = null;
-	dev_stack = null;
-	dev_current_component_function = null;
 }));
 /**
 * Makes `value` the current renderer (`null` for the DOM), returning the previous one.
@@ -1337,11 +1092,7 @@ var init_state = __esmMin((() => {
 * @param {(values: Value[]) => any} fn
 */
 function flatten$1(blockers, sync, async, fn) {
-	var deriveds = sync.map(is_runes() ? derived : derived_safe_equal);
-	if (dev_fallback_default) deriveds.forEach((d, i) => {
-		d.label = sync[i].toString().replace("() => ", "").replaceAll("$.eager(() => ", "$state.eager(").replace(/\$\.get\((.+?)\)/g, (_, id) => id);
-	});
-	fn(deriveds);
+	fn(sync.map(is_runes() ? derived : derived_safe_equal));
 }
 /**
 * The batch that `batch` was merged into, if any (transitively), else `batch` itself
@@ -1363,11 +1114,13 @@ var init_async$1 = __esmMin((() => {
 	init_deriveds();
 	init_effects();
 }));
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dev/debug.js
 var init_debug = __esmMin((() => {
 	init_constants();
 	init_clone();
 	init_runtime();
 }));
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/reactivity/deriveds.js
 /**
 * @template V
 * @param {() => V} fn
@@ -1440,22 +1193,12 @@ function execute_derived(derived) {
 		update_derived_status(derived);
 		return derived.v;
 	}
-	if (dev_fallback_default && includes.call(stack$1, derived)) derived_references_self();
 	set_active_effect(parent);
-	var prev_eager_effects = eager_effects;
-	if (dev_fallback_default) {
-		set_eager_effects(/* @__PURE__ */ new Set());
-		stack$1.push(derived);
-	}
 	try {
 		destroy_derived_effects(derived);
 		return update_reaction(derived);
 	} finally {
 		set_active_effect(prev_active_effect);
-		if (dev_fallback_default) {
-			set_eager_effects(prev_eager_effects);
-			stack$1.pop();
-		}
 	}
 }
 /**
@@ -1531,13 +1274,13 @@ function unfreeze_derived_effects(derived) {
 	if (derived.effects === null) return;
 	for (const e of derived.effects) if (e.teardown && e.fn !== null) update_effect(e);
 }
-var reactivity_loss_tracker, recent_async_deriveds, OBSOLETE, stack$1;
+var OBSOLETE;
 var init_deriveds = __esmMin((() => {
 	init_esm_env();
 	init_constants();
 	init_runtime();
 	init_errors();
-	init_warnings$1();
+	init_warnings();
 	init_effects();
 	init_sources();
 	init_dev();
@@ -1549,10 +1292,7 @@ var init_deriveds = __esmMin((() => {
 	init_utils$2();
 	init_status();
 	init_debug();
-	reactivity_loss_tracker = null;
-	recent_async_deriveds = /* @__PURE__ */ new Set();
 	OBSOLETE = Symbol("obsolete");
-	stack$1 = [];
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/reactivity/batch.js
 /** @param {TeardownContext | null} context */
@@ -1614,25 +1354,9 @@ function flushSync(fn) {
 	}
 }
 function infinite_loop_guard() {
-	if (dev_fallback_default) {
-		var updates = /* @__PURE__ */ new Map();
-		for (const source of current_batch.current.keys()) for (const [stack, update] of source.updated ?? []) {
-			var entry = updates.get(stack);
-			if (!entry) {
-				entry = {
-					error: update.error,
-					count: 0
-				};
-				updates.set(stack, entry);
-			}
-			entry.count += update.count;
-		}
-		for (const update of updates.values()) if (update.error) console.error(update.error);
-	}
 	try {
 		effect_update_depth_exceeded();
 	} catch (error) {
-		if (dev_fallback_default) define_property(error, "stack", { value: "" });
 		invoke_error_boundary(error, last_scheduled_effect);
 	}
 }
@@ -1769,7 +1493,7 @@ function reset_branch(effect, force = false) {
 		e = e.next;
 	}
 }
-var first_batch, last_batch, current_batch, processing_batch, teardown_context, batch_values, view_cache, view_batch, last_scheduled_effect, rebases, is_flushing_sync, collected_effects, legacy_updates, flush_count, source_stacks, seen, count_deps, uid, last_processed, Batch, before_effects, is_flushing_effects, captured_writes, eager_block_effects, eager_block_writes;
+var first_batch, last_batch, current_batch, processing_batch, teardown_context, batch_values, view_cache, view_batch, last_scheduled_effect, rebases, is_flushing_sync, collected_effects, legacy_updates, flush_count, seen, count_deps, uid, last_processed, Batch, before_effects, is_flushing_effects, captured_writes, eager_block_effects, eager_block_writes;
 var init_batch = __esmMin((() => {
 	init_constants();
 	init_flags();
@@ -1801,7 +1525,6 @@ var init_batch = __esmMin((() => {
 	collected_effects = null;
 	legacy_updates = null;
 	flush_count = 0;
-	source_stacks = /* @__PURE__ */ new Set();
 	seen = null;
 	count_deps = 0;
 	uid = 1;
@@ -2065,7 +1788,6 @@ var init_batch = __esmMin((() => {
 				for (const [e, status] of this.#unprocessed) this.#add(e, status);
 				this.#unprocessed.clear();
 			}
-			if (dev_fallback_default) for (const value of this.current.keys()) source_stacks.add(value);
 			this.activate();
 			/** @type {Effect[]} */
 			var effects = collected_effects = [];
@@ -2346,10 +2068,6 @@ var init_batch = __esmMin((() => {
 				legacy_updates = null;
 				teardown_context = context.parent;
 				this.deactivate();
-				if (dev_fallback_default) {
-					for (const source of source_stacks) source.updated = null;
-					source_stacks.clear();
-				}
 			}
 		}
 		discard() {
@@ -2560,33 +2278,6 @@ var init_batch = __esmMin((() => {
 	eager_block_effects = null;
 	eager_block_writes = null;
 }));
-// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dev/tracing.js
-/**
-* @template {Value} T
-* @param {T} source
-* @param {string} label
-* @returns {T}
-*/
-function tag(source, label) {
-	source.label = label;
-	tag_proxy(source.v, label);
-	return source;
-}
-/**
-* @param {unknown} value
-* @param {string} label
-*/
-function tag_proxy(value, label) {
-	/** @type {((label: string) => void) | undefined} */
-	var update_path;
-	try {
-		update_path = value?.[PROXY_PATH_SYMBOL];
-	} catch {
-		return value;
-	}
-	update_path?.call(value, label);
-	return value;
-}
 var init_tracing = __esmMin((() => {
 	init_clone();
 	init_constants();
@@ -2596,18 +2287,6 @@ var init_tracing = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/reactivity/sources.js
-/**
-* @param {Set<any>} v
-*/
-function set_eager_effects(v) {
-	eager_effects = v;
-}
-function defer_eager_effects() {
-	eager_effects_deferred++;
-}
-function flush_deferred_eager_effects() {
-	if (--eager_effects_deferred === 0 && eager_effects.size > 0) flush_eager_effects();
-}
 /**
 * @template V
 * @param {V} v
@@ -2681,9 +2360,7 @@ function set(source, value, should_proxy = false) {
 * @returns {V}
 */
 function unchecked_set(source, value, should_proxy = false) {
-	let new_value = should_proxy ? proxy(value) : value;
-	if (dev_fallback_default) tag_proxy(new_value, source.label);
-	return internal_set(source, new_value, legacy_updates);
+	return internal_set(source, should_proxy ? proxy(value) : value, legacy_updates);
 }
 /**
 * @template V
@@ -2699,32 +2376,6 @@ function internal_set(source, value, updated_during_traversal = null) {
 		var batch = Batch.ensure();
 		if ((source.f & 67110914) === 2050) execute_derived(source);
 		batch.capture(source, value, same, false, updated_during_traversal);
-		if (dev_fallback_default) {
-			if (active_effect !== null) {
-				source.updated ??= /* @__PURE__ */ new Map();
-				source_stacks.add(source);
-				const count = (source.updated.get("")?.count ?? 0) + 1;
-				source.updated.set("", {
-					error: null,
-					count
-				});
-				if (count > 5) {
-					const error = get_error("updated at");
-					if (error !== null) {
-						let entry = source.updated.get(error.stack);
-						if (!entry) {
-							entry = {
-								error,
-								count: 0
-							};
-							source.updated.set(error.stack, entry);
-						}
-						entry.count++;
-					}
-				}
-			}
-			if (active_effect !== null) source.set_during_effect = true;
-		}
 		if (is_runes() && active_effect !== null && (active_effect.f & 1024) !== 0 && (active_effect.f & 96) === 0) {
 			if (untracked_writes === null) set_untracked_writes([source]);
 			else untracked_writes.push(source);
@@ -2822,26 +2473,11 @@ function proxy(value) {
 		set_update_version(version);
 		return result;
 	};
-	if (is_proxied_array) {
-		sources.set("length", /* @__PURE__ */ state$1(
-			/** @type {any[]} */
-			value.length,
-			stack
-		));
-		if (dev_fallback_default) value = inspectable_array(value);
-	}
-	/** Used in dev for $inspect.trace() */
-	var path = "";
-	let updating = false;
-	/** @param {string} new_path */
-	function update_path(new_path) {
-		if (updating) return;
-		updating = true;
-		path = new_path;
-		tag(version, `${path} version`);
-		for (const [prop, source] of sources) tag(source, get_label(path, prop));
-		updating = false;
-	}
+	if (is_proxied_array) sources.set("length", /* @__PURE__ */ state$1(
+		/** @type {any[]} */
+		value.length,
+		stack
+	));
 	/**
 	* Preserve an untouched property's value before mutating it, even if it cannot be proxied.
 	* @param {string | symbol} prop
@@ -2853,7 +2489,6 @@ function proxy(value) {
 		try {
 			s.v = proxy(value);
 		} catch {}
-		if (dev_fallback_default) tag(s, get_label(path, prop));
 		return s;
 	});
 	return new Proxy(value, {
@@ -2864,7 +2499,6 @@ function proxy(value) {
 			if (s === void 0) with_parent(() => {
 				var s = /* @__PURE__ */ state$1(descriptor.value, stack);
 				sources.set(prop, s);
-				if (dev_fallback_default && typeof prop === "string") tag(s, get_label(path, prop));
 				return s;
 			});
 			else unchecked_set(s, descriptor.value, true);
@@ -2885,14 +2519,11 @@ function proxy(value) {
 		},
 		get(target, prop, receiver) {
 			if (prop === STATE_SYMBOL) return value;
-			if (dev_fallback_default && prop === PROXY_PATH_SYMBOL) return update_path;
 			var s = sources.get(prop);
 			var exists = prop in target;
 			if (s === void 0 && (!exists || get_descriptor(target, prop)?.writable)) {
 				s = with_parent(() => {
-					var s = /* @__PURE__ */ state$1(proxy(exists ? target[prop] : UNINITIALIZED), stack);
-					if (dev_fallback_default) tag(s, get_label(path, prop));
-					return s;
+					return /* @__PURE__ */ state$1(proxy(exists ? target[prop] : UNINITIALIZED), stack);
 				});
 				sources.set(prop, s);
 			}
@@ -2926,9 +2557,7 @@ function proxy(value) {
 			if (s !== void 0 || (active_effect !== null || active_reaction !== null) && (!has || get_descriptor(target, prop)?.writable)) {
 				if (s === void 0) {
 					s = with_parent(() => {
-						var s = /* @__PURE__ */ state$1(has ? proxy(target[prop]) : UNINITIALIZED, stack);
-						if (dev_fallback_default) tag(s, get_label(path, prop));
-						return s;
+						return /* @__PURE__ */ state$1(has ? proxy(target[prop]) : UNINITIALIZED, stack);
 					});
 					sources.set(prop, s);
 				}
@@ -2985,39 +2614,6 @@ function proxy(value) {
 		}
 	});
 }
-/**
-* @param {string} path
-* @param {string | symbol} prop
-*/
-function get_label(path, prop) {
-	if (typeof prop === "symbol") return `${path}[Symbol(${prop.description ?? ""})]`;
-	if (regex_is_valid_identifier.test(prop)) return `${path}.${prop}`;
-	return /^\d+$/.test(prop) ? `${path}[${prop}]` : `${path}['${prop}']`;
-}
-/**
-* Wrap array mutating methods so $inspect is triggered only once and
-* to prevent logging an array in intermediate state (e.g. with an empty slot)
-* @param {any[]} array
-*/
-function inspectable_array(array) {
-	return new Proxy(array, { get(target, prop, receiver) {
-		var value = Reflect.get(target, prop, receiver);
-		if (!ARRAY_MUTATING_METHODS.has(prop)) return value;
-		/**
-		* @this {any[]}
-		* @param {any[]} args
-		*/
-		return function(...args) {
-			defer_eager_effects();
-			try {
-				return value.apply(this, args);
-			} finally {
-				flush_deferred_eager_effects();
-			}
-		};
-	} });
-}
-var regex_is_valid_identifier, ARRAY_MUTATING_METHODS;
 var init_proxy = __esmMin((() => {
 	init_esm_env();
 	init_runtime();
@@ -3028,24 +2624,10 @@ var init_proxy = __esmMin((() => {
 	init_errors();
 	init_tracing();
 	init_dev();
-	init_flags();
 	init_batch();
-	regex_is_valid_identifier = /^[a-zA-Z_$][a-zA-Z_$0-9]*$/;
-	ARRAY_MUTATING_METHODS = /* @__PURE__ */ new Set([
-		"copyWithin",
-		"fill",
-		"pop",
-		"push",
-		"reverse",
-		"shift",
-		"sort",
-		"splice",
-		"unshift"
-	]);
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dev/equality.js
 var init_equality = __esmMin((() => {
-	init_warnings$1();
 	init_proxy();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/operations.js
@@ -3508,7 +3090,6 @@ function class_list_toggle(element, name, force) {
 var first_child_getter, next_sibling_getter;
 var init_operations = __esmMin((() => {
 	init_hydration();
-	init_esm_env();
 	init_equality();
 	init_utils$2();
 	init_runtime();
@@ -3528,11 +3109,7 @@ var init_operations = __esmMin((() => {
 function handle_error(error) {
 	var effect = active_effect;
 	if (effect === null) return error;
-	if (dev_fallback_default && error instanceof Error && !adjustments.has(error)) adjustments.set(error, get_adjustments(error, effect));
-	if ((effect.f & 32768) === 0 && (effect.f & 4) === 0) {
-		if (dev_fallback_default && !effect.parent && error instanceof Error) apply_adjustments(error);
-		throw error;
-	}
+	if ((effect.f & 32768) === 0 && (effect.f & 4) === 0) throw error;
 	invoke_error_boundary(error, effect);
 }
 /**
@@ -3554,40 +3131,8 @@ function invoke_error_boundary(error, effect) {
 		}
 		effect = effect.parent;
 	}
-	if (dev_fallback_default && error instanceof Error) apply_adjustments(error);
 	throw error;
 }
-/**
-* Add useful information to the error message/stack in development
-* @param {Error} error
-* @param {Effect} effect
-*/
-function get_adjustments(error, effect) {
-	const message_descriptor = get_descriptor(error, "message");
-	if (message_descriptor && !message_descriptor.configurable) return;
-	var indent = "	";
-	var component_stack = `\n${indent}in ${effect.fn?.name || "<unknown>"}`;
-	var context = effect.ctx;
-	while (context !== null) {
-		component_stack += `\n${indent}in ${context.function?.[FILENAME].split("/").pop()}`;
-		context = context.p;
-	}
-	return {
-		message: error.message + `\n${component_stack}\n`,
-		stack: error.stack?.split("\n").filter((line) => !line.includes("svelte/src/internal")).join("\n")
-	};
-}
-/**
-* @param {Error} error
-*/
-function apply_adjustments(error) {
-	const adjusted = adjustments.get(error);
-	if (adjusted) {
-		define_property(error, "message", { value: adjusted.message });
-		define_property(error, "stack", { value: adjusted.stack });
-	}
-}
-var adjustments;
 var init_error_handling = __esmMin((() => {
 	init_esm_env();
 	init_constants$1();
@@ -3595,7 +3140,6 @@ var init_error_handling = __esmMin((() => {
 	init_constants();
 	init_utils$2();
 	init_runtime();
-	adjustments = /* @__PURE__ */ new WeakMap();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/reactivity/effects.js
 /**
@@ -3628,7 +3172,6 @@ function push_effect(effect, parent_effect) {
 */
 function create_effect(type, fn) {
 	var parent = active_effect;
-	if (dev_fallback_default) while (parent !== null && (parent.f & 131072) !== 0) parent = parent.parent;
 	if (parent !== null && (parent.f & 8192) !== 0) type |= INERT;
 	/** @type {Effect} */
 	var effect = {
@@ -3650,7 +3193,6 @@ function create_effect(type, fn) {
 		ac: null,
 		r: current_renderer
 	};
-	if (dev_fallback_default) effect.component_function = dev_current_component_function;
 	/** @type {Effect | null} */
 	var e = effect;
 	if ((type & 4) !== 0) {
@@ -3700,7 +3242,6 @@ function teardown(fn) {
 */
 function user_effect(fn) {
 	validate_effect("$effect");
-	if (dev_fallback_default) define_property(fn, "name", { value: "$effect" });
 	var flags = active_effect.f;
 	if (!active_reaction && (flags & 32) !== 0 && component_context !== null && !component_context.i) {
 		var context = component_context;
@@ -3720,7 +3261,6 @@ function create_user_effect(fn) {
 */
 function user_pre_effect(fn) {
 	validate_effect("$effect.pre");
-	if (dev_fallback_default) define_property(fn, "name", { value: "$effect.pre" });
 	return create_effect(8 | USER_EFFECT, fn);
 }
 /**
@@ -3762,9 +3302,7 @@ function template_effect(fn, sync = [], async = [], blockers = []) {
 * @param {number} flags
 */
 function block(fn, flags = 0) {
-	var effect = create_effect(16 | flags, fn);
-	if (dev_fallback_default) effect.dev_stack = dev_stack;
-	return effect;
+	return create_effect(16 | flags, fn);
 }
 /**
 * @param {(() => void)} fn
@@ -3849,7 +3387,6 @@ function destroy_effect(effect, remove_dom = true) {
 	effect.f |= DESTROYED;
 	var parent = effect.parent;
 	if (parent !== null && parent.first !== null) unlink_effect(effect);
-	if (dev_fallback_default) effect.component_function = null;
 	effect.next = effect.prev = effect.teardown = effect.ctx = effect.deps = effect.dv = effect.edges = effect.fn = effect.nodes = effect.ac = effect.b = effect.r = null;
 }
 /**
@@ -4764,12 +4301,6 @@ function update_effect(effect) {
 	var previous_effect = active_effect;
 	active_effect = effect;
 	var previous_renderer = custom_renderers_flag ? push_renderer(effect.r) : null;
-	if (dev_fallback_default) {
-		var previous_component_fn = dev_current_component_function;
-		set_dev_current_component_function(effect.component_function);
-		var previous_stack = dev_stack;
-		set_dev_stack(effect.dev_stack ?? dev_stack);
-	}
 	try {
 		if ((flags & 16777232) !== 0) destroy_block_effect_children(effect);
 		else destroy_effect_children(effect);
@@ -4780,10 +4311,6 @@ function update_effect(effect) {
 	} finally {
 		active_effect = previous_effect;
 		if (custom_renderers_flag) pop_renderer(previous_renderer);
-		if (dev_fallback_default) {
-			set_dev_current_component_function(previous_component_fn);
-			set_dev_stack(previous_stack);
-		}
 	}
 }
 /**
@@ -4824,15 +4351,6 @@ function get(signal) {
 				add_reaction(signal, active_reaction);
 			}
 		}
-	}
-	if (dev_fallback_default) {
-		if (!untracking && view_batch === null && reactivity_loss_tracker && !reactivity_loss_tracker.warned && (reactivity_loss_tracker.effect.f & 2097152) === 0 && !reactivity_loss_tracker.effect_deps.has(signal)) {
-			reactivity_loss_tracker.warned = true;
-			await_reactivity_loss(signal.label);
-			var trace = get_error("traced at");
-			if (trace) console.warn(trace);
-		}
-		recent_async_deriveds.delete(signal);
 	}
 	if (is_destroying_effect) {
 		var held = teardown_view(signal);
@@ -5042,7 +4560,7 @@ var init_runtime = __esmMin((() => {
 	init_status();
 	init_async$1();
 	init_errors();
-	init_warnings$1();
+	init_warnings();
 	init_state();
 	is_destroying_effect = false;
 	teardown_version = 0;
@@ -5072,9 +4590,7 @@ var init_runtime = __esmMin((() => {
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/hydratable.js
 var init_hydratable = __esmMin((() => {
 	init_hydration();
-	init_warnings$1();
 	init_errors();
-	init_esm_env();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/utils.js
 /**
@@ -5311,7 +4827,6 @@ var init_events = __esmMin((() => {
 	init_utils$2();
 	init_utils$1();
 	init_hydration();
-	init_warnings$1();
 	init_runtime();
 	init_shared$1();
 	init_operations();
@@ -5447,7 +4962,6 @@ var init_create_subscriber = __esmMin((() => {
 	init_effects();
 	init_sources();
 	init_tracing();
-	init_esm_env();
 	init_task();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/blocks/boundary.js
@@ -5462,8 +4976,7 @@ var init_boundary = __esmMin((() => {
 	init_hydration();
 	init_task();
 	init_errors();
-	init_warnings$1();
-	init_esm_env();
+	init_warnings();
 	init_batch();
 	init_sources();
 	init_tracing();
@@ -5880,7 +5393,6 @@ function unmount(component, options) {
 		mounted_components.delete(component);
 		return fn(options);
 	}
-	if (dev_fallback_default) lifecycle_double_unmount();
 	return Promise.resolve();
 }
 var should_intro, mounted_components;
@@ -5893,7 +5405,7 @@ var init_render = __esmMin((() => {
 	init_effects();
 	init_hydration();
 	init_events();
-	init_warnings$1();
+	init_warnings();
 	init_errors();
 	init_template();
 	init_constants();
@@ -5904,21 +5416,8 @@ var init_render = __esmMin((() => {
 	mounted_components = /* @__PURE__ */ new WeakMap();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/validate.js
-/**
-* @template T
-* @param {T} snippet
-* @param {boolean} [optional]
-* @returns {T}
-*/
-function validate_snippet(snippet, optional = false) {
-	if (snippet == null) {
-		if (!optional) invalid_snippet_nullish();
-	} else if (typeof snippet !== "function" || snippet === Function.prototype.call || snippet === Function.prototype.apply || snippet === Function.prototype.bind) invalid_snippet();
-	return snippet;
-}
 var init_validate$1 = __esmMin((() => {
 	init_utils$1();
-	init_warnings();
 	init_errors$1();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/blocks/branches.js
@@ -6002,8 +5501,6 @@ var init_branches = __esmMin((() => {
 						resume_effect(offscreen.effect);
 						this.#onscreen.set(key, offscreen.effect);
 						this.#offscreen.delete(key);
-						if (dev_fallback_default)
- /** @type {any} */ get_last_child(offscreen.fragment)[HMR_ANCHOR] = this.anchor;
 						remove_node(get_last_child(offscreen.fragment));
 						insert_before(this.anchor, offscreen.fragment);
 						onscreen = offscreen.effect;
@@ -6340,7 +5837,6 @@ function snippet(node, get_snippet, ...args) {
 	var branches = new BranchManager(node);
 	block(() => {
 		const snippet = get_snippet() ?? null;
-		if (dev_fallback_default) validate_snippet(snippet);
 		branches.ensure(snippet, snippet && ((anchor) => snippet(anchor, ...args)));
 	}, EFFECT_TRANSPARENT);
 }
@@ -6381,7 +5877,6 @@ var init_snippet = __esmMin((() => {
 	init_hydration();
 	init_reconciler();
 	init_template();
-	init_warnings$1();
 	init_errors();
 	init_esm_env();
 	init_operations();
@@ -6399,38 +5894,10 @@ var init_index_client = __esmMin((() => {
 	init_client();
 	init_errors();
 	init_context();
-	init_esm_env();
 	init_batch();
 	init_hydratable();
 	init_render();
 	init_snippet();
-	if (dev_fallback_default) {
-		/**
-		* @param {string} rune
-		*/
-		function throw_rune_error(rune) {
-			if (!(rune in globalThis)) {
-				/** @type {any} */
-				let value;
-				Object.defineProperty(globalThis, rune, {
-					configurable: true,
-					get: () => {
-						if (value !== void 0) return value;
-						rune_outside_svelte(rune);
-					},
-					set: (v) => {
-						value = v;
-					}
-				});
-			}
-		}
-		throw_rune_error("$state");
-		throw_rune_error("$effect");
-		throw_rune_error("$derived");
-		throw_rune_error("$inspect");
-		throw_rune_error("$props");
-		throw_rune_error("$bindable");
-	}
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/attachments/index.js
 var init_attachments$1 = __esmMin((() => {
@@ -6443,7 +5910,6 @@ var init_assign = __esmMin((() => {
 	init_constants();
 	init_utils$1();
 	init_runtime();
-	init_warnings$1();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dev/css.js
 var init_css$1 = __esmMin((() => {
@@ -6463,7 +5929,6 @@ var init_ownership = __esmMin((() => {
 	init_utils$2();
 	init_constants();
 	init_context();
-	init_warnings$1();
 	init_utils$1();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dev/legacy.js
@@ -6503,7 +5968,6 @@ var init_await = __esmMin((() => {
 	init_batch();
 	init_branches();
 	init_async$1();
-	init_esm_env();
 	init_runtime();
 	init_error_handling();
 }));
@@ -6734,7 +6198,6 @@ function each(node, flags, get_collection, get_key, render_fn, fallback_fn = nul
 		var collection = get_collection();
 		return is_array(collection) ? collection : collection == null ? [] : array_from(collection);
 	});
-	if (dev_fallback_default) tag(each_array, "{#each ...}");
 	/** @type {Map<Batch, Set<any>>} */
 	var pending = /* @__PURE__ */ new Map();
 	var first_run = true;
@@ -6819,10 +6282,6 @@ function each(node, flags, get_collection, get_key, render_fn, fallback_fn = nul
 				}
 				var value = array[index];
 				var key = get_key(value, index);
-				if (dev_fallback_default) {
-					var key_again = get_key(value, index);
-					if (key !== key_again) each_key_volatile(String(index), String(key), String(key_again));
-				}
 				var item = first_run ? null : items.get(key);
 				if (item) {
 					if (item.v) internal_set(item.v, value);
@@ -6850,10 +6309,7 @@ function each(node, flags, get_collection, get_key, render_fn, fallback_fn = nul
 				if (length === 0) batch.unskip_effect(fallback);
 				else batch.skip_effect(fallback);
 			}
-			if (length > keys.size) {
-				if (dev_fallback_default) validate_each_keys(array, get_key);
-				else each_key_duplicate("", "", "");
-			}
+			if (length > keys.size) each_key_duplicate("", "", "");
 			if (hydrating && length > 0) set_hydrate_node(skip_nodes());
 			if (!first_run) {
 				pending.set(batch, keys);
@@ -7052,9 +6508,6 @@ function reconcile(state, array, anchor, flags, get_key) {
 function create_item(items, anchor, value, key, index, render_fn, flags, get_collection) {
 	var v = (flags & 1) !== 0 ? (flags & 16) === 0 ? /* @__PURE__ */ mutable_source(value, false, false) : source(value) : null;
 	var i = (flags & 2) !== 0 ? source(index) : null;
-	if (dev_fallback_default && v) v.trace = () => {
-		get_collection()[i?.v ?? index];
-	};
 	return {
 		v,
 		i,
@@ -7094,27 +6547,6 @@ function link(state, prev, next) {
 	if (next === null) state.effect.last = prev;
 	else next.prev = prev;
 }
-/**
-* @param {Array<any>} array
-* @param {(item: any, index: number) => string} key_fn
-* @returns {void}
-*/
-function validate_each_keys(array, key_fn) {
-	const keys = /* @__PURE__ */ new Map();
-	const length = array.length;
-	for (let i = 0; i < length; i++) {
-		const key = key_fn(array[i], i);
-		if (keys.has(key)) {
-			const a = String(keys.get(key));
-			const b = String(i);
-			/** @type {string | null} */
-			let k = String(key);
-			if (k.startsWith("[object ")) k = null;
-			each_key_duplicate(a, b, k);
-		}
-		keys.set(key, i);
-	}
-}
 var offscreen_anchors, dom_weak_key;
 var init_each = __esmMin((() => {
 	init_constants$1();
@@ -7141,9 +6573,7 @@ var init_html = __esmMin((() => {
 	init_effects();
 	init_hydration();
 	init_template();
-	init_warnings$1();
 	init_utils$1();
-	init_esm_env();
 	init_context();
 	init_operations();
 	init_runtime();
@@ -7152,7 +6582,6 @@ var init_html = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/blocks/slot.js
 var init_slot = __esmMin((() => {
-	init_esm_env();
 	init_elements();
 	init_hydration();
 	init_operations();
@@ -7201,7 +6630,6 @@ var init_svelte_component = __esmMin((() => {
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/timing.js
 var init_timing = __esmMin((() => {
 	init_utils$2();
-	init_esm_env();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/loop.js
 var init_loop = __esmMin((() => {
@@ -7226,7 +6654,6 @@ var init_svelte_element = __esmMin((() => {
 	init_render();
 	init_runtime();
 	init_context();
-	init_esm_env();
 	init_constants();
 	init_template();
 	init_utils$1();
@@ -7235,7 +6662,6 @@ var init_svelte_element = __esmMin((() => {
 	init_elements();
 	init_state();
 	init_utils$2();
-	init_warnings$1();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/blocks/svelte-head.js
 var init_svelte_head = __esmMin((() => {
@@ -7246,7 +6672,6 @@ var init_svelte_head = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/css.js
 var init_css = __esmMin((() => {
-	init_esm_env();
 	init_css$1();
 	init_effects();
 	init_operations();
@@ -7309,7 +6734,6 @@ var init_select$1 = __esmMin((() => {
 	init_shared$1();
 	init_proxy();
 	init_utils$2();
-	init_warnings$1();
 	init_batch();
 	init_operations();
 	init_state();
@@ -7371,7 +6795,7 @@ function set_attribute(element, attribute, value, skip_warning) {
 	if (hydrating) {
 		attributes[attribute] = get_attribute(element, attribute);
 		if (attribute === "src" || attribute === "srcset" || attribute === "href" && node_name(element) === LINK_TAG) {
-			if (!skip_warning) check_src_in_dev_hydration(element, attribute, value ?? "");
+			if (!skip_warning);
 			return;
 		}
 	}
@@ -7410,41 +6834,6 @@ function get_setters(element) {
 	}
 	return setters;
 }
-/**
-* @param {any} element
-* @param {string} attribute
-* @param {string} value
-*/
-function check_src_in_dev_hydration(element, attribute, value) {
-	if (!dev_fallback_default || current_renderer != null) return;
-	if (attribute === "srcset" && srcset_url_equal(element, value)) return;
-	if (src_url_equal(get_attribute(element, attribute) ?? "", value)) return;
-	hydration_attribute_changed(attribute, element.outerHTML.replace(element.innerHTML, element.innerHTML && "..."), String(value));
-}
-/**
-* @param {string} element_src
-* @param {string} url
-* @returns {boolean}
-*/
-function src_url_equal(element_src, url) {
-	if (element_src === url || current_renderer != null) return true;
-	return new URL(element_src, document.baseURI).href === new URL(url, document.baseURI).href;
-}
-/** @param {string} srcset */
-function split_srcset(srcset) {
-	return srcset.split(",").map((src) => src.trim().split(" ").filter(Boolean));
-}
-/**
-* @param {HTMLSourceElement | HTMLImageElement} element
-* @param {string} srcset
-* @returns {boolean}
-*/
-function srcset_url_equal(element, srcset) {
-	if (current_renderer != null) return true;
-	var element_urls = split_srcset(element.srcset);
-	var urls = split_srcset(srcset);
-	return urls.length === element_urls.length && urls.every(([url, width], i) => width === element_urls[i][1] && (src_url_equal(element_urls[i][0], url) || src_url_equal(url, element_urls[i][0])));
-}
 var IS_CUSTOM_ELEMENT, IS_HTML, LINK_TAG, setters_cache, empty_setters;
 var init_attributes = __esmMin((() => {
 	init_esm_env();
@@ -7452,7 +6841,7 @@ var init_attributes = __esmMin((() => {
 	init_utils$2();
 	init_events();
 	init_misc$1();
-	init_warnings$1();
+	init_warnings();
 	init_constants();
 	init_task();
 	init_utils$1();
@@ -7486,7 +6875,6 @@ var init_document = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/bindings/input.js
 var init_input = __esmMin((() => {
-	init_esm_env();
 	init_effects();
 	init_shared$1();
 	init_errors();
@@ -7637,7 +7025,6 @@ var init_store = __esmMin((() => {
 	init_runtime();
 	init_effects();
 	init_sources();
-	init_esm_env();
 	is_store_binding = false;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/reactivity/props.js
@@ -7717,7 +7104,6 @@ function prop(props, key, flags, fallback) {
 		overridden = false;
 		return getter();
 	});
-	if (dev_fallback_default) d.label = key;
 	if (bindable) get(d);
 	var parent_effect = active_effect;
 	return (function(value, mutation) {
@@ -7749,7 +7135,6 @@ var init_props = __esmMin((() => {
 var init_validate = __esmMin((() => {
 	init_context();
 	init_effects();
-	init_warnings$1();
 	init_store();
 	init_async$1();
 }));
@@ -7762,8 +7147,6 @@ var init_legacy_client = __esmMin((() => {
 	init_batch();
 	init_utils$2();
 	init_errors();
-	init_warnings$1();
-	init_esm_env();
 	init_context();
 	init_flags();
 	init_status();
@@ -7781,7 +7164,6 @@ var init_custom_element = __esmMin((() => {
 var init_console_log = __esmMin((() => {
 	init_constants();
 	init_clone();
-	init_warnings$1();
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/index.js

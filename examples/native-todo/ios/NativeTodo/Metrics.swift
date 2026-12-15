@@ -1,5 +1,6 @@
 import Darwin
 import QuartzCore
+import Ternnative
 import UIKit
 
 /// Metrics logs what the spike measures, to the console and to
@@ -40,7 +41,7 @@ enum Metrics {
         let link = Ticker { link in
             link.invalidate()
             mark("first frame")
-            log("memory: \(memoryMB()) MB")
+            log("memory: \(memoryMB()) MB; go \(TernnativeMemory())")
             done()
         }
         link.start()
@@ -151,7 +152,7 @@ final class Bench {
             return
         }
         report("rows open", [host.send(tab.node, "click")])
-        Metrics.log("rows: \(host.views.count) views, memory \(Metrics.memoryMB()) MB")
+        Metrics.log("rows: \(host.views.count) views, memory \(Metrics.memoryMB()) MB; go \(TernnativeMemory())")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             var typing: [(Double, Double, Int)] = []
             if let field = self.sorted(TernField.self).first {
@@ -217,7 +218,10 @@ final class Bench {
                 Metrics.log(
                     "bench scroll: \(Int(maxY)) pt down and up in \(Int(length)) s, \(frames) frames, \(dropped) dropped, worst \(Metrics.ms(worst)) ms (refresh \(Metrics.ms(refresh)) ms), work per frame median \(Metrics.ms(w[w.count / 2])) ms max \(Metrics.ms(w.last ?? 0)) ms, at most \(maxViews) views"
                 )
-                Metrics.log("memory after bench: \(Metrics.memoryMB()) MB")
+                Metrics.log("memory after bench: \(Metrics.memoryMB()) MB; go \(TernnativeMemory())")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    Metrics.log("memory 2 s after bench: \(Metrics.memoryMB()) MB; go \(TernnativeMemory())")
+                }
                 return
             }
             let tri = p < 0.5 ? p * 2 : (1 - p) * 2

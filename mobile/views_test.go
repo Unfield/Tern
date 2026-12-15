@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // host is a host's views as the patches leave them: what the Swift host
@@ -519,5 +520,58 @@ func TestParseOps(t *testing.T) {
 		if _, err := parseOps(bad); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
+	}
+}
+
+// TestParseFlatOps reads operations as the renderer writes them: flat,
+// each kind followed by its arguments, and keeps no substring of the
+// JSON it came in.
+func TestParseFlatOps(t *testing.T) {
+	ops, err := parseOps(` [0, 1, "div", 7,1,"title","a \"b\" é", 4,2,3,0, 6,5,"", 9, 1.0, "click", 2, 8, 11, 1, 2, "/x"] `)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 7 || ops[0].str[2] != "div" || ops[1].str[3] != `a "b" é` || ops[2].num[3] != 0 || ops[2].num[2] != 3 ||
+		ops[3].n != 3 || ops[4].num[1] != 1 || ops[5].num[1] != 8 || ops[6].str[3] != "/x" {
+		t.Fatalf("%+v", ops)
+	}
+	for _, bad := range []string{"[0, 1]", "[99, 1]", `[1, 2, "x" 3]`, "[0, 1, \"div\",]"} {
+		if _, err := parseOps(bad); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+// TestTrim: a bridge returns memory to the system a moment after a call
+// that allocated a lot, and not after one that didn't.
+func TestTrim(t *testing.T) {
+	tr := newTrimmer()
+	tr.after()
+	keep := make([]byte, 2*trimAfter)
+	tr.after()
+	tr.mu.Lock()
+	armed := tr.timer != nil
+	tr.mu.Unlock()
+	if !armed {
+		t.Fatal("no trim after allocating", len(keep))
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tr.mu.Lock()
+		n := tr.trims
+		tr.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the heap wasn't trimmed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	tr.after()
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if tr.timer.Stop() {
+		t.Error("a trim is due without allocating")
 	}
 }

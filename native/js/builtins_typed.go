@@ -97,8 +97,8 @@ func thisBuffer(v Value, name string) *arrayBuffer {
 }
 
 func thisTyped(v Value) *typedArray {
-	if o, ok := v.(*Object); ok && o.typed != nil {
-		return o.typed
+	if o, ok := v.(*Object); ok && o.typedOf() != nil {
+		return o.typedOf()
 	}
 	panic(TypeErrorf("not a TypedArray"))
 }
@@ -120,7 +120,7 @@ func toIndex(v Value, what string) int {
 func newTyped(k *typedKind, proto *Object, buffer *Object, offset, length int) *Object {
 	o := NewObject(proto)
 	o.Class = k.name
-	o.typed = &typedArray{kind: k, buffer: buffer, offset: offset, length: length}
+	o.mut().typed = &typedArray{kind: k, buffer: buffer, offset: offset, length: length}
 	return o
 }
 
@@ -132,7 +132,7 @@ func (rt *Realm) allocTyped(k *typedKind, length int) *Object {
 func (rt *Realm) typedFrom(k *typedKind, proto *Object, vals []Value) *Object {
 	o := newTyped(k, proto, rt.NewArrayBuffer(make([]byte, len(vals)*k.size)), 0, len(vals))
 	for i, v := range vals {
-		o.typed.put(i, v)
+		o.typedOf().put(i, v)
 	}
 	return o
 }
@@ -201,8 +201,8 @@ func (rt *Realm) constructTyped(k *typedKind, proto *Object, args []Value) *Obje
 		}
 		return newTyped(k, proto, src, off, n)
 	}
-	if src.typed != nil {
-		return rt.typedFrom(k, proto, src.typed.values())
+	if src.typedOf() != nil {
+		return rt.typedFrom(k, proto, src.typedOf().values())
 	}
 	if it, ok := src.Get(SymbolIterator).(*Object); ok && it.call != nil {
 		return rt.typedFrom(k, proto, rt.Spread(src))
@@ -221,7 +221,7 @@ func (rt *Realm) setupArrayBuffer() {
 	rt.Global.DefineHidden("ArrayBuffer", ctor)
 	rt.method(ctor, "isView", 1, func(_ Value, args []Value) Value {
 		o, ok := Arg(args, 0).(*Object)
-		return ok && (o.typed != nil || o.Class == "DataView")
+		return ok && (o.typedOf() != nil || o.Class == "DataView")
 	})
 	p := rt.ArrayBufferPrototype
 	p.DefineHidden(SymbolToStringTag, "ArrayBuffer")
@@ -246,8 +246,8 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 	getter("byteOffset", func(t *typedArray) Value { return float64(t.offset) })
 	getter("length", func(t *typedArray) Value { return float64(t.length) })
 	p.DefineAccessor(SymbolToStringTag, rt.NewFunction("get [Symbol.toStringTag]", 0, func(this Value, _ []Value) Value {
-		if o, ok := this.(*Object); ok && o.typed != nil {
-			return o.typed.kind.name
+		if o, ok := this.(*Object); ok && o.typedOf() != nil {
+			return o.typedOf().kind.name
 		}
 		return Undefined
 	}), nil, false)
@@ -306,8 +306,8 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 			panic(RangeErrorf("invalid offset"))
 		}
 		var vals []Value
-		if o, ok := Arg(args, 0).(*Object); ok && o.typed != nil {
-			vals = o.typed.values()
+		if o, ok := Arg(args, 0).(*Object); ok && o.typedOf() != nil {
+			vals = o.typedOf().values()
 		} else {
 			vals = ListFromArrayLike(rt.ToObject(Arg(args, 0)))
 		}
@@ -330,7 +330,7 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 		start := relIndex(Arg(args, 0), t.length, 0)
 		end := max(start, relIndex(Arg(args, 1), t.length, t.length))
 		o := t.create(end - start)
-		copy(o.typed.bytes(), t.bytes()[t.offset+start*t.kind.size:t.offset+end*t.kind.size])
+		copy(o.typedOf().bytes(), t.bytes()[t.offset+start*t.kind.size:t.offset+end*t.kind.size])
 		return o
 	})
 	rt.method(p, "copyWithin", 2, func(this Value, args []Value) Value {
@@ -502,7 +502,7 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 	each("map", func(t *typedArray, cb *Object, ta Value, this Value) Value {
 		o := t.create(t.length)
 		for i := 0; i < t.length; i++ {
-			o.typed.put(i, call(cb, ta, t, i, this))
+			o.typedOf().put(i, call(cb, ta, t, i, this))
 		}
 		return o
 	})
@@ -659,7 +659,7 @@ func (rt *Realm) setupUint8Base64(k *typedKind) {
 			panic(SyntaxErrorf("%s", err))
 		}
 		o := rt.allocTyped(k, len(data))
-		copy(o.typed.bytes(), data)
+		copy(o.typedOf().bytes(), data)
 		return o
 	})
 	rt.method(k.ctor, "fromHex", 1, func(_ Value, args []Value) Value {
@@ -672,7 +672,7 @@ func (rt *Realm) setupUint8Base64(k *typedKind) {
 			panic(SyntaxErrorf("invalid hex string"))
 		}
 		o := rt.allocTyped(k, len(data))
-		copy(o.typed.bytes(), data)
+		copy(o.typedOf().bytes(), data)
 		return o
 	})
 	rt.method(k.proto, "toBase64", 0, func(this Value, args []Value) Value {
@@ -690,8 +690,8 @@ func (rt *Realm) setupUint8Base64(k *typedKind) {
 }
 
 func thisUint8(v Value, k *typedKind) *typedArray {
-	if o, ok := v.(*Object); ok && o.typed != nil && o.typed.kind == k {
-		return o.typed
+	if o, ok := v.(*Object); ok && o.typedOf() != nil && o.typedOf().kind == k {
+		return o.typedOf()
 	}
 	panic(TypeErrorf("not a Uint8Array"))
 }

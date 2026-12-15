@@ -3,8 +3,10 @@ package mobile
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"path/filepath"
+	goruntime "runtime"
 	"time"
 )
 
@@ -20,10 +22,12 @@ type Bridge struct {
 	// The viewport and props of the last Start, which Reload keeps.
 	width, height float64
 	props         string
+	trim          *trimmer
 }
 
-// NewBridge returns a bridge that starts apps with opts.
-func NewBridge(opts Options) *Bridge { return &Bridge{opts: opts} }
+// NewBridge returns a bridge that starts apps with opts. It sets the Go
+// heap up for a phone: see memory.go.
+func NewBridge(opts Options) *Bridge { return &Bridge{opts: opts, trim: newTrimmer()} }
 
 // SetFonts sets the host's system font, before Start: faces is a JSON
 // list of FontFace, width measures text in them.
@@ -98,6 +102,7 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 		return "", err
 	}
 	b.total = time.Since(t)
+	b.trim.after()
 	return encode(p)
 }
 
@@ -150,6 +155,7 @@ func (b *Bridge) Reload(o Options) (string, error) {
 		return "", err
 	}
 	b.total = time.Since(t)
+	b.trim.after()
 	return encode(append([]Patch{{Op: "reset"}}, p...))
 }
 
@@ -164,6 +170,7 @@ func (b *Bridge) Event(id int, typ, detail string) (string, error) {
 		return "", err
 	}
 	b.total = time.Since(t)
+	b.trim.after()
 	return encode(p)
 }
 
@@ -177,6 +184,7 @@ func (b *Bridge) Scroll(id int, x, y float64) string {
 	t := time.Now()
 	p := b.app.Scroll(id, x, y)
 	b.total = time.Since(t)
+	b.trim.after()
 	s, _ := encode(p)
 	return s
 }
@@ -189,6 +197,7 @@ func (b *Bridge) ScrollScreen(screen, id int, x, y float64) string {
 	t := time.Now()
 	p := b.app.ScrollScreen(screen, id, x, y)
 	b.total = time.Since(t)
+	b.trim.after()
 	s, _ := encode(p)
 	return s
 }
@@ -205,6 +214,7 @@ func (b *Bridge) Tick() (string, error) {
 		return "", err
 	}
 	b.total = time.Since(t)
+	b.trim.after()
 	return encode(p)
 }
 
@@ -219,6 +229,7 @@ func (b *Bridge) Back(id int) (string, error) {
 		return "", err
 	}
 	b.total = time.Since(t)
+	b.trim.after()
 	return encode(p)
 }
 
@@ -230,6 +241,7 @@ func (b *Bridge) Resize(width, height float64) string {
 	t := time.Now()
 	p := b.app.Resize(width, height)
 	b.total = time.Since(t)
+	b.trim.after()
 	s, _ := encode(p)
 	return s
 }
@@ -243,6 +255,19 @@ func (b *Bridge) Stats() string {
 	out, _ := json.Marshal(map[string]any{
 		"total": b.total.Microseconds(), "js": l.JS.Microseconds(), "apply": l.Apply.Microseconds(),
 		"layout": l.Layout.Microseconds(), "diff": l.Diff.Microseconds(), "ops": l.Ops, "patches": l.Patches,
+	})
+	return string(out)
+}
+
+// Memory reports the Go heap, as JSON, in megabytes: what is live, what
+// the heap holds (live and free slots in its spans), and what it took from
+// the system and hasn't given back.
+func (b *Bridge) Memory() string {
+	var m goruntime.MemStats
+	goruntime.ReadMemStats(&m)
+	mb := func(v uint64) float64 { return math.Round(float64(v)/(1<<20)*10) / 10 }
+	out, _ := json.Marshal(map[string]any{
+		"live": mb(m.HeapAlloc), "heap": mb(m.HeapInuse), "kept": mb(m.Sys - m.HeapReleased), "gcs": m.NumGC,
 	})
 	return string(out)
 }

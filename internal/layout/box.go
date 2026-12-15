@@ -42,17 +42,25 @@ type box struct {
 	grid          *tgrid
 	// heights caches measured heights, which nested flex items and table
 	// cells would otherwise measure again at every level.
-	heights map[heightKey]float64
+	heights []heightMemo
 
 	// Live layout (live.go): the parent style the box was built with,
 	// and its frames by constraints.
 	parentStyle *style
-	live        map[heightKey]*liveMemo
+	live        []liveMemo
 }
 
 type heightKey struct {
 	cw float64
 	o  blockOpts
+}
+
+// heightMemo is a measured height and the constraints it was measured
+// with. Boxes keep a few in a slice: maps cost more memory than the
+// lookups save.
+type heightMemo struct {
+	key heightKey
+	h   float64
 }
 
 // Document is a parsed HTML Document ready for layout.
@@ -277,7 +285,7 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	case "header", "footer":
 		if parentElement(n) != nil && !b.inRunning(n) {
 			if st.isInlineLevel() {
-				st = blockified(st)
+				st = b.blockified(st)
 				bx.st = st
 			}
 			bx.kind = kBlock
@@ -408,7 +416,7 @@ func (b *builder) normalize(bx *box) {
 			return
 		}
 		if !inTable && !allSpace(run) {
-			anon := &box{kind: kBlock, st: anonStyle(st), tag: ""}
+			anon := &box{kind: kBlock, st: b.anonStyle(st), tag: ""}
 			anon.children = run
 			out = append(out, anon)
 		}
@@ -419,7 +427,7 @@ func (b *builder) normalize(bx *box) {
 			// Flex items are blocks, whatever their display.
 			flush()
 			if c.kind == kInline || c.st.isInlineLevel() {
-				c.st = blockified(c.st)
+				c.st = b.blockified(c.st)
 				if c.kind == kInline {
 					c.kind = kBlock
 					b.normalize(c)
@@ -437,6 +445,23 @@ func (b *builder) normalize(bx *box) {
 	}
 	flush()
 	bx.children = out
+}
+
+// blockified is st as a block: a flex item's. Live layout shares one copy
+// per style: styles are large, and a list's items have the same.
+func (b *builder) blockified(st *style) *style {
+	if b.live == nil {
+		return blockified(st)
+	}
+	return b.live.derived(&b.live.blocked, st, blockified)
+}
+
+// anonStyle is anonStyle, shared per parent style in live layout.
+func (b *builder) anonStyle(parent *style) *style {
+	if b.live == nil {
+		return anonStyle(parent)
+	}
+	return b.live.derived(&b.live.anon, parent, anonStyle)
 }
 
 func blockified(st *style) *style {

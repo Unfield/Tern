@@ -319,6 +319,9 @@ func Resize(width, height float64) string { return bridge.Resize(width, height) 
 // Stats is where the last call's time went, as JSON, in microseconds.
 func Stats() string { return bridge.Stats() }
 
+// Memory reports the Go heap, as JSON, in megabytes.
+func Memory() string { return bridge.Memory() }
+
 // FontCount returns how many Go fonts views may name.
 func FontCount() int { return bridge.FontCount() }
 

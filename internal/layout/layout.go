@@ -58,6 +58,8 @@ type layouter struct {
 	// live, if not nil, collects frames for a live tree (live.go)
 	// instead of items on the canvas.
 	live *liveCtx
+	// fgBuf is drawLine's slice, reused from line to line.
+	fgBuf []Item
 }
 
 type pendingMarker struct {
@@ -298,14 +300,16 @@ func (l *layouter) block(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	// Measuring doesn't depend on where the box is.
 	key := heightKey{cw, o}
-	if h, ok := b.heights[key]; ok {
-		return h
+	for _, m := range b.heights {
+		if m.key == key {
+			return m.h
+		}
 	}
 	h := l.blockAt(b, x, y, cw, o)
-	if b.heights == nil {
-		b.heights = map[heightKey]float64{}
+	if len(b.heights) == 16 {
+		b.heights = b.heights[:copy(b.heights, b.heights[1:])]
 	}
-	b.heights[key] = h
+	b.heights = append(b.heights, heightMemo{key, h})
 	return h
 }
 

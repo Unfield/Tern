@@ -192,7 +192,9 @@ function viteConfig(options: BuildNativeOptions, out: string, watch: boolean): I
 			...(options.plugins ?? []),
 		],
 		resolve: {
-			conditions: ['svelte-custom-renderer'],
+			// production: esm-env's DEV is false at build time, so Svelte's
+			// development code is left out, not compiled and skipped.
+			conditions: ['svelte-custom-renderer', 'production'],
 			dedupe: ['svelte'],
 			// What the tern Vite plugin gives a Tern app's components.
 			alias: {

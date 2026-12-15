@@ -122,6 +122,7 @@ type App struct {
 	listens   map[int]map[string]bool
 	inputs    map[*html.Node]bool
 	titles    map[*html.Node]bool
+	names     map[string]string // intern
 
 	screens map[int]*screen
 	order   []int // the screens, bottom of the stack first
@@ -212,7 +213,7 @@ func build(o Options) (*App, error) {
 		fonts: fonts, css: o.CSS, opts: o, appName: o.AppName,
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
-		listens: map[int]map[string]bool{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
+		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
@@ -599,7 +600,7 @@ func (a *App) apply(ops []op) error {
 		id := num(1)
 		switch num(0) {
 		case 0:
-			n := &html.Node{Type: html.ElementNode, Data: str(2), DataAtom: atom.Lookup([]byte(str(2)))}
+			n := &html.Node{Type: html.ElementNode, Data: a.intern(str(2)), DataAtom: atom.Lookup([]byte(str(2)))}
 			a.add(id, n)
 			switch n.Data {
 			case "input", "textarea":
@@ -609,7 +610,7 @@ func (a *App) apply(ops []op) error {
 				a.titles[n] = true
 			}
 		case 1:
-			a.add(id, &html.Node{Type: html.TextNode, Data: str(2)})
+			a.add(id, &html.Node{Type: html.TextNode, Data: strings.Clone(str(2))})
 		case 2:
 			a.add(id, &html.Node{Type: html.CommentNode})
 		case 3:
@@ -659,12 +660,12 @@ func (a *App) apply(ops []op) error {
 			}
 		case 6:
 			if n := a.nodes[id]; n != nil {
-				n.Data = str(2)
+				n.Data = strings.Clone(str(2))
 				a.changed(n)
 			}
 		case 7:
 			if n := a.nodes[id]; n != nil {
-				setAttr(n, str(2), str(3))
+				setAttr(n, a.intern(str(2)), strings.Clone(str(3)))
 				a.changed(n)
 			}
 		case 8:
@@ -676,7 +677,7 @@ func (a *App) apply(ops []op) error {
 			if a.listens[id] == nil {
 				a.listens[id] = map[string]bool{}
 			}
-			a.listens[id][str(2)] = true
+			a.listens[id][a.intern(str(2))] = true
 			if n := a.nodes[id]; n != nil {
 				a.changed(n)
 			}
@@ -686,12 +687,12 @@ func (a *App) apply(ops []op) error {
 				a.changed(n)
 			}
 		case 11:
-			a.open(id, num(2), str(3))
+			a.open(id, num(2), strings.Clone(str(3)))
 		case 12:
 			a.close(id)
 		case 13:
 			if sc := a.screens[id]; sc != nil && sc.url != str(2) {
-				sc.url = str(2)
+				sc.url = strings.Clone(str(2))
 				a.out = append(a.out, Patch{Op: "url", S: id, URL: sc.url})
 			}
 		case 14:
@@ -705,6 +706,21 @@ func (a *App) apply(ops []op) error {
 		}
 	}
 	return nil
+}
+
+// intern returns a tag name, attribute name or event type that the
+// tree keeps. The operations' strings point into the JSON they came in,
+// which a kept substring would keep whole; names repeat, so they are
+// shared, and other strings are copied (strings.Clone).
+func (a *App) intern(s string) string {
+	if v, ok := a.names[s]; ok {
+		return v
+	}
+	v := strings.Clone(s)
+	if len(a.names) < 1<<12 {
+		a.names[v] = v
+	}
+	return v
 }
 
 // forget drops a removed node and its subtree from the maps: the

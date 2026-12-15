@@ -82,7 +82,7 @@ func (rt *Realm) GetIC(c *IC, v Value, key string) Value {
 		case string:
 			return Box(float64(rt.Len16(x)))
 		case *Object:
-			if x.array != nil && x.proxy == nil {
+			if x.array != nil && x.proxyOf() == nil {
 				return Box(float64(len(*x.array)))
 			}
 		}
@@ -208,6 +208,9 @@ func (rt *Realm) SetIC(c *IC, obj Value, key string, v Value) {
 			}
 		} else if protosValid(c, o.shape.proto) {
 			o.shape = c.next
+			if len(o.slots) == cap(o.slots) {
+				o.grow()
+			}
 			o.slots = append(o.slots, v)
 			return
 		}

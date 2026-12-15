@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 	"testing"
 
@@ -158,4 +159,27 @@ func BenchmarkScroll1000(b *testing.B) {
 		}
 		a.Scroll(scroller, 0, y)
 	}
+}
+
+// TestMemory bounds what the app keeps for the 1000-row screen: the Go
+// heap after a collection. It was 50 MB before Phase 2's first
+// milestone, about 22 MB after it.
+func TestMemory(t *testing.T) {
+	live := func() float64 {
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return float64(m.HeapAlloc) / (1 << 20)
+	}
+	before := live()
+	a, _, err := New(402, 778, Props(3, 1000, "rows"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mb := live() - before; mb > 30 {
+		t.Errorf("the 1000-row screen keeps %.1f MB", mb)
+	} else {
+		t.Logf("the 1000-row screen keeps %.1f MB", mb)
+	}
+	runtime.KeepAlive(a)
 }

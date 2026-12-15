@@ -64,10 +64,13 @@ func alignOf(item, container *style) string {
 }
 
 func (l *layouter) flexItems(b *box, w float64) []*flexItem {
-	var items []*flexItem
-	for _, c := range b.children {
+	// One allocation for the items: a layout makes many short-lived ones.
+	buf := make([]flexItem, len(b.children))
+	items := make([]*flexItem, 0, len(b.children))
+	for i, c := range b.children {
 		st := c.st
-		it := &flexItem{b: c, m: st.marginsOf(w), grow: st.grow, shrink: st.shrink,
+		it := &buf[i]
+		*it = flexItem{b: c, m: st.marginsOf(w), grow: st.grow, shrink: st.shrink,
 			autoL: st.margin[Left].isAuto(), autoR: st.margin[Right].isAuto()}
 		mn, mx := l.intrinsic(c)
 		outer := it.m[Left] + it.m[Right]

@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"runtime/pprof"
 	"slices"
 	"sort"
@@ -32,7 +33,11 @@ func main() {
 	height := flag.Float64("h", 778, "screen height in points (the safe area of an iPhone 17)")
 	full := flag.Bool("full", false, "lay out the whole tree on every event")
 	prof := flag.String("cpuprofile", "", "write a CPU profile of the warm loops")
+	memprof := flag.String("memprofile", "", "write a heap profile at the end")
 	flag.Parse()
+	if *memprof != "" {
+		runtime.MemProfileRate = 64
+	}
 
 	t := time.Now()
 	o := core.Options()
@@ -44,6 +49,7 @@ func main() {
 	t = time.Now()
 	patches, err := a.Mount(core.Props(*n, *rows, "todos"))
 	check(err)
+	mem("mount")
 	fmt.Printf("realm %v, mount+layout %v (%s), %d patches, %d views\n", boot.Round(time.Microsecond), time.Since(t).Round(time.Microsecond), timing(a.Last), len(patches), len(a.Views()))
 	show(patches, *verbose)
 
@@ -94,6 +100,7 @@ func main() {
 	// The long list.
 	step(fmt.Sprintf("tap %d Zeilen", *rows), find("button", fmt.Sprintf("%d Zeilen", *rows)), "click", "")
 	fmt.Printf("    %d views on the list screen\n", len(a.Views()))
+	mem("list open")
 	note := find("input", "Notiz")
 	text := ""
 	warm(a, fmt.Sprintf("type (%d rows)", *rows), 200, func() {
@@ -129,6 +136,35 @@ func main() {
 	})
 	fmt.Printf("    at most %d views while scrolling\n", maxViews)
 	stop()
+	mem("after the bench")
+	if *memprof != "" {
+		f, err := os.Create(*memprof)
+		check(err)
+		check(pprof.WriteHeapProfile(f))
+		f.Close()
+	}
+	runtime.KeepAlive(a)
+}
+
+// mem prints the Go heap after a collection: what the app keeps.
+func mem(when string) {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	mb := func(v uint64) float64 { return float64(v) / (1 << 20) }
+	fmt.Printf("    memory %s: heap %.1f MB live (spans in use %.1f MB, idle not released %.1f MB), %d objects, sys %.1f MB\n",
+		when, mb(m.HeapAlloc), mb(m.HeapInuse), mb(m.HeapIdle-m.HeapReleased), m.HeapObjects, mb(m.Sys))
+	if os.Getenv("BYSIZE") != "" {
+		var small uint64
+		for _, c := range m.BySize {
+			live := c.Mallocs - c.Frees
+			small += live * uint64(c.Size)
+			if live*uint64(c.Size) > 512<<10 {
+				fmt.Printf("      class %5d: %7d live, %.1f MB\n", c.Size, live, mb(live*uint64(c.Size)))
+			}
+		}
+		fmt.Printf("      small objects %.1f MB, large %.1f MB\n", mb(small), mb(m.HeapAlloc-small))
+	}
 }
 
 // warm runs f rounds times and prints the average time per call.

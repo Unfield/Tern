@@ -28,7 +28,7 @@ func TestFlexMinHeightCenters(t *testing.T) {
 	css := `.b{box-sizing:border-box;display:inline-flex;align-items:center;min-height:40px;padding:4px 12px;line-height:1.2;font-size:14px}`
 	f := NewLive(css, "button{display:inline-block}", mustFonts(t)).Lay(doc.FirstChild, 393, 700)
 	btn := f.Kids[0].Frame.Kids[0].Frame
-	text := btn.Kids[0].Draw
+	text := *btn.Kids[0].Draw
 	if mid := text.Y + text.H/2; mid < 18 || mid > 22 {
 		t.Fatalf("label's middle at %.1f in a %.1f high button", mid, btn.H)
 	}

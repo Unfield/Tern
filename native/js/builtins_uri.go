@@ -80,7 +80,7 @@ func uriDecode(s string, reserved string) string {
 
 func (rt *Realm) setupURIFunctions(g *Object) {
 	uriErr := rt.NewConstructor("URIError", 1, nil, nil, &Object{proto: rt.ErrorPrototype, Class: "Error"})
-	uriErr.construct = func(args []Value, nt *Object) Value {
+	uriErr.mut().construct = func(args []Value, nt *Object) Value {
 		o := OrdinaryCreateFromConstructor(nt, uriErr.Get("prototype").(*Object))
 		o.Class = "Error"
 		if m := Arg(args, 0); m != Undefined {

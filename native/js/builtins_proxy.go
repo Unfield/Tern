@@ -136,7 +136,7 @@ func orUndefinedNull(o *Object) Value {
 // NewProxy is new Proxy(target, handler).
 func (rt *Realm) NewProxy(target, handler *Object) *Object {
 	p := &proxyData{rt: rt, target: target, handler: handler}
-	o := &Object{proto: target.proto, shape: &Shape{dict: true}, proxy: p, Class: target.Class}
+	o := &Object{proto: target.proto, shape: &Shape{dict: true}, x: &objectExt{proxy: p}, Class: target.Class}
 	if target.call != nil {
 		o.realm = rt
 		o.call = func(this Value, args []Value) Value {
@@ -145,8 +145,8 @@ func (rt *Realm) NewProxy(target, handler *Object) *Object {
 			}
 			return p.target.invoke(this, args...)
 		}
-		if target.construct != nil {
-			o.construct = func(args []Value, nt *Object) Value {
+		if target.constructOf() != nil {
+			o.mut().construct = func(args []Value, nt *Object) Value {
 				if nt == o {
 					nt = p.target
 				}
@@ -181,7 +181,7 @@ func (rt *Realm) setupProxy() {
 	rt.method(ctor, "revocable", 2, func(_ Value, args []Value) Value {
 		p := rt.NewProxy(toObject(Arg(args, 0), "Proxy target"), toObject(Arg(args, 1), "Proxy handler"))
 		revoke := rt.NewFunction("", 0, func(Value, []Value) Value {
-			p.proxy.handler = nil
+			p.proxyOf().handler = nil
 			return Undefined
 		})
 		return rt.Obj("proxy", p, "revoke", revoke)
@@ -224,8 +224,8 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "getOwnPropertyDescriptor", 2, func(_ Value, args []Value) Value {
 		o := target(args, "getOwnPropertyDescriptor")
-		if o.proxy != nil {
-			return o.proxy.ownDescriptor(ToPropertyKey(Arg(args, 1)))
+		if o.proxyOf() != nil {
+			return o.proxyOf().ownDescriptor(ToPropertyKey(Arg(args, 1)))
 		}
 		return o.descriptor(rt, ToPropertyKey(Arg(args, 1)))
 	})
@@ -236,8 +236,8 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "getPrototypeOf", 1, func(_ Value, args []Value) Value {
 		o := target(args, "getPrototypeOf")
-		if o.proxy != nil {
-			return o.proxy.getPrototypeOf()
+		if o.proxyOf() != nil {
+			return o.proxyOf().getPrototypeOf()
 		}
 		return orUndefinedNull(o.proto)
 	})
@@ -267,13 +267,13 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "construct", 2, func(_ Value, args []Value) Value {
 		f, ok := Arg(args, 0).(*Object)
-		if !ok || f.construct == nil {
+		if !ok || f.constructOf() == nil {
 			panic(TypeErrorf("Reflect.construct target is not a constructor"))
 		}
 		nt := f
 		if len(args) > 2 {
 			n, ok := args[2].(*Object)
-			if !ok || n.construct == nil {
+			if !ok || n.constructOf() == nil {
 				panic(TypeErrorf("Reflect.construct newTarget is not a constructor"))
 			}
 			nt = n

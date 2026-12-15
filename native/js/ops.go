@@ -71,10 +71,10 @@ func (rt *Realm) GetV(v Value, k Value) Value {
 			}
 		}
 	}
-	if o, ok := v.(*Object); ok && o.typed != nil {
+	if o, ok := v.(*Object); ok && o.typedOf() != nil {
 		if n, ok := k.(float64); ok {
-			if i := int(n); float64(i) == n && i >= 0 && i < o.typed.length {
-				return o.typed.at(i)
+			if i := int(n); float64(i) == n && i >= 0 && i < o.typedOf().length {
+				return o.typedOf().at(i)
 			}
 		}
 	}
@@ -113,10 +113,10 @@ func Set(v Value, key PropKey, val Value) {
 
 // SetV is v[k] = val where k is any value.
 func SetV(v Value, k Value, val Value) {
-	if o, ok := v.(*Object); ok && o.typed != nil {
+	if o, ok := v.(*Object); ok && o.typedOf() != nil {
 		if n, ok := k.(float64); ok {
-			if i := int(n); float64(i) == n && i >= 0 && i < o.typed.length {
-				o.typed.put(i, val)
+			if i := int(n); float64(i) == n && i >= 0 && i < o.typedOf().length {
+				o.typedOf().put(i, val)
 				return
 			}
 		}

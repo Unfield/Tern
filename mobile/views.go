@@ -228,7 +228,7 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 			wants = append(wants, want{key: elemKey(vs.a.ids[f.Node]), frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y))})
 			continue
 		}
-		d := &k.Draw
+		d := k.Draw
 		n := draws
 		draws++
 		if skipDraws {

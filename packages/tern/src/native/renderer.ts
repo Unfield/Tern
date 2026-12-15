@@ -7,7 +7,11 @@
 // flush and replays them on its own tree, which it lays out with CSS and
 // turns into native views.
 //
-// Operations, each an array:
+// Operations, each a kind and its arguments. drain returns them flat, one
+// after the other: [0, 5, "div", 4, 1, 5, 0] is a create and an insert.
+// Each kind has a fixed number of arguments (OP_ARGS), so the host can
+// read them without an array per operation, which a long list would make
+// tens of thousands of.
 //   [0, id, tag]            create element
 //   [1, id, text]           create text
 //   [2, id]                 create comment
@@ -23,6 +27,7 @@
 //   [12, screen]            close a screen
 //   [13, screen, url]       a screen shows another URL
 //   [14, id]                focus an element (a text field)
+//   [15, 0, url]            open a URL in the system's browser
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -49,13 +54,16 @@ export interface NativeEvent {
 /** One recorded operation; see the list at the top of this module. */
 export type NativeOp = (string | number)[];
 
-let ops: NativeOp[] = [];
+/** How many arguments each kind of operation has, by kind. */
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2];
+
+let ops: (string | number)[] = [];
 
 /** Every live element by id, so the host can address them in events. */
 export const nodes = new Map<number, NativeNode>();
 
-/** Returns the operations recorded since the last call and forgets them. */
-export function drain(): NativeOp[] {
+/** Returns the operations recorded since the last call, flat, and forgets them. */
+export function drain(): (string | number)[] {
 	const out = ops;
 	ops = [];
 	return out;
@@ -63,10 +71,25 @@ export function drain(): NativeOp[] {
 
 /** Records an operation that isn't Svelte's, such as opening a screen. Experimental. */
 export function record(op: NativeOp): void {
-	ops.push(op);
+	for (const v of op) ops.push(v);
 }
 
 let ids = 0;
+
+/** The attributes of nodes that aren't elements: none. */
+const noAttrs: Record<string, unknown> = Object.freeze({});
+
+/** An element's style object: properties set on it are kept, not applied. */
+export type NativeStyle = Record<string, unknown> & { setProperty(k: string, v: string): void; removeProperty(k: string): void };
+
+const styleProto = {
+	setProperty(this: Record<string, unknown>, k: string, v: string) {
+		this[k] = v;
+	},
+	removeProperty(this: Record<string, unknown>, k: string) {
+		delete this[k];
+	}
+};
 
 // A boolean attribute's value as Svelte passes it: true/false for checked,
 // or a string as in markup ('' means present).
@@ -92,22 +115,27 @@ export class NativeNode {
 	last: NativeNode | null = null;
 	prev: NativeNode | null = null;
 	next: NativeNode | null = null;
-	attrs: Record<string, unknown> = {};
-	/** Svelte's handlers, one per event type. */
-	listeners: Record<string, NativeHandler> = {};
+	/** The attributes of an element; other nodes share an empty, frozen object. */
+	attrs: Record<string, unknown>;
+	// The fields below are on few nodes: they are declared, with their
+	// defaults on the prototype (after the class), so that a node gets
+	// its own only when one is set. An app keeps thousands of nodes.
+	/** Svelte's handlers, one per event type; null until it has one. */
+	declare listeners: Record<string, NativeHandler> | null;
 	/** Handlers added with addEventListener, as use: actions do. */
-	extra: Record<string, ((event: NativeEvent) => void)[]> | null = null;
+	declare extra: Record<string, ((event: NativeEvent) => void)[]> | null;
 	/** The text of a text node or the data of a comment. */
-	text = '';
-	value = '';
-	checked = false;
+	declare text: string;
+	declare value: string;
+	declare checked: boolean;
 	/** A form's value as it was first rendered, for reset(). */
-	defaultValue: string | undefined;
+	declare defaultValue: string | undefined;
+	/** @internal The style object, made when first asked for. */
+	declare _style: NativeStyle | null;
 	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
-	style: Record<string, unknown> & { setProperty(k: string, v: string): void; removeProperty(k: string): void } = {
-		setProperty() {},
-		removeProperty() {}
-	};
+	get style(): NativeStyle {
+		return (this._style ??= Object.create(styleProto) as NativeStyle);
+	}
 
 	/** What kind of node this is. */
 	kind: NativeNodeType;
@@ -116,6 +144,8 @@ export class NativeNode {
 		this.kind = kind;
 		this.tag = tag;
 		this.id = ++ids;
+		// Most nodes are text and anchors: objects for each would add up.
+		this.attrs = kind === 'element' ? {} : noAttrs;
 	}
 
 	get tagName(): string {
@@ -222,7 +252,7 @@ export class NativeNode {
 	focus(): void {
 		if (this.kind === 'element') {
 			focused = this;
-			ops.push([14, this.id]);
+			ops.push(14, this.id);
 		}
 	}
 	blur(): void {
@@ -267,6 +297,16 @@ export class NativeNode {
 	}
 }
 
+Object.assign(NativeNode.prototype, {
+	listeners: null,
+	extra: null,
+	text: '',
+	value: '',
+	checked: false,
+	defaultValue: undefined,
+	_style: null,
+});
+
 /** The element that has the keyboard, as far as the app knows. */
 let focused: NativeNode | null = null;
 
@@ -285,14 +325,14 @@ function setAttr(e: NativeNode, k: string, v: unknown): void {
 		e.value = v == null ? '' : String(v);
 		e.defaultValue ??= e.value;
 	} else if (k === 'checked') e.checked = truthy(v);
-	ops.push([7, e.id, k, v == null ? '' : String(v)]);
+	ops.push(7, e.id, k, v == null ? '' : String(v));
 }
 
 function removeAttr(e: NativeNode, k: string): void {
 	delete e.attrs[k];
 	if (k === 'value') e.value = '';
 	else if (k === 'checked') e.checked = false;
-	ops.push([8, e.id, k]);
+	ops.push(8, e.id, k);
 }
 
 // Selectors, enough for what components look for: compound selectors of
@@ -403,31 +443,31 @@ function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | nu
 const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; text: NativeNode; comment: NativeNode }>({
 	createFragment() {
 		const n = node('fragment');
-		ops.push([3, n.id]);
+		ops.push(3, n.id);
 		return n;
 	},
 	createElement(name) {
 		const n = node('element', name);
-		ops.push([0, n.id, name]);
+		ops.push(0, n.id, name);
 		return n;
 	},
 	createText(data) {
 		const n = node('text');
 		n.text = data;
-		ops.push([1, n.id, data]);
+		ops.push(1, n.id, data);
 		return n;
 	},
 	createComment(data) {
 		const n = node('comment');
 		n.text = data;
-		ops.push([2, n.id]);
+		ops.push(2, n.id);
 		return n;
 	},
 	getNodeType: (n) => n.kind,
 	getText: (n) => n.text,
 	setText(n, text) {
 		n.text = text;
-		ops.push([6, n.id, text]);
+		ops.push(6, n.id, text);
 	},
 	getAttribute: (e, k) => (k in e.attrs ? String(e.attrs[k]) : null),
 	setAttribute: setAttr,
@@ -449,21 +489,21 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 			detach(n);
 			insertBefore(parent, n, anchor);
 		}
-		ops.push([4, parent.id, n.id, anchor ? anchor.id : 0]);
+		ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
 	},
 	remove(n) {
 		detach(n);
 		forget(n);
-		ops.push([5, n.id]);
+		ops.push(5, n.id);
 	},
 	addEventListener(target, type, handler: NativeHandler) {
-		target.listeners[type] = handler;
-		ops.push([9, target.id, type]);
+		(target.listeners ??= {})[type] = handler;
+		ops.push(9, target.id, type);
 	},
 	removeEventListener(target, type, handler: NativeHandler) {
-		if (target.listeners[type] !== handler) return;
+		if (target.listeners?.[type] !== handler) return;
 		delete target.listeners[type];
-		ops.push([10, target.id, type]);
+		ops.push(10, target.id, type);
 	},
 });
 
@@ -506,7 +546,7 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 	};
 	// A detail's own preventDefault (an Event passed to dispatchEvent) is replaced.
 	for (let n: NativeNode | null = target; n && !stopped; n = n.parent) {
-		const h = n.listeners[type];
+		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
 		if (!h && !more) continue;
 		event.currentTarget = n;

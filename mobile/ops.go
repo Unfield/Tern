@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // op is one renderer operation: a JSON array of numbers and strings,
@@ -14,9 +15,15 @@ type op struct {
 	n   int
 }
 
-// parseOps parses a JSON array of operations. It is a small scanner:
-// mounting a long list makes tens of thousands of operations, and
-// encoding/json into []any took most of the time it took to apply them.
+// opArgs is how many arguments each kind of operation has, as
+// @ternkit/tern/native's renderer writes them (OP_ARGS there).
+var opArgs = [...]int{2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2}
+
+// parseOps parses a JSON array of operations: flat, each kind followed by
+// its arguments, as the renderer writes them, or (older bundles) an array
+// of arrays. It is a small scanner: mounting a long list makes tens of
+// thousands of operations, and encoding/json into []any took most of the
+// time it took to apply them.
 func parseOps(s string) ([]op, error) {
 	p := opParser{s: s}
 	p.space()
@@ -27,6 +34,9 @@ func parseOps(s string) ([]op, error) {
 	p.space()
 	if p.eat(']') {
 		return out, nil
+	}
+	if p.i < len(p.s) && p.s[p.i] != '[' {
+		return p.flat()
 	}
 	for {
 		p.space()
@@ -70,6 +80,65 @@ func parseOps(s string) ([]op, error) {
 			return nil, p.fail("expected ,")
 		}
 	}
+}
+
+// flat parses the rest of a flat array of operations.
+func (p *opParser) flat() ([]op, error) {
+	out := make([]op, 0, strings.Count(p.s, ",")/3+1)
+	first := true
+	for {
+		p.space()
+		if p.eat(']') {
+			return out, nil
+		}
+		if !first && !p.eat(',') {
+			return nil, p.fail("expected ,")
+		}
+		first = false
+		var o op
+		k, err := p.value(&o)
+		if err != nil {
+			return nil, err
+		}
+		if k < 0 || k >= len(opArgs) {
+			return nil, p.fail("unknown operation")
+		}
+		for range opArgs[k] {
+			p.space()
+			if !p.eat(',') {
+				return nil, p.fail("expected ,")
+			}
+			if _, err := p.value(&o); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, o)
+	}
+}
+
+// value reads a number or a string into o's next element, and returns
+// the number.
+func (p *opParser) value(o *op) (int, error) {
+	p.space()
+	if o.n >= len(o.num) {
+		return 0, p.fail("too many values")
+	}
+	if p.i < len(p.s) && p.s[p.i] == '"' {
+		str, err := p.string()
+		if err != nil {
+			return 0, err
+		}
+		o.str[o.n] = str
+		o.n++
+		return -1, nil
+	}
+	v, err := p.number()
+	if err != nil {
+		return 0, err
+	}
+	o.num[o.n] = v
+	o.n++
+	return v, nil
 }
 
 type opParser struct {

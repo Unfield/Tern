@@ -879,6 +879,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UIScrollViewDelega
         let k = kind(of: v)
         if k == "text" || k == "box" || k == "rect", pool[k, default: []].count < 300 {
             v.removeFromSuperview()
+            // A label in the pool keeps no text, so no bitmap of it: a
+            // label's backing store is its size times the screen's scale
+            // squared, and the pool holds hundreds.
+            (v as? UILabel)?.text = nil
             pool[k, default: []].append(v)
         }
     }

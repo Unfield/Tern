@@ -463,7 +463,12 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		extra = free / float64(gaps)
 	}
 
-	var deco, fg []Item
+	var deco []Item
+	// fg reuses the layouter's slice: a layout draws many lines. A line
+	// with an inline block lays it out, which may draw lines of its own:
+	// those find no slice to reuse and make one.
+	fg := l.fgBuf[:0]
+	l.fgBuf = nil
 	starts := map[*box]float64{}
 	for _, b := range open {
 		starts[b] = x
@@ -481,17 +486,18 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		}
 	}
 	px := x
-	var run *Item
+	var run Item // the text run being drawn, if hasRun
+	hasRun := false
 	runHref := ""
 	flush := func() {
-		if run == nil {
+		if !hasRun {
 			return
 		}
-		fg = append(fg, *run)
+		fg = append(fg, run)
 		if runHref != "" {
 			fg = append(fg, Item{Kind: ILink, X: run.X, Y: y, W: run.W, H: ln.above + ln.below, Href: runHref})
 		}
-		run = nil
+		hasRun = false
 	}
 	for _, p := range ln.pieces {
 		switch p.kind {
@@ -525,11 +531,12 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 				continue
 			}
 			f := l.face(p.st)
-			if run != nil && (run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
+			if hasRun && (run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
 				flush()
 			}
-			if run == nil {
-				run = &Item{Kind: IText, X: px, Y: baseline, Face: f, Size: p.st.fontSize, Color: p.st.color, Spacing: p.st.letterSpacing, Deco: p.st.decoration}
+			if !hasRun {
+				run = Item{Kind: IText, X: px, Y: baseline, Face: f, Size: p.st.fontSize, Color: p.st.color, Spacing: p.st.letterSpacing, Deco: p.st.decoration}
+				hasRun = true
 				runHref = p.href
 			}
 			run.Text += p.text
@@ -569,6 +576,8 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			l.emit(decorationLine(it))
 		}
 	}
+	clear(fg)
+	l.fgBuf = fg[:0]
 	return open
 }
 

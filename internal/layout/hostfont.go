@@ -28,6 +28,15 @@ type HostMeasure func(key string, size float64, text string) float64
 
 // Key names a face for a host: family/weight/style, as "system-ui/600/italic".
 func (f *Face) Key() string {
+	if f.key != "" {
+		return f.key
+	}
+	return faceKey(f)
+}
+
+// faceKey makes a face's Key, which its constructors keep: every frame of
+// a live layout names its font.
+func faceKey(f *Face) string {
 	style := "normal"
 	if f.Italic {
 		style = "italic"
@@ -55,6 +64,7 @@ func (fs *FontSet) AddHost(faces []HostFace, aliases map[string][]string, measur
 		f := &Face{Family: h.Family, Weight: w, Italic: h.Italic, host: true,
 			Ascent: h.Ascent, Descent: h.Descent, lineGap: h.LineGap, CapHeight: h.CapHeight,
 			underlinePosition: h.UnderlinePos, underlineThickness: h.UnderlineThick}
+		f.key = faceKey(f)
 		if f.CapHeight <= 0 {
 			f.CapHeight = f.Ascent * 0.7
 		}

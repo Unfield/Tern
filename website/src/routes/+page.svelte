@@ -77,10 +77,10 @@
 <section class="hero">
 	<div class="backdrop" aria-hidden="true"></div>
 	<div class="container hero-inner">
-		<a class="announce" href="/docs/changelog">
-			<span class="pill">New in 1.30</span>
-			<span class="long">PDF documents and email components, laid out in Go</span>
-			<span class="short">PDFs and email components</span>
+		<a class="announce" href="/docs/native">
+			<span class="pill">New in 1.33</span>
+			<span class="long">Tern Native: your Svelte app on iOS and Android, without a web view</span>
+			<span class="short">Tern Native for iOS and Android</span>
 			<Icon name="arrow-right" size={14} />
 		</a>
 		<h1>Svelte on the client.<br /><span class="grad">Go on the server.</span></h1>

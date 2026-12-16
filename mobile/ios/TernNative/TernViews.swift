@@ -226,6 +226,9 @@ public final class TernImage: UIImageView, TernView {
     public var node = 0
     private(set) var url = ""
     var tap: UITapGestureRecognizer?
+    /// Called once an image loads (true) or fails (false): the element
+    /// gets load or error, as an <img> does.
+    var loaded: ((Bool) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -242,6 +245,7 @@ public final class TernImage: UIImageView, TernView {
         TernImages.shared.load(src) { [weak self] img in
             guard let self, self.url == src else { return }
             self.image = img
+            self.loaded?(img != nil)
         }
     }
 

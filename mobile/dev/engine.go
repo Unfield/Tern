@@ -19,10 +19,14 @@ import (
 )
 
 // prelude is what the bundle needs that QuickJS doesn't have, as the
-// compiled realm has it (queueMicrotask), plus console, which goes to
-// the log.
+// compiled realm has it (queueMicrotask, whose callback's exception
+// fails the call that ran it, rather than rejecting a promise no one
+// sees), plus console, which goes to the log.
 const prelude = `
-globalThis.queueMicrotask ??= (f) => { Promise.resolve().then(f) };
+globalThis.queueMicrotask ??= (f) => {
+	Promise.resolve().then(f).then(undefined, (e) =>
+		e instanceof Error ? __tern_job_error(e.name, e.message, e.stack ?? '') : __tern_job_error('', String(e), ''));
+};
 (() => {
 	const show = (v) => {
 		if (typeof v === 'string') return v;
@@ -47,6 +51,9 @@ function __tern_call(name, a, b, c) {
 type Engine struct {
 	vm  *quickjs.VM
 	src *SourceMap
+	// jobErr is the first exception of a queueMicrotask callback since
+	// the jobs last ran.
+	jobErr *quickjs.Error
 }
 
 // Log receives the app's console output: level is debug, info, warn or
@@ -77,6 +84,17 @@ func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
 		}
 		return nil, nil
 	})
+	if err == nil {
+		err = vm.RegisterHostFunc("__tern_job_error", func(args []any) (any, error) {
+			if e.jobErr == nil && len(args) == 3 {
+				name, _ := args[0].(string)
+				msg, _ := args[1].(string)
+				stack, _ := args[2].(string)
+				e.jobErr = &quickjs.Error{Name: name, Message: msg, Stack: stack}
+			}
+			return nil, nil
+		})
+	}
 	if err == nil {
 		_, err = vm.Eval(prelude+call, quickjs.EvalGlobal)
 	}
@@ -120,6 +138,10 @@ func (e *Engine) Call(name string, args ...any) (string, error) {
 func (e *Engine) jobs() error {
 	if _, err := e.vm.ExecutePendingJobs(); err != nil {
 		return e.scriptError(err)
+	}
+	if je := e.jobErr; je != nil {
+		e.jobErr = nil
+		return e.scriptError(je)
 	}
 	return nil
 }

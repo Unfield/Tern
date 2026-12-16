@@ -1,0 +1,120 @@
+package mobile
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+)
+
+// TestLayers: what the renderer's top-layer attributes become. A modal
+// alertdialog without fields is the system's alert, a modal dialog with
+// one a sheet; an anchored popover floats under its button, as wide as
+// it; a position: fixed element stays on screen; closing sends unlayer.
+func TestLayers(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	open := tr.el("button", "style", "margin: 40px 0 0 20px; width: 120px; height: 30px")
+	tr.insert(open, tr.text("Options"), 0)
+	tr.insert(body, open, 0)
+
+	alert := tr.el("dialog", "role", "alertdialog", "aria-labelledby", "t", "aria-describedby", "m")
+	title := tr.el("h2", "id", "t")
+	tr.insert(title, tr.text("Delete the project?"), 0)
+	msg := tr.el("p", "id", "m")
+	tr.insert(msg, tr.text("It can't be undone."), 0)
+	cancel := tr.el("button", "data-native-role", "cancel")
+	tr.insert(cancel, tr.text("Cancel"), 0)
+	del := tr.el("button", "class", "danger")
+	tr.insert(del, tr.text("Delete"), 0)
+	for _, c := range []int{title, msg, cancel, del} {
+		tr.insert(alert, c, 0)
+	}
+	tr.insert(body, alert, 0)
+
+	sheet := tr.el("dialog", "role", "alertdialog", "style", "background-color: white")
+	tr.insert(sheet, tr.el("input"), 0)
+	tr.insert(body, sheet, 0)
+
+	pop := tr.el("div", "popover", "", "style", "padding: 4px")
+	tr.insert(pop, tr.text("Word wrap"), 0)
+	tr.insert(body, pop, 0)
+
+	toast := tr.el("div", "style", "position: fixed; left: 10px; right: 10px; bottom: 20px; height: 40px")
+	tr.insert(body, toast, 0)
+
+	a, p := buildApp(t, tr, body, false, 1e6)
+	layers := func(ps []Patch) map[string]Patch {
+		out := map[string]Patch{}
+		for _, p := range ps {
+			if p.Op == "layer" || p.Op == "unlayer" {
+				out[p.Op+" "+p.Title] = p
+			}
+		}
+		return out
+	}
+	step := func(ops ...[]any) map[string]Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return layers(a.update())
+	}
+
+	// The fixed element is a layer from the start, where it was laid out.
+	if f, ok := layers(p)["layer fixed"]; !ok || f.DX != 10 || f.DY != 600-20-40 || f.W != 370 {
+		t.Fatalf("fixed layer %+v in %v", f, layers(p))
+	}
+
+	ls := step([]any{7, alert, "open", ""}, []any{7, alert, modalAttr, ""})
+	al, ok := ls["layer alert"]
+	if !ok {
+		t.Fatalf("no alert: %v", ls)
+	}
+	var got layerAlert
+	if err := json.Unmarshal([]byte(al.Arg), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := layerAlert{Title: "Delete the project?", Message: "It can't be undone.", Actions: []alertAction{
+		{Label: "Cancel", N: a.ids[a.nodes[cancel]], Role: "cancel"},
+		{Label: "Delete", N: a.ids[a.nodes[del]], Role: "destructive"},
+	}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("alert %+v, want %+v", got, want)
+	}
+	if ls := step([]any{8, alert, modalAttr}, []any{8, alert, "open"}); ls["unlayer "].N != al.N {
+		t.Errorf("closing the alert: %v", ls)
+	}
+
+	ls = step([]any{7, sheet, "open", ""}, []any{7, sheet, modalAttr, ""})
+	if s, ok := ls["layer sheet"]; !ok || s.W != 390 || s.BG == nil || *s.BG != [4]float64{1, 1, 1, 1} {
+		t.Errorf("a dialog with a field: %v", ls)
+	}
+
+	ls = step([]any{7, pop, popoverAttr, ""}, []any{7, pop, anchorAttr, fmt.Sprintf("%d bottom start 4 1", open)})
+	pl, ok := ls["layer popover"]
+	if !ok || pl.DX != 20 || pl.DY != 40+30+4 || pl.W < 120 || pl.Type != "dismiss" {
+		t.Errorf("popover %+v in %v", pl, ls)
+	}
+}
+
+// TestDocumentElement: attributes of document.documentElement reach
+// every screen's <html>, so that [data-theme] selectors match.
+func TestDocumentElement(t *testing.T) {
+	tr := newTree()
+	doc := tr.el("html")
+	body := tr.el("body")
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	mark := len(tr.ops)
+	tr.op(7, doc, "data-theme", "dark")
+	if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+		t.Fatal(err)
+	}
+	a.update()
+	if v, ok := attr(a.top().root, "data-theme"); !ok || v != "dark" {
+		t.Errorf("data-theme on the screen's <html>: %q %v", v, ok)
+	}
+}

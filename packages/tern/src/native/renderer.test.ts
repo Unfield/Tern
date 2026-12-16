@@ -147,3 +147,124 @@ describe('native renderer: gestures and feedback', () => {
 		expect(seen.length).toBe(4);
 	});
 });
+
+describe('native renderer: top layer and DOM helpers', () => {
+	it('opens and closes popovers with attributes Go shows them by, and fires toggle', () => {
+		drain();
+		const p = element('div');
+		const states: string[] = [];
+		p.addEventListener('toggle', (e) => states.push(String((e as unknown as { newState: string }).newState)));
+		p.showPopover();
+		p.showPopover();
+		expect(p.matches(':popover-open')).toBe(true);
+		expect(p.togglePopover()).toBe(false);
+		expect(states).toEqual(['open', 'closed']);
+		expect(ops().filter((o) => o[0] === 7 || o[0] === 8)).toEqual([
+			[7, p.id, 'tern-popover-open', ''],
+			[8, p.id, 'tern-popover-open'],
+		]);
+	});
+
+	it('shows a modal dialog, and closes it with cancel then close when the host dismisses it', () => {
+		const d = element('dialog');
+		const seen: string[] = [];
+		d.addEventListener('cancel', () => seen.push('cancel'));
+		d.addEventListener('close', () => seen.push('close'));
+		d.showModal();
+		expect(d.open).toBe(true);
+		expect(d.hasAttribute('tern-modal')).toBe(true);
+		dispatch(d.id, 'dismiss');
+		expect(seen).toEqual(['cancel', 'close']);
+		expect(d.open).toBe(false);
+		expect(d.hasAttribute('tern-modal')).toBe(false);
+	});
+
+	it('keeps a dialog open when cancel is prevented', () => {
+		const d = element('dialog');
+		d.addEventListener('cancel', (e) => e.preventDefault());
+		d.showModal();
+		d.requestClose();
+		expect(d.open).toBe(true);
+		d.close('done');
+		expect(d.open).toBe(false);
+		expect(d.returnValue).toBe('done');
+	});
+
+	it('dismisses a popover as a press outside it and Escape do', () => {
+		const p = element('div');
+		const heard: string[] = [];
+		const down = (e: { target: unknown }) => heard.push(e.target === document.documentElement ? 'outside' : 'inside');
+		document.addEventListener('pointerdown', down as never, true);
+		p.addEventListener('keydown', (e) => heard.push(String((e as unknown as { key: string }).key)));
+		p.showPopover();
+		dispatch(p.id, 'dismiss');
+		document.removeEventListener('pointerdown', down as never, true);
+		expect(heard).toEqual(['outside', 'Escape']);
+		expect(p.matches(':popover-open')).toBe(false);
+	});
+
+	it('anchors an element to another or to a point', () => {
+		drain();
+		const a = element('button');
+		const p = element('div');
+		p.anchorTo(a, { side: 'bottom', align: 'end', offset: 4, matchWidth: true });
+		p.anchorTo({ x: 10.4, y: 20.6 });
+		p.anchorTo(null);
+		expect(ops().filter((o) => o[0] === 7 || o[0] === 8)).toEqual([
+			[7, p.id, 'tern-anchor', `${a.id} bottom end 4 1`],
+			[7, p.id, 'tern-anchor', '@10,21 bottom start 6 0'],
+			[8, p.id, 'tern-anchor'],
+		]);
+	});
+
+	it('has classList, className and dataset over the attributes', () => {
+		const e = element('div');
+		e.classList.add('a', 'b');
+		e.classList.toggle('a');
+		e.classList.remove('missing');
+		expect(e.className).toBe('b');
+		expect(e.classList.contains('b')).toBe(true);
+		e.dataset.sideOffset = '4';
+		expect(e.getAttribute('data-side-offset')).toBe('4');
+		expect(e.dataset.sideOffset).toBe('4');
+		delete e.dataset.sideOffset;
+		expect(e.hasAttribute('data-side-offset')).toBe(false);
+	});
+
+	it('answers instanceof for the DOM classes by tag', () => {
+		const i = element('input');
+		const d = element('dialog');
+		expect(i instanceof HTMLInputElement).toBe(true);
+		expect(i instanceof HTMLElement).toBe(true);
+		expect(d instanceof HTMLDialogElement).toBe(true);
+		expect(d instanceof HTMLInputElement).toBe(false);
+	});
+
+	it('accepts scrolling calls without scrolling', () => {
+		const e = element('div');
+		expect(() => {
+			e.scrollTo({ left: 10, behavior: 'smooth' });
+			e.scrollBy(0, 10);
+			e.scrollIntoView();
+		}).not.toThrow();
+	});
+
+	it('validates as the DOM does: a custom error, required, a form', () => {
+		const f = element('form');
+		const i = element('input');
+		f.appendChild(i);
+		i.setAttribute('required', '');
+		let invalid = 0;
+		i.addEventListener('invalid', () => invalid++);
+		expect(i.validity.valueMissing).toBe(true);
+		expect(f.checkValidity()).toBe(false);
+		i.value = 'x';
+		expect(i.checkValidity()).toBe(true);
+		i.setCustomValidity('Taken');
+		expect(i.validationMessage).toBe('Taken');
+		expect(i.reportValidity()).toBe(false);
+		i.setCustomValidity('');
+		expect(f.checkValidity()).toBe(true);
+		expect(invalid).toBe(2);
+	});
+});

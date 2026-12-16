@@ -7,7 +7,7 @@
 // document. Evaluated after timers.ts and before the server's polyfills
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
-import { activeElement, byId, record, type NativeNode } from './renderer.js';
+import { activeElement, byId, createElement, documentListeners, documentNode, NativeNode, record, type NativeEvent } from './renderer.js';
 import { Blob, File, toBase64 } from './blob.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
@@ -407,20 +407,124 @@ g.FormData = FormData;
 g.location = loc;
 // Enough of document for components that look an element up by id or ask
 // what has focus. There is no document tree: each screen is its own.
+// Its element, <html>, carries attributes to every screen's root
+// (data-theme, lang); listeners hear events that bubble from any screen,
+// and the presses a tap starts (renderer.ts).
+type Listener = ((e: NativeEvent) => void) | { handleEvent(e: NativeEvent): void };
+const wrapped = new WeakMap<object, (e: NativeEvent) => void>();
+const capturing = (o?: boolean | { capture?: boolean }) => (typeof o === 'boolean' ? o : !!o?.capture);
+// Nodes that are no screen's: document.body and document.head, for code
+// that appends an announcer or a style to them.
+let body: NativeNode | null = null;
+let head: NativeNode | null = null;
 g.document ??= {
 	getElementById: byId,
 	get activeElement() {
 		return activeElement();
 	},
+	get documentElement() {
+		return documentNode();
+	},
+	get body() {
+		return (body ??= new NativeNode('element', 'body'));
+	},
+	get head() {
+		return (head ??= new NativeNode('element', 'head'));
+	},
+	createElement,
+	createTextNode: (data: string) => Object.assign(new NativeNode('text'), { text: String(data) }),
 	querySelector: () => null,
 	querySelectorAll: () => [],
-	addEventListener() {},
-	removeEventListener() {},
+	addEventListener(type: string, fn: Listener | null, options?: boolean | { capture?: boolean }) {
+		if (!fn) return;
+		let f = typeof fn === 'function' ? fn : wrapped.get(fn);
+		if (!f) {
+			const obj = fn as { handleEvent(e: NativeEvent): void };
+			f = (e: NativeEvent) => obj.handleEvent(e);
+			wrapped.set(fn, f);
+		}
+		const list = documentListeners.get(type) ?? [];
+		const capture = capturing(options);
+		if (!list.some((l) => l.fn === f && l.capture === capture)) list.push({ fn: f, capture });
+		documentListeners.set(type, list);
+	},
+	removeEventListener(type: string, fn: Listener | null, options?: boolean | { capture?: boolean }) {
+		if (!fn) return;
+		const f = typeof fn === 'function' ? fn : wrapped.get(fn);
+		const capture = capturing(options);
+		const list = documentListeners.get(type);
+		if (list) documentListeners.set(type, list.filter((l) => !(l.fn === f && l.capture === capture)));
+	},
+	execCommand: () => false,
+	hasFocus: () => true,
+	visibilityState: 'visible',
+	hidden: false,
 	get title() {
 		return '';
 	},
 	set title(_v: string) {}
 };
+
+// The DOM's classes, for instanceof: every node is a NativeNode, and an
+// element is an instance of the classes its tag would make.
+function domClass(name: string, test: (n: NativeNode) => boolean, statics: Record<string, number> = {}) {
+	const C = class {
+		static [Symbol.hasInstance](v: unknown): boolean {
+			return v instanceof NativeNode && test(v);
+		}
+	};
+	Object.defineProperty(C, 'name', { value: name });
+	Object.assign(C, statics);
+	if (g[name] === undefined) g[name] = C;
+}
+const isElement = (n: NativeNode) => n.kind === 'element';
+const svgTags = new Set(['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'g', 'use', 'text', 'defs']);
+domClass('Node', () => true, { ELEMENT_NODE: 1, TEXT_NODE: 3, COMMENT_NODE: 8, DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4, DOCUMENT_POSITION_CONTAINS: 8, DOCUMENT_POSITION_CONTAINED_BY: 16 });
+domClass('Element', isElement);
+domClass('HTMLElement', (n) => isElement(n) && !svgTags.has(n.tag!));
+domClass('SVGElement', (n) => isElement(n) && svgTags.has(n.tag!));
+domClass('SVGAElement', () => false);
+for (const [name, tag] of [
+	['HTMLInputElement', 'input'],
+	['HTMLTextAreaElement', 'textarea'],
+	['HTMLSelectElement', 'select'],
+	['HTMLButtonElement', 'button'],
+	['HTMLAnchorElement', 'a'],
+	['HTMLFormElement', 'form'],
+	['HTMLDialogElement', 'dialog'],
+	['HTMLImageElement', 'img'],
+	['HTMLLabelElement', 'label']
+] as const) {
+	domClass(name, (n) => n.tag === tag);
+}
+
+// Observers have nothing to observe natively: layout is Go's, and the
+// host shows what is on screen. ResizeObserver and MutationObserver
+// never call back; IntersectionObserver says once that what it observes
+// is visible, so lazy content loads.
+class NoObserver {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+	takeRecords(): unknown[] {
+		return [];
+	}
+}
+class IntersectionObserver extends NoObserver {
+	#cb: (entries: unknown[], o: IntersectionObserver) => void;
+	constructor(cb: (entries: unknown[], o: IntersectionObserver) => void) {
+		super();
+		this.#cb = cb;
+	}
+	override observe(target?: unknown): void {
+		const entry = { target, isIntersecting: true, intersectionRatio: 1, time: 0 };
+		void Promise.resolve().then(() => this.#cb([entry], this));
+	}
+}
+g.ResizeObserver ??= NoObserver;
+g.MutationObserver ??= NoObserver;
+g.IntersectionObserver ??= IntersectionObserver;
+g.getComputedStyle ??= (el: NativeNode) => el.style;
 // navigator's languages, network and device APIs: webapis.ts.
 g.navigator ??= { userAgent: 'TernNative' };
 // navigator.vibrate, as on the web: a pattern of milliseconds on, off,

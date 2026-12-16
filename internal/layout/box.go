@@ -290,6 +290,9 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	if b.live != nil && st.grid {
 		st = b.live.derived(&b.live.grids, st, gridAsFlex)
 	}
+	if b.live != nil && st.height.u == uPct && parent != nil && parent.height.fixed() {
+		st = b.live.pctHeight(st, parent)
+	}
 	if b.live != nil && st.outOfFlow() && st.isInlineLevel() {
 		st = b.blockified(st) // absolute boxes are blocks
 	}
@@ -394,6 +397,10 @@ func isBlockLevel(c *box) bool {
 }
 
 func (b *builder) children(bx *box, n *html.Node) {
+	pseudo := b.live != nil && len(b.st.author.pseudo) > 0
+	if pseudo {
+		b.generated(bx, n, "before")
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		switch c.Type {
 		case html.ElementNode:
@@ -409,6 +416,9 @@ func (b *builder) children(bx *box, n *html.Node) {
 				bx.children = append(bx.children, &box{kind: kText, st: bx.st, text: transform(c.Data, bx.st.transform)})
 			}
 		}
+	}
+	if pseudo {
+		b.generated(bx, n, "after")
 	}
 	if bx.kind == kBlock {
 		b.normalize(bx)
@@ -670,4 +680,35 @@ func attrPixels(n *html.Node, name string) int {
 		return 0
 	}
 	return int(math.Round(v))
+}
+
+// generated adds n's ::before or ::after (el) to bx, in live layout: a
+// box without an element, so its background and text are drawn in its
+// element's view (a tab's underline, a check mark).
+func (b *builder) generated(bx *box, n *html.Node, el string) {
+	if n.Type != html.ElementNode || n.Data == "input" || n.Data == "select" || n.Data == "textarea" || n.Data == "img" {
+		return
+	}
+	st, text, ok := b.st.computePseudo(n, bx.st, el)
+	if !ok {
+		return
+	}
+	if st.outOfFlow() && st.isInlineLevel() {
+		st = b.blockified(st)
+	}
+	g := &box{st: st, kind: kInline}
+	if st.display != dInline {
+		g.kind = kBlock
+	}
+	if text != "" {
+		g.children = []*box{{kind: kText, st: st, text: transform(text, st.transform)}}
+	}
+	if g.kind == kBlock {
+		b.normalize(g)
+	}
+	if st.outOfFlow() {
+		bx.abs = append(bx.abs, g)
+		return
+	}
+	bx.children = append(bx.children, g)
 }

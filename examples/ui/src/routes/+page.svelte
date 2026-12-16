@@ -184,7 +184,7 @@
 		<Progress value={progress} label="Uploading backup" showLabel />
 		<div class="row">
 			<Button size="sm" variant="secondary" onclick={() => (progress = Math.min(100, progress + 20))}>Advance</Button>
-			<Progress label="Checking" />
+			<Progress label="Checking" class="grow" />
 		</div>
 	</div>
 </section>
@@ -259,6 +259,12 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
+	}
+	/* An indeterminate bar has no width of its own: give it the row's. */
+	@media (display-mode: native) {
+		.row > :global(.grow) {
+			flex: 1 1 8rem;
+		}
 	}
 	.row.wide {
 		gap: 3rem;

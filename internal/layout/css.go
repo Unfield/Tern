@@ -12,6 +12,12 @@ type stylesheet struct {
 	rules []rule
 	page  []decl // @page declarations
 	media Media  // what @media matches; the zero Media is print
+	// spins are the names of @keyframes that rotate (live layout spins
+	// boxes that run them).
+	spins map[string]bool
+	// pseudo are the rules for ::before and ::after, which live layout
+	// generates boxes for.
+	pseudo []rule
 }
 
 type rule struct {
@@ -64,11 +70,18 @@ func (s *stylesheet) parseBlock(css string) {
 			continue
 		}
 		for _, text := range splitOutside(prelude, ',') {
-			sel, ok := parseSelector(text)
+			sel, ok := parseSelectorIn(text, s.media.Width > 0)
 			if !ok {
 				continue
 			}
-			s.rules = append(s.rules, rule{sel: sel, spec: sel.specificity(), order: len(s.rules), decls: decls})
+			r := rule{sel: sel, spec: sel.specificity(), order: len(s.rules), decls: decls}
+			if sel.el != "" {
+				// ::before and ::after (live layout): their own list.
+				r.spec++
+				s.pseudo = append(s.pseudo, r)
+				continue
+			}
+			s.rules = append(s.rules, r)
 		}
 	}
 }
@@ -83,6 +96,13 @@ func (s *stylesheet) atRule(prelude, body string) {
 		}
 	case "supports", "layer", "container":
 		s.parseBlock(body)
+	case "keyframes", "-webkit-keyframes":
+		if strings.Contains(body, "rotate(") {
+			if s.spins == nil {
+				s.spins = map[string]bool{}
+			}
+			s.spins[strings.ToLower(strings.TrimSpace(rest))] = true
+		}
 	case "page":
 		if strings.TrimSpace(rest) == "" {
 			s.page = append(s.page, parseDecls(body)...)
@@ -331,6 +351,9 @@ func parseDecls(s string) []decl {
 type complexSelector struct {
 	parts []compound // right to left
 	combs []byte     // combs[i] joins parts[i] to parts[i+1]: ' ' or '>' or '+' or '~'
+	// el is the pseudo-element it selects, before or after (live
+	// layout), or "": the element.
+	el string
 }
 
 type compound struct {
@@ -385,14 +408,18 @@ func (c compound) specificity() int {
 }
 
 // parseSelector parses one complex selector.
-func parseSelector(s string) (complexSelector, bool) {
+func parseSelector(s string) (complexSelector, bool) { return parseSelectorIn(s, false) }
+
+// parseSelectorIn parses one complex selector; live is a live layout's
+// sheet, where the state pseudo-classes (livePseudo) match.
+func parseSelectorIn(s string, live bool) (complexSelector, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return complexSelector{}, false
 	}
 	var parts []compound
 	var combs []byte
-	p := &selParser{s: s}
+	p := &selParser{s: s, live: live}
 	for {
 		p.skipSpace()
 		if p.done() {
@@ -419,7 +446,7 @@ func parseSelector(s string) (complexSelector, bool) {
 		return complexSelector{}, false
 	}
 	// Store right to left, for matching from the element up.
-	out := complexSelector{}
+	out := complexSelector{el: p.el}
 	for i := len(parts) - 1; i >= 0; i-- {
 		out.parts = append(out.parts, parts[i])
 		if i > 0 {
@@ -433,6 +460,8 @@ type selParser struct {
 	s        string
 	i        int
 	sawSpace bool
+	live     bool
+	el       string // the pseudo-element, which ends the selector
 }
 
 func (p *selParser) done() bool { return p.i >= len(p.s) }
@@ -515,13 +544,29 @@ func (p *selParser) compound() (compound, bool) {
 			c.attrs = append(c.attrs, a)
 			p.i += end + 1
 		case ':':
+			if p.el != "" {
+				return c, false // nothing follows a pseudo-element
+			}
 			p.i++
-			if !p.done() && p.peek() == ':' {
-				return c, false // pseudo-elements are not rendered
+			double := !p.done() && p.peek() == ':'
+			if double {
+				p.i++
 			}
 			name := strings.ToLower(p.ident())
+			if name == "before" || name == "after" {
+				// Live layout generates them; pages don't render them.
+				if !p.live {
+					return c, false
+				}
+				p.el = name
+				continue
+			}
+			if double {
+				return c, false // other pseudo-elements are not rendered
+			}
 			ps := pseudo{name: name}
-			if !p.done() && p.peek() == '(' {
+			switch {
+			case !p.done() && p.peek() == '(':
 				end := matchParen(p.s, p.i)
 				if end < 0 {
 					return c, false
@@ -534,7 +579,7 @@ func (p *selParser) compound() (compound, bool) {
 						ps.name = "is"
 					}
 					for _, a := range splitOutside(arg, ',') {
-						sel, ok := parseSelector(a)
+						sel, ok := parseSelectorIn(a, p.live)
 						if !ok {
 							return c, false
 						}
@@ -549,7 +594,9 @@ func (p *selParser) compound() (compound, bool) {
 				default:
 					return c, false
 				}
-			} else if !knownPseudo[name] {
+			case p.live && livePseudo[name]:
+				ps.name = "live:" + name
+			case !knownPseudo[name]:
 				return c, false
 			}
 			c.pseudos = append(c.pseudos, ps)
@@ -571,6 +618,16 @@ var knownPseudo = map[string]bool{
 	"root": true, "empty": true,
 	"hover": true, "focus": true, "active": true, "visited": true, "focus-visible": true, "focus-within": true,
 	"link": true, "any-link": true, "checked": true, "disabled": true,
+}
+
+// livePseudo lists the state pseudo-classes that match in a live
+// layout, from the attributes the native renderer keeps: a checked or
+// disabled control, an open popover (tern-popover-open, which
+// showPopover sets), a modal dialog (tern-modal, from showModal) and an
+// open <details> or <dialog>. Pages never match them, as before.
+var livePseudo = map[string]bool{
+	"checked": true, "disabled": true, "enabled": true,
+	"popover-open": true, "modal": true, "open": true,
 }
 
 func matchParen(s string, open int) int {
@@ -786,8 +843,38 @@ func (p pseudo) matches(n *html.Node) bool {
 		return nthMatches(p.a, p.b, siblingIndex(n, true, true))
 	case "link", "any-link":
 		return n.Data == "a" && attr(n, "href") != ""
+	case "live:checked":
+		v, ok := attrOK(n, "checked")
+		return ok && v != "false" && (n.Data == "input" || n.Data == "option")
+	case "live:disabled":
+		return formControl(n) && disabledAttr(n)
+	case "live:enabled":
+		return formControl(n) && !disabledAttr(n)
+	case "live:popover-open":
+		_, ok := attrOK(n, "tern-popover-open")
+		return ok
+	case "live:modal":
+		_, ok := attrOK(n, "tern-modal")
+		return ok
+	case "live:open":
+		_, ok := attrOK(n, "open")
+		return ok && (n.Data == "details" || n.Data == "dialog")
 	}
 	return false
+}
+
+// formControl reports whether n can be disabled.
+func formControl(n *html.Node) bool {
+	switch n.Data {
+	case "button", "input", "select", "textarea", "fieldset", "option", "optgroup":
+		return true
+	}
+	return false
+}
+
+func disabledAttr(n *html.Node) bool {
+	v, ok := attrOK(n, "disabled")
+	return ok && v != "false"
 }
 
 func nthMatches(a, b, i int) bool {

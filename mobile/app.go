@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ img { display: inline-block }
 a[href] { display: inline-block }
 textarea { min-height: 2.4em }
 option, optgroup { display: none }
-select { padding: 1px 22px 1px 4px; border-radius: 4px }
+select { box-sizing: border-box; padding: 1px 22px 1px 4px; border-radius: 4px }
 input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
 input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
@@ -167,6 +168,13 @@ type App struct {
 	refreshers map[*html.Node]bool
 	refreshOf  map[int]int
 	names      map[string]string // intern
+	// layered are the elements in the top layer (layers.go), and
+	// layerOrder them in the order they opened.
+	layered    map[*html.Node]bool
+	layerOrder []*html.Node
+	// docEl is document.documentElement, which no screen holds: its
+	// attributes (data-theme, lang) are every screen's <html>'s.
+	docEl *html.Node
 
 	screens map[int]*screen
 	order   []int // the screens, bottom of the stack first
@@ -272,7 +280,7 @@ func build(o Options) (*App, error) {
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
-		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{},
+		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
@@ -391,6 +399,13 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 				}
 				a.changed(n)
 			}
+		}
+	}
+	if typ == "dismiss" {
+		// The host closed the layer: the next sync shows it again if it
+		// stays open.
+		for _, sc := range a.screens {
+			sc.views.dropLayer(id)
 		}
 	}
 	args := []any{id, typ}
@@ -651,6 +666,9 @@ func (a *App) open(id, root int, url string) {
 	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true, tab: a.tabOf[id]}
 	delete(a.tabOf, id)
 	sc.views = newViews(a, a.margin)
+	if a.docEl != nil {
+		html0.Attr = append(html0.Attr, a.docEl.Attr...)
+	}
 	a.screens[id] = sc
 	a.byRoot[html0] = sc
 	a.order = append(a.order, id)
@@ -683,7 +701,7 @@ func indexOf(s []int, v int) int {
 
 // newLive makes a screen's layout.
 func (a *App) newLive() *layout.Live {
-	ua := nativeUA
+	ua := nativeUA + layerUA
 	if a.dark() {
 		ua += nativeUADark
 	}
@@ -808,6 +826,10 @@ func (a *App) apply(ops []op) error {
 				a.titles[n] = true
 			case "h1":
 				a.heads[n] = true
+			case "html":
+				if a.docEl == nil {
+					a.docEl = n
+				}
 			}
 		case 1:
 			a.add(id, &html.Node{Type: html.TextNode, Data: strings.Clone(str(2))})
@@ -872,8 +894,15 @@ func (a *App) apply(ops []op) error {
 					a.bars[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
+				case modalAttr, popoverAttr:
+					a.layer(n)
+				case anchorAttr:
+					a.matchWidth(n)
 				}
 				a.changed(n)
+				if n == a.docEl {
+					a.docAttr(k)
+				}
 			}
 		case 8:
 			if n := a.nodes[id]; n != nil {
@@ -885,8 +914,13 @@ func (a *App) apply(ops []op) error {
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
 					}
+				case modalAttr, popoverAttr:
+					a.layer(n)
 				}
 				a.changed(n)
+				if n == a.docEl {
+					a.docAttr(str(2))
+				}
 			}
 		case 9:
 			if a.listens[id] == nil {
@@ -981,6 +1015,12 @@ func (a *App) forget(n *html.Node) {
 	delete(a.bars, n)
 	delete(a.gestures, n)
 	delete(a.refreshers, n)
+	if a.layered[n] {
+		delete(a.layered, n)
+		if i := slices.Index(a.layerOrder, n); i >= 0 {
+			a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
+		}
+	}
 }
 
 // dropEmptyFragment forgets an emptied fragment but its id (node makes
@@ -1253,4 +1293,36 @@ func (a *App) resolve(s string) string {
 		return s
 	}
 	return a.rt.base.ResolveReference(u).String()
+}
+
+// layer notes whether n is in the top layer, after one of its top-layer
+// attributes changed.
+func (a *App) layer(n *html.Node) {
+	if inLayer(n) == a.layered[n] {
+		return
+	}
+	if inLayer(n) {
+		a.layered[n] = true
+		a.layerOrder = append(a.layerOrder, n)
+		return
+	}
+	delete(a.layered, n)
+	if i := slices.Index(a.layerOrder, n); i >= 0 {
+		a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
+	}
+}
+
+// docAttr copies attribute k of document.documentElement to every
+// screen's <html>.
+func (a *App) docAttr(k string) {
+	v, ok := attr(a.docEl, k)
+	for _, sc := range a.screens {
+		if ok {
+			setAttr(sc.root, k, v)
+		} else {
+			removeAttr(sc.root, k)
+		}
+		sc.live.Changed(sc.root)
+		sc.dirty = true
+	}
 }

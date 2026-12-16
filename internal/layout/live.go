@@ -61,10 +61,22 @@ type Look struct {
 	ScrollX, ScrollY bool
 	// NoHit is pointer-events: none: touches go to what is below.
 	NoHit bool
+	// Plain is appearance: none: a control draws no arrow of its own.
+	Plain bool
 	// The element's font, for controls that draw their own text.
 	Font     string
 	FontSize float64
 	Color    [4]float64
+	// Fixed is position: fixed: the frame stays on screen, above the
+	// page, where its layout put it against the viewport.
+	Fixed bool
+	// Spin is the seconds a turn takes when the element runs an infinite
+	// animation whose keyframes rotate it (a spinner); 0 otherwise.
+	Spin float64
+	// Shadow is box-shadow's largest outer shadow: x and y offset, blur
+	// and spread in pixels; ShadowColor its color (alpha 0: none).
+	Shadow      [4]float64
+	ShadowColor [4]float64
 }
 
 // plainLook is the look of a frame without style.
@@ -130,6 +142,8 @@ type Live struct {
 	// blockified (flex items) and anonymous blocks'.
 	blocked, anon map[*style]*style
 	grids         map[*style]*style
+	pcts          map[pctKey]*style
+	pseudo        map[pseudoKey]pseudoStyle
 	looks         map[Look]*Look
 
 	boxes map[*html.Node]*box
@@ -264,14 +278,17 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 			lv.shared = map[sharedKey]*style{}
 		}
 		clear(lv.faces)
-		lv.blocked, lv.anon, lv.grids = nil, nil, nil
+		lv.blocked, lv.anon, lv.grids, lv.pcts, lv.pseudo = nil, nil, nil, nil, nil
 	}
 	if len(lv.faces) > 1<<14 {
 		clear(lv.faces)
 	}
 	lv.pass++
 	d := &Document{Opts: &lv.opts, Fonts: lv.fonts, images: map[string]*Bitmap{}}
-	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, viewport: vp, svg: true}
+	if lv.pseudo == nil && len(lv.css.pseudo) > 0 {
+		lv.pseudo = map[pseudoKey]pseudoStyle{}
+	}
+	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, pseudo: lv.pseudo, viewport: vp, svg: true}
 	b := &builder{d: d, st: st, live: lv}
 	rb := b.element(root, lv.root)
 	clear(lv.dirty)
@@ -319,6 +336,32 @@ func (lv *Live) derived(m *map[*style]*style, st *style, fn func(*style) *style)
 	d := fn(st)
 	(*m)[st] = d
 	return d
+}
+
+// pctHeight resolves a percentage height against the parent's height,
+// when the parent sets one in points (a progress bar's fill in its
+// track). Pages count a percentage height as auto, as before.
+func (lv *Live) pctHeight(st, parent *style) *style {
+	h := parent.height.v
+	if parent.borderBox {
+		h -= parent.frameY(0)
+	}
+	key := pctKey{st, h}
+	if d, ok := lv.pcts[key]; ok {
+		return d
+	}
+	if lv.pcts == nil || len(lv.pcts) > 1<<12 {
+		lv.pcts = map[pctKey]*style{}
+	}
+	d := *st
+	d.height = pt(math.Max(0, st.height.v/100*h))
+	lv.pcts[key] = &d
+	return &d
+}
+
+type pctKey struct {
+	st *style
+	h  float64
 }
 
 // reuse is what the builder asks before it builds an element: the box
@@ -422,8 +465,24 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	f.W, f.H = fb.w*ptToPx, fb.h*ptToPx
 	col := func(c Rgba) [4]float64 { return [4]float64{c.R, c.G, c.B, c.A} }
 	lk := Look{Background: col(st.bg), Opacity: st.opacity, Hidden: st.hidden, Fit: st.objectFit}
+	if st.bg.A == 0 && st.gradientBg.A > 0 {
+		lk.Background = col(st.gradientBg)
+	}
+	lk.Fixed = st.position == pFixed
+	if st.shadowColor.A > 0 {
+		lk.ShadowColor = col(st.shadowColor)
+		for i, v := range st.shadow {
+			lk.Shadow[i] = v * ptToPx
+		}
+	}
+	if st.animName != "" && st.animDur > 0 && c.lv.spins(st.animName) {
+		lk.Spin = st.animDur
+	}
 	for i := range 4 {
 		lk.Radius[i] = st.radius[i] * ptToPx
+		if p := st.radiusPct[i]; p > 0 {
+			lk.Radius[i] = math.Min(p, 50) / 100 * math.Min(fb.w, fb.h) * ptToPx
+		}
 		lk.Padding[i] = fb.pd[i] * ptToPx
 		if s := st.border[i]; s.Visible() {
 			lk.Border[i] = Border{Width: s.Width * ptToPx, Color: col(s.used(st.color))}
@@ -433,9 +492,13 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	lk.Clip = st.clips()
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
 	lk.NoHit = st.noHit
+	lk.Plain = st.plain
 	f.Look = c.lv.look(lk)
 	if dx, dy := relShift(st, fb.cw); dx != 0 || dy != 0 {
 		f.X, f.Y = f.X+dx*ptToPx, f.Y+dy*ptToPx
+	}
+	if t := st.translate; t[0].set || t[1].set {
+		f.X, f.Y = f.X+t[0].of(fb.w)*ptToPx, f.Y+t[1].of(fb.h)*ptToPx
 	}
 	stack(f, st)
 	ext := o.ext
@@ -570,3 +633,6 @@ func ParseColor(s string) ([4]float64, bool) {
 	c, ok := parseColor(s, Rgba{A: 1})
 	return [4]float64{c.R, c.G, c.B, c.A}, ok
 }
+
+// spins reports whether the keyframes named name rotate the element.
+func (lv *Live) spins(name string) bool { return lv.css.spins[name] || lv.ua.spins[name] }

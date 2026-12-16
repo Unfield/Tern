@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -66,7 +67,16 @@ func expand(name, value string) []decl {
 				col = f
 			}
 		}
-		return []decl{one("background-color", col)}
+		g := gradientColor(value)
+		if g == "" {
+			g = "transparent"
+		}
+		return []decl{one("background-color", col), one("-tern-gradient", g)}
+	case "background-image":
+		if g := gradientColor(value); g != "" {
+			return []decl{one("-tern-gradient", g)}
+		}
+		return nil
 	case "font":
 		return expandFont(value)
 	case "flex":
@@ -305,6 +315,11 @@ func parseLength(s string, em, rem float64) (length, bool) {
 	if strings.HasPrefix(s, "calc(") {
 		return parseCalc(s, em, rem)
 	}
+	for _, fn := range [...]string{"min(", "max(", "clamp("} {
+		if strings.HasPrefix(s, fn) && strings.HasSuffix(s, ")") {
+			return parseMinMax(fn[:len(fn)-1], s[len(fn):len(s)-1], em, rem)
+		}
+	}
 	num, u := splitUnit(s)
 	v, err := strconv.ParseFloat(num, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -360,6 +375,30 @@ func parseCalc(s string, em, rem float64) (length, bool) {
 		return pt(a.v - b.v), true
 	}
 	return length{}, false
+}
+
+// parseMinMax parses min(), max() and clamp() of lengths that don't
+// depend on the containing block.
+func parseMinMax(fn, args string, em, rem float64) (length, bool) {
+	parts := splitOutside(args, ',')
+	if len(parts) == 0 || fn == "clamp" && len(parts) != 3 {
+		return length{}, false
+	}
+	vs := make([]float64, len(parts))
+	for i, p := range parts {
+		l, ok := parseLength(p, em, rem)
+		if !ok || !l.fixed() {
+			return length{}, false
+		}
+		vs[i] = l.v
+	}
+	switch fn {
+	case "min":
+		return pt(slices.Min(vs)), true
+	case "max":
+		return pt(slices.Max(vs)), true
+	}
+	return pt(math.Max(vs[0], math.Min(vs[1], vs[2]))), true
 }
 
 func splitUnit(s string) (num, unit string) {
@@ -702,4 +741,23 @@ func parseColorMix(args string, current Rgba) (Rgba, bool) {
 		r, g, b = x.c.R*w1+y.c.R*w2, x.c.G*w1+y.c.G*w2, x.c.B*w1+y.c.B*w2
 	}
 	return Rgba{r, g, b, alpha * alphaScale}, true
+}
+
+// gradientColor returns the first color of a gradient in a background,
+// which live layout paints instead of the gradient; "" if there is none.
+func gradientColor(v string) string {
+	for _, f := range fields(v) {
+		name, args, ok := strings.Cut(f, "(")
+		if !ok || !strings.HasSuffix(strings.ToLower(name), "gradient") {
+			continue
+		}
+		for _, part := range splitOutside(strings.TrimSuffix(args, ")"), ',') {
+			for _, w := range fields(part) {
+				if _, ok := parseColor(w, Rgba{}); ok {
+					return w
+				}
+			}
+		}
+	}
+	return ""
 }

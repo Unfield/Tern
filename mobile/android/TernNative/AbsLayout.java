@@ -45,6 +45,10 @@ public class AbsLayout extends ViewGroup implements TernView {
         setClipToPadding(false);
         setMotionEventSplittingEnabled(false);
         setWillNotDraw(true);
+        // A box that takes focus (a dialog focuses itself) draws no grey
+        // highlight over itself: the web shows a focus ring only where
+        // CSS draws one.
+        if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
     }
 
     @Override public String key() { return key; }

@@ -1,13 +1,15 @@
 <script lang="ts">
 	import '@ternkit/tern/ui/theme.css';
 	import { page } from '@ternkit/tern';
+	import { native } from '@ternkit/tern/device';
 	import { Button, Toaster } from '@ternkit/tern/ui';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
-	let dark = $state(false);
+	// The web gallery starts light; the app follows the phone's appearance.
+	let dark = $state<boolean | undefined>(native ? undefined : false);
 	$effect(() => {
-		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+		if (dark !== undefined) document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 	});
 </script>
 
@@ -31,7 +33,7 @@
 		<a href="/form" aria-current={page.url.pathname === '/form' ? 'page' : undefined}>Form</a>
 		<a href="/editor" aria-current={page.url.pathname === '/editor' ? 'page' : undefined}>Editor</a>
 	</nav>
-	<Button variant="ghost" size="sm" onclick={() => (dark = !dark)} aria-pressed={dark} data-testid="theme">{dark ? 'Light' : 'Dark'} mode</Button>
+	<Button variant="ghost" size="sm" onclick={() => (dark = !dark)} aria-pressed={dark ?? false} data-testid="theme">{dark ? 'Light' : 'Dark'} mode</Button>
 </header>
 
 <main id="main" tabindex="-1">
@@ -111,6 +113,18 @@
 	}
 	main:focus {
 		outline: none;
+	}
+	/* In the app (Tern Native) the tab bar is the navigation, and the
+	   theme follows the phone. */
+	@media (display-mode: native) {
+		header,
+		.skip {
+			display: none;
+		}
+		main {
+			margin: 0.5rem auto;
+			padding: 0 1rem 2rem;
+		}
 	}
 	.skip {
 		position: absolute;

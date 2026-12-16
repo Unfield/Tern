@@ -59,6 +59,11 @@ function fireWindow(type: string, extra: Record<string, unknown> = {}): void {
 	for (const f of [...(windowListeners.get(type) ?? [])]) f(e);
 }
 
+// window and self are the global object, as in a browser: its event
+// methods are window's (code such as a component's hotkey listens on window).
+g.window ??= g;
+g.self ??= g;
+
 g.addEventListener = (type: string, fn: Listener | { handleEvent: Listener } | null) => {
 	if (!fn) return;
 	const f = typeof fn === 'function' ? fn : (e: Record<string, unknown>) => fn.handleEvent(e);

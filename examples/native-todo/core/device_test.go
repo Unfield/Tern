@@ -216,7 +216,8 @@ func TestDeviceAPIs(t *testing.T) {
 				t.Fatalf("file.pick %s", pick.Arg)
 			}
 			h.answer(pick, fmt.Sprintf(`{"value":[{"path":%q,"name":"IMG_0001.jpg","type":"image/jpeg","size":%d,"lastModified":1765900000000}]}`, photo, 3*1024+100))
-			if img := viewOf(a, "image"); img.Src != "file://"+photo || img.Label != "IMG_0001.jpg" {
+			// encodeURI escapes the backslashes of a Windows temp path.
+			if img := viewOf(a, "image"); img.Src != "file://"+strings.ReplaceAll(photo, `\`, "%5C") || img.Label != "IMG_0001.jpg" {
 				t.Fatalf("image %+v", img)
 			}
 			if s := screen(a); !strings.Contains(s, "IMG_0001.jpg · 3 KB") {

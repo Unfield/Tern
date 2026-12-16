@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-16
+
 ### Added
 
 - CSS grid in the layout engine, for PDF documents and Tern Native: `display: grid` and `inline-grid`; `grid-template-columns` and `grid-template-rows` with lengths, percentages, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()`, `repeat()` with a count and `repeat(auto-fill | auto-fit, …)`; `grid-auto-rows`, `grid-auto-columns` and `grid-auto-flow` (`row`, `column`, `dense`); `gap`, `row-gap` and `column-gap`; placement with `grid-row`, `grid-column`, their `-start`/`-end` longhands, `grid-area`, `span` and negative lines; `grid-template-areas` with `grid-area: name` and the `grid-template` and `grid` shorthands; `justify-items`, `justify-self`, `align-items`, `align-self`, `justify-content` and `align-content` on grids. Tracks are sized as the CSS Grid algorithm sizes them (content sizes, spanning items, `fr`, stretched `auto` tracks). A grid on pages breaks between rows and moves a row that doesn't fit to the next page, as table rows do. Not supported: subgrid, masonry and named lines (docs/pdf.md, Grid). Tern UI's `Timeline` and `TraceWaterfall` now work natively.
@@ -834,7 +836,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.32.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.33.0...HEAD
+[1.33.0]: https://github.com/Unfield/Tern/releases/tag/v1.33.0
 [1.32.0]: https://github.com/Unfield/Tern/releases/tag/v1.32.0
 [1.31.0]: https://github.com/Unfield/Tern/releases/tag/v1.31.0
 [1.30.0]: https://github.com/Unfield/Tern/releases/tag/v1.30.0

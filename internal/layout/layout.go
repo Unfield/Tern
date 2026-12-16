@@ -397,6 +397,8 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		ch = ih
 	case st.isFlex():
 		ch = l.flex(b, cx, cy, cw2, cw)
+	case st.isGrid():
+		ch = l.gridLayout(b, cx, cy, cw2, cw, o)
 	case st.display == dTable:
 		ch = l.table(b, cx, cy, cw2)
 	case b.blockKids:
@@ -552,14 +554,14 @@ func breaksAfter(b *box) bool {
 }
 
 func firstChild(b *box) *box {
-	if b.kind != kBlock || !b.blockKids || len(b.children) == 0 || b.st.isFlex() {
+	if b.kind != kBlock || !b.blockKids || len(b.children) == 0 || b.st.isFlex() || b.st.isGrid() {
 		return nil
 	}
 	return b.children[0]
 }
 
 func lastChild(b *box) *box {
-	if b.kind != kBlock || !b.blockKids || len(b.children) == 0 || b.st.isFlex() {
+	if b.kind != kBlock || !b.blockKids || len(b.children) == 0 || b.st.isFlex() || b.st.isGrid() {
 		return nil
 	}
 	return b.children[len(b.children)-1]

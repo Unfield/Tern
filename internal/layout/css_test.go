@@ -267,3 +267,16 @@ func TestDarkMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestGradientColor(t *testing.T) {
+	for v, want := range map[string]string{
+		"linear-gradient(to right, #ccc 1px, transparent 1px)":   "",
+		"linear-gradient(90deg, red 25%, blue 50%)":              "red",
+		"linear-gradient(to right, #ccc 10px, transparent 10px)": "#ccc",
+		"linear-gradient(#eee, transparent)":                     "#eee",
+	} {
+		if got := gradientColor(v); got != want {
+			t.Errorf("%s: %q, want %q", v, got, want)
+		}
+	}
+}

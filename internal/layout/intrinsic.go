@@ -37,6 +37,8 @@ func (l *layouter) intrinsic(b *box) (minW, maxW float64) {
 				mn += cs.min[i]
 				mx += cs.max[i]
 			}
+		case st.isGrid():
+			mn, mx = l.gridIntrinsic(b)
 		case st.isFlex() && st.direction == "row":
 			gap := st.colGap.of(0) * float64(max(0, len(b.children)-1))
 			for _, c := range b.children {

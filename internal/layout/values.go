@@ -18,6 +18,9 @@ func expand(name, value string) []decl {
 		t, r, b, l := boxValues(vals)
 		return []decl{one(prefix+"top"+suffix, t), one(prefix+"right"+suffix, r), one(prefix+"bottom"+suffix, b), one(prefix+"left"+suffix, l)}
 	}
+	if out, ok := expandGrid(name, value); ok {
+		return out
+	}
 	lower := strings.ToLower(value)
 	switch name {
 	case "margin", "padding":
@@ -745,19 +748,45 @@ func parseColorMix(args string, current Rgba) (Rgba, bool) {
 
 // gradientColor returns the first color of a gradient in a background,
 // which live layout paints instead of the gradient; "" if there is none.
+// A hairline pattern, a color ending within 2px and then transparent
+// (TraceWaterfall's grid lines), paints nothing: filling the box with
+// the line's color would hide what is on it.
 func gradientColor(v string) string {
 	for _, f := range fields(v) {
 		name, args, ok := strings.Cut(f, "(")
 		if !ok || !strings.HasSuffix(strings.ToLower(name), "gradient") {
 			continue
 		}
-		for _, part := range splitOutside(strings.TrimSuffix(args, ")"), ',') {
-			for _, w := range fields(part) {
-				if _, ok := parseColor(w, Rgba{}); ok {
-					return w
+		parts := splitOutside(strings.TrimSuffix(args, ")"), ',')
+		for i, part := range parts {
+			for j, w := range fields(part) {
+				if _, ok := parseColor(w, Rgba{}); !ok {
+					continue
 				}
+				if hairline(fields(part)[j+1:], parts[i+1:]) {
+					return ""
+				}
+				return w
 			}
 		}
 	}
 	return ""
+}
+
+// hairline reports whether a color stop ends within 2px (stop) and the
+// stops after it are transparent.
+func hairline(stop, rest []string) bool {
+	if len(stop) == 0 || len(rest) == 0 {
+		return false
+	}
+	l, ok := parseLength(stop[len(stop)-1], 16, 16)
+	if !ok || !l.fixed() || l.v > 2*pxToPt {
+		return false
+	}
+	for _, r := range rest {
+		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(r)), "transparent") {
+			return false
+		}
+	}
+	return true
 }

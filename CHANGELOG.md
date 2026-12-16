@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- CSS grid in the layout engine, for PDF documents and Tern Native: `display: grid` and `inline-grid`; `grid-template-columns` and `grid-template-rows` with lengths, percentages, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()`, `repeat()` with a count and `repeat(auto-fill | auto-fit, …)`; `grid-auto-rows`, `grid-auto-columns` and `grid-auto-flow` (`row`, `column`, `dense`); `gap`, `row-gap` and `column-gap`; placement with `grid-row`, `grid-column`, their `-start`/`-end` longhands, `grid-area`, `span` and negative lines; `grid-template-areas` with `grid-area: name` and the `grid-template` and `grid` shorthands; `justify-items`, `justify-self`, `align-items`, `align-self`, `justify-content` and `align-content` on grids. Tracks are sized as the CSS Grid algorithm sizes them (content sizes, spanning items, `fr`, stretched `auto` tracks). A grid on pages breaks between rows and moves a row that doesn't fit to the next page, as table rows do. Not supported: subgrid, masonry and named lines (docs/pdf.md, Grid). Tern UI's `Timeline` and `TraceWaterfall` now work natively.
+- Layout: `display: contents`: the element has no box, its children are laid out as its parent's.
+
+### Changed
+
+- Layout: `place-items`, `place-self` and `place-content` set their `align-*` and `justify-*` longhands, so `place-items` on a flex container now aligns its items as in browsers. Before, PDF documents ignored it on flex containers.
+- Tern Native: a gradient background that only draws hairlines (a color up to 2px, then `transparent`) shows no color instead of its first one.
+
 ## [1.32.0] - 2026-12-16
 
 ### Added

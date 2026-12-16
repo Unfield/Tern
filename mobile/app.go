@@ -275,6 +275,7 @@ func build(o Options) (*App, error) {
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
 	a.rt.local = localStore(o.DataDir)
+	a.rt.dataDir = o.DataDir
 	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion}
 	a.rt.media = a.matchMedia
 	return a, nil
@@ -447,22 +448,26 @@ func (a *App) flush() ([]op, error) {
 // patches it caused. The host calls it on its main thread after Wake.
 func (a *App) Tick() ([]Patch, error) {
 	var evs []hostEvent
+	var native []Patch // calls of native modules' glue, for the host
 	views := false
 	for _, e := range a.rt.drain() {
-		if e.Kind == viewsEvent {
+		switch e.Kind {
+		case viewsEvent:
 			views = true
-		} else {
+		case nativeEvent, listenEvent:
+			native = append(native, nativePatch(e))
+		default:
 			evs = append(evs, e)
 		}
 	}
 	if len(evs) == 0 {
 		if !views {
-			return nil, nil
+			return native, nil
 		}
 		// Only the views a first sync left for later (see views.more).
 		a.Last = Timing{}
 		a.out = a.out[:0]
-		return a.update(), nil
+		return withNative(native, a.update()), nil
 	}
 	b, err := json.Marshal(evs)
 	if err != nil {
@@ -473,7 +478,17 @@ func (a *App) Tick() ([]Patch, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.after(t, out)
+	p, err := a.after(t, out)
+	return withNative(native, p), err
+}
+
+// withNative puts the glue calls before the patches, without a copy when
+// there are none (nearly always).
+func withNative(native, p []Patch) []Patch {
+	if len(native) == 0 {
+		return p
+	}
+	return append(native, p...)
 }
 
 // Pending reports whether Tick has something to deliver.

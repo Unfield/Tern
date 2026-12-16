@@ -13,11 +13,27 @@
  * <button onclick={() => haptics.impact('light')}>Tap</button>
  * <div use:pan={(e) => (x = e.dx)}>Drag me</div>
  * ```
+ *
+ * Native modules (Go packages with Swift and Java glue, listed in
+ * tern.json's mobile.modules) are nativeModule(name); in a browser their
+ * calls reject with NotSupportedError.
  */
 export { pan } from './pan.js';
 export type { PanEvent, PanHandler } from './pan.js';
 export type { Haptics, ImpactStyle, NotificationType } from './types.js';
+export { call, nativeModule } from './modules.js';
+export type {
+	NativeModuleBase,
+	NativeModuleError,
+	NativeModules,
+	SecureStorage,
+	SecureStorageChange,
+	Unlisten,
+	UntypedModule,
+} from './modules.js';
 import type { Haptics } from './types.js';
+import { nativeModule } from './modules.js';
+import type { SecureStorage } from './modules.js';
 
 /** Whether the app runs natively (Tern Native): false in a browser. */
 export const native: boolean = false;
@@ -32,3 +48,11 @@ export const haptics: Haptics = {
 	selection() {},
 	notification() {},
 };
+
+/**
+ * Secure storage for small secrets, such as tokens: the iOS Keychain, and
+ * on Android values encrypted with a key in the Android Keystore. In a
+ * browser every call rejects with NotSupportedError (available is false):
+ * a page has nowhere to keep a secret its scripts can't read.
+ */
+export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');

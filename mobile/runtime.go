@@ -48,6 +48,14 @@ type runtime struct {
 	files          map[string]bool
 	env            *env
 	media          func(query string) bool
+
+	// Native modules (modules.go): how many listeners each module's event
+	// has, the Go calls waiting for the glue's answer, by their (negative)
+	// ids, and the app's data directory.
+	listening  map[string]int
+	waiting    map[int]chan string
+	nextNative int
+	dataDir    string
 }
 
 // hostEvent is something that happened outside JavaScript, for
@@ -69,7 +77,8 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 	if wake == nil {
 		wake = func() {}
 	}
-	r := &runtime{client: client, wake: wake, timers: map[int]*time.Timer{}, files: map[string]bool{}, session: sessionStore}
+	r := &runtime{client: client, wake: wake, timers: map[int]*time.Timer{}, files: map[string]bool{}, session: sessionStore,
+		listening: map[string]int{}, waiting: map[int]chan string{}}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	if base != "" {
 		r.base, _ = url.Parse(base)
@@ -87,7 +96,7 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 //	"base"            the backend's URL ("" if none)
 //
 // and the device calls (deviceCall in device.go): storage, file, env and
-// media.
+// media, and the native modules' (moduleCall in modules.go).
 func (r *runtime) call(args []any) (any, error) {
 	if len(args) == 0 {
 		return nil, errors.New("__tern_host: no arguments")
@@ -121,6 +130,9 @@ func (r *runtime) call(args []any) (any, error) {
 	}
 	if v, ok, err := r.deviceCall(kind, args); ok {
 		return v, err
+	}
+	if r.moduleCall(kind, args) {
+		return nil, nil
 	}
 	return nil, fmt.Errorf("__tern_host: unknown call %q", kind)
 }

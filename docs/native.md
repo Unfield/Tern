@@ -31,13 +31,15 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 |---|---|
 | `packages/tern/src/native/` | `@ternkit/tern/native`: the renderer, `createNativeApp(App)`, the native router (`router.svelte.ts`) and forms (`forms.ts`), `fetch` and friends (`web.ts`) and timers (`timers.ts`). `@ternkit/tern/native/build`: `buildNative()`, the `bind:` rewrite and the compatibility rewrites (`compat.ts`). |
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
-| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`), the device APIs' requests, storage and uploads (`device.go`) and the cookie jar (`cookies.go`). |
-| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`, and the device APIs (`TernDevice.swift`). An app's Xcode project compiles these files. |
-| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
+| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`), the device APIs' requests, storage and uploads (`device.go`), native modules' calls and events (`modules.go`) and the cookie jar (`cookies.go`). |
+| `mobile/module/` | The native module API: `Module`, `Setup`, `Ctx` and the registry (see [Native modules](#native-modules)). Standard library only. |
+| `mobile/modules/` | Tern's own native modules: `securestorage` (Go, `ios/` Swift, `android/` Java). |
+| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`, the device APIs (`TernDevice.swift`) and native modules' base class and registry (`TernModules.swift`). An app's Xcode project compiles these files. |
+| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`), native modules' base class and registry (`TernModule.java`, `TernModules.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
-| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild, and for Android the manifest, the APK build with the SDK's tools and `adb`. |
-| `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json`, `core` (headless runs of the compiled bundle), `ios/NativeTodo` and `android` (a `TernSetup` for measurements on each). |
+| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, the app config's checks, project generation (Info.plist, asset catalog, manifest, resources, icons in `assets.go`), native modules (`modules.go`), gomobile, XcodeGen and xcodebuild, and for Android the APK build with the SDK's tools and `adb`. |
+| `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json` with an icon and a launch screen, a native module (`native/battery`), `core` (headless runs of the compiled bundle), `ios/NativeTodo` and `android` (a `TernSetup` for measurements on each). |
 
 ## An app
 
@@ -52,7 +54,7 @@ createNativeApp(App);
 
 The entry must not export anything: in development it runs as a script.
 
-Its native settings are the `mobile` section of `tern.json`:
+Its native settings are the `mobile` section of `tern.json` (all of it in [App config](#app-config)):
 
 ```json
 {
@@ -62,25 +64,10 @@ Its native settings are the `mobile` section of `tern.json`:
     "entry": "src/native.js",
     "props": { "todos": [] },
     "server": "https://todos.example.com",
-    "version": "1.0",
-    "build": "1",
-    "ios": { "team": "ABCDE12345", "deploymentTarget": "17.0", "sources": ["ios/Extra"] }
+    "icon": "assets/icon.png"
   }
 }
 ```
-
-| Key | Meaning |
-|---|---|
-| `name` | The name on the home screen. Default: the directory's name. |
-| `bundleId` | The bundle identifier. `tern native build` needs it. |
-| `entry` | The native entry. Default: `src/native.js` if it exists; otherwise, for an app with pages, a generated entry that starts the native router. |
-| `props` | The root component's props. |
-| `server` | The app's server: pages load their data and post their forms there, and `fetch` resolves relative URLs against it. A release build uses it; the launch argument `-TernServer URL` overrides it. `tern native dev` uses its `-server` flag, then this, then tern dev's address on the Mac (`http://127.0.0.1:5173`, or the Mac's LAN address for `-device`). |
-| `version`, `build` | `CFBundleShortVersionString` and `CFBundleVersion`. Default: `1.0` and `1`. |
-| `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
-| `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
-| `ios.sources` | The app's own Swift files or folders, if any (see below). |
-| `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }` (see [Tabs](#tabs)). |
 
 The app's go.mod needs Tern as a tool, as for `tern dev`. `tern native build` and `tern native dev` also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Node with `@ternkit/tern` installed. They add nothing to the app's go.mod: gomobile runs in a generated module.
 
@@ -97,6 +84,107 @@ final class TernSetup: NSObject, TernAppSetup {
     }
 }
 ```
+
+## App config
+
+Everything about the app as an app, its name, version, icon, launch screen, permissions and native modules, is in tern.json's `mobile` section. The build turns it into the Info.plist, the asset catalog, `AndroidManifest.xml` and Android's resources; there are no native project files to edit. A complete example:
+
+```json
+{
+  "mobile": {
+    "name": "Todos",
+    "bundleId": "com.example.todos",
+    "version": "1.2.0",
+    "build": "7",
+    "icon": { "image": "assets/icon.png", "background": "#3a4ce0" },
+    "splash": { "background": "#3a4ce0", "darkBackground": "#101114", "image": "assets/splash.png", "imageWidth": 160 },
+    "orientation": "portrait",
+    "permissions": {
+      "location": "Shows the shops near you.",
+      "camera": false,
+      "bluetooth": "Finds your scanner."
+    },
+    "modules": ["example.com/todos/native/scanner"],
+    "ios": {
+      "team": "ABCDE12345",
+      "deploymentTarget": "17.0",
+      "sources": ["ios/Extra"],
+      "info": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "applicationId": "com.example.todos",
+      "versionCode": 10207,
+      "sources": ["android/Extra"],
+      "permissions": ["android.permission.RECORD_AUDIO"],
+      "manifest": ["<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"],
+      "application": ["<meta-data android:name=\"com.example.key\" android:value=\"1\" />"]
+    }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | The name on the home screen. Default: the directory's name. |
+| `bundleId` | The bundle identifier, such as `com.example.todos`. `tern native build` needs it. Android's application ID is the same with `-` as `_`, unless `android.applicationId` says otherwise. |
+| `entry` | The native entry. Default: `src/native.js` if it exists; otherwise, for an app with pages, a generated entry that starts the native router. |
+| `props` | The root component's props. |
+| `server` | The app's server: pages load their data and post their forms there, and `fetch` resolves relative URLs against it. A release build uses it; the launch argument `-TernServer URL` overrides it. `tern native dev` uses its `-server` flag, then this, then tern dev's address on the Mac (`http://127.0.0.1:5173`, or the Mac's LAN address for `-device`). |
+| `version` | The version users see: `CFBundleShortVersionString` and Android's `versionName`. One to three numbers, such as `1.2.0`. Default: `1.0`. |
+| `build` | The build number: `CFBundleVersion`, and Android's `versionCode` unless `android.versionCode` is set. A whole number, or dotted (`1.2.3`, iOS only, which then needs `android.versionCode`). Default: `1`. |
+| `icon` | The app icon: a path, or `{ "image", "background" }`. See [Icons and the launch screen](#icons-and-the-launch-screen). |
+| `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth` (points, default 200). |
+| `orientation` | `portrait` (the default), `landscape` or `all`. |
+| `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
+| `modules` | The app's native modules, as Go import paths. See [Native modules](#native-modules). |
+| `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }` (see [Tabs](#tabs)). |
+| `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
+| `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
+| `ios.sources` | The app's own Swift files or folders, if any (see [An app](#an-app)). |
+| `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). |
+| `android.applicationId` | The application ID, if not `bundleId`. |
+| `android.versionCode` | The `versionCode`, if not `build`. |
+| `android.sources` | The app's own Java files or folders, if any. |
+| `android.permissions` | Manifest permissions of the app's own, by full name. |
+| `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
+| `android.application` | XML elements for `<application>`, such as `<meta-data>`, services and receivers. |
+
+`ios.info`, `android.manifest` and `android.application` are the escape hatch: whatever the config has no key for goes there, as Info.plist values and XML. The build checks that they are well-formed and refuses Info.plist keys Tern writes itself (`CFBundleIdentifier`, `CFBundleShortVersionString`, the usage descriptions, `UILaunchScreen`, …), naming the key to use instead.
+
+**Checks.** `tern native build` and `tern native dev` check the config before they build, and each error names the key: `tern.json: mobile.version "1.2.3.4": use up to three numbers with dots, such as 1.2.3 (stores take no letters)`, `tern.json: mobile.icon "assets/icon.png": 512×512 pixels: an icon must be at least 1024×1024 (the App Store's size)`, `tern.json: mobile.permissions: no permission bluetoth; the app's are bluetooth, camera, location (a module adds its own)`. A value of the wrong type is reported with its key, not as a JSON decoding error.
+
+### Icons and the launch screen
+
+The icon is one square PNG or JPEG of at least 1024×1024 pixels. The build scales it in Go, with no other tools, to every size the platforms ask for:
+
+- **iOS.** An `AppIcon` set in the asset catalog: 20, 29, 40 and 60 points at 2x and 3x, and the 1024-pixel App Store icon. iOS shows no transparency, so transparent parts are filled with `icon.background` (default white).
+- **Android.** A legacy launcher icon at every density (48 dp), and an adaptive icon for Android 8 and newer: the image in the 72 dp the launcher's mask shows, on a background layer. The background is `icon.background`; without one, an opaque, square icon (an iOS-style icon) gets the color of its corners, so a squircle or teardrop mask shows no seam, and an icon with transparency gets white.
+
+The launch screen is `splash.background` with `splash.image` in its middle, `imageWidth` points wide; `darkBackground` is its color in dark mode. On iOS it is the Info.plist's `UILaunchScreen` with a color set and an image set in the asset catalog. On Android before 12 it is the launch theme's window background, a layer list of the color and the image; from Android 12 on it is the system's splash screen with the same color and the image as its icon. Without `splash.image` iOS shows the color only and Android 12 the app icon, as the system draws it.
+
+Screenshots: `examples/native-todo/screenshots/modules-ios-home.png`, `modules-ios-splash.png`, `modules-android-icon.png` and `modules-android-splash.png`.
+
+### Permissions
+
+iOS shows the app's reason in its prompt (the Info.plist's usage descriptions); Android asks without one. The build declares what the app's APIs and modules need, each with a plain default reason; `permissions` replaces the reason, or `false` leaves the permission out (the API then fails with a permission error). Permissions come from two places: the built-in ones the web APIs use, and those native modules declare (see [Native modules](#native-modules)). An unknown name is an error that lists the known ones. The dev host declares them all.
+
+```json
+{
+  "mobile": {
+    "permissions": {
+      "location": "Shows the shops near you.",
+      "camera": false
+    }
+  }
+}
+```
+
+| Permission | iOS | Android |
+|---|---|---|
+| `location` | `NSLocationWhenInUseUsageDescription` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, asked for at first use; the user may give only the approximate location |
+| `camera` | `NSCameraUsageDescription` | none: the camera app takes the photo |
+| (always) | none: the photo picker runs outside the app | `INTERNET`, `VIBRATE`, `ACCESS_NETWORK_STATE`, granted at install |
+| a module's | its Info.plist key | its manifest permissions |
 
 ## Development: tern native dev
 
@@ -174,7 +262,7 @@ The APK is signed with a debug key that Tern makes once in the user cache (`~/Li
 
 The build uses the SDK's tools directly instead of Gradle. A Gradle build would download Gradle, the Android Gradle plugin and their dependencies on first use, a few hundred megabytes, and needs a project tree per app. The direct build needs nothing beyond the SDK and takes 2–3 seconds after `gomobile bind`.
 
-The application ID is `mobile.bundleId` with `-` as `_` (Android doesn't allow `-`). `mobile.server` on `127.0.0.1` or `localhost` means this Mac: in the emulator the host uses `10.0.2.2` instead, the Mac's loopback as the emulator sees it.
+The application ID is `mobile.bundleId` with `-` as `_` (Android doesn't allow `-`), or `mobile.android.applicationId`. `mobile.server` on `127.0.0.1` or `localhost` means this Mac: in the emulator the host uses `10.0.2.2` instead, the Mac's loopback as the emulator sees it.
 
 ### Development
 
@@ -553,26 +641,234 @@ Apps use the web's own APIs for the device; the host implements them with each p
 
 **Storage.** `localStorage` keeps its strings in `localStorage.json` in the app's data directory, written after each turn of the app's JavaScript (not on each `setItem`) and off the main thread; its quota is 5 million UTF-16 code units, as in browsers, past which `setItem` throws `QuotaExceededError`. `sessionStorage` lasts as long as the process. Keys are readable as properties (`localStorage.count`). An app has one window, so the `storage` event, which reports changes from other windows, never fires.
 
-**Permissions.** iOS shows the app's reason in its prompt (the Info.plist's usage descriptions); Android asks without one. The build adds what the APIs need, with a plain default reason that tern.json can replace, or `false` to leave the permission out (the API then fails with a permission error):
+**Permissions.** The build declares what these APIs need, `location` and `camera`, with default reasons that tern.json can replace or turn off: see [Permissions](#permissions).
 
-```json
-{
-  "mobile": {
-    "permissions": {
-      "location": "Shows the shops near you.",
-      "camera": false
-    }
-  }
+Screenshots: `examples/native-todo/screenshots/webapis-ios-*.png` (`geolocation`, `watch`, `clipboard`, `share`, `picker`, `photo`, `storage`) and `webapis-android-*.png` (the same, plus `permission`, `camera`, `camera-photo` and `offline`).
+
+## Native modules
+
+When an app needs something neither the web's APIs nor `@ternkit/tern/device` cover, it writes a native module: a Go package with the module's logic, plus a little Swift and Java glue that calls the system API on each platform. The logic is written once, in Go, and tested with `go test`; the glue only reads or does what the platform offers and reports back. A module declares the permissions it needs, so the build adds its Info.plist reasons and manifest entries. The design and its alternatives are in [ADR 0035, milestone 3](adr/0035-native-gestures-and-device-apis.md#milestone-3-app-config-permissions-and-native-modules).
+
+From Svelte a module is an object with async functions and events:
+
+```svelte
+<script>
+  import { nativeModule } from '@ternkit/tern/device';
+
+  const battery = nativeModule('battery');
+  let power = $state(null);
+
+  $effect(() => {
+    battery.state().then((s) => (power = s));
+    return battery.on('change', (s) => (power = s)); // on returns the unlisten function
+  });
+</script>
+
+{#if power}{power.percent} %{power.charging ? ', charging' : ''}{/if}
+```
+
+Each function returns a promise of its Go function's result, and rejects with an `Error` whose `name` is the one the module chose (`TypeError`, `NotAllowedError`, …). `on(event, fn)` listens to an event and returns a function that stops listening. `available` is false in a browser, where every call rejects with `NotSupportedError` and `on` never calls back, so a component that uses a module still renders on the web. The build writes `.tern/native/modules.d.ts` with each module's functions and events typed from its Go signatures; the generated tsconfig includes it, so `battery.state()` is a `Promise<{ level: number; percent: number; charging: boolean; status: string; low: boolean }>` in the editor, and a typo is a type error. Without the generated types, `nativeModule<T>(name)` takes the type as a parameter.
+
+### Write your own module
+
+This walks through `examples/native-todo/native/battery`, a module with a Go part and a part per platform: the battery's level and state, and an event when they change. The glue reports what the platform says; Go turns that into one `State` for both platforms and decides when the battery is low.
+
+**1. The package.** A module is a Go package that exports a `Module`, with the glue in `ios/` and `android/` next to it:
+
+```
+native/battery/
+  battery.go                 package battery: var Module = &module.Module{...}
+  battery_test.go
+  ios/BatteryModule.swift    class BatteryModule: TernModule
+  android/BatteryModule.java class land.tern.example.BatteryModule extends TernModule
+```
+
+It can live in the app's own Go module, as here, or in a module of its own that the app adds with `go get`. Its only Tern dependency is `github.com/Unfield/Tern/mobile/module`, which uses nothing but the standard library.
+
+**2. The Go side.** The `Module` value is the manifest: the name JavaScript uses, the glue classes, the permissions, and a `Setup` that registers functions and events. This is the Tern way to declare things, the same as a web [plugin](guide.md#plugins)'s `kit.Plugin`, whose `Setup` registers routes and hooks: Go code that the compiler checks and that tests can use, not a separate file.
+
+```go
+package battery
+
+import (
+	"encoding/json"
+	"math"
+
+	"github.com/Unfield/Tern/mobile/module"
+)
+
+type State struct {
+	Level    float64 `json:"level"`   // 0 to 1, or -1 when the phone doesn't say
+	Percent  int     `json:"percent"` // -1 when unknown
+	Charging bool    `json:"charging"`
+	Status   string  `json:"status"` // unknown, unplugged, charging or full
+	Low      bool    `json:"low"`    // under 20 percent without a charger
+}
+
+// reading is what the glue reports.
+type reading struct {
+	Level  float64 `json:"level"`
+	Status string  `json:"status"`
+}
+
+func state(r reading) State { /* clamp, round, decide Charging and Low */ }
+
+var Module = &module.Module{
+	Name:    "battery",
+	IOS:     module.IOS{Class: "BatteryModule"},
+	Android: module.Android{Class: "land.tern.example.BatteryModule"},
+	Setup: func(s *module.Setup) {
+		s.Func("state", func(c *module.Ctx) (State, error) {
+			var r reading
+			if err := c.NativeInto(&r, "read"); err != nil { // calls the glue's "read"
+				return State{}, err
+			}
+			return state(r), nil
+		})
+		s.Event("change", State{})
+		s.Handle("change", func(c *module.Ctx, raw json.RawMessage) { // the glue's event
+			var r reading
+			if json.Unmarshal(raw, &r) == nil {
+				c.Emit("change", state(r)) // to JavaScript
+			}
+		})
+	},
 }
 ```
 
-| Permission | iOS | Android |
-|---|---|---|
-| `location` | `NSLocationWhenInUseUsageDescription` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, asked for at first use; the user may give only the approximate location |
-| `camera` | `NSCameraUsageDescription` | none: the camera app takes the photo |
-| (always) | none: the photo picker runs outside the app | `ACCESS_NETWORK_STATE`, granted at install |
+The pieces:
 
-Screenshots: `examples/native-todo/screenshots/webapis-ios-*.png` (`geolocation`, `watch`, `clipboard`, `share`, `picker`, `photo`, `storage`) and `webapis-android-*.png` (the same, plus `permission`, `camera`, `camera-photo` and `offline`).
+- `s.Func(name, fn)` registers a function. `fn` may take a `*module.Ctx` first, then any number of JSON-decodable parameters (numbers, strings, slices, maps, structs, pointers for values that may be `null`), and returns nothing, a value, an error, or a value and an error. JavaScript's arguments are decoded into the parameters in order; missing ones are zero values, extra ones a `TypeError`. A function runs on its own goroutine, so it may block, on I/O or on the glue. A panic is an error, not a crash.
+- Errors: `module.Errorf("NotAllowedError", "…")` rejects the promise with that `name`; any other error is a plain `Error`. Errors from the glue keep the name the glue gave.
+- `c.Native(method, args...)` and `c.NativeInto(&out, method, args...)` call the glue's `method` on the main thread and wait for its answer. `c` is a `context.Context` that ends when the app does.
+- `s.Event(name, example)` declares an event and the type of its value (for the TypeScript types). `c.Emit(name, value)` sends it to JavaScript's listeners, and does nothing when nobody listens.
+- `s.Handle(event, fn)` handles an event the glue emits, in Go; without a handler the glue's events go to JavaScript as they are. `s.OnListen(fn)` hears the first listener of an event arrive and the last one leave, for a module whose Go side watches something itself. The glue hears them too (`listen`).
+- `c.DataDir()` is the app's data directory, for a module that keeps files.
+- `Permissions` declares what the module needs: `[]module.Permission{{Name: "bluetooth", Reason: "Connects to your scanner.", IOS: "NSBluetoothAlwaysUsageDescription", Android: []string{"android.permission.BLUETOOTH_CONNECT"}}}`. The app can replace the reason or turn it off in `mobile.permissions`, like the built-in ones. `IOS.Info` adds other Info.plist keys (such as `UIBackgroundModes`), `Android.Permissions`, `Android.Manifest` and `Android.Application` other manifest entries.
+
+**3. The Swift glue.** A subclass of `TernModule` (in `mobile/ios/TernNative`) whose `call` answers the Go side's calls on the main thread, through a `TernReply`, once: `reply.value(json)` with a JSON-able value (dictionaries, arrays, strings, numbers, booleans, `nil`) or `reply.fail(name, message)`. A reply may come later, from a callback; it is dropped if the app was reloaded meanwhile.
+
+```swift
+import UIKit
+
+final class BatteryModule: TernModule {
+    private var observers: [NSObjectProtocol] = []
+
+    override func call(_ method: String, _ args: [Any], _ reply: TernReply) {
+        guard method == "read" else { return super.call(method, args, reply) } // NotSupportedError
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        reply.value(reading())
+    }
+
+    /// The first listener of an event, and the last one going.
+    override func listen(_ event: String, _ on: Bool) {
+        guard event == "change" else { return }
+        if !on { return reset() }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        for name in [UIDevice.batteryLevelDidChangeNotification, UIDevice.batteryStateDidChangeNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.emit("change", self.reading()) // to Go's handler
+            })
+        }
+    }
+
+    /// A reload or the app's end: stop watching.
+    override func reset() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        UIDevice.current.isBatteryMonitoringEnabled = false
+    }
+
+    private func reading() -> [String: Any] { /* level and state from UIDevice */ }
+}
+```
+
+`host` is the `TernHostController`, for a module that presents a view controller. Glue classes are made when first used, one per app.
+
+**4. The Java glue.** The same in Java: a public class with a constructor without arguments that extends `land.tern.host.TernModule`, with `activity` and `host` set. `call` runs on the main thread with the arguments as a `JSONArray`; `Reply.value` takes what `org.json` encodes (`JSONObject`, `JSONArray`, strings, numbers, booleans, `null`); `stop` runs when the activity is destroyed.
+
+```java
+package land.tern.example;
+
+public final class BatteryModule extends TernModule {
+    private BroadcastReceiver receiver;
+
+    @Override
+    public void call(String method, JSONArray args, Reply reply) {
+        if (!method.equals("read")) { super.call(method, args, reply); return; }
+        // A sticky broadcast: registering without a receiver returns the last one.
+        Intent last = activity.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        reply.value(reading(last));
+    }
+
+    @Override
+    public void listen(String event, boolean on) {
+        if (!event.equals("change")) return;
+        if (on && receiver == null) {
+            receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent in) { emit("change", reading(in)); }
+            };
+            activity.registerReceiver(receiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        } else if (!on) {
+            reset();
+        }
+    }
+
+    @Override public void reset() { if (receiver != null) { activity.unregisterReceiver(receiver); receiver = null; } }
+    @Override public void stop() { reset(); }
+
+    private static JSONObject reading(Intent in) { /* EXTRA_LEVEL / EXTRA_SCALE and EXTRA_STATUS */ }
+}
+```
+
+A module without glue on a platform (or with only a Go part) leaves `IOS.Class` or `Android.Class` empty; its `c.Native` calls then fail with `NotSupportedError`.
+
+**5. Register it.** List the package in tern.json:
+
+```json
+{ "mobile": { "modules": ["nativetodo/native/battery"] } }
+```
+
+`tern native build` resolves the import paths with `go list` from the app's directory, generates the gomobile package with the modules registered, compiles each module's `ios/` Swift into the Xcode project and its `android/` Java into the APK, adds the permissions and manifest entries, and names the glue classes in the Info.plist (`TernModules`) and the manifest (`land.tern.module.<name>` meta-data). It describes the modules by running a small generated Go program, which checks each `Setup` (a function that can't take JSON, a name used twice) and writes the TypeScript types; a mistake there fails the build with the module's name. `tern native dev` does the same for its dev host: when it starts, it builds the dev host again if the modules or their Go, Swift or Java changed since the last build (restart it after editing a module); the app's own edits still reload in under a second.
+
+**6. Test it.** The Go side is ordinary Go. `module.NewCtx(ctx, name, host)` with a fake `module.Host` (its `Native` answers the glue's calls, `Emit` records events) calls a registered module's functions as the app would:
+
+```go
+func TestState(t *testing.T) {
+	if got := state(reading{Level: 0.15, Status: "unplugged"}); !got.Low || got.Percent != 15 {
+		t.Fatalf("%+v", got)
+	}
+}
+```
+
+`examples/native-todo/core/modules_test.go` runs the Gerät tab's module cards headless in both engines, with the glue faked in Go, and checks they make the same patches.
+
+**How a call travels.** `battery.state()` calls the host function with the module, function and JSON arguments; Go runs the function on a goroutine and settles the promise at the next tick, as `fetch` does. `c.Native` queues a glue call that the next tick turns into a `device` patch (`module`), which the host hands to the glue's `call`; the reply comes back through `Bridge.Answer`, which wakes the waiting goroutine. Glue events come in through `Bridge.Emit`. The same path runs in the compiled release bundle and in QuickJS in the dev host.
+
+### Secure storage
+
+`secureStorage` in `@ternkit/tern/device` keeps small secrets, such as tokens, in the platform's secure store. It is a native module itself (`github.com/Unfield/Tern/mobile/modules/securestorage`), which every app includes:
+
+```js
+import { secureStorage } from '@ternkit/tern/device';
+
+await secureStorage.set('token', token);
+const token = await secureStorage.get('token'); // string | null
+await secureStorage.remove('token');
+const keys = await secureStorage.keys();
+await secureStorage.clear();
+secureStorage.on('change', ({ key, op }) => {}); // op: set, remove or clear
+```
+
+| | iOS | Android |
+|---|---|---|
+| Store | The Keychain: generic passwords of the service `<bundle id>.tern.secure`, readable after the first unlock, on this device only (not in backups to another phone) | `SharedPreferences` (`tern.secure`), each value encrypted with AES-256-GCM by a key in the Android Keystore, which never leaves it |
+| After a reinstall | Kept (the Keychain outlives the app) | Gone |
+
+Go checks keys and values before the glue sees them: a key is 1 to 256 characters without control characters, a value at most 64 KB of text (`QuotaExceededError` above). A value the Keystore can't decrypt any more (its key was deleted) reads as `null` and is removed. In a browser every call rejects with `NotSupportedError`: a web app keeps secrets on its server, in a session. The simulator build is signed ad hoc so the Keychain works there.
+
+Screenshots: `examples/native-todo/screenshots/modules-ios-device.png`, `modules-ios-dev.png` (the dev host) and `modules-android-device.png`.
 
 ## What is supported
 

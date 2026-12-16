@@ -72,6 +72,7 @@ public class TernActivity extends Activity {
     @Override
     protected void onDestroy() {
         host.device.stop();
+        host.modules.stop();
         super.onDestroy();
     }
 

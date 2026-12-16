@@ -113,14 +113,17 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	what := "the Xcode project"
-	if o.Target.Android {
-		what = "the manifest"
-	}
-	if err := step("generate the Go module and "+what, p.Generate); err != nil {
+	err = step("native modules: resolve, generate, describe", func() error {
+		return tools.PrepareModules(p, o.AppDir)
+	})
+	if err != nil {
 		return nil, err
 	}
-	if err := step("go mod tidy", func() error { return tools.Tidy(p, filepath.Join(o.AppDir, "go.sum")) }); err != nil {
+	what := "the Xcode project and assets"
+	if o.Target.Android {
+		what = "the manifest and resources"
+	}
+	if err := step("generate "+what, p.GenerateNative); err != nil {
 		return nil, err
 	}
 	if o.Target.Android {

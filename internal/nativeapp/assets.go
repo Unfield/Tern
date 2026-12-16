@@ -1,0 +1,346 @@
+package nativeapp
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	stddraw "image/draw"
+	_ "image/jpeg" // icons and splash images may be JPEGs
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"golang.org/x/image/draw"
+)
+
+// The app's icon and launch screen, made from tern.json's mobile.icon and
+// mobile.splash in Go: one source image becomes every size iOS's asset
+// catalog and Android's resources ask for, with no tool besides the
+// build's own.
+
+// checkImage reports whether path is a PNG or JPEG the build can use: for
+// an icon, square and at least 1024×1024 pixels.
+func checkImage(path string, icon bool) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errors.New("no such file (paths are relative to the app's directory)")
+		}
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	cfg, format, err := image.DecodeConfig(f)
+	if err != nil {
+		return errors.New("not a PNG or JPEG image")
+	}
+	if format != "png" && format != "jpeg" {
+		return fmt.Errorf("a %s image: use a PNG or JPEG", format)
+	}
+	if icon {
+		if cfg.Width != cfg.Height {
+			return fmt.Errorf("%d×%d pixels: an icon must be square", cfg.Width, cfg.Height)
+		}
+		if cfg.Width < 1024 {
+			return fmt.Errorf("%d×%d pixels: an icon must be at least 1024×1024 (the App Store's size)", cfg.Width, cfg.Height)
+		}
+	}
+	return nil
+}
+
+func loadImage(path string) (image.Image, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	img, _, err := image.Decode(f)
+	return img, err
+}
+
+// parseColor reads #rgb, #rrggbb or #rrggbbaa ("" is def).
+func parseColor(s string, def color.NRGBA) color.NRGBA {
+	s = strings.TrimPrefix(s, "#")
+	if len(s) == 3 {
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	}
+	if len(s) == 6 {
+		s += "ff"
+	}
+	if len(s) != 8 {
+		return def
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return def
+	}
+	return color.NRGBA{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}
+}
+
+var white = color.NRGBA{255, 255, 255, 255}
+
+// scaled returns src scaled to w×h pixels, centered at its size within a
+// canvas of cw×ch filled with bg (transparent if bg.A is 0).
+func scaled(src image.Image, w, h, cw, ch int, bg color.NRGBA) *image.NRGBA {
+	dst := image.NewNRGBA(image.Rect(0, 0, cw, ch))
+	if bg.A > 0 {
+		stddraw.Draw(dst, dst.Bounds(), &image.Uniform{bg}, image.Point{}, stddraw.Src)
+	}
+	x, y := (cw-w)/2, (ch-h)/2
+	draw.CatmullRom.Scale(dst, image.Rect(x, y, x+w, y+h), src, src.Bounds(), draw.Over, nil)
+	return dst
+}
+
+// opaque reports whether an image's corners are opaque: a full square.
+func opaque(img image.Image) bool {
+	b := img.Bounds()
+	for _, p := range []image.Point{b.Min, {b.Max.X - 1, b.Min.Y}, {b.Min.X, b.Max.Y - 1}, b.Max.Sub(image.Pt(1, 1))} {
+		if _, _, _, a := img.At(p.X, p.Y).RGBA(); a < 0xffff {
+			return false
+		}
+	}
+	return true
+}
+
+// corner is the mean of an image's corner colors.
+func corner(img image.Image) color.NRGBA {
+	b := img.Bounds()
+	var r, g, bl uint32
+	for _, p := range []image.Point{b.Min, {b.Max.X - 1, b.Min.Y}, {b.Min.X, b.Max.Y - 1}, b.Max.Sub(image.Pt(1, 1))} {
+		c := color.NRGBAModel.Convert(img.At(p.X, p.Y)).(color.NRGBA)
+		r, g, bl = r+uint32(c.R), g+uint32(c.G), bl+uint32(c.B)
+	}
+	return color.NRGBA{uint8(r / 4), uint8(g / 4), uint8(bl / 4), 255}
+}
+
+func writePNG(path string, img image.Image) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := enc.Encode(&b, img); err != nil {
+		return err
+	}
+	return writeIfChanged(path, b.Bytes())
+}
+
+func writeJSON(path string, v any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeIfChanged(path, append(b, '\n'))
+}
+
+// iosIcons are the iPhone's icon sizes: points and scales, and the App
+// Store's.
+var iosIcons = []struct {
+	idiom string
+	pt    float64
+	scale int
+}{
+	{"iphone", 20, 2}, {"iphone", 20, 3},
+	{"iphone", 29, 2}, {"iphone", 29, 3},
+	{"iphone", 40, 2}, {"iphone", 40, 3},
+	{"iphone", 60, 2}, {"iphone", 60, 3},
+	{"ios-marketing", 1024, 1},
+}
+
+// catalogInfo is an asset catalog's Contents.json "info".
+var catalogInfo = map[string]any{"author": "tern", "version": 1}
+
+// iosAssets writes the app's asset catalog (Assets.xcassets in dir): the
+// icon at every iPhone size, flattened onto its background since iOS shows
+// no transparency, and the launch screen's color and image. It reports
+// whether there is an icon and a launch image.
+func (p *Project) iosAssets(dir string) (icon, launch bool, err error) {
+	c := p.Config
+	cat := filepath.Join(dir, "Assets.xcassets")
+	if err := writeJSON(filepath.Join(cat, "Contents.json"), map[string]any{"info": catalogInfo}); err != nil {
+		return false, false, err
+	}
+	if c.Icon.Image != "" {
+		src, err := loadImage(filepath.Join(p.AppDir, c.Icon.Image))
+		if err != nil {
+			return false, false, fmt.Errorf("mobile.icon: %w", err)
+		}
+		bg := parseColor(c.Icon.Background, white)
+		bg.A = 255
+		var images []map[string]string
+		for _, s := range iosIcons {
+			px := int(math.Round(s.pt * float64(s.scale)))
+			name := fmt.Sprintf("icon-%d.png", px)
+			if err := writePNG(filepath.Join(cat, "AppIcon.appiconset", name), scaled(src, px, px, px, px, bg)); err != nil {
+				return false, false, err
+			}
+			pt := strconv.FormatFloat(s.pt, 'f', -1, 64)
+			images = append(images, map[string]string{"idiom": s.idiom, "size": pt + "x" + pt, "scale": fmt.Sprintf("%dx", s.scale), "filename": name})
+		}
+		if err := writeJSON(filepath.Join(cat, "AppIcon.appiconset", "Contents.json"), map[string]any{"images": images, "info": catalogInfo}); err != nil {
+			return false, false, err
+		}
+		icon = true
+	}
+	// The launch screen's background, light and dark.
+	col := func(s string) map[string]any {
+		v := parseColor(s, white)
+		f := func(x uint8) string { return fmt.Sprintf("%.3f", float64(x)/255) }
+		return map[string]any{"color-space": "srgb", "components": map[string]string{"red": f(v.R), "green": f(v.G), "blue": f(v.B), "alpha": f(v.A)}}
+	}
+	colors := []map[string]any{{"idiom": "universal", "color": col(c.Splash.Background)}}
+	if c.Splash.DarkBackground != "" {
+		colors = append(colors, map[string]any{"idiom": "universal", "color": col(c.Splash.DarkBackground),
+			"appearances": []map[string]string{{"appearance": "luminosity", "value": "dark"}}})
+	}
+	if err := writeJSON(filepath.Join(cat, "LaunchBackground.colorset", "Contents.json"), map[string]any{"colors": colors, "info": catalogInfo}); err != nil {
+		return false, false, err
+	}
+	if c.Splash.Image != "" {
+		src, err := loadImage(filepath.Join(p.AppDir, c.Splash.Image))
+		if err != nil {
+			return false, false, fmt.Errorf("mobile.splash.image: %w", err)
+		}
+		b := src.Bounds()
+		var images []map[string]string
+		for scale := 1; scale <= 3; scale++ {
+			w := int(math.Round(c.Splash.ImageWidth * float64(scale)))
+			h := max(1, int(math.Round(float64(w)*float64(b.Dy())/float64(b.Dx()))))
+			name := fmt.Sprintf("launch@%dx.png", scale)
+			if err := writePNG(filepath.Join(cat, "LaunchImage.imageset", name), scaled(src, w, h, w, h, color.NRGBA{})); err != nil {
+				return false, false, err
+			}
+			images = append(images, map[string]string{"idiom": "universal", "scale": fmt.Sprintf("%dx", scale), "filename": name})
+		}
+		if err := writeJSON(filepath.Join(cat, "LaunchImage.imageset", "Contents.json"), map[string]any{"images": images, "info": catalogInfo}); err != nil {
+			return false, false, err
+		}
+		launch = true
+	}
+	return icon, launch, nil
+}
+
+// androidDensities are Android's screen densities and their scale.
+var androidDensities = []struct {
+	name  string
+	scale float64
+}{{"mdpi", 1}, {"hdpi", 1.5}, {"xhdpi", 2}, {"xxhdpi", 3}, {"xxxhdpi", 4}}
+
+// androidRes writes the app's resources (res/ in dir): the launcher icon
+// at every density, as a legacy icon and as an adaptive icon (Android 8
+// and newer), and
+// the launch theme: the splash background and image before Android 12
+// (a window background) and from Android 12 on (the splash screen API).
+func (p *Project) androidRes(dir string) error {
+	c := p.Config
+	res := filepath.Join(dir, "res")
+	if err := os.RemoveAll(res); err != nil {
+		return err
+	}
+	hex := func(v color.NRGBA) string { return fmt.Sprintf("#%02X%02X%02X%02X", v.A, v.R, v.G, v.B) }
+	iconBG := parseColor(c.Icon.Background, white)
+	iconBG.A = 255
+	splashBG := parseColor(c.Splash.Background, white)
+	colors := fmt.Sprintf("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n<resources>\n    <color name=\"tern_icon_background\">%s</color>\n    <color name=\"tern_splash\">%s</color>\n</resources>\n", hex(iconBG), hex(splashBG))
+	files := map[string]string{"values/colors.xml": colors}
+	if c.Splash.DarkBackground != "" {
+		files["values-night/colors.xml"] = fmt.Sprintf("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n<resources>\n    <color name=\"tern_splash\">%s</color>\n</resources>\n",
+			hex(parseColor(c.Splash.DarkBackground, white)))
+	}
+	if c.Icon.Image != "" {
+		src, err := loadImage(filepath.Join(p.AppDir, c.Icon.Image))
+		if err != nil {
+			return fmt.Errorf("mobile.icon: %w", err)
+		}
+		// The adaptive icon's foreground is the icon in the 72 dp the mask
+		// shows, on icon.background; an opaque icon without one (a square
+		// like iOS's) is on its own corner color, so a mask wider than the
+		// circle (a squircle) shows no seam.
+		if c.Icon.Background == "" && opaque(src) {
+			iconBG = corner(src)
+			files["values/colors.xml"] = strings.Replace(colors, hex(white), hex(iconBG), 1)
+		}
+		for _, d := range androidDensities {
+			px := int(math.Round(48 * d.scale))
+			if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher.png"), scaled(src, px, px, px, px, iconBG)); err != nil {
+				return err
+			}
+			// The adaptive icon's layers are 108 dp, of which the mask
+			// shows the middle 72.
+			canvas := int(math.Round(108 * d.scale))
+			inner := int(math.Round(72 * d.scale))
+			if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher_foreground.png"), scaled(src, inner, inner, canvas, canvas, color.NRGBA{})); err != nil {
+				return err
+			}
+		}
+		files["mipmap-anydpi-v26/ic_launcher.xml"] = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n" +
+			"<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+			"    <background android:drawable=\"@color/tern_icon_background\" />\n" +
+			"    <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n</adaptive-icon>\n"
+	}
+	// The launch theme. Before Android 12 the window's background is the
+	// splash: the color with the image in its middle. From 12 on the
+	// system draws its splash screen from the theme: the color and the
+	// image as its icon (in a 288 dp square, of which a circle of 192 dp
+	// shows), or else the app's icon.
+	splashImage := c.Splash.Image != ""
+	if splashImage {
+		src, err := loadImage(filepath.Join(p.AppDir, c.Splash.Image))
+		if err != nil {
+			return fmt.Errorf("mobile.splash.image: %w", err)
+		}
+		b := src.Bounds()
+		for _, d := range androidDensities {
+			w := int(math.Round(c.Splash.ImageWidth * d.scale))
+			h := max(1, int(math.Round(float64(w)*float64(b.Dy())/float64(b.Dx()))))
+			if err := writePNG(filepath.Join(res, "drawable-"+d.name, "tern_splash_image.png"), scaled(src, w, h, w, h, color.NRGBA{})); err != nil {
+				return err
+			}
+			// The icon of Android 12's splash: the image fit into the
+			// circle's inscribed square (136 dp) in the middle of 288 dp.
+			canvas := int(math.Round(288 * d.scale))
+			box := 136 * d.scale
+			k := math.Min(box/float64(b.Dx()), box/float64(b.Dy()))
+			iw, ih := max(1, int(math.Round(float64(b.Dx())*k))), max(1, int(math.Round(float64(b.Dy())*k)))
+			if err := writePNG(filepath.Join(res, "drawable-"+d.name, "tern_splash_icon.png"), scaled(src, iw, ih, canvas, canvas, color.NRGBA{})); err != nil {
+				return err
+			}
+		}
+		files["drawable/tern_launch.xml"] = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n" +
+			"<layer-list xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+			"    <item android:drawable=\"@color/tern_splash\" />\n" +
+			"    <item android:gravity=\"center\" android:drawable=\"@drawable/tern_splash_image\" />\n</layer-list>\n"
+	}
+	launch := "@color/tern_splash"
+	if splashImage {
+		launch = "@drawable/tern_launch"
+	}
+	const parent = "@android:style/Theme.DeviceDefault.Light.NoActionBar"
+	files["values/themes.xml"] = fmt.Sprintf("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n<resources>\n"+
+		"    <style name=\"TernTheme\" parent=\"%s\">\n        <item name=\"android:windowBackground\">%s</item>\n    </style>\n</resources>\n", parent, launch)
+	v31 := fmt.Sprintf("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n<resources>\n"+
+		"    <style name=\"TernTheme\" parent=\"%s\">\n        <item name=\"android:windowBackground\">@color/tern_splash</item>\n"+
+		"        <item name=\"android:windowSplashScreenBackground\">@color/tern_splash</item>\n", parent)
+	if splashImage {
+		v31 += "        <item name=\"android:windowSplashScreenAnimatedIcon\">@drawable/tern_splash_icon</item>\n"
+	}
+	files["values-v31/themes.xml"] = v31 + "    </style>\n</resources>\n"
+	for name, body := range files {
+		path := filepath.Join(res, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}

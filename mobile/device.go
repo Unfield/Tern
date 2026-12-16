@@ -62,6 +62,9 @@ const deviceEvent = "device"
 func (a *App) Answer(id int, answer string) { a.rt.answer(id, answer) }
 
 func (r *runtime) answer(id int, answer string) {
+	if r.answerNative(id, answer) {
+		return // a module's call of its glue (modules.go)
+	}
 	var picked struct {
 		Value []struct {
 			Path string `json:"path"`

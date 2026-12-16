@@ -129,6 +129,15 @@ func (b *Bridge) Answer(id int, answer string) {
 	}
 }
 
+// Emit delivers an event from a native module's glue: module and event
+// are names, value is JSON. The module's Go handler for the event, or the
+// app's listeners, get it at the next Tick. Call it on the main thread.
+func (b *Bridge) Emit(module, event, value string) {
+	if b.app != nil {
+		b.app.Emit(module, event, value)
+	}
+}
+
 // SetWake sets what is called, from any goroutine, when the app has
 // something for Tick: the host then calls Tick on its main thread.
 func (b *Bridge) SetWake(wake func()) { b.opts.Wake = wake }

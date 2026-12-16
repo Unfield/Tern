@@ -11,11 +11,12 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <application
         android:label="Tern Dev"
-        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+        android:theme="@style/TernTheme"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">
         <meta-data android:name="TernDevURL" android:value="http://mac.local:8790" />
+        <meta-data android:name="land.tern.module.secureStorage" android:value="land.tern.modules.SecureStorageModule" />
         <activity
             android:name="land.tern.host.TernActivity"
             android:exported="true"

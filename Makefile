@@ -35,12 +35,12 @@ fmt: ## Format Go code
 .PHONY: tidy
 tidy: ## Tidy go.mod and the examples' go.mod files
 	go mod tidy
-	for d in examples/*/; do (cd $$d && go mod tidy); done
+	for d in examples/*/ benchmarks/vs-sveltekit/tern/ website/; do (cd $$d && go mod tidy); done
 
 .PHONY: check
 check: vet lint test ## Run everything CI runs
 	go mod tidy -diff
-	for d in examples/*/; do (cd $$d && go mod tidy -diff) || exit 1; done
+	for d in examples/*/ benchmarks/vs-sveltekit/tern/ website/; do (cd $$d && go mod tidy -diff) || exit 1; done
 
 .PHONY: ui-snapshots
 ui-snapshots: ## Retake examples/ui's screenshot baselines (Linux only)

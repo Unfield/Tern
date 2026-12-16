@@ -107,13 +107,15 @@ func TestNotifications(t *testing.T) {
 			logs[eng] = h.log
 		})
 	}
-	g, q := logs["go"], logs["quickjs"]
-	if len(g) != len(q) {
-		t.Fatalf("%d steps in Go, %d in QuickJS", len(g), len(q))
-	}
-	for i := range g {
+	// Which step a patch lands in depends on timing (a slow machine
+	// settles a promise a step later): compare every patch in order.
+	g, q := allPatches(t, logs["go"]), allPatches(t, logs["quickjs"])
+	for i := 0; i < len(g) && i < len(q); i++ {
 		if g[i] != q[i] {
-			t.Fatalf("the engines' patches differ at step %d:\ncompiled %.600s\nQuickJS  %.600s", i, g[i], q[i])
+			t.Fatalf("the engines' patches differ at patch %d:\ncompiled %.800s\nQuickJS  %.800s", i, g[i], q[i])
 		}
+	}
+	if len(g) != len(q) {
+		t.Fatalf("%d patches in Go, %d in QuickJS", len(g), len(q))
 	}
 }

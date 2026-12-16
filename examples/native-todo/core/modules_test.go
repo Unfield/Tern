@@ -2,6 +2,8 @@ package core
 
 import (
 	"encoding/json"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -165,10 +167,16 @@ func TestNativeModules(t *testing.T) {
 	}
 }
 
-// allPatches lists every step's patches in order, without the steps.
+// requestNumber is a device request's number in a patch.
+var requestNumber = regexp.MustCompile(`"n":-?[0-9]+`)
+
+// allPatches lists every step's patches without the steps: the view
+// patches in order, then the requests to the host (op "device") sorted.
+// Requests made by separate effects and promises reach the host in an
+// order that depends on timing, among the view patches and each other.
 func allPatches(t *testing.T, log []string) []string {
 	t.Helper()
-	var out []string
+	var views, device []string
 	for _, s := range log {
 		_, rest, _ := strings.Cut(s, ": ")
 		var ps []json.RawMessage
@@ -176,8 +184,16 @@ func allPatches(t *testing.T, log []string) []string {
 			t.Fatalf("step %.200s: %v", s, err)
 		}
 		for _, p := range ps {
-			out = append(out, string(p))
+			var op struct{ Op string }
+			_ = json.Unmarshal(p, &op)
+			if op.Op == "device" {
+				// The request's number depends on the order too.
+				device = append(device, requestNumber.ReplaceAllString(string(p), `"n":N`))
+			} else {
+				views = append(views, string(p))
+			}
 		}
 	}
-	return out
+	sort.Strings(device)
+	return append(views, device...)
 }

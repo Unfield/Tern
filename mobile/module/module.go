@@ -94,6 +94,12 @@ type IOS struct {
 	Class string
 	// Info are entries the app's Info.plist needs, as JSON values.
 	Info map[string]any
+	// PrivacyAPIs are the required-reason APIs the glue uses, for the
+	// app's privacy manifest (PrivacyInfo.xcprivacy): a category, such
+	// as NSPrivacyAccessedAPICategoryDiskSpace, to Apple's reason codes
+	// for it, such as E174.1. The App Store rejects apps that use these
+	// APIs without declaring them.
+	PrivacyAPIs map[string][]string `json:",omitempty"`
 }
 
 // Android is a module's Android side.

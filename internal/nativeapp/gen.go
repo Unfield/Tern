@@ -16,6 +16,9 @@ import (
 // The gomobile package's name: the Swift host imports it as Ternnative.
 const bindPkg = "ternnative"
 
+// PrivacyManifest is the privacy manifest's file in the Xcode project.
+const PrivacyManifest = "PrivacyInfo.xcprivacy"
+
 // MobileModule is the golang.org/x/mobile version generated modules use
 // when the app's go.mod doesn't name one.
 const MobileModule = "v0.0.0-20261210021432-8278c22f72ca"
@@ -82,6 +85,15 @@ func (p *Project) GenerateNative() error {
 	icon, launch, err := p.iosAssets(p.Dir)
 	if err != nil {
 		return err
+	}
+	if !p.Dev {
+		pm, err := p.privacyManifest()
+		if err != nil {
+			return err
+		}
+		if err := writeIfChanged(filepath.Join(p.Dir, PrivacyManifest), pm); err != nil {
+			return err
+		}
 	}
 	yml, err := p.projectYML(icon, launch)
 	if err != nil {
@@ -667,6 +679,10 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 		}
 	}
 	b.WriteString("      - path: Assets.xcassets\n")
+	if !p.Dev {
+		// The privacy manifest (privacy.go), a resource of the app.
+		fmt.Fprintf(&b, "      - path: %s\n        buildPhase: resources\n", PrivacyManifest)
+	}
 	b.WriteString("    dependencies:\n      - framework: Ternnative.xcframework\n")
 	b.WriteString("    settings:\n      base:\n")
 	fmt.Fprintf(&b, "        PRODUCT_BUNDLE_IDENTIFIER: %s\n", q(p.Config.BundleID))

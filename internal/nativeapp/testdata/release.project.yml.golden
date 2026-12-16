@@ -14,6 +14,8 @@ targets:
       - path: "/app/native/scanner/ios"
       - path: "/app/ios/Extra"
       - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - framework: Ternnative.xcframework
     settings:

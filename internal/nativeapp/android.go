@@ -210,8 +210,11 @@ func (t *Tools) BindAndroid(p *Project, sdk *AndroidSDK) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(aar), 0o755); err != nil {
 		return "", err
 	}
+	// 16 KB pages: Google Play requires them of apps for Android 15 and
+	// newer, and phones with 16 KB pages don't load a library aligned to
+	// 4 KB, which the NDK's linker makes by default.
 	err := t.runEnv(sdk.env(), p.Dir, "go", "tool", "gomobile", "bind", "-target", "android/"+androidArch,
-		"-androidapi", strconv.Itoa(androidMinSDK), "-o", aar, "./"+bindPkg)
+		"-androidapi", strconv.Itoa(androidMinSDK), "-ldflags", "-extldflags=-Wl,-z,max-page-size=16384", "-o", aar, "./"+bindPkg)
 	return aar, err
 }
 
@@ -234,35 +237,40 @@ func javaFiles(dir string) ([]string, error) {
 	return out, err
 }
 
-// APK builds the app's APK from the .aar gomobile made: the Java host
-// and the app's sources compiled against the .aar's classes, dexed,
-// linked with the manifest, aligned and signed with the debug key. It
-// returns the APK's path in the project.
-func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
+// androidBuild is what an APK and a bundle are made of: the dex, the
+// native libraries by ABI and the compiled resources, in work.
+type androidBuild struct {
+	work, dex, res string
+	libs           map[string]string
+}
+
+// compileAndroid compiles the Java host and the app's sources against the
+// .aar's classes, dexes them and compiles the resources.
+func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androidBuild, error) {
 	work := filepath.Join(p.Dir, "android", "build")
 	_ = os.RemoveAll(work)
 	classes := filepath.Join(work, "classes")
 	dex := filepath.Join(work, "dex")
 	for _, d := range []string{classes, dex} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 	// The .aar: the Go side's Java classes and its library.
 	jar := filepath.Join(work, "ternnative.jar")
 	libs, err := unpackAAR(aar, jar)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	srcs, err := HostSources(p.Tern.Dir)
 	if err != nil {
-		return "", fmt.Errorf("the Android host's sources: %w", err)
+		return nil, fmt.Errorf("the Android host's sources: %w", err)
 	}
 	for _, m := range p.Modules {
 		if d := filepath.Join(m.Dir, "android"); isDir(d) {
 			fs, err := javaFiles(d)
 			if err != nil {
-				return "", fmt.Errorf("native module %s: %w", m.Import, err)
+				return nil, fmt.Errorf("native module %s: %w", m.Import, err)
 			}
 			srcs = append(srcs, fs...)
 		}
@@ -271,7 +279,7 @@ func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
 		for _, s := range p.Config.Android.Sources {
 			fs, err := javaFiles(filepath.Join(p.AppDir, s))
 			if err != nil {
-				return "", fmt.Errorf("mobile.android.sources: %w", err)
+				return nil, fmt.Errorf("mobile.android.sources: %w", err)
 			}
 			srcs = append(srcs, fs...)
 		}
@@ -281,7 +289,7 @@ func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
 	args := []string{"-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8",
 		"-bootclasspath", sdk.Jar + string(os.PathListSeparator) + sdk.Tool("core-lambda-stubs.jar"), "-classpath", jar, "-d", classes}
 	if err := t.runEnv(env, work, javac, append(args, srcs...)...); err != nil {
-		return "", err
+		return nil, err
 	}
 	var classFiles []string
 	_ = filepath.WalkDir(classes, func(path string, e fs.DirEntry, err error) error {
@@ -292,31 +300,62 @@ func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
 	})
 	d8 := append([]string{"--release", "--min-api", strconv.Itoa(androidMinSDK), "--lib", sdk.Jar, "--output", dex, jar}, classFiles...)
 	if err := t.runEnv(env, work, sdk.Tool("d8"), d8...); err != nil {
-		return "", err
+		return nil, err
 	}
-	base := filepath.Join(work, "base.apk")
 	// The resources Generate wrote (the icon, the launch theme), compiled.
 	compiled := filepath.Join(work, "res.zip")
 	if err := t.runEnv(env, work, sdk.Tool("aapt2"), "compile", "--dir", filepath.Join(p.Dir, "res"), "-o", compiled); err != nil {
-		return "", err
+		return nil, err
 	}
-	err = t.runEnv(env, work, sdk.Tool("aapt2"), "link", "-o", base, "-I", sdk.Jar,
+	return &androidBuild{work: work, dex: filepath.Join(dex, "classes.dex"), res: compiled, libs: libs}, nil
+}
+
+// link runs aapt2 link: the manifest and the resources, in the binary
+// format of an APK or, with proto, the protobuf format of a bundle.
+func (t *Tools) link(p *Project, sdk *AndroidSDK, b *androidBuild, proto bool, out string) error {
+	args := []string{"link", "-o", out, "-I", sdk.Jar,
 		"--manifest", filepath.Join(p.Dir, "AndroidManifest.xml"),
 		"--min-sdk-version", strconv.Itoa(androidMinSDK), "--target-sdk-version", strconv.Itoa(androidTargetSDK),
-		"--version-code", strconv.Itoa(p.Config.VersionCode()), "--version-name", p.Config.Version, compiled)
-	if err != nil {
+		"--version-code", strconv.Itoa(p.Config.VersionCode()), "--version-name", p.Config.Version}
+	if proto {
+		args = append(args, "--proto-format")
+	}
+	return t.runEnv(sdk.env(), b.work, sdk.Tool("aapt2"), append(args, b.res)...)
+}
+
+// alignedAPK links the APK, adds the dex and the libraries and aligns
+// it; it returns the unsigned, aligned APK.
+func (t *Tools) alignedAPK(p *Project, sdk *AndroidSDK, b *androidBuild) (string, error) {
+	base := filepath.Join(b.work, "base.apk")
+	if err := t.link(p, sdk, b, false, base); err != nil {
 		return "", err
 	}
-	unsigned := filepath.Join(work, "unsigned.apk")
-	files := map[string]string{"classes.dex": filepath.Join(dex, "classes.dex")}
-	for abi, path := range libs {
+	unsigned := filepath.Join(b.work, "unsigned.apk")
+	files := map[string]string{"classes.dex": b.dex}
+	for abi, path := range b.libs {
 		files["lib/"+abi+"/libgojni.so"] = path
 	}
 	if err := addToZip(base, unsigned, files); err != nil {
 		return "", err
 	}
-	aligned := filepath.Join(work, "aligned.apk")
-	if err := t.runEnv(env, work, sdk.Tool("zipalign"), "-f", "-p", "4", unsigned, aligned); err != nil {
+	aligned := filepath.Join(b.work, "aligned.apk")
+	if err := t.runEnv(sdk.env(), b.work, sdk.Tool("zipalign"), "-f", "-p", "4", unsigned, aligned); err != nil {
+		return "", err
+	}
+	return aligned, nil
+}
+
+// APK builds the app's APK from the .aar gomobile made: the Java host
+// and the app's sources compiled against the .aar's classes, dexed,
+// linked with the manifest, aligned and signed with the debug key. It
+// returns the APK's path in the project.
+func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
+	b, err := t.compileAndroid(p, sdk, aar)
+	if err != nil {
+		return "", err
+	}
+	aligned, err := t.alignedAPK(p, sdk, b)
+	if err != nil {
 		return "", err
 	}
 	ks, err := DebugKeystore(sdk)
@@ -324,12 +363,56 @@ func (t *Tools) APK(p *Project, sdk *AndroidSDK, aar string) (string, error) {
 		return "", err
 	}
 	apk := filepath.Join(p.Dir, "android", p.Config.ProjectName()+".apk")
-	err = t.runEnv(env, work, sdk.Tool("apksigner"), "sign", "--ks", ks, "--ks-pass", "pass:android",
+	err = t.runEnv(sdk.env(), b.work, sdk.Tool("apksigner"), "sign", "--ks", ks, "--ks-pass", "pass:android",
 		"--key-pass", "pass:android", "--ks-key-alias", "androiddebugkey", "--out", apk, aligned)
 	if err != nil {
 		return "", err
 	}
 	return apk, nil
+}
+
+// ReleaseAndroid builds the store build from the .aar: an App Bundle
+// and an APK in out, both signed with the upload key. It checks the
+// native library for 16 KB pages and the dev host's code.
+func (t *Tools) ReleaseAndroid(p *Project, sdk *AndroidSDK, aar string, s AndroidSigning, out string) (apk, aab string, err error) {
+	b, err := t.compileAndroid(p, sdk, aar)
+	if err != nil {
+		return "", "", err
+	}
+	for _, lib := range b.libs {
+		if err := CheckNoDevCode(lib); err != nil {
+			return "", "", err
+		}
+		if err := CheckPageSize(lib); err != nil {
+			return "", "", err
+		}
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return "", "", err
+	}
+	name := p.Config.ProjectName()
+	aligned, err := t.alignedAPK(p, sdk, b)
+	if err != nil {
+		return "", "", err
+	}
+	apk = filepath.Join(out, name+".apk")
+	_ = os.Remove(apk)
+	if err := t.signAPK(sdk, s, aligned, apk); err != nil {
+		return "", "", err
+	}
+	proto := filepath.Join(b.work, "proto.apk")
+	if err := t.link(p, sdk, b, true, proto); err != nil {
+		return "", "", err
+	}
+	aab = filepath.Join(out, name+".aab")
+	_ = os.Remove(aab)
+	if err := writeAAB(aab, proto, b.dex, b.libs); err != nil {
+		return "", "", err
+	}
+	if err := t.signAAB(sdk, s, aab); err != nil {
+		return "", "", err
+	}
+	return apk, aab, nil
 }
 
 // unpackAAR writes an .aar's classes.jar to jar and its libraries next to

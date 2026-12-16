@@ -159,3 +159,54 @@ func TestGeneratorUnwindsToResume(t *testing.T) {
 		t.Errorf("depth %d, %d arguments left", rt.depth, len(rt.argStack))
 	}
 }
+
+// Direct calls (Enter and Exit, as compiled code makes them) see
+// interrupts and stop runaway recursion as other calls do.
+func TestEnterChecks(t *testing.T) {
+	rt := NewRealm()
+	var direct func(n int)
+	direct = func(n int) {
+		rt.Enter()
+		if n > 0 {
+			direct(n - 1)
+			direct(n - 1)
+		}
+		rt.Exit()
+	}
+	done := make(chan any)
+	go func() {
+		defer func() { done <- recover() }()
+		direct(60)
+	}()
+	time.Sleep(10 * time.Millisecond)
+	rt.Interrupt()
+	select {
+	case r := <-done:
+		if r != any(ErrInterrupted) {
+			t.Fatalf("got %v, want ErrInterrupted", r)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the recursion didn't stop")
+	}
+
+	rt = NewRealm()
+	var forever func()
+	forever = func() {
+		rt.Enter()
+		forever()
+		rt.Exit()
+	}
+	mark := rt.Mark()
+	err := func() (err any) {
+		defer func() { err = recover() }()
+		forever()
+		return nil
+	}()
+	if th, ok := err.(*Throw); !ok || th.Kind != "RangeError" {
+		t.Fatalf("got %v, want a RangeError", err)
+	}
+	rt.Unwind(mark)
+	if rt.depth != 0 {
+		t.Fatalf("depth %d after unwinding", rt.depth)
+	}
+}

@@ -2,6 +2,7 @@
 // another depth than they were left, arguments objects, and the engine's
 // shortcuts for calls (direct calls to known functions, built-in methods
 // called without lookup), each with what must turn them off.
+export {}; // an ES module, strict, as the compiler sees it
 const out = {};
 
 // Exceptions thrown through many calls, caught, many times: nothing is
@@ -116,5 +117,84 @@ try {
 	keptArgs = e.message;
 }
 out.arguments = [args(), args(1, 2, 3), args.apply(null, [4, 5]), argsLater('a', 'b'), keptArgs];
+
+// Direct calls: functions declared at the top level and never assigned.
+out.hoisted = hoisted(2);
+function hoisted(a, b) {
+	return [a, b, this === undefined];
+}
+function whatThis() {
+	return this === undefined ? 'undefined' : this.tag;
+}
+function withDefault(a, b = 'dflt') {
+	return [a, b];
+}
+function withRest(a, ...more) {
+	return [a, more.length];
+}
+function withPattern({ x }, [y]) {
+	return [x, y];
+}
+function usesArgs(a) {
+	return [a, arguments.length];
+}
+function readsArrowArgs(a) {
+	return (() => arguments.length)();
+}
+function swapped() {
+	return 'before';
+}
+const swappedFirst = swapped();
+swapped = function () {
+	return 'after';
+};
+function bumped() {
+	return 1;
+}
+function inner() {
+	const hoisted = () => 'shadowed';
+	return hoisted();
+}
+let counter = 0;
+function count(n) {
+	counter += n;
+	return counter;
+}
+const asValue = hoisted;
+out.direct = [
+	hoisted(1, 2, 3),
+	hoisted(),
+	whatThis(),
+	whatThis.call({ tag: 'obj' }),
+	whatThis.apply({ tag: 'applied' }),
+	{ tag: 'method', whatThis }.whatThis(),
+	withDefault(1),
+	withRest(1, 2, 3),
+	withPattern({ x: 'x' }, ['y']),
+	usesArgs(1, 2, 3),
+	readsArrowArgs(1, 2),
+	swappedFirst,
+	swapped(),
+	inner(),
+	asValue(7),
+	[hoisted.name, hoisted.length, typeof hoisted],
+	count(1) + count(2) + count(3),
+	[1, 2, 3].map(count),
+	new hoisted(5) instanceof hoisted,
+	count(...[10]),
+];
+out.direct.push(bumped());
+bumped++;
+out.direct.push(typeof bumped);
+// Arguments are evaluated in order, before the call, also around calls
+// that change what they read.
+let seq = 0;
+function next() {
+	return ++seq;
+}
+function three(a, b, c) {
+	return [a, b, c];
+}
+out.order = [three(seq, next(), seq), three(next(), seq, next())];
 
 globalThis.out = out;

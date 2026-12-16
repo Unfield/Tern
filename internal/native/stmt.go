@@ -32,6 +32,10 @@ func (c *Compiler) hoistFunctions(w *writer, s *scope, body []*Node) {
 					continue
 				}
 			}
+			if b.direct != nil && s.top {
+				w.line("%s = %s", b.expr, c.functionWith(s, d, name, func(f *fnCtx) { f.direct = b.direct }))
+				continue
+			}
 			w.line("%s = %s", b.expr, c.function(s, d, name))
 		}
 	}

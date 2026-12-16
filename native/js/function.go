@@ -270,3 +270,16 @@ func describeForError(v Value) string {
 	}
 	return ToString(v)
 }
+
+// Enter is what a call does before a direct call's body runs (see
+// internal/native): the depth and interrupt checks, without arguments.
+func (rt *Realm) Enter() {
+	rt.fuel--
+	if rt.fuel < 0 || rt.depth >= MaxDepth {
+		rt.checkpoint()
+	}
+	rt.depth++
+}
+
+// Exit is what a direct call does after its body returns.
+func (rt *Realm) Exit() { rt.depth-- }

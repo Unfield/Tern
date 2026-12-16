@@ -105,6 +105,8 @@ public struct Patch: Decodable {
     public let tabs: [TabSpec]?
     public let bar: [BarSpec]?
     public let n: Int?
+    /// A device request's arguments (JSON; TernDevice.swift).
+    public let arg: String?
 }
 
 /// TernHostController shows a Tern Native app. Start it with props, the
@@ -146,6 +148,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private let decoder = JSONDecoder()
     /// Haptic feedback and vibration (TernGestures.swift).
     let feedback = TernFeedback()
+    /// The web's device APIs: location, clipboard, sharing, files
+    /// (TernDevice.swift).
+    public private(set) lazy var device = TernDevice(host: self)
     /// How long the last apply took to decode its patches, for -verbose.
     private var decodeMs = 0.0
     /// Go has something for Tick; tickObserver delivers it.
@@ -268,6 +273,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         }
         if let server { TernnativeSetServer(server) }
         TernnativeSetWaker(Waker { [weak self] in self?.wake() })
+        device.start()
         startDev()
         viewport = size
         if devServer != nil {
@@ -682,7 +688,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         for p in patches {
             switch p.op {
             case "reset":
-                // A reload: the new app opens its screens again.
+                // A reload: the new app opens its screens again, and
+                // the old one's device requests are over.
+                device.reset()
                 screens.removeAll()
                 order.removeAll()
                 reset = true
@@ -728,6 +736,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "vibrate":
                 feedback.vibrate(p.title ?? "")
                 if verbose { log("vibrate \(p.title ?? "")") }
+            case "device":
+                device.handle(p.n ?? 0, p.title ?? "", p.arg ?? "")
             case "refreshed":
                 let all = p.s.flatMap { screens[$0] }.map { [$0] } ?? Array(screens.values)
                 for s in all { s.endRefresh(p.n ?? 0) }
@@ -932,6 +942,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     @objc private func pressed(_ sender: TernButton) {
+        host?.send(sender.node, "click")
+    }
+
+    @objc private func pressedFile(_ sender: TernFileButton) {
         host?.send(sender.node, "click")
     }
 
@@ -1240,6 +1254,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case is TernLabel: return "text"
         case is TernShape: return "shape"
         case is TernImage: return "image"
+        case is TernFileButton: return "file"
         default: return ""
         }
     }
@@ -1291,6 +1306,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             return TernLabel()
         case "image":
             return TernImage(frame: .zero)
+        case "file":
+            let f = TernFileButton(frame: .zero)
+            f.addTarget(self, action: #selector(pressedFile(_:)), for: .touchUpInside)
+            return f
         case "shape":
             return TernShape(frame: .zero)
         case "scroll":
@@ -1416,6 +1435,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sc.contentSize = sc.content.frame.size
             sc.alwaysBounceVertical = s.sy ?? false
             sc.alwaysBounceHorizontal = s.sx ?? false
+        case let fb as TernFileButton:
+            fb.label.font = host.font(s.f, s.z ?? 16)
+            fb.label.text = s.s
+            fb.label.frame = fb.bounds
+            fb.accessibilityLabel = s.s
+            fb.isEnabled = s.off != true
         case let img as TernImage:
             img.load(s.u ?? "")
             img.fit(s.fit)

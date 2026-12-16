@@ -158,11 +158,18 @@ func NewLive(css, ua string, fonts *FontSet) *Live {
 // Media is what media queries match. The zero Media is print (pages);
 // one with a Width is a screen of that size in CSS pixels, with touch
 // input and no hover, as a phone, in light mode or, with Dark, in dark
-// mode (prefers-color-scheme).
+// mode (prefers-color-scheme), and with ReducedMotion for a user who
+// asked for less motion (prefers-reduced-motion: reduce).
 type Media struct {
 	Width, Height float64
 	Dark          bool
+	ReducedMotion bool
 }
+
+// MatchMedia reports whether a media query list, such as
+// "(prefers-color-scheme: dark)", matches the screen m, as
+// window.matchMedia does.
+func MatchMedia(q string, m Media) bool { return screenMediaApplies(q, m) }
 
 // liveUA is what live layout draws that pages don't: inline SVG.
 const liveUA = `
@@ -530,6 +537,10 @@ func structural(rules []rule) bool {
 						}
 					}
 				case "root":
+				// What depends on the element alone (its attributes, which
+				// the shared styles' key holds) or never matches here.
+				case "hover", "focus", "active", "visited", "focus-visible", "focus-within",
+					"link", "any-link", "checked", "disabled":
 				default:
 					return true
 				}

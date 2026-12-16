@@ -465,8 +465,16 @@ func (p *Project) androidManifest() string {
 	fmt.Fprintf(&b, "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    package=\"%s\"\n    android:versionCode=\"%s\"\n    android:versionName=\"%s\">\n",
 		x(p.Config.ApplicationID()), version, x(p.Config.Version))
 	b.WriteString("    <uses-permission android:name=\"android.permission.INTERNET\" />\n")
-	// navigator.vibrate; a normal permission, granted at install.
+	// navigator.vibrate and navigator.onLine: normal permissions, granted
+	// at install.
 	b.WriteString("    <uses-permission android:name=\"android.permission.VIBRATE\" />\n")
+	b.WriteString("    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n")
+	// navigator.geolocation, asked for at first use (mobile.permissions).
+	// The camera app takes photos for <input capture> without CAMERA.
+	if !p.Config.Permissions.Location.Off || p.Dev {
+		b.WriteString("    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n")
+		b.WriteString("    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n")
+	}
 	fmt.Fprintf(&b, "    <application\n        android:label=\"%s\"\n        android:theme=\"@android:style/Theme.DeviceDefault.Light.NoActionBar\"\n", x(p.Config.Name))
 	b.WriteString("        android:extractNativeLibs=\"true\"\n        android:enableOnBackInvokedCallback=\"true\"\n")
 	fmt.Fprintf(&b, "        android:usesCleartextTraffic=\"%t\">\n", cleartext)

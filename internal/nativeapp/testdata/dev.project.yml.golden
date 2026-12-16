@@ -36,6 +36,8 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
+        NSLocationWhenInUseUsageDescription: "The app shows your location when you ask for it."
+        NSCameraUsageDescription: "The app takes photos when you ask for it."
         TernDevURL: "http://mac.local:8790"
         # The dev server is on the local network, over HTTP.
         NSAppTransportSecurity:

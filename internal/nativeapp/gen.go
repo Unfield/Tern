@@ -341,6 +341,22 @@ func Resize(width, height float64) string { return bridge.Resize(width, height) 
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }
 
+// SetLanguages sets the phone's preferred languages, BCP 47 tags separated
+// by commas (navigator.languages). Call it before Start.
+func SetLanguages(tags string) { bridge.SetLanguages(tags) }
+
+// SetReducedMotion says that the user asked for less motion. Call it
+// before Start.
+func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
+
+// SetOnline says whether the phone has a network: before Start, and when
+// it changes (navigator.onLine, the online and offline events).
+func SetOnline(online bool) { bridge.SetOnline(online) }
+
+// Answer answers device request id (a device patch) with JSON: the
+// position, the clipboard's text, the picked files, or an error.
+func Answer(id int, answer string) { bridge.Answer(id, answer) }
+
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
 
@@ -423,6 +439,15 @@ func (p *Project) projectYML() string {
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
 `)
+	// The device APIs' prompts (mobile.permissions): the host links Core
+	// Location and the camera, so the reasons are there unless an app
+	// turns a permission off. The photo picker needs none.
+	if perm := p.Config.Permissions.Location; !perm.Off || p.Dev {
+		fmt.Fprintf(&b, "        NSLocationWhenInUseUsageDescription: %s\n", q(perm.Text(defaultLocationReason)))
+	}
+	if perm := p.Config.Permissions.Camera; !perm.Off || p.Dev {
+		fmt.Fprintf(&b, "        NSCameraUsageDescription: %s\n", q(perm.Text(defaultCameraReason)))
+	}
 	if !p.Dev && strings.HasPrefix(p.Config.Server, "http://") {
 		b.WriteString(`        # The app's server is plain HTTP (tern.json: mobile.server), on
         # the local network: images load through URLSession.

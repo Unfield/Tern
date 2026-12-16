@@ -1,0 +1,510 @@
+// Experimental: part of Tern Native.
+//
+// The web's device APIs, implemented natively (ADR 0035): an app uses the
+// standard API and the same code runs in a browser.
+//
+//   navigator.geolocation      Core Location, Android's LocationManager
+//   navigator.clipboard        UIPasteboard, ClipboardManager (text)
+//   navigator.share, canShare  the share sheet
+//   <input type="file">        the photo picker, the camera, the files app
+//   localStorage, sessionStorage   Go, in the app's container
+//   navigator.onLine, language(s), online and offline events
+//   matchMedia                 Go's media queries, with the phone's settings
+//
+// What the platform does, the host does: the app records a device
+// request (renderer operation 21), Go turns it into a device patch, and
+// the host answers through Go (package mobile's device.go), which delivers
+// the answer at the next tick. What Go knows (storage, media queries) is a
+// call of the host function. Evaluated after the server's polyfills, so
+// that URL, TextEncoder and DOMException's stand-ins exist.
+import { Blob, File, FileReader, createObjectURL, fileList, pickedFile, type PickedFile } from './blob.js';
+import { host } from './timers.js';
+import { dispatch, record, setFilePicker, type NativeNode } from './renderer.js';
+import { resolve } from './web.js';
+
+const g = globalThis as Record<string, unknown>;
+
+// Requests.
+
+/** The host's answer to a device request. Experimental. */
+export interface DeviceAnswer {
+	value?: unknown;
+	/** An error's name: NotAllowedError, AbortError, GeolocationPositionError, … */
+	error?: string;
+	message?: string;
+	code?: number;
+}
+
+const requests = new Map<number, { answer(a: DeviceAnswer): void; keep: boolean }>();
+let nextRequest = 1;
+
+/** Asks the host for something (a device patch) and returns its answer. Experimental. */
+export function ask(api: string, args: Record<string, unknown> = {}): Promise<DeviceAnswer> {
+	return new Promise((answer) => {
+		const id = nextRequest++;
+		requests.set(id, { answer, keep: false });
+		record([21, id, api, JSON.stringify(args)]);
+	});
+}
+
+/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
+export function watch(api: string, args: Record<string, unknown>, answer: (a: DeviceAnswer) => void): number {
+	const id = nextRequest++;
+	requests.set(id, { answer, keep: true });
+	record([21, id, api, JSON.stringify(args)]);
+	return id;
+}
+
+/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
+export function stop(id: number, api?: string): void {
+	if (!requests.delete(id) || !api) return;
+	record([21, id, api, '']);
+}
+
+/** Delivers the host's answer to request id (JSON). Experimental. */
+export function settleDevice(id: number, body: string): void {
+	const r = requests.get(id);
+	if (!r) return; // stopped, or timed out
+	if (!r.keep) requests.delete(id);
+	let a: DeviceAnswer;
+	try {
+		a = JSON.parse(body) as DeviceAnswer;
+	} catch {
+		a = { error: 'UnknownError', message: `bad answer: ${body}` };
+	}
+	r.answer(a);
+}
+
+/** A DOMException, as browsers reject with: name says what went wrong. */
+class DOMExceptionShim extends Error {
+	constructor(message = '', name = 'Error') {
+		super(message);
+		this.name = name;
+	}
+}
+g.DOMException ??= DOMExceptionShim;
+
+function domError(name: string, message: string): Error {
+	const D = g.DOMException as new (message: string, name: string) => Error;
+	return new D(message, name);
+}
+
+function failure(a: DeviceAnswer): Error {
+	return domError(a.error ?? 'UnknownError', a.message ?? a.error ?? 'failed');
+}
+
+// Window events: online, offline, storage (never in a one-window app).
+
+type Listener = (e: Record<string, unknown>) => void;
+const windowListeners = new Map<string, Listener[]>();
+
+function fireWindow(type: string, extra: Record<string, unknown> = {}): void {
+	const e: Record<string, unknown> = { type, target: g, currentTarget: g, defaultPrevented: false, preventDefault() {}, stopPropagation() {}, ...extra };
+	const on = g['on' + type];
+	if (typeof on === 'function') (on as Listener)(e);
+	for (const f of [...(windowListeners.get(type) ?? [])]) f(e);
+}
+
+g.addEventListener = (type: string, fn: Listener | { handleEvent: Listener } | null) => {
+	if (!fn) return;
+	const f = typeof fn === 'function' ? fn : (e: Record<string, unknown>) => fn.handleEvent(e);
+	const list = windowListeners.get(type) ?? [];
+	list.push(f);
+	windowListeners.set(type, list);
+};
+g.removeEventListener = (type: string, fn: Listener) => {
+	const list = windowListeners.get(type);
+	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
+};
+g.dispatchEvent = (e: { type: string } & Record<string, unknown>) => {
+	fireWindow(e.type, e);
+	return true;
+};
+
+// navigator: languages and the network, from the host.
+
+let env: { languages: string[]; online: boolean } | null = null;
+
+function phone(): { languages: string[]; online: boolean } {
+	if (env) return env;
+	try {
+		env = JSON.parse(String(host('env'))) as { languages: string[]; online: boolean };
+		Object.freeze(env.languages);
+		return env;
+	} catch {
+		return { languages: ['en-US'], online: true }; // no host: a test
+	}
+}
+
+/** The phone's network changed (the host told Go). Experimental. */
+export function setOnline(online: boolean): void {
+	phone().online = online;
+	fireWindow(online ? 'online' : 'offline');
+}
+
+g.navigator ??= { userAgent: 'TernNative' };
+const nav = g.navigator as Record<string, unknown>;
+const getter = (name: string, get: () => unknown) => Object.defineProperty(nav, name, { get, configurable: true, enumerable: true });
+getter('language', () => phone().languages[0] ?? 'en-US');
+getter('languages', () => phone().languages);
+getter('onLine', () => phone().online);
+
+// matchMedia, evaluated by Go with the phone's screen, dark mode and
+// reduced motion. Lists with listeners hear changes (dark mode).
+
+type MediaListener = (e: { matches: boolean; media: string }) => void;
+const watched = new Set<MediaQueryList>();
+
+/** The web's MediaQueryList. Experimental. */
+export class MediaQueryList {
+	readonly media: string;
+	onchange: MediaListener | null = null;
+	/** @internal */
+	_last: boolean;
+	/** @internal */
+	_listeners: MediaListener[] = [];
+	constructor(media: string) {
+		this.media = media;
+		this._last = this.matches;
+	}
+	get matches(): boolean {
+		try {
+			return host('media', this.media) === true;
+		} catch {
+			return false;
+		}
+	}
+	addEventListener(_type: string, fn: MediaListener): void {
+		this._listeners.push(fn);
+		watched.add(this);
+	}
+	removeEventListener(_type: string, fn: MediaListener): void {
+		this._listeners = this._listeners.filter((f) => f !== fn);
+	}
+	addListener(fn: MediaListener): void {
+		this.addEventListener('change', fn);
+	}
+	removeListener(fn: MediaListener): void {
+		this.removeEventListener('change', fn);
+	}
+}
+
+/** Media queries may match otherwise (dark mode changed). Experimental. */
+export function mediaChanged(): void {
+	for (const q of watched) {
+		const now = q.matches;
+		if (now === q._last) continue;
+		q._last = now;
+		const e = { matches: now, media: q.media };
+		q.onchange?.(e);
+		for (const f of [...q._listeners]) f(e);
+	}
+}
+
+g.matchMedia = (q: string) => {
+	const l = new MediaQueryList(String(q));
+	// onchange set later needs the list watched too.
+	watched.add(l);
+	return l;
+};
+
+// Storage: localStorage is kept in the app's container, sessionStorage
+// for as long as the process runs. Go keeps both, so that every screen
+// and a reload in tern native dev see the same.
+
+class Storage {
+	/** @internal */
+	_area: string;
+	constructor(area: string) {
+		this._area = area;
+	}
+	get length(): number {
+		return Number(host('storage', this._area, 'length'));
+	}
+	key(i: number): string | null {
+		return (host('storage', this._area, 'key', Math.floor(Number(i) || 0)) as string | undefined) ?? null;
+	}
+	getItem(k: string): string | null {
+		return (host('storage', this._area, 'get', String(k)) as string | undefined) ?? null;
+	}
+	setItem(k: string, v: unknown): void {
+		if (host('storage', this._area, 'set', String(k), String(v)) === false) {
+			throw domError('QuotaExceededError', `Setting the value of '${k}' exceeded the quota.`);
+		}
+	}
+	removeItem(k: string): void {
+		host('storage', this._area, 'remove', String(k));
+	}
+	clear(): void {
+		host('storage', this._area, 'clear');
+	}
+}
+
+// localStorage.name works as in browsers where the engine has Proxy.
+function storage(area: string): Storage {
+	const s = new Storage(area);
+	if (typeof Proxy !== 'function') return s;
+	return new Proxy(s, {
+		get(t, k, r) {
+			if (typeof k === 'symbol' || k in t) return Reflect.get(t, k, r);
+			return t.getItem(k) ?? undefined;
+		},
+		set(t, k, v) {
+			if (typeof k === 'symbol' || k in t) return Reflect.set(t, k, v);
+			t.setItem(k, v);
+			return true;
+		},
+		deleteProperty(t, k) {
+			if (typeof k !== 'symbol') t.removeItem(k);
+			return true;
+		},
+		has(t, k) {
+			return typeof k === 'symbol' || k in t || t.getItem(k) !== null;
+		},
+		ownKeys(t) {
+			return JSON.parse(String(host('storage', t._area, 'keys'))) as string[];
+		},
+		getOwnPropertyDescriptor(t, k) {
+			if (typeof k === 'symbol') return undefined;
+			const v = t.getItem(k);
+			return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true };
+		},
+	});
+}
+
+let local: Storage | undefined;
+let session: Storage | undefined;
+Object.defineProperty(g, 'localStorage', { get: () => (local ??= storage('local')), configurable: true });
+Object.defineProperty(g, 'sessionStorage', { get: () => (session ??= storage('session')), configurable: true });
+g.Storage ??= Storage;
+
+// Geolocation.
+
+/** The web's GeolocationPositionError. Experimental. */
+export class GeolocationPositionError {
+	static readonly PERMISSION_DENIED = 1;
+	static readonly POSITION_UNAVAILABLE = 2;
+	static readonly TIMEOUT = 3;
+	readonly PERMISSION_DENIED = 1;
+	readonly POSITION_UNAVAILABLE = 2;
+	readonly TIMEOUT = 3;
+	constructor(
+		readonly code: number,
+		readonly message: string,
+	) {}
+}
+g.GeolocationPositionError ??= GeolocationPositionError;
+
+/** A position, as the host answers it: GeolocationPosition's shape. */
+interface Position {
+	coords: {
+		latitude: number;
+		longitude: number;
+		accuracy: number;
+		altitude: number | null;
+		altitudeAccuracy: number | null;
+		heading: number | null;
+		speed: number | null;
+	};
+	timestamp: number;
+}
+
+interface PositionOptions {
+	enableHighAccuracy?: boolean;
+	timeout?: number;
+	maximumAge?: number;
+}
+
+type PositionCallback = (p: Position) => void;
+type ErrorCallback = ((e: GeolocationPositionError) => void) | null | undefined;
+
+let lastPosition: Position | null = null;
+
+function position(v: unknown): Position {
+	const p = v as Position;
+	const c = p.coords;
+	const pos = {
+		coords: {
+			latitude: c.latitude,
+			longitude: c.longitude,
+			accuracy: c.accuracy,
+			altitude: c.altitude ?? null,
+			altitudeAccuracy: c.altitudeAccuracy ?? null,
+			heading: c.heading ?? null,
+			speed: c.speed ?? null,
+			toJSON() {
+				const { toJSON: _, ...rest } = this;
+				return rest;
+			},
+		},
+		timestamp: p.timestamp,
+		toJSON() {
+			return { coords: pos.coords.toJSON(), timestamp: pos.timestamp };
+		},
+	};
+	lastPosition = pos;
+	return pos;
+}
+
+function positionError(a: DeviceAnswer): GeolocationPositionError {
+	const code = a.code === 1 || a.code === 3 ? a.code : 2;
+	return new GeolocationPositionError(code, a.message ?? (code === 1 ? 'User denied Geolocation' : 'Position unavailable'));
+}
+
+const watches = new Map<number, { stopTimer(): void }>();
+
+const geolocation = {
+	getCurrentPosition(success: PositionCallback, error?: ErrorCallback, options: PositionOptions = {}): void {
+		const maxAge = Math.max(0, Number(options.maximumAge) || 0);
+		const timeout = options.timeout === undefined ? Infinity : Math.max(0, Number(options.timeout) || 0);
+		if (lastPosition && maxAge > 0 && Date.now() - lastPosition.timestamp <= maxAge) {
+			const p = lastPosition;
+			setTimeout(() => success(p), 0);
+			return;
+		}
+		if (timeout === 0) {
+			setTimeout(() => error?.(new GeolocationPositionError(3, 'Timeout expired')), 0);
+			return;
+		}
+		const id = nextRequest; // ask's
+		let timer = 0;
+		void ask('geo.get', { high: !!options.enableHighAccuracy, maxAge }).then((a) => {
+			clearTimeout(timer);
+			if (a.error) error?.(positionError(a));
+			else success(position(a.value));
+		});
+		if (timeout !== Infinity) {
+			timer = setTimeout(() => {
+				stop(id, 'geo.stop');
+				error?.(new GeolocationPositionError(3, 'Timeout expired'));
+			}, timeout) as unknown as number;
+		}
+	},
+	watchPosition(success: PositionCallback, error?: ErrorCallback, options: PositionOptions = {}): number {
+		const timeout = options.timeout === undefined ? Infinity : Math.max(0, Number(options.timeout) || 0);
+		let timer = 0;
+		const arm = () => {
+			clearTimeout(timer);
+			if (timeout !== Infinity) timer = setTimeout(() => error?.(new GeolocationPositionError(3, 'Timeout expired')), timeout) as unknown as number;
+		};
+		const id = watch('geo.watch', { high: !!options.enableHighAccuracy }, (a) => {
+			if (a.error) {
+				const e = positionError(a);
+				if (e.code === 1) geolocation.clearWatch(id);
+				error?.(e);
+				return;
+			}
+			arm();
+			success(position(a.value));
+		});
+		watches.set(id, { stopTimer: () => clearTimeout(timer) });
+		arm();
+		return id;
+	},
+	clearWatch(id: number): void {
+		const w = watches.get(id);
+		if (!w) return;
+		watches.delete(id);
+		w.stopTimer();
+		stop(id, 'geo.stop');
+	},
+};
+
+// The clipboard: text, as most apps need.
+
+const clipboard = {
+	async writeText(text: string): Promise<void> {
+		const a = await ask('clip.write', { text: String(text) });
+		if (a.error) throw failure(a);
+	},
+	async readText(): Promise<string> {
+		const a = await ask('clip.read');
+		if (a.error) throw failure(a);
+		return String(a.value ?? '');
+	},
+};
+
+// Sharing: the share sheet.
+
+interface ShareData {
+	title?: string;
+	text?: string;
+	url?: string;
+	files?: unknown[];
+}
+
+let sharing = false;
+
+function shareable(d: ShareData | undefined): boolean {
+	if (!d || typeof d !== 'object') return false;
+	if (d.files && d.files.length > 0) return false; // files aren't shared yet
+	if (d.url !== undefined) {
+		try {
+			resolve(String(d.url));
+		} catch {
+			return false;
+		}
+	}
+	return d.title !== undefined || d.text !== undefined || d.url !== undefined;
+}
+
+async function share(d: ShareData): Promise<void> {
+	if (!shareable(d)) {
+		if (d?.files?.length) throw domError('NotAllowedError', 'Sharing files is not supported');
+		throw new TypeError('navigator.share: give a title, text or url');
+	}
+	if (sharing) throw domError('InvalidStateError', 'A share is already in progress');
+	sharing = true;
+	try {
+		const a = await ask('share', {
+			title: d.title === undefined ? '' : String(d.title),
+			text: d.text === undefined ? '' : String(d.text),
+			url: d.url === undefined ? '' : resolve(String(d.url)),
+		});
+		if (a.error) throw failure(a);
+	} finally {
+		sharing = false;
+	}
+}
+
+nav.geolocation = geolocation;
+nav.clipboard = clipboard;
+nav.share = share;
+nav.canShare = (d?: ShareData) => shareable(d);
+
+// Files: a click on <input type="file"> (or on its label, or input.click())
+// opens the picker; the chosen files become the input's files, and input
+// and change fire, as in a browser. Cancel fires cancel.
+
+async function pick(input: NativeNode): Promise<void> {
+	const capture = input.getAttribute('capture');
+	const a = await ask('file.pick', {
+		accept: input.getAttribute('accept') ?? '',
+		multiple: input.hasAttribute('multiple'),
+		capture: capture === null ? null : capture || 'environment',
+	});
+	if (a.error) {
+		console.error(`file picker: ${a.message ?? a.error}`);
+		return;
+	}
+	const picked = (a.value as PickedFile[] | undefined) ?? [];
+	if (picked.length === 0) {
+		dispatch(input.id, 'cancel');
+		return;
+	}
+	input.files = fileList(picked.map(pickedFile));
+	input.setAttribute('value', 'C:\\fakepath\\' + picked[0]!.name);
+	dispatch(input.id, 'input');
+	dispatch(input.id, 'change');
+}
+
+setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
+
+g.Blob ??= Blob;
+g.File ??= File;
+g.FileReader ??= FileReader;
+const U = g.URL as { createObjectURL?: unknown; revokeObjectURL?: unknown } | undefined;
+if (U) {
+	U.createObjectURL ??= createObjectURL;
+	U.revokeObjectURL ??= () => {};
+}

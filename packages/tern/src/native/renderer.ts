@@ -34,6 +34,9 @@
 //   [19, 0, what]           haptic feedback: light, medium, heavy, selection,
 //                           success, warning, error, or vibrate:200,100,200
 //   [20, id]                the refresh that fired on id is done (its spinner stops)
+//   [21, id, api, args]     ask the host for something only it can do: a
+//                           position, the clipboard, the share sheet, a
+//                           picked file (args is JSON; webapis.ts)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -66,7 +69,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
 
 let ops: (string | number)[] = [];
 
@@ -148,6 +151,8 @@ export class NativeNode {
 	declare checked: boolean;
 	/** A form's value as it was first rendered, for reset(). */
 	declare defaultValue: string | undefined;
+	/** A file input's files, once the user picked some (a FileList). */
+	declare files: unknown[] | null;
 	/** @internal The style object, made when first asked for. */
 	declare _style: NativeStyle | null;
 	/** @internal Removed: the host forgot it (see revive). */
@@ -335,6 +340,7 @@ Object.assign(NativeNode.prototype, {
 	value: '',
 	checked: false,
 	defaultValue: undefined,
+	files: null,
 	_style: null,
 	gone: false,
 });
@@ -362,6 +368,22 @@ function setAttr(e: NativeNode, k: string, v: unknown): void {
 		e.value = v == null ? '' : String(v);
 	} else if (k === 'checked') e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? '' : String(v));
+}
+
+// Boolean attributes: Svelte sets these as properties in a browser
+// (button.disabled = false removes the attribute), and passes the
+// renderer the boolean. As an attribute, false would be present, so
+// [disabled] and [hidden] would match. (checked keeps its value: Go and
+// the checked property read it as a boolean.)
+const booleanAttrs = new Set(['disabled', 'hidden', 'readonly', 'required', 'multiple', 'open', 'autofocus', 'novalidate', 'inert']);
+
+function setProp(e: NativeNode, k: string, v: unknown): void {
+	if (typeof v === 'boolean' && booleanAttrs.has(k.toLowerCase())) {
+		if (v) setAttr(e, k, '');
+		else if (k in e.attrs) removeAttr(e, k);
+		return;
+	}
+	setAttr(e, k, v);
 }
 
 function removeAttr(e: NativeNode, k: string): void {
@@ -536,7 +558,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 		ops.push(6, n.id, text);
 	},
 	getAttribute: (e, k) => (k in e.attrs ? String(e.attrs[k]) : null),
-	setAttribute: setAttr,
+	setAttribute: setProp,
 	removeAttribute: removeAttr,
 	hasAttribute: (e, k) => k in e.attrs,
 	getFirstChild: (e) => e.first,
@@ -589,6 +611,24 @@ export interface DefaultActions {
 }
 
 let defaults: DefaultActions = {};
+
+let picker: ((input: NativeNode) => void) | null = null;
+
+/** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
+export function setFilePicker(fn: (input: NativeNode) => void): void {
+	picker = fn;
+}
+
+function isFileInput(n: NativeNode | null): boolean {
+	return !!n && n.tag === 'input' && n.attrs.type === 'file' && !n.disabled;
+}
+
+// The control a label is for: its for attribute's element, else the
+// first input inside it.
+function labeled(label: NativeNode): NativeNode | null {
+	const f = label.attrs.for ?? label.attrs.htmlFor;
+	return f != null && f !== '' ? byId(String(f)) : label.querySelector('input');
+}
 
 /** Sets the default actions (the router does). Experimental. */
 export function setDefaultActions(d: DefaultActions): void {
@@ -689,6 +729,18 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 			if (n.tag === 'a' && n.attrs.href != null && n.attrs.href !== false) {
 				defaults.link?.(n);
 				break;
+			}
+			if (isFileInput(n)) {
+				picker?.(n);
+				break;
+			}
+			if (n.tag === 'label') {
+				// A click on a label clicks its file input, as in a browser.
+				const c = labeled(n);
+				if (c && isFileInput(c) && !c.contains(target)) {
+					picker?.(c);
+					break;
+				}
 			}
 			if ((n.tag === 'button' || n.tag === 'input') && !n.disabled) {
 				if (submitsForm(n)) {

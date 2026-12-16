@@ -101,6 +101,30 @@ func TestConfig(t *testing.T) {
 			t.Errorf("%s: no error", bad)
 		}
 	}
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"permissions": {"location": "Zeigt, wo du bist.", "camera": false}}}`), 0o644)
+	c, err = LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Project{Config: c, Tern: Module{Dir: "/tern"}, AppDir: dir}
+	yml, manifest := p.projectYML(), p.androidManifest()
+	if !strings.Contains(yml, `NSLocationWhenInUseUsageDescription: "Zeigt, wo du bist."`) || strings.Contains(yml, "NSCameraUsageDescription") {
+		t.Errorf("Info.plist's usage descriptions:\n%s", yml)
+	}
+	if !strings.Contains(manifest, "ACCESS_FINE_LOCATION") || strings.Contains(manifest, "CAMERA") {
+		t.Errorf("manifest:\n%s", manifest)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"permissions": {"location": false}}}`), 0o644)
+	c, _ = LoadConfig(dir)
+	p.Config = c
+	if yml, manifest := p.projectYML(), p.androidManifest(); strings.Contains(yml, "NSLocation") || strings.Contains(manifest, "LOCATION") ||
+		!strings.Contains(yml, "NSCameraUsageDescription: \""+defaultCameraReason) {
+		t.Errorf("location off:\n%s\n%s", yml, manifest)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"permissions": {"location": 3}}}`), 0o644)
+	if _, err := LoadConfig(dir); err == nil {
+		t.Error("permissions.location 3: no error")
+	}
 	for name, want := range map[string]string{"My Todos": "MyTodos", "2do": "App2do", "äöü": "App", "Todo-App": "TodoApp"} {
 		if got := (Config{Name: name}).ProjectName(); got != want {
 			t.Errorf("ProjectName(%q) = %q, want %q", name, got, want)

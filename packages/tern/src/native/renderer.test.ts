@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Svelte's renderer needs the svelte-custom-renderer condition, which a
 // test of the nodes doesn't: the renderer is its options here.
 vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
-import { dispatch, drain, NativeNode, nodes } from './renderer.js';
+import renderer, { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { haptics, native } from './device.js';
 import { haptics as webHaptics, native as webNative } from '../device/index.js';
 import { pan, type PanEvent } from '../device/pan.js';
@@ -21,7 +21,7 @@ function element(tag: string): NativeNode {
 }
 
 // Operations as [kind, ...args] lists, from the flat array drain returns.
-const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1];
+const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
 function ops(): (string | number)[][] {
 	const flat = drain();
 	const out: (string | number)[][] = [];
@@ -32,6 +32,25 @@ function ops(): (string | number)[][] {
 	}
 	return out;
 }
+
+describe('native renderer: attributes', () => {
+	it("removes a boolean attribute Svelte sets to false, as a browser's property does", () => {
+		drain();
+		const r = renderer as unknown as { setAttribute(e: NativeNode, k: string, v: unknown): void };
+		const b = element('button');
+		r.setAttribute(b, 'disabled', true);
+		r.setAttribute(b, 'disabled', false);
+		r.setAttribute(b, 'hidden', false);
+		r.setAttribute(b, 'aria-hidden', false);
+		expect(ops()).toEqual([
+			[7, b.id, 'disabled', ''],
+			[8, b.id, 'disabled'],
+			[7, b.id, 'aria-hidden', 'false'],
+		]);
+		expect(b.disabled).toBe(false);
+		expect(b.hasAttribute('hidden')).toBe(false);
+	});
+});
 
 describe('native renderer: gestures and feedback', () => {
 	beforeEach(() => {

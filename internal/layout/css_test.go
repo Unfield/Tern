@@ -220,6 +220,24 @@ func TestScreenMedia(t *testing.T) {
 	}
 }
 
+// TestReducedMotion: prefers-reduced-motion follows Media.ReducedMotion,
+// and MatchMedia is what window.matchMedia answers.
+func TestReducedMotion(t *testing.T) {
+	on, off := Media{Width: 390, Height: 844, ReducedMotion: true}, Media{Width: 390, Height: 844}
+	for q, want := range map[string][2]bool{
+		"(prefers-reduced-motion: reduce)":                        {true, false},
+		"(prefers-reduced-motion: no-preference)":                 {false, true},
+		"(prefers-reduced-motion)":                                {true, false},
+		"not (prefers-reduced-motion: reduce)":                    {false, true},
+		"(prefers-contrast: no-preference)":                       {true, true},
+		"(max-width: 600px) and (prefers-reduced-motion: reduce)": {true, false},
+	} {
+		if got := [2]bool{MatchMedia(q, on), MatchMedia(q, off)}; got != want {
+			t.Errorf("%s: reduced, not %v, want %v", q, got, want)
+		}
+	}
+}
+
 // TestDarkMedia: prefers-color-scheme follows Media.Dark, and a live
 // layout's colors with it.
 func TestDarkMedia(t *testing.T) {

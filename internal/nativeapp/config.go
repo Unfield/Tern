@@ -51,7 +51,13 @@ type Config struct {
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
 	Tabs []Tab `json:"tabs"`
-	IOS  struct {
+	// Permissions are the reasons the app gives when it asks the user
+	// for access, which iOS shows in its prompt (the Info.plist's usage
+	// descriptions). Each has a default; false leaves the permission out
+	// (Android's manifest, iOS's usage description), and the API then
+	// fails with a permission error.
+	Permissions Permissions `json:"permissions"`
+	IOS         struct {
 		// DeploymentTarget is the lowest iOS version. Default: 17.0.
 		DeploymentTarget string `json:"deploymentTarget"`
 		// Team is the Apple developer team that signs builds for devices;
@@ -128,6 +134,55 @@ func LoadConfig(root string) (Config, error) {
 		return c, fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)
 	}
 	return c, nil
+}
+
+// Permissions are mobile.permissions: what the device APIs ask for.
+type Permissions struct {
+	// Location is for navigator.geolocation (iOS's
+	// NSLocationWhenInUseUsageDescription; Android's fine and coarse
+	// location).
+	Location Permission `json:"location"`
+	// Camera is for <input type="file" capture> (iOS's
+	// NSCameraUsageDescription; Android's camera app needs none).
+	Camera Permission `json:"camera"`
+}
+
+// The reasons apps give when tern.json gives none.
+const (
+	defaultLocationReason = "The app shows your location when you ask for it."
+	defaultCameraReason   = "The app takes photos when you ask for it."
+)
+
+// Permission is a permission's reason, or false for none.
+type Permission struct {
+	Reason string
+	Off    bool
+}
+
+// UnmarshalJSON reads a reason (a string) or false.
+func (p *Permission) UnmarshalJSON(b []byte) error {
+	switch s := strings.TrimSpace(string(b)); s {
+	case "false":
+		*p = Permission{Off: true}
+		return nil
+	case "true", "null":
+		*p = Permission{}
+		return nil
+	}
+	var r string
+	if err := json.Unmarshal(b, &r); err != nil {
+		return errors.New(`give a reason, such as "Shows your position on the map", or false`)
+	}
+	*p = Permission{Reason: strings.TrimSpace(r)}
+	return nil
+}
+
+// Text is the reason to show: the app's, or the default.
+func (p Permission) Text(def string) string {
+	if p.Reason != "" {
+		return p.Reason
+	}
+	return def
 }
 
 // Tab is one of mobile.tabs.

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 	"time"
 
 	"github.com/Unfield/Tern/native/js"
@@ -90,7 +91,42 @@ func (b *Bridge) SetServer(baseURL, dataDir string) error {
 	}
 	b.opts.BaseURL = baseURL
 	b.opts.HTTP = &http.Client{Jar: jar, Timeout: 60 * time.Second}
+	b.opts.DataDir = dataDir
 	return nil
+}
+
+// SetLanguages sets the phone's preferred languages (navigator.languages),
+// as BCP 47 tags separated by commas, such as "de-DE,en-US". Call it
+// before Start.
+func (b *Bridge) SetLanguages(tags string) {
+	b.opts.Languages = nil
+	for t := range strings.SplitSeq(tags, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			b.opts.Languages = append(b.opts.Languages, t)
+		}
+	}
+}
+
+// SetReducedMotion says that the user asked for less motion
+// (prefers-reduced-motion: reduce). Call it before Start.
+func (b *Bridge) SetReducedMotion(on bool) { b.opts.ReducedMotion = on }
+
+// SetOnline says whether the phone has a network: before Start, and when
+// it changes. The app gets the online or offline event at the next Tick.
+func (b *Bridge) SetOnline(online bool) {
+	b.opts.Offline = !online
+	if b.app != nil {
+		b.app.SetOnline(online)
+	}
+}
+
+// Answer delivers the host's answer to device request id, which a device
+// patch asked for (see device.go); the app gets it at the next Tick. An
+// answer for an app that a reload replaced is dropped by the host.
+func (b *Bridge) Answer(id int, answer string) {
+	if b.app != nil {
+		b.app.Answer(id, answer)
+	}
 }
 
 // SetWake sets what is called, from any goroutine, when the app has

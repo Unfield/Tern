@@ -69,6 +69,8 @@ final class Patch {
     int s;
     boolean hasS;
     String url, title, k, p, after, from, to;
+    /** A device request's arguments (JSON; TernDevice). */
+    String arg;
     Spec v;
     double dx, dy, w, h;
     double[] bg;
@@ -104,6 +106,7 @@ final class Patch {
                 case "s": p.s = r.nextInt(); p.hasS = true; break;
                 case "url": p.url = r.nextString(); break;
                 case "title": p.title = r.nextString(); break;
+                case "arg": p.arg = r.nextString(); break;
                 case "k": p.k = r.nextString(); break;
                 case "p": p.p = r.nextString(); break;
                 case "after": p.after = r.nextString(); break;

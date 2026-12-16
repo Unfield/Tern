@@ -133,6 +133,8 @@ type View struct {
 //	       success, warning or error
 //	vibrate vibrate in the pattern Title, milliseconds on, off, on, …
 //	       separated by commas ("" stops)
+//	device a request N to the platform's API Title, with Arg (JSON): the
+//	       host answers with App.Answer (see device.go)
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -157,6 +159,7 @@ type Patch struct {
 	Tabs  []Tab       `json:"tabs,omitempty"`
 	Bar   []BarItem   `json:"bar,omitempty"`
 	N     int         `json:"n,omitempty"`
+	Arg   string      `json:"arg,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -577,6 +580,8 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Type = typ
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		v.Head = true
+	case "label":
+		v.Tap = v.Tap || labelsFile(n)
 	case "img":
 		v.Kind = "image"
 		src, _ := attr(n, "src")

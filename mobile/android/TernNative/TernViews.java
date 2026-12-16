@@ -1,6 +1,7 @@
 package land.tern.host;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -63,6 +64,8 @@ final class TernButton extends AbsLayout {
 /** A run of text on a baseline. */
 final class TernLabel extends View implements TernView {
     String key = "";
+    /** text, or file: a file input's name or Choose File, tapped to pick. */
+    String kind = "text";
     int node;
     String text = "";
     float base;
@@ -75,7 +78,7 @@ final class TernLabel extends View implements TernView {
 
     @Override public String key() { return key; }
     @Override public int node() { return node; }
-    @Override public String kind() { return "text"; }
+    @Override public String kind() { return kind; }
     @Override public String label() { return text; }
     @Override public boolean checked() { return false; }
 
@@ -498,8 +501,11 @@ final class TernImage extends ImageView implements TernView {
         if (src == null) src = "";
         if (src.equals(url)) return;
         url = src;
-        setImageBitmap(TernImages.cached(src));
-        if (getDrawable() != null || src.isEmpty()) return;
+        // setImageBitmap(null) would make a drawable of no bitmap.
+        Bitmap cached = TernImages.cached(src);
+        if (cached != null) setImageBitmap(cached);
+        else setImageDrawable(null);
+        if (cached != null || src.isEmpty()) return;
         final String want = src;
         TernImages.load(getContext(), src, bmp -> {
             if (want.equals(url)) setImageBitmap(bmp);

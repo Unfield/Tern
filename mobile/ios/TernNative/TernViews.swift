@@ -1,4 +1,5 @@
 import Ternnative
+import ImageIO
 import UIKit
 
 // The views Tern Native's host makes (experimental): one class per kind
@@ -300,6 +301,23 @@ public final class TernImages {
                 let payload = String(url[url.index(after: comma)...])
                 let data = meta.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
                 finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+            }
+            return
+        }
+        if url.hasPrefix("file://"), let u = URL(string: url) {
+            // A photo the user picked (URL.createObjectURL): decoded at
+            // the screen's size, not the camera's 12 or 48 megapixels.
+            let side = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * UIScreen.main.scale
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let src = CGImageSourceCreateWithURL(u as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                      let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceShouldCacheImmediately: true,
+                          kCGImageSourceThumbnailMaxPixelSize: side,
+                      ] as CFDictionary)
+                else { return finish(nil) }
+                finish(UIImage(cgImage: cg, scale: UIScreen.main.scale, orientation: .up))
             }
             return
         }

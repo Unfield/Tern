@@ -92,6 +92,8 @@ public final class TernHost {
     }
 
     final Activity activity;
+    /** The web's device APIs: location, clipboard, sharing, files. */
+    public final TernDevice device;
     private final float d;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
@@ -140,6 +142,7 @@ public final class TernHost {
 
     public TernHost(Activity activity) {
         this.activity = activity;
+        this.device = new TernDevice(this);
         // Start needs the content's size, which comes after the first
         // layout: meanwhile the app's modules run on another thread.
         Ternnative.prepare();
@@ -375,6 +378,7 @@ public final class TernHost {
         }
         Ternnative.setWaker(this::wake);
         Ternnative.setDark(phoneDark);
+        device.start();
         startDev();
         vw = w;
         vh = h;
@@ -1001,8 +1005,13 @@ public final class TernHost {
         boolean stack = false, reset = false;
         for (Patch p : patches) {
             switch (p.op) {
+                case "device":
+                    device.handle(p.n, p.title == null ? "" : p.title, p.arg == null ? "" : p.arg);
+                    break;
                 case "reset":
-                    // A reload: the new app opens its screens again.
+                    // A reload: the new app opens its screens again, and
+                    // the old one's device requests are over.
+                    device.reset();
                     for (TernScreen s : screens.values()) content.removeView(s);
                     screens.clear();
                     order.clear();

@@ -67,19 +67,19 @@ function fireTimer(id) {
 	else timers.delete(id);
 	t.fn(...t.args);
 }
-var timers, next$1, g$2;
+var timers, next$1, g$3;
 var init_timers = __esmMin((() => {
 	timers = /* @__PURE__ */ new Map();
 	next$1 = 1;
-	g$2 = globalThis;
-	g$2.setTimeout = setTimeout_;
-	g$2.setInterval = setInterval_;
-	g$2.clearTimeout = clear;
-	g$2.clearInterval = clear;
-	g$2.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
-	g$2.clearImmediate = clear;
-	g$2.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
-	g$2.cancelAnimationFrame = clear;
+	g$3 = globalThis;
+	g$3.setTimeout = setTimeout_;
+	g$3.setInterval = setInterval_;
+	g$3.clearTimeout = clear;
+	g$3.clearInterval = clear;
+	g$3.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
+	g$3.clearImmediate = clear;
+	g$3.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
+	g$3.cancelAnimationFrame = clear;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/flags/index.js
 function enable_legacy_mode_flag() {
@@ -159,6 +159,14 @@ function setAttr(e, k, v) {
 	if (k === "value") e.value = v == null ? "" : String(v);
 	else if (k === "checked") e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? "" : String(v));
+}
+function setProp(e, k, v) {
+	if (typeof v === "boolean" && booleanAttrs.has(k.toLowerCase())) {
+		if (v) setAttr(e, k, "");
+		else if (k in e.attrs) removeAttr(e, k);
+		return;
+	}
+	setAttr(e, k, v);
 }
 function removeAttr(e, k) {
 	delete e.attrs[k];
@@ -273,6 +281,17 @@ function insertBefore(parent, n, anchor) {
 	if (anchor) anchor.prev = n;
 	else parent.last = n;
 }
+/** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
+function setFilePicker(fn) {
+	picker = fn;
+}
+function isFileInput(n) {
+	return !!n && n.tag === "input" && n.attrs.type === "file" && !n.disabled;
+}
+function labeled(label) {
+	const f = label.attrs.for ?? label.attrs.htmlFor;
+	return f != null && f !== "" ? byId(String(f)) : label.querySelector("input");
+}
 /** Sets the default actions (the router does). Experimental. */
 function setDefaultActions(d) {
 	defaults = d;
@@ -358,6 +377,17 @@ function dispatch(id, type, detail) {
 			defaults.link?.(n);
 			break;
 		}
+		if (isFileInput(n)) {
+			picker?.(n);
+			break;
+		}
+		if (n.tag === "label") {
+			const c = labeled(n);
+			if (c && isFileInput(c) && !c.contains(target)) {
+				picker?.(c);
+				break;
+			}
+		}
 		if ((n.tag === "button" || n.tag === "input") && !n.disabled) {
 			if (submitsForm(n)) {
 				const form = n.closest("form");
@@ -381,7 +411,7 @@ function byId(id) {
 function activeElement() {
 	return focused;
 }
-var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, TOKEN, renderer, defaults;
+var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, booleanAttrs, TOKEN, renderer, defaults, picker;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
 	ops = [];
@@ -586,11 +616,23 @@ var init_renderer = __esmMin((() => {
 		value: "",
 		checked: false,
 		defaultValue: void 0,
+		files: null,
 		_style: null,
 		gone: false
 	});
 	focused = null;
 	screens = /* @__PURE__ */ new Set();
+	booleanAttrs = /* @__PURE__ */ new Set([
+		"disabled",
+		"hidden",
+		"readonly",
+		"required",
+		"multiple",
+		"open",
+		"autofocus",
+		"novalidate",
+		"inert"
+	]);
 	TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
 	renderer = createRenderer({
 		createFragment() {
@@ -623,7 +665,7 @@ var init_renderer = __esmMin((() => {
 			ops.push(6, n.id, text);
 		},
 		getAttribute: (e, k) => k in e.attrs ? String(e.attrs[k]) : null,
-		setAttribute: setAttr,
+		setAttribute: setProp,
 		removeAttribute: removeAttr,
 		hasAttribute: (e, k) => k in e.attrs,
 		getFirstChild: (e) => e.first,
@@ -660,6 +702,229 @@ var init_renderer = __esmMin((() => {
 		}
 	});
 	defaults = {};
+	picker = null;
+}));
+// ../../packages/tern/dist/native/blob.js
+/** Encodes bytes as base64. Experimental. */
+function toBase64(b) {
+	let out = "";
+	const n = b.length;
+	let i = 0;
+	for (; i + 2 < n; i += 3) {
+		const v = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
+		out += B64[v >> 18] + B64[v >> 12 & 63] + B64[v >> 6 & 63] + B64[v & 63];
+	}
+	if (i < n) {
+		const v = b[i] << 16 | (i + 1 < n ? b[i + 1] : 0) << 8;
+		out += B64[v >> 18] + B64[v >> 12 & 63] + (i + 1 < n ? B64[v >> 6 & 63] : "=") + "=";
+	}
+	return out;
+}
+/** Decodes base64 into bytes. Experimental. */
+function fromBase64(s) {
+	let len = s.length;
+	while (len > 0 && s.charCodeAt(len - 1) === 61) len--;
+	const out = new Uint8Array(Math.floor(len * 3 / 4));
+	let o = 0;
+	let i = 0;
+	for (; i + 3 < len; i += 4) {
+		const v = B64_INDEX[s.charCodeAt(i)] << 18 | B64_INDEX[s.charCodeAt(i + 1)] << 12 | B64_INDEX[s.charCodeAt(i + 2)] << 6 | B64_INDEX[s.charCodeAt(i + 3)];
+		out[o++] = v >> 16;
+		out[o++] = v >> 8 & 255;
+		out[o++] = v & 255;
+	}
+	if (len - i >= 2) {
+		const v = B64_INDEX[s.charCodeAt(i)] << 18 | B64_INDEX[s.charCodeAt(i + 1)] << 12 | (len - i > 2 ? B64_INDEX[s.charCodeAt(i + 2)] << 6 : 0);
+		out[o++] = v >> 16;
+		if (len - i > 2) out[o++] = v >> 8 & 255;
+	}
+	return out;
+}
+function utf8$1(s) {
+	return new TextEncoder().encode(s);
+}
+function concat(list) {
+	if (list.length === 1) return list[0];
+	let n = 0;
+	for (const b of list) n += b.length;
+	const out = new Uint8Array(n);
+	let o = 0;
+	for (const b of list) {
+		out.set(b, o);
+		o += b.length;
+	}
+	return out;
+}
+/** A File for a file the user picked, read from disk when asked. Experimental. */
+function pickedFile(f) {
+	const file = new File([], f.name, {
+		type: f.type,
+		lastModified: f.lastModified
+	});
+	file._data = null;
+	file._path = f.path;
+	file._size = f.size;
+	return file;
+}
+/** Makes a FileList. Experimental. */
+function fileList(files) {
+	const list = files.slice();
+	list.item = (i) => list[i] ?? null;
+	return list;
+}
+/** A blob's data: URL. Experimental. */
+function dataURL(b) {
+	return `data:${b.type || "application/octet-stream"};base64,${toBase64(b._bytes())}`;
+}
+/**
+* URL.createObjectURL: a picked file's file: URL, which the host's image
+* view loads from disk; a blob in memory as a data: URL. Experimental.
+*/
+function createObjectURL(b) {
+	if (!b._data && b._path) return "file://" + encodeURI(b._path);
+	return dataURL(b);
+}
+var B64, B64_INDEX, Blob, File, FileReader;
+var init_blob = __esmMin((() => {
+	init_timers();
+	B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	B64_INDEX = /* @__PURE__ */ new Uint8Array(128);
+	for (let i = 0; i < 64; i++) B64_INDEX[B64.charCodeAt(i)] = i;
+	Blob = class Blob {
+		type;
+		/** @internal The bytes, for a blob in memory. */
+		_data = null;
+		/** @internal The file, for a picked one; its bytes are read when asked for. */
+		_path = "";
+		/** @internal */
+		_size = 0;
+		constructor(parts = [], options = {}) {
+			this.type = String(options.type ?? "").toLowerCase();
+			const list = [];
+			for (const p of parts) if (typeof p === "string") list.push(utf8$1(p));
+			else if (p instanceof Blob) list.push(p._bytes());
+			else if (p instanceof ArrayBuffer) list.push(new Uint8Array(p.slice(0)));
+			else if (ArrayBuffer.isView(p)) list.push(new Uint8Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
+			else list.push(utf8$1(String(p)));
+			this._data = list.length ? concat(list) : /* @__PURE__ */ new Uint8Array(0);
+			this._size = this._data.length;
+		}
+		get size() {
+			return this._size;
+		}
+		/** @internal The bytes, read from the file of a picked one. */
+		_bytes() {
+			if (this._data) return this._data;
+			return fromBase64(String(host("file", "read", this._path)));
+		}
+		async arrayBuffer() {
+			const b = this._bytes();
+			return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+		}
+		async bytes() {
+			return new Uint8Array(await this.arrayBuffer());
+		}
+		async text() {
+			if (!this._data) return String(host("file", "text", this._path));
+			return new TextDecoder().decode(this._data);
+		}
+		slice(start = 0, end = this.size, type = "") {
+			const n = this.size;
+			const from = start < 0 ? Math.max(n + start, 0) : Math.min(start, n);
+			const to = end < 0 ? Math.max(n + end, 0) : Math.min(end, n);
+			const b = new Blob([], { type });
+			b._data = this._bytes().slice(from, Math.max(from, to));
+			b._size = b._data.length;
+			return b;
+		}
+	};
+	File = class extends Blob {
+		name;
+		lastModified;
+		webkitRelativePath = "";
+		constructor(parts, name, options = {}) {
+			super(parts, options);
+			this.name = String(name);
+			this.lastModified = options.lastModified ?? Date.now();
+		}
+	};
+	FileReader = class {
+		static EMPTY = 0;
+		static LOADING = 1;
+		static DONE = 2;
+		readyState = 0;
+		result = null;
+		error = null;
+		onloadstart = null;
+		onprogress = null;
+		onload = null;
+		onerror = null;
+		onabort = null;
+		onloadend = null;
+		/** @internal */
+		_listeners = {};
+		/** @internal */
+		_run = 0;
+		addEventListener(type, fn) {
+			(this._listeners[type] ??= []).push(fn);
+		}
+		removeEventListener(type, fn) {
+			const l = this._listeners[type];
+			if (l) this._listeners[type] = l.filter((f) => f !== fn);
+		}
+		/** @internal */
+		_fire(type) {
+			const e = {
+				type,
+				target: this
+			};
+			const on = this["on" + type];
+			if (on) on.call(this, e);
+			for (const f of this._listeners[type] ?? []) f.call(this, e);
+		}
+		/** @internal */
+		_read(b, as) {
+			if (this.readyState === 1) throw new Error("InvalidStateError: the reader is busy");
+			this.readyState = 1;
+			this.result = null;
+			this.error = null;
+			const run = ++this._run;
+			this._fire("loadstart");
+			Promise.resolve().then(() => {
+				if (run !== this._run) return;
+				try {
+					this.result = as(b);
+					this.readyState = 2;
+					this._fire("load");
+				} catch (err) {
+					this.error = err instanceof Error ? err : new Error(String(err));
+					this.readyState = 2;
+					this._fire("error");
+				}
+				this._fire("loadend");
+			});
+		}
+		readAsArrayBuffer(b) {
+			this._read(b, (x) => {
+				const d = x._bytes();
+				return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+			});
+		}
+		readAsText(b) {
+			this._read(b, (x) => x._data ? new TextDecoder().decode(x._data) : String(host("file", "text", x._path)));
+		}
+		readAsDataURL(b) {
+			this._read(b, dataURL);
+		}
+		abort() {
+			if (this.readyState !== 1) return;
+			this._run++;
+			this.readyState = 2;
+			this.result = null;
+			this._fire("abort");
+			this._fire("loadend");
+		}
+	};
 })), HYDRATION_ERROR, UNINITIALIZED, NAMESPACE_SVG, NAMESPACE_MATHML;
 var init_constants$1 = __esmMin((() => {
 	HYDRATION_ERROR = {};
@@ -2420,6 +2685,20 @@ function unchecked_set(source, value, should_proxy = false) {
 	return internal_set(source, should_proxy ? proxy(value) : value, legacy_updates);
 }
 /**
+* Equivalent to `set(source, value)` for a number/bigint (used by `update`, `update_pre` and `increment`).
+* It exists so those functions don't reference `set` → `unchecked_set` → `proxy`, which would
+* otherwise keep all of `proxy.js` in bundles that only increment/decrement state.
+* Skipping `tag_proxy` is fine: it is a no-op for primitives
+* @template {number | bigint} V
+* @param {Value<V>} source
+* @param {V} value
+* @returns {V}
+*/
+function set_number(source, value) {
+	check_mutation(source);
+	return internal_set(source, value, legacy_updates);
+}
+/**
 * @template V
 * @param {Value<V>} source
 * @param {V} value
@@ -2455,6 +2734,18 @@ function run_eager_effects() {
 		if (dirty) update_effect(effect);
 	}
 	eager_effects.clear();
+}
+/**
+* @template {number | bigint} T
+* @param {Source<T>} source
+* @param {1 | -1} [d]
+* @returns {T}
+*/
+function update(source, d = 1) {
+	var value = get(source);
+	var result = d === 1 ? value++ : value--;
+	set_number(source, value);
+	return result;
 }
 /**
 * Like `increment`, but without `check_mutation` — see `unchecked_set`
@@ -7161,6 +7452,55 @@ var init_size = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
+/**
+* @param {any} bound_value
+* @param {Element} element_or_component
+* @returns {boolean}
+*/
+function is_bound_this(bound_value, element_or_component) {
+	return bound_value === element_or_component || bound_value?.[STATE_SYMBOL] === element_or_component;
+}
+/**
+* @param {any} element_or_component
+* @param {(value: unknown, ...parts: unknown[]) => void} update
+* @param {(...parts: unknown[]) => unknown} get_value
+* @param {() => unknown[]} [get_parts] Set if the this binding is used inside an each block,
+* 										returns all the parts of the each block context that are used in the expression
+* @returns {void}
+*/
+function bind_this(element_or_component = mark_as_component(), update, get_value, get_parts) {
+	var component_effect = component_context.r;
+	var parent = active_effect;
+	effect(() => {
+		/** @type {unknown[]} */
+		var old_parts;
+		/** @type {unknown[]} */
+		var parts;
+		render_effect(() => {
+			old_parts = parts;
+			parts = get_parts?.() || [];
+			untrack(() => {
+				if (!is_bound_this(get_value(...parts), element_or_component)) {
+					update(element_or_component, ...parts);
+					if (old_parts && is_bound_this(get_value(...old_parts), element_or_component)) update(null, ...old_parts);
+				}
+			});
+		});
+		return () => {
+			let p = parent;
+			while (p !== component_effect && p.parent !== null && p.parent.f & 33554432) p = p.parent;
+			const teardown = () => {
+				if (parts && is_bound_this(get_value(...parts), element_or_component)) update(null, ...parts);
+			};
+			const original_teardown = p.teardown;
+			p.teardown = () => {
+				teardown();
+				original_teardown?.();
+			};
+		};
+	});
+	return element_or_component;
+}
 var init_this = __esmMin((() => {
 	init_constants();
 	init_context();
@@ -7564,8 +7904,8 @@ function setNavigating(n) {
 /** Updates page state for a rendered payload. */
 function applyPayloadToPage(p, url, state, data) {
 	if (p.env) {
-		for (const k of Object.keys(env)) delete env[k];
-		Object.assign(env, p.env);
+		for (const k of Object.keys(env$1)) delete env$1[k];
+		Object.assign(env$1, p.env);
 	}
 	page.url = url;
 	page.params = p.params ?? {};
@@ -7576,7 +7916,7 @@ function applyPayloadToPage(p, url, state, data) {
 	page.state = state;
 	page.form = p.hasForm ? p.form ?? null : null;
 }
-var PageState, page, NavigatingState, navigatingState, env;
+var PageState, page, NavigatingState, navigatingState, env$1;
 var init_state_svelte = __esmMin((() => {
 	init_each();
 	PageState = class {
@@ -7648,7 +7988,7 @@ var init_state_svelte = __esmMin((() => {
 		}
 	};
 	navigatingState = new NavigatingState();
-	env = {};
+	env$1 = {};
 }));
 // ../../packages/tern/dist/runtime/DefaultError.svelte
 function DefaultError($$anchor, $$props) {
@@ -8051,8 +8391,9 @@ async function postForm(form, submitter) {
 	const method = (attr(form, submitter, "method") || "get").toLowerCase();
 	const action = new URL(attr(form, submitter, "action") || "", location.href);
 	const formData = new FormData(form, submitter);
+	const pairs = () => [...formData].map(([k, v]) => [k, typeof v === "string" ? v : v.name]);
 	if (method !== "post") {
-		action.search = new URLSearchParams([...formData]).toString();
+		action.search = new URLSearchParams(pairs()).toString();
 		const filtering = action.pathname === location.pathname;
 		await r.goto(action, {
 			keepFocus: filtering,
@@ -8080,7 +8421,7 @@ async function postForm(form, submitter) {
 				accept: "application/json",
 				"x-tern-action": "true"
 			},
-			body: new URLSearchParams([...formData]),
+			body: attr(form, submitter, "enctype").toLowerCase() === "multipart/form-data" ? formData : new URLSearchParams(pairs()),
 			signal: controller.signal
 		});
 		if (res.headers.get("content-type")?.includes("application/json")) result = await res.json();
@@ -8581,6 +8922,60 @@ function selectedValue(sel) {
 	if (!o) return "";
 	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
 }
+function formValue(v, filename) {
+	if (v instanceof Blob) {
+		if (v instanceof File && filename === void 0) return v;
+		const f = new File([], filename ?? (v instanceof File ? v.name : "blob"), {
+			type: v.type,
+			lastModified: v instanceof File ? v.lastModified : void 0
+		});
+		f._data = v._data;
+		f._path = v._path;
+		f._size = v._size;
+		return f;
+	}
+	return String(v);
+}
+function wireBody(b, headers) {
+	if (b == null) return { body: null };
+	if (typeof b === "string") {
+		if (!headers.has("content-type")) headers.set("content-type", "text/plain;charset=UTF-8");
+		return { body: b };
+	}
+	if (b instanceof FormData$1 && b.hasFiles()) {
+		const form = [];
+		for (const [name, v] of b) if (typeof v === "string") form.push({
+			name,
+			value: v
+		});
+		else if (v._path && !v._data) form.push({
+			name,
+			filename: v.name,
+			type: v.type,
+			path: v._path
+		});
+		else form.push({
+			name,
+			filename: v.name,
+			type: v.type,
+			data: toBase64(v._bytes())
+		});
+		headers.delete("content-type");
+		return { form };
+	}
+	if (b instanceof URLSearchParams || b instanceof FormData$1) {
+		const pairs = b instanceof FormData$1 ? [...b].map(([k, v]) => [k, typeof v === "string" ? v : v.name]) : b;
+		if (!headers.has("content-type")) headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
+		return { body: new URLSearchParams(pairs).toString() };
+	}
+	if (b instanceof Blob) {
+		if (b.type && !headers.has("content-type")) headers.set("content-type", b.type);
+		return b._path && !b._data ? { bodyPath: b._path } : { body64: toBase64(b._bytes()) };
+	}
+	if (b instanceof ArrayBuffer) return { body64: toBase64(new Uint8Array(b)) };
+	if (ArrayBuffer.isView(b)) return { body64: toBase64(new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) };
+	return { body: String(b) };
+}
 /** Settles the fetch the host answered. Experimental. */
 function settleFetch(e) {
 	const p = pending.get(e.id);
@@ -8606,17 +9001,8 @@ function fetch$1(input, init = {}) {
 			reject(abortError());
 			return;
 		}
-		const id = nextRequest++;
+		const id = nextRequest$1++;
 		const headers = req.headers;
-		let body = null;
-		const b = req.body;
-		if (typeof b === "string") {
-			body = b;
-			if (!headers.has("content-type")) headers.set("content-type", "text/plain;charset=UTF-8");
-		} else if (b instanceof URLSearchParams || b instanceof FormData$1) {
-			body = new URLSearchParams(b instanceof FormData$1 ? [...b] : b).toString();
-			if (!headers.has("content-type")) headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-		} else if (b != null) body = String(b);
 		pending.set(id, {
 			resolve,
 			reject
@@ -8625,12 +9011,13 @@ function fetch$1(input, init = {}) {
 			if (pending.delete(id)) reject(abortError());
 		});
 		try {
+			const body = wireBody(req.body, headers);
 			host("http", JSON.stringify({
 				id,
 				method: req.method,
 				url: req.url,
 				headers: [...headers],
-				body,
+				...body,
 				redirect: req.redirect
 			}));
 		} catch (err) {
@@ -8665,10 +9052,11 @@ function vibrate(pattern) {
 	]);
 	return true;
 }
-var Headers, FormData$1, Request, Response, pending, nextRequest, here, loc, g$1;
+var Headers, FormData$1, Request, Response, pending, nextRequest$1, here, loc, g$2;
 var init_web = __esmMin((() => {
 	init_timers();
 	init_renderer();
+	init_blob();
 	Headers = class Headers {
 		#map = /* @__PURE__ */ new Map();
 		constructor(init) {
@@ -8730,16 +9118,21 @@ var init_web = __esmMin((() => {
 					if (el.checked) this.#list.push([name, el.attrs.value != null && el.attrs.value !== "" ? String(el.attrs.value) : "on"]);
 					continue;
 				}
-				if (type === "file") continue;
+				if (type === "file") {
+					const files = el.files ?? [];
+					if (files.length === 0) this.#list.push([name, new File([], "", { type: "application/octet-stream" })]);
+					for (const f of files) this.#list.push([name, f]);
+					continue;
+				}
 				this.#list.push([name, tag === "select" && !el.value ? selectedValue(el) : el.value]);
 			}
 		}
-		append(k, v) {
-			this.#list.push([String(k), String(v)]);
+		append(k, v, filename) {
+			this.#list.push([String(k), formValue(v, filename)]);
 		}
-		set(k, v) {
+		set(k, v, filename) {
 			this.delete(k);
-			this.append(k, v);
+			this.append(k, v, filename);
 		}
 		get(k) {
 			return this.#list.find(([n]) => n === k)?.[1] ?? null;
@@ -8767,6 +9160,10 @@ var init_web = __esmMin((() => {
 		}
 		[Symbol.iterator]() {
 			return this.entries();
+		}
+		/** Whether a value is a file with a name or content (it is sent as multipart/form-data). Experimental. */
+		hasFiles() {
+			return this.#list.some(([, v]) => v instanceof File && (v.name !== "" || v.size > 0));
 		}
 	};
 	Request = class Request {
@@ -8835,7 +9232,7 @@ var init_web = __esmMin((() => {
 		}
 	};
 	pending = /* @__PURE__ */ new Map();
-	nextRequest = 1;
+	nextRequest$1 = 1;
 	here = "";
 	loc = {
 		get href() {
@@ -8881,14 +9278,14 @@ var init_web = __esmMin((() => {
 			return loc.href;
 		}
 	};
-	g$1 = globalThis;
-	g$1.fetch = fetch$1;
-	g$1.Headers = Headers;
-	g$1.Request = Request;
-	g$1.Response = Response;
-	g$1.FormData = FormData$1;
-	g$1.location = loc;
-	g$1.document ??= {
+	g$2 = globalThis;
+	g$2.fetch = fetch$1;
+	g$2.Headers = Headers;
+	g$2.Request = Request;
+	g$2.Response = Response;
+	g$2.FormData = FormData$1;
+	g$2.location = loc;
+	g$2.document ??= {
 		getElementById: byId,
 		get activeElement() {
 			return activeElement();
@@ -8902,15 +9299,8 @@ var init_web = __esmMin((() => {
 		},
 		set title(_v) {}
 	};
-	g$1.navigator ??= {
-		userAgent: "TernNative",
-		language: "en-US",
-		languages: ["en-US"],
-		onLine: true
-	};
-	g$1.navigator.vibrate ??= vibrate;
-	g$1.addEventListener ??= () => {};
-	g$1.removeEventListener ??= () => {};
+	g$2.navigator ??= { userAgent: "TernNative" };
+	g$2.navigator.vibrate ??= vibrate;
 }));
 // ../../packages/tern/dist/server/intl.js
 var MONTHS = [
@@ -10093,20 +10483,20 @@ function install$1(g) {
 	define("fetch", () => Promise.reject(/* @__PURE__ */ new Error("fetch is not available during server rendering. Load data in a Go Load function, or fetch in onMount.")));
 }
 // ../../packages/tern/dist/server/polyfills.js
-var g = globalThis;
-install$1(g);
-if (typeof g.process === "undefined") g.process = {
+var g$1 = globalThis;
+install$1(g$1);
+if (typeof g$1.process === "undefined") g$1.process = {
 	env: { NODE_ENV: "production" },
 	browser: false,
 	version: "",
 	versions: {}
 };
-if (typeof g.URL === "undefined") {
-	g.URL = URL$1;
-	g.URLSearchParams = URLSearchParams$1;
+if (typeof g$1.URL === "undefined") {
+	g$1.URL = URL$1;
+	g$1.URLSearchParams = URLSearchParams$1;
 }
-if (typeof g.Intl === "undefined") {
-	g.Intl = IntlShim;
+if (typeof g$1.Intl === "undefined") {
+	g$1.Intl = IntlShim;
 	const NF = IntlShim.NumberFormat;
 	const DF = IntlShim.DateTimeFormat;
 	Object.defineProperty(Number.prototype, "toLocaleString", {
@@ -10135,8 +10525,8 @@ if (typeof g.Intl === "undefined") {
 		writable: true
 	});
 }
-if (typeof g.queueMicrotask !== "function") g.queueMicrotask = (fn) => void Promise.resolve().then(fn);
-if (typeof g.console === "undefined") {
+if (typeof g$1.queueMicrotask !== "function") g$1.queueMicrotask = (fn) => void Promise.resolve().then(fn);
+if (typeof g$1.console === "undefined") {
 	const format = (args) => args.map((a) => {
 		if (typeof a === "string") return a;
 		if (a instanceof Error) return a.stack ?? a.message;
@@ -10149,7 +10539,7 @@ if (typeof g.console === "undefined") {
 	const log = (level) => (...args) => {
 		if (typeof __tern_log === "function") __tern_log(level, format(args));
 	};
-	g.console = {
+	g$1.console = {
 		log: log("info"),
 		info: log("info"),
 		debug: log("debug"),
@@ -10157,6 +10547,449 @@ if (typeof g.console === "undefined") {
 		error: log("error"),
 		trace: log("debug")
 	};
+}
+// ../../packages/tern/dist/native/webapis.js
+init_blob();
+init_timers();
+init_renderer();
+init_web();
+var g = globalThis;
+var requests = /* @__PURE__ */ new Map();
+var nextRequest = 1;
+/** Asks the host for something (a device patch) and returns its answer. Experimental. */
+function ask(api, args = {}) {
+	return new Promise((answer) => {
+		const id = nextRequest++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		record([
+			21,
+			id,
+			api,
+			JSON.stringify(args)
+		]);
+	});
+}
+/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
+function watch(api, args, answer) {
+	const id = nextRequest++;
+	requests.set(id, {
+		answer,
+		keep: true
+	});
+	record([
+		21,
+		id,
+		api,
+		JSON.stringify(args)
+	]);
+	return id;
+}
+/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
+function stop(id, api) {
+	if (!requests.delete(id) || !api) return;
+	record([
+		21,
+		id,
+		api,
+		""
+	]);
+}
+/** Delivers the host's answer to request id (JSON). Experimental. */
+function settleDevice(id, body) {
+	const r = requests.get(id);
+	if (!r) return;
+	if (!r.keep) requests.delete(id);
+	let a;
+	try {
+		a = JSON.parse(body);
+	} catch {
+		a = {
+			error: "UnknownError",
+			message: `bad answer: ${body}`
+		};
+	}
+	r.answer(a);
+}
+/** A DOMException, as browsers reject with: name says what went wrong. */
+var DOMExceptionShim = class extends Error {
+	constructor(message = "", name = "Error") {
+		super(message);
+		this.name = name;
+	}
+};
+g.DOMException ??= DOMExceptionShim;
+function domError(name, message) {
+	return new g.DOMException(message, name);
+}
+function failure(a) {
+	return domError(a.error ?? "UnknownError", a.message ?? a.error ?? "failed");
+}
+var windowListeners = /* @__PURE__ */ new Map();
+function fireWindow(type, extra = {}) {
+	const e = {
+		type,
+		target: g,
+		currentTarget: g,
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		...extra
+	};
+	const on = g["on" + type];
+	if (typeof on === "function") on(e);
+	for (const f of [...windowListeners.get(type) ?? []]) f(e);
+}
+g.addEventListener = (type, fn) => {
+	if (!fn) return;
+	const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
+	const list = windowListeners.get(type) ?? [];
+	list.push(f);
+	windowListeners.set(type, list);
+};
+g.removeEventListener = (type, fn) => {
+	const list = windowListeners.get(type);
+	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
+};
+g.dispatchEvent = (e) => {
+	fireWindow(e.type, e);
+	return true;
+};
+var env = null;
+function phone() {
+	if (env) return env;
+	try {
+		env = JSON.parse(String(host("env")));
+		Object.freeze(env.languages);
+		return env;
+	} catch {
+		return {
+			languages: ["en-US"],
+			online: true
+		};
+	}
+}
+/** The phone's network changed (the host told Go). Experimental. */
+function setOnline(online) {
+	phone().online = online;
+	fireWindow(online ? "online" : "offline");
+}
+g.navigator ??= { userAgent: "TernNative" };
+var nav = g.navigator;
+var getter = (name, get) => Object.defineProperty(nav, name, {
+	get,
+	configurable: true,
+	enumerable: true
+});
+getter("language", () => phone().languages[0] ?? "en-US");
+getter("languages", () => phone().languages);
+getter("onLine", () => phone().online);
+var watched = /* @__PURE__ */ new Set();
+/** The web's MediaQueryList. Experimental. */
+var MediaQueryList = class {
+	media;
+	onchange = null;
+	/** @internal */
+	_last;
+	/** @internal */
+	_listeners = [];
+	constructor(media) {
+		this.media = media;
+		this._last = this.matches;
+	}
+	get matches() {
+		try {
+			return host("media", this.media) === true;
+		} catch {
+			return false;
+		}
+	}
+	addEventListener(_type, fn) {
+		this._listeners.push(fn);
+		watched.add(this);
+	}
+	removeEventListener(_type, fn) {
+		this._listeners = this._listeners.filter((f) => f !== fn);
+	}
+	addListener(fn) {
+		this.addEventListener("change", fn);
+	}
+	removeListener(fn) {
+		this.removeEventListener("change", fn);
+	}
+};
+/** Media queries may match otherwise (dark mode changed). Experimental. */
+function mediaChanged() {
+	for (const q of watched) {
+		const now = q.matches;
+		if (now === q._last) continue;
+		q._last = now;
+		const e = {
+			matches: now,
+			media: q.media
+		};
+		q.onchange?.(e);
+		for (const f of [...q._listeners]) f(e);
+	}
+}
+g.matchMedia = (q) => {
+	const l = new MediaQueryList(String(q));
+	watched.add(l);
+	return l;
+};
+var Storage = class {
+	/** @internal */
+	_area;
+	constructor(area) {
+		this._area = area;
+	}
+	get length() {
+		return Number(host("storage", this._area, "length"));
+	}
+	key(i) {
+		return host("storage", this._area, "key", Math.floor(Number(i) || 0)) ?? null;
+	}
+	getItem(k) {
+		return host("storage", this._area, "get", String(k)) ?? null;
+	}
+	setItem(k, v) {
+		if (host("storage", this._area, "set", String(k), String(v)) === false) throw domError("QuotaExceededError", `Setting the value of '${k}' exceeded the quota.`);
+	}
+	removeItem(k) {
+		host("storage", this._area, "remove", String(k));
+	}
+	clear() {
+		host("storage", this._area, "clear");
+	}
+};
+function storage(area) {
+	const s = new Storage(area);
+	if (typeof Proxy !== "function") return s;
+	return new Proxy(s, {
+		get(t, k, r) {
+			if (typeof k === "symbol" || k in t) return Reflect.get(t, k, r);
+			return t.getItem(k) ?? void 0;
+		},
+		set(t, k, v) {
+			if (typeof k === "symbol" || k in t) return Reflect.set(t, k, v);
+			t.setItem(k, v);
+			return true;
+		},
+		deleteProperty(t, k) {
+			if (typeof k !== "symbol") t.removeItem(k);
+			return true;
+		},
+		has(t, k) {
+			return typeof k === "symbol" || k in t || t.getItem(k) !== null;
+		},
+		ownKeys(t) {
+			return JSON.parse(String(host("storage", t._area, "keys")));
+		},
+		getOwnPropertyDescriptor(t, k) {
+			if (typeof k === "symbol") return void 0;
+			const v = t.getItem(k);
+			return v === null ? void 0 : {
+				value: v,
+				writable: true,
+				enumerable: true,
+				configurable: true
+			};
+		}
+	});
+}
+var local;
+var session;
+Object.defineProperty(g, "localStorage", {
+	get: () => local ??= storage("local"),
+	configurable: true
+});
+Object.defineProperty(g, "sessionStorage", {
+	get: () => session ??= storage("session"),
+	configurable: true
+});
+g.Storage ??= Storage;
+/** The web's GeolocationPositionError. Experimental. */
+var GeolocationPositionError = class {
+	code;
+	message;
+	static PERMISSION_DENIED = 1;
+	static POSITION_UNAVAILABLE = 2;
+	static TIMEOUT = 3;
+	PERMISSION_DENIED = 1;
+	POSITION_UNAVAILABLE = 2;
+	TIMEOUT = 3;
+	constructor(code, message) {
+		this.code = code;
+		this.message = message;
+	}
+};
+g.GeolocationPositionError ??= GeolocationPositionError;
+var lastPosition = null;
+function position(v) {
+	const p = v;
+	const c = p.coords;
+	const pos = {
+		coords: {
+			latitude: c.latitude,
+			longitude: c.longitude,
+			accuracy: c.accuracy,
+			altitude: c.altitude ?? null,
+			altitudeAccuracy: c.altitudeAccuracy ?? null,
+			heading: c.heading ?? null,
+			speed: c.speed ?? null,
+			toJSON() {
+				const { toJSON: _, ...rest } = this;
+				return rest;
+			}
+		},
+		timestamp: p.timestamp,
+		toJSON() {
+			return {
+				coords: pos.coords.toJSON(),
+				timestamp: pos.timestamp
+			};
+		}
+	};
+	lastPosition = pos;
+	return pos;
+}
+function positionError(a) {
+	const code = a.code === 1 || a.code === 3 ? a.code : 2;
+	return new GeolocationPositionError(code, a.message ?? (code === 1 ? "User denied Geolocation" : "Position unavailable"));
+}
+var watches = /* @__PURE__ */ new Map();
+var geolocation = {
+	getCurrentPosition(success, error, options = {}) {
+		const maxAge = Math.max(0, Number(options.maximumAge) || 0);
+		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+		if (lastPosition && maxAge > 0 && Date.now() - lastPosition.timestamp <= maxAge) {
+			const p = lastPosition;
+			setTimeout(() => success(p), 0);
+			return;
+		}
+		if (timeout === 0) {
+			setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), 0);
+			return;
+		}
+		const id = nextRequest;
+		let timer = 0;
+		ask("geo.get", {
+			high: !!options.enableHighAccuracy,
+			maxAge
+		}).then((a) => {
+			clearTimeout(timer);
+			if (a.error) error?.(positionError(a));
+			else success(position(a.value));
+		});
+		if (timeout !== 1e400) timer = setTimeout(() => {
+			stop(id, "geo.stop");
+			error?.(new GeolocationPositionError(3, "Timeout expired"));
+		}, timeout);
+	},
+	watchPosition(success, error, options = {}) {
+		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+		let timer = 0;
+		const arm = () => {
+			clearTimeout(timer);
+			if (timeout !== 1e400) timer = setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), timeout);
+		};
+		const id = watch("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
+			if (a.error) {
+				const e = positionError(a);
+				if (e.code === 1) geolocation.clearWatch(id);
+				error?.(e);
+				return;
+			}
+			arm();
+			success(position(a.value));
+		});
+		watches.set(id, { stopTimer: () => clearTimeout(timer) });
+		arm();
+		return id;
+	},
+	clearWatch(id) {
+		const w = watches.get(id);
+		if (!w) return;
+		watches.delete(id);
+		w.stopTimer();
+		stop(id, "geo.stop");
+	}
+};
+var clipboard = {
+	async writeText(text) {
+		const a = await ask("clip.write", { text: String(text) });
+		if (a.error) throw failure(a);
+	},
+	async readText() {
+		const a = await ask("clip.read");
+		if (a.error) throw failure(a);
+		return String(a.value ?? "");
+	}
+};
+var sharing = false;
+function shareable(d) {
+	if (!d || typeof d !== "object") return false;
+	if (d.files && d.files.length > 0) return false;
+	if (d.url !== void 0) try {
+		resolve$1(String(d.url));
+	} catch {
+		return false;
+	}
+	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0;
+}
+async function share(d) {
+	if (!shareable(d)) {
+		if (d?.files?.length) throw domError("NotAllowedError", "Sharing files is not supported");
+		throw new TypeError("navigator.share: give a title, text or url");
+	}
+	if (sharing) throw domError("InvalidStateError", "A share is already in progress");
+	sharing = true;
+	try {
+		const a = await ask("share", {
+			title: d.title === void 0 ? "" : String(d.title),
+			text: d.text === void 0 ? "" : String(d.text),
+			url: d.url === void 0 ? "" : resolve$1(String(d.url))
+		});
+		if (a.error) throw failure(a);
+	} finally {
+		sharing = false;
+	}
+}
+nav.geolocation = geolocation;
+nav.clipboard = clipboard;
+nav.share = share;
+nav.canShare = (d) => shareable(d);
+async function pick(input) {
+	const capture = input.getAttribute("capture");
+	const a = await ask("file.pick", {
+		accept: input.getAttribute("accept") ?? "",
+		multiple: input.hasAttribute("multiple"),
+		capture: capture === null ? null : capture || "environment"
+	});
+	if (a.error) {
+		console.error(`file picker: ${a.message ?? a.error}`);
+		return;
+	}
+	const picked = a.value ?? [];
+	if (picked.length === 0) {
+		dispatch(input.id, "cancel");
+		return;
+	}
+	input.files = fileList(picked.map(pickedFile));
+	input.setAttribute("value", "C:\\fakepath\\" + picked[0].name);
+	dispatch(input.id, "input");
+	dispatch(input.id, "change");
+}
+setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
+g.Blob ??= Blob;
+g.File ??= File;
+g.FileReader ??= FileReader;
+var U = g.URL;
+if (U) {
+	U.createObjectURL ??= createObjectURL;
+	U.revokeObjectURL ??= () => {};
 }
 // ../../packages/tern/dist/native/index.js
 init_timers();
@@ -10168,6 +11001,9 @@ function deliver(events) {
 	for (const e of JSON.parse(events)) try {
 		if (e.k === "timer") fireTimer(e.id);
 		else if (e.k === "http") settleFetch(e);
+		else if (e.k === "device") settleDevice(e.id, e.body);
+		else if (e.k === "online") setOnline(e.body === "true");
+		else if (e.k === "media") mediaChanged();
 	} catch (err) {
 		console.error(err);
 	}
@@ -10563,6 +11399,200 @@ var root_5 = /* @__PURE__ */ from_tree([[
 	]
 ]]);
 var root_6 = /* @__PURE__ */ from_tree([[
+	"button",
+	{ class: "action quiet svelte-1n46o8q" },
+	"Hochladen"
+]]);
+var root_7 = /* @__PURE__ */ from_tree([
+	["img", {
+		class: "photo svelte-1n46o8q",
+		width: "320",
+		height: "200"
+	}],
+	" ",
+	[
+		"p",
+		{ class: "note svelte-1n46o8q" },
+		" "
+	],
+	" ",
+	,
+], 1);
+var root_8 = /* @__PURE__ */ from_tree([[
+	"main",
+	{ class: "scroll device svelte-1n46o8q" },
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Standort"
+		],
+		" ",
+		[
+			"p",
+			{ class: "value svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Position"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Zwischenablage"
+		],
+		" ",
+		["input", { class: "field svelte-1n46o8q" }],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Kopieren"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Einfügen"
+			],
+			" ",
+			[
+				"span",
+				{ class: "note svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Teilen"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Teilen …"
+			],
+			" ",
+			[
+				"span",
+				{ class: "note svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Foto"
+		],
+		" ",
+		["input", {
+			type: "file",
+			accept: "image/*",
+			hidden: ""
+		}],
+		" ",
+		["input", {
+			type: "file",
+			accept: "image/*",
+			capture: "environment",
+			hidden: ""
+		}],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Foto wählen"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Kamera"
+			]
+		],
+		" ",
+		,
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Speicher"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"span",
+				{ class: "value counter svelte-1n46o8q" },
+				" "
+			],
+			" ",
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"+1"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Zurücksetzen"
+			]
+		]
+	],
+	" ",
+	[
+		"p",
+		{ class: "sub svelte-1n46o8q" },
+		" "
+	]
+]]);
+var root_9 = /* @__PURE__ */ from_tree([[
 	"div",
 	null,
 	["input", {
@@ -10582,7 +11612,7 @@ var root_6 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_7 = /* @__PURE__ */ from_tree([
+var root_10 = /* @__PURE__ */ from_tree([
 	[
 		"div",
 		{ class: "bar svelte-1n46o8q" },
@@ -10600,7 +11630,7 @@ var root_7 = /* @__PURE__ */ from_tree([
 	" ",
 	["main", { class: "scroll rows svelte-1n46o8q" }]
 ], 1);
-var root_8 = /* @__PURE__ */ from_tree([[
+var root_11 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "app svelte-1n46o8q" },
 	[
@@ -10631,6 +11661,12 @@ var root_8 = /* @__PURE__ */ from_tree([[
 				"button",
 				null,
 				"Formular"
+			],
+			" ",
+			[
+				"button",
+				null,
+				"Gerät"
 			]
 		]
 	],
@@ -10642,7 +11678,7 @@ function App($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		push($$props, true);
-		let initial = prop($$props, "todos", 19, () => []), rowCount = prop($$props, "rows", 3, 1e3), startTab = prop($$props, "tab", 3, "todos"), remote = prop($$props, "remote", 3, "");
+		let initial = prop($$props, "todos", 19, () => []), rowCount = prop($$props, "rows", 3, 1e3), startTab = prop($$props, "tab", 3, "todos"), remote = prop($$props, "remote", 3, ""), upload = prop($$props, "upload", 3, "");
 		let tab = /* @__PURE__ */ state$1(proxy(startTab()));
 		let todos = proxy(initial().map((t) => ({ ...t })));
 		let draft = /* @__PURE__ */ state$1("");
@@ -10722,6 +11758,113 @@ function App($$anchor, $$props) {
 		let alerts = /* @__PURE__ */ state$1(true);
 		let done = /* @__PURE__ */ state$1(false);
 		let due = /* @__PURE__ */ state$1("2026-12-24");
+		let where = /* @__PURE__ */ state$1("");
+		let watchId = /* @__PURE__ */ state$1(null);
+		let fixes = /* @__PURE__ */ state$1(0);
+		function place(p) {
+			const c = p.coords;
+			return `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ± ${Math.round(c.accuracy)} m`;
+		}
+		function failed(e) {
+			set(where, e.code === 1 ? "Kein Zugriff auf den Standort" : e.code === 3 ? "Zeitüberschreitung" : `Fehler: ${e.message}`, true);
+		}
+		function locate() {
+			set(where, "Sucht …");
+			navigator.geolocation.getCurrentPosition((p) => set(where, place(p), true), failed, {
+				enableHighAccuracy: true,
+				timeout: 15e3
+			});
+		}
+		function follow() {
+			if (get(watchId) !== null) {
+				navigator.geolocation.clearWatch(get(watchId));
+				set(watchId, null);
+				return;
+			}
+			set(fixes, 0);
+			set(watchId, navigator.geolocation.watchPosition((p) => {
+				update(fixes);
+				set(where, `${place(p)} · ${get(fixes)}×`);
+			}, failed), true);
+		}
+		let clip = /* @__PURE__ */ state$1("Hallo aus Tern Native");
+		let clipNote = /* @__PURE__ */ state$1("");
+		async function copy() {
+			try {
+				await navigator.clipboard.writeText(get(clip));
+				set(clipNote, "Kopiert");
+			} catch (e) {
+				set(clipNote, `${e.name}: ${e.message}`);
+			}
+		}
+		async function paste() {
+			try {
+				set(clip, await navigator.clipboard.readText(), true);
+				set(clipNote, "Eingefügt");
+			} catch (e) {
+				set(clipNote, `${e.name}: ${e.message}`);
+			}
+		}
+		const shareData = {
+			title: "Tern Native",
+			text: "Svelte als native App, ohne Web View",
+			url: "https://tern.land"
+		};
+		let shareNote = /* @__PURE__ */ state$1("");
+		async function shareIt() {
+			try {
+				await navigator.share(shareData);
+				set(shareNote, "Geteilt");
+			} catch (e) {
+				set(shareNote, e.name === "AbortError" ? "Abgebrochen" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		let photoInput = /* @__PURE__ */ state$1(void 0);
+		let cameraInput = /* @__PURE__ */ state$1(void 0);
+		let photo = /* @__PURE__ */ state$1(null);
+		let uploadNote = /* @__PURE__ */ state$1("");
+		function picked(e) {
+			const file = e.currentTarget.files?.[0];
+			if (!file) return;
+			if (get(photo)) URL.revokeObjectURL(get(photo).url);
+			set(photo, {
+				file,
+				url: URL.createObjectURL(file),
+				name: file.name,
+				kb: Math.round(file.size / 1024)
+			}, true);
+			set(uploadNote, "");
+		}
+		async function send() {
+			const body = new FormData();
+			body.append("photo", get(photo).file);
+			set(uploadNote, "Lädt hoch …");
+			try {
+				const res = await fetch(upload(), {
+					method: "POST",
+					body
+				});
+				set(uploadNote, res.ok ? `Hochgeladen: ${await res.text()}` : `HTTP ${res.status}`, true);
+			} catch (e) {
+				set(uploadNote, `Fehler: ${e.message}`);
+			}
+		}
+		let count = /* @__PURE__ */ state$1(proxy(Number(localStorage.getItem("native-todo.count") ?? 0)));
+		function bump(by) {
+			set(count, by === 0 ? 0 : get(count) + by, true);
+			localStorage.setItem("native-todo.count", String(get(count)));
+		}
+		let online = /* @__PURE__ */ state$1(proxy(navigator.onLine));
+		const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+		user_effect(() => {
+			const update = () => set(online, navigator.onLine, true);
+			addEventListener("online", update);
+			addEventListener("offline", update);
+			return () => {
+				removeEventListener("online", update);
+				removeEventListener("offline", update);
+			};
+		});
 		let drag = /* @__PURE__ */ state$1(proxy({
 			x: 0,
 			y: 0,
@@ -10746,7 +11889,7 @@ function App($$anchor, $$props) {
 			}, true);
 			haptics.impact("light");
 		}
-		var div = root_8();
+		var div = root_11();
 		var header = child(div);
 		var h1 = child(header);
 		var text_1 = only_child(h1, true);
@@ -10758,36 +11901,38 @@ function App($$anchor, $$props) {
 		var text_2 = only_child(button_1);
 		var button_2 = sibling(button_1, 2);
 		let classes_2;
+		var button_3 = sibling(button_2, 2);
+		let classes_3;
 		reset(nav);
 		reset(header);
 		var node = sibling(header, 2);
 		var consequent_1 = ($$anchor) => {
 			var main = root_4();
-			var p = child(main);
-			var text_3 = only_child(p);
-			var div_1 = sibling(p, 2);
+			var p_1 = child(main);
+			var text_3 = only_child(p_1);
+			var div_1 = sibling(p_1, 2);
 			var input = child(div_1);
 			remove_input_defaults(input);
-			var button_3 = sibling(input, 2);
+			var button_4 = sibling(input, 2);
 			reset(div_1);
 			var div_2 = sibling(div_1, 2);
 			var node_1 = child(div_2);
 			each(node_1, 17, () => filters, (f) => f.id, ($$anchor, f) => {
-				var button_4 = root();
-				let classes_3;
-				var text_4 = only_child(button_4, true);
+				var button_5 = root();
+				let classes_4;
+				var text_4 = only_child(button_5, true);
 				template_effect(() => {
-					classes_3 = set_class(button_4, 0, "filter svelte-1n46o8q", null, classes_3, { active: get(filter) === get(f).id });
+					classes_4 = set_class(button_5, 0, "filter svelte-1n46o8q", null, classes_4, { active: get(filter) === get(f).id });
 					set_text(text_4, get(f).label);
 				});
-				event("click", button_4, () => set(filter, get(f).id, true));
-				append($$anchor, button_4);
+				event("click", button_5, () => set(filter, get(f).id, true));
+				append($$anchor, button_5);
 			});
 			var node_2 = sibling(node_1, 2);
 			var consequent = ($$anchor) => {
-				var button_5 = root_1();
-				event("click", button_5, load);
-				append($$anchor, button_5);
+				var button_6 = root_1();
+				event("click", button_6, load);
+				append($$anchor, button_6);
 			};
 			if_block(node_2, ($$render) => {
 				if (remote()) $$render(consequent);
@@ -10796,39 +11941,39 @@ function App($$anchor, $$props) {
 			var ul = sibling(div_2, 2);
 			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo) => {
 				var li = root_2();
-				let classes_4;
-				var button_6 = child(li);
-				var text_5 = only_child(button_6, true);
-				var span = sibling(button_6, 2);
+				let classes_5;
+				var button_7 = child(li);
+				var text_5 = only_child(button_7, true);
+				var span = sibling(button_7, 2);
 				var text_6 = only_child(span, true);
 				var span_1 = sibling(span, 2);
-				var button_7 = only_child(span_1);
+				var button_8 = only_child(span_1);
 				var span_2 = sibling(span_1, 2);
-				var button_8 = child(span_2);
-				var text_7 = only_child(button_8, true);
+				var button_9 = child(span_2);
+				var text_7 = only_child(button_9, true);
 				reset(span_2);
 				var menu = sibling(span_2, 2);
-				var button_9 = child(menu);
-				var text_8 = only_child(button_9, true);
-				var button_10 = sibling(button_9, 2);
+				var button_10 = child(menu);
+				var text_8 = only_child(button_10, true);
 				var button_11 = sibling(button_10, 2);
+				var button_12 = sibling(button_11, 2);
 				reset(menu);
 				reset(li);
 				template_effect(() => {
-					classes_4 = set_class(li, 0, "svelte-1n46o8q", null, classes_4, { done: get(todo).done });
+					classes_5 = set_class(li, 0, "svelte-1n46o8q", null, classes_5, { done: get(todo).done });
 					set_text(text_5, get(todo).done ? "✓" : "");
 					set_text(text_6, get(todo).title);
-					set_attribute(button_8, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
+					set_attribute(button_9, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
 					set_text(text_7, get(todo).done ? "Offen" : "Erledigt");
-					set_attribute(button_9, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
+					set_attribute(button_10, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
 					set_text(text_8, get(todo).done ? "Als offen markieren" : "Erledigt");
 				});
-				event("click", button_6, () => toggle(get(todo)));
-				event("click", button_7, () => remove(get(todo)));
-				event("click", button_8, () => toggle(get(todo)));
+				event("click", button_7, () => toggle(get(todo)));
+				event("click", button_8, () => remove(get(todo)));
 				event("click", button_9, () => toggle(get(todo)));
-				event("click", button_10, () => toTop(get(todo)));
-				event("click", button_11, () => remove(get(todo)));
+				event("click", button_10, () => toggle(get(todo)));
+				event("click", button_11, () => toTop(get(todo)));
+				event("click", button_12, () => remove(get(todo)));
 				append($$anchor, li);
 			}, ($$anchor) => {
 				append($$anchor, root_3());
@@ -10844,7 +11989,7 @@ function App($$anchor, $$props) {
 				set(draft, __tern_e.target.value, true);
 			});
 			event("keydown", input, (e) => e.key === "Enter" && add());
-			event("click", button_3, add);
+			event("click", button_4, add);
 			append($$anchor, main);
 		};
 		var consequent_2 = ($$anchor) => {
@@ -10876,7 +12021,7 @@ function App($$anchor, $$props) {
 			remove_input_defaults(input_4);
 			reset(label_5);
 			var div_3 = sibling(label_5, 2);
-			let classes_5;
+			let classes_6;
 			var text_10 = only_child(div_3, true);
 			action(div_3, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
 			var text_11 = only_child(sibling(div_3, 2));
@@ -10889,7 +12034,7 @@ function App($$anchor, $$props) {
 				set_checked(input_2, get(alerts));
 				set_checked(input_3, get(done));
 				set_value(input_4, get(due));
-				classes_5 = set_class(div_3, 0, "drag svelte-1n46o8q", null, classes_5, { moving: get(drag).moving });
+				classes_6 = set_class(div_3, 0, "drag svelte-1n46o8q", null, classes_6, { moving: get(drag).moving });
 				set_style(div_3, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
 				set_text(text_10, $0);
 				set_text(text_11, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
@@ -10914,60 +12059,160 @@ function App($$anchor, $$props) {
 			});
 			append($$anchor, main_1);
 		};
-		var alternate = ($$anchor) => {
-			var fragment = root_7();
-			var div_4 = first_child(fragment);
-			var input_5 = child(div_4);
-			remove_input_defaults(input_5);
-			var text_12 = only_child(sibling(input_5, 2));
+		var consequent_5 = ($$anchor) => {
+			var main_2 = root_8();
+			var section = child(main_2);
+			var p_3 = sibling(child(section), 2);
+			var text_12 = only_child(p_3, true);
+			var div_4 = sibling(p_3, 2);
+			var button_13 = child(div_4);
+			var button_14 = sibling(button_13, 2);
+			var text_13 = only_child(button_14, true);
 			reset(div_4);
-			var main_2 = sibling(div_4, 2);
-			each(main_2, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_5 = root_6();
-				let classes_6;
-				var input_6 = child(div_5);
-				remove_input_defaults(input_6);
-				var span_4 = sibling(input_6, 2);
-				var text_13 = only_child(span_4, true);
-				var text_14 = only_child(sibling(span_4, 2));
-				reset(div_5);
-				template_effect(() => {
-					classes_6 = set_class(div_5, 0, "row svelte-1n46o8q", null, classes_6, { ticked: get(row).done });
-					set_checked(input_6, get(row).done);
-					set_text(text_13, get(row).title);
-					set_text(text_14, `#${get(row).id ?? ""}`);
+			reset(section);
+			var section_1 = sibling(section, 2);
+			var input_5 = sibling(child(section_1), 2);
+			remove_input_defaults(input_5);
+			var div_5 = sibling(input_5, 2);
+			var button_15 = child(div_5);
+			var button_16 = sibling(button_15, 2);
+			var text_14 = only_child(sibling(button_16, 2), true);
+			reset(div_5);
+			reset(section_1);
+			var section_2 = sibling(section_1, 2);
+			var div_6 = sibling(child(section_2), 2);
+			var button_17 = child(div_6);
+			var text_15 = only_child(sibling(button_17, 2), true);
+			reset(div_6);
+			reset(section_2);
+			var section_3 = sibling(section_2, 2);
+			var input_6 = sibling(child(section_3), 2);
+			bind_this(input_6, ($$value) => set(photoInput, $$value), () => get(photoInput));
+			var input_7 = sibling(input_6, 2);
+			bind_this(input_7, ($$value) => set(cameraInput, $$value), () => get(cameraInput));
+			var div_7 = sibling(input_7, 2);
+			var button_18 = child(div_7);
+			var button_19 = sibling(button_18, 2);
+			reset(div_7);
+			var node_3 = sibling(div_7, 2);
+			var consequent_4 = ($$anchor) => {
+				var fragment = root_7();
+				var img = first_child(fragment);
+				var p_4 = sibling(img, 2);
+				var text_16 = only_child(p_4);
+				var node_4 = sibling(p_4, 2);
+				var consequent_3 = ($$anchor) => {
+					var button_20 = root_6();
+					event("click", button_20, send);
+					append($$anchor, button_20);
+				};
+				if_block(node_4, ($$render) => {
+					if (upload()) $$render(consequent_3);
 				});
-				event("change", input_6, (__tern_e) => {
+				template_effect(() => {
+					set_attribute(img, "src", get(photo).url);
+					set_attribute(img, "alt", get(photo).name);
+					set_text(text_16, `${get(photo).name ?? ""} · ${get(photo).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
+				});
+				append($$anchor, fragment);
+			};
+			if_block(node_3, ($$render) => {
+				if (get(photo)) $$render(consequent_4);
+			});
+			reset(section_3);
+			var section_4 = sibling(section_3, 2);
+			var div_8 = sibling(child(section_4), 2);
+			var span_5 = child(div_8);
+			var text_17 = only_child(span_5, true);
+			var button_21 = sibling(span_5, 2);
+			var button_22 = sibling(button_21, 2);
+			reset(div_8);
+			reset(section_4);
+			var text_18 = only_child(sibling(section_4, 2));
+			reset(main_2);
+			template_effect(($0) => {
+				set_text(text_12, get(where) || "–");
+				set_text(text_13, get(watchId) === null ? "Verfolgen" : "Stopp");
+				set_value(input_5, get(clip));
+				set_text(text_14, get(clipNote));
+				set_attribute(button_17, "disabled", $0);
+				set_text(text_15, get(shareNote));
+				set_text(text_17, get(count));
+				set_text(text_18, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
+			}, [() => !navigator.canShare?.(shareData)]);
+			event("click", button_13, locate);
+			event("click", button_14, follow);
+			event("input", input_5, (__tern_e) => {
+				set(clip, __tern_e.target.value, true);
+			});
+			event("click", button_15, copy);
+			event("click", button_16, paste);
+			event("click", button_17, shareIt);
+			event("change", input_6, picked);
+			event("change", input_7, picked);
+			event("click", button_18, () => get(photoInput).click());
+			event("click", button_19, () => get(cameraInput).click());
+			event("click", button_21, () => bump(1));
+			event("click", button_22, () => bump(0));
+			append($$anchor, main_2);
+		};
+		var alternate = ($$anchor) => {
+			var fragment_1 = root_10();
+			var div_9 = first_child(fragment_1);
+			var input_8 = child(div_9);
+			remove_input_defaults(input_8);
+			var text_19 = only_child(sibling(input_8, 2));
+			reset(div_9);
+			var main_3 = sibling(div_9, 2);
+			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
+				var div_10 = root_9();
+				let classes_7;
+				var input_9 = child(div_10);
+				remove_input_defaults(input_9);
+				var span_7 = sibling(input_9, 2);
+				var text_20 = only_child(span_7, true);
+				var text_21 = only_child(sibling(span_7, 2));
+				reset(div_10);
+				template_effect(() => {
+					classes_7 = set_class(div_10, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					set_checked(input_9, get(row).done);
+					set_text(text_20, get(row).title);
+					set_text(text_21, `#${get(row).id ?? ""}`);
+				});
+				event("change", input_9, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_5);
+				append($$anchor, div_10);
 			});
-			reset(main_2);
+			reset(main_3);
 			template_effect(() => {
-				set_value(input_5, get(note));
-				set_text(text_12, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_value(input_8, get(note));
+				set_text(text_19, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
-			event("input", input_5, (__tern_e) => {
+			event("input", input_8, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
 			});
-			append($$anchor, fragment);
+			append($$anchor, fragment_1);
 		};
 		if_block(node, ($$render) => {
 			if (get(tab) === "todos") $$render(consequent_1);
 			else if (get(tab) === "form") $$render(consequent_2, 1);
+			else if (get(tab) === "device") $$render(consequent_5, 2);
 			else $$render(alternate, -1);
 		});
 		reset(div);
 		template_effect(() => {
-			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : "Formular");
+			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : get(tab) === "device" ? "Gerät" : "Formular");
 			classes = set_class(button, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
 			classes_1 = set_class(button_1, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
 			set_text(text_2, `${rows.length ?? ""} Zeilen`);
 			classes_2 = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
+			classes_3 = set_class(button_3, 0, "tab svelte-1n46o8q", null, classes_3, { active: get(tab) === "device" });
 		});
 		event("click", button, () => set(tab, "todos"));
 		event("click", button_1, () => set(tab, "rows"));
 		event("click", button_2, () => set(tab, "form"));
+		event("click", button_3, () => set(tab, "device"));
 		append($$anchor, div);
 		pop();
 	} finally {

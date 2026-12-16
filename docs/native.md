@@ -31,9 +31,9 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 |---|---|
 | `packages/tern/src/native/` | `@ternkit/tern/native`: the renderer, `createNativeApp(App)`, the native router (`router.svelte.ts`) and forms (`forms.ts`), `fetch` and friends (`web.ts`) and timers (`timers.ts`). `@ternkit/tern/native/build`: `buildNative()`, the `bind:` rewrite and the compatibility rewrites (`compat.ts`). |
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
-| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`) and the cookie jar (`cookies.go`). |
-| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`. An app's Xcode project compiles these files. |
-| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
+| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`), the device APIs' requests, storage and uploads (`device.go`) and the cookie jar (`cookies.go`). |
+| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`, and the device APIs (`TernDevice.swift`). An app's Xcode project compiles these files. |
+| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
 | `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, project generation, gomobile, XcodeGen and xcodebuild, and for Android the manifest, the APK build with the SDK's tools and `adb`. |
@@ -492,13 +492,95 @@ Screenshots: `examples/native-todo/screenshots/gestures-ios-*.png` (`swipe`, `sw
 
 Android plays them through `View.performHapticFeedback`, which follows the user's touch feedback setting. `native` from the same module is true in the app and false in a browser. Swipe actions and context menus play the platforms' own feedback without any call.
 
+## Device APIs
+
+Apps use the web's own APIs for the device; the host implements them with each platform's system API, so the same component runs in a browser unchanged ([ADR 0035](adr/0035-native-gestures-and-device-apis.md)). They follow the specs' shapes: promises, `GeolocationPositionError` with its codes, and `DOMException`s such as `NotAllowedError` and `AbortError`.
+
+```svelte
+<script>
+  let where = $state('');
+  let photo = $state(null);
+  let count = $state(Number(localStorage.getItem('count') ?? 0));
+
+  function locate() {
+    navigator.geolocation.getCurrentPosition(
+      (p) => (where = `${p.coords.latitude}, ${p.coords.longitude}`),
+      (e) => (where = e.code === e.PERMISSION_DENIED ? 'No access' : e.message),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+  async function share() {
+    try {
+      await navigator.share({ title: 'Tern', url: 'https://tern.land' });
+    } catch (e) {
+      if (e.name !== 'AbortError') throw e; // AbortError: dismissed
+    }
+  }
+  function picked(e) {
+    const file = e.currentTarget.files[0];
+    if (file) photo = URL.createObjectURL(file);
+  }
+  async function upload(file) {
+    const body = new FormData();
+    body.append('photo', file);
+    await fetch('/upload', { method: 'POST', body });
+  }
+</script>
+
+<button onclick={locate}>Where am I?</button> {where}
+<button onclick={() => navigator.clipboard.writeText(where)}>Copy</button>
+<button onclick={share}>Share</button>
+<input type="file" accept="image/*" onchange={picked} />
+<input type="file" accept="image/*" capture="environment" onchange={picked} />
+{#if photo}<img src={photo} alt="" />{/if}
+<button onclick={() => localStorage.setItem('count', String(++count))}>{count}</button>
+```
+
+| API | iOS | Android |
+|---|---|---|
+| `navigator.geolocation`: `getCurrentPosition`, `watchPosition`, `clearWatch`; `enableHighAccuracy`, `timeout`, `maximumAge` | Core Location, When In Use; `kCLLocationAccuracyBest` for high accuracy, else a hundred meters | `LocationManager` (no Play services): every provider that is on (GPS, fused, network), the first fix answers |
+| `navigator.clipboard.writeText`, `readText` | `UIPasteboard`; iOS asks before a paste from another app, and a refusal is `NotAllowedError` | `ClipboardManager` |
+| `navigator.share({ title, text, url })`, `navigator.canShare` | `UIActivityViewController`; dismissed is `AbortError` | The share sheet (`ACTION_SEND` chooser); without a chosen target, `AbortError` |
+| `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`), `ACTION_GET_CONTENT` for other types, the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
+| `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | the same |
+| `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
+| `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
+| `matchMedia(query)` with `matches` and `change` | Go's media queries; `prefers-reduced-motion` from Reduce Motion | `prefers-reduced-motion` when animations are off |
+
+**Geolocation.** The first request asks for the permission, as a browser does; a refusal fails every waiting request with code 1 (`PERMISSION_DENIED`). `timeout` runs in JavaScript, as the spec has it; `maximumAge` answers from the last position the app got, or else the platform's last fix. A watch reports each fix until `clearWatch`, and stops with the app.
+
+**Files.** A tap on a file input, on its `<label>`, or `input.click()` opens the picker; the chosen files become the input's `files` (`File` objects with `name`, `type`, `size`, `lastModified`, `arrayBuffer()`, `text()`, `slice()`), then `input` and `change` fire. Canceling fires `cancel`. `bind:files` works. The host copies picked files into the app's cache (emptied at the next launch), and they stay there: JavaScript reads one only when it asks (`arrayBuffer()`, `FileReader`), up to 64 MB. `URL.createObjectURL(file)` is a `file://` URL that `<img>` decodes at about the screen's size, so a 48-megapixel photo doesn't take 200 MB. `FormData` with files posts as `multipart/form-data`, through `fetch` or a form with `enctype="multipart/form-data"`; Go streams the file from disk, so an upload doesn't load it into memory. Only files the user picked can be read or posted. Photos come as JPEG (HEIC is converted, as Safari does); a hidden file input (`hidden`) is the usual way to put the picker behind a styled button. `navigator.share` doesn't share files yet (`canShare({ files })` is false).
+
+**Storage.** `localStorage` keeps its strings in `localStorage.json` in the app's data directory, written after each turn of the app's JavaScript (not on each `setItem`) and off the main thread; its quota is 5 million UTF-16 code units, as in browsers, past which `setItem` throws `QuotaExceededError`. `sessionStorage` lasts as long as the process. Keys are readable as properties (`localStorage.count`). An app has one window, so the `storage` event, which reports changes from other windows, never fires.
+
+**Permissions.** iOS shows the app's reason in its prompt (the Info.plist's usage descriptions); Android asks without one. The build adds what the APIs need, with a plain default reason that tern.json can replace, or `false` to leave the permission out (the API then fails with a permission error):
+
+```json
+{
+  "mobile": {
+    "permissions": {
+      "location": "Shows the shops near you.",
+      "camera": false
+    }
+  }
+}
+```
+
+| Permission | iOS | Android |
+|---|---|---|
+| `location` | `NSLocationWhenInUseUsageDescription` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, asked for at first use; the user may give only the approximate location |
+| `camera` | `NSCameraUsageDescription` | none: the camera app takes the photo |
+| (always) | none: the photo picker runs outside the app | `ACCESS_NETWORK_STATE`, granted at install |
+
+Screenshots: `examples/native-todo/screenshots/webapis-ios-*.png` (`geolocation`, `watch`, `clipboard`, `share`, `picker`, `photo`, `storage`) and `webapis-android-*.png` (the same, plus `permission`, `camera`, `camera-photo` and `offline`).
+
 ## What is supported
 
 The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 
-- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio, range, date, time; hidden inputs take no space), `<textarea>` and `<select>` (see [Controls](#controls)), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
+- **Elements.** Block, inline, flex and table layout, lists, `<button>`, `<input>` (text, number, email, url, password, checkbox, radio, range, date, time; hidden inputs take no space), `<textarea>` and `<select>` (see [Controls](#controls)), file inputs (see [Device APIs](#device-apis)), `<img>` (see Images), and `<a href>`, which is a tap target. Other elements lay out like `<div>` or `<span>`. CSS grid lays out as a single column (a flex column aligned by `place-items`, or `align-items` and `justify-items`), which covers the common `display: grid; place-items: center` around an icon. `grid-template-*` and grid placement are not supported.
 - **Events.** `onclick` on any element, `oncontextmenu`, `onrefresh` and Pointer Events (see [Gestures](#gestures)), `oninput` and `onchange` on inputs, `onkeydown` with `key: "Enter"` for the return key, `onfocus` and `onblur`, `onsubmit` on forms, and `addEventListener` (for `use:` actions). `element.focus()` gives a field the keyboard. The DOM methods components commonly use work on the native nodes: `querySelector(All)`, `closest`, `matches`, `getAttribute` and friends, `contains`, `requestSubmit`, `reset`.
-- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme` (the phone's appearance, see [Dark mode](#dark-mode)), `prefers-reduced-motion: no-preference` and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
+- **Media queries.** `@media` with `screen`, `min-width`/`max-width`, `min-height`/`max-height`, `orientation`, `pointer: coarse`, `hover: none`, `prefers-color-scheme` (the phone's appearance, see [Dark mode](#dark-mode)), `prefers-reduced-motion` (the phone's setting) and `display-mode: standalone` match the screen as a phone's browser would. `display-mode: native` matches only in the native app (see [The app's header](#the-apps-header-and-the-navigation-bar)).
 - **Colors.** Hex, `rgb()`, `hsl()`, names, `oklch()`, `oklab()` and `color-mix()`, as Tern's UI theme uses them.
 - **`bind:`.** `bind:value`, `bind:checked` and `bind:group` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites these bindings into an attribute and an event handler before Svelte sees them. The same component keeps real bindings on the web. `bind:this` works as it does on the web. Other bindings, such as `bind:clientWidth`, are rejected.
 - **Viewport units.** `vw`, `vh`, `vmin` and `vmax` refer to the safe area of the screen. Use `height: 100vh` on the app's outer element to fill the screen.
@@ -509,7 +591,7 @@ The CSS and HTML are those of [PDF documents](pdf.md), plus the following:
 - **Baselines.** An inline block sits on the baseline of its last line and an inline flex box on its first's, as in browsers, so a button inside a `<form>` lines up with the text beside the form (pages still use the bottom edge). `align-items: baseline` (and `align-self`) in a flex row lines up the items' first baselines, so text of different sizes side by side shares a baseline (Shelf's link titles and their domains); an item without text uses its bottom margin edge. Pages keep the start alignment for it, so PDF output doesn't change.
 - **Fonts.** `font-family: system-ui` and `-apple-system` use the system font (SF Pro on iOS) at every weight, in normal and italic. Go measures the text through a CoreText callback in the host, so lines break where UIKit draws them. Other families use the Go fonts, which the host registers. Headless runs without a host measure the system font with the Go fonts.
 
-Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select multiple>`, file inputs, color inputs, and accessibility beyond labels and the header and link traits. Android has its own list of gaps (see [Android](#android)).
+Not supported yet: sticky positioning, grid tracks, transforms, animations and transitions, `<select multiple>`, color inputs, and accessibility beyond labels and the header and link traits. Android has its own list of gaps (see [Android](#android)).
 
 ## Incremental layout
 

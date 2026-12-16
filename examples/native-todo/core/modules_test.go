@@ -89,8 +89,14 @@ func (g *glue) answer(c glueCall) string {
 // reading, the glue's events through Go's handler). The engines must make
 // the same patches.
 func TestNativeModules(t *testing.T) {
+	// The registry is global: other tests in this package must not see
+	// the modules, or their device tab reads the battery as well.
 	module.MustRegister(securestorage.Module)
 	module.MustRegister(battery.Module)
+	t.Cleanup(func() {
+		module.Unregister(securestorage.Module.Name)
+		module.Unregister(battery.Module.Name)
+	})
 	props := `{"todos":[],"rows":10,"tab":"device"}`
 	logs := map[string][]string{}
 	for _, eng := range []string{"go", "quickjs"} {

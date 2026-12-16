@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-16
+
 ### Added
 
 - Tern Native: Tern UI runs natively unchanged ([ADR 0036](docs/adr/0036-tern-ui-on-tern-native.md)). A generic top layer: modal dialogs become bottom sheets, an `AlertDialog` without fields the system alert (`data-native-role="cancel"`/`"destructive"` on its buttons), popovers (menus, listboxes, date pickers, popovers) are placed next to their anchors by Go as `float()` places them in a browser, and `position: fixed` elements (the toaster) stay on screen. Swiping a sheet down or tapping outside a popover closes it as Escape would. `layer` and `unlayer` patches on iOS and Android.
@@ -816,7 +818,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.31.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.32.0...HEAD
+[1.32.0]: https://github.com/Unfield/Tern/releases/tag/v1.32.0
 [1.31.0]: https://github.com/Unfield/Tern/releases/tag/v1.31.0
 [1.30.0]: https://github.com/Unfield/Tern/releases/tag/v1.30.0
 [1.29.0]: https://github.com/Unfield/Tern/releases/tag/v1.29.0

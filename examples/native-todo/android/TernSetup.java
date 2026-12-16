@@ -137,13 +137,10 @@ public final class TernSetup implements TernAppSetup {
             }
             List<double[]> typing = type("Milch kaufen");
             List<double[]> deletes = new ArrayList<>();
+            // The delete button is the rows' swipe action.
             for (int i = 0; i < 5; i++) {
-                for (View v : sorted("button")) {
-                    if (label(v).equals("×")) {
-                        deletes.add(host.send(((TernView) v).node(), "click", null));
-                        break;
-                    }
-                }
+                int node = host.swipeAction("Löschen");
+                if (node != 0) deletes.add(host.send(node, "click", null));
             }
             report("todos toggle", toggles);
             report("todos type", typing);

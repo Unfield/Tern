@@ -158,6 +158,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         return all
     }
 
+    /// The node of the swipe action labeled label of the topmost row on
+    /// screen that has one, or nil: what a full swipe on that row would
+    /// click (benchmarks and tests).
+    public func swipeAction(_ label: String) -> Int? {
+        var best: (y: CGFloat, node: Int)?
+        for case let b as TernBox in views.values where b.window != nil {
+            guard let sw = b.swipe, let a = (sw.trailing + sw.leading).first(where: { $0.label == label }) else { continue }
+            let y = b.convert(CGPoint.zero, to: nil).y
+            if best == nil || y < best!.y { best = (y, a.node) }
+        }
+        return best?.node
+    }
+
     private var fonts: [String: String] = [:]  // font key -> PostScript name
     private var fontCache: [FontKey: UIFont] = [:]
     private var started = false
@@ -294,6 +307,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var topScreen: TernScreen? {
         order.reversed().lazy.compactMap { self.screens[$0] }.first { $0.tabIndex == self.activeTab }
             ?? order.last.flatMap { screens[$0] }
+    }
+
+    /// The system runs low on memory: the Go heap gives back what it
+    /// doesn't use.
+    open override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        TernnativeTrimMemory()
     }
 
     private func start(_ size: CGSize) {

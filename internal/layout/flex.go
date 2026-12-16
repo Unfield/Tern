@@ -253,7 +253,11 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 		lineCross := 0.0
 		bases := make([]float64, 0, len(ln))
 		maxBase, maxBelow := 0.0, 0.0
-		for _, it := range ln {
+		// The first item's baseline, from its margin edge's top: the
+		// container's own when no item aligns on the baseline (CSS
+		// Flexbox 8.5), which places an inline flex box in its line.
+		firstBase := -1.0
+		for i, it := range ln {
 			var rec baselines
 			it.cross = l.measure(func() float64 {
 				l.bl = &rec
@@ -261,6 +265,13 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 			})
 			outer := it.cross + it.m[Top] + it.m[Bottom]
 			lineCross = math.Max(lineCross, outer)
+			if i == 0 {
+				// Without lines of its own, the border box's bottom.
+				firstBase = outer - it.m[Bottom]
+				if rec.set && it.b.kind != kImage && !it.b.st.clips() {
+					firstBase = rec.first + it.m[Top]
+				}
+			}
 			base := -1.0
 			if l.live != nil && alignOf(it.b.st, st) == "baseline" {
 				base = outer - it.m[Bottom]
@@ -299,6 +310,15 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 				off = (lineCross - it.cross - it.m[Top] - it.m[Bottom]) / 2
 			case "end":
 				off = lineCross - it.cross - it.m[Top] - it.m[Bottom]
+			}
+			if li == 0 && l.live != nil && l.bl != nil {
+				// The container's first baseline, seen before its
+				// items' lines.
+				if maxBase > 0 && i == 0 {
+					l.bl.see(ly + maxBase)
+				} else if maxBase == 0 && i == 0 && firstBase >= 0 {
+					l.bl.see(ly + off + firstBase)
+				}
 			}
 			h := l.block(it.b, ix+it.m[Left], ly+it.m[Top]+off, w, o)
 			advance = math.Max(advance, off+h+it.m[Top]+it.m[Bottom])

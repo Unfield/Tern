@@ -80,6 +80,9 @@ func (t *trimmer) after() {
 
 func (t *trimmer) trim() {
 	debug.FreeOSMemory()
+	if t == nil {
+		return
+	}
 	t.mu.Lock()
 	t.last = t.allocs()
 	t.trims++

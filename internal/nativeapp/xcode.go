@@ -228,9 +228,26 @@ func (t *Tools) Xcode(p *Project, target Target) (string, error) {
 	}
 	args = append(args, "build")
 	if err := t.run(p.Dir, "xcodebuild", args...); err != nil {
-		return "", err
+		if !buildServiceCrashed(err) {
+			return "", err
+		}
+		// Xcode's build service sometimes crashes on an incremental build
+		// after the framework changed (reading a stale module): the same
+		// build from a clean derived directory works.
+		if rmErr := os.RemoveAll(filepath.Join(p.Dir, "derived")); rmErr != nil {
+			return "", err
+		}
+		if err := t.run(p.Dir, "xcodebuild", args...); err != nil {
+			return "", err
+		}
 	}
 	return filepath.Join(p.Dir, "products", target.config()+"-"+target.sdk(), name+".app"), nil
+}
+
+// buildServiceCrashed reports whether xcodebuild failed because its build
+// service crashed, rather than because of the project.
+func buildServiceCrashed(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "build system has crashed")
 }
 
 // copyApp copies the built .app to dst (replacing it), and for a device

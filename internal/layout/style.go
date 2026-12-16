@@ -1174,19 +1174,31 @@ func parseOffset(v string, em, rem float64) (offset, bool) {
 	if !strings.HasPrefix(lower, "calc(") || !strings.HasSuffix(lower, ")") {
 		return offset{}, false
 	}
+	// Terms added and subtracted, as calc(100% - 0.14rem - 0.95rem).
 	f := fields(strings.TrimSuffix(strings.TrimPrefix(lower, "calc("), ")"))
-	if len(f) != 3 || (f[1] != "+" && f[1] != "-") {
+	if len(f)%2 == 0 {
 		return offset{}, false
 	}
-	a, ok1 := parseOffset(f[0], em, rem)
-	b, ok2 := parseOffset(f[2], em, rem)
-	if !ok1 || !ok2 || !a.set || !b.set {
-		return offset{}, false
+	sum := offset{set: true}
+	for i := 0; i < len(f); i += 2 {
+		t, ok := parseOffset(f[i], em, rem)
+		if !ok || !t.set {
+			return offset{}, false
+		}
+		sign := 1.0
+		if i > 0 {
+			switch f[i-1] {
+			case "+":
+			case "-":
+				sign = -1
+			default:
+				return offset{}, false
+			}
+		}
+		sum.pct += sign * t.pct
+		sum.abs += sign * t.abs
 	}
-	if f[1] == "-" {
-		b.pct, b.abs = -b.pct, -b.abs
-	}
-	return offset{set: true, pct: a.pct + b.pct, abs: a.abs + b.abs}, true
+	return sum, true
 }
 
 // positioned reports whether a box is a containing block for absolutely

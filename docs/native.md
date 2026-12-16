@@ -337,7 +337,8 @@ The `.fill` variants of these names map to the same icon. A bar item with an unk
 
 ### Differences from iOS
 
-- The large title doesn't collapse into the bar when the page scrolls; it is a bigger title in the same bar.
+- The large title is drawn by the host above the page (Android's bar has none): it scrolls with the page, and the bar's own title fades in as it goes under the bar, as iOS's large title collapses. The page's scroll offsets that Go sees don't include it.
+- Pushing a screen slides it in from the end over the one below, which moves a quarter of the way and dims; popping reverses it. On Android 14 and newer the back gesture previews the pop (`OnBackAnimationCallback`): the screen shrinks and follows the finger with rounded corners, the one below shows behind it, and letting go finishes or cancels the pop. Older versions get the pop's slide after the gesture.
 - Leading bar items (`data-native-bar="leading"`) show at the end of the bar, before the others: the bar's start holds the back arrow and the title.
 - A bar menu is a `PopupMenu`, with the menu's title as its first, disabled item.
 - A context menu is the floating context menu without icons, and without its title (Android shows titles only in dialog context menus). Swipe actions and pull to refresh are drawn by the host, since Android has them only in AndroidX.
@@ -346,7 +347,7 @@ The `.fill` variants of these names map to the same icon. A bar item with an unk
 - minSdk is 30 (Android 11).
 - Memory is the process's PSS, which counts the Android runtime's share of the zygote, so it is not comparable one to one with iOS's footprint.
 
-Not done on Android: release signing and App Bundles, the gomobile build for other ABIs, haptics, and the swipe-from-the-edge back preview (`OnBackAnimationCallback`). The dev host can't open from the launcher without a prior `tern native dev`, which passes it the URL (it keeps the last one).
+Not done on Android: release signing and App Bundles, the gomobile build for other ABIs, and haptics. The dev host can't open from the launcher without a prior `tern native dev`, which passes it the URL (it keeps the last one).
 
 ## Releasing to the stores
 
@@ -1186,9 +1187,11 @@ A view's spec has `role`, `a11y` (the name), `ax` (flags: element 1, hidden 2, m
 
 iOS maps these to `UIAccessibilityTraits` (button, link, header, image, selected, not enabled, adjustable, static text, toggle button, updates frequently), `accessibilityValue`, `accessibilityHint`, container types and, on iOS 18, the expanded status. Android uses a `View.AccessibilityDelegate`: class names (`Button`, `ToggleButton`, `CheckBox`, `Switch`, `RadioButton`, `SeekBar`, `ProgressBar`, `Spinner`, `ImageView`, `ActionBar$Tab`, `TabWidget`, `ListView`), checkable and checked, selected, enabled, heading, hint text, state description (mixed, expanded or collapsed, current, required, the value), `RangeInfo`, `CollectionInfo`, `CollectionItemInfo`, scroll actions for sliders and expand or collapse; an element's box keeps its children out of the tree.
 
-Not done yet: neither platform reads a heading's level (Go sends it); iOS has no "required" state; on Android a modal dialog over the page (rather than a sheet) doesn't hide the page; a name that comes from another element updates when the named element's own view changes; rotor navigation by landmarks.
+A heading's level: iOS has the header trait (VoiceOver's headings rotor), the level as the value ("level 2") and as `accessibilityTextHeadingLevel` on the label; Android's `AccessibilityNodeInfo` has no level, so it is heading with "level 2" in the state description. iOS has no "required" state: "Required" starts the hint. A modal element over the page that isn't a sheet (`aria-modal="true"` on a fixed element) hides the page, the bars and the other layers from VoiceOver (`accessibilityViewIsModal`) and TalkBack (`IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS`). On Android a slider without a native seek bar (Tern UI's range slider) takes TalkBack's set-progress action too, by stepping with arrow keys, and reports its new value; a view TalkBack's focus is on isn't reused for another element while the list scrolls.
 
-The dev hosts' scripts have `ax` (iOS: log what VoiceOver reads, in order) and `activate:Label`, `increment:Label` and `decrement:Label` (iOS and Android: what VoiceOver's or TalkBack's actions do), for checks without a screen reader running.
+Not done yet: a name that comes from another element updates when the named element's own view changes; rotor navigation by landmarks.
+
+The dev hosts' scripts have `ax` (log what VoiceOver or TalkBack reads, in order) and `activate:Label`, `increment:Label` and `decrement:Label` (iOS and Android: what VoiceOver's or TalkBack's actions do), for checks without a screen reader running.
 
 ## What is supported
 
@@ -1381,6 +1384,21 @@ native-todo's bench in the Android emulator (`tern36`: Android 16, API 36, arm64
 | Memory 2 s after the bench | 99–101 MB PSS | 65.3 MB |
 
 The Go side is the same code, and its numbers are close to the Simulator's. Memory is not comparable one to one: PSS counts the app's share of the Android runtime and the zygote's memory, which every app carries, and iOS's footprint counts different things. Go's own heap after the bench is 35–42 MB (`Memory()`), 25 MB of it live. Unlike on iOS, PSS doesn't drop two seconds after the bench: Go returns memory to the OS, but the Java heap of the views and their drawables stays until Android collects it. The emulator is not a phone; there are no Android device numbers yet.
+
+### Polish: Android memory and deleting in long lists
+
+Why Android's PSS didn't drop after the bench: Go returns freed heap pages with `MADV_FREE` when `GOOS` is `android` (its `MADV_DONTNEED` default covers only `linux`), and the kernel takes such pages back only under memory pressure, so they kept counting to the app's PSS (about 11 MB of `LazyFree` in `smaps` after the bench). Android builds now link `madvdontneed=1` as the binary's default `GODEBUG`. The hosts also give memory back when the system asks: Android's `onTrimMemory` drops the views kept for reuse and returns the Go heap's free memory, iOS's `didReceiveMemoryWarning` does the latter. native-todo in the emulator (`tern36`), release APK, `-bench`, three runs each:
+
+| | Before | After |
+|---|---|---|
+| Memory with the 1000 rows open | 77–78 MB PSS | 76–77 MB PSS |
+| Memory after the bench | 102–107 MB PSS | 95–108 MB PSS |
+| Memory 2 s after the bench | 96–102 MB PSS | 85–96 MB PSS |
+| Go heap 2 s after the bench (live / kept) | 25.9 / 37–39 MB | 25.9 / 37–39 MB |
+
+What is left is mostly the same as on iOS: about 26 MB of live Go heap for the 1000-row screen and 18 MB of mapped code (`libgojni.so`), plus Android's own native heap (about 26 MB after scrolling: render nodes and text layouts of up to 350 views) and the Java heap (5 MB).
+
+Deleting a todo from 500 is almost all JavaScript: Svelte's `splice` through the `$state` proxy (a `has`, `get` and `set` trap for each of the 499 todos after it) and the effects and deriveds it reruns; layout and diffing take 0.1 ms. Svelte's dependency tracking searches arrays of up to a thousand signals with `includes` once for each signal (`update_reaction`, `prune_edges`), which made `Array.prototype.includes` the single hottest function. It now compares an object with the elements' two machine words, four elements a step (2.8 times faster on 1000 elements). Headless on an M4 (`BenchmarkDelete500`, count 5): the delete takes 3.13 ms instead of 3.54 ms; Type1000, Toggle500, Scroll1000 and MountTodos are unchanged, MountRows and OpenRows 3% faster. In the emulator the delete's Go time is 4.4–6.1 ms (median of five, three runs) before and after: the emulator's noise is larger than the gain. The rest is the cost of each trap call in the compiled engine.
 
 ## Tests
 

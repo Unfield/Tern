@@ -153,6 +153,16 @@ final class Gestures {
         private String sw = "";
         private List<Action> leading = new ArrayList<>(), trailing = new ArrayList<>();
 
+        /** action returns the node of the row's swipe action labeled label, or 0. */
+        int action(String label) {
+            for (List<Action> l : List.of(leading, trailing)) {
+                for (Action a : l) {
+                    if (a.label.equals(label)) return a.node;
+                }
+            }
+            return 0;
+        }
+
         private float x0, y0, lastX, lastY;
         private int mode;
         private boolean steal;

@@ -213,8 +213,18 @@ func (t *Tools) BindAndroid(p *Project, sdk *AndroidSDK) (string, error) {
 	// 16 KB pages: Google Play requires them of apps for Android 15 and
 	// newer, and phones with 16 KB pages don't load a library aligned to
 	// 4 KB, which the NDK's linker makes by default.
+	//
+	// madvdontneed=1: the Go runtime returns freed memory with MADV_FREE
+	// on Android (GOOS android, where the MADV_DONTNEED default of linux
+	// doesn't apply), and the kernel takes such pages back only under
+	// memory pressure: until then they count to the app's memory (PSS),
+	// so the trims after a long list (mobile's memory.go) showed no
+	// effect. The variable is read before any Go code runs, so it is the
+	// binary's default GODEBUG (gobind's own default is empty).
 	err := t.runEnv(sdk.env(), p.Dir, "go", "tool", "gomobile", "bind", "-target", "android/"+androidArch,
-		"-androidapi", strconv.Itoa(androidMinSDK), "-ldflags", "-extldflags=-Wl,-z,max-page-size=16384", "-o", aar, "./"+bindPkg)
+		"-androidapi", strconv.Itoa(androidMinSDK),
+		"-ldflags", "-extldflags=-Wl,-z,max-page-size=16384 -X=runtime.godebugDefault=madvdontneed=1",
+		"-o", aar, "./"+bindPkg)
 	return aar, err
 }
 

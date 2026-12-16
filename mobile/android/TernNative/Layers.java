@@ -33,7 +33,7 @@ import java.util.Map;
 final class Layers {
     private final TernScreen screen;
     /** The popovers over the page, in the visible area. */
-    private Overlay overlay;
+    Overlay overlay;
     private final Map<String, Sheet> sheets = new HashMap<>();
     private final Map<String, AlertDialog> alerts = new HashMap<>();
 
@@ -204,6 +204,54 @@ final class Layers {
         screen.views.remove(key);
     }
 
+    /** trapModal hides what is behind the screen's topmost modal dialog
+     * from TalkBack, or shows it all again when there is none; it reports
+     * whether there is one. */
+    boolean trapModal() {
+        View modal = null;
+        if (overlay != null) {
+            for (int i = overlay.getChildCount() - 1; i >= 0 && modal == null; i--) {
+                View c = overlay.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && hasModal(c)) modal = c;
+            }
+        }
+        if (modal == null && !trapped) return false;
+        trapped = modal != null;
+        int hide = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, auto = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        imp(screen.pageScroll, trapped ? hide : auto);
+        if (screen.header != null) imp(screen.header, trapped ? hide : auto);
+        if (overlay != null) {
+            for (int i = 0; i < overlay.getChildCount(); i++) {
+                View c = overlay.getChildAt(i);
+                if (c != modal) imp(c, trapped ? hide : auto);
+                else if (c.getImportantForAccessibility() == hide) imp(c, auto);
+            }
+        }
+        return trapped;
+    }
+
+    private boolean trapped;
+
+    private static void imp(View v, int mode) {
+        if (v.getImportantForAccessibility() != mode) v.setImportantForAccessibility(mode);
+    }
+
+    /** hasModal reports whether v or a view in it is a modal dialog's. */
+    private static boolean hasModal(View v) {
+        if (v.getAccessibilityDelegate() instanceof A11y.Node) {
+            Spec s = ((A11y.Node) v.getAccessibilityDelegate()).spec;
+            if (s != null && (s.ax & A11y.MODAL) != 0) return true;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View c = g.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && hasModal(c)) return true;
+            }
+        }
+        return false;
+    }
+
     /** The overlay for popovers in parent: a sheet's, or the screen's. */
     private AbsLayout overlay(String parent) {
         if (parent != null && !parent.isEmpty()) {
@@ -213,6 +261,7 @@ final class Layers {
         if (overlay == null) {
             overlay = new Overlay(screen.getContext());
             screen.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            overlay.setTranslationY(screen.headerShown());
         }
         return overlay;
     }

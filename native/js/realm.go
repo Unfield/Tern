@@ -65,7 +65,10 @@ type Realm struct {
 // NewRealm makes a realm with the built-ins and an empty globalThis.
 func NewRealm() *Realm {
 	rt := &Realm{globalVersion: 1, argStack: make([]Value, 0, 1024)}
-	rt.ObjectPrototype = &Object{Class: "Object"}
+	// Object.prototype has no prototype, but isn't used as a map as
+	// such objects mostly are (see rootShape): a shape of its own that
+	// isn't a dictionary lets caches reach it at the end of chains.
+	rt.ObjectPrototype = &Object{Class: "Object", shape: &Shape{}}
 	op := rt.ObjectPrototype
 	rt.FunctionPrototype = &Object{proto: op, Class: "Function"}
 	rt.FunctionPrototype.realm = rt
@@ -130,11 +133,12 @@ func (rt *Realm) setup() {
 	rt.setupModern()
 	rt.Global.sh()
 	rt.Global.reshape() // globals change; reads of them have their own cache
-	hi := rt.method(rt.FunctionPrototype, "[Symbol.hasInstance]", 1, func(this Value, args []Value) Value {
+	// Defined without a delete, which would give Function.prototype a
+	// dictionary shape: no cache would then find call, apply or bind.
+	hi := rt.NewFunction("[Symbol.hasInstance]", 1, func(this Value, args []Value) Value {
 		return rt.InstanceOf(Arg(args, 0), this)
 	})
 	rt.defaultHasInstance = hi
-	rt.FunctionPrototype.Delete("[Symbol.hasInstance]")
 	rt.FunctionPrototype.DefineHidden(symbolHasInstance, hi)
 }
 

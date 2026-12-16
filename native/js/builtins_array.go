@@ -731,10 +731,8 @@ func (rt *Realm) setupListIterator() {
 }
 
 func (rt *Realm) setupIteratorPrototype() {
-	rt.method(rt.IteratorPrototype, "[Symbol.iterator]", 0, func(this Value, _ []Value) Value { return this })
-	f, _ := rt.IteratorPrototype.GetOwn("[Symbol.iterator]")
+	f := rt.NewFunction("[Symbol.iterator]", 0, func(this Value, _ []Value) Value { return this })
 	rt.iteratorSelf = f
-	rt.IteratorPrototype.Delete("[Symbol.iterator]")
 	rt.IteratorPrototype.DefineHidden(SymbolIterator, f)
 }
 

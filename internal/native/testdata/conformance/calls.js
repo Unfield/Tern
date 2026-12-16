@@ -315,4 +315,88 @@ Object.defineProperty(Set.prototype, 'has', origHas);
 sites.push(new Set([2]).has(2));
 out.replaced = [sites, [...mm], log];
 
+// Property caches: one site, objects of many shapes. The property in
+// the same slot, after other properties; a getter, a read-only and a
+// deleted one in that slot; a prototype default read from many shapes,
+// shadowed by an own property on one.
+function makeNode(kind) {
+	const n = { kind, first: null, next: null };
+	if (kind % 2) n.text = 't' + kind;
+	if (kind % 3 === 0) n.listeners = { click: kind };
+	if (kind % 4 === 0) n.value = 'v' + kind;
+	if (kind === 5) Object.defineProperty(n, 'extra', { get: () => 'getter', enumerable: true });
+	return n;
+}
+const shapes = [];
+for (let k = 0; k < 12; k++) shapes.push(makeNode(k));
+const getterFirst = {};
+Object.defineProperty(getterFirst, 'kind', { get: () => 'kind getter' });
+const readOnly = { kind: 'ro' };
+Object.defineProperty(readOnly, 'first', { value: 'fixed', writable: false });
+const deleted = { kind: 'del', first: 1, next: 2 };
+delete deleted.first;
+const frozen = Object.freeze({ kind: 'frozen', first: 0, next: 0 });
+const all = [...shapes, getterFirst, readOnly, deleted, frozen];
+const reads = [];
+for (let round = 0; round < 3; round++) {
+	for (const n of all) {
+		reads.push(n.kind, n.first);
+		try {
+			n.first = round;
+		} catch (e) {
+			reads.push(e.constructor.name);
+		}
+	}
+}
+out.polymorphic = [reads.length, reads.slice(-40), all.map((n) => n.first)];
+class Base {}
+Base.prototype.gone = false;
+Base.prototype.listeners = null;
+const kinds2 = [];
+for (let k = 0; k < 8; k++) {
+	const b = new Base();
+	for (let j = 0; j < k; j++) b['p' + j] = j;
+	if (k === 6) b.gone = 'own';
+	kinds2.push(b);
+}
+const protoReads = [];
+for (let round = 0; round < 3; round++) {
+	if (round === 2) Base.prototype.gone = 'changed';
+	for (const b of kinds2) protoReads.push(b.gone, b.listeners);
+}
+out.protoDefaults = protoReads;
+// Object.prototype and Function.prototype are cached now: changes to
+// them are seen.
+const plain = { a: 1 };
+const absent = [];
+for (let i = 0; i < 4; i++) {
+	if (i === 2) Object.prototype.lateProp = 'late';
+	absent.push(plain.lateProp, plain.hasOwnProperty('a'));
+}
+delete Object.prototype.lateProp;
+absent.push(plain.lateProp, plain.hasOwnProperty('a'));
+function addOne(x) {
+	return x + 1;
+}
+const callResults = [];
+const origCall = Function.prototype.call;
+for (let i = 0; i < 4; i++) {
+	if (i === 2) {
+		Function.prototype.call = function (t, x) {
+			return 'patched ' + x;
+		};
+	}
+	callResults.push(addOne.call(null, i));
+}
+Function.prototype.call = origCall;
+callResults.push(addOne.call(null, 9));
+const origTrim = String.prototype.trim;
+const strs = [];
+for (let i = 0; i < 3; i++) {
+	if (i === 1) String.prototype.trim = () => 'own trim';
+	if (i === 2) String.prototype.trim = origTrim;
+	strs.push(' x '.trim(), 'abc'.split('').length);
+}
+out.builtinsCached = [absent, callResults, strs, [1, 2].includes.call([3], 3), [...'ab'], [...new Set([1])]];
+
 globalThis.out = out;

@@ -273,11 +273,10 @@ func (rt *Realm) setupString() {
 		return rt.regexpMatchAll(r, s)
 	})
 	str("search", 1, func(s string, args []Value) Value { return rt.regexpSearch(rt.toRegExp(Arg(args, 0), ""), s) })
-	si := rt.method(p, "[Symbol.iterator]", 0, func(this Value, _ []Value) Value {
+	si := rt.NewFunction("[Symbol.iterator]", 0, func(this Value, _ []Value) Value {
 		next, _ := rt.iteratorFor(thisString(this, "[Symbol.iterator]"))
 		return rt.NewIterator(next)
 	})
-	p.Delete("[Symbol.iterator]")
 	p.DefineHidden(SymbolIterator, si)
 }
 

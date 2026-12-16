@@ -135,9 +135,7 @@ func iterResultIn(rt *Realm, v Value, done bool) *Object { return rt.Obj("value"
 
 func (rt *Realm) setupAsyncGenerators() {
 	rt.AsyncIteratorPrototype = rt.NewPlainObject()
-	rt.method(rt.AsyncIteratorPrototype, "[Symbol.asyncIterator]", 0, func(this Value, _ []Value) Value { return this })
-	f, _ := rt.AsyncIteratorPrototype.GetOwn("[Symbol.asyncIterator]")
-	rt.AsyncIteratorPrototype.Delete("[Symbol.asyncIterator]")
+	f := rt.NewFunction("[Symbol.asyncIterator]", 0, func(this Value, _ []Value) Value { return this })
 	rt.AsyncIteratorPrototype.DefineHidden(SymbolAsyncIterator, f)
 	p := NewObject(rt.AsyncIteratorPrototype)
 	rt.AsyncGeneratorPrototype = p

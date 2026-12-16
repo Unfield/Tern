@@ -38,7 +38,7 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 | `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`), notifications (`TernNotifications.java`, `TernNotificationReceiver`, `TernPushReceiver` for UnifiedPush), native modules' base class and registry (`TernModule.java`, `TernModules.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
-| `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, the app config's checks, project generation (Info.plist, asset catalog, manifest, resources, icons in `assets.go`), native modules (`modules.go`), gomobile, XcodeGen and xcodebuild, and for Android the APK build with the SDK's tools and `adb`. |
+| `internal/nativeapp/` | `tern native dev`, `build`, `doctor`, `submit`, `keystore` and `bundle`: the dev server, Vite, the app config's checks, project generation (Info.plist, asset catalog, manifest, resources, icons in `assets.go`, the privacy manifest in `privacy.go`), native modules (`modules.go`), gomobile, XcodeGen and xcodebuild, and for Android the APK build with the SDK's tools and `adb`. Store builds: archiving, export and signing checks (`ios_release.go`), the App Bundle (`aab.go`), the upload key (`android_release.go`), the store checks (`doctor.go`) and uploads (`submit.go`). |
 | `examples/native-todo/` | An app that uses all of the above: Svelte source, `tern.json` with an icon and a launch screen, a native module (`native/battery`), `core` (headless runs of the compiled bundle), `ios/NativeTodo` and `android` (a `TernSetup` for measurements on each). |
 
 ## An app
@@ -143,6 +143,7 @@ Everything about the app as an app, its name, version, icon, launch screen, perm
 | `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
 | `ios.sources` | The app's own Swift files or folders, if any (see [An app](#an-app)). |
 | `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). |
+| `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](#the-privacy-manifest). |
 | `android.applicationId` | The application ID, if not `bundleId`. |
 | `android.versionCode` | The `versionCode`, if not `build`. |
 | `android.sources` | The app's own Java files or folders, if any. |
@@ -231,7 +232,7 @@ It runs these steps, in `.tern/native/ios`:
 3. `gomobile bind` builds `Ternnative.xcframework`, for this Mac's architecture on the Simulator. If Xcode's path has a space in it, which gomobile can't handle, it goes through an `xcrun` that names Xcode by a link without one.
 4. XcodeGen and `xcodebuild` build the app, Release by default (`-debug`), with automatic signing for a device.
 
-An `.ipa` for a device is the app zipped in `Payload/`, as for ad hoc and development installs. Install with `xcrun devicectl device install app --device <id> dist/ios/iphoneos/Todos.app`.
+An `.ipa` for a device is the app zipped in `Payload/`, as for ad hoc and development installs. Install with `xcrun devicectl device install app --device <id> dist/ios/iphoneos/Todos.app`. For the App Store, `-release` archives and exports instead: see [Releasing to the stores](#releasing-to-the-stores).
 
 `tern native bundle -o core/bundle` runs only step 1, into a package of the app's, for headless tests and measurements: `bundle.go` (`New`), `css.go` (`CSS`), `app.css` and `app.js`. `examples/native-todo/core` uses it.
 
@@ -260,7 +261,7 @@ go tool tern native dev -android -serial emulator-5554
 3. `gomobile bind -target android/arm64` builds `ternnative.aar`.
 4. `javac` compiles the host, the gomobile classes' callers and the app's own Java (`mobile.android.sources` in tern.json), `d8` makes the dex, `aapt2 link` the APK, which gets the dex and `libgojni.so`, and `zipalign` and `apksigner` finish it.
 
-The APK is signed with a debug key that Tern makes once in the user cache (`~/Library/Caches/tern/native/android/debug.keystore`, with `keytool`). It installs with `adb install -r dist/android/Todos.apk`. There is no release signing or App Bundle yet.
+The APK is signed with a debug key that Tern makes once in the user cache (`~/Library/Caches/tern/native/android/debug.keystore`, with `keytool`). It installs with `adb install -r dist/android/Todos.apk`. For Google Play, `-release` makes an App Bundle and an APK signed with the app's upload key: see [Releasing to the stores](#releasing-to-the-stores).
 
 The build uses the SDK's tools directly instead of Gradle. A Gradle build would download Gradle, the Android Gradle plugin and their dependencies on first use, a few hundred megabytes, and needs a project tree per app. The direct build needs nothing beyond the SDK and takes 2–3 seconds after `gomobile bind`.
 
@@ -345,6 +346,185 @@ The `.fill` variants of these names map to the same icon. A bar item with an unk
 - Memory is the process's PSS, which counts the Android runtime's share of the zygote, so it is not comparable one to one with iOS's footprint.
 
 Not done on Android: release signing and App Bundles, the gomobile build for other ABIs, accessibility beyond content descriptions, haptics, and the swipe-from-the-edge back preview (`OnBackAnimationCallback`). The dev host can't open from the launcher without a prior `tern native dev`, which passes it the URL (it keeps the last one).
+
+## Releasing to the stores
+
+`tern native build -release` makes what the stores take, `tern native doctor` checks the app against what they reject, and `tern native submit` uploads. Everything runs on your machine or your CI runner, with your certificates and keys; there is no build service. [ADR 0035, milestone 5](adr/0035-native-gestures-and-device-apis.md#milestone-5-release-builds-and-store-signing) records the design.
+
+```bash
+go tool tern native doctor                         # both stores; -ios or -android for one
+go tool tern native build -release                 # dist/ios/release: Todos.xcarchive and Todos.ipa (App Store Connect)
+go tool tern native build -release -method ad-hoc  # the .ipa for ad hoc installs
+go tool tern native build -android -release        # dist/android/release: Todos.aab and Todos.apk, signed with the upload key
+go tool tern native submit -dry-run                # checks the .ipa and the API key, uploads nothing
+go tool tern native submit                         # the .ipa to App Store Connect (TestFlight)
+go tool tern native submit -android                # the .aab to Google Play's internal track
+```
+
+Version and build number come from tern.json: `mobile.version` is `CFBundleShortVersionString` and `versionName`, `mobile.build` is `CFBundleVersion` and, unless `android.versionCode` is set, `versionCode`. Both stores take each build number once, so raise `mobile.build` for every upload, or pass `-build-number` (CI's run number, for example), which replaces both for that build.
+
+### iOS: signing setup
+
+A store build archives the app (`xcodebuild archive`: Release, for devices, bitcode off, dSYMs kept) and exports the `.ipa` (`xcodebuild -exportArchive` with a generated `ExportOptions.plist`: method, team, signing, `uploadSymbols`, the build number left as tern.json has it). The entitlements come from tern.json (`aps-environment` for `mobile.push`), and the app gets a privacy manifest (below).
+
+You need, once:
+
+1. A membership in the Apple Developer Program and the team's ID (Membership details), in `mobile.ios.team` or `-team`.
+2. An App ID for `mobile.bundleId`, with Push Notifications turned on if the app uses `mobile.push`, and the app's record in App Store Connect (Apps, +, New App).
+3. A distribution certificate (Apple Distribution) with its private key in the login keychain, from Xcode (Settings, Accounts, Manage Certificates) or developer.apple.com. Development builds (`-method development`) use an Apple Development certificate instead.
+4. A provisioning profile of the method's kind (App Store, Ad Hoc, Development) for the App ID on this Mac.
+
+Signing is automatic or manual:
+
+- **Automatic**, with a team: `tern native build -release -team ABCDE12345`. Xcode picks the certificate and profile on this Mac. Tern doesn't let `xcodebuild` talk to Apple's developer services unless you pass `-allow-provisioning-updates`, which lets it create certificates and profiles with the account signed in to Xcode.
+- **Manual**, with a named identity and profile: `-identity "Apple Distribution: Jane Doe (ABCDE12345)" -profile 1a2b3c4d-…` (a profile's UUID, name or `.mobileprovision` file, which Tern copies to where Xcode looks for it). Use a profile you made at developer.apple.com: Xcode refuses its own managed profiles for manual signing.
+
+Before the build, Tern checks the keychain (`security find-identity -v -p codesigning`, with each certificate's team) and the profiles on this Mac, and stops with what is missing and what is there:
+
+```
+error no distribution certificate of team ABCDE12345 in the keychain, which automatic signing for app-store-connect needs. Create one in Xcode (Settings › Accounts › Manage Certificates) or at developer.apple.com, and install it with its private key.
+      The keychain has:
+        Apple Development: Jane Doe (QWERTY1234) (team ABCDE12345)
+```
+
+For manual signing it also checks that the profile is for the bundle identifier, of the method's kind, not expired, includes the identity's certificate, and has the push entitlement if the app uses push.
+
+`-method` is the export method: `app-store-connect` (the default; App Store and TestFlight), `ad-hoc`, `development` or `enterprise`. `-unsigned` archives without signing and doesn't export: CI without certificates uses it to check that the app archives.
+
+A store build fails if the binary contains the dev host's code: QuickJS and the dev client (`mobile/dev`) are only in the dev host, and the check looks for them in the archived executable.
+
+### Android: the upload key
+
+Google Play signs the APKs it delivers with the app's signing key, which Play keeps (Play App Signing). You sign what you upload with your **upload key**. Make one once:
+
+```bash
+export TERN_ANDROID_KEYSTORE_PASSWORD='a long password'
+go tool tern native keystore -o ~/keys/todos-upload.p12 -dname "CN=Jane Doe, O=Example"
+```
+
+It is a PKCS12 keystore with an RSA 4096 key named `upload`, valid for 30 years, made with the JDK's `keytool`. Tern warns if it lands in a git repository without being ignored.
+
+**Back up the keystore and its password now**, somewhere other than this machine (a password manager, an encrypted backup). If it is lost, Play's support has to reset the upload key before the app can be updated again; until then you can't ship.
+
+Builds read the key from the environment, or from the app's `.env` (which `.gitignore` should list):
+
+| Variable | Meaning |
+|---|---|
+| `TERN_ANDROID_KEYSTORE` | The keystore file (or `-keystore`). |
+| `TERN_ANDROID_KEY_ALIAS` | The key's alias (or `-key-alias`). Default: `upload`. |
+| `TERN_ANDROID_KEYSTORE_PASSWORD` | The keystore's password. |
+| `TERN_ANDROID_KEY_PASSWORD` | The key's password, if not the same (PKCS12 keystores have one). |
+
+The passwords are `settings.Secret`s: they never show in output or errors, never go in tern.json, and reach `keytool`, `apksigner` and `jarsigner` through their environment, not their command line. Before the build, `keytool -list` checks that the keystore opens and has the alias, and that the key isn't a debug key.
+
+`tern native build -android -release` then makes, in `dist/android/release`:
+
+- **`Todos.aab`**, the App Bundle for Play. aapt2 links the manifest and resources in protobuf format (`--proto-format`), and Tern assembles the bundle's layout itself, in Go: `base/manifest/AndroidManifest.xml`, `base/dex/classes.dex`, `base/res/`, `base/resources.pb`, `base/lib/arm64-v8a/libgojni.so`, `base/native.pb` (the library's ABI) and `BundleConfig.pb`. There is no bundletool or Gradle; Play runs bundletool on its side. `jarsigner` signs it (SHA-256 with RSA), as Play wants.
+- **`Todos.apk`**, the same app as an APK signed with the upload key (`apksigner`, v3 signature): to install with `adb install` or hand out yourself.
+
+The native library is built for 16 KB memory pages, which Play requires of apps for Android 15 and later, and the build checks it (and that it has no dev host code). Only arm64 is built; R8 and minification are not done.
+
+### Store checks: tern native doctor
+
+`tern native doctor` builds nothing. It resolves the native modules, generates the native files into `.tern/native/doctor` and checks them; `tern native build -release` runs the same checks and stops at errors. It exits with 1 when there are errors.
+
+| Rule | Level | What it checks |
+|---|---|---|
+| `bundle-id` | error | `com.example.*` identifiers. |
+| `icon` | error (iOS), warning (Android) | An icon at all; every generated size at its pixel size; the App Store icon opaque. |
+| `permissions` | error | The app's source uses an API (`navigator.geolocation`, `<input capture>`, `Notification`, `pushManager`) whose permission is turned off; an empty usage description in `ios.info`. |
+| `permissions` | warning, info | Location or camera turned off on iOS while the host links the API (App Store Connect's ITMS-90683); default reasons, which App Review may find too vague. |
+| `debug` | error | `android:debuggable` or `android:testOnly` in the manifest; the dev host's `TernDevURL`. |
+| `ats` | warning | `NSAllowsArbitraryLoads`; a plain-HTTP `mobile.server`. |
+| `push` | error | `mobile.push` in APNs' development environment for an App Store, ad hoc or enterprise build. |
+| `privacy` | error | The app's Swift (`ios.sources`) or a module's glue uses a required-reason API the privacy manifest doesn't declare (ITMS-91053). |
+| `version` | warning | The build number isn't higher than the last store build's in `dist/*/release` (the archive's `CFBundleVersion`, the bundle's `versionCode`). |
+| `encryption` | info | `ITSAppUsesNonExemptEncryption` isn't set; an app that only uses HTTPS is exempt (`false`). |
+| `signing` | warning | No distribution certificate for the team in the keychain; the upload key's settings missing. |
+
+### The privacy manifest
+
+Every iOS build has a `PrivacyInfo.xcprivacy`. Apple rejects uploads that use a "required reason" API without declaring it. Tern declares what its host and Go's runtime use:
+
+| Category | Reason | Why |
+|---|---|---|
+| `NSPrivacyAccessedAPICategoryUserDefaults` | `CA92.1` | The host's launch arguments, the push subscription, pending notification taps. |
+| `NSPrivacyAccessedAPICategoryFileTimestamp` | `C617.1` | `File.lastModified` of picked files (copied into the app's cache); Go's `os.Stat` on the app's files. |
+| `NSPrivacyAccessedAPICategorySystemBootTime` | `35F9.1` | Go's runtime measures time with `mach_absolute_time`. |
+
+A module adds its own (`module.IOS.PrivacyAPIs`, a category to its reasons), and an app its own and what it collects and tracks:
+
+```json
+{
+  "mobile": {
+    "ios": {
+      "privacy": {
+        "accessedAPIs": { "NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1"] },
+        "collectedDataTypes": [
+          { "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeEmailAddress", "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false, "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"] }
+        ],
+        "tracking": false,
+        "trackingDomains": []
+      }
+    }
+  }
+}
+```
+
+### Submitting: tern native submit
+
+**App Store Connect.** Make an API key (Users and Access, Integrations, App Store Connect API, with the App Manager or Developer role) and set:
+
+| Variable | Meaning |
+|---|---|
+| `APP_STORE_CONNECT_ISSUER_ID` | The issuer ID shown above the keys. |
+| `APP_STORE_CONNECT_KEY_ID` | The key's ID. |
+| `APP_STORE_CONNECT_KEY` | The `.p8` file's path, or its contents (for CI secrets). |
+
+`tern native submit` checks the `.ipa` (bundle identifier, signed with an App Store profile, not a development or ad hoc one) and the key (an ES256 token it signs and verifies), looks the app up in App Store Connect's API, and uploads with `xcrun altool --upload-package` and the key (`--p8-file-path`; a key given as contents goes into a temporary file of its own for the upload, removed afterwards). The build then shows in TestFlight once App Store Connect has processed it.
+
+**Google Play.** Make a service account in Google Cloud with the Android Publisher API enabled, create a JSON key for it, and invite its email in Play Console (Users and permissions) with permission to release. Set `GOOGLE_PLAY_SERVICE_ACCOUNT` to the key file's path or its contents. The first upload of a new app has to go through Play Console by hand; after that:
+
+```bash
+go tool tern native submit -android                         # the internal track, completed
+go tool tern native submit -android -track beta
+go tool tern native submit -android -status draft           # for an app Play hasn't published yet
+```
+
+It checks the bundle (layout, the package against tern.json, signed, not debuggable), signs the service account's JWT (RS256, with the standard library) for an access token, and runs one edit of the Android Publisher API: insert, upload the bundle, set the track's release to the bundle's `versionCode`, commit. If a step fails, it deletes the edit and says which step and what Google answered.
+
+`-dry-run` does everything up to the first request: it checks the file and the credentials and prints what it would upload, where, and the file's SHA-256.
+
+### In CI
+
+```yaml
+# Android, on any runner with the Android SDK, NDK and a JDK 17
+- run: echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+- run: go tool tern native build -android -release -build-number ${{ github.run_number }}
+  env:
+    TERN_ANDROID_KEYSTORE: ${{ runner.temp }}/upload.p12
+    TERN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+- run: go tool tern native submit -android
+  env:
+    GOOGLE_PLAY_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+
+# iOS, on a macOS runner with Xcode and XcodeGen; the certificate and profile installed first
+- run: go tool tern native build -release -identity "Apple Distribution: Example (ABCDE12345)" -profile ci/Todos_App_Store.mobileprovision -build-number ${{ github.run_number }}
+- run: go tool tern native submit
+  env:
+    APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    APP_STORE_CONNECT_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+    APP_STORE_CONNECT_KEY: ${{ secrets.ASC_KEY }}
+```
+
+On a CI Mac, import the distribution certificate (a `.p12` from Keychain Access) into a temporary keychain with `security import` before the build; manual signing with a profile file is the predictable choice there. Without certificates, `-unsigned` still checks that the app archives.
+
+### Compared with EAS
+
+What Tern does: store builds on your machine or CI, signing with certificates, profiles and keys you hold, checks before the build, the privacy manifest, uploads to TestFlight and a Play track, a dry run.
+
+What it doesn't, and EAS does: build servers (a Mac in the cloud for iOS), creating and storing certificates, profiles and keystores for you, over-the-air updates, store metadata and screenshots, submitting for review, promoting between tracks, and Android minification. Credentials stay yours: Tern never stores them, and it talks to Apple's and Google's services only in `submit` and with `-allow-provisioning-updates`.
 
 ## Apps with pages
 
@@ -1175,4 +1355,5 @@ Everything runs headless with `go test`. No simulator is needed.
 - `mobile`: swipe actions and context menu items from markup, their labels, icons, roles and colors, updates and removal (`TestSwipeAndMenu`), pull to refresh on a list and on the page and the `refreshed` patch (`TestRefresh`), haptic and vibrate patches and the long-press and drag flags (`TestFeedback`).
 - `examples/native-todo/core`: the gestures through both engines: swipe actions, ticking with a success haptic, the context menu's items and "Nach oben", deleting through the swipe action, pull to refresh ending after the app's promise, and the drag card's Pointer Events with its velocity (`TestGestures`). `packages/tern/src/native/renderer.test.ts`: `refresh` with a promise and `waitUntil`, listener operations, haptics and `navigator.vibrate`, and `pan`.
 - `examples/shelf`: `TestNative` also marks a link read and deletes one through their swipe actions.
+- `internal/nativeapp`: store builds. `ExportOptions.plist` for automatic and manual signing and the privacy manifest against golden files; the signing checks against fake keychains and profiles (every error lists what is there); provisioning profiles and identities parsed; the App Bundle's layout, `BundleConfig.pb` and `native.pb` byte for byte, and its manifest read back; with the Android SDK, aapt2's proto output bundled, a keystore made with `keytool`, checked (right and wrong password and alias) and the bundle signed with `jarsigner` (`TestAABWithSDK`); the upload key's settings, whose password never prints; 16 KB pages and dev code in binaries; the store checks (`TestStoreChecks`, `TestStoreChecksAndroid`, `TestIconChecks`); and `submit` against fake Google and App Store Connect servers: the JWTs' claims and signatures, the edit's requests in order, the uploaded bytes, a refused step that deletes the edit, altool's arguments with the key as a file, and dry runs that send nothing (`TestSubmitPlay`, `TestSubmitASC`).
 - `examples/shelf`: `TestNative` covers the tabs (the search tab opening on first show, switching back after a search, a reload keeping both stacks), the large title, the account menu in the bar and "Sign out" through it, and the add form emptied after saving.

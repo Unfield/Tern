@@ -104,6 +104,9 @@ type Config struct {
 		// Info are Info.plist entries of the app's own, as JSON values:
 		// the escape hatch for what the config has no key for.
 		Info map[string]any `json:"info"`
+		// Privacy is what the app adds to its privacy manifest
+		// (PrivacyInfo.xcprivacy) besides Tern's and its modules'.
+		Privacy Privacy `json:"privacy"`
 	} `json:"ios"`
 	Android struct {
 		// Sources are Java files or folders of the app's own, relative
@@ -343,6 +346,14 @@ func (c *Config) check(dir string) error {
 	for k := range c.IOS.Info {
 		if why, ok := reservedInfo[k]; ok {
 			return fmt.Errorf("tern.json: mobile.ios.info.%s: Tern sets it; %s", k, why)
+		}
+	}
+	if err := checkPrivacyAPIs("tern.json: mobile.ios.privacy.accessedAPIs", c.IOS.Privacy.AccessedAPIs); err != nil {
+		return err
+	}
+	for i, d := range c.IOS.Privacy.CollectedDataTypes {
+		if _, ok := d["NSPrivacyCollectedDataType"].(string); !ok {
+			return fmt.Errorf("tern.json: mobile.ios.privacy.collectedDataTypes[%d]: give NSPrivacyCollectedDataType, such as NSPrivacyCollectedDataTypeEmailAddress", i)
 		}
 	}
 	for _, p := range c.Android.Permissions {

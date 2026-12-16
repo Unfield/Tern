@@ -2,17 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Unfield/Tern/internal/nativeapp"
 	"github.com/Unfield/Tern/internal/ui"
+	"github.com/Unfield/Tern/settings"
 )
 
 const nativeUsage = `usage: tern native <command> [options]
@@ -26,7 +29,13 @@ Commands:
            every save
   build    build a release app for the Simulator, or for an iPhone with
            -device (an .app, and an .ipa for -device, in dist/ios), or an
-           APK with -android (dist/android)
+           APK with -android (dist/android); -release makes a store build:
+           an .xcarchive and .ipa, or a signed .aab and .apk
+  doctor   check the app against what the stores reject (icons, usage
+           descriptions, debug flags, versions, privacy manifest, signing)
+  submit   upload a store build to App Store Connect, or Google Play with
+           -android (-dry-run checks everything and uploads nothing)
+  keystore make an Android upload keystore (-o file)
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
 
@@ -46,6 +55,12 @@ func cmdNative(args []string, stdout, stderr io.Writer) int {
 		return cmdNativeBuild(args[1:], stdout, stderr)
 	case "bundle":
 		return cmdNativeBundle(args[1:], stdout, stderr)
+	case "doctor":
+		return cmdNativeDoctor(args[1:], stdout, stderr)
+	case "submit":
+		return cmdNativeSubmit(args[1:], stdout, stderr)
+	case "keystore":
+		return cmdNativeKeystore(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, nativeUsage)
 		return 0
@@ -91,25 +106,215 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	team := fl.String("team", "", "the Apple developer team that signs it (default: mobile.ios.team)")
 	debug := fl.Bool("debug", false, "build the Debug configuration")
 	android := fl.Bool("android", false, "build an Android APK (arm64, signed with a debug key) instead")
-	out := fl.String("o", "", "where the .app and .ipa go (default: dist/ios/iphonesimulator or dist/ios/iphoneos)")
+	out := fl.String("o", "", "where the .app and .ipa go (default: dist/ios/iphonesimulator or dist/ios/iphoneos; dist/ios/release or dist/android/release for -release)")
 	verbose := fl.Bool("v", false, "show the tools' output")
+	release := fl.Bool("release", false, "a store build: an .xcarchive and an exported .ipa, or with -android a signed .aab and .apk")
+	method := fl.String("method", "app-store-connect", "-release, iOS: the export method: app-store-connect, ad-hoc, development or enterprise")
+	identity := fl.String("identity", "", "-release, iOS: sign manually with this codesigning identity (its name or SHA-1), with -profile")
+	profile := fl.String("profile", "", "-release, iOS: the provisioning profile for manual signing: its UUID, name or .mobileprovision file")
+	unsigned := fl.Bool("unsigned", false, "-release, iOS: archive without signing and don't export (a check that the app archives)")
+	updates := fl.Bool("allow-provisioning-updates", false, "-release, iOS: let xcodebuild create and download certificates and profiles with the account in Xcode")
+	keystore := fl.String("keystore", "", "-release -android: the upload keystore (default: $TERN_ANDROID_KEYSTORE)")
+	alias := fl.String("key-alias", "", "-release -android: the key's alias (default: $TERN_ANDROID_KEY_ALIAS, else upload)")
+	buildNumber := fl.String("build-number", "", "replace mobile.build (and Android's versionCode), such as CI's run number")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
 	p := ui.New(stdout)
-	t := time.Now()
-	res, err := nativeapp.Build(nativeapp.BuildOptions{
-		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose,
+	opts := nativeapp.BuildOptions{
+		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose, Release: *release, BuildNumber: *buildNumber,
 		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android},
-	})
+		IOS:    nativeapp.IOSRelease{Method: *method, Identity: *identity, Profile: *profile, Unsigned: *unsigned, ProvisioningUpdates: *updates},
+	}
+	if *release && *debug {
+		fmt.Fprintln(stderr, "-release builds the Release configuration; leave out -debug")
+		return 2
+	}
+	if *release && *android {
+		s, err := nativeapp.LoadAndroidSigning(nativeLookup(), *keystore, *alias)
+		if err != nil {
+			ui.New(stderr).Error(err)
+			return 1
+		}
+		opts.Signing = &s
+	}
+	t := time.Now()
+	res, err := nativeapp.Build(opts)
 	if err != nil {
 		ui.New(stderr).Error(err)
 		return 1
+	}
+	for _, f := range res.Findings {
+		if f.Level == nativeapp.LevelWarning {
+			p.Warn("%s", f)
+		} else {
+			p.Printf("  %s\n", p.Dim(f.String()))
+		}
+	}
+	if res.Archive != "" {
+		p.Success("%s in %s", res.Archive, ui.Duration(time.Since(t)))
+		if res.IPA != "" {
+			p.Success("%s (%s)", res.IPA, fileSize(res.IPA))
+		}
+		return 0
+	}
+	if res.AAB != "" {
+		p.Success("%s (%s) in %s", res.AAB, fileSize(res.AAB), ui.Duration(time.Since(t)))
+		p.Success("%s (%s)", res.App, fileSize(res.App))
+		p.Printf("  both signed with the upload key %q of %s\n", opts.Signing.Alias, opts.Signing.Keystore)
+		return 0
 	}
 	p.Success("%s in %s", res.App, ui.Duration(time.Since(t)))
 	if res.IPA != "" {
 		p.Success("%s", res.IPA)
 	}
+	return 0
+}
+
+func fileSize(path string) string {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "?"
+	}
+	return ui.Size(st.Size())
+}
+
+// nativeLookup reads a setting from the environment, then from the
+// app's .env (in the working directory): where signing and store
+// credentials come from.
+func nativeLookup() func(string) (string, bool) {
+	file, _ := readDotEnv(".env")
+	return func(key string) (string, bool) {
+		if v, ok := os.LookupEnv(key); ok {
+			return v, true
+		}
+		for _, kv := range file {
+			if k, v, _ := strings.Cut(kv, "="); k == key {
+				return v, true
+			}
+		}
+		return "", false
+	}
+}
+
+func cmdNativeDoctor(args []string, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("native doctor", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	ios := fl.Bool("ios", false, "check for the App Store only")
+	android := fl.Bool("android", false, "check for Google Play only")
+	method := fl.String("method", "app-store-connect", "the iOS export method the build will use")
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	p := ui.New(stdout)
+	fs, err := nativeapp.Doctor(nativeapp.DoctorOptions{AppDir: ".", IOS: *ios, Android: *android, Method: *method, Lookup: nativeLookup(), Log: stderr})
+	if err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	errs := 0
+	for _, f := range fs {
+		switch f.Level {
+		case nativeapp.LevelError:
+			errs++
+			p.Failure("%s", f)
+		case nativeapp.LevelWarning:
+			p.Warn("%s", f)
+		default:
+			p.Printf("  %s\n", p.Dim(f.String()))
+		}
+	}
+	if errs > 0 {
+		p.Failure("%d %s the stores reject", errs, map[bool]string{true: "problem", false: "problems"}[errs == 1])
+		return 1
+	}
+	p.Success("nothing the stores reject (%d notes)", len(fs))
+	return 0
+}
+
+func cmdNativeSubmit(args []string, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("native submit", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	android := fl.Bool("android", false, "upload an .aab to Google Play (default: an .ipa to App Store Connect)")
+	track := fl.String("track", "internal", "-android: the track: internal, alpha, beta or production")
+	status := fl.String("status", "completed", "-android: the release's status: completed, or draft for an app Play hasn't published")
+	dry := fl.Bool("dry-run", false, "check the file and the credentials and print what would be uploaded; upload nothing")
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	if fl.NArg() > 1 {
+		fmt.Fprintln(stderr, "usage: tern native submit [-android] [-dry-run] [file.ipa | file.aab]")
+		return 2
+	}
+	p := ui.New(stdout)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	res, err := nativeapp.Submit(ctx, nativeapp.SubmitOptions{AppDir: ".", Android: *android, File: fl.Arg(0),
+		Track: *track, Status: *status, DryRun: *dry, Lookup: nativeLookup(), Log: stdout})
+	if err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	where := "App Store Connect"
+	if *android {
+		where = "Google Play (" + res.Track + " track)"
+	}
+	what := fmt.Sprintf("%s: %s %s (%s), %s, sha256 %s", res.File, res.Package, res.Version, res.Build, ui.Size(res.Size), res.SHA256[:16])
+	if *dry {
+		p.Success("dry run: would upload %s to %s; the file and the credentials check out", what, where)
+		return 0
+	}
+	p.Success("uploaded %s to %s", what, where)
+	if res.Delivery != "" {
+		p.Printf("  delivery %s: App Store Connect processes the build next; it shows in TestFlight when done\n", res.Delivery)
+	}
+	if res.EditID != "" {
+		p.Printf("  edit %s committed\n", res.EditID)
+	}
+	return 0
+}
+
+func cmdNativeKeystore(args []string, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("native keystore", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	out := fl.String("o", "", "the keystore file to make, outside the repository (required)")
+	alias := fl.String("alias", "upload", "the key's alias")
+	dname := fl.String("dname", "", "the certificate's name, such as \"CN=Jane Doe, O=Example\" (default: CN=<alias>)")
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	if *out == "" {
+		fmt.Fprintln(stderr, "usage: TERN_ANDROID_KEYSTORE_PASSWORD=… tern native keystore -o ~/keys/app-upload.p12 [-alias upload]")
+		return 2
+	}
+	lookup := nativeLookup()
+	pass, _ := lookup("TERN_ANDROID_KEYSTORE_PASSWORD")
+	if pass == "" {
+		ui.New(stderr).Error(errors.New("set TERN_ANDROID_KEYSTORE_PASSWORD to the new keystore's password (in the environment or the app's .env); Tern takes no password on the command line"))
+		return 1
+	}
+	sdk, err := nativeapp.FindAndroidSDK()
+	if err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	path, err := filepath.Abs(*out)
+	if err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	if err := nativeapp.GenerateKeystore(sdk, nativeapp.KeystoreOptions{Path: path, Alias: *alias, DName: *dname, Password: settings.Secret(pass)}); err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	p := ui.New(stdout)
+	p.Success("%s: upload key %q (RSA 4096, PKCS12, valid 30 years)", path, *alias)
+	if inRepo, ignored := nativeapp.GitIgnored(path); inRepo && !ignored {
+		p.Warn("%s is inside a git repository and not ignored: move it out, or add it to .gitignore; never commit it", path)
+	}
+	p.Warn("back it up now, with its password, somewhere other than this machine (a password manager, an encrypted backup).")
+	p.Printf("  Lost, Google Play's support must reset the upload key before the app can be updated again.\n")
+	p.Printf("  For builds: TERN_ANDROID_KEYSTORE=%s TERN_ANDROID_KEY_ALIAS=%s and TERN_ANDROID_KEYSTORE_PASSWORD.\n", path, *alias)
 	return 0
 }
 

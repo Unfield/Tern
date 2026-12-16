@@ -151,13 +151,33 @@ func TestNativeModules(t *testing.T) {
 			logs[eng] = h.log
 		})
 	}
-	g, q := logs["go"], logs["quickjs"]
+	// serve polls and answers asynchronously, so which step a patch lands
+	// in depends on timing: compare the engines' patches in order, as one
+	// list.
+	g, q := allPatches(t, logs["go"]), allPatches(t, logs["quickjs"])
 	if len(g) != len(q) {
-		t.Fatalf("%d steps in Go, %d in QuickJS", len(g), len(q))
+		t.Fatalf("%d patches in Go, %d in QuickJS", len(g), len(q))
 	}
 	for i := range g {
 		if g[i] != q[i] {
-			t.Fatalf("the engines' patches differ at step %d:\ncompiled %.600s\nQuickJS  %.600s", i, g[i], q[i])
+			t.Fatalf("the engines' patches differ at patch %d:\ncompiled %.600s\nQuickJS  %.600s", i, g[i], q[i])
 		}
 	}
+}
+
+// allPatches lists every step's patches in order, without the steps.
+func allPatches(t *testing.T, log []string) []string {
+	t.Helper()
+	var out []string
+	for _, s := range log {
+		_, rest, _ := strings.Cut(s, ": ")
+		var ps []json.RawMessage
+		if err := json.Unmarshal([]byte(rest), &ps); err != nil {
+			t.Fatalf("step %.200s: %v", s, err)
+		}
+		for _, p := range ps {
+			out = append(out, string(p))
+		}
+	}
+	return out
 }

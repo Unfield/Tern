@@ -130,6 +130,8 @@ func list() ([]*Page, error) {
 			{Source: "docs/mcp-server.md", Slug: "assistants", Title: "Apps for assistants (MCP)", Section: "Building"},
 			{Source: "docs/mcp.md", Slug: "mcp", Title: "AI coding tools (MCP)", Section: "Building"},
 			{Source: "docs/experimental-go-script.md", Slug: "go-script", Title: "Go in components", Section: "Building"},
+			{Source: "docs/native.md", Slug: "native", Title: "Native apps", Section: "Native (experimental)", Summary: "Run a Svelte app as a native iOS or Android app, without a web view."},
+			{Source: "docs/native-vs-react-native.md", Slug: "native-vs-react-native", Title: "Compared with React Native", Section: "Native (experimental)"},
 			{Source: "docs/security.md", Slug: "security", Title: "Security", Section: "Shipping"},
 			{Source: "docs/deployment.md", Slug: "deployment", Title: "Deployment", Section: "Shipping"},
 			{Source: "docs/benchmarks.md", Slug: "benchmarks", Title: "Benchmarks", Section: "Shipping"},

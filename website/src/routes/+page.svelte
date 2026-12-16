@@ -77,10 +77,10 @@
 <section class="hero">
 	<div class="backdrop" aria-hidden="true"></div>
 	<div class="container hero-inner">
-		<a class="announce" href="/docs/changelog">
-			<span class="pill">New in 1.30</span>
-			<span class="long">PDF documents and email components, laid out in Go</span>
-			<span class="short">PDFs and email components</span>
+		<a class="announce" href="/docs/native">
+			<span class="pill">New in 1.33</span>
+			<span class="long">Tern Native: your Svelte app on iOS and Android, without a web view</span>
+			<span class="short">Tern Native for iOS and Android</span>
 			<Icon name="arrow-right" size={14} />
 		</a>
 		<h1>Svelte on the client.<br /><span class="grad">Go on the server.</span></h1>
@@ -227,6 +227,34 @@
 			<p class="more"><a href="/docs/deployment#tern-deploy">Deploying a Tern app <Icon name="arrow-right" size={14} /></a></p>
 		</div>
 		<Terminal lines={deployLines} title="tern deploy" />
+	</div>
+</section>
+
+<!-- Native -->
+<section class="section">
+	<div class="container native">
+		<div class="native-text">
+			<p class="eyebrow">Native apps <span class="badge-exp">Experimental</span></p>
+			<h2>The same Svelte, as a native app</h2>
+			<p class="sub">
+				Tern Native runs a Svelte app made of <code>div</code>, <code>p</code>, <code>button</code> and CSS as a real iOS or Android app. There is no web view: the Svelte code is compiled to Go, Go lays it out with CSS, and the app shows UIKit or Android views.
+			</p>
+			<ul class="native-points">
+				<li><strong>One codebase.</strong> Your pages become native screens, with the platform’s navigation, tabs and dark mode. They load data from the same Go server, through the same routes.</li>
+				<li><strong>No JavaScript engine.</strong> A release build is Go and a small host. Scrolling at 120 Hz drops no frames.</li>
+				<li><strong>Hot reload on the phone.</strong> <code>tern native dev</code> shows a saved change on the device in a fraction of a second.</li>
+			</ul>
+			<p class="more"><a href="/docs/native">Read about Tern Native <Icon name="arrow-right" size={14} /></a></p>
+		</div>
+		<div class="phones" role="img" aria-label="The tutorial app, Shelf, running natively on an iPhone and on Android">
+			{#each ['ios', 'android'] as os (os)}
+				<figure class="phone">
+					<img class="shot light" src="/native/shelf-{os}-light.jpg" alt="" width="540" height={os === 'ios' ? 1174 : 1200} loading="lazy" decoding="async" />
+					<img class="shot dark" src="/native/shelf-{os}-dark.jpg" alt="" width="540" height={os === 'ios' ? 1174 : 1200} loading="lazy" decoding="async" />
+					<figcaption>{os === 'ios' ? 'iOS' : 'Android'}</figcaption>
+				</figure>
+			{/each}
+		</div>
 	</div>
 </section>
 
@@ -620,6 +648,70 @@
 		line-height: 1.55;
 	}
 
+	/* Native */
+	.native {
+		display: grid;
+		grid-template-columns: 1.1fr 1fr;
+		align-items: center;
+		gap: var(--s-16);
+	}
+	.badge-exp {
+		margin-left: var(--s-2);
+		padding: 2px 8px;
+		border: 1px solid var(--accent-line);
+		border-radius: 999px;
+		font-size: 11px;
+		letter-spacing: 0.02em;
+		text-transform: none;
+	}
+	.native-points {
+		display: grid;
+		gap: var(--s-4);
+		margin: var(--s-8) 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.native-points li {
+		color: var(--text-2);
+		font-size: 15px;
+		line-height: 1.6;
+	}
+	.native-points strong {
+		color: var(--text);
+		font-weight: 620;
+	}
+	.phones {
+		display: flex;
+		justify-content: center;
+		gap: var(--s-6);
+	}
+	.phone {
+		flex: 0 1 240px;
+		min-width: 0;
+		margin: 0;
+	}
+	.phone:last-child {
+		margin-top: var(--s-12);
+	}
+	.shot {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: 1px solid var(--border);
+		border-radius: 28px;
+		box-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.35);
+	}
+	:global(:root[data-theme='dark']) .shot.light,
+	:global(:root[data-theme='light']) .shot.dark {
+		display: none;
+	}
+	.phone figcaption {
+		margin-top: var(--s-3);
+		color: var(--text-3);
+		font-size: 13px;
+		text-align: center;
+	}
+
 	/* Start */
 	.starts {
 		display: grid;
@@ -695,7 +787,8 @@
 		.features {
 			grid-template-columns: repeat(2, 1fr);
 		}
-		.deploy {
+		.deploy,
+		.native {
 			grid-template-columns: 1fr;
 			gap: var(--s-12);
 		}

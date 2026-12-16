@@ -1,0 +1,48 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/Unfield/Tern/kit/kittest"
+)
+
+// These tests run the whole app, as a browser or the iOS and Android app
+// would use it: npm test, or go tool tern build && go test ./...
+
+func newClient(t *testing.T) *kittest.Client {
+	app, err := ternApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kittest.NewClient(t, app)
+}
+
+func TestNotes(t *testing.T) {
+	client := newClient(t)
+	page := client.Get("/")
+	if page.Status != 200 || !strings.Contains(page.Body, "Groceries") {
+		t.Fatalf("GET /: %d, without the seeded notes", page.Status)
+	}
+	if note := client.Get("/notes/1"); note.Status != 200 || note.Text("h1") != "Welcome" {
+		t.Errorf("GET /notes/1: %d %q", note.Status, note.Text("h1"))
+	}
+	if missing := client.Get("/notes/999"); missing.Status != 404 {
+		t.Errorf("an unknown note: %d, want 404", missing.Status)
+	}
+}
+
+func TestNewNote(t *testing.T) {
+	client := newClient(t)
+	page := client.PostForm("/new", url.Values{"title": {"From a test"}, "body": {"Written by main_test.go"}})
+	if page.Status != 303 || page.Location() != "/" {
+		t.Fatalf("POST /new: %d to %q, want a 303 to /", page.Status, page.Location())
+	}
+	if list := client.Get("/"); !strings.Contains(list.Body, "From a test") {
+		t.Error("the new note isn't listed")
+	}
+	if page := client.PostForm("/new", url.Values{"title": {" "}}); page.Status != 400 {
+		t.Errorf("a note without a title: %d, want 400", page.Status)
+	}
+}

@@ -43,6 +43,21 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 
 ## An app
 
+### Getting started
+
+`tern new` has a template for an app that runs on the web, iOS and Android:
+
+```bash
+go tool tern new -template native my-app     # or: npm create tern@latest my-app -- -template native
+cd my-app
+npm install
+npm run dev                                  # the web app and its server, on 127.0.0.1:5173
+go tool tern native dev                      # in a second terminal: the iOS Simulator
+go tool tern native dev -android             # or the Android emulator
+```
+
+It is a Tern app with pages, styled with [Tern UI](#tern-ui): a list of notes loaded in Go, a note's page (`notes/id.param.integer`) with a delete action, a form with its rules and action in Go that redirects to the list, and an About page. Its `tern.json` has a `mobile` section with the app's name, a `com.example.` bundle ID to replace with your own, the dev server as `server`, and three tabs (Notes, New and About). It follows the rules below: each tab's first page has an `<h1>` for its large title and a `<title>` for pushed screens, the layout hides its web header with `@media (display-mode: native)`, and Tern UI's theme follows the phone's dark mode. Its `.gitignore` has `.tern/` and `dist/`, where the native builds go.
+
 An app is either one component with a native entry, or a Tern app with pages (`src/routes`), which needs no entry: see [Apps with pages](#apps-with-pages). An app with one component has a native entry, a small JS file:
 
 ```js
@@ -71,7 +86,7 @@ Its native settings are the `mobile` section of `tern.json` (all of it in [App c
 
 The app's go.mod needs Tern as a tool, as for `tern dev`. `tern native build` and `tern native dev` also need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Node with `@ternkit/tern` installed. They add nothing to the app's go.mod: gomobile runs in a generated module.
 
-To add a native app to an existing Tern project with pages, add a `mobile` section to `tern.json`, and `.tern/` and `dist/` to `.gitignore` if they aren't there. For an app of one component, add `src/native.js` too. `tern new` doesn't do this yet.
+To add a native app to an existing Tern project with pages, add a `mobile` section to `tern.json`, and `.tern/` and `dist/` to `.gitignore` if they aren't there. For an app of one component, add `src/native.js` too. A new app can start from `tern new`'s native template instead: see [Getting started](#getting-started).
 
 An app needs no Swift. Every app is the Swift host (`mobile/ios/TernNative`) plus a small app entry (`mobile/ios/TernApp`) that shows one `TernHostController`. To set the host up, for example to pick props from launch arguments or to log, an app adds Swift sources (`ios.sources`) with a class named `TernSetup`:
 

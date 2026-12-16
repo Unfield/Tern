@@ -31,6 +31,7 @@ var templates = map[string]string{
 	"blog":    "Markdown posts from src/content, prerendered, with an RSS feed",
 	"api":     "Typed JSON endpoints with OpenAPI and a typed client",
 	"saas":    "A full app: accounts with passkeys and two-step sign-in, a dashboard, settings and per-user data",
+	"native":  "An app for the web, iOS and Android: a list, a detail page, a form and tabs",
 }
 
 // bareTemplates are the small starters; the others are full apps, styled
@@ -39,7 +40,7 @@ var bareTemplates = []string{"minimal", "blog", "api"}
 
 // fullApp reports whether a template is a full app, which always uses
 // Tern UI and brings its own layouts.
-func fullApp(name string) bool { return name == "saas" }
+func fullApp(name string) bool { return name == "saas" || name == "native" }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
@@ -47,6 +48,25 @@ type templateData struct {
 	Name          string
 	Module        string
 	ClientVersion string
+	// BundleID is the iOS bundle ID and Android application ID the native
+	// template starts with: com.example. and the name's letters and digits.
+	BundleID string
+}
+
+// bundleID makes a bundle ID from a project name. Android wants each part
+// to start with a letter.
+func bundleID(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	id := b.String()
+	if id == "" || id[0] >= '0' && id[0] <= '9' {
+		id = "app" + id
+	}
+	return "com.example." + id
 }
 
 // stdin is where the interactive tern new reads answers; tests replace it.
@@ -64,7 +84,7 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	module := fl.String("module", "", "Go module path (default: the directory name)")
 	skipInstall := fl.Bool("skip-go-get", false, "do not run go get for the Tern module")
-	tmpl := fl.String("template", "minimal", "starter template: minimal, blog, api, or saas for a full app")
+	tmpl := fl.String("template", "minimal", "starter template: minimal, blog, api, saas for a full app, or native for web, iOS and Android")
 	withUI := fl.Bool("ui", false, "style the starter with Tern UI")
 	withGit := fl.Bool("git", false, "create a git repository with a first commit")
 	npmInstall := fl.Bool("install", false, "run npm install")
@@ -94,11 +114,11 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 		dir, *tmpl, *withUI, *withGit, *npmInstall = a.dir, a.template, a.ui, a.git, a.install
 		interactive = true
 	default:
-		fmt.Fprintln(stderr, "usage: tern new [-template minimal|blog|api|saas] [-ui] [-git] [-install] [-module path] <directory>")
+		fmt.Fprintln(stderr, "usage: tern new [-template minimal|blog|api|saas|native] [-ui] [-git] [-install] [-module path] <directory>")
 		return 2
 	}
 	if _, ok := templates[*tmpl]; !ok {
-		fmt.Fprintf(stderr, "tern new: unknown template %q; choose minimal, blog, api or saas\n", *tmpl)
+		fmt.Fprintf(stderr, "tern new: unknown template %q; choose minimal, blog, api, saas or native\n", *tmpl)
 		return 2
 	}
 	name := strings.ToLower(filepath.Base(filepath.Clean(dir)))
@@ -118,7 +138,7 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 		p.Printf("\n  %s %s\n\n", p.Brand(p.Bold("tern new")), p.Dim(version.String()))
 	}
 
-	data := templateData{Name: name, Module: *module, ClientVersion: clientVersion()}
+	data := templateData{Name: name, Module: *module, ClientVersion: clientVersion(), BundleID: bundleID(name)}
 	s := p.Spin("Creating " + dir)
 	if err := writeTemplate(dir, data, *tmpl, *withUI); err != nil {
 		s.Fail()
@@ -183,6 +203,9 @@ func cmdNew(args []string, stdout, stderr io.Writer) int {
 	steps = append(steps, "npm run dev")
 	for i, step := range steps {
 		p.Printf("    %s %s\n", p.Dim(fmt.Sprintf("%d.", i+1)), p.Cyan(step))
+	}
+	if *tmpl == "native" {
+		p.Printf("\n  %s\n\n    %s %s\n", p.Dim("Then, in a second terminal, on the iOS Simulator (-android for the emulator):"), p.Dim(fmt.Sprintf("%d.", len(steps)+1)), p.Cyan("go tool tern native dev"))
 	}
 	p.Printf("\n")
 	return 0
@@ -258,25 +281,26 @@ func askNew(stdout io.Writer, in io.Reader) (newAnswers, bool) {
 	p.Printf("\n")
 	p.Printf("    %s %-6s %s\n", p.Dim("1."), "bare", p.Dim("A small starting point to build on"))
 	p.Printf("    %s %-6s %s\n", p.Dim("2."), "full", p.Dim(templates["saas"]))
-	full := false
-	for {
-		ans, ok := ask("Start with a bare app or a full one?", "1")
+	p.Printf("    %s %-6s %s\n", p.Dim("3."), "native", p.Dim(templates["native"]))
+	for a.template == "" {
+		ans, ok := ask("Start with a bare app, a full one or a native one?", "1")
 		if !ok {
 			return a, false
 		}
 		switch strings.ToLower(ans) {
 		case "1", "bare":
+			a.template = "bare"
 		case "2", "full", "saas":
-			full = true
-		default:
-			continue
+			a.template = "saas"
+		case "3", "native":
+			a.template = "native"
 		}
-		break
 	}
 	p.Printf("\n")
-	if full {
-		a.template, a.ui = "saas", true
+	if fullApp(a.template) {
+		a.ui = true
 	} else {
+		a.template = ""
 		for i, n := range bareTemplates {
 			p.Printf("    %s %-8s %s\n", p.Dim(fmt.Sprintf("%d.", i+1)), n, p.Dim(templates[n]))
 		}

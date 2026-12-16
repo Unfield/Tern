@@ -2,7 +2,6 @@ package mobile
 
 import (
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -80,9 +79,7 @@ type View struct {
 	Type    string     `json:"it,omitempty"`
 	Checked bool       `json:"on,omitempty"`
 	// Tap: the element listens to click.
-	Tap   bool   `json:"tap,omitempty"`
-	Label string `json:"a11y,omitempty"` // accessibility label
-	Head  bool   `json:"hdr,omitempty"`  // a heading (h1-h6)
+	Tap bool `json:"tap,omitempty"`
 	// Image: the image's URL, absolute or data:, and how it fits its
 	// box (object-fit: fill, contain, cover, none or scale-down).
 	Src string `json:"u,omitempty"`
@@ -112,10 +109,17 @@ type View struct {
 	// Shadow is box-shadow's largest outer shadow, "x y blur spread r g
 	// b a": offset, blur and spread in points, the color from 0 to 1.
 	Shadow string `json:"sh,omitempty"`
-	// Role and ARIA are the element's role attribute and its aria-*
-	// attributes ("name=value" lines, sorted), kept for accessibility.
-	Role string `json:"role,omitempty"`
-	ARIA string `json:"aria,omitempty"`
+	// Accessibility (a11y.go): the role, the accessible name, flags
+	// (ax*), a heading's level, the value, the hint, a range's "min max
+	// now" and an item's "pos size".
+	Role  string `json:"role,omitempty"`
+	Label string `json:"a11y,omitempty"`
+	AX    int    `json:"ax,omitempty"`
+	Level int    `json:"lv,omitempty"`
+	Value string `json:"av,omitempty"`
+	Desc  string `json:"ad,omitempty"`
+	Span  string `json:"ar,omitempty"`
+	Set   string `json:"as,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -205,6 +209,7 @@ type shown struct {
 // views is what the host shows, and the diff from it to the next layout.
 type views struct {
 	a      *App
+	sc     *screen
 	margin float64
 	// synced is set by the first sync. A scroll view's first sync (the
 	// page's, or one that just appeared) makes only the views on screen,
@@ -305,9 +310,11 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 	draws := 0
 	ownerID := 0
 	skipDraws := false
+	hideDraws := false
 	if owner != nil {
 		ownerID = vs.a.ids[owner.Node]
 		skipDraws = isField(owner.Node)
+		hideDraws = wrapsControl(vs.a, owner.Node)
 	}
 	for i := range kids {
 		k := &kids[i]
@@ -386,6 +393,10 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		switch {
 		case w.draw != nil:
 			v = drawView(w.draw)
+			if hideDraws {
+				// Read as its control's name.
+				v.AX = axHidden
+			}
 		case s != nil && s.frame == w.frame:
 			// The same frame: only where it is can have changed.
 			v = s.v
@@ -578,7 +589,6 @@ func (vs *views) frameView(f *layout.Frame) View {
 		}
 		v.Shadow = strings.Join(sh, " ")
 	}
-	v.Role, v.ARIA = ariaOf(n)
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
 	}
@@ -593,7 +603,6 @@ func (vs *views) frameView(f *layout.Frame) View {
 	switch n.Data {
 	case "button":
 		v.Kind = "button"
-		v.Label = strings.Join(strings.Fields(textOf(n)), " ")
 	case "input", "textarea", "select":
 		typ, _ := attr(n, "type")
 		v.Plain = n.Data == "select" && f.Plain
@@ -625,16 +634,17 @@ func (vs *views) frameView(f *layout.Frame) View {
 			}
 		}
 		v.Type = typ
-	case "h1", "h2", "h3", "h4", "h5", "h6":
-		v.Head = true
 	case "label":
-		v.Tap = v.Tap || labelsFile(n)
+		// A tap on it opens its file picker or toggles its checkbox.
+		if !v.Tap {
+			c := labeledControl(vs.a, n)
+			v.Tap = labelsFile(n) || c != nil && isToggle(c)
+		}
 	case "img":
 		v.Kind = "image"
 		src, _ := attr(n, "src")
 		v.Src = vs.a.resolve(src)
 		v.Fit = f.Fit
-		v.Label, _ = attr(n, "alt")
 		for i, p := range f.Padding {
 			v.Pad[i] = round(p + f.Border[i].Width)
 		}
@@ -645,6 +655,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.CW, v.CH = round(f.ContentW), round(f.ContentH)
 		v.Refresh = vs.a.refreshOf[id]
 	}
+	vs.access(&v, f)
 	return v
 }
 
@@ -770,22 +781,4 @@ func (a *App) Children(key string) []string {
 		return append([]string(nil), s.kids...)
 	}
 	return nil
-}
-
-// ariaOf returns an element's role and its aria-* attributes, as
-// "name=value" lines in name order ("" without any).
-func ariaOf(n *html.Node) (role, aria string) {
-	var lines []string
-	for _, at := range n.Attr {
-		switch {
-		case at.Key == "role":
-			role = at.Val
-		case strings.HasPrefix(at.Key, "aria-"):
-			lines = append(lines, at.Key[5:]+"="+at.Val)
-		}
-	}
-	if len(lines) > 1 {
-		slices.Sort(lines)
-	}
-	return role, strings.Join(lines, "\n")
 }

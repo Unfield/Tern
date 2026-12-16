@@ -213,7 +213,13 @@ func (r *runtime) readFile(op, path string) (string, error) {
 // (whether or not the app has dark styles, as in a browser) and reduced
 // motion.
 func (a *App) matchMedia(q string) bool {
-	return layout.MatchMedia(q, layout.Media{Width: a.width, Height: a.height, Dark: a.opts.Dark, ReducedMotion: a.opts.ReducedMotion})
+	return layout.MatchMedia(q, a.media(a.opts.Dark))
+}
+
+// media is what the app's media queries match, dark or light.
+func (a *App) media(dark bool) layout.Media {
+	return layout.Media{Width: a.width, Height: a.height, Dark: dark, ReducedMotion: a.opts.ReducedMotion,
+		MoreContrast: a.opts.MoreContrast, TextScale: a.opts.TextScale}
 }
 
 // Storage.

@@ -114,6 +114,23 @@ func (b *Bridge) SetLanguages(tags string) {
 // (prefers-reduced-motion: reduce). Call it before Start.
 func (b *Bridge) SetReducedMotion(on bool) { b.opts.ReducedMotion = on }
 
+// SetPreferences tells the app the phone's accessibility settings: the
+// text size as a factor of the default, reduced motion and more
+// contrast. Call it before Start, and when one changes; it returns the
+// patches.
+func (b *Bridge) SetPreferences(textScale float64, reducedMotion, moreContrast bool) string {
+	b.opts.TextScale, b.opts.ReducedMotion, b.opts.MoreContrast = clampScale(textScale), reducedMotion, moreContrast
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetPreferences(Preferences{textScale, reducedMotion, moreContrast})
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
 // SetOnline says whether the phone has a network: before Start, and when
 // it changes. The app gets the online or offline event at the next Tick.
 func (b *Bridge) SetOnline(online bool) {

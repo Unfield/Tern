@@ -96,8 +96,6 @@ public final class TernDevice {
      * and watches the network. */
     void start() {
         Ternnative.setLanguages(LocaleList.getDefault().toLanguageTags());
-        float scale = Settings.Global.getFloat(activity.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-        Ternnative.setReducedMotion(scale == 0f);
         ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
         if (cm != null) {
             online = connected(cm);

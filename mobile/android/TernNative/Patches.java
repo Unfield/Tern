@@ -35,8 +35,11 @@ final class Spec {
     double[] p = new double[4];
     String ph, it;
     boolean on, tap;
-    String a11y;
-    boolean hdr;
+    /** Accessibility (A11y.java): role, name, flags (mobile.View.AX), a
+     * heading's level, value, hint, a range's "min max now", an item's
+     * "pos size". */
+    String role, a11y, av, ad, ar, as;
+    int ax, lv;
     String u, fit, o, rg;
     boolean off;
     /** Swipe actions and context menu items (mobile.View.Swipe, Menu);
@@ -194,8 +197,14 @@ final class Patch {
                 case "it": s.it = r.nextString(); break;
                 case "on": s.on = r.nextBoolean(); break;
                 case "tap": s.tap = r.nextBoolean(); break;
+                case "role": s.role = r.nextString(); break;
                 case "a11y": s.a11y = r.nextString(); break;
-                case "hdr": s.hdr = r.nextBoolean(); break;
+                case "ax": s.ax = r.nextInt(); break;
+                case "lv": s.lv = r.nextInt(); break;
+                case "av": s.av = r.nextString(); break;
+                case "ad": s.ad = r.nextString(); break;
+                case "ar": s.ar = r.nextString(); break;
+                case "as": s.as = r.nextString(); break;
                 case "u": s.u = r.nextString(); break;
                 case "fit": s.fit = r.nextString(); break;
                 case "o": s.o = r.nextString(); break;

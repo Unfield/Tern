@@ -50,8 +50,6 @@ public struct ViewSpec: Decodable, Equatable {
     public let it: String?
     public let on: Bool?
     public let tap: Bool?
-    public let a11y: String?
-    public let hdr: Bool?
     public let u: String?
     public let fit: String?
     public let o: String?
@@ -70,6 +68,17 @@ public struct ViewSpec: Decodable, Equatable {
     public let sh: String?
     /// appearance: none: a select without its own chevron.
     public let pl: Bool?
+    // Accessibility (TernAccessibility.swift): role, name, flags, a
+    // heading's level, value, hint, a range's "min max now", an item's
+    // "pos size".
+    public let role: String?
+    public let a11y: String?
+    public let ax: Int?
+    public let lv: Int?
+    public let av: String?
+    public let ad: String?
+    public let ar: String?
+    public let `as`: String?
 }
 
 /// A tab of the tab bar (mobile.Tab).
@@ -176,6 +185,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     open override func viewDidLoad() {
         super.viewDidLoad()
+        if UserDefaults.standard.bool(forKey: "TernVerbose") { verbose = true }
         // Start needs the viewport, which UIKit knows once it has laid
         // the window out: meanwhile, the app's modules run and the system
         // font is measured, on other threads.
@@ -215,6 +225,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The phone's dark mode, as Go was last told.
     private var phoneDark = false
     private var darkPending = false
+    private var preferencesPending = false
 
     /// watchScheme tells Go the phone's scheme, and again whenever it
     /// changes. The window's traits are the phone's: the host's own
@@ -239,6 +250,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let t0 = CACurrentMediaTime()
         let n = apply(TernnativeSetDark(dark))
         if verbose { log(String(format: "scheme %@: %.2f ms, %d patches; go %@", dark ? "dark" : "light", (CACurrentMediaTime() - t0) * 1000, n, TernnativeStats())) }
+    }
+
+    /// preferencesChanged tells Go that the text size, reduced motion or
+    /// more contrast changed: it lays the app out again.
+    func preferencesChanged() {
+        guard started else { return }
+        if loading {
+            preferencesPending = true
+            return
+        }
+        let t0 = CACurrentMediaTime()
+        let n = apply(preferences())
+        if verbose { log(String(format: "preferences (text %.2f): %.2f ms, %d patches", Self.textScale, (CACurrentMediaTime() - t0) * 1000, n)) }
     }
 
     /// useScheme shows the bars, the status bar and the controls in the
@@ -284,6 +308,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if let server { TernnativeSetServer(server) }
         TernnativeSetWaker(Waker { [weak self] in self?.wake() })
         device.start()
+        preferences()
+        watchPreferences()
         startDev()
         viewport = size
         if devServer != nil {
@@ -412,6 +438,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 if self.darkPending {
                     self.darkPending = false
                     self.apply(TernnativeSetDark(self.phoneDark))
+                }
+                if self.preferencesPending {
+                    self.preferencesPending = false
+                    self.apply(self.preferences())
                 }
                 if self.loadAgain {
                     self.loadAgain = false
@@ -734,11 +764,22 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "tab":
                 if let tb = tabBar, let i = p.tab, i < (tb.viewControllers?.count ?? 0), tb.selectedIndex != i {
                     tb.selectedIndex = i
+                    // The app switched tabs: VoiceOver reads the new screen.
+                    DispatchQueue.main.async { UIAccessibility.post(notification: .screenChanged, argument: nil) }
                 }
             case "bar":
                 if let id = p.s, let s = screens[id] { s.showBar(p.bar ?? []) }
             case "focus":
-                if let id = p.s, let k = p.k { _ = screens[id]?.views[k]?.becomeFirstResponder() }
+                // A text field gets the keyboard (and VoiceOver's focus);
+                // anything else, and type a11y, VoiceOver's focus only.
+                guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k] else { continue }
+                if p.type != "a11y", v is UITextField || v is UITextView {
+                    _ = v.becomeFirstResponder()
+                } else {
+                    s.accessibilityFocus(v)
+                }
+            case "announce":
+                announce(p.title ?? "", assertive: p.type == "assertive")
             case "open":
                 if let u = p.url.flatMap(URL.init(string:)) { UIApplication.shared.open(u) }
             case "haptic":
@@ -764,6 +805,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if stack || reset {
             syncStack(animated: shown && !reset)
         }
+        for s in screens.values { s.trapModal() }
         if !shown, !order.isEmpty {
             shown = true
             if verbose || UserDefaults.standard.bool(forKey: "TernVerbose") {
@@ -804,7 +846,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// bar item or menu item, swipe:Text and lead:Text open the trailing
     /// or leading swipe actions of the row that shows Text, refresh pulls
     /// to refresh, scroll:Y scrolls the page to Y (scroll:end to its end),
-    /// wait:S waits S seconds more, log:what logs what.
+    /// wait:S waits S seconds more, log:what logs what, ax logs what
+    /// VoiceOver reads on screen, and activate:Label, increment:Label and
+    /// decrement:Label do what VoiceOver's actions do to the element read
+    /// as Label.
     public func run(_ steps: [String]) {
         guard let step = steps.first else { return }
         var delay = 1.0
@@ -861,6 +906,25 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         case "refresh":
             // refresh pulls the first scroll view (or page) that refreshes.
             if topScreen?.pullToRefresh() != true { log("script: nothing to refresh") }
+        case "ax":
+            // ax logs what VoiceOver reads on screen, in order (TernAccessibility.swift).
+            if let w = axRoot { log("ax:\n" + TernHostController.axDump(w)) }
+        case "activate", "increment", "decrement":
+            // activate:Label (increment, decrement) does what VoiceOver's
+            // double tap (swipe up, down) does to the element read as Label.
+            if let w = axRoot, let e = TernHostController.axElement(w, arg) {
+                switch verb {
+                case "activate":
+                    // false: VoiceOver taps the element's center itself.
+                    if !e.accessibilityActivate() {
+                        if let c = e as? UIControl { c.sendActions(for: .touchUpInside) } else if let t = e as? TernView { _ = send(t.node, "click") }
+                    }
+                case "increment": e.accessibilityIncrement()
+                default: e.accessibilityDecrement()
+                }
+            } else {
+                log("script: nothing reads \(arg)")
+            }
         case "wait":
             delay += Double(arg) ?? 1
         case "scroll":
@@ -1381,6 +1445,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // UIKit puts a label's baseline at ascender below its top.
             let base = s.y + (s.b ?? s.h)
             l.frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            accessibility(l, s)
             return
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
@@ -1412,8 +1477,6 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         spin(v, s.sp ?? 0)
         shadow(v, s.sh, v.layer.cornerRadius)
         switch v {
-        case let b as TernButton:
-            b.accessibilityLabel = s.a11y
         case let f as TernField:
             f.font = host.font(s.f, s.z ?? 16)
             f.textColor = color(s.fg)
@@ -1487,19 +1550,16 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             fb.label.font = host.font(s.f, s.z ?? 16)
             fb.label.text = s.s
             fb.label.frame = fb.bounds
-            fb.accessibilityLabel = s.s
+            fb.accessibilityValue = s.s
             fb.isEnabled = s.off != true
         case let img as TernImage:
             img.load(s.u ?? "")
             img.fit(s.fit)
             img.clipsToBounds = true
-            img.accessibilityLabel = s.a11y
-            img.isAccessibilityElement = !(s.a11y ?? "").isEmpty
             tappable(img, &img.tap, s.tap ?? false)
         case let b as TernBox:
             tappable(b, &b.tap, s.tap ?? false)
             b.isUserInteractionEnabled = !b.isRect
-            b.accessibilityTraits = s.hdr == true ? .header : (s.tap == true ? .link : [])
         default:
             break
         }
@@ -1510,6 +1570,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sw.frame = CGRect(x: s.x + (s.w - size.width) / 2, y: s.y + (s.h - size.height) / 2, width: size.width, height: size.height)
         }
         if s.nh == true { v.isUserInteractionEnabled = false }
+        accessibility(v, s)
         gestures(v, s)
     }
 

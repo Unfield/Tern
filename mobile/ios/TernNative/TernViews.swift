@@ -24,6 +24,25 @@ public final class TernBox: UIView, TernView {
     var menuSpec = ""
     var press = false
     var drag: UIPanGestureRecognizer?
+    // Accessibility (TernAccessibility.swift): what VoiceOver's actions
+    // do. activates: a double tap clicks it; adjustable: swiping up and
+    // down presses the arrow keys (vertical: up and down).
+    weak var screen: TernScreen?
+    var activates = false
+    var adjustable = false
+    var vertical = false
+
+    public override func accessibilityActivate() -> Bool {
+        screen?.axAction(self, "activate") ?? false
+    }
+
+    public override func accessibilityIncrement() {
+        if adjustable { _ = screen?.axAction(self, "increment") }
+    }
+
+    public override func accessibilityDecrement() {
+        if adjustable { _ = screen?.axAction(self, "decrement") }
+    }
 
     /// Children may lie outside the box (position: absolute, such as a
     /// dropdown below a field): unless it clips, they get touches there.

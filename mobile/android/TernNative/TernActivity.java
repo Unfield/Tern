@@ -42,6 +42,7 @@ public class TernActivity extends Activity {
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         host.phoneDark((c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        host.preferences();
     }
 
     @Override
@@ -66,6 +67,9 @@ public class TernActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Animation scale and contrast change without a configuration
+        // change: look again when the app comes back.
+        host.preferences();
         host.device.resumed();
         host.notifications.refresh();
     }

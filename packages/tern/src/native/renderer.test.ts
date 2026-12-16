@@ -179,6 +179,32 @@ describe('native renderer: top layer and DOM helpers', () => {
 		expect(d.hasAttribute('tern-modal')).toBe(false);
 	});
 
+	it('focuses what has autofocus when a dialog opens modally', () => {
+		const d = element('dialog');
+		const f = element('input');
+		f.setAttribute('autofocus', '');
+		d.appendChild(f);
+		drain();
+		d.showModal();
+		expect(ops().filter((o) => o[0] === 14)).toEqual([[14, f.id]]);
+	});
+
+	it("toggles a label's checkbox when the label is clicked", () => {
+		const label = element('label');
+		const box = element('input');
+		box.setAttribute('type', 'checkbox');
+		label.appendChild(box);
+		const seen: string[] = [];
+		box.addEventListener('change', (e) => seen.push(`change ${(e.target as unknown as NativeNode).checked}`));
+		drain();
+		dispatch(label.id, 'click');
+		expect(box.checked).toBe(true);
+		expect(seen).toEqual(['change true']);
+		expect(ops().filter((o) => o[0] === 7)).toEqual([[7, box.id, 'checked', 'true']]);
+		dispatch(label.id, 'click');
+		expect(box.checked).toBe(false);
+	});
+
 	it('keeps a dialog open when cancel is prevented', () => {
 		const d = element('dialog');
 		d.addEventListener('cancel', (e) => e.preventDefault());

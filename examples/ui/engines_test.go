@@ -49,6 +49,11 @@ func TestEnginesMatch(t *testing.T) {
 
 var requestNumber = regexp.MustCompile(`"n":\d+`)
 
+// clockTime is a time of day as the gallery formats one (a relative
+// time's absolute date, read as its accessibility hint): the engines run
+// a minute or more apart.
+var clockTime = regexp.MustCompile(`\b\d{1,2}:\d{2}( ?[AP]M)?\b`)
+
 // enginePatches lists the batches' patches: the view patches in order,
 // then the requests to the host (op "device") sorted, without their
 // numbers, which depend on the order effects and promises ran in.
@@ -66,7 +71,7 @@ func enginePatches(t *testing.T, log []string) []string {
 			if op.Op == "device" {
 				device = append(device, requestNumber.ReplaceAllString(string(p), `"n":N`))
 			} else {
-				views = append(views, strings.TrimSpace(string(p)))
+				views = append(views, clockTime.ReplaceAllString(strings.TrimSpace(string(p)), "H:MM"))
 			}
 		}
 	}

@@ -135,6 +135,13 @@ public final class TernScreen extends FrameLayout {
         host.send(node, type, TernHost.detail(key, value));
     }
 
+    /** key presses and releases a key on node, as a keyboard would (a
+     * slider's TalkBack swipe up or down). */
+    void key(int node, String key) {
+        send(node, "keydown", "key", key);
+        send(node, "keyup", "key", key);
+    }
+
     private static boolean composing(EditText t) {
         return BaseInputConnection.getComposingSpanStart(t.getText()) != -1;
     }
@@ -656,6 +663,7 @@ public final class TernScreen extends FrameLayout {
                 l.setEnabled(!s.off);
             }
             l.set(s.s, host.font(s.f, size), px, color, (float) (base * d));
+            A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
             return;
@@ -671,6 +679,7 @@ public final class TernScreen extends FrameLayout {
             int[] in = sw.intrinsic();
             int cx = (int) Math.round((s.x + s.w / 2) * d), cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, cx - in[0] / 2, cy - in[1] / 2, in[0], in[1]);
+            A11y.apply(this, v, s);
             return;
         }
         if (v instanceof TernSlider) {
@@ -682,12 +691,14 @@ public final class TernScreen extends FrameLayout {
             int h = sl.intrinsicHeight();
             int cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, (int) Math.round(s.x * d), cy - h / 2, (int) Math.round(s.w * d), h);
+            A11y.apply(this, v, s);
             return;
         }
         Frames.set(v, s.x, s.y, s.w, s.h, d);
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);
+            A11y.apply(this, v, s);
             return;
         }
         Frames.Box box = box(v);
@@ -714,7 +725,6 @@ public final class TernScreen extends FrameLayout {
         if (v instanceof TernButton) {
             TernButton b = (TernButton) v;
             b.label = s.a11y;
-            b.setContentDescription(s.a11y);
             b.setEnabled(!s.off);
         } else if (v instanceof TernField) {
             TernField f = (TernField) v;
@@ -818,13 +828,12 @@ public final class TernScreen extends FrameLayout {
             img.load(s.u);
             img.fit(s.fit);
             img.alt = s.a11y == null ? "" : s.a11y;
-            img.setContentDescription(s.a11y);
             tappable(img, s.tap);
         } else if (v instanceof AbsLayout) {
             AbsLayout b = (AbsLayout) v;
             if (!b.kind.equals("rect")) tappable(b, s.tap);
-            b.setAccessibilityHeading(s.hdr);
         }
+        A11y.apply(this, v, s);
         if (v instanceof AbsLayout && !((AbsLayout) v).kind.equals("rect")) gestures((AbsLayout) v, s);
     }
 

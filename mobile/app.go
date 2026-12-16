@@ -20,7 +20,7 @@ import (
 // nativeUA is what a browser's defaults add for form controls, which
 // documents hide and an app shows, and the system font as the default.
 const nativeUA = `
-html { font-size: 16px; line-height: normal; font-family: system-ui, -apple-system, sans-serif }
+html { font-size: 100%; line-height: normal; font-family: system-ui, -apple-system, sans-serif }
 button { display: inline-block; box-sizing: border-box; text-align: center; padding: 1px 6px; border: 2px solid #767676; background-color: #e9e9ed }
 input, textarea, select { display: inline-block; padding: 1px 2px; border: 2px solid #767676; background-color: white }
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; padding: 0; margin: 3px 3px 3px 4px; border: 1px solid #767676 }
@@ -90,6 +90,13 @@ type Options struct {
 	// ReducedMotion says that the user asked for less motion
 	// (prefers-reduced-motion: reduce).
 	ReducedMotion bool
+	// MoreContrast says that the user asked for more contrast
+	// (prefers-contrast: more).
+	MoreContrast bool
+	// TextScale is the phone's text size setting, as a factor of the
+	// default size (0 is 1): rem, em and percentage sizes scale with it
+	// (see Preferences).
+	TextScale float64
 	// Dark says that the phone is in dark mode. The app is laid out
 	// dark (prefers-color-scheme: dark matches) if its CSS has a
 	// prefers-color-scheme: dark query; an app without one stays light,
@@ -172,6 +179,16 @@ type App struct {
 	// layerOrder them in the order they opened.
 	layered    map[*html.Node]bool
 	layerOrder []*html.Node
+	// byID and labels index elements by id and <label>s by for (a11y.go),
+	// live the live regions and what they last said (live.go), and
+	// lastTap the node the user last clicked.
+	byID    map[string]*html.Node
+	labels  map[string]*html.Node
+	live    map[*html.Node]*liveRegion
+	lastTap int
+	// focusing: this update gives an element focus (the app's focus()),
+	// so the top layer's doesn't move it (layers.go).
+	focusing bool
 	// docEl is document.documentElement, which no screen holds: its
 	// attributes (data-theme, lang) are every screen's <html>'s.
 	docEl *html.Node
@@ -400,6 +417,9 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 				a.changed(n)
 			}
 		}
+	}
+	if typ == "click" {
+		a.lastTap = id
 	}
 	if typ == "dismiss" {
 		// The host closed the layer: the next sync shows it again if it
@@ -666,6 +686,7 @@ func (a *App) open(id, root int, url string) {
 	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true, tab: a.tabOf[id]}
 	delete(a.tabOf, id)
 	sc.views = newViews(a, a.margin)
+	sc.views.sc = sc
 	if a.docEl != nil {
 		html0.Attr = append(html0.Attr, a.docEl.Attr...)
 	}
@@ -705,7 +726,7 @@ func (a *App) newLive() *layout.Live {
 	if a.dark() {
 		ua += nativeUADark
 	}
-	lv := layout.NewLiveMedia(a.css, ua, a.fonts, layout.Media{Width: a.width, Height: a.height, Dark: a.dark(), ReducedMotion: a.opts.ReducedMotion})
+	lv := layout.NewLiveMedia(a.css, ua, a.fonts, a.media(a.dark()))
 	lv.Full = a.full
 	return lv
 }
@@ -890,6 +911,10 @@ func (a *App) apply(ops []op) error {
 				k := a.intern(str(2))
 				setAttr(n, k, strings.Clone(str(3)))
 				switch k {
+				case "id", "for":
+					a.indexID(n, k, str(3))
+				case "role", "aria-live":
+					a.noteLive(n)
 				case barAttr:
 					a.bars[n] = true
 				case swipeAttr, menuAttr:
@@ -908,6 +933,8 @@ func (a *App) apply(ops []op) error {
 			if n := a.nodes[id]; n != nil {
 				removeAttr(n, str(2))
 				switch str(2) {
+				case "role", "aria-live":
+					a.noteLive(n)
 				case barAttr:
 					delete(a.bars, n)
 				case swipeAttr, menuAttr:
@@ -1015,6 +1042,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.bars, n)
 	delete(a.gestures, n)
 	delete(a.refreshers, n)
+	delete(a.live, n)
 	if a.layered[n] {
 		delete(a.layered, n)
 		if i := slices.Index(a.layerOrder, n); i >= 0 {
@@ -1102,7 +1130,16 @@ func (a *App) update() []Patch {
 		a.scheme = s
 		out = append(out, Patch{Op: "scheme", Title: s})
 	}
-	out = append(out, a.out...)
+	// Focus goes last, to views this update makes.
+	var focus []Patch
+	for _, p := range a.out {
+		if p.Op == "focus" {
+			focus = append(focus, p)
+		} else {
+			out = append(out, p)
+		}
+	}
+	a.focusing = len(focus) > 0
 	a.out = a.out[:0]
 	out = append(out, a.chromePatches()...)
 	for _, id := range a.order {
@@ -1115,6 +1152,8 @@ func (a *App) update() []Patch {
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
 	a.findRefreshers()
+	// Live regions speak after this update's other patches.
+	said := a.announcements()
 	// Every screen syncs: one whose layout didn't change may have
 	// scrolled, and comparing its frames is quick.
 	for _, id := range a.order {
@@ -1128,6 +1167,8 @@ func (a *App) update() []Patch {
 			}
 		}
 	}
+	out = append(out, focus...)
+	out = append(out, said...)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)
 	return out
 }

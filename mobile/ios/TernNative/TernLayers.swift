@@ -11,6 +11,14 @@ final class TernLayerBox: UIView, TernView {
     var pass = false
     /// A tap outside it closes it.
     var dismissOutside = false
+    /// VoiceOver's escape (a two-finger scrub) closes it as a tap outside does.
+    var onEscape: ((TernLayerBox) -> Void)?
+
+    override func accessibilityPerformEscape() -> Bool {
+        guard dismissOutside, let onEscape else { return false }
+        onEscape(self)
+        return true
+    }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if pass { return nil }
@@ -91,6 +99,13 @@ final class TernSheetController: UIViewController, UIAdaptivePresentationControl
     func presentationControllerDidDismiss(_ pc: UIPresentationController) {
         if !closing { onDismiss?() }
     }
+
+    /// VoiceOver's escape closes the sheet as swiping it down does.
+    override func accessibilityPerformEscape() -> Bool {
+        guard presentingViewController != nil, !closing else { return false }
+        dismiss(animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] in self?.onDismiss?() }
+        return true
+    }
 }
 
 extension TernScreen {
@@ -166,13 +181,14 @@ extension TernScreen {
             }
             sheets[key] = sheet
             views[key] = sheet.box
-            presenter().present(sheet, animated: true)
+            presenter().present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
         default:
             let box = (views[key] as? TernLayerBox) ?? TernLayerBox()
             box.key = key
             box.node = node
             box.pass = p.type == "pass"
             box.dismissOutside = p.type == "dismiss"
+            box.onEscape = { [weak self] b in self?.host?.send(b.node, "dismiss") }
             let parent = p.p ?? ""
             let o = overlay(in: parent)
             layoutOverlay()
@@ -209,7 +225,7 @@ extension TernScreen {
         }
         if let sheet = sheets[key] {
             sheet.closing = true
-            if sheet.presentingViewController != nil { sheet.dismiss(animated: true) }
+            if sheet.presentingViewController != nil { sheet.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) }
         }
         forgetLayer(key)
     }

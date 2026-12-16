@@ -134,12 +134,23 @@ func BenchmarkType1000(b *testing.B) {
 	a := mount(b, Props(3, 1000, "rows"))
 	note := find(b, a, "input", "Notiz")
 	i := 0
+	var js time.Duration
 	for b.Loop() {
 		i++
 		if _, err := a.Event(note, "input", fmt.Sprintf(`{"value":"%d"}`, i)); err != nil {
 			b.Fatal(err)
 		}
+		js += a.Last.JS
 	}
+	reportJS(b, js)
+}
+
+// reportJS reports js-µs/op: the part of each op spent in the app's
+// JavaScript (mobile.Timing.JS: the calls into the bundle, with its
+// promise jobs, and parsing the operations they return); the rest of
+// ns/op is applying them, layout and the patches.
+func reportJS(b *testing.B, js time.Duration) {
+	b.ReportMetric(float64(js.Nanoseconds())/1e3/float64(b.N), "js-µs/op")
 }
 
 // BenchmarkToggle500 ticks a todo in a list of 500.
@@ -152,11 +163,14 @@ func BenchmarkToggle500(b *testing.B) {
 			break
 		}
 	}
+	var js time.Duration
 	for b.Loop() {
 		if _, err := a.Event(check, "click", ""); err != nil {
 			b.Fatal(err)
 		}
+		js += a.Last.JS
 	}
+	reportJS(b, js)
 }
 
 // BenchmarkScroll1000 scrolls the 1000-row list in steps.
@@ -290,7 +304,7 @@ func BenchmarkOpenRows(b *testing.B) {
 	a := mount(b, Props(openTodos, 1000, "todos"))
 	rows := find(b, a, "button", "1000 Zeilen")
 	todos := find(b, a, "button", "Todos")
-	var open, rest time.Duration
+	var open, rest, js time.Duration
 	for b.Loop() {
 		t := time.Now()
 		pprof.Do(context.Background(), pprof.Labels("step", "open"), func(context.Context) {
@@ -299,6 +313,7 @@ func BenchmarkOpenRows(b *testing.B) {
 			}
 		})
 		open += time.Since(t)
+		js += a.Last.JS
 		t = time.Now()
 		settle(b, a)
 		rest += time.Since(t)
@@ -308,6 +323,7 @@ func BenchmarkOpenRows(b *testing.B) {
 		settle(b, a) // all 500 todos again
 	}
 	b.ReportMetric(float64(open.Microseconds())/float64(b.N), "open-µs/op")
+	b.ReportMetric(float64(js.Microseconds())/float64(b.N), "open-js-µs/op")
 	b.ReportMetric(float64(rest.Microseconds())/float64(b.N), "settle-µs/op")
 }
 
@@ -325,7 +341,7 @@ func BenchmarkDelete500(b *testing.B) {
 	a := mount(b, Props(500, 10, "todos"))
 	input := find(b, a, "input", "Was ist zu tun?")
 	add := find(b, a, "button", "Hinzufügen")
-	var del time.Duration
+	var del, js time.Duration
 	for b.Loop() {
 		x := SwipeAction(a, "Löschen")
 		t := time.Now()
@@ -335,6 +351,7 @@ func BenchmarkDelete500(b *testing.B) {
 			}
 		})
 		del += time.Since(t)
+		js += a.Last.JS
 		if _, err := a.Event(input, "input", `{"value":"neu"}`); err != nil {
 			b.Fatal(err)
 		}
@@ -343,4 +360,5 @@ func BenchmarkDelete500(b *testing.B) {
 		}
 	}
 	b.ReportMetric(float64(del.Microseconds())/float64(b.N), "del-µs/op")
+	b.ReportMetric(float64(js.Microseconds())/float64(b.N), "del-js-µs/op")
 }

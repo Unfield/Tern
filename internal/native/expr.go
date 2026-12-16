@@ -27,6 +27,13 @@ func literalValue(n *Node) (js.Value, bool) {
 		return nil, false
 	}
 	if string(raw) == "null" || raw == nil {
+		// JSON has no Infinity: a number literal too large for a double,
+		// such as 1e400 (how minifiers write Infinity), arrives as null.
+		if r := n.Str("raw"); r != "" && r != "null" {
+			if f, ok := numberLiteral(r); ok {
+				return f, true
+			}
+		}
 		return js.Null, true
 	}
 	v, err := compileRealm.ParseJSON(string(raw))
@@ -34,6 +41,18 @@ func literalValue(n *Node) (js.Value, bool) {
 		return nil, false
 	}
 	return v, true
+}
+
+// numberLiteral parses a number literal's source, as 1e400 or 0x1F.
+func numberLiteral(raw string) (float64, bool) {
+	r := strings.ReplaceAll(raw, "_", "")
+	if f, err := strconv.ParseFloat(r, 64); err == nil || math.IsInf(f, 0) {
+		return f, true
+	}
+	if i, err := strconv.ParseInt(r, 0, 64); err == nil {
+		return float64(i), true
+	}
+	return 0, false
 }
 
 func goNumber(f float64) string {

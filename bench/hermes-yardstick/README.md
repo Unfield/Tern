@@ -100,19 +100,29 @@ the source of `bundle.go` (`TestEnginesMatch` checks that they agree).
 
 ## Results
 
-Apple M4 (MacBook), macOS, nothing else running, 2026-12-16. JavaScript
-only, as above. Bold: median; in brackets: 10th–90th percentile, n.
+Apple M4 (MacBook), macOS, nothing else running, 2026-12-16, after the
+runtime changes on branch `runtime-calls` (see "What changed since",
+below). JavaScript only, as above. Bold: median; in brackets: 10th–90th
+percentile, n.
 
 | Step | Tern, compiled Go | Hermes, bytecode | Hermes, source | QuickJS (dev) | Hermes bc ÷ Tern | Hermes src ÷ Tern | QuickJS ÷ Tern | Hermes debug flavor, bytecode |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Delete500: delete a todo of 500 | **1.65 ms** (1.59–1.75 ms, n=900) | **6.00 ms** (5.94–6.25 ms, n=900) | **7.92 ms** (7.70–8.03 ms, n=900) | **21.5 ms** (21.3–21.8 ms, n=300) | 3.64× | 4.81× | 13.1× | 5.40 ms |
-| Toggle500: tick a todo of 500 | **174 µs** (168–185 µs, n=900) | **554 µs** (545–559 µs, n=900) | **852 µs** (842–869 µs, n=900) | **1.66 ms** (1.65–1.68 ms, n=300) | 3.19× | 4.91× | 9.6× | 551 µs |
-| Type1000: type above 1000 rows | **26.0 µs** (23.2–29.5 µs, n=900) | **30.6 µs** (27.2–33.7 µs, n=900) | **69.2 µs** (67.5–71.4 µs, n=900) | **174 µs** (172–179 µs, n=300) | 1.17× | 2.66× | 6.7× | 31.8 µs |
-| OpenRows: open the 1000-row tab (first rows) | **4.60 ms** (4.49–5.87 ms, n=90) | **3.22 ms** (3.16–3.63 ms, n=90) | **5.02 ms** (4.78–6.29 ms, n=90) | **13.3 ms** (13.1–13.6 ms, n=30) | **0.70×** | 1.09× | 2.9× | 3.10 ms |
-| OpenRows: the other 980 rows (timer ticks) | **44.8 ms** (43.6–46.0 ms, n=90) | **79.8 ms** (78.6–81.8 ms, n=90) | **115.8 ms** (114.6–117.1 ms, n=90) | **310 ms** (308–340 ms, n=30) | 1.78× | 2.58× | 6.9× | 74.2 ms |
-| MountRows: mount on the 1000-row tab | **3.18 ms** (2.90–3.65 ms, n=90) | **3.59 ms** (3.50–3.76 ms, n=90) | **15.7 ms** (15.3–16.5 ms, n=90) | **21.8 ms** (21.6–22.0 ms, n=30) | 1.13× | 4.93× | 6.9× | 3.49 ms |
-| MountRows: the other 980 rows (timer ticks) | **45.1 ms** (44.0–46.3 ms, n=90) | **81.3 ms** (80.1–83.5 ms, n=90) | **120.2 ms** (119.1–121.3 ms, n=90) | **325 ms** (323–326 ms, n=30) | 1.80× | 2.67× | 7.2× | 75.7 ms |
-| Load: new engine + evaluate the bundle | **579 µs** (548–765 µs, n=102) | **754 µs** (714–805 µs, n=102) | **19.2 ms** (18.8–19.7 ms, n=102) | **30.4 ms** (30.0–30.6 ms, n=34) | 1.30× | 33× | 53× | 740 µs |
+| Delete500: delete a todo of 500 | **1.25 ms** (1.21–1.31 ms, n=900) | **6.21 ms** (5.98–6.30 ms, n=900) | **7.94 ms** (7.81–8.02 ms, n=900) | **21.6 ms** (21.3–21.9 ms, n=300) | 4.96× | 6.34× | 17.3× | 5.41 ms |
+| Toggle500: tick a todo of 500 | **157 µs** (151–166 µs, n=900) | **556 µs** (551–616 µs, n=900) | **864 µs** (855–880 µs, n=900) | **1.65 ms** (1.64–1.67 ms, n=300) | 3.55× | 5.51× | 10.5× | 555 µs |
+| Type1000: type above 1000 rows | **24.6 µs** (21.5–28.1 µs, n=900) | **30.2 µs** (29.5–32.6 µs, n=900) | **68.9 µs** (67.4–70.8 µs, n=900) | **174 µs** (172–177 µs, n=300) | 1.23× | 2.80× | 7.1× | 31.4 µs |
+| OpenRows: open the 1000-row tab (first rows) | **2.07 ms** (2.00–2.41 ms, n=90) | **2.63 ms** (2.59–2.71 ms, n=90) | **4.36 ms** (4.14–4.72 ms, n=90) | **12.6 ms** (12.4–13.0 ms, n=30) | 1.27× | 2.11× | 6.1× | 2.60 ms |
+| OpenRows: the other 980 rows (timer ticks) | **36.2 ms** (35.2–37.4 ms, n=90) | **81.9 ms** (80.3–82.7 ms, n=90) | **117.3 ms** (116.0–118.3 ms, n=90) | **311 ms** (309–345 ms, n=30) | 2.26× | 3.24× | 8.6× | 75.0 ms |
+| MountRows: mount on the 1000-row tab | **2.80 ms** (2.43–3.17 ms, n=90) | **3.69 ms** (3.65–3.76 ms, n=90) | **15.9 ms** (15.7–16.7 ms, n=90) | **19.7 ms** (19.5–19.9 ms, n=30) | 1.32× | 5.69× | 7.0× | 3.53 ms |
+| MountRows: the other 980 rows (timer ticks) | **36.6 ms** (35.5–37.4 ms, n=90) | **83.6 ms** (81.6–84.6 ms, n=90) | **122.5 ms** (121.6–123.4 ms, n=90) | **328 ms** (326–330 ms, n=30) | 2.29× | 3.35× | 9.0× | 76.6 ms |
+| Load: new engine + evaluate the bundle | **589 µs** (555–649 µs, n=102) | **778 µs** (738–836 µs, n=102) | **19.5 ms** (19.1–20.1 ms, n=102) | **30.6 ms** (30.5–30.7 ms, n=34) | 1.32× | 33× | 52× | 743 µs |
+
+The bundle changed too: the renderer's `forget` (below) no longer writes
+to every removed node, which also made Hermes open the 1000-row tab
+faster (3.22 → 2.63 ms). Before the runtime changes (main at `74befea`,
+the earlier bundle), Tern took 1.65 ms for Delete500, 174 µs for
+Toggle500, 26.0 µs for Type1000, 4.60 ms to open the 1000-row tab (Hermes
+3.22 ms), 44.8 and 45.1 ms for the other rows, 3.18 ms to mount and
+579 µs to load.
 
 Hermes bytecode is the better Hermes everywhere (source is 1.3–4.4×
 slower, and 25× slower to load: it compiles the bundle on the device).
@@ -123,34 +133,35 @@ The Go benchmarks in `examples/native-todo/core` now also report the
 JavaScript part of what they time (`js-µs/op`, from `mobile.Timing.JS`:
 the calls into the bundle and their promise jobs, plus parsing the
 operations they return, in Go). Same machine, `go test -bench
-'OpenRows|MountRows|Delete500|Type1000|Toggle500' -count 3 ./core`:
+'OpenRows|MountRows|Delete500|Type1000|Toggle500' -count 6 ./core`,
+medians (spread ±0–3% unless noted), before (`74befea`) → after:
 
 | Benchmark | Whole step (JS + apply + layout + patches) | JavaScript in it | Replay above (JS only) |
 |---|---:|---:|---:|
-| Delete500 (del-µs/op) | 1.85 ms | 1.76 ms | 1.65 ms |
-| Toggle500 | 273 µs | 187 µs | 174 µs |
-| Type1000 | 61.6 µs | 26.8 µs | 26.0 µs |
-| OpenRows open (open-µs/op) | 7.49 ms | 5.10 ms | 4.60 ms |
-| OpenRows settle (settle-µs/op) | 60.7 ms | – | 44.8 ms |
-| MountRows (ns/op − settle) | 5.2 ms | – | 0.58 + 3.18 ms |
-| MountRows settle | 62.2 ms | – | 45.1 ms |
+| Delete500 (del-µs/op) | 1.86 → 1.47 ms | 1.77 → 1.38 ms | 1.65 → 1.25 ms |
+| Toggle500 | 272 → 252 µs | 186 → 165 µs | 174 → 157 µs |
+| Type1000 | 62.2 → 61.4 µs | 27.0 → 25.7 µs | 26.0 → 24.6 µs |
+| OpenRows open (open-µs/op) | 7.65 → 4.96 ms (±31% after: a few slow runs) | 5.18 → 2.49 ms (±46% after) | 4.60 → 2.07 ms |
+| OpenRows settle (settle-µs/op) | 61.1 → 52.5 ms | – | 44.8 → 36.2 ms |
+| MountRows settle | 62.0 → 53.4 ms | – | 45.1 → 36.6 ms |
 
-(Delete500's ns/op, 2.97 ms, also counts adding the todo back.) Delete500
-is JavaScript-bound: layout and patches are about 0.1 ms of its 1.85 ms.
+(Delete500's ns/op, 2.97 → 2.39 ms, also counts adding the todo back.)
+Delete500 is JavaScript-bound: layout and patches are about 0.1 ms of
+its 1.47 ms.
 
 ## Conclusion
 
-- **Tern's compiled Go is faster than Hermes on almost everything**, by
-  the most on the updates of a long list: Delete500 3.6×, Toggle500 3.2×,
-  rendering the rest of the 1000 rows 1.8×. On small updates (Type1000)
-  and the mount it is 1.1–1.2× faster, and it loads the bundle 1.3×
+- **Tern's compiled Go is faster than Hermes on every step**, by the
+  most on the updates of a long list: Delete500 5.0×, Toggle500 3.5×,
+  rendering the rest of the 1000 rows 2.3×. Opening the 1000-row tab,
+  typing and mounting are 1.2–1.3× faster, and it loads the bundle 1.3×
   faster than Hermes loads bytecode.
-- **Hermes is faster at one step: opening the 1000-row tab, 3.22 ms
-  against 4.60 ms (Tern 1.43× slower).** That step tears down the 500-todo
-  screen, and half of Tern's time there goes to one renderer function,
-  `forget` (below).
+- **Opening the 1000-row tab was the one step Hermes won** (3.22 against
+  4.60 ms) before the changes below; half of Tern's time there was the
+  renderer's `forget`. Now it is 2.07 ms against Hermes's 2.63 ms on
+  the new bundle.
 - **Hermes is no ceiling to chase for Delete500.** Running Svelte's own
-  work, Hermes takes 6.0 ms where Tern takes 1.65 ms. If React Native
+  work, Hermes takes 6.2 ms where Tern takes 1.25 ms. If React Native
   deletes a todo faster on the phone, that is because React does less
   work for it (a new array and a keyed diff), not because Hermes runs
   JavaScript faster: deleting one todo here is a `todos.splice` on
@@ -161,7 +172,42 @@ is JavaScript-bound: layout and patches are about 0.1 ms of its 1.85 ms.
 - QuickJS, the dev engine, is 7–13× slower than the compiled bundle on
   the updates; that is expected of pure-Go QuickJS and fine for dev mode.
 
+## What changed since
+
+On branch `runtime-calls`, measured after each change (`examples/native-todo`
+benchmarks, count 6, JavaScript of the step):
+
+| Change | Delete500 | OpenRows open | Toggle500 |
+|---|---:|---:|---:|
+| Before (`74befea`) | 1.77 ms | 5.18 ms | 186 µs |
+| Calls without `defer`, an atomic load per call or clearing argument slots; interrupts on a fuel counter | 1.66 ms | – | 177 µs |
+| Direct calls to top-level functions nothing assigns (`internal/native`) | 1.58 ms | 4.80 ms | 173 µs |
+| Built-in methods (`includes`, `indexOf`, `push`, `splice`, `Map`/`Set` `get`/`set`/`has`/`add`/`delete`) called without dispatch, and `fn.call` and prototype methods without lookup | 1.48 ms | 4.67 ms | 162 µs |
+| Caches for many shapes (a slot hint for own properties, up to four receiver shapes for a prototype property), and no dictionary shapes on `Object.prototype`, `Function.prototype`, `String.prototype` and the iterator prototypes | 1.38 ms | 3.66 ms | 163 µs |
+| The renderer's `forget` marks only the removed node | 1.37 ms | 2.47 ms | 164 µs |
+
+The dictionary shapes were the surprise: those prototypes had them since
+setup (a method defined, deleted and defined again under a symbol, and
+`Object.prototype` taken for a null-prototype map), so every
+`fn.call(…)` — Svelte calls `includes` and `indexOf` that way — and
+every read of an absent property was a lookup from scratch (1.9 million
+cache misses on `call` in one benchmark run).
+
+Tried and dropped: scanning a `Map` of up to 8 entries instead of
+hashing (no measurable change).
+
 ## Where Delete500's time goes in Tern
+
+The profile in this section is from before the changes above. After
+them (`cmd/jsprof`, 9.4 s of samples), builtins called are 40.5% of
+Delete500's JavaScript (`includes` over Svelte's dependency arrays alone
+`searchWords` 5.4% flat, the proxy `sources` and batch maps), property
+access 28.9%, the compiled code itself 16.7%, call dispatch 11.2% (it
+was 21.3%) and method lookup 0.2% (it was 11.4%). By function: the proxy
+`get` trap 15%, the runtime's `get` 11.8%, `update_record` 11.4%,
+`batch.capture` 6.5%, `prune_edges` 5.5%.
+
+Before the changes:
 
 `PROFILE=1 ./run.sh` records Delete500 alone (3000 deletions), replays it
 in the compiled bundle three times with `-cpuprofile` (samples labelled
@@ -211,6 +257,8 @@ more shapes than a site's two cache entries (own and own2) hold, so the
 often; `nodes.delete` is another 8%. That is the step where Hermes wins.
 
 ## Recommendation
+
+(Written before the changes above, which followed it in this order.)
 
 **Direct calls to known functions: the profile supports it, but it isn't
 the biggest lever.** Calls of a function by name are ~11% of Delete500's

@@ -1445,6 +1445,18 @@ On the iOS Simulator ("Tern Native Spike", Release, `-bench`, five alternating r
 
 The delete is 1.7 times faster, not 2. What is left is Svelte's own work, now at close to the engine's floor per operation: the `splice` through the `$state` proxy runs a `has`, `get` and `set` trap for each of the 499 todos after the deleted one, and each `set` updates a source, which reruns the row's effects and their dependency tracking. Of the delete's CPU time, entering and leaving calls is 18%, the inline caches themselves 10%, scanning the reaction arrays with `includes` and `indexOf` 13% and `Map` lookups 7%; Svelte makes about 440 new source objects per delete for the indices that move; and Go's garbage collector costs about 5% (the delete is that much faster with `GOGC=off`). Making calls cheaper still would need the compiler to call known functions directly instead of through `invoke`, which is a larger change.
 
+### Calls, built-in methods and caches
+
+A second round, guided by a yardstick against Hermes on the same bundle (`bench/hermes-yardstick`, which has the details and the numbers after each change):
+
+- `invoke` has no `defer` and no atomic load: an interrupt is checked on a fuel counter every 1024 calls (and at the depth limit), and `Try`, promise jobs and generators restore the call stack themselves when a panic passes through them.
+- The compiler calls top-level functions that nothing assigns as Go methods, with fixed parameters, when they don't use `arguments`, `new.target`, `yield` or `await`.
+- A method call finds `Array.prototype.includes`, `indexOf`, `push`, `splice` and `Map`/`Set` `get`, `set`, `has`, `add` and `delete` after the receiver's shape check and calls them directly; a method replaced on the prototype or the object, a proxy or a subclass with its own method takes the normal path.
+- Property caches keep the slot where an own property was found (objects built alike keep it, whatever is added after it) and up to four receiver shapes for a prototype property. `Object.prototype`, `Function.prototype`, `String.prototype` and the iterator prototypes had dictionary shapes since setup, which no cache keeps; they don't any more.
+- The renderer marks only the removed node of a removed subtree, not every node in it.
+
+Headless on an M4 (`go test -bench . ./core` in examples/native-todo, count 6, medians, JavaScript of the step): deleting the first of 500 todos 1.38 ms instead of 1.77 ms, opening the 1000-row screen 2.5 ms instead of 5.2 ms, ticking a todo 165 µs instead of 186 µs, rendering the rest of the 1000 rows 52.5 ms instead of 61.1 ms with layout. Server-side rendering with the same runtime is 2–5% faster (`benchmarks/vs-sveltekit/tern`). `internal/native/testdata/conformance/calls.js` checks the new paths against Node: exceptions and `finally` through calls, deep recursion, generators resumed deeper in the stack, direct calls with `this`, defaults, rest, `arguments`, shadowing and reassignment, built-ins replaced before and during a loop, proxies, subclasses, getters, and caches over many shapes; `native/js` tests that an interrupt fires in a tight loop and in deep recursion.
+
 ## Tests
 
 Everything runs headless with `go test`. No simulator is needed.

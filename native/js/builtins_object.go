@@ -222,12 +222,7 @@ func (rt *Realm) ObjectToString(v Value) string {
 func (o *Object) descriptor(rt *Realm, k PropKey) Value {
 	if o.array != nil {
 		if v, ok := o.GetOwn(k); ok {
-			d := rt.NewPlainObject()
-			d.Define("value", v)
-			d.Define("writable", !o.frozen && k != "length" || k == "length")
-			d.Define("enumerable", k != "length")
-			d.Define("configurable", k != "length" && !o.frozen)
-			return d
+			return rt.ObjAt(&rt.dataDescIC, "value", v, "writable", !o.frozen && k != "length" || k == "length", "enumerable", k != "length", "configurable", k != "length" && !o.frozen)
 		}
 	}
 	i := o.find(k)
@@ -235,17 +230,10 @@ func (o *Object) descriptor(rt *Realm, k PropKey) Value {
 		return Undefined
 	}
 	p := o.propAt(i)
-	d := rt.NewPlainObject()
 	if p.accessor {
-		d.Define("get", orUndefined(p.get))
-		d.Define("set", orUndefined(p.set))
-	} else {
-		d.Define("value", p.value)
-		d.Define("writable", p.writable)
+		return rt.ObjAt(&rt.accessorDescIC, "get", orUndefined(p.get), "set", orUndefined(p.set), "enumerable", p.enumerable, "configurable", p.configurable)
 	}
-	d.Define("enumerable", p.enumerable)
-	d.Define("configurable", p.configurable)
-	return d
+	return rt.ObjAt(&rt.dataDescIC, "value", p.value, "writable", p.writable, "enumerable", p.enumerable, "configurable", p.configurable)
 }
 
 func orUndefined(o *Object) Value {
@@ -262,7 +250,7 @@ func (rt *Realm) setupFunction() {
 	p := rt.FunctionPrototype
 	p.add(prop{key: "length", value: 0.0, configurable: true})
 	p.add(prop{key: "name", value: "", configurable: true})
-	rt.method(p, "call", 1, func(this Value, args []Value) Value {
+	rt.fnCall = rt.method(p, "call", 1, func(this Value, args []Value) Value {
 		var rest []Value
 		if len(args) > 1 {
 			rest = args[1:]

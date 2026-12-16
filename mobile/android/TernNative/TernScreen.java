@@ -737,6 +737,19 @@ public final class TernScreen extends FrameLayout {
         dlg.show();
     }
 
+    /**
+     * fade applies opacity and visibility: hidden, to every kind of view,
+     * so that a control styled opacity: 0, such as a file input over a
+     * drop zone, is invisible as in a browser and still takes taps.
+     */
+    private static void fade(View v, Spec s) {
+        float alpha = (float) (1 - s.fd);
+        if (v instanceof TernButton) ((TernButton) v).base = alpha;
+        if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
+        int vis = s.hd ? INVISIBLE : VISIBLE;
+        if (v.getVisibility() != vis) v.setVisibility(vis);
+    }
+
     private void configure(View v, Spec s) {
         setNode(v, s.n);
         if (v instanceof TernLabel) {
@@ -751,6 +764,7 @@ public final class TernScreen extends FrameLayout {
                 l.setEnabled(!s.off);
             }
             l.set(s.s, host.font(s.f, size), px, color, (float) (base * d));
+            fade(v, s);
             A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
@@ -767,6 +781,7 @@ public final class TernScreen extends FrameLayout {
             int[] in = sw.intrinsic();
             int cx = (int) Math.round((s.x + s.w / 2) * d), cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, cx - in[0] / 2, cy - in[1] / 2, in[0], in[1]);
+            fade(v, s);
             A11y.apply(this, v, s);
             return;
         }
@@ -779,6 +794,7 @@ public final class TernScreen extends FrameLayout {
             int h = sl.intrinsicHeight();
             int cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, (int) Math.round(s.x * d), cy - h / 2, (int) Math.round(s.w * d), h);
+            fade(v, s);
             A11y.apply(this, v, s);
             return;
         }
@@ -786,6 +802,7 @@ public final class TernScreen extends FrameLayout {
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);
+            fade(v, s);
             A11y.apply(this, v, s);
             return;
         }
@@ -797,11 +814,7 @@ public final class TernScreen extends FrameLayout {
                 else if (!shows && v.getBackground() != null) v.setBackground(null);
             }
         }
-        float alpha = (float) (1 - s.fd);
-        if (v instanceof TernButton) ((TernButton) v).base = alpha;
-        if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
-        int vis = s.hd ? INVISIBLE : VISIBLE;
-        if (v.getVisibility() != vis) v.setVisibility(vis);
+        fade(v, s);
         Layers.spin(v, s.sp);
         if (v instanceof AbsLayout) {
             AbsLayout a = (AbsLayout) v;

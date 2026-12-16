@@ -450,7 +450,7 @@ func (rt *Realm) regexpSearch(r *Object, s string) Value {
 	if err != nil || m == nil {
 		return -1.0
 	}
-	return float64(rt.utf16Offset(s, m.RuneIndex))
+	return Box(float64(rt.utf16Offset(s, m.RuneIndex)))
 }
 
 // advance moves past an empty match by one code unit, or one code point

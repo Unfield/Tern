@@ -47,6 +47,14 @@ type Realm struct {
 	jobs        []func()   // the Promise job queue
 	regexpCache map[string]*regexpData
 	templates   map[int]Value
+	trapICs     [numTraps]IC // see proxyData.trap
+	// The built-in iterators' next, and Map's and Set's iteration, for
+	// for…of to tell them apart (iteratorFor).
+	listNext, mapEntries, setValues *Object
+	fnCall                          *Object // Function.prototype.call, see CallIC
+	iterResultIC                    IC
+	// The shapes of property descriptors (see descriptor).
+	dataDescIC, accessorDescIC IC
 }
 
 // NewRealm makes a realm with the built-ins and an empty globalThis.

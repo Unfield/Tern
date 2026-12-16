@@ -535,6 +535,10 @@ function dispatch(id, type, detail) {
 				picker?.(c);
 				break;
 			}
+			if (c && isToggle(c) && !c.contains(target) && !c.disabled) {
+				toggle(c);
+				break;
+			}
 		}
 		if ((n.tag === "button" || n.tag === "input") && !n.disabled) {
 			if (submitsForm(n)) {
@@ -549,6 +553,22 @@ function dispatch(id, type, detail) {
 		if (form) submit(form, form.querySelectorAll("button, input").find((b) => submitsForm(b) && !b.disabled) ?? null);
 	}
 	return true;
+}
+function isToggle(n) {
+	const t = String(n.attrs.type ?? "").toLowerCase();
+	return n.tag === "input" && (t === "checkbox" || t === "radio");
+}
+function toggle(c) {
+	if (String(c.attrs.type).toLowerCase() === "radio" && c.checked) {
+		fire(c, "click");
+		return;
+	}
+	if (c.checked) removeAttr(c, "checked");
+	else setAttr(c, "checked", true);
+	if (c.attrs.indeterminate != null && c.attrs.indeterminate !== false) removeAttr(c, "indeterminate");
+	fire(c, "click");
+	fire(c, "input");
+	fire(c, "change");
 }
 /** The element with the given id attribute, on any screen, or null. Experimental. */
 function byId(id) {
@@ -717,7 +737,7 @@ var init_renderer = __esmMin((() => {
 			for (let n = other; n; n = n.parent) if (n === this) return true;
 			return false;
 		}
-		/** Shows the keyboard for a text field. */
+		/** Shows the keyboard for a text field, and moves VoiceOver's or TalkBack's focus to the element. */
 		focus() {
 			if (this.kind === "element") {
 				focused = this;
@@ -839,6 +859,7 @@ var init_renderer = __esmMin((() => {
 		showModal() {
 			if (!this.open) setAttr(this, "open", "");
 			if (this.attrs["tern-modal"] == null) setAttr(this, "tern-modal", "");
+			this.querySelector("[autofocus]")?.focus();
 		}
 		close(returnValue) {
 			if (!this.open) return;

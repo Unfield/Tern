@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Layout: `place-items`, `place-self` and `place-content` set their `align-*` and `justify-*` longhands, so `place-items` on a flex container now aligns its items as in browsers. Before, PDF documents ignored it on flex containers.
 - Tern Native: a gradient background that only draws hairlines (a color up to 2px, then `transparent`) shows no color instead of its first one.
+- Tern Native: the compiled JavaScript runtime is faster, mostly in what Svelte does per item of a long list. Calls pass their arguments without allocating, `fn.call(…)` calls `fn` directly, inline caches answer own properties and methods one prototype up without walking the chain and keep a second shape, proxies' traps are cached, numbers box without allocating for most values, comparisons with literals and `typeof`, bitwise tests and object literals compile to direct code, and `Map`/`Set` are an ordered hash table iterated without result objects. Deleting the first of 500 todos takes 1.9 ms in Go instead of 3.1 ms headless (M4), 2.3 instead of 3.7 ms on the iOS Simulator and 3.0 instead of 3.9 ms in the Android emulator; typing on the 1000-row screen is 40% faster, opening it 20%, and allocations per delete drop from 33k to 10k (docs/native.md, Numbers).
+
+### Fixed
+
+- Tern Native on Android: `<input type="password">` showed its text: the single-line setting replaced the password masking. It is masked as on iOS, also when the type changes at runtime (Tern UI's `KeyValueEditor` show/hide).
+- Tern Native: a control styled `opacity: 0` (Tern UI's `FileUpload` input over its drop zone) showed on Android, where file inputs, switches, sliders and shapes ignored `opacity` and `visibility: hidden`, and on iOS it took no taps, as UIKit skips views under 1% alpha, and a press made it visible. Both platforms now keep it invisible and tappable, as browsers do.
 
 ## [1.32.0] - 2026-12-16
 

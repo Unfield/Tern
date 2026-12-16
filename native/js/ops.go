@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"unsafe"
 )
 
 // Get is v[key] for any value: objects, and primitives through their
@@ -197,9 +198,16 @@ func Mod(a, b Value) Value {
 		return new(big.Int).Rem(bx, by) // the dividend's sign
 	}
 	if math.IsInf(y, 0) && !math.IsInf(x, 0) {
-		return x
+		return Box(x)
 	}
-	return math.Mod(x, y)
+	if i, j := int64(x), int64(y); float64(i) == x && float64(j) == y && j != 0 && i > -1<<53 && i < 1<<53 && j > -1<<53 && j < 1<<53 {
+		// Integers, as i % n mostly has: no division of floats.
+		if r := i % j; r != 0 || !math.Signbit(x) {
+			return Box(float64(r))
+		}
+		return NegZero // the dividend's sign, as -4 % 2 is -0
+	}
+	return Box(math.Mod(x, y))
 }
 
 // Pow is **, where JavaScript differs from math.Pow: 1 ** NaN and
@@ -218,7 +226,7 @@ func Pow(a, b Value) Value {
 	if math.Abs(x) == 1 && math.IsInf(y, 0) {
 		return math.NaN()
 	}
-	return math.Pow(x, y)
+	return Box(math.Pow(x, y))
 }
 
 // Neg is unary -.
@@ -226,7 +234,7 @@ func Neg(a Value) Value {
 	if b, ok := ToPrimitive(a, "number").(*big.Int); ok {
 		return new(big.Int).Neg(b)
 	}
-	return -ToNumber(a)
+	return Box(-ToNumber(a))
 }
 
 // Plus is unary +.
@@ -234,14 +242,58 @@ func Plus(a Value) Value { return Box(ToNumber(a)) }
 
 // BitAnd is &.
 func BitAnd(a, b Value) Value {
+	if i, j, ok := int32s(a, b); ok {
+		return Box(float64(i & j))
+	}
 	if x, y, ok := bigintOperands(a, b); ok {
 		return new(big.Int).And(x, y)
 	}
 	return Box(float64(ToInt32(a) & ToInt32(b)))
 }
 
+// int32s is the bitwise operators' common case: two numbers that are
+// int32s already, as flags are.
+func int32s(a, b Value) (int32, int32, bool) {
+	x, ok := a.(float64)
+	if !ok {
+		return 0, 0, false
+	}
+	y, ok := b.(float64)
+	if !ok {
+		return 0, 0, false
+	}
+	i, j := int32(x), int32(y)
+	return i, j, float64(i) == x && float64(j) == y
+}
+
+// BitAndIs is (a & b) === n for a number literal n, without boxing the
+// result: Svelte tests its flags this way all the time.
+func BitAndIs(a, b Value, n float64) bool {
+	if i, j, ok := int32s(a, b); ok {
+		return float64(i&j) == n
+	}
+	if _, _, ok := bigintOperands(a, b); ok {
+		return false // a BigInt is never === a number
+	}
+	return float64(ToInt32(a)&ToInt32(b)) == n
+}
+
+// BitAndTruthy is a & b as a condition.
+func BitAndTruthy(a, b Value) bool {
+	if i, j, ok := int32s(a, b); ok {
+		return i&j != 0
+	}
+	if x, y, ok := bigintOperands(a, b); ok {
+		return new(big.Int).And(x, y).Sign() != 0
+	}
+	return ToInt32(a)&ToInt32(b) != 0
+}
+
 // BitOr is |.
 func BitOr(a, b Value) Value {
+	if i, j, ok := int32s(a, b); ok {
+		return Box(float64(i | j))
+	}
 	if x, y, ok := bigintOperands(a, b); ok {
 		return new(big.Int).Or(x, y)
 	}
@@ -250,6 +302,9 @@ func BitOr(a, b Value) Value {
 
 // BitXor is ^.
 func BitXor(a, b Value) Value {
+	if i, j, ok := int32s(a, b); ok {
+		return Box(float64(i ^ j))
+	}
 	if x, y, ok := bigintOperands(a, b); ok {
 		return new(big.Int).Xor(x, y)
 	}
@@ -285,16 +340,25 @@ func UShr(a, b Value) Value { return Box(float64(ToUint32(a) >> (ToUint32(b) & 3
 
 // StrictEquals is ===.
 func StrictEquals(a, b Value) bool {
-	switch x := a.(type) {
-	case *big.Int:
-		y, ok := b.(*big.Int)
-		return ok && x.Cmp(y) == 0
-	case float64:
-		y, ok := b.(float64)
-		return ok && x == y // NaN != NaN, and 0 == -0
-	case string:
-		y, ok := b.(string)
-		return ok && x == y
+	// By the interfaces' words: values of different types are never
+	// equal, and objects, symbols, undefined and null are equal by type
+	// and pointer, without the runtime's equality call.
+	ea, eb := (*eface)(unsafe.Pointer(&a)), (*eface)(unsafe.Pointer(&b))
+	if ea.typ != eb.typ {
+		return false
+	}
+	switch ea.typ {
+	case objectType, symbolType:
+		return ea.data == eb.data
+	case float64Type:
+		return *(*float64)(ea.data) == *(*float64)(eb.data) // NaN != NaN, and 0 == -0
+	case stringType:
+		return *(*string)(ea.data) == *(*string)(eb.data)
+	case undefinedTyp, nullTyp:
+		return true
+	}
+	if x, ok := a.(*big.Int); ok {
+		return x.Cmp(b.(*big.Int)) == 0
 	}
 	return a == b
 }

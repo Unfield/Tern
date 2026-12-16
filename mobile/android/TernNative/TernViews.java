@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -54,7 +55,7 @@ final class TernButton extends AbsLayout {
     @Override
     public void setPressed(boolean pressed) {
         super.setPressed(pressed);
-        setAlpha(pressed ? 0.6f : base);
+        setAlpha(pressed ? base * 0.6f : base);
     }
 
     /** The alpha the CSS gives it (opacity). */
@@ -145,8 +146,17 @@ final class TernField extends EditText implements TernView {
             case "tel": in = InputType.TYPE_CLASS_PHONE; break;
             default: in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
         }
-        setInputType(in);
+        // setSingleLine replaces the transformation method, so it goes
+        // first: after it, setInputType's password masking would be lost
+        // and a password show as plain text. The field keeps its font
+        // and cursor, which setInputType changes.
+        Typeface face = getTypeface();
+        int start = getSelectionStart(), end = getSelectionEnd();
         setSingleLine(true);
+        setInputType(in);
+        setTransformationMethod(t.equals("password") ? PasswordTransformationMethod.getInstance() : null);
+        if (face != null) setTypeface(face);
+        if (start >= 0 && end >= 0 && end <= length()) setSelection(start, end);
         if (t.equals("email")) setAutofillHints(View.AUTOFILL_HINT_USERNAME);
         else if (t.equals("password")) setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
     }

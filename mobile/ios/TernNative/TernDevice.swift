@@ -49,8 +49,14 @@ public final class TernFileButton: UIControl, TernView {
         super.layoutSubviews()
         label.frame = bounds
     }
+    /// The alpha the CSS gives it (opacity); a press dims it from there.
+    var base: CGFloat = 1 { didSet { alpha = isHighlighted ? base * 0.5 : base } }
     public override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.5 : 1 }
+        didSet { alpha = isHighlighted ? base * 0.5 : base }
+    }
+    // A file input styled opacity: 0 over a drop zone still opens the picker.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
     }
     public override var isEnabled: Bool {
         didSet { label.textColor = isEnabled ? tintColor : .secondaryLabel }

@@ -102,7 +102,7 @@ func (rt *Realm) setupString() {
 		if u < 0 {
 			return nan
 		}
-		return float64(u)
+		return Box(float64(u))
 	})
 	str("codePointAt", 1, func(s string, args []Value) Value {
 		u := Units(s)
@@ -112,9 +112,9 @@ func (rt *Realm) setupString() {
 		}
 		c := u[i]
 		if c >= 0xD800 && c <= 0xDBFF && i+1 < len(u) && u[i+1] >= 0xDC00 && u[i+1] <= 0xDFFF {
-			return float64((rune(c)-0xD800)<<10 + (rune(u[i+1]) - 0xDC00) + 0x10000)
+			return Box(float64((rune(c)-0xD800)<<10 + (rune(u[i+1]) - 0xDC00) + 0x10000))
 		}
-		return float64(c)
+		return Box(float64(c))
 	})
 	str("concat", 1, func(s string, args []Value) Value {
 		for _, a := range args {
@@ -144,7 +144,7 @@ func (rt *Realm) setupString() {
 		return rt.Index16(s, sub, int(max(0, ToIntegerOrInfinity(Arg(args, 1))))) >= 0
 	})
 	str("indexOf", 1, func(s string, args []Value) Value {
-		return float64(rt.Index16(s, ToString(Arg(args, 0)), int(max(0, ToIntegerOrInfinity(Arg(args, 1))))))
+		return Box(float64(rt.Index16(s, ToString(Arg(args, 0)), int(max(0, ToIntegerOrInfinity(Arg(args, 1)))))))
 	})
 	str("lastIndexOf", 1, func(s string, args []Value) Value {
 		u, v := Units(s), Units(ToString(Arg(args, 0)))
@@ -161,7 +161,7 @@ func (rt *Realm) setupString() {
 				}
 			}
 			if match {
-				return float64(i)
+				return Box(float64(i))
 			}
 		}
 		return -1.0
@@ -229,7 +229,7 @@ func (rt *Realm) setupString() {
 		panic(RangeErrorf("The normalization form should be one of NFC, NFD, NFKC, NFKD."))
 	})
 	str("localeCompare", 1, func(s string, args []Value) Value {
-		return float64(rt.localeCompare(s, ToString(Arg(args, 0))))
+		return Box(float64(rt.localeCompare(s, ToString(Arg(args, 0)))))
 	})
 	str("split", 2, func(s string, args []Value) Value {
 		sep := Arg(args, 0)

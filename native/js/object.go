@@ -502,7 +502,7 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 	if !ok {
 		panic(TypeErrorf("Cannot create property '%s' on %s", keyName(key), Typeof(receiver)))
 	}
-	if r.proxyOf() != nil && r.proxyOf().trap("defineProperty") == nil {
+	if r.proxyOf() != nil && r.proxyOf().trap(trapDefineProperty) == nil {
 		// Receiver.[[DefineOwnProperty]] on a proxy without the trap is
 		// its target's: new Proxy([], {}) then p[0] = v writes the array.
 		r.proxyOf().target.SetFrom(key, v, r.proxyOf().target)
@@ -739,7 +739,7 @@ func (o *Object) OwnKeys(onlyEnumerable, withSymbols bool) []PropKey {
 
 // indexKey is the key of an array index, as a Value.
 func indexKey(i int) PropKey {
-	if i < len(intKeys) {
+	if i >= 0 && i < len(intKeys) {
 		return intKeys[i]
 	}
 	return Itoa(i)

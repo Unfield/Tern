@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="Tern Dev"
         android:theme="@style/TernTheme"
@@ -17,6 +18,7 @@
         android:usesCleartextTraffic="true">
         <meta-data android:name="TernDevURL" android:value="http://mac.local:8790" />
         <meta-data android:name="land.tern.module.secureStorage" android:value="land.tern.modules.SecureStorageModule" />
+        <receiver android:name="land.tern.host.TernNotificationReceiver" android:exported="false" />
         <activity
             android:name="land.tern.host.TernActivity"
             android:exported="true"

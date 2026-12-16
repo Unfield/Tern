@@ -120,6 +120,12 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
                  capture: args["capture"] as? String)
         default:
+            if api.hasPrefix("notify.") || api.hasPrefix("push.") {
+                // Notifications and push (TernNotifications.swift).
+                let g = generation
+                TernNotifications.shared.handle(id, api, args) { [weak self] v in self?.answer(id, v, generation: g) }
+                return
+            }
             fail(id, "NotSupportedError", "\(api) is not supported")
         }
     }

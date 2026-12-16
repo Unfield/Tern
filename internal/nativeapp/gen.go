@@ -431,6 +431,28 @@ func Answer(id int, answer string) { bridge.Answer(id, answer) }
 // Emit delivers an event of native module mod's glue: value is JSON.
 func Emit(mod, event, value string) { bridge.Emit(mod, event, value) }
 
+// SetNotificationPermission says what Notification.permission is
+// (granted, denied or default): before Start, and when it may have
+// changed.
+func SetNotificationPermission(state string) { bridge.SetNotificationPermission(state) }
+
+// Notice delivers what happened to a notification: kind click, push or
+// pushsubscriptionchange, body JSON (package mobile's notify.go). Before
+// Start, the app gets it when it starts.
+func Notice(kind, body string) error { return bridge.Notify(kind, body) }
+
+// PushKeys returns the app's Web Push keys ({"p256dh", "auth"}), kept
+// in dir, making them the first time.
+func PushKeys(dir string) (string, error) { return mobile.PushKeys(dir) }
+
+// DeletePushKeys forgets the app's Web Push keys in dir.
+func DeletePushKeys(dir string) error { return mobile.DeletePushKeys(dir) }
+
+// DecryptPush decrypts a Web Push message (base64) with the keys in dir
+// and returns its payload, {title, body, tag, url, data}, as JSON. It
+// needs no running app.
+func DecryptPush(dir, body string) (string, error) { return mobile.DecryptPush(dir, body) }
+
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
 
@@ -488,6 +510,27 @@ func (l *plist) set(k string, v any) {
 		l.keys = append(l.keys, k)
 	}
 	l.vals[k] = v
+}
+
+// addList adds v to the list at k, keeping what modules put there.
+func (l *plist) addList(k string, v string) {
+	var list []string
+	switch old := l.vals[k].(type) {
+	case []string:
+		list = append(list, old...)
+	case []any:
+		for _, x := range old {
+			if s, ok := x.(string); ok {
+				list = append(list, s)
+			}
+		}
+	}
+	for _, x := range list {
+		if x == v {
+			return
+		}
+	}
+	l.set(k, append(list, v))
 }
 
 // iosOrientations are UISupportedInterfaceOrientations for mobile.orientation.
@@ -551,6 +594,12 @@ func (p *Project) info(launch bool) (*plist, error) {
 	if len(glue) > 0 {
 		l.set("TernModules", glue)
 	}
+	if c.Push.Enabled {
+		// Push (mobile.push): background pushes wake the app, and the host
+		// builds the subscription's endpoint for APNs' environment.
+		l.addList("UIBackgroundModes", "remote-notification")
+		l.set("TernPushEnvironment", c.Push.Environment)
+	}
 	if !p.Dev && strings.HasPrefix(c.Server, "http://") {
 		// The app's server is plain HTTP (tern.json: mobile.server), on
 		// the local network: images load through URLSession.
@@ -565,6 +614,14 @@ func (p *Project) info(launch bool) (*plist, error) {
 	}
 	if !p.Dev {
 		for _, k := range sortedKeys(c.IOS.Info) {
+			if modes, ok := c.IOS.Info[k].([]any); ok && k == "UIBackgroundModes" {
+				for _, m := range modes {
+					if s, ok := m.(string); ok {
+						l.addList(k, s)
+					}
+				}
+				continue
+			}
 			l.set(k, c.IOS.Info[k])
 		}
 	}
@@ -622,6 +679,12 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon\n")
 	} else {
 		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: \"\"\n")
+	}
+	if p.Config.Push.Enabled {
+		// APNs: the provisioning profile must have the Push Notifications
+		// capability (automatic signing adds it).
+		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
+		fmt.Fprintf(&b, "        aps-environment: %s\n", q(p.Config.Push.Environment))
 	}
 	b.WriteString("    info:\n      path: Info.plist\n      properties:\n")
 	for _, k := range info.keys {

@@ -28,6 +28,9 @@ type Bridge struct {
 	trim          *trimmer
 	// pre is the realm Prepare is making, for the first Start.
 	pre chan *js.Realm
+	// notices are notifications' events that came before the app started
+	// (notify.go).
+	notices [][2]string
 }
 
 // NewBridge returns a bridge that starts apps with opts. It sets the Go
@@ -204,6 +207,7 @@ func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
 	}
 	b.app = a
 	b.fonts = a.FontFiles()
+	b.deliverNotices()
 	return append(p, a.RestoreScroll(keep)...), nil
 }
 

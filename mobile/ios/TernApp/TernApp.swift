@@ -16,7 +16,31 @@ import UIKit
 }
 
 @main
-final class TernAppDelegate: UIResponder, UIApplicationDelegate {}
+final class TernAppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Before launch ends, so that a tap on a notification that
+        // launched the app reaches it (TernNotifications.swift).
+        TernNotifications.shared.install()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        TernNotifications.shared.registered(deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        TernNotifications.shared.failed(error)
+    }
+
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        TernNotifications.shared.received(userInfo)
+        // The app's push listeners run at the next tick.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { done(.newData) }
+    }
+}
 
 final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?

@@ -94,6 +94,8 @@ public final class TernHost {
     final Activity activity;
     /** The web's device APIs: location, clipboard, sharing, files. */
     public final TernDevice device;
+    /** Notifications and push (TernNotifications.java). */
+    public final TernNotifications notifications;
     /** Native modules' glue (TernModules.java). */
     public final TernModules modules;
     private final float d;
@@ -145,6 +147,7 @@ public final class TernHost {
     public TernHost(Activity activity) {
         this.activity = activity;
         this.device = new TernDevice(this);
+        this.notifications = new TernNotifications(this);
         this.modules = new TernModules(this);
         // Start needs the content's size, which comes after the first
         // layout: meanwhile the app's modules run on another thread.
@@ -382,6 +385,7 @@ public final class TernHost {
         Ternnative.setWaker(this::wake);
         Ternnative.setDark(phoneDark);
         device.start();
+        notifications.start();
         startDev();
         vw = w;
         vh = h;

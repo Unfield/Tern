@@ -147,6 +147,28 @@ func Answer(id int, answer string) { bridge.Answer(id, answer) }
 // Emit delivers an event of native module mod's glue: value is JSON.
 func Emit(mod, event, value string) { bridge.Emit(mod, event, value) }
 
+// SetNotificationPermission says what Notification.permission is
+// (granted, denied or default): before Start, and when it may have
+// changed.
+func SetNotificationPermission(state string) { bridge.SetNotificationPermission(state) }
+
+// Notice delivers what happened to a notification: kind click, push or
+// pushsubscriptionchange, body JSON (package mobile's notify.go). Before
+// Start, the app gets it when it starts.
+func Notice(kind, body string) error { return bridge.Notify(kind, body) }
+
+// PushKeys returns the app's Web Push keys ({"p256dh", "auth"}), kept
+// in dir, making them the first time.
+func PushKeys(dir string) (string, error) { return mobile.PushKeys(dir) }
+
+// DeletePushKeys forgets the app's Web Push keys in dir.
+func DeletePushKeys(dir string) error { return mobile.DeletePushKeys(dir) }
+
+// DecryptPush decrypts a Web Push message (base64) with the keys in dir
+// and returns its payload, {title, body, tag, url, data}, as JSON. It
+// needs no running app.
+func DecryptPush(dir, body string) (string, error) { return mobile.DecryptPush(dir, body) }
+
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
 

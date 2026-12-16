@@ -67,10 +67,19 @@ public class TernActivity extends Activity {
     protected void onResume() {
         super.onResume();
         host.device.resumed();
+        host.notifications.refresh();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        // A tap on a notification while the app runs.
+        host.notifications.intent(intent);
     }
 
     @Override
     protected void onDestroy() {
+        host.notifications.stop();
         host.device.stop();
         host.modules.stop();
         super.onDestroy();

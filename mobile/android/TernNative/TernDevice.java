@@ -193,13 +193,21 @@ public final class TernDevice {
                 pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"));
                 break;
             default:
+                if (api.startsWith("notify.") || api.startsWith("push.")) {
+                    // Notifications and push (TernNotifications.java).
+                    int gen = generation;
+                    host.notifications.handle(api, a, o -> {
+                        if (gen == generation) answer(id, o);
+                    });
+                    break;
+                }
                 fail(id, "NotSupportedError", api + " is not supported", 0);
         }
     }
 
     // Answers.
 
-    private static JSONObject value(Object v) {
+    static JSONObject value(Object v) {
         JSONObject o = new JSONObject();
         try {
             o.put("value", v);
@@ -217,6 +225,16 @@ public final class TernDevice {
         main.post(() -> {
             if (gen == generation) answer(id, o);
         });
+    }
+
+    static JSONObject error(String name, String message) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("error", name);
+            o.put("message", message);
+        } catch (JSONException ignored) {
+        }
+        return o;
     }
 
     private void fail(int id, String name, String message, int code) {
@@ -355,6 +373,7 @@ public final class TernDevice {
     }
 
     void permissionsResult(int request, String[] permissions, int[] results) {
+        if (host.notifications.permissionsResult(request)) return;
         if (request != REQ_LOCATION) return;
         Map<Integer, double[]> waiting = new HashMap<>(waitingForPermission);
         waitingForPermission.clear();

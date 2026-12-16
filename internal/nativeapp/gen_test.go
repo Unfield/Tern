@@ -81,8 +81,8 @@ func testProject(t *testing.T, dev bool) *Project {
 			"icon": {"image": "assets/icon.png", "background": "#1e50c8"},
 			"splash": {"background": "#f4f5f7", "darkBackground": "#101114", "image": "assets/splash.png", "imageWidth": 120},
 			"permissions": {"camera": false, "bluetooth": "Verbindet den Scanner."},
-			"modules": ["example.com/todos/native/scanner"],
-			"ios": {"sources": ["ios/Extra"], "team": "ABCDE12345", "info": {"ITSAppUsesNonExemptEncryption": false}},
+			"modules": ["example.com/todos/native/scanner"], "push": true,
+			"ios": {"sources": ["ios/Extra"], "team": "ABCDE12345", "info": {"ITSAppUsesNonExemptEncryption": false, "UIBackgroundModes": ["audio"]}},
 			"android": {"permissions": ["android.permission.RECORD_AUDIO"],
 				"application": ["<meta-data android:name=\"com.example.key\" android:value=\"x\" />"]}}
 	}`), 0o644)
@@ -193,6 +193,32 @@ func TestConfig(t *testing.T) {
 	if yml, manifest := genBoth(t, p); strings.Contains(yml, "NSLocation") || strings.Contains(manifest, "LOCATION") ||
 		!strings.Contains(yml, "NSCameraUsageDescription: \""+defaultCameraReason) {
 		t.Errorf("location off:\n%s\n%s", yml, manifest)
+	}
+	// Push: production for the App Store; notifications off leaves out
+	// Android's runtime permission.
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"push": {"environment": "production"}, "permissions": {"notifications": false}}}`), 0o644)
+	c, err = LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Config = c
+	if yml, manifest := genBoth(t, p); !strings.Contains(yml, `aps-environment: "production"`) || !strings.Contains(yml, `TernPushEnvironment: "production"`) ||
+		!strings.Contains(yml, `UIBackgroundModes: ["remote-notification"]`) || strings.Contains(manifest, "POST_NOTIFICATIONS") ||
+		!strings.Contains(manifest, "TernPushReceiver") || !strings.Contains(manifest, "distributor.REGISTER") {
+		t.Errorf("push in production:\n%s\n%s", yml, manifest)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {}}`), 0o644)
+	c, _ = LoadConfig(dir)
+	p.Config = c
+	if yml, manifest := genBoth(t, p); strings.Contains(yml, "aps-environment") || strings.Contains(manifest, "TernPushReceiver") ||
+		!strings.Contains(manifest, "POST_NOTIFICATIONS") || !strings.Contains(manifest, "TernNotificationReceiver") {
+		t.Errorf("without push:\n%s\n%s", yml, manifest)
+	}
+	for _, bad := range []string{`{"mobile": {"push": {"environment": "staging"}}}`, `{"mobile": {"push": "yes"}}`} {
+		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
+		if _, err := LoadConfig(dir); err == nil {
+			t.Errorf("%s: no error", bad)
+		}
 	}
 	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"permissions": {"location": 3}}}`), 0o644)
 	if _, err := LoadConfig(dir); err == nil {

@@ -1302,9 +1302,9 @@ The bundle in QuickJS compared with compiled Go, headless on the M4 (`go test -b
 
 | | Compiled Go | QuickJS |
 |---|---|---|
-| Tick a todo in a list of 500 | 0.44 ms | 1.7 ms |
-| Type in the field on the 1000-row screen | 0.12 ms | 0.22 ms |
-| Start and mount 500 todos | 36 ms | 148 ms |
+| Tick a todo in a list of 500 | 0.22 ms | 1.6 ms |
+| Type in the field on the 1000-row screen | 0.04 ms | 0.09 ms |
+| Mount 500 todos | 5.2 ms | 50 ms |
 
 ### Release
 
@@ -1415,6 +1415,35 @@ Why Android's PSS didn't drop after the bench: Go returns freed heap pages with 
 What is left is mostly the same as on iOS: about 26 MB of live Go heap for the 1000-row screen and 18 MB of mapped code (`libgojni.so`), plus Android's own native heap (about 26 MB after scrolling: render nodes and text layouts of up to 350 views) and the Java heap (5 MB).
 
 Deleting a todo from 500 is almost all JavaScript: Svelte's `splice` through the `$state` proxy (a `has`, `get` and `set` trap for each of the 499 todos after it) and the effects and deriveds it reruns; layout and diffing take 0.1 ms. Svelte's dependency tracking searches arrays of up to a thousand signals with `includes` once for each signal (`update_reaction`, `prune_edges`), which made `Array.prototype.includes` the single hottest function. It now compares an object with the elements' two machine words, four elements a step (2.8 times faster on 1000 elements). Headless on an M4 (`BenchmarkDelete500`, count 5): the delete takes 3.13 ms instead of 3.54 ms; Type1000, Toggle500, Scroll1000 and MountTodos are unchanged, MountRows and OpenRows 3% faster. In the emulator the delete's Go time is 4.4–6.1 ms (median of five, three runs) before and after: the emulator's noise is larger than the gain. The rest is the cost of each trap call in the compiled engine.
+
+### Faster compiled JavaScript
+
+Profiling the delete (`go test -bench Delete500 -cpuprofile`, the delete step labeled with `pprof.Do`) showed where a delete's 3.1 ms went: about 48,000 JavaScript calls at 16 ns each before the callee did anything, 82,000 property reads through the inline caches at 8 ns, 5,000 proxy traps that looked their handler up by name, 33,000 allocations (a quarter of them boxing Svelte's flag numbers after `ToInt32` went through `math.Mod`, more for array iterator results, the keys of moved elements, and `Map`'s Go map growing), and `includes`/`indexOf` scanning Svelte's reaction arrays (0.2 ms). What changed, all generic:
+
+- Calls copy their arguments to the realm's stack without `append`'s checks (16 to 8 ns for a call), and `fn.call(this, …)` calls `fn` without `Function.prototype.call`'s own frame (Svelte calls `includes` and `indexOf` that way).
+- `GetIC` and `SetIC` answer an own data property themselves (8 to 1.7 ns) and keep a second shape for sites that see two kinds of objects (Svelte's sources and deriveds); a method one prototype up is found without walking the chain; fresh arrays and objects without own properties are cached by their prototype's root shape; proxies go straight to their trap, and the trap's lookup on the handler is cached.
+- `js.Box` gives small integers from a table and other numbers from a 4096-entry cache of immutable boxes, so most numbers box without allocating; `ToInt32` and the bitwise operators take int32s directly, `%` of integers skips `fmod`, `++`/`--` box once, and `typeof` returns a preallocated string.
+- The compiler emits direct checks for comparisons with literals (`=== null`, `=== undefined`, `== null`, numbers, strings, booleans, `typeof x === "…"`), `(a & b) === n` and `if (a & b)`, and makes object literals with a cached shape and inline slots.
+- `Map` and `Set` are an insertion-ordered table with open addressing (entries in a slice, a hash table of indices, tombstones compacted when it grows); `for…of` over them and over arrays steps without result objects, and built-in iterators share one `next` on their prototype.
+
+`internal/native/testdata/conformance/fast_paths.js` checks each of these against Node: comparisons with every kind of value, int32 edges, `-0` from `%`, shapes that change under a cache, replaced prototype methods and a replaced `Function.prototype.call`, proxy handlers that change, iterators with a replaced `next`, and `Map`/`Set` with `NaN`, `-0`, deletes, iteration while changing and 900 entries.
+
+Headless on an M4 (`go test -bench . ./core` in examples/native-todo, five alternating runs of main and the change, medians):
+
+| | Before | After | Allocations before / after |
+|---|---|---|---|
+| Delete the first of 500 todos (the delete step) | 3.12 ms | 1.87 ms | 33,374 / 10,176 per run |
+| Delete500 (delete, add again, layout) | 4.79 ms | 2.98 ms | |
+| Type1000 | 104 µs | 63 µs | 1,467 / 368 |
+| Toggle500 | 413 µs | 272 µs | 3,688 / 1,992 |
+| Scroll1000 | 22.1 µs | 22.0 µs | 174 / 174 |
+| MountTodos | 2.30 ms | 2.07 ms | 31,681 / 26,689 |
+| MountRows | 88.4 ms | 67.5 ms | 803k / 576k |
+| OpenRows | 159 ms | 128 ms | 1.48M / 1.15M |
+
+On the iOS Simulator ("Tern Native Spike", Release, `-bench`, five alternating runs each) the delete's Go time is 2.28–2.42 ms instead of 3.37–3.75 ms (one run of main at 11.6 ms left out), ticking a row 0.50–0.54 ms instead of 0.76–0.84 ms and typing 0.10 ms instead of 0.14–0.15 ms. In the Android emulator (`tern36`, release APK) the delete takes 2.55–3.04 ms instead of 3.57–4.89 ms, toggling a todo 0.67–0.77 ms instead of 0.81–1.08 ms.
+
+The delete is 1.7 times faster, not 2. What is left is Svelte's own work, now at close to the engine's floor per operation: the `splice` through the `$state` proxy runs a `has`, `get` and `set` trap for each of the 499 todos after the deleted one, and each `set` updates a source, which reruns the row's effects and their dependency tracking. Of the delete's CPU time, entering and leaving calls is 18%, the inline caches themselves 10%, scanning the reaction arrays with `includes` and `indexOf` 13% and `Map` lookups 7%; Svelte makes about 440 new source objects per delete for the indices that move; and Go's garbage collector costs about 5% (the delete is that much faster with `GOGC=off`). Making calls cheaper still would need the compiler to call known functions directly instead of through `invoke`, which is a larger change.
 
 ## Tests
 

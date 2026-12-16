@@ -14,22 +14,33 @@ package nativeapp
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/Unfield/Tern/mobile/module"
 )
 
-// Config is the "mobile" section of tern.json.
+// Config is the "mobile" section of tern.json: the app's native settings
+// (docs/native.md, "App config"). LoadConfig fills in the defaults and
+// checks it; ResolvePermissions checks the permissions against the
+// built-in ones and the app's modules'.
 type Config struct {
 	// Name is the app's name on the home screen. Default: the
 	// directory's name.
 	Name string `json:"name"`
 	// BundleID is the app's bundle identifier, such as
-	// com.example.todos. tern native build needs it.
+	// com.example.todos. tern native build needs it. Android's
+	// application ID is the same, unless android.applicationId says
+	// otherwise.
 	BundleID string `json:"bundleId"`
 	// Entry is the native entry, which calls createNativeApp. Default:
 	// src/native.js if there is one; otherwise, for an app with pages
@@ -42,22 +53,38 @@ type Config struct {
 	// their data and posts their forms there. tern native dev uses its
 	// -server flag or, without one, the app's tern dev server.
 	Server string `json:"server"`
-	// Version is the version users see (CFBundleShortVersionString).
+	// Version is the version users see (CFBundleShortVersionString,
+	// Android's versionName): up to three numbers, such as 1.2.3.
 	// Default: 1.0.
 	Version string `json:"version"`
-	// Build is the build number (CFBundleVersion). Default: 1.
+	// Build is the build number (CFBundleVersion; Android's versionCode
+	// unless android.versionCode says otherwise). Default: 1.
 	Build string `json:"build"`
+	// Icon is the app's icon: one square PNG or JPEG of at least
+	// 1024×1024 pixels, which the build scales to every size iOS and
+	// Android ask for.
+	Icon Icon `json:"icon"`
+	// Splash is the launch screen: a background color and an image in
+	// its middle.
+	Splash Splash `json:"splash"`
+	// Orientation is portrait (the default), landscape or all.
+	Orientation string `json:"orientation"`
 	// Tabs, for an app with pages, make it a tab bar: each tab is a
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
 	Tabs []Tab `json:"tabs"`
 	// Permissions are the reasons the app gives when it asks the user
 	// for access, which iOS shows in its prompt (the Info.plist's usage
-	// descriptions). Each has a default; false leaves the permission out
-	// (Android's manifest, iOS's usage description), and the API then
-	// fails with a permission error.
-	Permissions Permissions `json:"permissions"`
-	IOS         struct {
+	// descriptions), by permission: the built-in location and camera,
+	// and those of the app's modules. Each has a default; false leaves
+	// the permission out (Android's manifest, iOS's usage description),
+	// and the API then fails with a permission error.
+	Permissions map[string]Permission `json:"permissions"`
+	// Modules are the app's native modules: Go packages, by import path,
+	// with an exported Module (package mobile/module). Secure storage
+	// (mobile/modules/securestorage) is always there.
+	Modules []string `json:"modules"`
+	IOS     struct {
 		// DeploymentTarget is the lowest iOS version. Default: 17.0.
 		DeploymentTarget string `json:"deploymentTarget"`
 		// Team is the Apple developer team that signs builds for devices;
@@ -67,17 +94,75 @@ type Config struct {
 		// the app. A class TernSetup (TernAppSetup) in them may set up
 		// the host.
 		Sources []string `json:"sources"`
+		// Info are Info.plist entries of the app's own, as JSON values:
+		// the escape hatch for what the config has no key for.
+		Info map[string]any `json:"info"`
 	} `json:"ios"`
 	Android struct {
 		// Sources are Java files or folders of the app's own, relative
 		// to the app. A class TernSetup in no package that implements
 		// land.tern.host.TernAppSetup may set up the host.
 		Sources []string `json:"sources"`
+		// ApplicationID is the application ID, if not the bundle
+		// identifier (with hyphens as underscores).
+		ApplicationID string `json:"applicationId"`
+		// VersionCode is the versionCode, if not Build.
+		VersionCode int `json:"versionCode"`
+		// Permissions are manifest permissions of the app's own, such as
+		// android.permission.RECORD_AUDIO.
+		Permissions []string `json:"permissions"`
+		// Manifest are XML elements for the manifest, Application for
+		// its <application> element: the escape hatch for what the
+		// config has no key for.
+		Manifest    []string `json:"manifest"`
+		Application []string `json:"application"`
 	} `json:"android"`
 }
 
+// Icon is mobile.icon: a path, or {"image", "background"}.
+type Icon struct {
+	// Image is the icon's file, relative to the app.
+	Image string `json:"image"`
+	// Background fills what the image leaves transparent (iOS shows no
+	// transparency) and Android's adaptive icon's background layer.
+	// Default: white.
+	Background string `json:"background"`
+}
+
+// UnmarshalJSON reads a path or an object.
+func (i *Icon) UnmarshalJSON(b []byte) error {
+	var path string
+	if json.Unmarshal(b, &path) == nil {
+		*i = Icon{Image: path}
+		return nil
+	}
+	type plain Icon
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return errors.New(`give a path, such as "assets/icon.png", or {"image": "assets/icon.png", "background": "#ffffff"}`)
+	}
+	*i = Icon(p)
+	return nil
+}
+
+// Splash is mobile.splash, the launch screen.
+type Splash struct {
+	// Background is its color, such as #ffffff. Default: white.
+	Background string `json:"background"`
+	// DarkBackground is its color in dark mode. Default: Background.
+	DarkBackground string `json:"darkBackground"`
+	// Image is a PNG or JPEG in its middle, relative to the app; none
+	// shows the background only on iOS and the app's icon on Android 12
+	// and newer, as the system draws it.
+	Image string `json:"image"`
+	// ImageWidth is the image's width on screen, in points (dp).
+	// Default: 200.
+	ImageWidth float64 `json:"imageWidth"`
+}
+
 // LoadConfig reads the mobile section of root's tern.json; a missing
-// file or section is the defaults.
+// file or section is the defaults. Errors name the key and say what it
+// takes.
 func LoadConfig(root string) (Config, error) {
 	var file struct {
 		Mobile *Config `json:"mobile"`
@@ -90,7 +175,7 @@ func LoadConfig(root string) (Config, error) {
 		return c, err
 	default:
 		if err := json.Unmarshal(b, &file); err != nil {
-			return c, fmt.Errorf("tern.json: %w", err)
+			return c, fmt.Errorf("tern.json: %w", explainJSON(err))
 		}
 		if file.Mobile != nil {
 			c = *file.Mobile
@@ -115,43 +200,158 @@ func LoadConfig(root string) (Config, error) {
 	if c.IOS.DeploymentTarget == "" {
 		c.IOS.DeploymentTarget = "17.0"
 	}
+	if c.Orientation == "" {
+		c.Orientation = "portrait"
+	}
+	if c.Splash.ImageWidth == 0 {
+		c.Splash.ImageWidth = 200
+	}
+	return c, c.check(abs)
+}
+
+// explainJSON says which key a type error is at.
+func explainJSON(err error) error {
+	var te *json.UnmarshalTypeError
+	if errors.As(err, &te) && te.Field != "" {
+		return fmt.Errorf("%s: a %s where tern.json wants %s", te.Field, te.Value, te.Type)
+	}
+	return err
+}
+
+var (
+	versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
+	colorRe   = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+	javaIDRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
+	permRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+	modRe     = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
+)
+
+// check validates c; dir is the app's directory.
+func (c *Config) check(dir string) error {
 	if len(c.Props) > 0 && !json.Valid(c.Props) {
-		return c, errors.New("tern.json: mobile.props is not valid JSON")
+		return errors.New("tern.json: mobile.props is not valid JSON")
 	}
 	if c.Server != "" {
 		u, err := url.Parse(c.Server)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return c, fmt.Errorf("tern.json: mobile.server %q: use an http or https URL, such as https://example.com", c.Server)
+			return fmt.Errorf("tern.json: mobile.server %q: use an http or https URL, such as https://example.com", c.Server)
 		}
 		c.Server = strings.TrimRight(c.Server, "/")
 	}
 	for i, t := range c.Tabs {
 		if !strings.HasPrefix(t.Path, "/") || t.Title == "" {
-			return c, fmt.Errorf(`tern.json: mobile.tabs[%d]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}`, i)
+			return fmt.Errorf(`tern.json: mobile.tabs[%d]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}`, i)
 		}
 	}
 	if c.BundleID != "" && !bundleIDRe.MatchString(c.BundleID) {
-		return c, fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)
+		return fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)
 	}
-	return c, nil
+	if !versionRe.MatchString(c.Version) {
+		return fmt.Errorf("tern.json: mobile.version %q: use up to three numbers with dots, such as 1.2.3 (stores take no letters)", c.Version)
+	}
+	if !versionRe.MatchString(c.Build) {
+		return fmt.Errorf("tern.json: mobile.build %q: use a number, such as 42", c.Build)
+	}
+	if c.Android.VersionCode < 0 {
+		return fmt.Errorf("tern.json: mobile.android.versionCode %d: use a positive number", c.Android.VersionCode)
+	}
+	if c.Android.VersionCode == 0 && strings.Contains(c.Build, ".") {
+		return fmt.Errorf("tern.json: mobile.build %q: Android's versionCode is one number; use one, or set mobile.android.versionCode", c.Build)
+	}
+	if id := c.Android.ApplicationID; id != "" && !javaIDRe.MatchString(id) {
+		return fmt.Errorf("tern.json: mobile.android.applicationId %q: use parts of letters, digits and underscores, each starting with a letter, such as com.example.todos", id)
+	}
+	if id := c.ApplicationID(); id != "" && c.Android.ApplicationID == "" && !javaIDRe.MatchString(id) {
+		return fmt.Errorf("tern.json: mobile.bundleId %q isn't an Android application ID (each part must start with a letter): set mobile.android.applicationId", c.BundleID)
+	}
+	switch c.Orientation {
+	case "portrait", "landscape", "all":
+	default:
+		return fmt.Errorf("tern.json: mobile.orientation %q: use portrait, landscape or all", c.Orientation)
+	}
+	if c.Icon.Image != "" {
+		if err := checkImage(filepath.Join(dir, c.Icon.Image), true); err != nil {
+			return fmt.Errorf("tern.json: mobile.icon %q: %w", c.Icon.Image, err)
+		}
+	}
+	if c.Icon.Background != "" && !colorRe.MatchString(c.Icon.Background) {
+		return fmt.Errorf("tern.json: mobile.icon.background %q: use a color such as #ffffff", c.Icon.Background)
+	}
+	for key, col := range map[string]string{"background": c.Splash.Background, "darkBackground": c.Splash.DarkBackground} {
+		if col != "" && !colorRe.MatchString(col) {
+			return fmt.Errorf("tern.json: mobile.splash.%s %q: use a color such as #ffffff", key, col)
+		}
+	}
+	if c.Splash.ImageWidth < 0 || c.Splash.ImageWidth > 1000 {
+		return fmt.Errorf("tern.json: mobile.splash.imageWidth %v: use points between 1 and 1000", c.Splash.ImageWidth)
+	}
+	if c.Splash.Image != "" {
+		if err := checkImage(filepath.Join(dir, c.Splash.Image), false); err != nil {
+			return fmt.Errorf("tern.json: mobile.splash.image %q: %w", c.Splash.Image, err)
+		}
+	}
+	for name := range c.Permissions {
+		if !identRe.MatchString(name) {
+			return fmt.Errorf("tern.json: mobile.permissions: %q isn't a permission's name", name)
+		}
+	}
+	for i, m := range c.Modules {
+		if m == "" || !modRe.MatchString(m) || strings.HasPrefix(m, ".") || strings.HasPrefix(m, "/") {
+			return fmt.Errorf("tern.json: mobile.modules[%d] %q: give a Go package's import path, such as example.com/app/native/battery", i, m)
+		}
+	}
+	for k := range c.IOS.Info {
+		if why, ok := reservedInfo[k]; ok {
+			return fmt.Errorf("tern.json: mobile.ios.info.%s: Tern sets it; %s", k, why)
+		}
+	}
+	for _, p := range c.Android.Permissions {
+		if !permRe.MatchString(p) {
+			return fmt.Errorf("tern.json: mobile.android.permissions: %q: give a permission's full name, such as android.permission.RECORD_AUDIO", p)
+		}
+	}
+	for key, list := range map[string][]string{"manifest": c.Android.Manifest, "application": c.Android.Application} {
+		for i, x := range list {
+			if err := checkXML(x); err != nil {
+				return fmt.Errorf("tern.json: mobile.android.%s[%d]: %w", key, i, err)
+			}
+		}
+	}
+	return nil
 }
 
-// Permissions are mobile.permissions: what the device APIs ask for.
-type Permissions struct {
-	// Location is for navigator.geolocation (iOS's
-	// NSLocationWhenInUseUsageDescription; Android's fine and coarse
-	// location).
-	Location Permission `json:"location"`
-	// Camera is for <input type="file" capture> (iOS's
-	// NSCameraUsageDescription; Android's camera app needs none).
-	Camera Permission `json:"camera"`
+// reservedInfo are Info.plist keys Tern writes, and where to set them.
+var reservedInfo = map[string]string{
+	"CFBundleIdentifier":               "use mobile.bundleId",
+	"CFBundleDisplayName":              "use mobile.name",
+	"CFBundleShortVersionString":       "use mobile.version",
+	"CFBundleVersion":                  "use mobile.build",
+	"CFBundleExecutable":               "the build names the executable",
+	"UILaunchScreen":                   "use mobile.splash",
+	"UISupportedInterfaceOrientations": "use mobile.orientation",
+	"UIApplicationSceneManifest":       "the host is the app's one scene",
+	"TernSetup":                        "it names the app's TernSetup class",
+	"TernModules":                      "it lists the app's native modules (mobile.modules)",
+	"TernDevURL":                       "the dev host's",
 }
 
-// The reasons apps give when tern.json gives none.
-const (
-	defaultLocationReason = "The app shows your location when you ask for it."
-	defaultCameraReason   = "The app takes photos when you ask for it."
-)
+// checkXML reports whether s is one or more well-formed XML elements, with
+// the android namespace.
+func checkXML(s string) error {
+	if !strings.HasPrefix(strings.TrimSpace(s), "<") {
+		return fmt.Errorf("%q: give an XML element, such as <uses-feature android:name=\"android.hardware.camera\" />", s)
+	}
+	d := xml.NewDecoder(strings.NewReader(`<x xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">` + s + `</x>`))
+	for {
+		_, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%q: not well-formed XML: %w", s, err)
+		}
+	}
+}
 
 // Permission is a permission's reason, or false for none.
 type Permission struct {
@@ -185,6 +385,70 @@ func (p Permission) Text(def string) string {
 	return def
 }
 
+// The reasons apps give when tern.json gives none.
+const (
+	defaultLocationReason = "The app shows your location when you ask for it."
+	defaultCameraReason   = "The app takes photos when you ask for it."
+)
+
+// builtinPermissions are what the web's device APIs ask for (ADR 0035,
+// milestone 2). The photo pickers need none, nor Android's camera app.
+var builtinPermissions = []module.Permission{
+	{Name: "location", Reason: defaultLocationReason, IOS: "NSLocationWhenInUseUsageDescription",
+		Android: []string{"android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"}},
+	{Name: "camera", Reason: defaultCameraReason, IOS: "NSCameraUsageDescription"},
+}
+
+// grant is a permission the app declares: its Info.plist key and reason,
+// and its manifest permissions.
+type grant struct {
+	Name    string
+	IOS     string
+	Reason  string
+	Android []string
+}
+
+// grants returns the permissions the app declares: the built-in ones and
+// its modules', less those tern.json turns off (all of them in the dev
+// host, which serves every app). An unknown name in mobile.permissions is
+// an error that lists the known ones.
+func (p *Project) grants() ([]grant, error) {
+	all := append([]module.Permission(nil), builtinPermissions...)
+	for _, m := range p.Modules {
+		all = append(all, m.Describe.Permissions...)
+	}
+	known := map[string]bool{}
+	var out []grant
+	for _, perm := range all {
+		if known[perm.Name] {
+			continue // two modules ask for the same: one is enough
+		}
+		known[perm.Name] = true
+		set := p.Config.Permissions[perm.Name]
+		if set.Off && !p.Dev {
+			continue
+		}
+		out = append(out, grant{Name: perm.Name, IOS: perm.IOS, Reason: set.Text(perm.Reason), Android: perm.Android})
+	}
+	var unknown []string
+	for name := range p.Config.Permissions {
+		if !known[name] {
+			unknown = append(unknown, name)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		names := make([]string, 0, len(known))
+		for n := range known {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return nil, fmt.Errorf("tern.json: mobile.permissions: no permission %s; the app's are %s (a module adds its own)",
+			strings.Join(unknown, ", "), strings.Join(names, ", "))
+	}
+	return out, nil
+}
+
 // Tab is one of mobile.tabs.
 type Tab struct {
 	Path  string `json:"path"`
@@ -192,11 +456,32 @@ type Tab struct {
 	Icon  string `json:"icon"`
 }
 
-var bundleIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+var (
+	bundleIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
+	identRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
 
-// ApplicationID is the Android application ID: the bundle identifier,
-// with hyphens, which Java package names don't allow, as underscores.
-func (c Config) ApplicationID() string { return strings.ReplaceAll(c.BundleID, "-", "_") }
+// ApplicationID is the Android application ID: android.applicationId,
+// or the bundle identifier with hyphens, which Java package names don't
+// allow, as underscores.
+func (c Config) ApplicationID() string {
+	if c.Android.ApplicationID != "" {
+		return c.Android.ApplicationID
+	}
+	return strings.ReplaceAll(c.BundleID, "-", "_")
+}
+
+// VersionCode is Android's versionCode: android.versionCode, or the build.
+func (c Config) VersionCode() int {
+	if c.Android.VersionCode > 0 {
+		return c.Android.VersionCode
+	}
+	n, err := strconv.Atoi(c.Build)
+	if err != nil || n <= 0 {
+		return 1
+	}
+	return n
+}
 
 // ProjectName is the Xcode project's and the executable's name: the
 // app's name without what Xcode doesn't take in a target's name.

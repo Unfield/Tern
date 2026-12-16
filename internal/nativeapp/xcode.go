@@ -220,7 +220,11 @@ func (t *Tools) Xcode(p *Project, target Target) (string, error) {
 		if runtime.GOARCH == "amd64" {
 			arch = "x86_64"
 		}
-		args = append(args, "-destination", "generic/platform=iOS Simulator", "ARCHS="+arch, "CODE_SIGNING_ALLOWED=NO")
+		// Signed ad hoc ("-"): no team needed, and the app gets the
+		// application-identifier entitlement the Keychain (secure storage)
+		// needs; an unsigned app gets errSecMissingEntitlement.
+		args = append(args, "-destination", "generic/platform=iOS Simulator", "ARCHS="+arch,
+			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
 	}
 	args = append(args, "build")
 	if err := t.run(p.Dir, "xcodebuild", args...); err != nil {

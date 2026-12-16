@@ -24,56 +24,10 @@ import { resolve } from './web.js';
 
 const g = globalThis as Record<string, unknown>;
 
-// Requests.
-
-/** The host's answer to a device request. Experimental. */
-export interface DeviceAnswer {
-	value?: unknown;
-	/** An error's name: NotAllowedError, AbortError, GeolocationPositionError, … */
-	error?: string;
-	message?: string;
-	code?: number;
-}
-
-const requests = new Map<number, { answer(a: DeviceAnswer): void; keep: boolean }>();
-let nextRequest = 1;
-
-/** Asks the host for something (a device patch) and returns its answer. Experimental. */
-export function ask(api: string, args: Record<string, unknown> = {}): Promise<DeviceAnswer> {
-	return new Promise((answer) => {
-		const id = nextRequest++;
-		requests.set(id, { answer, keep: false });
-		record([21, id, api, JSON.stringify(args)]);
-	});
-}
-
-/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
-export function watch(api: string, args: Record<string, unknown>, answer: (a: DeviceAnswer) => void): number {
-	const id = nextRequest++;
-	requests.set(id, { answer, keep: true });
-	record([21, id, api, JSON.stringify(args)]);
-	return id;
-}
-
-/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
-export function stop(id: number, api?: string): void {
-	if (!requests.delete(id) || !api) return;
-	record([21, id, api, '']);
-}
-
-/** Delivers the host's answer to request id (JSON). Experimental. */
-export function settleDevice(id: number, body: string): void {
-	const r = requests.get(id);
-	if (!r) return; // stopped, or timed out
-	if (!r.keep) requests.delete(id);
-	let a: DeviceAnswer;
-	try {
-		a = JSON.parse(body) as DeviceAnswer;
-	} catch {
-		a = { error: 'UnknownError', message: `bad answer: ${body}` };
-	}
-	r.answer(a);
-}
+// Requests: requests.ts, which native modules share.
+import { ask, nextRequestId, stop, watch, type DeviceAnswer } from './requests.js';
+export { ask, request, settleDevice, stop, watch } from './requests.js';
+export type { DeviceAnswer } from './requests.js';
 
 /** A DOMException, as browsers reject with: name says what went wrong. */
 class DOMExceptionShim extends Error {
@@ -366,7 +320,7 @@ const geolocation = {
 			setTimeout(() => error?.(new GeolocationPositionError(3, 'Timeout expired')), 0);
 			return;
 		}
-		const id = nextRequest; // ask's
+		const id = nextRequestId(); // ask's
 		let timer = 0;
 		void ask('geo.get', { high: !!options.enableHighAccuracy, maxAge }).then((a) => {
 			clearTimeout(timer);

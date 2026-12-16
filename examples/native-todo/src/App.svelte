@@ -1,7 +1,7 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	import { haptics, pan } from '@ternkit/tern/device';
+	import { haptics, nativeModule, pan, secureStorage } from '@ternkit/tern/device';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
@@ -187,6 +187,54 @@
 		};
 	});
 
+	// Native modules: secure storage (Tern's, in @ternkit/tern/device) and
+	// the app's own battery module (native/battery: Go, Swift and Java).
+	// In a browser their calls reject with NotSupportedError.
+	let secret = $state('geheim-123');
+	let secretNote = $state('');
+	let lastChange = $state('');
+	async function secure(what) {
+		try {
+			if (what === 'set') {
+				await secureStorage.set('token', secret);
+				secretNote = 'Gespeichert';
+			} else if (what === 'get') {
+				const v = await secureStorage.get('token');
+				secretNote = v === null ? 'Nichts gespeichert' : `Gelesen: ${v}`;
+			} else {
+				await secureStorage.remove('token');
+				secretNote = 'Gelöscht';
+			}
+		} catch (e) {
+			secretNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	$effect(() => secureStorage.on('change', (c) => (lastChange = `${c.op} ${c.key}`.trim())));
+
+	const battery = nativeModule('battery');
+	let power = $state(null);
+	let powerNote = $state('');
+	let powerEvents = $state(0);
+	async function readPower() {
+		try {
+			power = await battery.state();
+			powerNote = '';
+		} catch (e) {
+			powerNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	$effect(() => {
+		if (tab !== 'device') return;
+		void readPower();
+		return battery.on('change', (s) => {
+			power = s;
+			powerEvents++;
+		});
+	});
+	const powerText = $derived(
+		!power ? '–' : `${power.percent < 0 ? '? %' : `${power.percent} %`} · ${{ charging: 'lädt', full: 'voll', unplugged: 'entlädt' }[power.status] ?? 'unbekannt'}${power.low ? ' · niedrig' : ''}`,
+	);
+
 	// A card to drag around (Pointer Events, through pan): it follows the
 	// finger and springs back when let go.
 	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
@@ -321,6 +369,24 @@
 					<button class="action" onclick={() => bump(1)}>+1</button>
 					<button class="action quiet" onclick={() => bump(0)}>Zurücksetzen</button>
 				</div>
+			</section>
+			<section class="card">
+				<h2>Sicherer Speicher</h2>
+				<div class="buttons"><input class="field" bind:value={secret} /></div>
+				<div class="buttons">
+					<button class="action" onclick={() => secure('set')}>Speichern</button>
+					<button class="action quiet" onclick={() => secure('get')}>Lesen</button>
+					<button class="action quiet" onclick={() => secure('remove')}>Löschen</button>
+				</div>
+				<p class="note">{secretNote}{lastChange ? ` · Ereignis: ${lastChange}` : ''}</p>
+			</section>
+			<section class="card">
+				<h2>Akku</h2>
+				<div class="buttons">
+					<span class="value">{powerText}</span>
+					<button class="action quiet" onclick={readPower}>Abfragen</button>
+				</div>
+				<p class="note">{powerNote || `Modul battery · ${powerEvents} Ereignisse`}</p>
 			</section>
 			<p class="sub">{navigator.language} · {online ? 'online' : 'offline'} · Bewegung {reduced ? 'reduziert' : 'normal'}</p>
 		</main>

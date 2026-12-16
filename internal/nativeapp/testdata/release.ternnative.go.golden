@@ -7,10 +7,20 @@ package ternnative
 
 import (
 	"github.com/Unfield/Tern/mobile"
+	"github.com/Unfield/Tern/mobile/module"
 	"github.com/Unfield/Tern/native/js"
 
 	"ternnativeapp/bundle"
+
+	m1 "example.com/todos/native/scanner"
+	m0 "github.com/Unfield/Tern/mobile/modules/securestorage"
 )
+
+// The app's native modules: secure storage and tern.json's mobile.modules.
+func init() {
+	module.MustRegister(m0.Module)
+	module.MustRegister(m1.Module)
+}
 
 // props are tern.json's mobile.props.
 const props = "{\"a\":[1,2]}"
@@ -130,8 +140,12 @@ func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
 func SetOnline(online bool) { bridge.SetOnline(online) }
 
 // Answer answers device request id (a device patch) with JSON: the
-// position, the clipboard's text, the picked files, or an error.
+// position, the clipboard's text, the picked files, a native module's
+// answer, or an error.
 func Answer(id int, answer string) { bridge.Answer(id, answer) }
+
+// Emit delivers an event of native module mod's glue: value is JSON.
+func Emit(mod, event, value string) { bridge.Emit(mod, event, value) }
 
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }

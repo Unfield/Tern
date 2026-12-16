@@ -151,6 +151,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The web's device APIs: location, clipboard, sharing, files
     /// (TernDevice.swift).
     public private(set) lazy var device = TernDevice(host: self)
+    /// Native modules' glue (TernModules.swift).
+    public private(set) lazy var modules = TernModules(host: self)
     /// How long the last apply took to decode its patches, for -verbose.
     private var decodeMs = 0.0
     /// Go has something for Tick; tickObserver delivers it.
@@ -691,6 +693,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 // A reload: the new app opens its screens again, and
                 // the old one's device requests are over.
                 device.reset()
+                modules.reset()
                 screens.removeAll()
                 order.removeAll()
                 reset = true
@@ -737,7 +740,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 feedback.vibrate(p.title ?? "")
                 if verbose { log("vibrate \(p.title ?? "")") }
             case "device":
-                device.handle(p.n ?? 0, p.title ?? "", p.arg ?? "")
+                if let t = p.title, t.hasPrefix("module") {
+                    modules.handle(p.n ?? 0, t, p.arg ?? "")
+                } else {
+                    device.handle(p.n ?? 0, p.title ?? "", p.arg ?? "")
+                }
             case "refreshed":
                 let all = p.s.flatMap { screens[$0] }.map { [$0] } ?? Array(screens.values)
                 for s in all { s.endRefresh(p.n ?? 0) }

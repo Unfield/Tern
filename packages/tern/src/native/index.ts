@@ -29,6 +29,7 @@ import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
 import { mediaChanged, setOnline, settleDevice } from './webapis.js';
+import { moduleEvent } from './modules.js';
 import { back, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
@@ -79,7 +80,8 @@ type HostEvent =
 	| HttpEvent
 	| { k: 'device'; id: number; body: string }
 	| { k: 'online'; body: string }
-	| { k: 'media' };
+	| { k: 'media' }
+	| { k: 'module.event'; body: string };
 
 // deliver runs the host's events, then lets promises settle.
 function deliver(events: string): void {
@@ -90,6 +92,7 @@ function deliver(events: string): void {
 			else if (e.k === 'device') settleDevice(e.id, e.body);
 			else if (e.k === 'online') setOnline(e.body === 'true');
 			else if (e.k === 'media') mediaChanged();
+			else if (e.k === 'module.event') moduleEvent(e.body);
 		} catch (err) {
 			console.error(err);
 		}

@@ -24,7 +24,8 @@ type fakeHost struct {
 	t   *testing.T
 	a   *mobile.App
 	req []mobile.Patch
-	log []string // every step's patches, to compare the engines
+	mod []mobile.Patch // native modules' calls and listens (modules_test.go)
+	log []string       // every step's patches, to compare the engines
 }
 
 func (h *fakeHost) take(step string, ps []mobile.Patch, err error) {
@@ -40,7 +41,10 @@ func (h *fakeHost) take(step string, ps []mobile.Patch, err error) {
 	}
 	ps = append(ps, more...)
 	for _, p := range ps {
-		if p.Op == "device" {
+		switch {
+		case p.Op == "device" && strings.HasPrefix(p.Title, "module"):
+			h.mod = append(h.mod, p)
+		case p.Op == "device":
 			h.req = append(h.req, p)
 		}
 	}
@@ -90,6 +94,22 @@ func screen(a *mobile.App) string {
 		b.WriteByte(' ')
 	}
 	return b.String()
+}
+
+// atBottom is the screen's text scrolled to the end of the device tab,
+// which then scrolls back to the top.
+func atBottom(a *mobile.App) string {
+	var sv mobile.View
+	for _, v := range a.Views() {
+		if v.Kind == "scroll" {
+			sv = v
+		}
+	}
+	scroller := sv.Node
+	a.Scroll(scroller, 0, max(0, sv.CH-sv.H))
+	s := screen(a)
+	a.Scroll(scroller, 0, 0)
+	return s
 }
 
 func viewOf(a *mobile.App, kind string) mobile.View {
@@ -147,7 +167,7 @@ func TestDeviceAPIs(t *testing.T) {
 			if v := viewOf(a, "file"); v.Kind != "" {
 				t.Fatalf("the hidden file inputs have a view: %+v", v)
 			}
-			if s := screen(a); !strings.Contains(s, "de-DE · online · Bewegung reduziert") {
+			if s := atBottom(a); !strings.Contains(s, "de-DE · online · Bewegung reduziert") {
 				t.Fatalf("navigator and matchMedia: %s", s)
 			}
 
@@ -188,8 +208,12 @@ func TestDeviceAPIs(t *testing.T) {
 			h.answer(cw, `{}`)
 			h.tap("Einfügen")
 			h.answer(h.request("clip.read"), `{"value":"Aus der Zwischenablage"}`)
-			if v := viewOf(a, "input"); v.Text != "Aus der Zwischenablage" {
-				t.Fatalf("pasted: %+v", v)
+			pasted := false
+			for _, v := range a.Views() {
+				pasted = pasted || v.Kind == "input" && v.Text == "Aus der Zwischenablage"
+			}
+			if !pasted {
+				t.Fatalf("pasted: %s", screen(a))
 			}
 
 			// Sharing, dismissed.
@@ -246,7 +270,7 @@ func TestDeviceAPIs(t *testing.T) {
 			h.tap("+1")
 			a.SetOnline(false)
 			h.take("offline", nil, nil)
-			if s := screen(a); !strings.Contains(s, "de-DE · offline") {
+			if s := atBottom(a); !strings.Contains(s, "de-DE · offline") {
 				t.Fatalf("offline: %s", s)
 			}
 			b, _ := newApp(t, o, props)

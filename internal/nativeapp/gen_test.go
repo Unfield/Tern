@@ -1,24 +1,90 @@
 package nativeapp
 
 import (
+	"bytes"
 	"flag"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Unfield/Tern/mobile/module"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
+// testImage writes a w×h PNG: a blue square with a white disc, and a
+// transparent corner.
+func testImage(t testing.TB, path string, w, h int) {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.NRGBA{30, 80, 200, 255}
+			dx, dy := float64(x-w/2), float64(y-h/2)
+			if dx*dx+dy*dy < float64(w*w)/16 {
+				c = color.NRGBA{255, 255, 255, 255}
+			}
+			if x < w/20 && y < h/20 {
+				c = color.NRGBA{}
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testModules are a described secure storage and an app's module with a
+// permission, Info.plist and manifest entries, as DescribeModules fills
+// them.
+func testModules() []NativeModule {
+	return []NativeModule{
+		{Import: SecureStorage, Dir: "/tern/mobile/modules/securestorage", Module: Module{Path: "github.com/Unfield/Tern"},
+			Describe: module.Describe{Name: "secureStorage", IOS: module.IOS{Class: "SecureStorageModule"},
+				Android: module.Android{Class: "land.tern.modules.SecureStorageModule"},
+				Funcs:   []module.DescFunc{{Name: "get", Params: []string{"string"}, Result: "string | null"}}}},
+		{Import: "example.com/todos/native/scanner", Dir: "/app/native/scanner", Module: Module{Path: "example.com/todos", Dir: "/app"}, Main: true,
+			Describe: module.Describe{Name: "scanner",
+				Permissions: []module.Permission{{Name: "bluetooth", Reason: "Finds scanners nearby.", IOS: "NSBluetoothAlwaysUsageDescription",
+					Android: []string{"android.permission.BLUETOOTH_SCAN"}}},
+				IOS: module.IOS{Class: "ScannerModule", Info: map[string]any{"UIBackgroundModes": []string{"bluetooth-central"}}},
+				Android: module.Android{Class: "com.example.ScannerModule", Permissions: []string{"android.permission.BLUETOOTH_CONNECT"},
+					Manifest: []string{`<uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />`}},
+				Funcs:  []module.DescFunc{{Name: "scan", Params: []string{"number"}, Result: "{ id: string; rssi?: number }[]"}},
+				Events: []module.DescEvent{{Name: "found", Type: "{ id: string }"}}}},
+	}
+}
+
 func testProject(t *testing.T, dev bool) *Project {
 	t.Helper()
 	app := t.TempDir()
+	testImage(t, filepath.Join(app, "assets", "icon.png"), 1024, 1024)
+	testImage(t, filepath.Join(app, "assets", "splash.png"), 400, 200)
 	err := os.WriteFile(filepath.Join(app, "tern.json"), []byte(`{
 		"basePath": "",
 		"mobile": {"name": "My Todos", "bundleId": "com.example.todos", "props": {"a": [1, 2]},
-			"ios": {"sources": ["ios/Extra"], "team": "ABCDE12345"}}
+			"version": "1.2.0", "build": "7", "orientation": "all",
+			"icon": {"image": "assets/icon.png", "background": "#1e50c8"},
+			"splash": {"background": "#f4f5f7", "darkBackground": "#101114", "image": "assets/splash.png", "imageWidth": 120},
+			"permissions": {"camera": false, "bluetooth": "Verbindet den Scanner."},
+			"modules": ["example.com/todos/native/scanner"],
+			"ios": {"sources": ["ios/Extra"], "team": "ABCDE12345", "info": {"ITSAppUsesNonExemptEncryption": false}},
+			"android": {"permissions": ["android.permission.RECORD_AUDIO"],
+				"application": ["<meta-data android:name=\"com.example.key\" android:value=\"x\" />"]}}
 	}`), 0o644)
 	if err != nil {
 		t.Fatal(err)
@@ -27,15 +93,21 @@ func testProject(t *testing.T, dev bool) *Project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &Project{Dir: t.TempDir(), Dev: dev, Config: c, AppDir: "/app",
+	p := &Project{Dir: t.TempDir(), Dev: dev, Config: c, AppDir: app,
 		Tern:   Module{Path: "github.com/Unfield/Tern", Version: "v1.30.0", Dir: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0"},
-		Mobile: MobileModule, GoVersion: "1.26.0", DevURL: "http://mac.local:8790"}
+		Mobile: MobileModule, GoVersion: "1.26.0", DevURL: "http://mac.local:8790", Modules: testModules()}
 	if dev {
 		p.Config = Config{Name: "Tern Dev", BundleID: "land.tern.devhost", Version: "1.0", Build: "1"}
 		p.Config.IOS.DeploymentTarget = "17.0"
 		p.Tern.Dir = "/Volumes/My Disk/tern"
+		p.Modules = p.Modules[:1]
 	}
 	return p
+}
+
+// stable replaces the app's temporary directory in a generated file.
+func stable(p *Project, b []byte) string {
+	return strings.ReplaceAll(string(b), p.AppDir, "/app")
 }
 
 // TestGenerate checks the generated module, gomobile package and XcodeGen
@@ -54,13 +126,14 @@ func TestGenerate(t *testing.T) {
 			kind = "dev"
 		}
 		for _, f := range []string{"go.mod", "project.yml", filepath.Join(bindPkg, bindPkg+".go")} {
-			got, err := os.ReadFile(filepath.Join(p.Dir, f))
+			raw, err := os.ReadFile(filepath.Join(p.Dir, f))
 			if err != nil {
 				t.Fatal(err)
 			}
+			got := stable(p, raw)
 			golden := filepath.Join("testdata", kind+"."+filepath.Base(f)+".golden")
 			if *update {
-				if err := os.WriteFile(golden, got, 0o644); err != nil {
+				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
 					t.Fatal(err)
 				}
 				continue
@@ -69,7 +142,7 @@ func TestGenerate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(got) != string(want) {
+			if got != string(want) {
 				t.Errorf("%s %s differs from %s:\n%s", kind, f, golden, got)
 			}
 		}
@@ -107,7 +180,7 @@ func TestConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &Project{Config: c, Tern: Module{Dir: "/tern"}, AppDir: dir}
-	yml, manifest := p.projectYML(), p.androidManifest()
+	yml, manifest := genBoth(t, p)
 	if !strings.Contains(yml, `NSLocationWhenInUseUsageDescription: "Zeigt, wo du bist."`) || strings.Contains(yml, "NSCameraUsageDescription") {
 		t.Errorf("Info.plist's usage descriptions:\n%s", yml)
 	}
@@ -117,7 +190,7 @@ func TestConfig(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"permissions": {"location": false}}}`), 0o644)
 	c, _ = LoadConfig(dir)
 	p.Config = c
-	if yml, manifest := p.projectYML(), p.androidManifest(); strings.Contains(yml, "NSLocation") || strings.Contains(manifest, "LOCATION") ||
+	if yml, manifest := genBoth(t, p); strings.Contains(yml, "NSLocation") || strings.Contains(manifest, "LOCATION") ||
 		!strings.Contains(yml, "NSCameraUsageDescription: \""+defaultCameraReason) {
 		t.Errorf("location off:\n%s\n%s", yml, manifest)
 	}
@@ -130,6 +203,20 @@ func TestConfig(t *testing.T) {
 			t.Errorf("ProjectName(%q) = %q, want %q", name, got, want)
 		}
 	}
+}
+
+// genBoth returns p's project.yml and Android manifest.
+func genBoth(t *testing.T, p *Project) (string, string) {
+	t.Helper()
+	yml, err := p.projectYML(false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.androidManifest(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return yml, m
 }
 
 // TestDevPackageBuilds type-checks the dev host's generated package

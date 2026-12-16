@@ -10548,14 +10548,14 @@ if (typeof g$1.console === "undefined") {
 		trace: log("debug")
 	};
 }
-// ../../packages/tern/dist/native/webapis.js
-init_blob();
-init_timers();
+// ../../packages/tern/dist/native/requests.js
 init_renderer();
-init_web();
-var g = globalThis;
 var requests = /* @__PURE__ */ new Map();
 var nextRequest = 1;
+/** The id the next request gets (ask's, watch's, request's). Experimental. */
+function nextRequestId() {
+	return nextRequest;
+}
 /** Asks the host for something (a device patch) and returns its answer. Experimental. */
 function ask(api, args = {}) {
 	return new Promise((answer) => {
@@ -10571,6 +10571,38 @@ function ask(api, args = {}) {
 			JSON.stringify(args)
 		]);
 	});
+}
+/**
+* Asks Go for something answered like a device request (a native module's
+* call): send makes the call with the request's id. Experimental.
+*/
+function request(send) {
+	return new Promise((answer) => {
+		const id = nextRequest++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		try {
+			send(id);
+		} catch (e) {
+			requests.delete(id);
+			answer({
+				error: "Error",
+				message: e instanceof Error ? e.message : String(e)
+			});
+		}
+	});
+}
+/** The error a device answer describes, as a DOMException. Experimental. */
+function answerError(a) {
+	const name = a.error ?? "UnknownError";
+	const message = a.message ?? a.error ?? "failed";
+	const D = globalThis.DOMException;
+	if (D) return new D(message, name);
+	const e = new Error(message);
+	e.name = name;
+	return e;
 }
 /** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
 function watch(api, args, answer) {
@@ -10613,6 +10645,12 @@ function settleDevice(id, body) {
 	}
 	r.answer(a);
 }
+// ../../packages/tern/dist/native/webapis.js
+init_blob();
+init_timers();
+init_renderer();
+init_web();
+var g = globalThis;
 /** A DOMException, as browsers reject with: name says what went wrong. */
 var DOMExceptionShim = class extends Error {
 	constructor(message = "", name = "Error") {
@@ -10873,7 +10911,7 @@ var geolocation = {
 			setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), 0);
 			return;
 		}
-		const id = nextRequest;
+		const id = nextRequestId();
 		let timer = 0;
 		ask("geo.get", {
 			high: !!options.enableHighAccuracy,
@@ -10991,6 +11029,76 @@ if (U) {
 	U.createObjectURL ??= createObjectURL;
 	U.revokeObjectURL ??= () => {};
 }
+// ../../packages/tern/dist/device/modules.js
+/** A module object: its functions through callFn, on through listen. */
+function moduleProxy(name, available, callFn, listen) {
+	const fns = /* @__PURE__ */ new Map();
+	return new Proxy({}, {
+		get(_, prop) {
+			if (prop === "on") return listen;
+			if (prop === "available") return available;
+			if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return void 0;
+			let f = fns.get(prop);
+			if (!f) {
+				f = (...args) => callFn(prop, args);
+				fns.set(prop, f);
+			}
+			return f;
+		},
+		has(_, prop) {
+			return prop === "on" || prop === "available" || typeof prop === "string";
+		},
+		set() {
+			throw new TypeError(`native module ${name} is read-only`);
+		}
+	});
+}
+// ../../packages/tern/dist/native/modules.js
+init_timers();
+/** Calls function fn of native module name with args (see @ternkit/tern/device). */
+async function call(name, fn, ...args) {
+	const json = JSON.stringify(args.map((a) => a === void 0 ? null : a));
+	const a = await request((id) => host("module", id, name, fn, json));
+	if (a.error) throw answerError(a);
+	return "value" in a ? a.value : void 0;
+}
+var listeners = /* @__PURE__ */ new Map();
+function listen(name, event, fn) {
+	const key = `${name}\u0000${event}`;
+	let set = listeners.get(key);
+	if (!set) {
+		set = /* @__PURE__ */ new Set();
+		listeners.set(key, set);
+	}
+	const wrapped = (v) => fn(v);
+	set.add(wrapped);
+	if (set.size === 1) host("module.listen", name, event, true);
+	let done = false;
+	return () => {
+		if (done) return;
+		done = true;
+		const s = listeners.get(key);
+		if (!s?.delete(wrapped)) return;
+		if (s.size === 0) {
+			listeners.delete(key);
+			host("module.listen", name, event, false);
+		}
+	};
+}
+/** Delivers a module's event (JSON: {module, event, value}) from the host's tick. Experimental. */
+function moduleEvent(body) {
+	const e = JSON.parse(body);
+	const set = listeners.get(`${e.module}\u0000${e.event}`);
+	if (!set) return;
+	for (const f of [...set]) try {
+		f(e.value);
+	} catch (err) {
+		console.error(err);
+	}
+}
+function nativeModule(name) {
+	return moduleProxy(name, true, (fn, args) => call(name, fn, ...args), (event, fn) => listen(name, event, fn));
+}
 // ../../packages/tern/dist/native/index.js
 init_timers();
 init_web();
@@ -11004,6 +11112,7 @@ function deliver(events) {
 		else if (e.k === "device") settleDevice(e.id, e.body);
 		else if (e.k === "online") setOnline(e.body === "true");
 		else if (e.k === "media") mediaChanged();
+		else if (e.k === "module.event") moduleEvent(e.body);
 	} catch (err) {
 		console.error(err);
 	}
@@ -11176,6 +11285,8 @@ var haptics = {
 		]);
 	}
 };
+/** Secure storage: the Keychain, the Android Keystore (see @ternkit/tern/device). */
+var secureStorage = nativeModule("secureStorage");
 // src/App.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -11587,6 +11698,82 @@ var root_8 = /* @__PURE__ */ from_tree([[
 	],
 	" ",
 	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Sicherer Speicher"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			["input", { class: "field svelte-1n46o8q" }]
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Speichern"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Lesen"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Löschen"
+			]
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Akku"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"span",
+				{ class: "value svelte-1n46o8q" },
+				" "
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Abfragen"
+			]
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
 		"p",
 		{ class: "sub svelte-1n46o8q" },
 		" "
@@ -11865,6 +12052,51 @@ function App($$anchor, $$props) {
 				removeEventListener("offline", update);
 			};
 		});
+		let secret = /* @__PURE__ */ state$1("geheim-123");
+		let secretNote = /* @__PURE__ */ state$1("");
+		let lastChange = /* @__PURE__ */ state$1("");
+		async function secure(what) {
+			try {
+				if (what === "set") {
+					await secureStorage.set("token", get(secret));
+					set(secretNote, "Gespeichert");
+				} else if (what === "get") {
+					const v = await secureStorage.get("token");
+					set(secretNote, v === null ? "Nichts gespeichert" : `Gelesen: ${v}`, true);
+				} else {
+					await secureStorage.remove("token");
+					set(secretNote, "Gelöscht");
+				}
+			} catch (e) {
+				set(secretNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		user_effect(() => secureStorage.on("change", (c) => set(lastChange, `${c.op} ${c.key}`.trim(), true)));
+		const battery = nativeModule("battery");
+		let power = /* @__PURE__ */ state$1(null);
+		let powerNote = /* @__PURE__ */ state$1("");
+		let powerEvents = /* @__PURE__ */ state$1(0);
+		async function readPower() {
+			try {
+				set(power, await battery.state(), true);
+				set(powerNote, "");
+			} catch (e) {
+				set(powerNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		user_effect(() => {
+			if (get(tab) !== "device") return;
+			readPower();
+			return battery.on("change", (s) => {
+				set(power, s, true);
+				update(powerEvents);
+			});
+		});
+		const powerText = /* @__PURE__ */ user_derived(() => !get(power) ? "–" : `${get(power).percent < 0 ? "? %" : `${get(power).percent} %`} · ${{
+			charging: "lädt",
+			full: "voll",
+			unplugged: "entlädt"
+		}[get(power).status] ?? "unbekannt"}${get(power).low ? " · niedrig" : ""}`);
 		let drag = /* @__PURE__ */ state$1(proxy({
 			x: 0,
 			y: 0,
@@ -12128,7 +12360,27 @@ function App($$anchor, $$props) {
 			var button_22 = sibling(button_21, 2);
 			reset(div_8);
 			reset(section_4);
-			var text_18 = only_child(sibling(section_4, 2));
+			var section_5 = sibling(section_4, 2);
+			var div_9 = sibling(child(section_5), 2);
+			var input_8 = child(div_9);
+			remove_input_defaults(input_8);
+			reset(div_9);
+			var div_10 = sibling(div_9, 2);
+			var button_23 = child(div_10);
+			var button_24 = sibling(button_23, 2);
+			var button_25 = sibling(button_24, 2);
+			reset(div_10);
+			var text_18 = only_child(sibling(div_10, 2));
+			reset(section_5);
+			var section_6 = sibling(section_5, 2);
+			var div_11 = sibling(child(section_6), 2);
+			var span_6 = child(div_11);
+			var text_19 = only_child(span_6, true);
+			var button_26 = sibling(span_6, 2);
+			reset(div_11);
+			var text_20 = only_child(sibling(div_11, 2), true);
+			reset(section_6);
+			var text_21 = only_child(sibling(section_6, 2));
 			reset(main_2);
 			template_effect(($0) => {
 				set_text(text_12, get(where) || "–");
@@ -12138,7 +12390,11 @@ function App($$anchor, $$props) {
 				set_attribute(button_17, "disabled", $0);
 				set_text(text_15, get(shareNote));
 				set_text(text_17, get(count));
-				set_text(text_18, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
+				set_value(input_8, get(secret));
+				set_text(text_18, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
+				set_text(text_19, get(powerText));
+				set_text(text_20, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
+				set_text(text_21, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
 			}, [() => !navigator.canShare?.(shareData)]);
 			event("click", button_13, locate);
 			event("click", button_14, follow);
@@ -12154,42 +12410,49 @@ function App($$anchor, $$props) {
 			event("click", button_19, () => get(cameraInput).click());
 			event("click", button_21, () => bump(1));
 			event("click", button_22, () => bump(0));
+			event("input", input_8, (__tern_e) => {
+				set(secret, __tern_e.target.value, true);
+			});
+			event("click", button_23, () => secure("set"));
+			event("click", button_24, () => secure("get"));
+			event("click", button_25, () => secure("remove"));
+			event("click", button_26, readPower);
 			append($$anchor, main_2);
 		};
 		var alternate = ($$anchor) => {
 			var fragment_1 = root_10();
-			var div_9 = first_child(fragment_1);
-			var input_8 = child(div_9);
-			remove_input_defaults(input_8);
-			var text_19 = only_child(sibling(input_8, 2));
-			reset(div_9);
-			var main_3 = sibling(div_9, 2);
+			var div_12 = first_child(fragment_1);
+			var input_9 = child(div_12);
+			remove_input_defaults(input_9);
+			var text_22 = only_child(sibling(input_9, 2));
+			reset(div_12);
+			var main_3 = sibling(div_12, 2);
 			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_10 = root_9();
+				var div_13 = root_9();
 				let classes_7;
-				var input_9 = child(div_10);
-				remove_input_defaults(input_9);
-				var span_7 = sibling(input_9, 2);
-				var text_20 = only_child(span_7, true);
-				var text_21 = only_child(sibling(span_7, 2));
-				reset(div_10);
+				var input_10 = child(div_13);
+				remove_input_defaults(input_10);
+				var span_8 = sibling(input_10, 2);
+				var text_23 = only_child(span_8, true);
+				var text_24 = only_child(sibling(span_8, 2));
+				reset(div_13);
 				template_effect(() => {
-					classes_7 = set_class(div_10, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
-					set_checked(input_9, get(row).done);
-					set_text(text_20, get(row).title);
-					set_text(text_21, `#${get(row).id ?? ""}`);
+					classes_7 = set_class(div_13, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					set_checked(input_10, get(row).done);
+					set_text(text_23, get(row).title);
+					set_text(text_24, `#${get(row).id ?? ""}`);
 				});
-				event("change", input_9, (__tern_e) => {
+				event("change", input_10, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_10);
+				append($$anchor, div_13);
 			});
 			reset(main_3);
 			template_effect(() => {
-				set_value(input_8, get(note));
-				set_text(text_19, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_value(input_9, get(note));
+				set_text(text_22, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
-			event("input", input_8, (__tern_e) => {
+			event("input", input_9, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
 			});
 			append($$anchor, fragment_1);

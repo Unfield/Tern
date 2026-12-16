@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"text/template"
@@ -42,6 +43,9 @@ type Project struct {
 	// DevURL, for the dev host, is the dev server's URL it uses when it
 	// isn't launched with -TernDevURL (from the home screen).
 	DevURL string
+	// Modules are the app's native modules (secure storage and
+	// mobile.modules), as ResolveModules and DescribeModules found them.
+	Modules []NativeModule
 }
 
 // Module is a Go module as go list -m reports it.
@@ -49,10 +53,46 @@ type Module struct {
 	Path, Version, Dir string
 }
 
-// Generate writes the module, the gomobile package and project.yml, or
-// for Android AndroidManifest.xml. A release project's bundle package
-// (bundle/) is written by Bundle.
+// Generate writes the module, the gomobile package and project.yml with
+// the asset catalog, or for Android AndroidManifest.xml with the
+// resources. A release project's bundle package (bundle/) is written by
+// Bundle; the modules must be described first (DescribeModules), as
+// their manifests go into Info.plist and the manifest.
 func (p *Project) Generate() error {
+	if err := p.GenerateGo(); err != nil {
+		return err
+	}
+	return p.GenerateNative()
+}
+
+// GenerateNative writes project.yml and the asset catalog, or the
+// manifest and the resources: what Generate writes besides the Go module,
+// which go mod tidy changes.
+func (p *Project) GenerateNative() error {
+	if p.Android {
+		if err := p.androidRes(p.Dir); err != nil {
+			return err
+		}
+		m, err := p.androidManifest(p.Config.Icon.Image != "")
+		if err != nil {
+			return err
+		}
+		return writeIfChanged(filepath.Join(p.Dir, "AndroidManifest.xml"), []byte(m))
+	}
+	icon, launch, err := p.iosAssets(p.Dir)
+	if err != nil {
+		return err
+	}
+	yml, err := p.projectYML(icon, launch)
+	if err != nil {
+		return err
+	}
+	return writeIfChanged(filepath.Join(p.Dir, "project.yml"), []byte(yml))
+}
+
+// GenerateGo writes the Go module and the gomobile package, which
+// imports and registers the modules.
+func (p *Project) GenerateGo() error {
 	if err := os.MkdirAll(filepath.Join(p.Dir, bindPkg), 0o755); err != nil {
 		return err
 	}
@@ -63,13 +103,15 @@ func (p *Project) Generate() error {
 		return err
 	}
 	files[filepath.Join(bindPkg, bindPkg+".go")] = src
-	if p.Android {
-		files["AndroidManifest.xml"] = []byte(p.androidManifest())
-	} else {
-		files["project.yml"] = []byte(p.projectYML())
+	if len(p.Modules) > 0 {
+		files[filepath.Join("describe", "main.go")] = p.describeMain()
 	}
 	for name, b := range files {
-		if err := writeIfChanged(filepath.Join(p.Dir, name), b); err != nil {
+		path := filepath.Join(p.Dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := writeIfChanged(path, b); err != nil {
 			return err
 		}
 	}
@@ -101,8 +143,18 @@ func (p *Project) goMod() string {
 	if ver == "" {
 		ver = "v0.0.0"
 	}
-	fmt.Fprintf(&b, "require (\n\t%s %s\n\tgolang.org/x/mobile %s\n)\n\n", p.Tern.Path, ver, p.Mobile)
+	fmt.Fprintf(&b, "require (\n\t%s %s\n\tgolang.org/x/mobile %s\n", p.Tern.Path, ver, p.Mobile)
+	reqs := p.moduleRequires()
+	for _, r := range reqs {
+		fmt.Fprintf(&b, "\t%s %s\n", r.Path, r.Version)
+	}
+	b.WriteString(")\n\n")
 	fmt.Fprintf(&b, "replace %s => %s\n\n", p.Tern.Path, quoteModPath(p.Tern.Dir))
+	for _, r := range reqs {
+		if r.Dir != "" {
+			fmt.Fprintf(&b, "replace %s => %s\n\n", r.Path, quoteModPath(r.Dir))
+		}
+	}
 	b.WriteString("tool (\n\tgolang.org/x/mobile/cmd/gobind\n\tgolang.org/x/mobile/cmd/gomobile\n)\n")
 	return b.String()
 }
@@ -130,6 +182,9 @@ package ternnative
 import (
 {{- if not .Dev}}
 	"github.com/Unfield/Tern/mobile"
+{{- if .Modules}}
+	"github.com/Unfield/Tern/mobile/module"
+{{- end}}
 	"github.com/Unfield/Tern/native/js"
 
 	"{{.Module}}/bundle"
@@ -138,9 +193,24 @@ import (
 
 	"github.com/Unfield/Tern/mobile"
 	"github.com/Unfield/Tern/mobile/dev"
+{{- if .Modules}}
+	"github.com/Unfield/Tern/mobile/module"
+{{- end}}
+{{- end}}
+{{- if .Modules}}
+{{range $i, $m := .Modules}}
+	m{{$i}} {{printf "%q" $m.Import}}
+{{- end}}
 {{- end}}
 )
-{{if not .Dev}}
+{{if .Modules}}
+// The app's native modules: secure storage and tern.json's mobile.modules.
+func init() {
+{{- range $i, $m := .Modules}}
+	module.MustRegister(m{{$i}}.Module)
+{{- end}}
+}
+{{end}}{{if not .Dev}}
 // props are tern.json's mobile.props.
 const props = {{.Props}}
 
@@ -354,8 +424,12 @@ func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
 func SetOnline(online bool) { bridge.SetOnline(online) }
 
 // Answer answers device request id (a device patch) with JSON: the
-// position, the clipboard's text, the picked files, or an error.
+// position, the clipboard's text, the picked files, a native module's
+// answer, or an error.
 func Answer(id int, answer string) { bridge.Answer(id, answer) }
+
+// Emit delivers an event of native module mod's glue: value is JSON.
+func Emit(mod, event, value string) { bridge.Emit(mod, event, value) }
 
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
@@ -387,7 +461,7 @@ func (p *Project) bindSource() ([]byte, error) {
 	}
 	err := bindTmpl.Execute(&buf, map[string]any{
 		"Dev": p.Dev, "Module": p.ModulePath(), "Props": strconv.Quote(props),
-		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name),
+		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name), "Modules": p.Modules,
 	})
 	if err != nil {
 		return nil, err
@@ -399,11 +473,124 @@ func (p *Project) bindSource() ([]byte, error) {
 	return src, nil
 }
 
+// plist is Info.plist's properties in the order they were set; a key set
+// again keeps its place.
+type plist struct {
+	keys []string
+	vals map[string]any
+}
+
+func (l *plist) set(k string, v any) {
+	if l.vals == nil {
+		l.vals = map[string]any{}
+	}
+	if _, ok := l.vals[k]; !ok {
+		l.keys = append(l.keys, k)
+	}
+	l.vals[k] = v
+}
+
+// iosOrientations are UISupportedInterfaceOrientations for mobile.orientation.
+var iosOrientations = map[string][]string{
+	"portrait":  {"UIInterfaceOrientationPortrait"},
+	"landscape": {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"},
+	"all":       {"UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"},
+}
+
+// info is the app's Info.plist: what the host needs, the launch screen,
+// orientation, the permissions' reasons, the modules' glue and entries,
+// and last mobile.ios.info. icon and launch say whether the asset catalog
+// has them.
+func (p *Project) info(launch bool) (*plist, error) {
+	c := p.Config
+	l := &plist{}
+	l.set("CFBundleDisplayName", c.Name)
+	l.set("CFBundleShortVersionString", "$(MARKETING_VERSION)")
+	l.set("CFBundleVersion", "$(CURRENT_PROJECT_VERSION)")
+	ls := map[string]any{"UIColorName": "LaunchBackground"}
+	if launch {
+		ls["UIImageName"] = "LaunchImage"
+		ls["UIImageRespectsSafeAreaInsets"] = true
+	}
+	l.set("UILaunchScreen", ls)
+	// 120 Hz on ProMotion iPhones.
+	l.set("CADisableMinimumFrameDurationOnPhone", true)
+	o := c.Orientation
+	if o == "" {
+		o = "portrait"
+	}
+	l.set("UISupportedInterfaceOrientations", iosOrientations[o])
+	l.set("TernSetup", "$(PRODUCT_MODULE_NAME).TernSetup")
+	l.set("UIApplicationSceneManifest", map[string]any{
+		"UIApplicationSupportsMultipleScenes": false,
+		"UISceneConfigurations": map[string]any{"UIWindowSceneSessionRoleApplication": []map[string]string{{
+			"UISceneConfigurationName": "Default", "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).TernSceneDelegate"}}},
+	})
+	// The permissions' prompts (mobile.permissions): the host links Core
+	// Location and the camera, so their reasons are there unless an app
+	// turns a permission off; modules add theirs.
+	grants, err := p.grants()
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range grants {
+		if g.IOS != "" {
+			l.set(g.IOS, g.Reason)
+		}
+	}
+	// The modules' glue, which the host makes by name (TernModules.swift).
+	glue := map[string]string{}
+	for _, m := range p.Modules {
+		if m.Describe.IOS.Class != "" {
+			glue[m.Describe.Name] = "$(PRODUCT_MODULE_NAME)." + m.Describe.IOS.Class
+		}
+		for _, k := range sortedKeys(m.Describe.IOS.Info) {
+			l.set(k, m.Describe.IOS.Info[k])
+		}
+	}
+	if len(glue) > 0 {
+		l.set("TernModules", glue)
+	}
+	if !p.Dev && strings.HasPrefix(c.Server, "http://") {
+		// The app's server is plain HTTP (tern.json: mobile.server), on
+		// the local network: images load through URLSession.
+		l.set("NSAppTransportSecurity", map[string]any{"NSAllowsLocalNetworking": true})
+		l.set("NSLocalNetworkUsageDescription", "The app loads its data from a server on your local network.")
+	}
+	if p.Dev {
+		l.set("TernDevURL", p.DevURL)
+		// The dev server is on the local network, over HTTP.
+		l.set("NSAppTransportSecurity", map[string]any{"NSAllowsArbitraryLoads": true, "NSAllowsLocalNetworking": true})
+		l.set("NSLocalNetworkUsageDescription", "The Tern dev host loads your app from tern native dev on your Mac.")
+	}
+	if !p.Dev {
+		for _, k := range sortedKeys(c.IOS.Info) {
+			l.set(k, c.IOS.Info[k])
+		}
+	}
+	return l, nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // projectYML is the XcodeGen project: the app is Tern's Swift host and
-// app entry, the app's own Swift sources and the gomobile framework.
-// Strings are JSON, which YAML reads.
-func (p *Project) projectYML() string {
-	q := func(s string) string { b, _ := json.Marshal(s); return string(b) }
+// app entry, the modules' and the app's own Swift sources, the asset
+// catalog and the gomobile framework. Strings are JSON, which YAML reads.
+// icon and launch say whether the asset catalog has an icon and a launch
+// image (iosAssets).
+func (p *Project) projectYML(icon, launch bool) (string, error) {
+	q := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+	info, err := p.info(launch)
+	if err != nil {
+		return "", err
+	}
 	name := p.Config.ProjectName()
 	var b strings.Builder
 	b.WriteString("# Generated by tern native. DO NOT EDIT.\n")
@@ -412,58 +599,33 @@ func (p *Project) projectYML() string {
 	fmt.Fprintf(&b, "targets:\n  %s:\n    type: application\n    platform: iOS\n    sources:\n", name)
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNative")))
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernApp")))
+	for _, m := range p.Modules {
+		if d := filepath.Join(m.Dir, "ios"); m.Describe.IOS.Class != "" || isDir(d) {
+			fmt.Fprintf(&b, "      - path: %s\n", q(d))
+		}
+	}
 	if !p.Dev {
 		for _, s := range p.Config.IOS.Sources {
 			fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.AppDir, s)))
 		}
 	}
+	b.WriteString("      - path: Assets.xcassets\n")
 	b.WriteString("    dependencies:\n      - framework: Ternnative.xcframework\n")
 	b.WriteString("    settings:\n      base:\n")
 	fmt.Fprintf(&b, "        PRODUCT_BUNDLE_IDENTIFIER: %s\n", q(p.Config.BundleID))
 	fmt.Fprintf(&b, "        MARKETING_VERSION: %s\n", q(p.Config.Version))
 	fmt.Fprintf(&b, "        CURRENT_PROJECT_VERSION: %s\n", q(p.Config.Build))
 	b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1\"\n")
+	// XcodeGen's preset names AppIcon; without an icon the catalog has
+	// none, and actool would fail on the name.
+	if icon {
+		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon\n")
+	} else {
+		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: \"\"\n")
+	}
 	b.WriteString("    info:\n      path: Info.plist\n      properties:\n")
-	fmt.Fprintf(&b, "        CFBundleDisplayName: %s\n", q(p.Config.Name))
-	b.WriteString(`        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
-        # 120 Hz on ProMotion iPhones.
-        CADisableMinimumFrameDurationOnPhone: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        TernSetup: $(PRODUCT_MODULE_NAME).TernSetup
-        UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
-          UISceneConfigurations:
-            UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Default
-                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
-`)
-	// The device APIs' prompts (mobile.permissions): the host links Core
-	// Location and the camera, so the reasons are there unless an app
-	// turns a permission off. The photo picker needs none.
-	if perm := p.Config.Permissions.Location; !perm.Off || p.Dev {
-		fmt.Fprintf(&b, "        NSLocationWhenInUseUsageDescription: %s\n", q(perm.Text(defaultLocationReason)))
+	for _, k := range info.keys {
+		fmt.Fprintf(&b, "        %s: %s\n", k, q(info.vals[k]))
 	}
-	if perm := p.Config.Permissions.Camera; !perm.Off || p.Dev {
-		fmt.Fprintf(&b, "        NSCameraUsageDescription: %s\n", q(perm.Text(defaultCameraReason)))
-	}
-	if !p.Dev && strings.HasPrefix(p.Config.Server, "http://") {
-		b.WriteString(`        # The app's server is plain HTTP (tern.json: mobile.server), on
-        # the local network: images load through URLSession.
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: "The app loads its data from a server on your local network."
-`)
-	}
-	if p.Dev {
-		fmt.Fprintf(&b, "        TernDevURL: %s\n", q(p.DevURL))
-		b.WriteString(`        # The dev server is on the local network, over HTTP.
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: "The Tern dev host loads your app from tern native dev on your Mac."
-`)
-	}
-	return b.String()
+	return b.String(), nil
 }

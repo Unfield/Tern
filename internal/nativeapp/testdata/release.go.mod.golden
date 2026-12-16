@@ -7,9 +7,12 @@ go 1.26.0
 require (
 	github.com/Unfield/Tern v1.30.0
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
+	example.com/todos v0.0.0
 )
 
 replace github.com/Unfield/Tern => /Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0
+
+replace example.com/todos => /app
 
 tool (
 	golang.org/x/mobile/cmd/gobind

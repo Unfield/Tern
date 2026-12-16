@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -151,7 +152,7 @@ func writeAAB(dst, protoAPK, dex string, libs map[string]string) error {
 	}
 	sort.Strings(abis)
 	for _, abi := range abis {
-		if err := addFile(path.Join("base/lib", abi, path.Base(libs[abi])), libs[abi]); err != nil {
+		if err := addFile(path.Join("base/lib", abi, filepath.Base(libs[abi])), libs[abi]); err != nil {
 			return fail(err)
 		}
 	}

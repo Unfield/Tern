@@ -782,7 +782,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "tabs":
                 showTabs(p.tabs ?? [])
             case "tab":
-                if let tb = tabBar, let i = p.tab, i < (tb.viewControllers?.count ?? 0), tb.selectedIndex != i {
+                // The first tab's patch has no "tab" (omitempty): 0.
+                if let tb = tabBar, case let i = p.tab ?? 0, i < (tb.viewControllers?.count ?? 0), tb.selectedIndex != i {
                     tb.selectedIndex = i
                     // The app switched tabs: VoiceOver reads the new screen.
                     DispatchQueue.main.async { UIAccessibility.post(notification: .screenChanged, argument: nil) }

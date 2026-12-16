@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native on iOS: switching to the first tab from the app (a form action's redirect to its page, from another tab) did nothing, as that patch has no tab number.
 - Tern Native on Android: memory the Go heap gave back still counted to the app until the system ran short, as Go uses `MADV_FREE` on Android; Android builds now use `madvdontneed=1`. native-todo in the emulator: 90–96 MB PSS two seconds after the bench instead of 101 MB.
 - Tern Native: deleting a todo from a list of 500 is about 12% faster (`Array.prototype.includes` and `indexOf` compare objects two words at a time, the loop Svelte's dependency tracking spends its time in).
 - Native layout: an `inline-flex` box's baseline is its first item's, so a line with a switch (a label after it) has its strut below, and the next block no longer touches it; `calc()` with more than two terms in `left`/`top` (Tern UI's switch thumb). Live layout only; PDF output is unchanged.

@@ -1,0 +1,223 @@
+package mobile
+
+import (
+	"strings"
+	"testing"
+)
+
+// gestureTree is a list of rows, each with swipe actions and a context
+// menu, in a scroll view, with a refresher in the list and one outside.
+type gestureTree struct {
+	tr                        *tree
+	body, list, inner, outer  int
+	row, label, del, lead, it int
+}
+
+func newGestureTree() *gestureTree {
+	g := &gestureTree{tr: newTree()}
+	tr := g.tr
+	g.body = tr.el("body")
+	app := tr.el("div", "class", "app")
+	g.outer = tr.el("div", "class", "head")
+	tr.insert(g.outer, tr.text("Head"), 0)
+	tr.insert(app, g.outer, 0)
+	g.list = tr.el("div", "class", "list")
+	g.inner = tr.el("div")
+	tr.insert(g.list, g.inner, 0)
+	tr.insert(app, g.list, 0)
+	tr.insert(g.body, app, 0)
+
+	g.row = tr.el("div", "class", "row")
+	name := tr.el("span", "class", "name")
+	tr.insert(name, tr.text("Milk"), 0)
+	tr.insert(g.row, name, 0)
+	// Trailing: Delete, destructive, with an icon; it shows × on the web.
+	sw := tr.el("span", "data-native-swipe", "")
+	g.del = tr.el("button", "aria-label", "Delete", "data-native-icon", "trash", "data-native-role", "destructive")
+	tr.insert(g.del, tr.text("×"), 0)
+	tr.insert(sw, g.del, 0)
+	tr.insert(g.row, sw, 0)
+	// Leading: Done, in a color.
+	ld := tr.el("span", "hidden", "", "data-native-swipe", "leading")
+	g.lead = tr.el("button", "data-native-color", "orange")
+	g.label = tr.text("Done")
+	tr.insert(g.lead, g.label, 0)
+	tr.insert(ld, g.lead, 0)
+	tr.insert(g.row, ld, 0)
+	// A menu with a title, an item and a disabled one.
+	m := tr.el("menu", "hidden", "", "data-native-contextmenu", "")
+	tr.insert(m, tr.text("Milk"), 0)
+	g.it = tr.el("button", "data-native-icon", "arrow.up")
+	tr.insert(g.it, tr.text("To the top"), 0)
+	tr.insert(m, g.it, 0)
+	off := tr.el("button", "disabled", "")
+	tr.insert(off, tr.text("Share\tit"), 0)
+	tr.insert(m, off, 0)
+	tr.insert(g.row, m, 0)
+	tr.insert(g.inner, g.row, 0)
+	return g
+}
+
+// steps applies the operations recorded since the last call, as an
+// event's would be, and returns the patches.
+func steps(t *testing.T, a *App, tr *tree, from *int) []Patch {
+	t.Helper()
+	ops := parsed(t, tr.ops[*from:])
+	*from = len(tr.ops)
+	a.out = a.out[:0]
+	if err := a.apply(ops); err != nil {
+		t.Fatal(err)
+	}
+	return a.update()
+}
+
+// TestSwipeAndMenu: an element's data-native-swipe and
+// data-native-contextmenu children become its view's swipe actions and
+// context menu, aren't drawn, and follow changes.
+func TestSwipeAndMenu(t *testing.T) {
+	g := newGestureTree()
+	tr := g.tr
+	tr.op(11, 1, g.body, "")
+	a, _ := buildApp(t, tr, 0, false, 0)
+	from := len(tr.ops)
+	vs := a.Views()
+	v := vs[elemKey(g.row)]
+	want := "t\t" + itoa(g.del) + "\tDelete\ttrash\td\t\nl\t" + itoa(g.lead) + "\tDone\t\t\t1 0.647 0 1"
+	if v.Swipe != want {
+		t.Errorf("swipe %q, want %q", v.Swipe, want)
+	}
+	acts := v.SwipeActions()
+	if len(acts) != 2 || acts[0].Leading || !acts[0].Destructive || !acts[1].Leading || acts[1].Color != "1 0.647 0 1" {
+		t.Errorf("swipe actions %+v", acts)
+	}
+	title, items := v.MenuItems()
+	if title != "Milk" || len(items) != 2 || items[0].Node != g.it || items[0].Icon != "arrow.up" ||
+		items[1].Label != "Share it" || !items[1].Disabled {
+		t.Errorf("menu %q %+v (%q)", title, items, v.Menu)
+	}
+	for _, n := range []int{g.del, g.lead, g.it} {
+		if _, ok := vs[elemKey(n)]; ok {
+			t.Errorf("action %d has a view", n)
+		}
+	}
+	for _, x := range vs {
+		if x.Kind == "text" && (x.Text == "×" || x.Text == "Done" || x.Text == "To the top") {
+			t.Errorf("an action's text is drawn: %+v", x)
+		}
+	}
+
+	// The leading action's label changes (a todo that is done now).
+	tr.op(6, g.label, "Undo")
+	steps(t, a, tr, &from)
+	if acts := a.Views()[elemKey(g.row)].SwipeActions(); len(acts) != 2 || acts[1].Label != "Undo" {
+		t.Errorf("after the label changed: %+v", acts)
+	}
+	// Without the attribute, the menu goes.
+	menu := tr.parent[g.it]
+	tr.op(8, menu, "data-native-contextmenu")
+	p := steps(t, a, tr, &from)
+	if v := a.Views()[elemKey(g.row)]; v.Menu != "" || v.Swipe == "" {
+		t.Errorf("after removing data-native-contextmenu: %+v", v)
+	}
+	if !strings.Contains(ops(p), "set") {
+		t.Errorf("no set patch for the row: %s", ops(p))
+	}
+}
+
+func itoa(n int) string {
+	var b []byte
+	if n == 0 {
+		return "0"
+	}
+	for ; n > 0; n /= 10 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+	}
+	return string(b)
+}
+
+// TestRefresh: an element that listens to refresh gives the nearest
+// scroll view at or above it pull to refresh, or the page; operation 20
+// ends a refresh.
+func TestRefresh(t *testing.T) {
+	g := newGestureTree()
+	tr := g.tr
+	tr.op(11, 1, g.body, "")
+	a, p := buildApp(t, tr, 0, false, 0)
+	from := len(tr.ops)
+	if v := a.Views()[elemKey(g.list)]; v.Kind != "scroll" || v.Refresh != 0 {
+		t.Fatalf("list %+v", v)
+	}
+	for _, x := range p {
+		if x.Op == "page" && x.N != 0 {
+			t.Fatalf("the page refreshes: %+v", x)
+		}
+	}
+
+	// A refresher inside the list: the list refreshes.
+	tr.op(9, g.inner, "refresh")
+	steps(t, a, tr, &from)
+	if v := a.Views()[elemKey(g.list)]; v.Refresh != g.inner {
+		t.Fatalf("list refresh %d, want %d", v.Refresh, g.inner)
+	}
+	// One outside it: the page.
+	tr.op(9, g.outer, "refresh")
+	p = steps(t, a, tr, &from)
+	page := 0
+	for _, x := range p {
+		if x.Op == "page" {
+			page = x.N
+		}
+	}
+	if page != g.outer {
+		t.Fatalf("page refresh %d, want %d: %s", page, g.outer, ops(p))
+	}
+	// Done: the host stops the spinner of the refresh on node inner.
+	tr.op(20, g.inner)
+	p = steps(t, a, tr, &from)
+	if len(p) != 1 || p[0].Op != "refreshed" || p[0].N != g.inner || p[0].S != 1 {
+		t.Fatalf("refreshed: %+v", p)
+	}
+	// Without listeners, neither refreshes.
+	tr.op(10, g.inner, "refresh")
+	tr.op(10, g.outer, "refresh")
+	p = steps(t, a, tr, &from)
+	if v := a.Views()[elemKey(g.list)]; v.Refresh != 0 {
+		t.Fatalf("list still refreshes: %+v", v)
+	}
+	page = -1
+	for _, x := range p {
+		if x.Op == "page" {
+			page = x.N
+		}
+	}
+	if page != 0 {
+		t.Fatalf("no page patch without the page's refresh: %s", ops(p))
+	}
+}
+
+// TestFeedback: operation 19 is haptic feedback or a vibration; a long
+// press and a drag are views that listen to contextmenu and pointermove.
+func TestFeedback(t *testing.T) {
+	g := newGestureTree()
+	tr := g.tr
+	tr.op(11, 1, g.body, "")
+	a, _ := buildApp(t, tr, 0, false, 0)
+	from := len(tr.ops)
+	tr.op(19, 0, "light")
+	tr.op(19, 0, "vibrate:200,100,200")
+	tr.op(19, 0, "vibrate:")
+	tr.op(9, g.row, "contextmenu")
+	tr.op(9, g.outer, "pointermove")
+	p := steps(t, a, tr, &from)
+	if len(p) < 3 || p[0].Op != "haptic" || p[0].Title != "light" || p[1].Op != "vibrate" || p[1].Title != "200,100,200" ||
+		p[2].Op != "vibrate" || p[2].Title != "" {
+		t.Fatalf("feedback: %+v", p)
+	}
+	vs := a.Views()
+	if v := vs[elemKey(g.row)]; !v.Press || v.Pan {
+		t.Errorf("row %+v", v)
+	}
+	if v := vs[elemKey(g.outer)]; !v.Pan || v.Press {
+		t.Errorf("head %+v", v)
+	}
+}

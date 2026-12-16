@@ -156,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        template: [minimal, blog, api, saas]
+        template: [minimal, blog, api, saas, native]
         flags: ['']
         include:
           - template: minimal

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,22 +20,23 @@ import (
 // nativeUA is what a browser's defaults add for form controls, which
 // documents hide and an app shows, and the system font as the default.
 const nativeUA = `
-html { font-size: 16px; line-height: normal; font-family: system-ui, -apple-system, sans-serif }
+html { font-size: 100%; line-height: normal; font-family: system-ui, -apple-system, sans-serif }
 button { display: inline-block; box-sizing: border-box; text-align: center; padding: 1px 6px; border: 2px solid #767676; background-color: #e9e9ed }
 input, textarea, select { display: inline-block; padding: 1px 2px; border: 2px solid #767676; background-color: white }
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; padding: 0; margin: 3px 3px 3px 4px; border: 1px solid #767676 }
 input[type=radio] { border-radius: 50% }
 textarea { white-space: pre-wrap }
-tern-head, input[type=hidden] { display: none }
+tern-head, input[type=hidden], [hidden] { display: none }
 img { display: inline-block }
 a[href] { display: inline-block }
 textarea { min-height: 2.4em }
 option, optgroup { display: none }
-select { padding: 1px 22px 1px 4px; border-radius: 4px }
+select { box-sizing: border-box; padding: 1px 22px 1px 4px; border-radius: 4px }
 input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
 input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
-[data-native-bar], h1[data-tern-title] { display: none !important }
+input[type=file] { padding: 0; border: 0; background-color: transparent }
+[data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu] { display: none !important }
 `
 
 // nativeUADark is what a browser's defaults become in dark mode, for a
@@ -77,11 +79,32 @@ type Options struct {
 	// AppName is the app's name: a page title that ends with it, such as
 	// "Sign in · Shelf", shows without it in the navigation bar.
 	AppName string
+	// DataDir is a directory only the app reads, where localStorage is
+	// kept ("": in memory, for the process).
+	DataDir string
+	// Languages are the phone's preferred languages, as BCP 47 tags
+	// (navigator.languages); none is en-US.
+	Languages []string
+	// Offline says that the phone has no network (navigator.onLine).
+	Offline bool
+	// ReducedMotion says that the user asked for less motion
+	// (prefers-reduced-motion: reduce).
+	ReducedMotion bool
+	// MoreContrast says that the user asked for more contrast
+	// (prefers-contrast: more).
+	MoreContrast bool
+	// TextScale is the phone's text size setting, as a factor of the
+	// default size (0 is 1): rem, em and percentage sizes scale with it
+	// (see Preferences).
+	TextScale float64
 	// Dark says that the phone is in dark mode. The app is laid out
 	// dark (prefers-color-scheme: dark matches) if its CSS has a
 	// prefers-color-scheme: dark query; an app without one stays light,
 	// as a page without dark styles does in a browser.
 	Dark bool
+	// Notifications is the notification permission
+	// (Notification.permission): granted, denied or default ("").
+	Notifications string
 }
 
 // HostFonts is a host's text engine: the faces of its system font and a
@@ -144,7 +167,31 @@ type App struct {
 	titles    map[*html.Node]bool
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
-	names     map[string]string   // intern
+	// gestures are elements with data-native-swipe or
+	// data-native-contextmenu, refreshers elements that listen to
+	// refresh, and refreshOf the refresher of each scroll view's node
+	// (gestures.go).
+	gestures   map[*html.Node]bool
+	refreshers map[*html.Node]bool
+	refreshOf  map[int]int
+	names      map[string]string // intern
+	// layered are the elements in the top layer (layers.go), and
+	// layerOrder them in the order they opened.
+	layered    map[*html.Node]bool
+	layerOrder []*html.Node
+	// byID and labels index elements by id and <label>s by for (a11y.go),
+	// live the live regions and what they last said (live.go), and
+	// lastTap the node the user last clicked.
+	byID    map[string]*html.Node
+	labels  map[string]*html.Node
+	live    map[*html.Node]*liveRegion
+	lastTap int
+	// focusing: this update gives an element focus (the app's focus()),
+	// so the top layer's doesn't move it (layers.go).
+	focusing bool
+	// docEl is document.documentElement, which no screen holds: its
+	// attributes (data-theme, lang) are every screen's <html>'s.
+	docEl *html.Node
 
 	screens map[int]*screen
 	order   []int // the screens, bottom of the stack first
@@ -250,10 +297,15 @@ func build(o Options) (*App, error) {
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
+	a.rt.local = localStore(o.DataDir)
+	a.rt.dataDir = o.DataDir
+	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
+	a.rt.media = a.matchMedia
 	return a, nil
 }
 
@@ -279,6 +331,8 @@ func (a *App) call(name string, args ...any) (string, error) {
 
 // Close frees the app's engine and stops its timers and requests.
 func (a *App) Close() {
+	a.rt.local.persist()
+	a.rt.local.wait()
 	a.rt.close()
 	if a.js != nil {
 		a.js.Close()
@@ -364,6 +418,16 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			}
 		}
 	}
+	if typ == "click" {
+		a.lastTap = id
+	}
+	if typ == "dismiss" {
+		// The host closed the layer: the next sync shows it again if it
+		// stays open.
+		for _, sc := range a.screens {
+			sc.views.dropLayer(id)
+		}
+	}
 	args := []any{id, typ}
 	if detail != "" {
 		args = append(args, detail)
@@ -400,6 +464,8 @@ func (a *App) after(t time.Time, out string) ([]Patch, error) {
 // them after each call, after the call returned its operations. A
 // bundle without app.flush (older ones) has none to give.
 func (a *App) flush() ([]op, error) {
+	// localStorage's changes, once the JavaScript of this turn ran.
+	defer a.rt.local.persist()
 	if a.noFlush {
 		return nil, nil
 	}
@@ -420,22 +486,26 @@ func (a *App) flush() ([]op, error) {
 // patches it caused. The host calls it on its main thread after Wake.
 func (a *App) Tick() ([]Patch, error) {
 	var evs []hostEvent
+	var native []Patch // calls of native modules' glue, for the host
 	views := false
 	for _, e := range a.rt.drain() {
-		if e.Kind == viewsEvent {
+		switch e.Kind {
+		case viewsEvent:
 			views = true
-		} else {
+		case nativeEvent, listenEvent:
+			native = append(native, nativePatch(e))
+		default:
 			evs = append(evs, e)
 		}
 	}
 	if len(evs) == 0 {
 		if !views {
-			return nil, nil
+			return native, nil
 		}
 		// Only the views a first sync left for later (see views.more).
 		a.Last = Timing{}
 		a.out = a.out[:0]
-		return a.update(), nil
+		return withNative(native, a.update()), nil
 	}
 	b, err := json.Marshal(evs)
 	if err != nil {
@@ -446,7 +516,17 @@ func (a *App) Tick() ([]Patch, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.after(t, out)
+	p, err := a.after(t, out)
+	return withNative(native, p), err
+}
+
+// withNative puts the glue calls before the patches, without a copy when
+// there are none (nearly always).
+func withNative(native, p []Patch) []Patch {
+	if len(native) == 0 {
+		return p
+	}
+	return append(native, p...)
 }
 
 // Pending reports whether Tick has something to deliver.
@@ -606,6 +686,10 @@ func (a *App) open(id, root int, url string) {
 	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true, tab: a.tabOf[id]}
 	delete(a.tabOf, id)
 	sc.views = newViews(a, a.margin)
+	sc.views.sc = sc
+	if a.docEl != nil {
+		html0.Attr = append(html0.Attr, a.docEl.Attr...)
+	}
 	a.screens[id] = sc
 	a.byRoot[html0] = sc
 	a.order = append(a.order, id)
@@ -638,11 +722,11 @@ func indexOf(s []int, v int) int {
 
 // newLive makes a screen's layout.
 func (a *App) newLive() *layout.Live {
-	ua := nativeUA
+	ua := nativeUA + layerUA
 	if a.dark() {
 		ua += nativeUADark
 	}
-	lv := layout.NewLiveMedia(a.css, ua, a.fonts, layout.Media{Width: a.width, Height: a.height, Dark: a.dark()})
+	lv := layout.NewLiveMedia(a.css, ua, a.fonts, a.media(a.dark()))
 	lv.Full = a.full
 	return lv
 }
@@ -680,6 +764,10 @@ func hasDarkQuery(css string) bool {
 // scheme, with a scheme patch, so that the host's bars match.
 func (a *App) SetDark(dark bool) []Patch {
 	was := a.dark()
+	if a.opts.Dark != dark {
+		// matchMedia's lists of prefers-color-scheme change.
+		a.rt.push(hostEvent{Kind: "media"})
+	}
 	a.opts.Dark = dark
 	a.Last = Timing{}
 	a.out = a.out[:0]
@@ -759,6 +847,10 @@ func (a *App) apply(ops []op) error {
 				a.titles[n] = true
 			case "h1":
 				a.heads[n] = true
+			case "html":
+				if a.docEl == nil {
+					a.docEl = n
+				}
 			}
 		case 1:
 			a.add(id, &html.Node{Type: html.TextNode, Data: strings.Clone(str(2))})
@@ -818,18 +910,44 @@ func (a *App) apply(ops []op) error {
 			if n := a.nodes[id]; n != nil {
 				k := a.intern(str(2))
 				setAttr(n, k, strings.Clone(str(3)))
-				if k == barAttr {
+				switch k {
+				case "id", "for":
+					a.indexID(n, k, str(3))
+				case "role", "aria-live":
+					a.noteLive(n)
+				case barAttr:
 					a.bars[n] = true
+				case swipeAttr, menuAttr:
+					a.gestures[n] = true
+				case modalAttr, popoverAttr:
+					a.layer(n)
+				case anchorAttr:
+					a.matchWidth(n)
 				}
 				a.changed(n)
+				if n == a.docEl {
+					a.docAttr(k)
+				}
 			}
 		case 8:
 			if n := a.nodes[id]; n != nil {
 				removeAttr(n, str(2))
-				if str(2) == barAttr {
+				switch str(2) {
+				case "role", "aria-live":
+					a.noteLive(n)
+				case barAttr:
 					delete(a.bars, n)
+				case swipeAttr, menuAttr:
+					if !hasGestureAttr(n) {
+						delete(a.gestures, n)
+					}
+				case modalAttr, popoverAttr:
+					a.layer(n)
 				}
 				a.changed(n)
+				if n == a.docEl {
+					a.docAttr(str(2))
+				}
 			}
 		case 9:
 			if a.listens[id] == nil {
@@ -837,11 +955,17 @@ func (a *App) apply(ops []op) error {
 			}
 			a.listens[id][a.intern(str(2))] = true
 			if n := a.nodes[id]; n != nil {
+				if str(2) == "refresh" {
+					a.refreshers[n] = true
+				}
 				a.changed(n)
 			}
 		case 10:
 			delete(a.listens[id], str(2))
 			if n := a.nodes[id]; n != nil {
+				if str(2) == "refresh" {
+					delete(a.refreshers, n)
+				}
 				a.changed(n)
 			}
 		case 11:
@@ -872,6 +996,12 @@ func (a *App) apply(ops []op) error {
 				a.active = id
 				a.out = append(a.out, Patch{Op: "tab", Tab: id})
 			}
+		case 19:
+			a.out = append(a.out, feedback(str(2)))
+		case 20:
+			a.out = append(a.out, a.refreshed(id))
+		case 21:
+			a.out = append(a.out, Patch{Op: "device", N: id, Title: str(2), Arg: str(3)})
 		}
 	}
 	return nil
@@ -910,6 +1040,15 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.gestures, n)
+	delete(a.refreshers, n)
+	delete(a.live, n)
+	if a.layered[n] {
+		delete(a.layered, n)
+		if i := slices.Index(a.layerOrder, n); i >= 0 {
+			a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
+		}
+	}
 }
 
 // dropEmptyFragment forgets an emptied fragment but its id (node makes
@@ -991,7 +1130,16 @@ func (a *App) update() []Patch {
 		a.scheme = s
 		out = append(out, Patch{Op: "scheme", Title: s})
 	}
-	out = append(out, a.out...)
+	// Focus goes last, to views this update makes.
+	var focus []Patch
+	for _, p := range a.out {
+		if p.Op == "focus" {
+			focus = append(focus, p)
+		} else {
+			out = append(out, p)
+		}
+	}
+	a.focusing = len(focus) > 0
 	a.out = a.out[:0]
 	out = append(out, a.chromePatches()...)
 	for _, id := range a.order {
@@ -1003,6 +1151,9 @@ func (a *App) update() []Patch {
 	}
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
+	a.findRefreshers()
+	// Live regions speak after this update's other patches.
+	said := a.announcements()
 	// Every screen syncs: one whose layout didn't change may have
 	// scrolled, and comparing its frames is quick.
 	for _, id := range a.order {
@@ -1016,6 +1167,8 @@ func (a *App) update() []Patch {
 			}
 		}
 	}
+	out = append(out, focus...)
+	out = append(out, said...)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)
 	return out
 }
@@ -1181,4 +1334,36 @@ func (a *App) resolve(s string) string {
 		return s
 	}
 	return a.rt.base.ResolveReference(u).String()
+}
+
+// layer notes whether n is in the top layer, after one of its top-layer
+// attributes changed.
+func (a *App) layer(n *html.Node) {
+	if inLayer(n) == a.layered[n] {
+		return
+	}
+	if inLayer(n) {
+		a.layered[n] = true
+		a.layerOrder = append(a.layerOrder, n)
+		return
+	}
+	delete(a.layered, n)
+	if i := slices.Index(a.layerOrder, n); i >= 0 {
+		a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
+	}
+}
+
+// docAttr copies attribute k of document.documentElement to every
+// screen's <html>.
+func (a *App) docAttr(k string) {
+	v, ok := attr(a.docEl, k)
+	for _, sc := range a.screens {
+		if ok {
+			setAttr(sc.root, k, v)
+		} else {
+			removeAttr(sc.root, k)
+		}
+		sc.live.Changed(sc.root)
+		sc.dirty = true
+	}
 }

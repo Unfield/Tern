@@ -1,0 +1,48 @@
+// Package note is one note's page: /notes/1, /notes/2, … The directory's
+// name, id.param.integer, makes id a parameter that only matches numbers.
+package note
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/Unfield/Tern/kit"
+
+	"{{.Module}}/internal/notes"
+)
+
+var Access = kit.Public
+
+type Data struct {
+	Note notes.Note `json:"note"`
+}
+
+func Load(ctx *kit.Ctx) (Data, error) {
+	n, err := notes.Get(id(ctx))
+	if errors.Is(err, notes.ErrNotFound) {
+		return Data{}, kit.NotFound()
+	}
+	return Data{Note: n}, err
+}
+
+// id is the note's ID from the URL. The integer matcher only lets numbers
+// through, so it always parses.
+func id(ctx *kit.Ctx) int64 {
+	n, _ := strconv.ParseInt(ctx.Param("id"), 10, 64)
+	return n
+}
+
+var Actions = kit.Actions{
+	"delete": kit.Action(func(ctx *kit.Ctx) (struct{}, error) {
+		err := notes.Delete(id(ctx))
+		if errors.Is(err, notes.ErrNotFound) {
+			return struct{}{}, kit.NotFound()
+		}
+		if err != nil {
+			return struct{}{}, err
+		}
+		// Back to the list: in the app, this shows the Notes tab.
+		return struct{}{}, kit.Redirect(http.StatusSeeOther, "/")
+	}),
+}

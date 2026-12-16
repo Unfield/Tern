@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +40,22 @@ type runtime struct {
 	mu     sync.Mutex
 	queue  []hostEvent
 	timers map[int]*time.Timer
+
+	// The web's device APIs (device.go): localStorage and sessionStorage,
+	// the files the user picked, which the app may read, what navigator
+	// tells about the phone, and matchMedia.
+	local, session *store
+	files          map[string]bool
+	env            *env
+	media          func(query string) bool
+
+	// Native modules (modules.go): how many listeners each module's event
+	// has, the Go calls waiting for the glue's answer, by their (negative)
+	// ids, and the app's data directory.
+	listening  map[string]int
+	waiting    map[int]chan string
+	nextNative int
+	dataDir    string
 }
 
 // hostEvent is something that happened outside JavaScript, for
@@ -59,7 +77,8 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 	if wake == nil {
 		wake = func() {}
 	}
-	r := &runtime{client: client, wake: wake, timers: map[int]*time.Timer{}}
+	r := &runtime{client: client, wake: wake, timers: map[int]*time.Timer{}, files: map[string]bool{}, session: sessionStore,
+		listening: map[string]int{}, waiting: map[int]chan string{}}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	if base != "" {
 		r.base, _ = url.Parse(base)
@@ -75,6 +94,9 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 //	                  body, redirect), deliver {k: "http", id, status,
 //	                  url, headers, body} or {k: "http", id, error}
 //	"base"            the backend's URL ("" if none)
+//
+// and the device calls (deviceCall in device.go): storage, file, env and
+// media, and the native modules' (moduleCall in modules.go).
 func (r *runtime) call(args []any) (any, error) {
 	if len(args) == 0 {
 		return nil, errors.New("__tern_host: no arguments")
@@ -105,6 +127,12 @@ func (r *runtime) call(args []any) (any, error) {
 			return "", nil
 		}
 		return r.base.String(), nil
+	}
+	if v, ok, err := r.deviceCall(kind, args); ok {
+		return v, err
+	}
+	if r.moduleCall(kind, args) {
+		return nil, nil
 	}
 	return nil, fmt.Errorf("__tern_host: unknown call %q", kind)
 }
@@ -245,6 +273,13 @@ type httpRequest struct {
 	URL     string      `json:"url"`
 	Headers [][2]string `json:"headers"`
 	Body    *string     `json:"body"`
+	// Form, instead of Body, is a FormData body with files: it is sent
+	// as multipart/form-data.
+	Form []formPart `json:"form"`
+	// BodyPath (a picked file, sent from disk) or Body64 (base64) is a
+	// body of bytes: a Blob, an ArrayBuffer or a typed array.
+	BodyPath string `json:"bodyPath"`
+	Body64   string `json:"body64"`
 	// Redirect is fetch's: follow (the default), manual or error.
 	Redirect string `json:"redirect"`
 }
@@ -272,8 +307,28 @@ func (r *runtime) request(in httpRequest) error {
 		method = http.MethodGet
 	}
 	var body io.Reader
-	if in.Body != nil {
+	contentType := ""
+	switch {
+	case in.Body != nil:
 		body = strings.NewReader(*in.Body)
+	case in.Form != nil:
+		rc, ct, err := r.multipartBody(in.Form)
+		if err != nil {
+			return err
+		}
+		body, contentType = rc, ct
+	case in.Body64 != "":
+		b, err := base64.StdEncoding.DecodeString(in.Body64)
+		if err != nil {
+			return fmt.Errorf("fetch: %w", err)
+		}
+		body = bytes.NewReader(b)
+	case in.BodyPath != "":
+		f, err := r.openPicked(in.BodyPath)
+		if err != nil {
+			return err
+		}
+		body = f // the transport closes it
 	}
 	req, err := http.NewRequestWithContext(r.ctx, method, u.String(), body)
 	if err != nil {
@@ -281,6 +336,9 @@ func (r *runtime) request(in httpRequest) error {
 	}
 	for _, h := range in.Headers {
 		req.Header.Add(h[0], h[1])
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	client := r.client
 	if in.Redirect == "manual" || in.Redirect == "error" {

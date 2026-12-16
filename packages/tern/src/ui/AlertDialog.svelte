@@ -90,8 +90,8 @@
 	children={children ? body : undefined}
 >
 	{#snippet footer()}
-		<Button variant="secondary" id="tern-alert-{uid}-cancel" onclick={() => (open = false)} disabled={busy}>{cancelLabel}</Button>
-		<Button variant={danger ? 'danger' : 'primary'} onclick={confirm} loading={busy} disabled={confirmDisabled}>{confirmLabel}</Button>
+		<Button variant="secondary" id="tern-alert-{uid}-cancel" data-native-role="cancel" onclick={() => (open = false)} disabled={busy}>{cancelLabel}</Button>
+		<Button variant={danger ? 'danger' : 'primary'} data-native-role={danger ? 'destructive' : undefined} onclick={confirm} loading={busy} disabled={confirmDisabled}>{confirmLabel}</Button>
 	{/snippet}
 </Dialog>
 

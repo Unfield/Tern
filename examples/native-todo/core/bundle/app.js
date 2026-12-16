@@ -67,19 +67,19 @@ function fireTimer(id) {
 	else timers.delete(id);
 	t.fn(...t.args);
 }
-var timers, next$1, g$2;
+var timers, next$1, g$4;
 var init_timers = __esmMin((() => {
 	timers = /* @__PURE__ */ new Map();
 	next$1 = 1;
-	g$2 = globalThis;
-	g$2.setTimeout = setTimeout_;
-	g$2.setInterval = setInterval_;
-	g$2.clearTimeout = clear;
-	g$2.clearInterval = clear;
-	g$2.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
-	g$2.clearImmediate = clear;
-	g$2.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
-	g$2.cancelAnimationFrame = clear;
+	g$4 = globalThis;
+	g$4.setTimeout = setTimeout_;
+	g$4.setInterval = setInterval_;
+	g$4.clearTimeout = clear;
+	g$4.clearInterval = clear;
+	g$4.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
+	g$4.clearImmediate = clear;
+	g$4.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
+	g$4.cancelAnimationFrame = clear;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/flags/index.js
 function enable_legacy_mode_flag() {
@@ -146,6 +146,64 @@ function record(op) {
 function truthy(v) {
 	return v != null && v !== false && v !== "false";
 }
+function classList(e) {
+	const get = () => String(e.attrs.class ?? "").split(/\s+/).filter(Boolean);
+	const put = (list) => setAttr(e, "class", list.join(" "));
+	return {
+		get length() {
+			return get().length;
+		},
+		add(...tokens) {
+			const list = get();
+			const more = tokens.filter((t) => !list.includes(t));
+			if (more.length) put([...list, ...more]);
+		},
+		remove(...tokens) {
+			const list = get();
+			if (tokens.some((t) => list.includes(t))) put(list.filter((t) => !tokens.includes(t)));
+		},
+		toggle(token, force) {
+			const has = get().includes(token);
+			const on = force ?? !has;
+			if (on && !has) this.add(token);
+			else if (!on && has) this.remove(token);
+			return on;
+		},
+		contains: (token) => get().includes(token),
+		replace(token, by) {
+			const list = get();
+			const i = list.indexOf(token);
+			if (i < 0) return false;
+			list[i] = by;
+			put(list);
+			return true;
+		},
+		toString: () => String(e.attrs.class ?? "")
+	};
+}
+function dataset(e) {
+	return new Proxy({}, {
+		get: (_t, k) => typeof k === "string" ? e.getAttribute(kebab(k)) ?? void 0 : void 0,
+		set: (_t, k, v) => {
+			if (typeof k === "string") setAttr(e, kebab(k), String(v));
+			return true;
+		},
+		deleteProperty: (_t, k) => {
+			if (typeof k === "string" && kebab(k) in e.attrs) removeAttr(e, kebab(k));
+			return true;
+		},
+		has: (_t, k) => typeof k === "string" && e.hasAttribute(kebab(k)),
+		ownKeys: () => Object.keys(e.attrs).filter((a) => a.startsWith("data-")).map((a) => a.slice(5).replace(/-([a-z])/g, (_m, c) => c.toUpperCase())),
+		getOwnPropertyDescriptor: (_t, k) => typeof k === "string" && e.hasAttribute(kebab(k)) ? {
+			value: e.getAttribute(kebab(k)),
+			enumerable: true,
+			configurable: true
+		} : void 0
+	});
+}
+function listening(n, type) {
+	return !!n.listeners?.[type] || (n.extra?.[type]?.length ?? 0) > 0;
+}
 /** Marks root as a screen's root (Experimental; the router calls it). */
 function screenRoot(root, open) {
 	if (open) screens.add(root);
@@ -156,6 +214,14 @@ function setAttr(e, k, v) {
 	if (k === "value") e.value = v == null ? "" : String(v);
 	else if (k === "checked") e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? "" : String(v));
+}
+function setProp(e, k, v) {
+	if (typeof v === "boolean" && booleanAttrs.has(k.toLowerCase())) {
+		if (v) setAttr(e, k, "");
+		else if (k in e.attrs) removeAttr(e, k);
+		return;
+	}
+	setAttr(e, k, v);
 }
 function removeAttr(e, k) {
 	delete e.attrs[k];
@@ -177,6 +243,22 @@ function matches(n, selector) {
 		return true;
 	});
 }
+function pseudoMatches(n, name) {
+	switch (name) {
+		case "popover-open": return n.attrs["tern-popover-open"] != null;
+		case "modal": return n.attrs["tern-modal"] != null;
+		case "open": return n.open;
+		case "checked": return n.checked;
+		case "disabled": return n.disabled;
+		case "enabled": return !n.disabled;
+		case "focus":
+		case "focus-visible": return focused === n;
+		case "focus-within": return !!focused && n.contains(focused);
+		case "first-child": return n.prev == null || !n.parent?.children.length || n.parent.children[0] === n;
+		case "last-child": return n.parent?.children.at(-1) === n;
+	}
+	return false;
+}
 function compound(n, sel) {
 	let m;
 	TOKEN.lastIndex = 0;
@@ -187,6 +269,8 @@ function compound(n, sel) {
 	if (rest.length !== sel.length) return false;
 	for (const t of tokens) if (t.startsWith(":not(")) {
 		if (compound(n, t.slice(5, -1))) return false;
+	} else if (t[0] === ":") {
+		if (!pseudoMatches(n, t.slice(1))) return false;
 	} else if (t[0] === "#") {
 		if (n.attrs.id !== t.slice(1)) return false;
 	} else if (t[0] === ".") {
@@ -270,13 +354,59 @@ function insertBefore(parent, n, anchor) {
 	if (anchor) anchor.prev = n;
 	else parent.last = n;
 }
+function insertNode(parent, n, anchor) {
+	if (n.gone) revive$1(n);
+	if (n.kind === "fragment") for (let c = n.first; c;) {
+		const next = c.next;
+		detach(c);
+		insertBefore(parent, c, anchor);
+		c = next;
+	}
+	else {
+		detach(n);
+		insertBefore(parent, n, anchor);
+	}
+	ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
+}
+function removeNode(n) {
+	detach(n);
+	forget(n);
+	ops.push(5, n.id);
+}
+function textNode(data) {
+	const n = node("text");
+	n.text = data;
+	ops.push(1, n.id, data);
+	return n;
+}
+/** Makes an element, as document.createElement does. Experimental. */
+function createElement(tag) {
+	const n = node("element", tag.toLowerCase());
+	ops.push(0, n.id, n.tag);
+	return n;
+}
+/** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
+function setFilePicker(fn) {
+	picker = fn;
+}
+function isFileInput(n) {
+	return !!n && n.tag === "input" && n.attrs.type === "file" && !n.disabled;
+}
+function labeled(label) {
+	const f = label.attrs.for ?? label.attrs.htmlFor;
+	return f != null && f !== "" ? byId(String(f)) : label.querySelector("input");
+}
 /** Sets the default actions (the router does). Experimental. */
 function setDefaultActions(d) {
 	defaults = d;
 }
-function fire(target, type, detail) {
+function fire(target, type, detail, waits) {
 	let stopped = false;
+	const wait = (r) => {
+		if (waits && r != null && typeof r.then === "function") waits.push(r);
+	};
 	const event = {
+		...detail,
 		type,
 		target,
 		currentTarget: target,
@@ -287,17 +417,51 @@ function fire(target, type, detail) {
 		stopPropagation() {
 			stopped = true;
 		},
-		...detail
+		waitUntil: wait
 	};
+	documentPhase(event, type, true);
 	for (let n = target; n && !stopped; n = n.parent) {
 		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
 		if (!h && !more) continue;
 		event.currentTarget = n;
-		if (h) h.call(n, event);
-		if (more) for (const f of [...more]) f.call(n, event);
+		if (h) wait(h.call(n, event));
+		if (more) for (const f of [...more]) wait(f.call(n, event));
 	}
+	if (!stopped) documentPhase(event, type, false);
 	return event;
+}
+function documentPhase(event, type, capture) {
+	const list = documentListeners.get(type);
+	if (!list?.length) return;
+	const current = event.currentTarget;
+	for (const l of [...list]) {
+		if (l.capture !== capture) continue;
+		event.currentTarget = documentNode();
+		l.fn(event);
+	}
+	event.currentTarget = current;
+}
+/**
+* The document's element, <html>: its attributes (data-theme, lang,
+* class) apply to every screen's root, which Go keeps (an element made
+* with the tag html). Experimental.
+*/
+function documentNode() {
+	if (!docNode) {
+		docNode = node("element", "html");
+		ops.push(0, docNode.id, "html");
+	}
+	return docNode;
+}
+function refresh(target, detail) {
+	const waits = [];
+	fire(target, "refresh", detail, waits);
+	const done = () => {
+		ops.push(20, target.id);
+	};
+	if (waits.length === 0) return done();
+	Promise.all(waits.map((p) => Promise.resolve(p).catch((err) => console.error(err)))).then(done);
 }
 /** Submits a form as a browser would: a submit event, then the default action. Experimental. */
 function submit(form, submitter) {
@@ -331,12 +495,50 @@ function dispatch(id, type, detail) {
 		target.attrs.checked = detail.checked;
 	}
 	if (type === "focus") focused = target;
+	if (type === "refresh") {
+		refresh(target, detail);
+		return true;
+	}
+	if (type === "click" && documentListeners.get("pointerdown")?.length) {
+		const down = {
+			...detail,
+			type: "pointerdown",
+			target,
+			currentTarget: target,
+			defaultPrevented: false,
+			pointerType: "touch",
+			preventDefault() {},
+			stopPropagation() {},
+			waitUntil() {}
+		};
+		documentPhase(down, "pointerdown", true);
+		documentPhase(down, "pointerdown", false);
+	}
+	if (type === "dismiss") {
+		dismiss(target);
+		return true;
+	}
 	if (fire(target, type, detail).defaultPrevented) return true;
 	if (type === "click") for (let n = target; n; n = n.parent) {
 		if (n.kind !== "element") continue;
 		if (n.tag === "a" && n.attrs.href != null && n.attrs.href !== false) {
 			defaults.link?.(n);
 			break;
+		}
+		if (isFileInput(n)) {
+			picker?.(n);
+			break;
+		}
+		if (n.tag === "label") {
+			const c = labeled(n);
+			if (c && isFileInput(c) && !c.contains(target)) {
+				picker?.(c);
+				break;
+			}
+			if (c && isToggle(c) && !c.contains(target) && !c.disabled) {
+				toggle(c);
+				break;
+			}
 		}
 		if ((n.tag === "button" || n.tag === "input") && !n.disabled) {
 			if (submitsForm(n)) {
@@ -352,6 +554,22 @@ function dispatch(id, type, detail) {
 	}
 	return true;
 }
+function isToggle(n) {
+	const t = String(n.attrs.type ?? "").toLowerCase();
+	return n.tag === "input" && (t === "checkbox" || t === "radio");
+}
+function toggle(c) {
+	if (String(c.attrs.type).toLowerCase() === "radio" && c.checked) {
+		fire(c, "click");
+		return;
+	}
+	if (c.checked) removeAttr(c, "checked");
+	else setAttr(c, "checked", true);
+	if (c.attrs.indeterminate != null && c.attrs.indeterminate !== false) removeAttr(c, "indeterminate");
+	fire(c, "click");
+	fire(c, "input");
+	fire(c, "change");
+}
 /** The element with the given id attribute, on any screen, or null. Experimental. */
 function byId(id) {
 	for (const n of nodes.values()) if (n.attrs.id === id && n.isConnected) return n;
@@ -361,7 +579,31 @@ function byId(id) {
 function activeElement() {
 	return focused;
 }
-var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, focused, screens, TOKEN, renderer, defaults;
+function dismiss(target) {
+	if (target.attrs["tern-modal"] != null || target.tag === "dialog" && target.open) {
+		target.requestClose();
+		return;
+	}
+	const outside = documentNode();
+	const down = {
+		type: "pointerdown",
+		target: outside,
+		currentTarget: outside,
+		defaultPrevented: false,
+		pointerType: "touch",
+		preventDefault() {},
+		stopPropagation() {},
+		waitUntil() {}
+	};
+	documentPhase(down, "pointerdown", true);
+	documentPhase(down, "pointerdown", false);
+	fire(target, "keydown", {
+		key: "Escape",
+		code: "Escape"
+	});
+	target.hidePopover();
+}
+var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, kebab, focused, screens, booleanAttrs, TOKEN, renderer, defaults, picker, documentListeners, docNode;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
 	ops = [];
@@ -377,7 +619,7 @@ var init_renderer = __esmMin((() => {
 			delete this[k];
 		}
 	};
-	NativeNode = class {
+	NativeNode = class NativeNode {
 		/** The tag of an element, lower case; undefined for other nodes. */
 		tag;
 		id;
@@ -495,7 +737,7 @@ var init_renderer = __esmMin((() => {
 			for (let n = other; n; n = n.parent) if (n === this) return true;
 			return false;
 		}
-		/** Shows the keyboard for a text field. */
+		/** Shows the keyboard for a text field, and moves VoiceOver's or TalkBack's focus to the element. */
 		focus() {
 			if (this.kind === "element") {
 				focused = this;
@@ -508,7 +750,9 @@ var init_renderer = __esmMin((() => {
 		click() {
 			dispatch(this.id, "click");
 		}
-		scrollIntoView() {}
+		scrollIntoView(_options) {}
+		scrollTo(_x, _y) {}
+		scrollBy(_x, _y) {}
 		getBoundingClientRect() {
 			return {
 				x: 0,
@@ -523,6 +767,37 @@ var init_renderer = __esmMin((() => {
 		}
 		setSelectionRange() {}
 		select() {}
+		setCustomValidity(message) {
+			this.customError = String(message ?? "");
+		}
+		get validationMessage() {
+			return this.validity.valid ? "" : this.customError || "Please fill out this field.";
+		}
+		get validity() {
+			const custom = !!this.customError;
+			const missing = (this.tag === "input" || this.tag === "textarea" || this.tag === "select") && !this.disabled && truthy(this.attrs.required) && (this.type === "checkbox" || this.type === "radio" ? !this.checked : this.value === "");
+			return {
+				valid: !custom && !missing,
+				customError: custom,
+				valueMissing: missing
+			};
+		}
+		get willValidate() {
+			return (this.tag === "input" || this.tag === "textarea" || this.tag === "select") && !this.disabled;
+		}
+		checkValidity() {
+			if (this.tag === "form") {
+				let ok = true;
+				for (const f of this.querySelectorAll("input, textarea, select")) if (!f.checkValidity()) ok = false;
+				return ok;
+			}
+			if (!this.willValidate || this.validity.valid) return true;
+			fire(this, "invalid");
+			return false;
+		}
+		reportValidity() {
+			return this.checkValidity();
+		}
 		/** A form's reset: its fields get their first values back. */
 		/** A form's requestSubmit: the submit event, then the default action. */
 		requestSubmit(submitter) {
@@ -537,32 +812,160 @@ var init_renderer = __esmMin((() => {
 			}
 		}
 		addEventListener(type, fn) {
+			const was = listening(this, type);
 			this.extra ??= {};
 			(this.extra[type] ??= []).push(fn);
+			if (!was && this.kind === "element") ops.push(9, this.id, type);
 		}
 		removeEventListener(type, fn) {
 			const list = this.extra?.[type];
 			if (!list) return;
 			const i = list.indexOf(fn);
 			if (i >= 0) list.splice(i, 1);
+			if (i >= 0 && !listening(this, type) && this.kind === "element") ops.push(10, this.id, type);
+		}
+		showPopover() {
+			if (this.kind !== "element" || this.attrs["tern-popover-open"] != null) return;
+			setAttr(this, "tern-popover-open", "");
+			fire(this, "toggle", {
+				oldState: "closed",
+				newState: "open"
+			});
+		}
+		hidePopover() {
+			if (this.attrs["tern-popover-open"] == null) return;
+			removeAttr(this, "tern-popover-open");
+			fire(this, "toggle", {
+				oldState: "open",
+				newState: "closed"
+			});
+		}
+		togglePopover(force) {
+			const open = force ?? this.attrs["tern-popover-open"] == null;
+			if (open) this.showPopover();
+			else this.hidePopover();
+			return open;
+		}
+		get open() {
+			return this.attrs.open != null && this.attrs.open !== false;
+		}
+		set open(v) {
+			if (v) setAttr(this, "open", "");
+			else if ("open" in this.attrs) removeAttr(this, "open");
+		}
+		show() {
+			if (!this.open) setAttr(this, "open", "");
+		}
+		showModal() {
+			if (!this.open) setAttr(this, "open", "");
+			if (this.attrs["tern-modal"] == null) setAttr(this, "tern-modal", "");
+			this.querySelector("[autofocus]")?.focus();
+		}
+		close(returnValue) {
+			if (!this.open) return;
+			if (returnValue !== void 0) this.returnValue = String(returnValue);
+			removeAttr(this, "open");
+			if (this.attrs["tern-modal"] != null) removeAttr(this, "tern-modal");
+			fire(this, "close");
+		}
+		/** Asks the dialog to close, as Escape does: cancel, which may be prevented, then close. */
+		requestClose(returnValue) {
+			if (!this.open) return;
+			if (!fire(this, "cancel").defaultPrevented) this.close(returnValue);
+		}
+		/**
+		* Floats the element next to anchor, an element or a point on the
+		* screen, as @ternkit/tern/ui's float() does in a browser: Go places
+		* it in the top layer (tern-anchor). null stops. Experimental.
+		*/
+		anchorTo(anchor, o = {}) {
+			if (!anchor) {
+				if (this.attrs["tern-anchor"] != null) removeAttr(this, "tern-anchor");
+				return;
+			}
+			const v = `${anchor instanceof NativeNode ? String(anchor.id) : `@${Math.round(anchor.x)},${Math.round(anchor.y)}`} ${o.side ?? "bottom"} ${o.align ?? "start"} ${o.offset ?? 6} ${o.matchWidth ? 1 : 0}`;
+			if (this.attrs["tern-anchor"] !== v) setAttr(this, "tern-anchor", v);
+		}
+		/** The class attribute as a token list. */
+		get classList() {
+			return classList(this);
+		}
+		get className() {
+			return String(this.attrs.class ?? "");
+		}
+		set className(v) {
+			setAttr(this, "class", v);
+		}
+		/** The data-* attributes, by their camel-case names. */
+		get dataset() {
+			return dataset(this);
+		}
+		get hidden() {
+			return this.hasAttribute("hidden");
+		}
+		set hidden(v) {
+			setProp(this, "hidden", !!v);
+		}
+		get inert() {
+			return this.hasAttribute("inert");
+		}
+		set inert(v) {
+			setProp(this, "inert", !!v);
+		}
+		get lang() {
+			return String(this.attrs.lang ?? "");
+		}
+		set lang(v) {
+			setAttr(this, "lang", v);
+		}
+		append(...kids) {
+			for (const k of kids) insertNode(this, typeof k === "string" ? textNode(k) : k, null);
+		}
+		appendChild(k) {
+			insertNode(this, k, null);
+			return k;
+		}
+		remove() {
+			if (this.parent) removeNode(this);
+		}
+		/** Pointer capture is the host's: a drag's events go to the element it started on. */
+		setPointerCapture(_id) {}
+		releasePointerCapture(_id) {}
+		hasPointerCapture(_id) {
+			return false;
 		}
 		dispatchEvent(event) {
 			return !fire(this, event.type, event).defaultPrevented;
 		}
 	};
+	kebab = (k) => "data-" + k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
 	Object.assign(NativeNode.prototype, {
 		listeners: null,
 		extra: null,
 		text: "",
 		value: "",
 		checked: false,
+		customError: "",
 		defaultValue: void 0,
+		returnValue: "",
+		files: null,
 		_style: null,
 		gone: false
 	});
 	focused = null;
 	screens = /* @__PURE__ */ new Set();
-	TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
+	booleanAttrs = /* @__PURE__ */ new Set([
+		"disabled",
+		"hidden",
+		"readonly",
+		"required",
+		"multiple",
+		"open",
+		"autofocus",
+		"novalidate",
+		"inert"
+	]);
+	TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(:[\w-]+)|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
 	renderer = createRenderer({
 		createFragment() {
 			const n = node("fragment");
@@ -575,12 +978,7 @@ var init_renderer = __esmMin((() => {
 			ops.push(0, n.id, name);
 			return n;
 		},
-		createText(data) {
-			const n = node("text");
-			n.text = data;
-			ops.push(1, n.id, data);
-			return n;
-		},
+		createText: textNode,
 		createComment(data) {
 			const n = node("comment");
 			n.text = data;
@@ -594,32 +992,15 @@ var init_renderer = __esmMin((() => {
 			ops.push(6, n.id, text);
 		},
 		getAttribute: (e, k) => k in e.attrs ? String(e.attrs[k]) : null,
-		setAttribute: setAttr,
+		setAttribute: setProp,
 		removeAttribute: removeAttr,
 		hasAttribute: (e, k) => k in e.attrs,
 		getFirstChild: (e) => e.first,
 		getLastChild: (e) => e.last,
 		getNextSibling: (n) => n.next,
 		getParent: (n) => n.parent,
-		insert(parent, n, anchor) {
-			if (n.gone) revive$1(n);
-			if (n.kind === "fragment") for (let c = n.first; c;) {
-				const next = c.next;
-				detach(c);
-				insertBefore(parent, c, anchor);
-				c = next;
-			}
-			else {
-				detach(n);
-				insertBefore(parent, n, anchor);
-			}
-			ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
-		},
-		remove(n) {
-			detach(n);
-			forget(n);
-			ops.push(5, n.id);
-		},
+		insert: insertNode,
+		remove: removeNode,
 		addEventListener(target, type, handler) {
 			(target.listeners ??= {})[type] = handler;
 			ops.push(9, target.id, type);
@@ -627,10 +1008,235 @@ var init_renderer = __esmMin((() => {
 		removeEventListener(target, type, handler) {
 			if (target.listeners?.[type] !== handler) return;
 			delete target.listeners[type];
-			ops.push(10, target.id, type);
+			if (!listening(target, type)) ops.push(10, target.id, type);
 		}
 	});
 	defaults = {};
+	picker = null;
+	documentListeners = /* @__PURE__ */ new Map();
+	docNode = null;
+}));
+// ../../packages/tern/dist/native/blob.js
+/** Encodes bytes as base64. Experimental. */
+function toBase64(b) {
+	let out = "";
+	const n = b.length;
+	let i = 0;
+	for (; i + 2 < n; i += 3) {
+		const v = b[i] << 16 | b[i + 1] << 8 | b[i + 2];
+		out += B64[v >> 18] + B64[v >> 12 & 63] + B64[v >> 6 & 63] + B64[v & 63];
+	}
+	if (i < n) {
+		const v = b[i] << 16 | (i + 1 < n ? b[i + 1] : 0) << 8;
+		out += B64[v >> 18] + B64[v >> 12 & 63] + (i + 1 < n ? B64[v >> 6 & 63] : "=") + "=";
+	}
+	return out;
+}
+/** Decodes base64 into bytes. Experimental. */
+function fromBase64(s) {
+	let len = s.length;
+	while (len > 0 && s.charCodeAt(len - 1) === 61) len--;
+	const out = new Uint8Array(Math.floor(len * 3 / 4));
+	let o = 0;
+	let i = 0;
+	for (; i + 3 < len; i += 4) {
+		const v = B64_INDEX[s.charCodeAt(i)] << 18 | B64_INDEX[s.charCodeAt(i + 1)] << 12 | B64_INDEX[s.charCodeAt(i + 2)] << 6 | B64_INDEX[s.charCodeAt(i + 3)];
+		out[o++] = v >> 16;
+		out[o++] = v >> 8 & 255;
+		out[o++] = v & 255;
+	}
+	if (len - i >= 2) {
+		const v = B64_INDEX[s.charCodeAt(i)] << 18 | B64_INDEX[s.charCodeAt(i + 1)] << 12 | (len - i > 2 ? B64_INDEX[s.charCodeAt(i + 2)] << 6 : 0);
+		out[o++] = v >> 16;
+		if (len - i > 2) out[o++] = v >> 8 & 255;
+	}
+	return out;
+}
+function utf8$1(s) {
+	return new TextEncoder().encode(s);
+}
+function concat(list) {
+	if (list.length === 1) return list[0];
+	let n = 0;
+	for (const b of list) n += b.length;
+	const out = new Uint8Array(n);
+	let o = 0;
+	for (const b of list) {
+		out.set(b, o);
+		o += b.length;
+	}
+	return out;
+}
+/** A File for a file the user picked, read from disk when asked. Experimental. */
+function pickedFile(f) {
+	const file = new File([], f.name, {
+		type: f.type,
+		lastModified: f.lastModified
+	});
+	file._data = null;
+	file._path = f.path;
+	file._size = f.size;
+	return file;
+}
+/** Makes a FileList. Experimental. */
+function fileList(files) {
+	const list = files.slice();
+	list.item = (i) => list[i] ?? null;
+	return list;
+}
+/** A blob's data: URL. Experimental. */
+function dataURL$1(b) {
+	return `data:${b.type || "application/octet-stream"};base64,${toBase64(b._bytes())}`;
+}
+/**
+* URL.createObjectURL: a picked file's file: URL, which the host's image
+* view loads from disk; a blob in memory as a data: URL. Experimental.
+*/
+function createObjectURL(b) {
+	if (!b._data && b._path) return "file://" + encodeURI(b._path);
+	return dataURL$1(b);
+}
+var B64, B64_INDEX, Blob, File, FileReader;
+var init_blob = __esmMin((() => {
+	init_timers();
+	B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	B64_INDEX = /* @__PURE__ */ new Uint8Array(128);
+	for (let i = 0; i < 64; i++) B64_INDEX[B64.charCodeAt(i)] = i;
+	Blob = class Blob {
+		type;
+		/** @internal The bytes, for a blob in memory. */
+		_data = null;
+		/** @internal The file, for a picked one; its bytes are read when asked for. */
+		_path = "";
+		/** @internal */
+		_size = 0;
+		constructor(parts = [], options = {}) {
+			this.type = String(options.type ?? "").toLowerCase();
+			const list = [];
+			for (const p of parts) if (typeof p === "string") list.push(utf8$1(p));
+			else if (p instanceof Blob) list.push(p._bytes());
+			else if (p instanceof ArrayBuffer) list.push(new Uint8Array(p.slice(0)));
+			else if (ArrayBuffer.isView(p)) list.push(new Uint8Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
+			else list.push(utf8$1(String(p)));
+			this._data = list.length ? concat(list) : /* @__PURE__ */ new Uint8Array(0);
+			this._size = this._data.length;
+		}
+		get size() {
+			return this._size;
+		}
+		/** @internal The bytes, read from the file of a picked one. */
+		_bytes() {
+			if (this._data) return this._data;
+			return fromBase64(String(host("file", "read", this._path)));
+		}
+		async arrayBuffer() {
+			const b = this._bytes();
+			return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+		}
+		async bytes() {
+			return new Uint8Array(await this.arrayBuffer());
+		}
+		async text() {
+			if (!this._data) return String(host("file", "text", this._path));
+			return new TextDecoder().decode(this._data);
+		}
+		slice(start = 0, end = this.size, type = "") {
+			const n = this.size;
+			const from = start < 0 ? Math.max(n + start, 0) : Math.min(start, n);
+			const to = end < 0 ? Math.max(n + end, 0) : Math.min(end, n);
+			const b = new Blob([], { type });
+			b._data = this._bytes().slice(from, Math.max(from, to));
+			b._size = b._data.length;
+			return b;
+		}
+	};
+	File = class extends Blob {
+		name;
+		lastModified;
+		webkitRelativePath = "";
+		constructor(parts, name, options = {}) {
+			super(parts, options);
+			this.name = String(name);
+			this.lastModified = options.lastModified ?? Date.now();
+		}
+	};
+	FileReader = class {
+		static EMPTY = 0;
+		static LOADING = 1;
+		static DONE = 2;
+		readyState = 0;
+		result = null;
+		error = null;
+		onloadstart = null;
+		onprogress = null;
+		onload = null;
+		onerror = null;
+		onabort = null;
+		onloadend = null;
+		/** @internal */
+		_listeners = {};
+		/** @internal */
+		_run = 0;
+		addEventListener(type, fn) {
+			(this._listeners[type] ??= []).push(fn);
+		}
+		removeEventListener(type, fn) {
+			const l = this._listeners[type];
+			if (l) this._listeners[type] = l.filter((f) => f !== fn);
+		}
+		/** @internal */
+		_fire(type) {
+			const e = {
+				type,
+				target: this
+			};
+			const on = this["on" + type];
+			if (on) on.call(this, e);
+			for (const f of this._listeners[type] ?? []) f.call(this, e);
+		}
+		/** @internal */
+		_read(b, as) {
+			if (this.readyState === 1) throw new Error("InvalidStateError: the reader is busy");
+			this.readyState = 1;
+			this.result = null;
+			this.error = null;
+			const run = ++this._run;
+			this._fire("loadstart");
+			Promise.resolve().then(() => {
+				if (run !== this._run) return;
+				try {
+					this.result = as(b);
+					this.readyState = 2;
+					this._fire("load");
+				} catch (err) {
+					this.error = err instanceof Error ? err : new Error(String(err));
+					this.readyState = 2;
+					this._fire("error");
+				}
+				this._fire("loadend");
+			});
+		}
+		readAsArrayBuffer(b) {
+			this._read(b, (x) => {
+				const d = x._bytes();
+				return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+			});
+		}
+		readAsText(b) {
+			this._read(b, (x) => x._data ? new TextDecoder().decode(x._data) : String(host("file", "text", x._path)));
+		}
+		readAsDataURL(b) {
+			this._read(b, dataURL$1);
+		}
+		abort() {
+			if (this.readyState !== 1) return;
+			this._run++;
+			this.readyState = 2;
+			this.result = null;
+			this._fire("abort");
+			this._fire("loadend");
+		}
+	};
 })), HYDRATION_ERROR, UNINITIALIZED, NAMESPACE_SVG, NAMESPACE_MATHML;
 var init_constants$1 = __esmMin((() => {
 	HYDRATION_ERROR = {};
@@ -671,7 +1277,7 @@ function deferred() {
 		reject
 	};
 }
-var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop, init_utils$2 = __esmMin((() => {
+var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop$1, init_utils$2 = __esmMin((() => {
 	is_array = Array.isArray;
 	index_of = Array.prototype.indexOf;
 	includes = Array.prototype.includes;
@@ -683,8 +1289,8 @@ var is_array, index_of, includes, array_from, define_property, get_descriptor, g
 	array_prototype = Array.prototype;
 	get_prototype_of = Object.getPrototypeOf;
 	has_own_property = Object.prototype.hasOwnProperty;
-	noop = () => {};
-})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
+	noop$1 = () => {};
+})), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, STYLE_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
 var init_constants = __esmMin((() => {
 	CLEAN = 1024;
 	DIRTY = 2048;
@@ -707,6 +1313,7 @@ var init_constants = __esmMin((() => {
 	LEGACY_PROPS = Symbol("legacy props");
 	ATTRIBUTES_CACHE = Symbol("attributes");
 	CLASS_CACHE = Symbol("class");
+	STYLE_CACHE = Symbol("style");
 	TEXT_CACHE = Symbol("text");
 	FORM_RESET_HANDLER = Symbol("form reset");
 	STALE_REACTION = new class StaleReactionError extends Error {
@@ -1289,7 +1896,7 @@ function freeze_derived_effects(derived) {
 	for (const e of derived.effects) if (e.teardown || (e.f & 0x8000000) !== 0) {
 		e.teardown?.();
 		abort_all(e);
-		if (e.fn !== null) e.teardown = noop;
+		if (e.fn !== null) e.teardown = noop$1;
 		remove_reactions(e);
 		destroy_effect_children(e);
 	}
@@ -2390,6 +2997,20 @@ function unchecked_set(source, value, should_proxy = false) {
 	return internal_set(source, should_proxy ? proxy(value) : value, legacy_updates);
 }
 /**
+* Equivalent to `set(source, value)` for a number/bigint (used by `update`, `update_pre` and `increment`).
+* It exists so those functions don't reference `set` → `unchecked_set` → `proxy`, which would
+* otherwise keep all of `proxy.js` in bundles that only increment/decrement state.
+* Skipping `tag_proxy` is fine: it is a no-op for primitives
+* @template {number | bigint} V
+* @param {Value<V>} source
+* @param {V} value
+* @returns {V}
+*/
+function set_number(source, value) {
+	check_mutation(source);
+	return internal_set(source, value, legacy_updates);
+}
+/**
 * @template V
 * @param {Value<V>} source
 * @param {V} value
@@ -2425,6 +3046,18 @@ function run_eager_effects() {
 		if (dirty) update_effect(effect);
 	}
 	eager_effects.clear();
+}
+/**
+* @template {number | bigint} T
+* @param {Source<T>} source
+* @param {1 | -1} [d]
+* @returns {T}
+*/
+function update(source, d = 1) {
+	var value = get(source);
+	var result = d === 1 ? value++ : value--;
+	set_number(source, value);
+	return result;
 }
 /**
 * Like `increment`, but without `check_mutation` — see `unchecked_set`
@@ -3107,6 +3740,33 @@ function remove_event_listener(target, type, handler, options) {
 	target.removeEventListener(type, handler, options);
 }
 /**
+* @param {HTMLElement} element
+* @param {string} property
+* @param {string} value
+* @param {string} [priority]
+*/
+function style_set_property(element, property, value, priority) {
+	element.style.setProperty(property, value, priority);
+}
+/**
+* @param {HTMLElement} element
+* @param {string} property
+*/
+function style_remove_property(element, property) {
+	element.style.removeProperty(property);
+}
+/**
+* @param {HTMLElement} element
+* @param {string} value
+*/
+function set_css_text(element, value) {
+	if (current_renderer) {
+		current_renderer.setAttribute(element, "style", value);
+		return;
+	}
+	element.style.cssText = value;
+}
+/**
 * @param {Element} element
 * @param {string} name
 * @param {boolean} force
@@ -3310,6 +3970,20 @@ function component_root(fn) {
 			}
 		});
 	};
+}
+/**
+* @param {() => void | (() => void)} fn
+* @returns {Effect}
+*/
+function effect(fn) {
+	return create_effect(4, fn);
+}
+/**
+* @param {() => void | (() => void)} fn
+* @returns {Effect}
+*/
+function render_effect(fn, flags = 0) {
+	return create_effect(8 | flags, fn);
 }
 /**
 * @param {(...expressions: any) => void | (() => void)} fn
@@ -6088,6 +6762,90 @@ function to_class(value, hash, directives) {
 	}
 	return classname === "" ? null : classname;
 }
+/**
+*
+* @param {Record<string,any>} styles
+* @param {boolean} important
+*/
+function append_styles(styles, important = false) {
+	var separator = important ? " !important;" : ";";
+	var css = "";
+	for (var key of Object.keys(styles)) {
+		var value = styles[key];
+		if (value != null && value !== "") css += " " + key + ": " + value + separator;
+	}
+	return css;
+}
+/**
+* @param {string} name
+* @returns {string}
+*/
+function to_css_name(name) {
+	if (name[0] !== "-" || name[1] !== "-") return name.toLowerCase();
+	return name;
+}
+/**
+* @param {any} value
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [styles]
+* @returns {string | null}
+*/
+function to_style(value, styles) {
+	if (styles) {
+		var new_style = "";
+		/** @type {Record<string,any> | undefined} */
+		var normal_styles;
+		/** @type {Record<string,any> | undefined} */
+		var important_styles;
+		if (Array.isArray(styles)) {
+			normal_styles = styles[0];
+			important_styles = styles[1];
+		} else normal_styles = styles;
+		if (value) {
+			value = String(value).replaceAll(/\/\*.*?\*\//g, "").trim();
+			/** @type {boolean | '"' | "'"} */
+			var in_str = false;
+			var in_apo = 0;
+			var in_comment = false;
+			var reserved_names = [];
+			if (normal_styles) reserved_names.push(...Object.keys(normal_styles).map(to_css_name));
+			if (important_styles) reserved_names.push(...Object.keys(important_styles).map(to_css_name));
+			var start_index = 0;
+			var name_index = -1;
+			const len = value.length;
+			for (var i = 0; i < len; i++) {
+				var c = value[i];
+				if (in_comment) {
+					if (c === "/" && value[i - 1] === "*") in_comment = false;
+				} else if (in_str) {
+					if (in_str === c) in_str = false;
+				} else if (c === "/" && value[i + 1] === "*") in_comment = true;
+				else if (c === "\"" || c === "'") in_str = c;
+				else if (c === "(") in_apo++;
+				else if (c === ")") in_apo--;
+				if (!in_comment && in_str === false && in_apo === 0) {
+					if (c === ":" && name_index === -1) name_index = i;
+					else if (c === ";" || i === len - 1) {
+						if (name_index !== -1) {
+							var name = to_css_name(value.substring(start_index, name_index).trim());
+							if (!reserved_names.includes(name)) {
+								if (c !== ";") i++;
+								var property = value.substring(start_index, i).trim();
+								new_style += " " + property + ";";
+							}
+						}
+						start_index = i + 1;
+						name_index = -1;
+					}
+				}
+			}
+		}
+		if (normal_styles) new_style += append_styles(normal_styles);
+		if (important_styles) new_style += append_styles(important_styles, true);
+		new_style = new_style.trim();
+		return new_style === "" ? null : new_style;
+	}
+	return value == null ? null : String(value);
+}
 var whitespace;
 var init_attributes$1 = __esmMin((() => {
 	init_utils$2();
@@ -6714,6 +7472,33 @@ var init_css = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/actions.js
+/**
+* @template P
+* @param {Element} dom
+* @param {(dom: Element, value?: P) => ActionPayload<P>} action
+* @param {() => P} [get_value]
+* @returns {void}
+*/
+function action(dom, action, get_value) {
+	effect(() => {
+		var payload = untrack(() => action(dom, get_value?.()) || {});
+		if (get_value && payload?.update) {
+			var inited = false;
+			/** @type {P} */
+			var prev = {};
+			render_effect(() => {
+				var value = get_value();
+				deep_read_state(value);
+				if (inited && safe_not_equal(prev, value)) {
+					prev = value;
+					/** @type {Function} */ payload.update(value);
+				}
+			});
+			inited = true;
+		}
+		if (payload?.destroy) return () => payload.destroy();
+	});
+}
 var init_actions = __esmMin((() => {
 	init_effects();
 	init_runtime();
@@ -6757,8 +7542,47 @@ var init_class = __esmMin((() => {
 	init_operations();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/style.js
+/**
+* @param {Element & ElementCSSInlineStyle} dom
+* @param {Record<string, any>} prev
+* @param {Record<string, any>} next
+* @param {string} [priority]
+*/
+function update_styles(dom, prev = {}, next, priority) {
+	for (var key in next) {
+		var value = next[key];
+		if (prev[key] !== value) {
+			if (next[key] == null) style_remove_property(dom, key);
+			else style_set_property(dom, key, value, priority);
+		}
+	}
+}
+/**
+* @param {Element & ElementCSSInlineStyle} dom
+* @param {string | null} value
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [prev_styles]
+* @param {Record<string, any> | [Record<string, any>, Record<string, any>]} [next_styles]
+*/
+function set_style(dom, value, prev_styles, next_styles) {
+	var prev = dom[STYLE_CACHE];
+	if (hydrating || prev !== value || custom_renderers_flag && current_renderer !== null) {
+		var next_style_attr = to_style(value, next_styles);
+		if (!hydrating || next_style_attr !== get_attribute(dom, "style")) {
+			if (next_style_attr == null) remove_attribute(dom, "style");
+			else set_css_text(dom, next_style_attr);
+		}
+		/** @type {any} */ dom[STYLE_CACHE] = value;
+	} else if (next_styles) {
+		if (Array.isArray(next_styles)) {
+			update_styles(dom, prev_styles?.[0], next_styles[0]);
+			update_styles(dom, prev_styles?.[1], next_styles[1], "important");
+		} else update_styles(dom, prev_styles, next_styles);
+	}
+	return next_styles;
+}
 var init_style = __esmMin((() => {
 	init_attributes$1();
+	init_flags();
 	init_state();
 	init_constants();
 	init_hydration();
@@ -6940,6 +7764,55 @@ var init_size = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
+/**
+* @param {any} bound_value
+* @param {Element} element_or_component
+* @returns {boolean}
+*/
+function is_bound_this(bound_value, element_or_component) {
+	return bound_value === element_or_component || bound_value?.[STATE_SYMBOL] === element_or_component;
+}
+/**
+* @param {any} element_or_component
+* @param {(value: unknown, ...parts: unknown[]) => void} update
+* @param {(...parts: unknown[]) => unknown} get_value
+* @param {() => unknown[]} [get_parts] Set if the this binding is used inside an each block,
+* 										returns all the parts of the each block context that are used in the expression
+* @returns {void}
+*/
+function bind_this(element_or_component = mark_as_component(), update, get_value, get_parts) {
+	var component_effect = component_context.r;
+	var parent = active_effect;
+	effect(() => {
+		/** @type {unknown[]} */
+		var old_parts;
+		/** @type {unknown[]} */
+		var parts;
+		render_effect(() => {
+			old_parts = parts;
+			parts = get_parts?.() || [];
+			untrack(() => {
+				if (!is_bound_this(get_value(...parts), element_or_component)) {
+					update(element_or_component, ...parts);
+					if (old_parts && is_bound_this(get_value(...old_parts), element_or_component)) update(null, ...old_parts);
+				}
+			});
+		});
+		return () => {
+			let p = parent;
+			while (p !== component_effect && p.parent !== null && p.parent.f & 33554432) p = p.parent;
+			const teardown = () => {
+				if (parts && is_bound_this(get_value(...parts), element_or_component)) update(null, ...parts);
+			};
+			const original_teardown = p.teardown;
+			p.teardown = () => {
+				teardown();
+				original_teardown?.();
+			};
+		};
+	});
+	return element_or_component;
+}
 var init_this = __esmMin((() => {
 	init_constants();
 	init_context();
@@ -7343,8 +8216,8 @@ function setNavigating(n) {
 /** Updates page state for a rendered payload. */
 function applyPayloadToPage(p, url, state, data) {
 	if (p.env) {
-		for (const k of Object.keys(env)) delete env[k];
-		Object.assign(env, p.env);
+		for (const k of Object.keys(env$1)) delete env$1[k];
+		Object.assign(env$1, p.env);
 	}
 	page.url = url;
 	page.params = p.params ?? {};
@@ -7355,7 +8228,7 @@ function applyPayloadToPage(p, url, state, data) {
 	page.state = state;
 	page.form = p.hasForm ? p.form ?? null : null;
 }
-var PageState, page, NavigatingState, navigatingState, env;
+var PageState, page, NavigatingState, navigatingState, env$1;
 var init_state_svelte = __esmMin((() => {
 	init_each();
 	PageState = class {
@@ -7427,7 +8300,7 @@ var init_state_svelte = __esmMin((() => {
 		}
 	};
 	navigatingState = new NavigatingState();
-	env = {};
+	env$1 = {};
 }));
 // ../../packages/tern/dist/runtime/DefaultError.svelte
 function DefaultError($$anchor, $$props) {
@@ -7481,7 +8354,7 @@ function Passthrough($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		var fragment = comment();
-		snippet(first_child(fragment), () => validate_snippet_renderer($$props.children) ?? noop);
+		snippet(first_child(fragment), () => validate_snippet_renderer($$props.children) ?? noop$1);
 		append($$anchor, fragment);
 	} finally {
 		pop_renderer($$previous_renderer);
@@ -7499,7 +8372,7 @@ function Root($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		push($$props, true);
-		const level = renderer_snippet(renderer, ($$anchor, i = noop) => {
+		const level = renderer_snippet(renderer, ($$anchor, i = noop$1) => {
 			const Current = /* @__PURE__ */ user_derived(() => $$props.components[i()]);
 			var fragment = comment();
 			var node = first_child(fragment);
@@ -7751,7 +8624,7 @@ function runBefore(nav, willUnload) {
 }
 /** Runs onNavigate callbacks and returns the cleanups to call afterwards. */
 async function runOn(nav, complete) {
-	return (await Promise.all([...on].map((fn) => fn({
+	return (await Promise.all([...on$1].map((fn) => fn({
 		...nav,
 		complete
 	})))).filter((r) => typeof r === "function");
@@ -7759,11 +8632,11 @@ async function runOn(nav, complete) {
 function runAfter(nav) {
 	for (const fn of after) fn(nav);
 }
-var before, on, after;
+var before, on$1, after;
 var init_navigation = __esmMin((() => {
 	init_index_client();
 	before = /* @__PURE__ */ new Set();
-	on = /* @__PURE__ */ new Set();
+	on$1 = /* @__PURE__ */ new Set();
 	after = /* @__PURE__ */ new Set();
 }));
 // ../../packages/tern/dist/runtime/select.js
@@ -7830,8 +8703,9 @@ async function postForm(form, submitter) {
 	const method = (attr(form, submitter, "method") || "get").toLowerCase();
 	const action = new URL(attr(form, submitter, "action") || "", location.href);
 	const formData = new FormData(form, submitter);
+	const pairs = () => [...formData].map(([k, v]) => [k, typeof v === "string" ? v : v.name]);
 	if (method !== "post") {
-		action.search = new URLSearchParams([...formData]).toString();
+		action.search = new URLSearchParams(pairs()).toString();
 		const filtering = action.pathname === location.pathname;
 		await r.goto(action, {
 			keepFocus: filtering,
@@ -7859,7 +8733,7 @@ async function postForm(form, submitter) {
 				accept: "application/json",
 				"x-tern-action": "true"
 			},
-			body: new URLSearchParams([...formData]),
+			body: attr(form, submitter, "enctype").toLowerCase() === "multipart/form-data" ? formData : new URLSearchParams(pairs()),
 			signal: controller.signal
 		});
 		if (res.headers.get("content-type")?.includes("application/json")) result = await res.json();
@@ -7967,12 +8841,12 @@ async function open(start, stackURLs, tabStacks, tab = 0) {
 		0,
 		JSON.stringify(tabs)
 	]);
-	if (!tabStacks?.some((s) => s.length)) {
+	if (!tabStacks?.some((s) => s?.length)) {
 		await openStack([tabs[0].path]);
 		return;
 	}
 	for (const [i, urls] of tabStacks.entries()) {
-		if (i >= tabs.length || !urls.length) continue;
+		if (i >= tabs.length || !urls?.length) continue;
 		active = i;
 		await openStack(urls);
 	}
@@ -8360,6 +9234,60 @@ function selectedValue(sel) {
 	if (!o) return "";
 	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
 }
+function formValue(v, filename) {
+	if (v instanceof Blob) {
+		if (v instanceof File && filename === void 0) return v;
+		const f = new File([], filename ?? (v instanceof File ? v.name : "blob"), {
+			type: v.type,
+			lastModified: v instanceof File ? v.lastModified : void 0
+		});
+		f._data = v._data;
+		f._path = v._path;
+		f._size = v._size;
+		return f;
+	}
+	return String(v);
+}
+function wireBody(b, headers) {
+	if (b == null) return { body: null };
+	if (typeof b === "string") {
+		if (!headers.has("content-type")) headers.set("content-type", "text/plain;charset=UTF-8");
+		return { body: b };
+	}
+	if (b instanceof FormData$1 && b.hasFiles()) {
+		const form = [];
+		for (const [name, v] of b) if (typeof v === "string") form.push({
+			name,
+			value: v
+		});
+		else if (v._path && !v._data) form.push({
+			name,
+			filename: v.name,
+			type: v.type,
+			path: v._path
+		});
+		else form.push({
+			name,
+			filename: v.name,
+			type: v.type,
+			data: toBase64(v._bytes())
+		});
+		headers.delete("content-type");
+		return { form };
+	}
+	if (b instanceof URLSearchParams || b instanceof FormData$1) {
+		const pairs = b instanceof FormData$1 ? [...b].map(([k, v]) => [k, typeof v === "string" ? v : v.name]) : b;
+		if (!headers.has("content-type")) headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
+		return { body: new URLSearchParams(pairs).toString() };
+	}
+	if (b instanceof Blob) {
+		if (b.type && !headers.has("content-type")) headers.set("content-type", b.type);
+		return b._path && !b._data ? { bodyPath: b._path } : { body64: toBase64(b._bytes()) };
+	}
+	if (b instanceof ArrayBuffer) return { body64: toBase64(new Uint8Array(b)) };
+	if (ArrayBuffer.isView(b)) return { body64: toBase64(new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) };
+	return { body: String(b) };
+}
 /** Settles the fetch the host answered. Experimental. */
 function settleFetch(e) {
 	const p = pending.get(e.id);
@@ -8385,17 +9313,8 @@ function fetch$1(input, init = {}) {
 			reject(abortError());
 			return;
 		}
-		const id = nextRequest++;
+		const id = nextRequest$1++;
 		const headers = req.headers;
-		let body = null;
-		const b = req.body;
-		if (typeof b === "string") {
-			body = b;
-			if (!headers.has("content-type")) headers.set("content-type", "text/plain;charset=UTF-8");
-		} else if (b instanceof URLSearchParams || b instanceof FormData$1) {
-			body = new URLSearchParams(b instanceof FormData$1 ? [...b] : b).toString();
-			if (!headers.has("content-type")) headers.set("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-		} else if (b != null) body = String(b);
 		pending.set(id, {
 			resolve,
 			reject
@@ -8404,12 +9323,13 @@ function fetch$1(input, init = {}) {
 			if (pending.delete(id)) reject(abortError());
 		});
 		try {
+			const body = wireBody(req.body, headers);
 			host("http", JSON.stringify({
 				id,
 				method: req.method,
 				url: req.url,
 				headers: [...headers],
-				body,
+				...body,
 				redirect: req.redirect
 			}));
 		} catch (err) {
@@ -8435,10 +9355,30 @@ function resolve$1(url) {
 function setHere(url) {
 	here = url;
 }
-var Headers, FormData$1, Request, Response, pending, nextRequest, here, loc, g$1;
+function domClass(name, test, statics = {}) {
+	const C = class {
+		static [Symbol.hasInstance](v) {
+			return v instanceof NativeNode && test(v);
+		}
+	};
+	Object.defineProperty(C, "name", { value: name });
+	Object.assign(C, statics);
+	if (g$3[name] === void 0) g$3[name] = C;
+}
+function vibrate(pattern) {
+	const list = (Array.isArray(pattern) ? pattern : [pattern]).map((n) => Math.max(0, Math.min(1e4, Math.floor(Number(n) || 0))));
+	record([
+		19,
+		0,
+		"vibrate:" + (list.some((n) => n > 0) ? list.join(",") : "")
+	]);
+	return true;
+}
+var Headers, FormData$1, Request, Response, pending, nextRequest$1, here, loc, g$3, wrapped, capturing, body, head, isElement, svgTags, NoObserver, IntersectionObserver;
 var init_web = __esmMin((() => {
 	init_timers();
 	init_renderer();
+	init_blob();
 	Headers = class Headers {
 		#map = /* @__PURE__ */ new Map();
 		constructor(init) {
@@ -8500,16 +9440,21 @@ var init_web = __esmMin((() => {
 					if (el.checked) this.#list.push([name, el.attrs.value != null && el.attrs.value !== "" ? String(el.attrs.value) : "on"]);
 					continue;
 				}
-				if (type === "file") continue;
+				if (type === "file") {
+					const files = el.files ?? [];
+					if (files.length === 0) this.#list.push([name, new File([], "", { type: "application/octet-stream" })]);
+					for (const f of files) this.#list.push([name, f]);
+					continue;
+				}
 				this.#list.push([name, tag === "select" && !el.value ? selectedValue(el) : el.value]);
 			}
 		}
-		append(k, v) {
-			this.#list.push([String(k), String(v)]);
+		append(k, v, filename) {
+			this.#list.push([String(k), formValue(v, filename)]);
 		}
-		set(k, v) {
+		set(k, v, filename) {
 			this.delete(k);
-			this.append(k, v);
+			this.append(k, v, filename);
 		}
 		get(k) {
 			return this.#list.find(([n]) => n === k)?.[1] ?? null;
@@ -8537,6 +9482,10 @@ var init_web = __esmMin((() => {
 		}
 		[Symbol.iterator]() {
 			return this.entries();
+		}
+		/** Whether a value is a file with a name or content (it is sent as multipart/form-data). Experimental. */
+		hasFiles() {
+			return this.#list.some(([, v]) => v instanceof File && (v.name !== "" || v.size > 0));
 		}
 	};
 	Request = class Request {
@@ -8605,7 +9554,7 @@ var init_web = __esmMin((() => {
 		}
 	};
 	pending = /* @__PURE__ */ new Map();
-	nextRequest = 1;
+	nextRequest$1 = 1;
 	here = "";
 	loc = {
 		get href() {
@@ -8651,35 +9600,136 @@ var init_web = __esmMin((() => {
 			return loc.href;
 		}
 	};
-	g$1 = globalThis;
-	g$1.fetch = fetch$1;
-	g$1.Headers = Headers;
-	g$1.Request = Request;
-	g$1.Response = Response;
-	g$1.FormData = FormData$1;
-	g$1.location = loc;
-	g$1.document ??= {
+	g$3 = globalThis;
+	g$3.fetch = fetch$1;
+	g$3.Headers = Headers;
+	g$3.Request = Request;
+	g$3.Response = Response;
+	g$3.FormData = FormData$1;
+	g$3.location = loc;
+	wrapped = /* @__PURE__ */ new WeakMap();
+	capturing = (o) => typeof o === "boolean" ? o : !!o?.capture;
+	body = null;
+	head = null;
+	g$3.document ??= {
 		getElementById: byId,
 		get activeElement() {
 			return activeElement();
 		},
+		get documentElement() {
+			return documentNode();
+		},
+		get body() {
+			return body ??= new NativeNode("element", "body");
+		},
+		get head() {
+			return head ??= new NativeNode("element", "head");
+		},
+		createElement,
+		createTextNode: (data) => Object.assign(new NativeNode("text"), { text: String(data) }),
 		querySelector: () => null,
 		querySelectorAll: () => [],
-		addEventListener() {},
-		removeEventListener() {},
+		addEventListener(type, fn, options) {
+			if (!fn) return;
+			let f = typeof fn === "function" ? fn : wrapped.get(fn);
+			if (!f) {
+				const obj = fn;
+				f = (e) => obj.handleEvent(e);
+				wrapped.set(fn, f);
+			}
+			const list = documentListeners.get(type) ?? [];
+			const capture = capturing(options);
+			if (!list.some((l) => l.fn === f && l.capture === capture)) list.push({
+				fn: f,
+				capture
+			});
+			documentListeners.set(type, list);
+		},
+		removeEventListener(type, fn, options) {
+			if (!fn) return;
+			const f = typeof fn === "function" ? fn : wrapped.get(fn);
+			const capture = capturing(options);
+			const list = documentListeners.get(type);
+			if (list) documentListeners.set(type, list.filter((l) => !(l.fn === f && l.capture === capture)));
+		},
+		execCommand: () => false,
+		hasFocus: () => true,
+		visibilityState: "visible",
+		hidden: false,
 		get title() {
 			return "";
 		},
 		set title(_v) {}
 	};
-	g$1.navigator ??= {
-		userAgent: "TernNative",
-		language: "en-US",
-		languages: ["en-US"],
-		onLine: true
+	isElement = (n) => n.kind === "element";
+	svgTags = /* @__PURE__ */ new Set([
+		"svg",
+		"path",
+		"circle",
+		"rect",
+		"line",
+		"polyline",
+		"polygon",
+		"ellipse",
+		"g",
+		"use",
+		"text",
+		"defs"
+	]);
+	domClass("Node", () => true, {
+		ELEMENT_NODE: 1,
+		TEXT_NODE: 3,
+		COMMENT_NODE: 8,
+		DOCUMENT_POSITION_PRECEDING: 2,
+		DOCUMENT_POSITION_FOLLOWING: 4,
+		DOCUMENT_POSITION_CONTAINS: 8,
+		DOCUMENT_POSITION_CONTAINED_BY: 16
+	});
+	domClass("Element", isElement);
+	domClass("HTMLElement", (n) => isElement(n) && !svgTags.has(n.tag));
+	domClass("SVGElement", (n) => isElement(n) && svgTags.has(n.tag));
+	domClass("SVGAElement", () => false);
+	for (const [name, tag] of [
+		["HTMLInputElement", "input"],
+		["HTMLTextAreaElement", "textarea"],
+		["HTMLSelectElement", "select"],
+		["HTMLButtonElement", "button"],
+		["HTMLAnchorElement", "a"],
+		["HTMLFormElement", "form"],
+		["HTMLDialogElement", "dialog"],
+		["HTMLImageElement", "img"],
+		["HTMLLabelElement", "label"]
+	]) domClass(name, (n) => n.tag === tag);
+	NoObserver = class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+		takeRecords() {
+			return [];
+		}
 	};
-	g$1.addEventListener ??= () => {};
-	g$1.removeEventListener ??= () => {};
+	IntersectionObserver = class extends NoObserver {
+		#cb;
+		constructor(cb) {
+			super();
+			this.#cb = cb;
+		}
+		observe(target) {
+			const entry = {
+				target,
+				isIntersecting: true,
+				intersectionRatio: 1,
+				time: 0
+			};
+			Promise.resolve().then(() => this.#cb([entry], this));
+		}
+	};
+	g$3.ResizeObserver ??= NoObserver;
+	g$3.MutationObserver ??= NoObserver;
+	g$3.IntersectionObserver ??= IntersectionObserver;
+	g$3.getComputedStyle ??= (el) => el.style;
+	g$3.navigator ??= { userAgent: "TernNative" };
+	g$3.navigator.vibrate ??= vibrate;
 }));
 // ../../packages/tern/dist/server/intl.js
 var MONTHS = [
@@ -8842,15 +9892,24 @@ var DateTimeFormat = class {
 		const hasTime = o.hour || o.minute || o.timeStyle;
 		const parts = [];
 		if (hasDate || !hasTime) {
-			const month = o.month ?? (o.dateStyle ? "short" : "numeric");
-			if (o.weekday) parts.push((o.weekday === "long" ? DAYS[get.w] : DAYS[get.w].slice(0, 3)) + ",");
-			if (month === "numeric" || month === "2-digit") parts.push(`${get.m + 1}/${get.d}/${get.y}`);
-			else {
-				const name = month === "long" ? MONTHS[get.m] : MONTHS[get.m].slice(0, 3);
-				const day = o.day !== void 0 || o.dateStyle ? ` ${get.d}` : "";
-				const year = o.year !== void 0 || o.dateStyle ? `, ${get.y}` : "";
-				parts.push(name + day + (day ? year : year.replace(", ", " ")));
+			const all = !(o.year || o.month || o.day || o.weekday || o.dateStyle);
+			const month = o.month ?? (o.dateStyle ? "short" : all ? "numeric" : void 0);
+			const showDay = o.day !== void 0 || !!o.dateStyle || all;
+			const showYear = o.year !== void 0 || !!o.dateStyle || all;
+			let date;
+			if (month === "numeric" || month === "2-digit") date = [
+				get.m + 1,
+				showDay ? get.d : null,
+				showYear ? get.y : null
+			].filter((x) => x !== null).join("/");
+			else if (month) date = (month === "long" ? MONTHS[get.m] : month === "narrow" ? MONTHS[get.m][0] : MONTHS[get.m].slice(0, 3)) + (showDay ? ` ${get.d}` : "") + (showYear ? showDay ? `, ${get.y}` : ` ${get.y}` : "");
+			else date = [showDay ? String(get.d) : "", showYear ? String(get.y) : ""].filter(Boolean).join(" ");
+			if (o.weekday) {
+				const w = DAYS[get.w];
+				const name = o.weekday === "long" ? w : o.weekday === "narrow" ? w[0] : w.slice(0, 3);
+				parts.push(date ? name + "," : name);
 			}
+			if (date) parts.push(date);
 		}
 		if (hasTime) {
 			const h12 = o.hour12 !== false;
@@ -9862,20 +10921,20 @@ function install$1(g) {
 	define("fetch", () => Promise.reject(/* @__PURE__ */ new Error("fetch is not available during server rendering. Load data in a Go Load function, or fetch in onMount.")));
 }
 // ../../packages/tern/dist/server/polyfills.js
-var g = globalThis;
-install$1(g);
-if (typeof g.process === "undefined") g.process = {
+var g$2 = globalThis;
+install$1(g$2);
+if (typeof g$2.process === "undefined") g$2.process = {
 	env: { NODE_ENV: "production" },
 	browser: false,
 	version: "",
 	versions: {}
 };
-if (typeof g.URL === "undefined") {
-	g.URL = URL$1;
-	g.URLSearchParams = URLSearchParams$1;
+if (typeof g$2.URL === "undefined") {
+	g$2.URL = URL$1;
+	g$2.URLSearchParams = URLSearchParams$1;
 }
-if (typeof g.Intl === "undefined") {
-	g.Intl = IntlShim;
+if (typeof g$2.Intl === "undefined") {
+	g$2.Intl = IntlShim;
 	const NF = IntlShim.NumberFormat;
 	const DF = IntlShim.DateTimeFormat;
 	Object.defineProperty(Number.prototype, "toLocaleString", {
@@ -9904,8 +10963,8 @@ if (typeof g.Intl === "undefined") {
 		writable: true
 	});
 }
-if (typeof g.queueMicrotask !== "function") g.queueMicrotask = (fn) => void Promise.resolve().then(fn);
-if (typeof g.console === "undefined") {
+if (typeof g$2.queueMicrotask !== "function") g$2.queueMicrotask = (fn) => void Promise.resolve().then(fn);
+if (typeof g$2.console === "undefined") {
 	const format = (args) => args.map((a) => {
 		if (typeof a === "string") return a;
 		if (a instanceof Error) return a.stack ?? a.message;
@@ -9918,7 +10977,7 @@ if (typeof g.console === "undefined") {
 	const log = (level) => (...args) => {
 		if (typeof __tern_log === "function") __tern_log(level, format(args));
 	};
-	g.console = {
+	g$2.console = {
 		log: log("info"),
 		info: log("info"),
 		debug: log("debug"),
@@ -9926,6 +10985,948 @@ if (typeof g.console === "undefined") {
 		error: log("error"),
 		trace: log("debug")
 	};
+}
+// ../../packages/tern/dist/native/requests.js
+init_renderer();
+var requests = /* @__PURE__ */ new Map();
+var nextRequest = 1;
+/** The id the next request gets (ask's, watch's, request's). Experimental. */
+function nextRequestId() {
+	return nextRequest;
+}
+/** Asks the host for something (a device patch) and returns its answer. Experimental. */
+function ask(api, args = {}) {
+	return new Promise((answer) => {
+		const id = nextRequest++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		record([
+			21,
+			id,
+			api,
+			JSON.stringify(args)
+		]);
+	});
+}
+/**
+* Asks Go for something answered like a device request (a native module's
+* call): send makes the call with the request's id. Experimental.
+*/
+function request(send) {
+	return new Promise((answer) => {
+		const id = nextRequest++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		try {
+			send(id);
+		} catch (e) {
+			requests.delete(id);
+			answer({
+				error: "Error",
+				message: e instanceof Error ? e.message : String(e)
+			});
+		}
+	});
+}
+/** The error a device answer describes, as a DOMException. Experimental. */
+function answerError(a) {
+	const name = a.error ?? "UnknownError";
+	const message = a.message ?? a.error ?? "failed";
+	const D = globalThis.DOMException;
+	if (D) return new D(message, name);
+	const e = new Error(message);
+	e.name = name;
+	return e;
+}
+/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
+function watch(api, args, answer) {
+	const id = nextRequest++;
+	requests.set(id, {
+		answer,
+		keep: true
+	});
+	record([
+		21,
+		id,
+		api,
+		JSON.stringify(args)
+	]);
+	return id;
+}
+/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
+function stop(id, api) {
+	if (!requests.delete(id) || !api) return;
+	record([
+		21,
+		id,
+		api,
+		""
+	]);
+}
+/** Delivers the host's answer to request id (JSON). Experimental. */
+function settleDevice(id, body) {
+	const r = requests.get(id);
+	if (!r) return;
+	if (!r.keep) requests.delete(id);
+	let a;
+	try {
+		a = JSON.parse(body);
+	} catch {
+		a = {
+			error: "UnknownError",
+			message: `bad answer: ${body}`
+		};
+	}
+	r.answer(a);
+}
+// ../../packages/tern/dist/native/webapis.js
+init_blob();
+init_timers();
+init_renderer();
+init_web();
+var g$1 = globalThis;
+/** A DOMException, as browsers reject with: name says what went wrong. */
+var DOMExceptionShim = class extends Error {
+	constructor(message = "", name = "Error") {
+		super(message);
+		this.name = name;
+	}
+};
+g$1.DOMException ??= DOMExceptionShim;
+function domError$1(name, message) {
+	return new g$1.DOMException(message, name);
+}
+function failure$1(a) {
+	return domError$1(a.error ?? "UnknownError", a.message ?? a.error ?? "failed");
+}
+var windowListeners = /* @__PURE__ */ new Map();
+function fireWindow(type, extra = {}) {
+	const e = {
+		type,
+		target: g$1,
+		currentTarget: g$1,
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		...extra
+	};
+	const on = g$1["on" + type];
+	if (typeof on === "function") on(e);
+	for (const f of [...windowListeners.get(type) ?? []]) f(e);
+}
+g$1.window ??= g$1;
+g$1.self ??= g$1;
+g$1.addEventListener = (type, fn) => {
+	if (!fn) return;
+	const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
+	const list = windowListeners.get(type) ?? [];
+	list.push(f);
+	windowListeners.set(type, list);
+};
+g$1.removeEventListener = (type, fn) => {
+	const list = windowListeners.get(type);
+	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
+};
+g$1.dispatchEvent = (e) => {
+	fireWindow(e.type, e);
+	return true;
+};
+var env = null;
+function phone() {
+	if (env) return env;
+	try {
+		env = JSON.parse(String(host("env")));
+		Object.freeze(env.languages);
+		return env;
+	} catch {
+		return {
+			languages: ["en-US"],
+			online: true
+		};
+	}
+}
+/** The phone's network changed (the host told Go). Experimental. */
+function setOnline(online) {
+	phone().online = online;
+	fireWindow(online ? "online" : "offline");
+}
+g$1.navigator ??= { userAgent: "TernNative" };
+var nav = g$1.navigator;
+var getter = (name, get) => Object.defineProperty(nav, name, {
+	get,
+	configurable: true,
+	enumerable: true
+});
+getter("language", () => phone().languages[0] ?? "en-US");
+getter("languages", () => phone().languages);
+getter("onLine", () => phone().online);
+var watched = /* @__PURE__ */ new Set();
+/** The web's MediaQueryList. Experimental. */
+var MediaQueryList = class {
+	media;
+	onchange = null;
+	/** @internal */
+	_last;
+	/** @internal */
+	_listeners = [];
+	constructor(media) {
+		this.media = media;
+		this._last = this.matches;
+	}
+	get matches() {
+		try {
+			return host("media", this.media) === true;
+		} catch {
+			return false;
+		}
+	}
+	addEventListener(_type, fn) {
+		this._listeners.push(fn);
+		watched.add(this);
+	}
+	removeEventListener(_type, fn) {
+		this._listeners = this._listeners.filter((f) => f !== fn);
+	}
+	addListener(fn) {
+		this.addEventListener("change", fn);
+	}
+	removeListener(fn) {
+		this.removeEventListener("change", fn);
+	}
+};
+/** Media queries may match otherwise (dark mode changed). Experimental. */
+function mediaChanged() {
+	for (const q of watched) {
+		const now = q.matches;
+		if (now === q._last) continue;
+		q._last = now;
+		const e = {
+			matches: now,
+			media: q.media
+		};
+		q.onchange?.(e);
+		for (const f of [...q._listeners]) f(e);
+	}
+}
+g$1.matchMedia = (q) => {
+	const l = new MediaQueryList(String(q));
+	watched.add(l);
+	return l;
+};
+var Storage = class {
+	/** @internal */
+	_area;
+	constructor(area) {
+		this._area = area;
+	}
+	get length() {
+		return Number(host("storage", this._area, "length"));
+	}
+	key(i) {
+		return host("storage", this._area, "key", Math.floor(Number(i) || 0)) ?? null;
+	}
+	getItem(k) {
+		return host("storage", this._area, "get", String(k)) ?? null;
+	}
+	setItem(k, v) {
+		if (host("storage", this._area, "set", String(k), String(v)) === false) throw domError$1("QuotaExceededError", `Setting the value of '${k}' exceeded the quota.`);
+	}
+	removeItem(k) {
+		host("storage", this._area, "remove", String(k));
+	}
+	clear() {
+		host("storage", this._area, "clear");
+	}
+};
+function storage(area) {
+	const s = new Storage(area);
+	if (typeof Proxy !== "function") return s;
+	return new Proxy(s, {
+		get(t, k, r) {
+			if (typeof k === "symbol" || k in t) return Reflect.get(t, k, r);
+			return t.getItem(k) ?? void 0;
+		},
+		set(t, k, v) {
+			if (typeof k === "symbol" || k in t) return Reflect.set(t, k, v);
+			t.setItem(k, v);
+			return true;
+		},
+		deleteProperty(t, k) {
+			if (typeof k !== "symbol") t.removeItem(k);
+			return true;
+		},
+		has(t, k) {
+			return typeof k === "symbol" || k in t || t.getItem(k) !== null;
+		},
+		ownKeys(t) {
+			return JSON.parse(String(host("storage", t._area, "keys")));
+		},
+		getOwnPropertyDescriptor(t, k) {
+			if (typeof k === "symbol") return void 0;
+			const v = t.getItem(k);
+			return v === null ? void 0 : {
+				value: v,
+				writable: true,
+				enumerable: true,
+				configurable: true
+			};
+		}
+	});
+}
+var local;
+var session;
+Object.defineProperty(g$1, "localStorage", {
+	get: () => local ??= storage("local"),
+	configurable: true
+});
+Object.defineProperty(g$1, "sessionStorage", {
+	get: () => session ??= storage("session"),
+	configurable: true
+});
+g$1.Storage ??= Storage;
+/** The web's GeolocationPositionError. Experimental. */
+var GeolocationPositionError = class {
+	code;
+	message;
+	static PERMISSION_DENIED = 1;
+	static POSITION_UNAVAILABLE = 2;
+	static TIMEOUT = 3;
+	PERMISSION_DENIED = 1;
+	POSITION_UNAVAILABLE = 2;
+	TIMEOUT = 3;
+	constructor(code, message) {
+		this.code = code;
+		this.message = message;
+	}
+};
+g$1.GeolocationPositionError ??= GeolocationPositionError;
+var lastPosition = null;
+function position(v) {
+	const p = v;
+	const c = p.coords;
+	const pos = {
+		coords: {
+			latitude: c.latitude,
+			longitude: c.longitude,
+			accuracy: c.accuracy,
+			altitude: c.altitude ?? null,
+			altitudeAccuracy: c.altitudeAccuracy ?? null,
+			heading: c.heading ?? null,
+			speed: c.speed ?? null,
+			toJSON() {
+				const { toJSON: _, ...rest } = this;
+				return rest;
+			}
+		},
+		timestamp: p.timestamp,
+		toJSON() {
+			return {
+				coords: pos.coords.toJSON(),
+				timestamp: pos.timestamp
+			};
+		}
+	};
+	lastPosition = pos;
+	return pos;
+}
+function positionError(a) {
+	const code = a.code === 1 || a.code === 3 ? a.code : 2;
+	return new GeolocationPositionError(code, a.message ?? (code === 1 ? "User denied Geolocation" : "Position unavailable"));
+}
+var watches = /* @__PURE__ */ new Map();
+var geolocation = {
+	getCurrentPosition(success, error, options = {}) {
+		const maxAge = Math.max(0, Number(options.maximumAge) || 0);
+		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+		if (lastPosition && maxAge > 0 && Date.now() - lastPosition.timestamp <= maxAge) {
+			const p = lastPosition;
+			setTimeout(() => success(p), 0);
+			return;
+		}
+		if (timeout === 0) {
+			setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), 0);
+			return;
+		}
+		const id = nextRequestId();
+		let timer = 0;
+		ask("geo.get", {
+			high: !!options.enableHighAccuracy,
+			maxAge
+		}).then((a) => {
+			clearTimeout(timer);
+			if (a.error) error?.(positionError(a));
+			else success(position(a.value));
+		});
+		if (timeout !== 1e400) timer = setTimeout(() => {
+			stop(id, "geo.stop");
+			error?.(new GeolocationPositionError(3, "Timeout expired"));
+		}, timeout);
+	},
+	watchPosition(success, error, options = {}) {
+		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+		let timer = 0;
+		const arm = () => {
+			clearTimeout(timer);
+			if (timeout !== 1e400) timer = setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), timeout);
+		};
+		const id = watch("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
+			if (a.error) {
+				const e = positionError(a);
+				if (e.code === 1) geolocation.clearWatch(id);
+				error?.(e);
+				return;
+			}
+			arm();
+			success(position(a.value));
+		});
+		watches.set(id, { stopTimer: () => clearTimeout(timer) });
+		arm();
+		return id;
+	},
+	clearWatch(id) {
+		const w = watches.get(id);
+		if (!w) return;
+		watches.delete(id);
+		w.stopTimer();
+		stop(id, "geo.stop");
+	}
+};
+var clipboard = {
+	async writeText(text) {
+		const a = await ask("clip.write", { text: String(text) });
+		if (a.error) throw failure$1(a);
+	},
+	async readText() {
+		const a = await ask("clip.read");
+		if (a.error) throw failure$1(a);
+		return String(a.value ?? "");
+	}
+};
+var sharing = false;
+function shareable(d) {
+	if (!d || typeof d !== "object") return false;
+	if (d.files && d.files.length > 0) return false;
+	if (d.url !== void 0) try {
+		resolve$1(String(d.url));
+	} catch {
+		return false;
+	}
+	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0;
+}
+async function share(d) {
+	if (!shareable(d)) {
+		if (d?.files?.length) throw domError$1("NotAllowedError", "Sharing files is not supported");
+		throw new TypeError("navigator.share: give a title, text or url");
+	}
+	if (sharing) throw domError$1("InvalidStateError", "A share is already in progress");
+	sharing = true;
+	try {
+		const a = await ask("share", {
+			title: d.title === void 0 ? "" : String(d.title),
+			text: d.text === void 0 ? "" : String(d.text),
+			url: d.url === void 0 ? "" : resolve$1(String(d.url))
+		});
+		if (a.error) throw failure$1(a);
+	} finally {
+		sharing = false;
+	}
+}
+nav.geolocation = geolocation;
+nav.clipboard = clipboard;
+nav.share = share;
+nav.canShare = (d) => shareable(d);
+async function pick(input) {
+	const capture = input.getAttribute("capture");
+	const a = await ask("file.pick", {
+		accept: input.getAttribute("accept") ?? "",
+		multiple: input.hasAttribute("multiple"),
+		capture: capture === null ? null : capture || "environment"
+	});
+	if (a.error) {
+		console.error(`file picker: ${a.message ?? a.error}`);
+		return;
+	}
+	const picked = a.value ?? [];
+	if (picked.length === 0) {
+		dispatch(input.id, "cancel");
+		return;
+	}
+	input.files = fileList(picked.map(pickedFile));
+	input.setAttribute("value", "C:\\fakepath\\" + picked[0].name);
+	dispatch(input.id, "input");
+	dispatch(input.id, "change");
+}
+setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
+g$1.Blob ??= Blob;
+g$1.File ??= File;
+g$1.FileReader ??= FileReader;
+var U = g$1.URL;
+if (U) {
+	U.createObjectURL ??= createObjectURL;
+	U.revokeObjectURL ??= () => {};
+}
+// ../../packages/tern/dist/native/notifications.js
+init_blob();
+init_renderer();
+init_timers();
+var g = globalThis;
+function domError(name, message) {
+	return answerError({
+		error: name,
+		message
+	});
+}
+function failure(a) {
+	return answerError(a);
+}
+function permission() {
+	try {
+		const p = host("notify", "permission");
+		return p === "granted" || p === "denied" ? p : "default";
+	} catch {
+		return "default";
+	}
+}
+function makeEvent(type, target, extra = {}) {
+	const e = {
+		type,
+		target,
+		currentTarget: target,
+		defaultPrevented: false,
+		preventDefault() {
+			e.defaultPrevented = true;
+		},
+		stopPropagation() {},
+		...extra
+	};
+	return e;
+}
+var shown = /* @__PURE__ */ new Map();
+var nextNotification = 1;
+function dataJSON(data) {
+	if (data === void 0 || data === null) return "";
+	try {
+		return JSON.stringify(data) ?? "";
+	} catch {
+		throw domError("DataCloneError", "Notification: data must be something JSON can hold");
+	}
+}
+function dataURL(data) {
+	const u = data && typeof data === "object" ? data.url : void 0;
+	return typeof u === "string" ? u : null;
+}
+/** The web's Notification. Experimental. */
+var TernNotification = class {
+	static get permission() {
+		return permission();
+	}
+	/** Asks for the permission the first time; afterwards answers at once. */
+	static async requestPermission(callback) {
+		let p = permission();
+		if (p === "default") {
+			const a = await ask("notify.request");
+			p = a.value === "granted" || a.value === "denied" ? a.value : permission();
+		}
+		callback?.(p);
+		return p;
+	}
+	static maxActions = 0;
+	title;
+	body;
+	tag;
+	data;
+	icon;
+	silent;
+	lang;
+	dir;
+	badge;
+	requireInteraction;
+	renotify;
+	timestamp;
+	actions = [];
+	onclick = null;
+	onshow = null;
+	onerror = null;
+	onclose = null;
+	/** @internal */
+	_id;
+	/** @internal */
+	_listeners = /* @__PURE__ */ new Map();
+	/** @internal */
+	_closed = false;
+	constructor(title, options = {}) {
+		if (title === void 0) throw new TypeError("Notification: 1 argument required, but only 0 present.");
+		const o = options ?? {};
+		this.title = String(title);
+		this.body = o.body === void 0 ? "" : String(o.body);
+		this.tag = o.tag === void 0 ? "" : String(o.tag);
+		this.data = o.data === void 0 ? null : o.data;
+		this.icon = o.icon === void 0 ? "" : String(o.icon);
+		this.silent = o.silent ?? null;
+		this.lang = o.lang ?? "";
+		this.dir = o.dir ?? "auto";
+		this.badge = o.badge ?? "";
+		this.requireInteraction = !!o.requireInteraction;
+		this.renotify = !!o.renotify;
+		this.timestamp = o.timestamp ?? Date.now();
+		if (this.renotify && !this.tag) throw new TypeError("Notification: renotify needs a tag");
+		const data = dataJSON(this.data);
+		this._id = nextNotification++;
+		if (permission() !== "granted") {
+			setTimeout(() => this._fire("error"), 0);
+			return;
+		}
+		shown.set(this._id, this);
+		ask("notify.show", {
+			id: this._id,
+			title: this.title,
+			body: this.body,
+			tag: this.tag,
+			icon: this.icon,
+			silent: this.silent === true,
+			data,
+			url: dataURL(this.data) ?? ""
+		}).then((a) => {
+			if (a.error) {
+				shown.delete(this._id);
+				this._fire("error");
+			} else if (!this._closed) this._fire("show");
+		});
+	}
+	/** Takes the notification away (from the screen and the notification center). */
+	close() {
+		if (this._closed) return;
+		this._closed = true;
+		if (shown.delete(this._id)) record([
+			21,
+			0,
+			"notify.close",
+			JSON.stringify({
+				id: this._id,
+				tag: this.tag
+			})
+		]);
+		this._fire("close");
+	}
+	addEventListener(type, fn) {
+		if (!fn) return;
+		const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
+		const list = this._listeners.get(type) ?? [];
+		list.push(f);
+		this._listeners.set(type, list);
+	}
+	removeEventListener(type, fn) {
+		const list = this._listeners.get(type);
+		if (list) this._listeners.set(type, list.filter((f) => f !== fn));
+	}
+	dispatchEvent(e) {
+		const on = this["on" + e.type];
+		if (typeof on === "function") on.call(this, e);
+		for (const f of [...this._listeners.get(e.type) ?? []]) f(e);
+		return !e.defaultPrevented;
+	}
+	/** @internal */
+	_fire(type) {
+		const e = makeEvent(type, this);
+		try {
+			this.dispatchEvent(e);
+		} catch (err) {
+			console.error(err);
+		}
+		return e;
+	}
+};
+g.Notification = TernNotification;
+var listeners$1 = /* @__PURE__ */ new Map();
+var unclaimed = [];
+var opener = null;
+function emit(type, e) {
+	const set = listeners$1.get(type);
+	if (!set || set.size === 0) return false;
+	for (const f of [...set]) try {
+		f(e);
+	} catch (err) {
+		console.error(err);
+	}
+	return true;
+}
+function messageData(text) {
+	return {
+		text: () => text,
+		json: () => JSON.parse(text),
+		arrayBuffer: () => {
+			const b = new TextEncoder().encode(text);
+			return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+		}
+	};
+}
+function noop() {}
+/** Delivers what happened to a notification (JSON, from the host's tick). Experimental. */
+function notify(body) {
+	const n = JSON.parse(body);
+	if (n.kind === "push") {
+		emit("push", {
+			type: "push",
+			data: n.payload ? messageData(n.payload) : null,
+			shown: !!n.shown,
+			waitUntil: noop
+		});
+		return;
+	}
+	if (n.kind === "pushsubscriptionchange") {
+		emit("pushsubscriptionchange", {
+			type: "pushsubscriptionchange",
+			oldSubscription: n.oldSubscription ?? null,
+			newSubscription: n.newSubscription ?? null,
+			waitUntil: noop
+		});
+		return;
+	}
+	if (n.kind !== "click") return;
+	const data = n.data === void 0 ? null : n.data;
+	let prevented = false;
+	const mine = n.id ? shown.get(n.id) : void 0;
+	if (mine) {
+		if (mine._fire("click").defaultPrevented) prevented = true;
+		shown.delete(mine._id);
+	}
+	const e = {
+		type: "notificationclick",
+		notification: {
+			title: n.title ?? "",
+			body: n.body ?? "",
+			tag: n.tag ?? "",
+			data
+		},
+		action: n.action ?? "",
+		url: n.url || dataURL(data),
+		get defaultPrevented() {
+			return prevented;
+		},
+		preventDefault() {
+			prevented = true;
+		},
+		waitUntil: noop
+	};
+	if (!emit("notificationclick", e)) unclaimed = [...unclaimed.slice(-4), e];
+	if (!prevented && e.url && opener) try {
+		opener(e.url);
+	} catch (err) {
+		console.error(err);
+	}
+}
+function on(type, listener) {
+	let set = listeners$1.get(type);
+	if (!set) {
+		set = /* @__PURE__ */ new Set();
+		listeners$1.set(type, set);
+	}
+	const wrapped = (e) => listener(e);
+	set.add(wrapped);
+	if (type === "notificationclick" && unclaimed.length) {
+		const taps = unclaimed;
+		unclaimed = [];
+		setTimeout(() => {
+			for (const t of taps) try {
+				wrapped(t);
+			} catch (err) {
+				console.error(err);
+			}
+		}, 0);
+	}
+	return () => {
+		listeners$1.get(type)?.delete(wrapped);
+	};
+}
+function time(at) {
+	const t = at instanceof Date ? at.getTime() : Number(at);
+	if (!Number.isFinite(t)) throw new TypeError("notifications.schedule: give at as a Date or milliseconds");
+	return t;
+}
+/** The service worker's events and scheduled notifications (see @ternkit/tern/device). */
+var notifications = {
+	available: true,
+	on(type, listener) {
+		return on(type, listener);
+	},
+	async schedule(n) {
+		if (!n || typeof n !== "object" || n.title === void 0) throw new TypeError("notifications.schedule: give at and a title");
+		const at = time(n.at);
+		if (permission() !== "granted") throw domError("NotAllowedError", "Notifications are not allowed: ask with Notification.requestPermission()");
+		const data = dataJSON(n.data);
+		const a = await ask("notify.show", {
+			id: 0,
+			title: String(n.title),
+			body: n.body === void 0 ? "" : String(n.body),
+			tag: n.tag === void 0 ? "" : String(n.tag),
+			data,
+			url: dataURL(n.data) ?? "",
+			at
+		});
+		if (a.error) throw failure(a);
+	},
+	async scheduled() {
+		const a = await ask("notify.pending");
+		if (a.error) throw failure(a);
+		return a.value ?? [];
+	},
+	async cancel(tag) {
+		const a = await ask("notify.cancel", { tag: tag === void 0 ? "" : String(tag) });
+		if (a.error) throw failure(a);
+	}
+};
+function b64url(bytes) {
+	return toBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromB64url(s) {
+	let t = s.replace(/-/g, "+").replace(/_/g, "/");
+	while (t.length % 4) t += "=";
+	return fromBase64(t);
+}
+function buffer(b) {
+	return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+}
+/** The application server key as base64url ('' for none). */
+function serverKey(k) {
+	if (k === void 0 || k === null) return "";
+	if (typeof k === "string") {
+		if (!/^[A-Za-z0-9_-]+=*$/.test(k)) throw domError("InvalidCharacterError", "applicationServerKey: not base64url");
+		return k.replace(/=+$/, "");
+	}
+	return b64url(k instanceof ArrayBuffer ? new Uint8Array(k) : new Uint8Array(k.buffer, k.byteOffset, k.byteLength));
+}
+var Subscription = class {
+	endpoint;
+	expirationTime;
+	options;
+	/** @internal */
+	_keys;
+	constructor(j) {
+		this.endpoint = j.endpoint;
+		this.expirationTime = j.expirationTime ?? null;
+		this._keys = j.keys ?? {};
+		this.options = {
+			userVisibleOnly: true,
+			applicationServerKey: j.applicationServerKey ? buffer(fromB64url(j.applicationServerKey)) : null
+		};
+	}
+	getKey(name) {
+		const k = this._keys[name];
+		return k ? buffer(fromB64url(k)) : null;
+	}
+	toJSON() {
+		const keys = {};
+		if (this._keys.p256dh) keys.p256dh = this._keys.p256dh;
+		if (this._keys.auth) keys.auth = this._keys.auth;
+		return {
+			endpoint: this.endpoint,
+			expirationTime: this.expirationTime,
+			keys
+		};
+	}
+	async unsubscribe() {
+		const a = await ask("push.unsubscribe");
+		if (a.error) throw failure(a);
+		return a.value === true;
+	}
+};
+/** The Push API's PushManager, natively (see @ternkit/tern/device). */
+var pushManager = {
+	async subscribe(options = {}) {
+		if (options.userVisibleOnly !== true) throw domError("NotAllowedError", "pushManager.subscribe: userVisibleOnly must be true");
+		const key = serverKey(options.applicationServerKey);
+		if (permission() === "default") await TernNotification.requestPermission();
+		if (permission() !== "granted") throw domError("NotAllowedError", "Notifications are not allowed");
+		const a = await ask("push.subscribe", {
+			applicationServerKey: key,
+			userVisibleOnly: true
+		});
+		if (a.error) throw failure(a);
+		return new Subscription(a.value);
+	},
+	async getSubscription() {
+		const a = await ask("push.get");
+		if (a.error) throw failure(a);
+		return a.value ? new Subscription(a.value) : null;
+	},
+	async permissionState() {
+		const p = permission();
+		return p === "default" ? "prompt" : p;
+	}
+};
+// ../../packages/tern/dist/device/modules.js
+/** A module object: its functions through callFn, on through listen. */
+function moduleProxy(name, available, callFn, listen) {
+	const fns = /* @__PURE__ */ new Map();
+	return new Proxy({}, {
+		get(_, prop) {
+			if (prop === "on") return listen;
+			if (prop === "available") return available;
+			if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return void 0;
+			let f = fns.get(prop);
+			if (!f) {
+				f = (...args) => callFn(prop, args);
+				fns.set(prop, f);
+			}
+			return f;
+		},
+		has(_, prop) {
+			return prop === "on" || prop === "available" || typeof prop === "string";
+		},
+		set() {
+			throw new TypeError(`native module ${name} is read-only`);
+		}
+	});
+}
+// ../../packages/tern/dist/native/modules.js
+init_timers();
+/** Calls function fn of native module name with args (see @ternkit/tern/device). */
+async function call(name, fn, ...args) {
+	const json = JSON.stringify(args.map((a) => a === void 0 ? null : a));
+	const a = await request((id) => host("module", id, name, fn, json));
+	if (a.error) throw answerError(a);
+	return "value" in a ? a.value : void 0;
+}
+var listeners = /* @__PURE__ */ new Map();
+function listen(name, event, fn) {
+	const key = `${name}\u0000${event}`;
+	let set = listeners.get(key);
+	if (!set) {
+		set = /* @__PURE__ */ new Set();
+		listeners.set(key, set);
+	}
+	const wrapped = (v) => fn(v);
+	set.add(wrapped);
+	if (set.size === 1) host("module.listen", name, event, true);
+	let done = false;
+	return () => {
+		if (done) return;
+		done = true;
+		const s = listeners.get(key);
+		if (!s?.delete(wrapped)) return;
+		if (s.size === 0) {
+			listeners.delete(key);
+			host("module.listen", name, event, false);
+		}
+	};
+}
+/** Delivers a module's event (JSON: {module, event, value}) from the host's tick. Experimental. */
+function moduleEvent(body) {
+	const e = JSON.parse(body);
+	const set = listeners.get(`${e.module}\u0000${e.event}`);
+	if (!set) return;
+	for (const f of [...set]) try {
+		f(e.value);
+	} catch (err) {
+		console.error(err);
+	}
+}
+function nativeModule(name) {
+	return moduleProxy(name, true, (fn, args) => call(name, fn, ...args), (event, fn) => listen(name, event, fn));
 }
 // ../../packages/tern/dist/native/index.js
 init_timers();
@@ -9937,6 +11938,11 @@ function deliver(events) {
 	for (const e of JSON.parse(events)) try {
 		if (e.k === "timer") fireTimer(e.id);
 		else if (e.k === "http") settleFetch(e);
+		else if (e.k === "device") settleDevice(e.id, e.body);
+		else if (e.k === "online") setOnline(e.body === "true");
+		else if (e.k === "media") mediaChanged();
+		else if (e.k === "module.event") moduleEvent(e.body);
+		else if (e.k === "notify") notify(e.body);
 	} catch (err) {
 		console.error(err);
 	}
@@ -9999,6 +12005,118 @@ function createNativeApp(App, options = {}) {
 		}
 	}, options);
 }
+// ../../packages/tern/dist/device/pan.js
+/**
+* A Svelte action that reports drags of an element, with their
+* translation and velocity, from Pointer Events: in a browser and, as
+* the same events from the platform's pan recognizer, in Tern Native.
+* The element takes the drag: in a browser it gets `touch-action: none`.
+*
+* ```svelte
+* <div use:pan={(e) => (offset = e.phase === 'end' ? 0 : e.dx)}>…</div>
+* ```
+*/
+function pan(node, handler) {
+	let fn = handler;
+	let id;
+	let x0 = 0;
+	let y0 = 0;
+	let samples = [];
+	const style = node.style;
+	if (style) style.touchAction = "none";
+	function velocity() {
+		const last = samples[samples.length - 1];
+		if (!last) return [0, 0];
+		let first = last;
+		for (let i = samples.length - 1; i >= 0 && last[0] - samples[i][0] <= 100; i--) first = samples[i];
+		const dt = (last[0] - first[0]) / 1e3;
+		return dt > 0 ? [(last[1] - first[1]) / dt, (last[2] - first[2]) / dt] : [0, 0];
+	}
+	function emit(phase, e) {
+		samples.push([
+			e.timeStamp,
+			e.clientX,
+			e.clientY
+		]);
+		if (samples.length > 8) samples = samples.slice(-8);
+		const [vx, vy] = phase === "start" ? [0, 0] : velocity();
+		fn({
+			phase,
+			x: e.clientX,
+			y: e.clientY,
+			dx: e.clientX - x0,
+			dy: e.clientY - y0,
+			vx,
+			vy
+		});
+	}
+	const down = (e) => {
+		if (id !== void 0 || e.button !== void 0 && e.button !== 0) return;
+		id = e.pointerId ?? 1;
+		x0 = e.clientX;
+		y0 = e.clientY;
+		samples = [];
+		node.setPointerCapture?.(id);
+		emit("start", e);
+	};
+	const move = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		emit("move", e);
+	};
+	const up = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		id = void 0;
+		emit("end", e);
+	};
+	const cancel = (e) => {
+		if (id === void 0 || (e.pointerId ?? 1) !== id) return;
+		id = void 0;
+		emit("cancel", e);
+	};
+	node.addEventListener("pointerdown", down);
+	node.addEventListener("pointermove", move);
+	node.addEventListener("pointerup", up);
+	node.addEventListener("pointercancel", cancel);
+	return {
+		update(h) {
+			fn = h;
+		},
+		destroy() {
+			node.removeEventListener("pointerdown", down);
+			node.removeEventListener("pointermove", move);
+			node.removeEventListener("pointerup", up);
+			node.removeEventListener("pointercancel", cancel);
+		}
+	};
+}
+// ../../packages/tern/dist/native/device.js
+init_renderer();
+/** Haptic feedback, played by the host (see @ternkit/tern/device). */
+var haptics = {
+	impact(style = "medium") {
+		record([
+			19,
+			0,
+			style === "light" || style === "heavy" ? style : "medium"
+		]);
+	},
+	selection() {
+		record([
+			19,
+			0,
+			"selection"
+		]);
+	},
+	notification(type = "success") {
+		record([
+			19,
+			0,
+			type === "warning" || type === "error" ? type : "success"
+		]);
+	}
+};
+/** Secure storage: the Keychain, the Android Keystore (see @ternkit/tern/device). */
+var secureStorage = nativeModule("secureStorage");
 // src/App.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -10030,9 +12148,69 @@ var root_2 = /* @__PURE__ */ from_tree([[
 	],
 	" ",
 	[
-		"button",
-		{ class: "del svelte-1n46o8q" },
-		"×"
+		"span",
+		{
+			class: "swipe svelte-1n46o8q",
+			"data-native-swipe": ""
+		},
+		[
+			"button",
+			{
+				class: "del svelte-1n46o8q",
+				"aria-label": "Löschen",
+				"data-native-icon": "trash",
+				"data-native-role": "destructive"
+			},
+			"×"
+		]
+	],
+	" ",
+	[
+		"span",
+		{
+			hidden: "",
+			"data-native-swipe": "leading"
+		},
+		[
+			"button",
+			{
+				"data-native-color": "#16a34a",
+				class: "svelte-1n46o8q"
+			},
+			" "
+		]
+	],
+	" ",
+	[
+		"menu",
+		{
+			hidden: "",
+			"data-native-contextmenu": ""
+		},
+		[
+			"button",
+			{ class: "svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		[
+			"button",
+			{
+				"data-native-icon": "arrow.up.to.line",
+				class: "svelte-1n46o8q"
+			},
+			"Nach oben"
+		],
+		" ",
+		[
+			"button",
+			{
+				"data-native-icon": "trash",
+				"data-native-role": "destructive",
+				class: "svelte-1n46o8q"
+			},
+			"Löschen"
+		]
 	]
 ]]);
 var root_3 = /* @__PURE__ */ from_tree([[
@@ -10150,12 +12328,349 @@ var root_5 = /* @__PURE__ */ from_tree([[
 	],
 	" ",
 	[
+		"div",
+		null,
+		" "
+	],
+	" ",
+	[
 		"p",
 		{ class: "sub svelte-1n46o8q" },
 		" "
 	]
 ]]);
 var root_6 = /* @__PURE__ */ from_tree([[
+	"button",
+	{ class: "action quiet svelte-1n46o8q" },
+	"Hochladen"
+]]);
+var root_7 = /* @__PURE__ */ from_tree([
+	["img", {
+		class: "photo svelte-1n46o8q",
+		width: "320",
+		height: "200"
+	}],
+	" ",
+	[
+		"p",
+		{ class: "note svelte-1n46o8q" },
+		" "
+	],
+	" ",
+	,
+], 1);
+var root_8 = /* @__PURE__ */ from_tree([[
+	"p",
+	{ class: "note token svelte-1n46o8q" },
+	" "
+]]);
+var root_9 = /* @__PURE__ */ from_tree([[
+	"main",
+	{ class: "scroll device svelte-1n46o8q" },
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Standort"
+		],
+		" ",
+		[
+			"p",
+			{ class: "value svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Position"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Zwischenablage"
+		],
+		" ",
+		["input", { class: "field svelte-1n46o8q" }],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Kopieren"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Einfügen"
+			],
+			" ",
+			[
+				"span",
+				{ class: "note svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Teilen"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Teilen …"
+			],
+			" ",
+			[
+				"span",
+				{ class: "note svelte-1n46o8q" },
+				" "
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Foto"
+		],
+		" ",
+		["input", {
+			type: "file",
+			accept: "image/*",
+			hidden: ""
+		}],
+		" ",
+		["input", {
+			type: "file",
+			accept: "image/*",
+			capture: "environment",
+			hidden: ""
+		}],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Foto wählen"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Kamera"
+			]
+		],
+		" ",
+		,
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Speicher"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"span",
+				{ class: "value counter svelte-1n46o8q" },
+				" "
+			],
+			" ",
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"+1"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Zurücksetzen"
+			]
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Sicherer Speicher"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			["input", { class: "field svelte-1n46o8q" }]
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Speichern"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Lesen"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Löschen"
+			]
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Mitteilungen"
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action svelte-1n46o8q" },
+				"Erlauben"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Jetzt"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"In 5 s"
+			]
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Push abonnieren"
+			]
+		],
+		" ",
+		,
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Akku"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"span",
+				{ class: "value svelte-1n46o8q" },
+				" "
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Abfragen"
+			]
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
+		"p",
+		{ class: "sub svelte-1n46o8q" },
+		" "
+	]
+]]);
+var root_10 = /* @__PURE__ */ from_tree([[
 	"div",
 	null,
 	["input", {
@@ -10175,7 +12690,7 @@ var root_6 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_7 = /* @__PURE__ */ from_tree([
+var root_11 = /* @__PURE__ */ from_tree([
 	[
 		"div",
 		{ class: "bar svelte-1n46o8q" },
@@ -10193,7 +12708,7 @@ var root_7 = /* @__PURE__ */ from_tree([
 	" ",
 	["main", { class: "scroll rows svelte-1n46o8q" }]
 ], 1);
-var root_8 = /* @__PURE__ */ from_tree([[
+var root_12 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "app svelte-1n46o8q" },
 	[
@@ -10224,6 +12739,12 @@ var root_8 = /* @__PURE__ */ from_tree([[
 				"button",
 				null,
 				"Formular"
+			],
+			" ",
+			[
+				"button",
+				null,
+				"Gerät"
 			]
 		]
 	],
@@ -10235,7 +12756,7 @@ function App($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		push($$props, true);
-		let initial = prop($$props, "todos", 19, () => []), rowCount = prop($$props, "rows", 3, 1e3), startTab = prop($$props, "tab", 3, "todos"), remote = prop($$props, "remote", 3, "");
+		let initial = prop($$props, "todos", 19, () => []), rowCount = prop($$props, "rows", 3, 1e3), startTab = prop($$props, "tab", 3, "todos"), remote = prop($$props, "remote", 3, ""), upload = prop($$props, "upload", 3, "");
 		let tab = /* @__PURE__ */ state$1(proxy(startTab()));
 		let todos = proxy(initial().map((t) => ({ ...t })));
 		let draft = /* @__PURE__ */ state$1("");
@@ -10270,6 +12791,20 @@ function App($$anchor, $$props) {
 		function remove(todo) {
 			todos.splice(todos.indexOf(todo), 1);
 		}
+		function toggle(todo) {
+			todo.done = !todo.done;
+			if (todo.done) haptics.notification("success");
+		}
+		function toTop(todo) {
+			todos.splice(todos.indexOf(todo), 1);
+			todos.unshift(todo);
+		}
+		async function refresh() {
+			if (remote()) await load();
+			else await new Promise((done) => setTimeout(done, 600));
+			set(status, "aktualisiert");
+			setTimeout(() => set(status, ""), 1500);
+		}
 		let status = /* @__PURE__ */ state$1("");
 		async function load() {
 			set(status, "Lädt …");
@@ -10301,7 +12836,239 @@ function App($$anchor, $$props) {
 		let alerts = /* @__PURE__ */ state$1(true);
 		let done = /* @__PURE__ */ state$1(false);
 		let due = /* @__PURE__ */ state$1("2026-12-24");
-		var div = root_8();
+		let where = /* @__PURE__ */ state$1("");
+		let watchId = /* @__PURE__ */ state$1(null);
+		let fixes = /* @__PURE__ */ state$1(0);
+		function place(p) {
+			const c = p.coords;
+			return `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ± ${Math.round(c.accuracy)} m`;
+		}
+		function failed(e) {
+			set(where, e.code === 1 ? "Kein Zugriff auf den Standort" : e.code === 3 ? "Zeitüberschreitung" : `Fehler: ${e.message}`, true);
+		}
+		function locate() {
+			set(where, "Sucht …");
+			navigator.geolocation.getCurrentPosition((p) => set(where, place(p), true), failed, {
+				enableHighAccuracy: true,
+				timeout: 15e3
+			});
+		}
+		function follow() {
+			if (get(watchId) !== null) {
+				navigator.geolocation.clearWatch(get(watchId));
+				set(watchId, null);
+				return;
+			}
+			set(fixes, 0);
+			set(watchId, navigator.geolocation.watchPosition((p) => {
+				update(fixes);
+				set(where, `${place(p)} · ${get(fixes)}×`);
+			}, failed), true);
+		}
+		let clip = /* @__PURE__ */ state$1("Hallo aus Tern Native");
+		let clipNote = /* @__PURE__ */ state$1("");
+		async function copy() {
+			try {
+				await navigator.clipboard.writeText(get(clip));
+				set(clipNote, "Kopiert");
+			} catch (e) {
+				set(clipNote, `${e.name}: ${e.message}`);
+			}
+		}
+		async function paste() {
+			try {
+				set(clip, await navigator.clipboard.readText(), true);
+				set(clipNote, "Eingefügt");
+			} catch (e) {
+				set(clipNote, `${e.name}: ${e.message}`);
+			}
+		}
+		const shareData = {
+			title: "Tern Native",
+			text: "Svelte als native App, ohne Web View",
+			url: "https://tern.land"
+		};
+		let shareNote = /* @__PURE__ */ state$1("");
+		async function shareIt() {
+			try {
+				await navigator.share(shareData);
+				set(shareNote, "Geteilt");
+			} catch (e) {
+				set(shareNote, e.name === "AbortError" ? "Abgebrochen" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		let photoInput = /* @__PURE__ */ state$1(void 0);
+		let cameraInput = /* @__PURE__ */ state$1(void 0);
+		let photo = /* @__PURE__ */ state$1(null);
+		let uploadNote = /* @__PURE__ */ state$1("");
+		function picked(e) {
+			const file = e.currentTarget.files?.[0];
+			if (!file) return;
+			if (get(photo)) URL.revokeObjectURL(get(photo).url);
+			set(photo, {
+				file,
+				url: URL.createObjectURL(file),
+				name: file.name,
+				kb: Math.round(file.size / 1024)
+			}, true);
+			set(uploadNote, "");
+		}
+		async function send() {
+			const body = new FormData();
+			body.append("photo", get(photo).file);
+			set(uploadNote, "Lädt hoch …");
+			try {
+				const res = await fetch(upload(), {
+					method: "POST",
+					body
+				});
+				set(uploadNote, res.ok ? `Hochgeladen: ${await res.text()}` : `HTTP ${res.status}`, true);
+			} catch (e) {
+				set(uploadNote, `Fehler: ${e.message}`);
+			}
+		}
+		let count = /* @__PURE__ */ state$1(proxy(Number(localStorage.getItem("native-todo.count") ?? 0)));
+		function bump(by) {
+			set(count, by === 0 ? 0 : get(count) + by, true);
+			localStorage.setItem("native-todo.count", String(get(count)));
+		}
+		let online = /* @__PURE__ */ state$1(proxy(navigator.onLine));
+		const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+		user_effect(() => {
+			const update = () => set(online, navigator.onLine, true);
+			addEventListener("online", update);
+			addEventListener("offline", update);
+			return () => {
+				removeEventListener("online", update);
+				removeEventListener("offline", update);
+			};
+		});
+		let secret = /* @__PURE__ */ state$1("geheim-123");
+		let secretNote = /* @__PURE__ */ state$1("");
+		let lastChange = /* @__PURE__ */ state$1("");
+		async function secure(what) {
+			try {
+				if (what === "set") {
+					await secureStorage.set("token", get(secret));
+					set(secretNote, "Gespeichert");
+				} else if (what === "get") {
+					const v = await secureStorage.get("token");
+					set(secretNote, v === null ? "Nichts gespeichert" : `Gelesen: ${v}`, true);
+				} else {
+					await secureStorage.remove("token");
+					set(secretNote, "Gelöscht");
+				}
+			} catch (e) {
+				set(secretNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		user_effect(() => secureStorage.on("change", (c) => set(lastChange, `${c.op} ${c.key}`.trim(), true)));
+		const battery = nativeModule("battery");
+		let power = /* @__PURE__ */ state$1(null);
+		let powerNote = /* @__PURE__ */ state$1("");
+		let powerEvents = /* @__PURE__ */ state$1(0);
+		async function readPower() {
+			try {
+				set(power, await battery.state(), true);
+				set(powerNote, "");
+			} catch (e) {
+				set(powerNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		user_effect(() => {
+			if (get(tab) !== "device") return;
+			readPower();
+			return battery.on("change", (s) => {
+				set(power, s, true);
+				update(powerEvents);
+			});
+		});
+		const powerText = /* @__PURE__ */ user_derived(() => !get(power) ? "–" : `${get(power).percent < 0 ? "? %" : `${get(power).percent} %`} · ${{
+			charging: "lädt",
+			full: "voll",
+			unplugged: "entlädt"
+		}[get(power).status] ?? "unbekannt"}${get(power).low ? " · niedrig" : ""}`);
+		const hasNotifications = typeof Notification !== "undefined";
+		let permission = /* @__PURE__ */ state$1(proxy(hasNotifications ? Notification.permission : "unsupported"));
+		let notifyNote = /* @__PURE__ */ state$1("");
+		let endpoint = /* @__PURE__ */ state$1("");
+		async function allow() {
+			set(permission, await Notification.requestPermission(), true);
+		}
+		function notifyNow() {
+			const n = new Notification("Todos", {
+				body: `${get(left)} offen`,
+				tag: "todos",
+				data: { tab: "todos" }
+			});
+			n.onerror = () => set(notifyNote, "Nicht erlaubt");
+			n.onshow = () => set(notifyNote, "Gezeigt");
+		}
+		async function notifyLater() {
+			try {
+				await notifications.schedule({
+					at: Date.now() + 5e3,
+					title: "Erinnerung",
+					body: "Fünf Sekunden sind um",
+					tag: "later",
+					data: { tab: "device" }
+				});
+				set(notifyNote, "In 5 s");
+			} catch (e) {
+				set(notifyNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
+			}
+		}
+		async function subscribe() {
+			try {
+				set(notifyNote, "Abonniert …");
+				const sub = await pushManager.subscribe({ userVisibleOnly: true });
+				set(endpoint, sub.endpoint, true);
+				set(notifyNote, "Abonniert");
+				if (hasNotifications) set(permission, Notification.permission, true);
+			} catch (e) {
+				set(notifyNote, `${e.name}: ${e.message}`);
+			}
+		}
+		const token = /* @__PURE__ */ user_derived(() => (get(endpoint).includes("/3/device/") ? get(endpoint).slice(get(endpoint).lastIndexOf("/") + 1) : get(endpoint)).match(/.{1,16}/g)?.join(" ") ?? "");
+		user_effect(() => notifications.on("notificationclick", (e) => {
+			const to = e.notification.data?.tab;
+			if ([
+				"todos",
+				"rows",
+				"form",
+				"device"
+			].includes(to)) set(tab, to, true);
+			set(notifyNote, `Getippt: ${e.notification.title}`);
+		}));
+		user_effect(() => notifications.on("push", (e) => set(notifyNote, `Push: ${e.data?.json().title ?? "(ohne Titel)"}`)));
+		user_effect(() => {
+			if (get(tab) === "device" && hasNotifications) set(permission, Notification.permission, true);
+		});
+		let drag = /* @__PURE__ */ state$1(proxy({
+			x: 0,
+			y: 0,
+			v: 0,
+			moving: false
+		}));
+		function dragged(e) {
+			if (e.phase === "start" || e.phase === "move") {
+				set(drag, {
+					x: e.dx,
+					y: e.dy,
+					v: get(drag).v,
+					moving: true
+				}, true);
+				return;
+			}
+			set(drag, {
+				x: 0,
+				y: 0,
+				v: Math.round(Math.hypot(e.vx, e.vy)),
+				moving: false
+			}, true);
+			haptics.impact("light");
+		}
+		var div = root_12();
 		var header = child(div);
 		var h1 = child(header);
 		var text_1 = only_child(h1, true);
@@ -10313,58 +13080,79 @@ function App($$anchor, $$props) {
 		var text_2 = only_child(button_1);
 		var button_2 = sibling(button_1, 2);
 		let classes_2;
+		var button_3 = sibling(button_2, 2);
+		let classes_3;
 		reset(nav);
 		reset(header);
 		var node = sibling(header, 2);
 		var consequent_1 = ($$anchor) => {
 			var main = root_4();
-			var p = child(main);
-			var text_3 = only_child(p);
-			var div_1 = sibling(p, 2);
+			var p_1 = child(main);
+			var text_3 = only_child(p_1);
+			var div_1 = sibling(p_1, 2);
 			var input = child(div_1);
 			remove_input_defaults(input);
-			var button_3 = sibling(input, 2);
+			var button_4 = sibling(input, 2);
 			reset(div_1);
 			var div_2 = sibling(div_1, 2);
 			var node_1 = child(div_2);
 			each(node_1, 17, () => filters, (f) => f.id, ($$anchor, f) => {
-				var button_4 = root();
-				let classes_3;
-				var text_4 = only_child(button_4, true);
+				var button_5 = root();
+				let classes_4;
+				var text_4 = only_child(button_5, true);
 				template_effect(() => {
-					classes_3 = set_class(button_4, 0, "filter svelte-1n46o8q", null, classes_3, { active: get(filter) === get(f).id });
+					classes_4 = set_class(button_5, 0, "filter svelte-1n46o8q", null, classes_4, { active: get(filter) === get(f).id });
 					set_text(text_4, get(f).label);
 				});
-				event("click", button_4, () => set(filter, get(f).id, true));
-				append($$anchor, button_4);
+				event("click", button_5, () => set(filter, get(f).id, true));
+				append($$anchor, button_5);
 			});
 			var node_2 = sibling(node_1, 2);
 			var consequent = ($$anchor) => {
-				var button_5 = root_1();
-				event("click", button_5, load);
-				append($$anchor, button_5);
+				var button_6 = root_1();
+				event("click", button_6, load);
+				append($$anchor, button_6);
 			};
 			if_block(node_2, ($$render) => {
 				if (remote()) $$render(consequent);
 			});
 			reset(div_2);
 			var ul = sibling(div_2, 2);
-			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo, $$index_1) => {
+			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo) => {
 				var li = root_2();
-				let classes_4;
-				var button_6 = child(li);
-				var text_5 = only_child(button_6, true);
-				var span = sibling(button_6, 2);
+				let classes_5;
+				var button_7 = child(li);
+				var text_5 = only_child(button_7, true);
+				var span = sibling(button_7, 2);
 				var text_6 = only_child(span, true);
-				var button_7 = sibling(span, 2);
+				var span_1 = sibling(span, 2);
+				var button_8 = only_child(span_1);
+				var span_2 = sibling(span_1, 2);
+				var button_9 = child(span_2);
+				var text_7 = only_child(button_9, true);
+				reset(span_2);
+				var menu = sibling(span_2, 2);
+				var button_10 = child(menu);
+				var text_8 = only_child(button_10, true);
+				var button_11 = sibling(button_10, 2);
+				var button_12 = sibling(button_11, 2);
+				reset(menu);
 				reset(li);
 				template_effect(() => {
-					classes_4 = set_class(li, 0, "svelte-1n46o8q", null, classes_4, { done: get(todo).done });
+					classes_5 = set_class(li, 0, "svelte-1n46o8q", null, classes_5, { done: get(todo).done });
 					set_text(text_5, get(todo).done ? "✓" : "");
 					set_text(text_6, get(todo).title);
+					set_attribute(button_9, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
+					set_text(text_7, get(todo).done ? "Offen" : "Erledigt");
+					set_attribute(button_10, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
+					set_text(text_8, get(todo).done ? "Als offen markieren" : "Erledigt");
 				});
-				event("click", button_6, () => get(todo).done = !get(todo).done);
-				event("click", button_7, () => remove(get(todo)));
+				event("click", button_7, () => toggle(get(todo)));
+				event("click", button_8, () => remove(get(todo)));
+				event("click", button_9, () => toggle(get(todo)));
+				event("click", button_10, () => toggle(get(todo)));
+				event("click", button_11, () => toTop(get(todo)));
+				event("click", button_12, () => remove(get(todo)));
 				append($$anchor, li);
 			}, ($$anchor) => {
 				append($$anchor, root_3());
@@ -10375,11 +13163,12 @@ function App($$anchor, $$props) {
 				set_text(text_3, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}`);
 				set_value(input, get(draft));
 			});
+			event("refresh", main, refresh);
 			event("input", input, (__tern_e) => {
 				set(draft, __tern_e.target.value, true);
 			});
 			event("keydown", input, (e) => e.key === "Enter" && add());
-			event("click", button_3, add);
+			event("click", button_4, add);
 			append($$anchor, main);
 		};
 		var consequent_2 = ($$anchor) => {
@@ -10394,8 +13183,8 @@ function App($$anchor, $$props) {
 			remove_textarea_child(textarea);
 			reset(label_1);
 			var label_2 = sibling(label_1, 2);
-			var text_7 = child(label_2);
-			var input_1 = sibling(text_7);
+			var text_9 = child(label_2);
+			var input_1 = sibling(text_9);
 			remove_input_defaults(input_1);
 			reset(label_2);
 			var label_3 = sibling(label_2, 2);
@@ -10410,18 +13199,25 @@ function App($$anchor, $$props) {
 			var input_4 = sibling(child(label_5));
 			remove_input_defaults(input_4);
 			reset(label_5);
-			var text_8 = only_child(sibling(label_5, 2));
+			var div_3 = sibling(label_5, 2);
+			let classes_6;
+			var text_10 = only_child(div_3, true);
+			action(div_3, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
+			var text_11 = only_child(sibling(div_3, 2));
 			reset(main_1);
-			template_effect(($0) => {
+			template_effect(($0, $1) => {
 				set_value(select, get(prio));
 				set_value(textarea, get(text));
-				set_text(text_7, `Lautstärke ${get(level) ?? ""} `);
+				set_text(text_9, `Lautstärke ${get(level) ?? ""} `);
 				set_value(input_1, get(level));
 				set_checked(input_2, get(alerts));
 				set_checked(input_3, get(done));
 				set_value(input_4, get(due));
-				set_text(text_8, `${get(prio) ?? ""} · ${$0 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
-			}, [() => get(text).split("\n").length]);
+				classes_6 = set_class(div_3, 0, "drag svelte-1n46o8q", null, classes_6, { moving: get(drag).moving });
+				set_style(div_3, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
+				set_text(text_10, $0);
+				set_text(text_11, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
+			}, [() => get(drag).moving ? `${Math.round(get(drag).x)}, ${Math.round(get(drag).y)}` : get(drag).v ? `Zieh mich · ${get(drag).v} px/s` : "Zieh mich", () => get(text).split("\n").length]);
 			event("change", select, (__tern_e) => {
 				set(prio, __tern_e.target.value, true);
 			});
@@ -10442,60 +13238,227 @@ function App($$anchor, $$props) {
 			});
 			append($$anchor, main_1);
 		};
-		var alternate = ($$anchor) => {
-			var fragment = root_7();
-			var div_3 = first_child(fragment);
-			var input_5 = child(div_3);
+		var consequent_6 = ($$anchor) => {
+			var main_2 = root_9();
+			var section = child(main_2);
+			var p_3 = sibling(child(section), 2);
+			var text_12 = only_child(p_3, true);
+			var div_4 = sibling(p_3, 2);
+			var button_13 = child(div_4);
+			var button_14 = sibling(button_13, 2);
+			var text_13 = only_child(button_14, true);
+			reset(div_4);
+			reset(section);
+			var section_1 = sibling(section, 2);
+			var input_5 = sibling(child(section_1), 2);
 			remove_input_defaults(input_5);
-			var text_9 = only_child(sibling(input_5, 2));
-			reset(div_3);
-			var main_2 = sibling(div_3, 2);
-			each(main_2, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_4 = root_6();
-				let classes_5;
-				var input_6 = child(div_4);
-				remove_input_defaults(input_6);
-				var span_2 = sibling(input_6, 2);
-				var text_10 = only_child(span_2, true);
-				var text_11 = only_child(sibling(span_2, 2));
-				reset(div_4);
-				template_effect(() => {
-					classes_5 = set_class(div_4, 0, "row svelte-1n46o8q", null, classes_5, { ticked: get(row).done });
-					set_checked(input_6, get(row).done);
-					set_text(text_10, get(row).title);
-					set_text(text_11, `#${get(row).id ?? ""}`);
+			var div_5 = sibling(input_5, 2);
+			var button_15 = child(div_5);
+			var button_16 = sibling(button_15, 2);
+			var text_14 = only_child(sibling(button_16, 2), true);
+			reset(div_5);
+			reset(section_1);
+			var section_2 = sibling(section_1, 2);
+			var div_6 = sibling(child(section_2), 2);
+			var button_17 = child(div_6);
+			var text_15 = only_child(sibling(button_17, 2), true);
+			reset(div_6);
+			reset(section_2);
+			var section_3 = sibling(section_2, 2);
+			var input_6 = sibling(child(section_3), 2);
+			bind_this(input_6, ($$value) => set(photoInput, $$value), () => get(photoInput));
+			var input_7 = sibling(input_6, 2);
+			bind_this(input_7, ($$value) => set(cameraInput, $$value), () => get(cameraInput));
+			var div_7 = sibling(input_7, 2);
+			var button_18 = child(div_7);
+			var button_19 = sibling(button_18, 2);
+			reset(div_7);
+			var node_3 = sibling(div_7, 2);
+			var consequent_4 = ($$anchor) => {
+				var fragment = root_7();
+				var img = first_child(fragment);
+				var p_4 = sibling(img, 2);
+				var text_16 = only_child(p_4);
+				var node_4 = sibling(p_4, 2);
+				var consequent_3 = ($$anchor) => {
+					var button_20 = root_6();
+					event("click", button_20, send);
+					append($$anchor, button_20);
+				};
+				if_block(node_4, ($$render) => {
+					if (upload()) $$render(consequent_3);
 				});
-				event("change", input_6, (__tern_e) => {
+				template_effect(() => {
+					set_attribute(img, "src", get(photo).url);
+					set_attribute(img, "alt", get(photo).name);
+					set_text(text_16, `${get(photo).name ?? ""} · ${get(photo).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
+				});
+				append($$anchor, fragment);
+			};
+			if_block(node_3, ($$render) => {
+				if (get(photo)) $$render(consequent_4);
+			});
+			reset(section_3);
+			var section_4 = sibling(section_3, 2);
+			var div_8 = sibling(child(section_4), 2);
+			var span_5 = child(div_8);
+			var text_17 = only_child(span_5, true);
+			var button_21 = sibling(span_5, 2);
+			var button_22 = sibling(button_21, 2);
+			reset(div_8);
+			reset(section_4);
+			var section_5 = sibling(section_4, 2);
+			var div_9 = sibling(child(section_5), 2);
+			var input_8 = child(div_9);
+			remove_input_defaults(input_8);
+			reset(div_9);
+			var div_10 = sibling(div_9, 2);
+			var button_23 = child(div_10);
+			var button_24 = sibling(button_23, 2);
+			var button_25 = sibling(button_24, 2);
+			reset(div_10);
+			var text_18 = only_child(sibling(div_10, 2));
+			reset(section_5);
+			var section_6 = sibling(section_5, 2);
+			var p_6 = sibling(child(section_6), 2);
+			var text_19 = only_child(p_6);
+			var div_11 = sibling(p_6, 2);
+			var button_26 = child(div_11);
+			var button_27 = sibling(button_26, 2);
+			var button_28 = sibling(button_27, 2);
+			reset(div_11);
+			var div_12 = sibling(div_11, 2);
+			var button_29 = only_child(div_12);
+			var node_5 = sibling(div_12, 2);
+			var consequent_5 = ($$anchor) => {
+				var p_7 = root_8();
+				var text_20 = only_child(p_7, true);
+				template_effect(() => set_text(text_20, get(token)));
+				append($$anchor, p_7);
+			};
+			if_block(node_5, ($$render) => {
+				if (get(token)) $$render(consequent_5);
+			});
+			var text_21 = only_child(sibling(node_5, 2), true);
+			reset(section_6);
+			var section_7 = sibling(section_6, 2);
+			var div_13 = sibling(child(section_7), 2);
+			var span_6 = child(div_13);
+			var text_22 = only_child(span_6, true);
+			var button_30 = sibling(span_6, 2);
+			reset(div_13);
+			var text_23 = only_child(sibling(div_13, 2), true);
+			reset(section_7);
+			var text_24 = only_child(sibling(section_7, 2));
+			reset(main_2);
+			template_effect(($0) => {
+				set_text(text_12, get(where) || "–");
+				set_text(text_13, get(watchId) === null ? "Verfolgen" : "Stopp");
+				set_value(input_5, get(clip));
+				set_text(text_14, get(clipNote));
+				set_attribute(button_17, "disabled", $0);
+				set_text(text_15, get(shareNote));
+				set_text(text_17, get(count));
+				set_value(input_8, get(secret));
+				set_text(text_18, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
+				set_text(text_19, `Berechtigung: ${{
+					granted: "erlaubt",
+					denied: "abgelehnt",
+					default: "nicht gefragt",
+					unsupported: "nicht verfügbar"
+				}[get(permission)] ?? ""}`);
+				set_attribute(button_26, "disabled", get(permission) !== "default");
+				set_attribute(button_27, "disabled", get(permission) !== "granted");
+				set_attribute(button_28, "disabled", get(permission) !== "granted");
+				set_text(text_21, get(notifyNote));
+				set_text(text_22, get(powerText));
+				set_text(text_23, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
+				set_text(text_24, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
+			}, [() => !navigator.canShare?.(shareData)]);
+			event("click", button_13, locate);
+			event("click", button_14, follow);
+			event("input", input_5, (__tern_e) => {
+				set(clip, __tern_e.target.value, true);
+			});
+			event("click", button_15, copy);
+			event("click", button_16, paste);
+			event("click", button_17, shareIt);
+			event("change", input_6, picked);
+			event("change", input_7, picked);
+			event("click", button_18, () => get(photoInput).click());
+			event("click", button_19, () => get(cameraInput).click());
+			event("click", button_21, () => bump(1));
+			event("click", button_22, () => bump(0));
+			event("input", input_8, (__tern_e) => {
+				set(secret, __tern_e.target.value, true);
+			});
+			event("click", button_23, () => secure("set"));
+			event("click", button_24, () => secure("get"));
+			event("click", button_25, () => secure("remove"));
+			event("click", button_26, allow);
+			event("click", button_27, notifyNow);
+			event("click", button_28, notifyLater);
+			event("click", button_29, subscribe);
+			event("click", button_30, readPower);
+			append($$anchor, main_2);
+		};
+		var alternate = ($$anchor) => {
+			var fragment_1 = root_11();
+			var div_14 = first_child(fragment_1);
+			var input_9 = child(div_14);
+			remove_input_defaults(input_9);
+			var text_25 = only_child(sibling(input_9, 2));
+			reset(div_14);
+			var main_3 = sibling(div_14, 2);
+			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
+				var div_15 = root_10();
+				let classes_7;
+				var input_10 = child(div_15);
+				remove_input_defaults(input_10);
+				var span_8 = sibling(input_10, 2);
+				var text_26 = only_child(span_8, true);
+				var text_27 = only_child(sibling(span_8, 2));
+				reset(div_15);
+				template_effect(() => {
+					classes_7 = set_class(div_15, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					set_checked(input_10, get(row).done);
+					set_text(text_26, get(row).title);
+					set_text(text_27, `#${get(row).id ?? ""}`);
+				});
+				event("change", input_10, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_4);
+				append($$anchor, div_15);
 			});
-			reset(main_2);
+			reset(main_3);
 			template_effect(() => {
-				set_value(input_5, get(note));
-				set_text(text_9, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_value(input_9, get(note));
+				set_text(text_25, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
-			event("input", input_5, (__tern_e) => {
+			event("input", input_9, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
 			});
-			append($$anchor, fragment);
+			append($$anchor, fragment_1);
 		};
 		if_block(node, ($$render) => {
 			if (get(tab) === "todos") $$render(consequent_1);
 			else if (get(tab) === "form") $$render(consequent_2, 1);
+			else if (get(tab) === "device") $$render(consequent_6, 2);
 			else $$render(alternate, -1);
 		});
 		reset(div);
 		template_effect(() => {
-			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : "Formular");
+			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : get(tab) === "device" ? "Gerät" : "Formular");
 			classes = set_class(button, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
 			classes_1 = set_class(button_1, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
 			set_text(text_2, `${rows.length ?? ""} Zeilen`);
 			classes_2 = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
+			classes_3 = set_class(button_3, 0, "tab svelte-1n46o8q", null, classes_3, { active: get(tab) === "device" });
 		});
 		event("click", button, () => set(tab, "todos"));
 		event("click", button_1, () => set(tab, "rows"));
 		event("click", button_2, () => set(tab, "form"));
+		event("click", button_3, () => set(tab, "device"));
 		append($$anchor, div);
 		pop();
 	} finally {

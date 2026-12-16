@@ -49,6 +49,23 @@ func TestLiveShares(t *testing.T) {
 	}
 }
 
+// TestStructural: styles are shared unless a selector looks at siblings;
+// pseudo-classes about the element alone (:disabled, :hover) keep them
+// shared, so a button's :disabled rule doesn't make a long list slow.
+func TestStructural(t *testing.T) {
+	for css, want := range map[string]bool{
+		`.a:disabled{opacity:.5} a:hover{color:red} .b:focus-within{color:red}`: false,
+		`li:first-child{margin:0}`:          true,
+		`.a + .b{margin:0}`:                 true,
+		`.a:not(:last-child){margin:0}`:     true,
+		`:root{--x:1} .a:not(.b){margin:0}`: false,
+	} {
+		if got := NewLive(css, "", mustFonts(t)).structural; got != want {
+			t.Errorf("%s: structural %v, want %v", css, got, want)
+		}
+	}
+}
+
 // TestFrameSize: a live layout keeps a frame per element; 128 bytes is a
 // size class, one byte more is the next (144).
 func TestFrameSize(t *testing.T) {

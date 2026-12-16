@@ -3,6 +3,7 @@ package native
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +28,13 @@ func literalValue(n *Node) (js.Value, bool) {
 		return nil, false
 	}
 	if string(raw) == "null" || raw == nil {
+		// JSON has no Infinity: a number literal too large for a double,
+		// such as 1e400 (how minifiers write Infinity), arrives as null.
+		if r := n.Str("raw"); r != "" && r != "null" {
+			if f, ok := numberLiteral(r); ok {
+				return f, true
+			}
+		}
 		return js.Null, true
 	}
 	v, err := compileRealm.ParseJSON(string(raw))
@@ -34,6 +42,18 @@ func literalValue(n *Node) (js.Value, bool) {
 		return nil, false
 	}
 	return v, true
+}
+
+// numberLiteral parses a number literal's source, as 1e400 or 0x1F.
+func numberLiteral(raw string) (float64, bool) {
+	r := strings.ReplaceAll(raw, "_", "")
+	if f, err := strconv.ParseFloat(r, 64); err == nil || math.IsInf(f, 0) {
+		return f, true
+	}
+	if i, err := strconv.ParseInt(r, 0, 64); err == nil {
+		return float64(i), true
+	}
+	return 0, false
 }
 
 func goNumber(f float64) string {
@@ -71,6 +91,12 @@ func (c *Compiler) cond(s *scope, n *Node) string {
 	switch n.Type {
 	case "BinaryExpression":
 		op := n.Str("operator")
+		if e, ok := c.equality(s, n); ok {
+			return e
+		}
+		if op == "&" {
+			return fmt.Sprintf("js.BitAndTruthy(%s, %s)", c.pinned(s, n.Child("left"), []*Node{n.Child("right")}), c.expr(s, n.Child("right")))
+		}
 		l, r := c.pinned(s, n.Child("left"), []*Node{n.Child("right")}), c.expr(s, n.Child("right"))
 		switch op {
 		case "!=":
@@ -98,6 +124,83 @@ func (c *Compiler) cond(s *scope, n *Node) string {
 		}
 	}
 	return "js.Truthy(" + c.expr(s, n) + ")"
+}
+
+var goNumberLit = regexp.MustCompile(`^float64\([-+0-9.eE]+\)$`)
+
+// equality specializes a comparison with a literal, the most common kind:
+// x === null, x !== undefined, x === 0, x === "a", typeof x === "f",
+// (flags & BIT) !== 0. A type check and a Go comparison replace
+// StrictEquals on two interfaces, and a bitwise and isn't boxed.
+func (c *Compiler) equality(s *scope, n *Node) (string, bool) {
+	op := n.Str("operator")
+	strict := op == "===" || op == "!=="
+	if !strict && op != "==" && op != "!=" {
+		return "", false
+	}
+	not := ""
+	if op == "!==" || op == "!=" {
+		not = "!"
+	}
+	left, right := n.Child("left"), n.Child("right")
+	if constant(left) && !constant(right) {
+		left, right = right, left // a literal on the left, as in null === x
+	}
+	if !constant(right) {
+		return "", false
+	}
+	r := c.expr(s, right)
+	if strict && goNumberLit.MatchString(r) && left.Type == "BinaryExpression" && left.Str("operator") == "&" {
+		a, b := left.Child("left"), left.Child("right")
+		return fmt.Sprintf("%sjs.BitAndIs(%s, %s, %s)", not, c.pinned(s, a, []*Node{b}), c.expr(s, b), r), true
+	}
+	var e string
+	switch {
+	case r == "js.Null" || r == "js.Undefined":
+		l := c.expr(s, left)
+		switch {
+		case !strict:
+			e = "js.IsNullish(" + l + ")"
+		case r == "js.Null":
+			e = "js.IsNull(" + l + ")"
+		default:
+			e = "js.IsUndefined(" + l + ")"
+		}
+	case !strict:
+		return "", false
+	case goNumberLit.MatchString(r):
+		e = fmt.Sprintf("js.IsNumber(%s, %s)", c.expr(s, left), r)
+	case r == "true" || r == "false":
+		e = fmt.Sprintf("js.IsBool(%s, %s)", c.expr(s, left), r)
+	case strings.HasPrefix(r, `"`) && right.Type == "Literal":
+		l := c.expr(s, left)
+		switch {
+		case strings.HasPrefix(l, "js.TypeofValue("):
+			e = "(js.Typeof(" + strings.TrimPrefix(l, "js.TypeofValue(") + " == " + r + ")" // Go strings
+		case strings.HasPrefix(l, "js.Value(js.TypeofGlobal("):
+			e = "(" + strings.TrimSuffix(strings.TrimPrefix(l, "js.Value("), ")") + " == " + r + ")" // Go strings
+		default:
+			e = fmt.Sprintf("js.IsString(%s, %s)", l, r)
+		}
+	default:
+		return "", false
+	}
+	return not + e, true
+}
+
+// constant reports whether n is a literal, undefined, void 0 or a
+// negative number: what equality compares with.
+func constant(n *Node) bool {
+	switch n.Type {
+	case "Literal":
+		return !n.Has("regex") && !n.Has("bigint")
+	case "Identifier":
+		return n.Str("name") == "undefined"
+	case "UnaryExpression":
+		op, arg := n.Str("operator"), n.Child("argument")
+		return (op == "void" || op == "-") && arg.Type == "Literal" && !arg.Has("regex") && !arg.Has("bigint")
+	}
+	return false
 }
 
 // namedExpr compiles an expression that names an anonymous function or
@@ -518,7 +621,10 @@ func (c *Compiler) object(s *scope, n *Node) string {
 			}
 			kv = append(kv, key, v)
 		}
-		return "js.Value(js.Obj(" + join(kv) + "))"
+		if len(kv) == 0 {
+			return "js.Value(js.Obj())"
+		}
+		return "js.Value(js.ObjAt(" + c.ic() + ", " + join(kv) + "))"
 	}
 	w := &writer{}
 	o := c.temp("o")
@@ -577,7 +683,7 @@ func (c *Compiler) unary(s *scope, n *Node) string {
 		if arg.Type == "Identifier" && s.lookup(arg.Str("name")) == nil && arg.Str("name") != "undefined" && arg.Str("name") != "arguments" {
 			return fmt.Sprintf("js.Value(js.TypeofGlobal(%s))", quote(arg.Str("name")))
 		}
-		return "js.Value(js.Typeof(" + c.expr(s, arg) + "))"
+		return "js.TypeofValue(" + c.expr(s, arg) + ")"
 	case "void":
 		if arg.Type == "Literal" {
 			return "js.Undefined"

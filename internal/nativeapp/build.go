@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Unfield/Tern/internal/ui"
@@ -22,12 +24,27 @@ type BuildOptions struct {
 	// Log gets progress, one line per step.
 	Log     io.Writer
 	Verbose bool
+	// Release makes a store build (tern native build -release): for iOS
+	// an .xcarchive and the .ipa exported from it (IOS says how it is
+	// signed), for Android an App Bundle and an APK signed with the
+	// upload key (Signing). Out defaults to dist/ios/release or
+	// dist/android/release.
+	Release bool
+	IOS     IOSRelease
+	Signing *AndroidSigning
+	// BuildNumber, if set, replaces mobile.build (and Android's
+	// versionCode), for CI that numbers its builds.
+	BuildNumber string
 }
 
 // BuildResult is what Build made.
 type BuildResult struct {
 	// App is the .app, or for Android the .apk.
 	App, IPA string
+	// Archive is a store build's .xcarchive, AAB its App Bundle.
+	Archive, AAB string
+	// Findings are the store checks' warnings (tern native doctor).
+	Findings []Finding
 	Bundle   *BundleResult
 	// Steps are the steps' times, in order.
 	Steps []Step
@@ -64,6 +81,29 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if o.Target.Team == "" {
 		o.Target.Team = c.IOS.Team
 	}
+	if o.BuildNumber != "" {
+		if err := c.setBuildNumber(o.BuildNumber); err != nil {
+			return nil, err
+		}
+	}
+	var signing *iosSigning
+	if o.Release {
+		o.Target.Release = true
+		if !o.Target.Android {
+			o.Target.Device = true
+			if signing, err = checkIOSSigning(c, o.IOS, o.Target.Team, defaultSigningEnv()); err != nil {
+				return nil, err
+			}
+		} else if o.Signing == nil {
+			return nil, errors.New("an Android release build needs the upload key's settings")
+		}
+	}
+	if o.Out == "" && o.Release {
+		o.Out = filepath.Join(o.AppDir, "dist", "ios", "release")
+		if o.Target.Android {
+			o.Out = filepath.Join(o.AppDir, "dist", "android", "release")
+		}
+	}
 	if o.Out == "" {
 		o.Out = filepath.Join(o.AppDir, "dist", "ios", o.Target.sdk())
 		if o.Target.Android {
@@ -71,9 +111,15 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		}
 	}
 	var sdk *AndroidSDK
+	tools := &Tools{Log: o.Log, Verbose: o.Verbose}
 	if o.Target.Android {
 		if sdk, err = FindAndroidSDK(); err != nil {
 			return nil, err
+		}
+		if o.Release {
+			if err := tools.CheckKeystore(sdk, *o.Signing); err != nil {
+				return nil, err
+			}
 		}
 	}
 	res := &BuildResult{}
@@ -90,7 +136,6 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if o.Target.Android {
 		p.Dir = filepath.Join(o.AppDir, AndroidWorkDir)
 	}
-	tools := &Tools{Log: o.Log, Verbose: o.Verbose}
 	err = step("resolve Tern", func() error {
 		var err error
 		p.Tern, p.Mobile, p.GoVersion, err = ResolveTern(o.AppDir)
@@ -113,15 +158,60 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	what := "the Xcode project"
+	err = step("native modules: resolve, generate, describe", func() error {
+		return tools.PrepareModules(p, o.AppDir)
+	})
+	if err != nil {
+		return nil, err
+	}
+	what := "the Xcode project and assets"
 	if o.Target.Android {
-		what = "the manifest"
+		what = "the manifest and resources"
 	}
-	if err := step("generate the Go module and "+what, p.Generate); err != nil {
+	if err := step("generate "+what, p.GenerateNative); err != nil {
 		return nil, err
 	}
-	if err := step("go mod tidy", func() error { return tools.Tidy(p, filepath.Join(o.AppDir, "go.sum")) }); err != nil {
-		return nil, err
+	if o.Release {
+		var errs []Finding
+		err := step("store checks (tern native doctor)", func() error {
+			fs := p.storeChecks(o.Target.Android, !o.Target.Android, doctorEnv{method: signingMethod(signing), out: o.Out})
+			for _, f := range fs {
+				if f.Level == LevelError {
+					errs = append(errs, f)
+				} else {
+					res.Findings = append(res.Findings, f)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(errs) > 0 {
+			var b strings.Builder
+			for _, f := range errs {
+				fmt.Fprintf(&b, "\n  %s", f)
+			}
+			return nil, fmt.Errorf("the store build stops at what the stores reject:%s", b.String())
+		}
+	}
+	if o.Target.Android && o.Release {
+		var aar string
+		if err := step("gomobile bind (android/"+androidArch+")", func() error {
+			var err error
+			aar, err = tools.BindAndroid(p, sdk)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		if err := step("javac, d8, aapt2 (binary and proto), sign APK and AAB", func() error {
+			var err error
+			res.App, res.AAB, err = tools.ReleaseAndroid(p, sdk, aar, *o.Signing, o.Out)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		return res, nil
 	}
 	if o.Target.Android {
 		var aar, apk string
@@ -157,6 +247,9 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if err := step("gomobile bind", func() error { return tools.Bind(p, o.Target, work) }); err != nil {
 		return nil, err
 	}
+	if o.Release {
+		return res, releaseIOS(p, tools, signing, o.Out, res, step)
+	}
 	var app string
 	err = step("xcodegen and xcodebuild ("+o.Target.config()+")", func() error {
 		var err error
@@ -174,4 +267,63 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		res.IPA = filepath.Join(o.Out, c.ProjectName()+".ipa")
 	}
 	return res, nil
+}
+
+// setBuildNumber replaces the build number (and Android's versionCode).
+func (c *Config) setBuildNumber(n string) error {
+	if !versionRe.MatchString(n) {
+		return fmt.Errorf("-build-number %q: use a number, such as 42", n)
+	}
+	c.Build = n
+	if code, err := strconv.Atoi(n); err == nil && code > 0 {
+		c.Android.VersionCode = code
+	}
+	return nil
+}
+
+// releaseIOS archives and exports the app (after gomobile bind) and
+// checks the archive's binary for the dev host's code.
+func releaseIOS(p *Project, tools *Tools, s *iosSigning, out string, res *BuildResult, step func(string, func() error) error) error {
+	what := "xcodebuild archive (Release, " + s.describe() + ")"
+	err := step(what, func() error {
+		var err error
+		res.Archive, err = tools.Archive(p, s, out)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	name := p.Config.ProjectName()
+	res.App = filepath.Join(res.Archive, "Products", "Applications", name+".app")
+	if err := step("check the binary: no dev host, no QuickJS", func() error {
+		return CheckNoDevCode(filepath.Join(res.App, name))
+	}); err != nil {
+		return err
+	}
+	if s.Unsigned {
+		return nil
+	}
+	return step("xcodebuild -exportArchive ("+s.Method+")", func() error {
+		var err error
+		res.IPA, err = tools.Export(p, s, res.Archive, out)
+		return err
+	})
+}
+
+// describe says how s signs, for the build's log.
+func (s *iosSigning) describe() string {
+	switch {
+	case s.Unsigned:
+		return "unsigned"
+	case s.Profile != nil:
+		return "manual signing: " + s.Identity.Name
+	}
+	return "automatic signing, team " + s.Team
+}
+
+func signingMethod(s *iosSigning) string {
+	if s == nil {
+		return ""
+	}
+	return s.Method
 }

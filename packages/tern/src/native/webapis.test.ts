@@ -1,0 +1,301 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Svelte's renderer needs the svelte-custom-renderer condition, which a
+// test of the nodes doesn't: the renderer is its options here.
+vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
+import { dispatch, drain, NativeNode, nodes } from './renderer.js';
+import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
+import { FormData as NFormData, fetch as nfetch } from './web.js';
+import { GeolocationPositionError, mediaChanged, setOnline, settleDevice } from './webapis.js';
+
+// A fake host: what package mobile answers through __tern_host.
+const store = new Map<string, string>();
+const files = new Map<string, string>();
+let dark = false;
+const calls: unknown[][] = [];
+(globalThis as Record<string, unknown>).__tern_host = (kind: string, ...args: unknown[]) => {
+	calls.push([kind, ...args]);
+	switch (kind) {
+		case 'env':
+			return JSON.stringify({ languages: ['de-DE', 'en-US'], online: true });
+		case 'media':
+			return args[0] === '(prefers-color-scheme: dark)' ? dark : args[0] === '(prefers-reduced-motion: reduce)';
+		case 'storage': {
+			const [, op, k, v] = args as string[];
+			if (op === 'get') return store.get(k!);
+			if (op === 'set') {
+				if (String(v).length > 100) return false;
+				store.set(k!, v!);
+				return true;
+			}
+			if (op === 'remove') store.delete(k!);
+			if (op === 'clear') store.clear();
+			if (op === 'length') return store.size;
+			if (op === 'key') return [...store.keys()][Number(k)];
+			if (op === 'keys') return JSON.stringify([...store.keys()]);
+			return undefined;
+		}
+		case 'file': {
+			const [op, path] = args as string[];
+			const data = files.get(path!) ?? '';
+			return op === 'text' ? data : toBase64(new TextEncoder().encode(data));
+		}
+		case 'http':
+			return undefined;
+	}
+	return undefined;
+};
+
+const g = globalThis as unknown as {
+	navigator: Navigator & Record<string, unknown>;
+	localStorage: Storage & Record<string, unknown>;
+	matchMedia(q: string): MediaQueryList;
+	addEventListener(t: string, f: (e: { type: string }) => void): void;
+};
+
+async function settle() {
+	for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+type Req = [number, string, string];
+
+// The device requests recorded since the last call: [id, api, args]
+// (typed as at least one, for destructuring).
+function requests(): [Req, ...Req[]] {
+	const flat = drain();
+	const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
+	const out: [number, string, string][] = [];
+	for (let i = 0; i < flat.length; ) {
+		const k = flat[i] as number;
+		if (k === 21) out.push([flat[i + 1] as number, flat[i + 2] as string, flat[i + 3] as string]);
+		i += 1 + ARGS[k]!;
+	}
+	return out as [Req, ...Req[]];
+}
+
+const fix = { coords: { latitude: 52.52, longitude: 13.405, accuracy: 5, altitude: 34 }, timestamp: 1765900000000 };
+
+describe('native web APIs', () => {
+	beforeEach(() => {
+		drain();
+		calls.length = 0;
+	});
+
+	it('gets a position, and fails as the spec says', async () => {
+		const got: unknown[] = [];
+		g.navigator.geolocation.getCurrentPosition(
+			(p) => got.push(p.coords.latitude, p.coords.altitudeAccuracy, p.timestamp),
+			(e) => got.push(e.code),
+			{ enableHighAccuracy: true },
+		);
+		const [[id, api, args]] = requests();
+		expect(api).toBe('geo.get');
+		expect(JSON.parse(args)).toEqual({ high: true, maxAge: 0 });
+		settleDevice(id, JSON.stringify({ value: fix }));
+		await settle();
+		expect(got).toEqual([52.52, null, fix.timestamp]);
+
+		// A recent position is reused with maximumAge.
+		got.length = 0;
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(fix.timestamp + 1000);
+			g.navigator.geolocation.getCurrentPosition((p) => got.push(p.coords.longitude), null, { maximumAge: 60000 });
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(requests()).toEqual([]);
+
+		g.navigator.geolocation.getCurrentPosition(
+			() => got.push('ok'),
+			(e) => got.push(e.code, e instanceof GeolocationPositionError, e.PERMISSION_DENIED),
+		);
+		const [[id2]] = requests();
+		settleDevice(id2, JSON.stringify({ error: 'GeolocationPositionError', code: 1, message: 'denied' }));
+		await settle();
+		expect(got).toContain(1);
+		expect(got).toContain(true);
+	});
+
+	it('watches positions until cleared', async () => {
+		const seen: number[] = [];
+		const id = g.navigator.geolocation.watchPosition((p) => seen.push(p.coords.latitude));
+		const [[rid, api]] = requests();
+		expect([rid, api]).toEqual([id, 'geo.watch']);
+		settleDevice(id, JSON.stringify({ value: fix }));
+		settleDevice(id, JSON.stringify({ value: { ...fix, coords: { ...fix.coords, latitude: 48.1 } } }));
+		expect(seen).toEqual([52.52, 48.1]);
+		g.navigator.geolocation.clearWatch(id);
+		expect(requests()).toEqual([[id, 'geo.stop', '']]);
+		settleDevice(id, JSON.stringify({ value: fix }));
+		expect(seen).toHaveLength(2);
+	});
+
+	it('writes and reads the clipboard, and shares', async () => {
+		const w = g.navigator.clipboard.writeText('Hallo');
+		const [[id, api, args]] = requests();
+		expect([api, JSON.parse(args)]).toEqual(['clip.write', { text: 'Hallo' }]);
+		settleDevice(id, '{}');
+		await expect(w).resolves.toBeUndefined();
+
+		const r = g.navigator.clipboard.readText();
+		settleDevice(requests()[0]![0], JSON.stringify({ value: 'kopiert' }));
+		await expect(r).resolves.toBe('kopiert');
+
+		expect(g.navigator.canShare({ url: 'https://tern.land' })).toBe(true);
+		expect(g.navigator.canShare({})).toBe(false);
+		await expect(g.navigator.share({})).rejects.toThrow(TypeError);
+		const s = g.navigator.share({ title: 'Tern', url: '/docs' });
+		const [[sid, sapi, sargs]] = requests();
+		expect(sapi).toBe('share');
+		expect(JSON.parse(sargs)).toEqual({ title: 'Tern', text: '', url: 'http://localhost/docs' });
+		settleDevice(sid, JSON.stringify({ error: 'AbortError', message: 'Share canceled' }));
+		await expect(s).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('keeps localStorage through the host', () => {
+		g.localStorage.clear();
+		g.localStorage.setItem('count', 3 as unknown as string);
+		expect(g.localStorage.getItem('count')).toBe('3');
+		expect(g.localStorage.getItem('nothing')).toBeNull();
+		g.localStorage.theme = 'dark';
+		expect(g.localStorage.theme).toBe('dark');
+		expect(g.localStorage.length).toBe(2);
+		expect(Object.keys(g.localStorage)).toEqual(['count', 'theme']);
+		expect(() => g.localStorage.setItem('big', 'x'.repeat(200))).toThrow(expect.objectContaining({ name: 'QuotaExceededError' }));
+		g.localStorage.removeItem('count');
+		expect(g.localStorage.key(0)).toBe('theme');
+		expect(calls.every((c) => c[0] !== 'storage' || c[1] === 'local')).toBe(true);
+	});
+
+	it('answers matchMedia and tells about changes; navigator and online events', () => {
+		expect(g.matchMedia('(prefers-reduced-motion: reduce)').matches).toBe(true);
+		const q = g.matchMedia('(prefers-color-scheme: dark)');
+		const changes: boolean[] = [];
+		q.addEventListener('change', (e) => changes.push(e.matches));
+		dark = true;
+		mediaChanged();
+		mediaChanged();
+		expect(changes).toEqual([true]);
+
+		expect(g.navigator.language).toBe('de-DE');
+		expect(g.navigator.languages).toEqual(['de-DE', 'en-US']);
+		expect(g.navigator.onLine).toBe(true);
+		const events: string[] = [];
+		g.addEventListener('offline', (e) => events.push(e.type));
+		g.addEventListener('online', (e) => events.push(e.type));
+		setOnline(false);
+		expect(g.navigator.onLine).toBe(false);
+		setOnline(true);
+		expect(events).toEqual(['offline', 'online']);
+	});
+
+	it('picks files for an input: change fires, the files upload as multipart', async () => {
+		files.set('/tmp/tern/IMG_1.jpg', 'JPEG');
+		const form = new NativeNode('element', 'form');
+		const input = new NativeNode('element', 'input');
+		const label = new NativeNode('element', 'label');
+		const text = new NativeNode('text');
+		for (const n of [form, input, label]) nodes.set(n.id, n);
+		input.attrs = { type: 'file', name: 'photo', accept: 'image/*', capture: '' };
+		label.first = label.last = text;
+		text.parent = label;
+		label.attrs = { for: 'pic' };
+		input.attrs.id = 'pic';
+		input.parent = form;
+		form.first = form.last = input;
+		const seen: string[] = [];
+		input.addEventListener('change', (e) => seen.push(e.type + ':' + ((e.target as NativeNode).files?.length ?? 0)));
+		input.addEventListener('cancel', (e) => seen.push(e.type));
+		drain();
+
+		dispatch(input.id, 'click');
+		const [[id, api, args]] = requests();
+		expect(api).toBe('file.pick');
+		expect(JSON.parse(args)).toEqual({ accept: 'image/*', multiple: false, capture: 'environment' });
+		settleDevice(id, JSON.stringify({ value: [{ path: '/tmp/tern/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 4 }] }));
+		await settle();
+		expect(seen).toEqual(['change:1']);
+		expect(drain()).toEqual(expect.arrayContaining([7, input.id, 'value', 'C:\\fakepath\\IMG_1.jpg']));
+		const file = input.files![0] as NFile;
+		expect([file.name, file.type, file.size]).toEqual(['IMG_1.jpg', 'image/jpeg', 4]);
+		expect(await file.text()).toBe('JPEG');
+		expect(new Uint8Array(await file.arrayBuffer())).toEqual(new TextEncoder().encode('JPEG'));
+		expect(createObjectURL(file)).toBe('file:///tmp/tern/IMG_1.jpg');
+
+		// The picker canceled: cancel fires. (Not connected: byId finds nothing,
+		// so the label is tested with the input inside it.)
+		dispatch(input.id, 'click');
+		settleDevice(requests()[0]![0], JSON.stringify({ value: [] }));
+		await settle();
+		expect(seen).toEqual(['change:1', 'cancel']);
+
+		const fd = new NFormData(form);
+		fd.append('note', new NBlob(['hallo'], { type: 'text/plain' }), 'note.txt');
+		fd.append('title', 'Urlaub');
+		expect(fd.hasFiles()).toBe(true);
+		calls.length = 0;
+		void nfetch('/upload', { method: 'POST', body: fd as never });
+		const http = calls.find((c) => c[0] === 'http')!;
+		const req = JSON.parse(http[1] as string);
+		expect(req.body).toBeUndefined();
+		expect(req.form).toEqual([
+			{ name: 'photo', filename: 'IMG_1.jpg', type: 'image/jpeg', path: '/tmp/tern/IMG_1.jpg' },
+			{ name: 'note', filename: 'note.txt', type: 'text/plain', data: toBase64(new TextEncoder().encode('hallo')) },
+			{ name: 'title', value: 'Urlaub' },
+		]);
+		expect(req.headers.find((h: string[]) => h[0] === 'content-type')).toBeUndefined();
+	});
+
+	it('opens the picker from a label around the input', () => {
+		const label = new NativeNode('element', 'label');
+		const span = new NativeNode('element', 'span');
+		const input = new NativeNode('element', 'input');
+		for (const n of [label, span, input]) nodes.set(n.id, n);
+		input.attrs = { type: 'file', multiple: '' };
+		label.first = span;
+		span.next = input;
+		label.last = input;
+		span.parent = input.parent = label;
+		drain();
+		dispatch(span.id, 'click');
+		const [[, api, args]] = requests();
+		expect(api).toBe('file.pick');
+		expect(JSON.parse(args)).toEqual({ accept: '', multiple: true, capture: null });
+	});
+
+	it('makes blobs, files and data URLs; FileReader reads them', async () => {
+		const bytes = new Uint8Array([0, 1, 2, 250, 251, 252, 253]);
+		for (let n = 0; n <= bytes.length; n++) {
+			const b = bytes.slice(0, n);
+			expect(fromBase64(toBase64(b))).toEqual(b);
+			expect(toBase64(b)).toBe(Buffer.from(b).toString('base64'));
+		}
+		const b = new NBlob(['héllo ', new Uint8Array([33])], { type: 'Text/Plain' });
+		expect(b.type).toBe('text/plain');
+		expect(b.size).toBe(8);
+		expect(await b.text()).toBe('héllo !');
+		expect(await b.slice(-1).text()).toBe('!');
+		expect(createObjectURL(b)).toBe('data:text/plain;base64,' + Buffer.from('héllo !').toString('base64'));
+		const r = new NReader();
+		const done = new Promise<void>((ok) => (r.onload = () => ok()));
+		r.readAsDataURL(pickedFile({ path: '/tmp/tern/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 4 }));
+		await done;
+		expect(r.result).toBe('data:image/jpeg;base64,' + Buffer.from('JPEG').toString('base64'));
+	});
+});
+
+describe('window', () => {
+	it('is the global object, with its event methods, as in a browser', () => {
+		const g = globalThis as unknown as { window: unknown; self: unknown };
+		expect(g.window).toBe(globalThis);
+		expect(g.self).toBe(globalThis);
+		let heard = 0;
+		const f = () => heard++;
+		window.addEventListener('online', f);
+		setOnline(false);
+		setOnline(true);
+		window.removeEventListener('online', f);
+		expect(heard).toBe(1);
+	});
+});

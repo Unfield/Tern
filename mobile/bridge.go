@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 	"time"
 
 	"github.com/Unfield/Tern/native/js"
@@ -27,6 +28,9 @@ type Bridge struct {
 	trim          *trimmer
 	// pre is the realm Prepare is making, for the first Start.
 	pre chan *js.Realm
+	// notices are notifications' events that came before the app started
+	// (notify.go).
+	notices [][2]string
 }
 
 // NewBridge returns a bridge that starts apps with opts. It sets the Go
@@ -90,7 +94,68 @@ func (b *Bridge) SetServer(baseURL, dataDir string) error {
 	}
 	b.opts.BaseURL = baseURL
 	b.opts.HTTP = &http.Client{Jar: jar, Timeout: 60 * time.Second}
+	b.opts.DataDir = dataDir
 	return nil
+}
+
+// SetLanguages sets the phone's preferred languages (navigator.languages),
+// as BCP 47 tags separated by commas, such as "de-DE,en-US". Call it
+// before Start.
+func (b *Bridge) SetLanguages(tags string) {
+	b.opts.Languages = nil
+	for t := range strings.SplitSeq(tags, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			b.opts.Languages = append(b.opts.Languages, t)
+		}
+	}
+}
+
+// SetReducedMotion says that the user asked for less motion
+// (prefers-reduced-motion: reduce). Call it before Start.
+func (b *Bridge) SetReducedMotion(on bool) { b.opts.ReducedMotion = on }
+
+// SetPreferences tells the app the phone's accessibility settings: the
+// text size as a factor of the default, reduced motion and more
+// contrast. Call it before Start, and when one changes; it returns the
+// patches.
+func (b *Bridge) SetPreferences(textScale float64, reducedMotion, moreContrast bool) string {
+	b.opts.TextScale, b.opts.ReducedMotion, b.opts.MoreContrast = clampScale(textScale), reducedMotion, moreContrast
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetPreferences(Preferences{textScale, reducedMotion, moreContrast})
+	b.total = time.Since(t)
+	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// SetOnline says whether the phone has a network: before Start, and when
+// it changes. The app gets the online or offline event at the next Tick.
+func (b *Bridge) SetOnline(online bool) {
+	b.opts.Offline = !online
+	if b.app != nil {
+		b.app.SetOnline(online)
+	}
+}
+
+// Answer delivers the host's answer to device request id, which a device
+// patch asked for (see device.go); the app gets it at the next Tick. An
+// answer for an app that a reload replaced is dropped by the host.
+func (b *Bridge) Answer(id int, answer string) {
+	if b.app != nil {
+		b.app.Answer(id, answer)
+	}
+}
+
+// Emit delivers an event from a native module's glue: module and event
+// are names, value is JSON. The module's Go handler for the event, or the
+// app's listeners, get it at the next Tick. Call it on the main thread.
+func (b *Bridge) Emit(module, event, value string) {
+	if b.app != nil {
+		b.app.Emit(module, event, value)
+	}
 }
 
 // SetWake sets what is called, from any goroutine, when the app has
@@ -159,6 +224,7 @@ func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
 	}
 	b.app = a
 	b.fonts = a.FontFiles()
+	b.deliverNotices()
 	return append(p, a.RestoreScroll(keep)...), nil
 }
 
@@ -335,6 +401,11 @@ func (b *Bridge) Memory() string {
 	})
 	return string(out)
 }
+
+// TrimMemory returns the memory the Go heap doesn't use to the system
+// now: the host calls it when the system runs low on memory or the app
+// goes to the background.
+func (b *Bridge) TrimMemory() { b.trim.trim() }
 
 // FontCount returns how many Go fonts views may name; the host registers
 // them (FontKey, FontData) before it applies patches.

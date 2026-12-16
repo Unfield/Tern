@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,5 +115,86 @@ func TestNewUI(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		t.Errorf("no git repository: %s", stdout.String())
+	}
+}
+
+func TestNewNative(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "my-notes.app")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"new", "-skip-go-get", "-template", "native", dir}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d: %s", code, stderr.String())
+	}
+	for _, f := range []string{"tern.json", "internal/notes/notes.go", "src/routes/+page.svelte", "src/routes/page.server.go",
+		"src/routes/notes/id.param.integer/+page.svelte", "src/routes/notes/id.param.integer/page.server.go",
+		"src/routes/new/+page.svelte", "src/routes/new/page.server.go", "src/routes/about/+page.svelte", "main_test.go"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("missing %s", f)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "tern.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Mobile struct {
+			Name, BundleID, Server string
+			Tabs                   []struct{ Path, Title, Icon string }
+		}
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("tern.json: %v\n%s", err, raw)
+	}
+	m := cfg.Mobile
+	if m.Name != "my-notes.app" || m.BundleID != "com.example.mynotesapp" || m.Server != "http://127.0.0.1:5173" {
+		t.Errorf("mobile = %+v", m)
+	}
+	if len(m.Tabs) < 2 || m.Tabs[0].Path != "/" || m.Tabs[0].Icon != "list.bullet" {
+		t.Errorf("tabs = %+v", m.Tabs)
+	}
+	layout, _ := os.ReadFile(filepath.Join(dir, "src/routes/+layout.svelte"))
+	if !strings.Contains(string(layout), "@ternkit/tern/ui/theme.css") || !strings.Contains(string(layout), "display-mode: native") {
+		t.Error("the layout should use Tern UI's theme and hide its header natively")
+	}
+	page, _ := os.ReadFile(filepath.Join(dir, "src/routes/notes/id.param.integer/page.server.go"))
+	if !strings.Contains(string(page), `"my-notes.app/internal/notes"`) {
+		t.Errorf("the page doesn't import the module's packages:\n%s", page)
+	}
+	ignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	for _, l := range []string{".tern/", "dist/"} {
+		if !strings.Contains(string(ignore), l+"\n") {
+			t.Errorf(".gitignore lacks %s", l)
+		}
+	}
+	if !strings.Contains(stdout.String(), "go tool tern native dev") {
+		t.Error("next steps should say how to run the app natively")
+	}
+}
+
+func TestNewInteractiveNative(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	oldIn, oldTTY := stdin, stdinIsTerminal
+	t.Cleanup(func() { stdin, stdinIsTerminal = oldIn, oldTTY })
+	stdinIsTerminal = func() bool { return true }
+	// An unknown answer, then the native app: no template or Tern UI
+	// question; git and npm no.
+	stdin = strings.NewReader("notes\n4\n3\nn\nn\n")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"new", "-skip-go-get"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit code %d: %s\n%s", code, stderr.String(), stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "notes/tern.json")); err != nil {
+		t.Error("missing tern.json")
+	}
+	if strings.Contains(stdout.String(), "Style it with Tern UI?") {
+		t.Error("the native app asked about Tern UI")
+	}
+}
+
+func TestBundleID(t *testing.T) {
+	for name, want := range map[string]string{"my-app": "com.example.myapp", "notes": "com.example.notes", "2do_list": "com.example.app2dolist"} {
+		if got := bundleID(name); got != want {
+			t.Errorf("bundleID(%q) = %q, want %q", name, got, want)
+		}
 	}
 }

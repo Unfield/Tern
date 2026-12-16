@@ -3,6 +3,12 @@
     "name": "Todos",
     "bundleId": "land.tern.spike.nativetodo",
     "entry": "src/native.js",
+    "version": "1.1.0",
+    "build": "2",
+    "icon": "assets/icon.png",
+    "splash": { "background": "#3a4ce0", "image": "assets/splash.png", "imageWidth": 160 },
+    "modules": ["nativetodo/native/battery"],
+    "push": true,
     "props": {
       "todos": [
         { "id": 1, "title": "Release v1.30 schreiben", "done": true },

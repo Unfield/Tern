@@ -1,0 +1,188 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
+import { drain } from './renderer.js';
+import { fireTimer } from './timers.js';
+import { settleDevice } from './requests.js';
+import './webapis.js';
+import { notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
+import { notifications as webNotifications, pushManager as webPush } from '../device/notifications.js';
+
+// A fake host: Notification.permission comes from Go.
+let perm = 'default';
+let timers: number[] = [];
+(globalThis as Record<string, unknown>).__tern_host = (kind: string, ...args: unknown[]) => {
+	if (kind === 'notify' && args[0] === 'permission') return perm;
+	if (kind === 'timer') timers.push(args[0] as number);
+	if (kind === 'env') return JSON.stringify({ languages: ['en-US'], online: true });
+	return undefined;
+};
+
+type Req = [number, string, string];
+
+function requests(): Req[] {
+	const flat = drain();
+	const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
+	const out: Req[] = [];
+	for (let i = 0; i < flat.length; ) {
+		const k = flat[i] as number;
+		if (k === 21) out.push([flat[i + 1] as number, flat[i + 2] as string, flat[i + 3] as string]);
+		i += 1 + ARGS[k]!;
+	}
+	return out;
+}
+
+// Fires the timers set so far, as the host's tick would.
+function tick() {
+	const t = timers;
+	timers = [];
+	for (const id of t) fireTimer(id);
+}
+
+async function settle() {
+	for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
+const N = (globalThis as unknown as { Notification: typeof TernNotification }).Notification;
+
+describe('native notifications', () => {
+	beforeEach(() => {
+		drain();
+		perm = 'default';
+		setNotificationOpener(null);
+	});
+
+	it('is the global Notification, with the permission from Go', async () => {
+		expect(N).toBe(TernNotification);
+		expect(N.permission).toBe('default');
+		const p = N.requestPermission();
+		const [[id, api]] = requests() as [Req];
+		expect(api).toBe('notify.request');
+		perm = 'granted';
+		settleDevice(id, '{"value":"granted"}');
+		expect(await p).toBe('granted');
+		// Granted: answered at once, without asking.
+		expect(await N.requestPermission()).toBe('granted');
+		expect(requests()).toEqual([]);
+	});
+
+	it('shows a notification, and fires show, click and close', async () => {
+		perm = 'granted';
+		const events: string[] = [];
+		const n = new N('Hallo', { body: 'Welt', tag: 't1', data: { url: '/todos/2', n: 1 } });
+		n.onshow = () => events.push('show');
+		n.addEventListener('click', () => events.push('click'));
+		n.onclose = () => events.push('close');
+		const [[id, api, arg]] = requests() as [Req];
+		expect(api).toBe('notify.show');
+		const a = JSON.parse(arg);
+		expect(a).toMatchObject({ title: 'Hallo', body: 'Welt', tag: 't1', url: '/todos/2', data: '{"url":"/todos/2","n":1}' });
+		settleDevice(id, '{"value":null}');
+		await settle();
+		expect(events).toEqual(['show']);
+
+		// The tap, as notify.go delivers it; the opener gets data.url.
+		const opened: string[] = [];
+		setNotificationOpener((u) => opened.push(u));
+		const clicks: unknown[] = [];
+		const off = notifications.on('notificationclick', (e) => clicks.push([e.notification.tag, e.notification.data, e.url, e.action]));
+		notify(JSON.stringify({ kind: 'click', id: a.id, title: 'Hallo', body: 'Welt', tag: 't1', data: { url: '/todos/2', n: 1 } }));
+		expect(events).toEqual(['show', 'click']);
+		expect(clicks).toEqual([['t1', { url: '/todos/2', n: 1 }, '/todos/2', '']]);
+		expect(opened).toEqual(['/todos/2']);
+		off();
+
+		const m = new N('Zwei');
+		const [[, , arg2]] = requests() as [Req];
+		m.close();
+		const close = requests();
+		expect(close.map((r) => r[1])).toEqual(['notify.close']);
+		expect(JSON.parse(close[0]![2]).id).toBe(JSON.parse(arg2).id);
+	});
+
+	it('fires error without the permission, and prevents the default', async () => {
+		perm = 'denied';
+		const n = new N('Nope');
+		let err = false;
+		n.onerror = () => (err = true);
+		expect(requests()).toEqual([]);
+		tick();
+		expect(err).toBe(true);
+
+		const opened: string[] = [];
+		setNotificationOpener((u) => opened.push(u));
+		const off = notifications.on('notificationclick', (e) => e.preventDefault());
+		notify(JSON.stringify({ kind: 'click', url: '/x' }));
+		expect(opened).toEqual([]);
+		off();
+	});
+
+	it('keeps a tap no one listened to for the first listener', async () => {
+		notify(JSON.stringify({ kind: 'click', title: 'Launch', url: '/launch' }));
+		const got: string[] = [];
+		notifications.on('notificationclick', (e) => got.push(e.notification.title + ' ' + e.url));
+		tick();
+		expect(got).toEqual(['Launch /launch']);
+	});
+
+	it('delivers pushes', () => {
+		const got: unknown[] = [];
+		const off = notifications.on('push', (e) => got.push(e.data?.json(), e.shown));
+		notify(JSON.stringify({ kind: 'push', payload: '{"title":"Neu","url":"/x"}', shown: true }));
+		expect(got).toEqual([{ title: 'Neu', url: '/x' }, true]);
+		off();
+		notify(JSON.stringify({ kind: 'push', payload: '{}' }));
+		expect(got.length).toBe(2);
+	});
+
+	it('subscribes to push as the Push API does', async () => {
+		await expect(pushManager.subscribe({ userVisibleOnly: false })).rejects.toMatchObject({ name: 'NotAllowedError' });
+		perm = 'granted';
+		const p = pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 2, 255]) });
+		await settle();
+		const [[id, api, arg]] = requests() as [Req];
+		expect(api).toBe('push.subscribe');
+		expect(JSON.parse(arg)).toEqual({ applicationServerKey: 'AQL_', userVisibleOnly: true });
+		settleDevice(id, JSON.stringify({ value: { endpoint: 'https://api.sandbox.push.apple.com/3/device/abcd', expirationTime: null, keys: {} } }));
+		const sub = await p;
+		expect(sub.toJSON()).toEqual({ endpoint: 'https://api.sandbox.push.apple.com/3/device/abcd', expirationTime: null, keys: {} });
+		expect(sub.getKey('p256dh')).toBeNull();
+		expect(JSON.stringify(sub)).toContain('api.sandbox.push.apple.com');
+		expect(await pushManager.permissionState()).toBe('granted');
+
+		const q = pushManager.getSubscription();
+		const [[gid, gapi]] = requests() as [Req];
+		expect(gapi).toBe('push.get');
+		settleDevice(gid, JSON.stringify({ value: { endpoint: 'https://up.example/x', expirationTime: null, keys: { p256dh: 'AQI', auth: 'Aw' } } }));
+		const s2 = (await q)!;
+		expect(new Uint8Array(s2.getKey('p256dh')!)).toEqual(new Uint8Array([1, 2]));
+		const u = s2.unsubscribe();
+		const [[uid, uapi]] = requests() as [Req];
+		expect(uapi).toBe('push.unsubscribe');
+		settleDevice(uid, '{"value":true}');
+		expect(await u).toBe(true);
+	});
+
+	it('schedules', async () => {
+		perm = 'granted';
+		const at = new Date(Date.now() + 60_000);
+		const p = notifications.schedule({ at, title: 'Später', tag: 's' });
+		const [[id, api, arg]] = requests() as [Req];
+		expect(api).toBe('notify.show');
+		expect(JSON.parse(arg)).toMatchObject({ title: 'Später', tag: 's', at: at.getTime() });
+		settleDevice(id, '{"value":null}');
+		await p;
+		perm = 'denied';
+		await expect(notifications.schedule({ at, title: 'x' })).rejects.toMatchObject({ name: 'NotAllowedError' });
+	});
+});
+
+describe('notifications in a browser', () => {
+	it('rejects what needs a service worker or Tern Native', async () => {
+		expect(webNotifications.available).toBe(false);
+		await expect(webNotifications.schedule({ at: 0, title: 'x' })).rejects.toMatchObject({ name: 'NotSupportedError' });
+		await expect(webPush.subscribe({ userVisibleOnly: true })).rejects.toMatchObject({ name: 'NotSupportedError' });
+		expect(await webPush.getSubscription()).toBeNull();
+		expect(webNotifications.on('push', () => {})).toBeTypeOf('function');
+	});
+});

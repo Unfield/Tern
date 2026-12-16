@@ -7,7 +7,8 @@
 // document. Evaluated after timers.ts and before the server's polyfills
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
-import { activeElement, byId, type NativeNode } from './renderer.js';
+import { activeElement, byId, createElement, documentListeners, documentNode, NativeNode, record, type NativeEvent } from './renderer.js';
+import { Blob, File, toBase64 } from './blob.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
 
@@ -70,9 +71,24 @@ function selectedValue(sel: NativeNode): string {
 	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
 }
 
-/** A form's fields, or fields added by hand. Files are not supported. */
+type FormValue = string | File;
+
+// A FormData value: a string, or a blob as a File (with a filename).
+function formValue(v: unknown, filename?: string): FormValue {
+	if (v instanceof Blob) {
+		if (v instanceof File && filename === undefined) return v;
+		const f = new File([], filename ?? (v instanceof File ? v.name : 'blob'), { type: v.type, lastModified: v instanceof File ? v.lastModified : undefined });
+		f._data = v._data;
+		f._path = v._path;
+		f._size = v._size;
+		return f;
+	}
+	return String(v);
+}
+
+/** A form's fields, or fields added by hand; a file input's files are Files. */
 export class FormData {
-	#list: [string, string][] = [];
+	#list: [string, FormValue][] = [];
 
 	constructor(form?: NativeNode | null, submitter?: NativeNode | null) {
 		if (!form) return;
@@ -89,21 +105,27 @@ export class FormData {
 				if (el.checked) this.#list.push([name, el.attrs.value != null && el.attrs.value !== '' ? String(el.attrs.value) : 'on']);
 				continue;
 			}
-			if (type === 'file') continue;
+			if (type === 'file') {
+				// As browsers do: each file, or an empty one without a name.
+				const files = (el.files ?? []) as File[];
+				if (files.length === 0) this.#list.push([name, new File([], '', { type: 'application/octet-stream' })]);
+				for (const f of files) this.#list.push([name, f]);
+				continue;
+			}
 			this.#list.push([name, tag === 'select' && !el.value ? selectedValue(el) : el.value]);
 		}
 	}
-	append(k: string, v: unknown): void {
-		this.#list.push([String(k), String(v)]);
+	append(k: string, v: unknown, filename?: string): void {
+		this.#list.push([String(k), formValue(v, filename)]);
 	}
-	set(k: string, v: unknown): void {
+	set(k: string, v: unknown, filename?: string): void {
 		this.delete(k);
-		this.append(k, v);
+		this.append(k, v, filename);
 	}
-	get(k: string): string | null {
+	get(k: string): FormValue | null {
 		return this.#list.find(([n]) => n === k)?.[1] ?? null;
 	}
-	getAll(k: string): string[] {
+	getAll(k: string): FormValue[] {
 		return this.#list.filter(([n]) => n === k).map(([, v]) => v);
 	}
 	has(k: string): boolean {
@@ -112,24 +134,68 @@ export class FormData {
 	delete(k: string): void {
 		this.#list = this.#list.filter(([n]) => n !== k);
 	}
-	forEach(fn: (value: string, key: string, f: FormData) => void): void {
+	forEach(fn: (value: FormValue, key: string, f: FormData) => void): void {
 		for (const [k, v] of this.#list) fn(v, k, this);
 	}
-	*entries(): IterableIterator<[string, string]> {
+	*entries(): IterableIterator<[string, FormValue]> {
 		yield* this.#list;
 	}
 	*keys(): IterableIterator<string> {
 		for (const [k] of this.#list) yield k;
 	}
-	*values(): IterableIterator<string> {
+	*values(): IterableIterator<FormValue> {
 		for (const [, v] of this.#list) yield v;
 	}
-	[Symbol.iterator](): IterableIterator<[string, string]> {
+	[Symbol.iterator](): IterableIterator<[string, FormValue]> {
 		return this.entries();
+	}
+	/** Whether a value is a file with a name or content (it is sent as multipart/form-data). Experimental. */
+	hasFiles(): boolean {
+		return this.#list.some(([, v]) => v instanceof File && (v.name !== '' || v.size > 0));
 	}
 }
 
-type BodyInit = string | URLSearchParams | FormData | null | undefined;
+type BodyInit = string | URLSearchParams | FormData | Blob | ArrayBuffer | ArrayBufferView | null | undefined;
+
+// The body of a request, as the host sends it: text, a FormData with
+// files as multipart/form-data parts (picked files streamed from disk),
+// or bytes, as a file's path or base64.
+interface WireBody {
+	body?: string | null;
+	form?: ({ name: string; value: string } | { name: string; filename: string; type: string; path?: string; data?: string })[];
+	bodyPath?: string;
+	body64?: string;
+}
+
+function wireBody(b: BodyInit, headers: Headers): WireBody {
+	if (b == null) return { body: null };
+	if (typeof b === 'string') {
+		if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
+		return { body: b };
+	}
+	if (b instanceof FormData && b.hasFiles()) {
+		const form: NonNullable<WireBody['form']> = [];
+		for (const [name, v] of b) {
+			if (typeof v === 'string') form.push({ name, value: v });
+			else if (v._path && !v._data) form.push({ name, filename: v.name, type: v.type, path: v._path });
+			else form.push({ name, filename: v.name, type: v.type, data: toBase64(v._bytes()) });
+		}
+		headers.delete('content-type'); // the boundary is Go's
+		return { form };
+	}
+	if (b instanceof URLSearchParams || b instanceof FormData) {
+		const pairs = b instanceof FormData ? [...b].map(([k, v]) => [k, typeof v === 'string' ? v : v.name] as [string, string]) : b;
+		if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+		return { body: new URLSearchParams(pairs).toString() };
+	}
+	if (b instanceof Blob) {
+		if (b.type && !headers.has('content-type')) headers.set('content-type', b.type);
+		return b._path && !b._data ? { bodyPath: b._path } : { body64: toBase64(b._bytes()) };
+	}
+	if (b instanceof ArrayBuffer) return { body64: toBase64(new Uint8Array(b)) };
+	if (ArrayBuffer.isView(b)) return { body64: toBase64(new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) };
+	return { body: String(b) };
+}
 
 interface RequestInit {
 	method?: string;
@@ -249,23 +315,13 @@ export function fetch(input: string | URL | Request, init: RequestInit = {}): Pr
 		}
 		const id = nextRequest++;
 		const headers = req.headers;
-		let body: string | null = null;
-		const b = req.body;
-		if (typeof b === 'string') {
-			body = b;
-			if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
-		} else if (b instanceof URLSearchParams || b instanceof FormData) {
-			body = new URLSearchParams(b instanceof FormData ? [...b] : b).toString();
-			if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-		} else if (b != null) {
-			body = String(b);
-		}
 		pending.set(id, { resolve, reject });
 		req.signal?.addEventListener('abort', () => {
 			if (pending.delete(id)) reject(abortError());
 		});
 		try {
-			host('http', JSON.stringify({ id, method: req.method, url: req.url, headers: [...headers], body, redirect: req.redirect }));
+			const body = wireBody(req.body, headers);
+			host('http', JSON.stringify({ id, method: req.method, url: req.url, headers: [...headers], ...body, redirect: req.redirect }));
 		} catch (err) {
 			pending.delete(id);
 			reject(err instanceof Error ? new TypeError(err.message) : err);
@@ -351,20 +407,132 @@ g.FormData = FormData;
 g.location = loc;
 // Enough of document for components that look an element up by id or ask
 // what has focus. There is no document tree: each screen is its own.
+// Its element, <html>, carries attributes to every screen's root
+// (data-theme, lang); listeners hear events that bubble from any screen,
+// and the presses a tap starts (renderer.ts).
+type Listener = ((e: NativeEvent) => void) | { handleEvent(e: NativeEvent): void };
+const wrapped = new WeakMap<object, (e: NativeEvent) => void>();
+const capturing = (o?: boolean | { capture?: boolean }) => (typeof o === 'boolean' ? o : !!o?.capture);
+// Nodes that are no screen's: document.body and document.head, for code
+// that appends an announcer or a style to them.
+let body: NativeNode | null = null;
+let head: NativeNode | null = null;
 g.document ??= {
 	getElementById: byId,
 	get activeElement() {
 		return activeElement();
 	},
+	get documentElement() {
+		return documentNode();
+	},
+	get body() {
+		return (body ??= new NativeNode('element', 'body'));
+	},
+	get head() {
+		return (head ??= new NativeNode('element', 'head'));
+	},
+	createElement,
+	createTextNode: (data: string) => Object.assign(new NativeNode('text'), { text: String(data) }),
 	querySelector: () => null,
 	querySelectorAll: () => [],
-	addEventListener() {},
-	removeEventListener() {},
+	addEventListener(type: string, fn: Listener | null, options?: boolean | { capture?: boolean }) {
+		if (!fn) return;
+		let f = typeof fn === 'function' ? fn : wrapped.get(fn);
+		if (!f) {
+			const obj = fn as { handleEvent(e: NativeEvent): void };
+			f = (e: NativeEvent) => obj.handleEvent(e);
+			wrapped.set(fn, f);
+		}
+		const list = documentListeners.get(type) ?? [];
+		const capture = capturing(options);
+		if (!list.some((l) => l.fn === f && l.capture === capture)) list.push({ fn: f, capture });
+		documentListeners.set(type, list);
+	},
+	removeEventListener(type: string, fn: Listener | null, options?: boolean | { capture?: boolean }) {
+		if (!fn) return;
+		const f = typeof fn === 'function' ? fn : wrapped.get(fn);
+		const capture = capturing(options);
+		const list = documentListeners.get(type);
+		if (list) documentListeners.set(type, list.filter((l) => !(l.fn === f && l.capture === capture)));
+	},
+	execCommand: () => false,
+	hasFocus: () => true,
+	visibilityState: 'visible',
+	hidden: false,
 	get title() {
 		return '';
 	},
 	set title(_v: string) {}
 };
-g.navigator ??= { userAgent: 'TernNative', language: 'en-US', languages: ['en-US'], onLine: true };
-g.addEventListener ??= () => {};
-g.removeEventListener ??= () => {};
+
+// The DOM's classes, for instanceof: every node is a NativeNode, and an
+// element is an instance of the classes its tag would make.
+function domClass(name: string, test: (n: NativeNode) => boolean, statics: Record<string, number> = {}) {
+	const C = class {
+		static [Symbol.hasInstance](v: unknown): boolean {
+			return v instanceof NativeNode && test(v);
+		}
+	};
+	Object.defineProperty(C, 'name', { value: name });
+	Object.assign(C, statics);
+	if (g[name] === undefined) g[name] = C;
+}
+const isElement = (n: NativeNode) => n.kind === 'element';
+const svgTags = new Set(['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'g', 'use', 'text', 'defs']);
+domClass('Node', () => true, { ELEMENT_NODE: 1, TEXT_NODE: 3, COMMENT_NODE: 8, DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4, DOCUMENT_POSITION_CONTAINS: 8, DOCUMENT_POSITION_CONTAINED_BY: 16 });
+domClass('Element', isElement);
+domClass('HTMLElement', (n) => isElement(n) && !svgTags.has(n.tag!));
+domClass('SVGElement', (n) => isElement(n) && svgTags.has(n.tag!));
+domClass('SVGAElement', () => false);
+for (const [name, tag] of [
+	['HTMLInputElement', 'input'],
+	['HTMLTextAreaElement', 'textarea'],
+	['HTMLSelectElement', 'select'],
+	['HTMLButtonElement', 'button'],
+	['HTMLAnchorElement', 'a'],
+	['HTMLFormElement', 'form'],
+	['HTMLDialogElement', 'dialog'],
+	['HTMLImageElement', 'img'],
+	['HTMLLabelElement', 'label']
+] as const) {
+	domClass(name, (n) => n.tag === tag);
+}
+
+// Observers have nothing to observe natively: layout is Go's, and the
+// host shows what is on screen. ResizeObserver and MutationObserver
+// never call back; IntersectionObserver says once that what it observes
+// is visible, so lazy content loads.
+class NoObserver {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+	takeRecords(): unknown[] {
+		return [];
+	}
+}
+class IntersectionObserver extends NoObserver {
+	#cb: (entries: unknown[], o: IntersectionObserver) => void;
+	constructor(cb: (entries: unknown[], o: IntersectionObserver) => void) {
+		super();
+		this.#cb = cb;
+	}
+	override observe(target?: unknown): void {
+		const entry = { target, isIntersecting: true, intersectionRatio: 1, time: 0 };
+		void Promise.resolve().then(() => this.#cb([entry], this));
+	}
+}
+g.ResizeObserver ??= NoObserver;
+g.MutationObserver ??= NoObserver;
+g.IntersectionObserver ??= IntersectionObserver;
+g.getComputedStyle ??= (el: NativeNode) => el.style;
+// navigator's languages, network and device APIs: webapis.ts.
+g.navigator ??= { userAgent: 'TernNative' };
+// navigator.vibrate, as on the web: a pattern of milliseconds on, off,
+// on, …; 0 or [] stops. The host plays it with the platform's haptics.
+(g.navigator as Record<string, unknown>).vibrate ??= vibrate;
+
+function vibrate(pattern: number | number[]): boolean {
+	const list = (Array.isArray(pattern) ? pattern : [pattern]).map((n) => Math.max(0, Math.min(10000, Math.floor(Number(n) || 0))));
+	record([19, 0, 'vibrate:' + (list.some((n) => n > 0) ? list.join(',') : '')]);
+	return true;
+}

@@ -1,0 +1,611 @@
+package land.tern.host;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.LocaleList;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.webkit.MimeTypeMap;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import ternnative.Ternnative;
+
+/**
+ * The web's device APIs on Android (experimental; ADR 0035, milestone 2).
+ * The app calls the standard API (navigator.geolocation,
+ * navigator.clipboard, navigator.share, input type=file); Go sends a
+ * device patch with the request's id, the API and its arguments, and this
+ * answers through Ternnative.answer with JSON: {"value": …} or {"error":
+ * name, "message": …, "code": n}. See mobile/device.go for the protocol.
+ *
+ * <pre>
+ *   geo.get, geo.watch, geo.stop   LocationManager (no Play services); the
+ *                                  permission is asked for at first use
+ *   clip.write, clip.read          ClipboardManager
+ *   share                          the share sheet (ACTION_SEND chooser)
+ *   file.pick                      the photo picker (API 33+) or
+ *                                  ACTION_GET_CONTENT; the camera app
+ *                                  (ACTION_IMAGE_CAPTURE) for capture
+ * </pre>
+ *
+ * Picked files are copied into the cache (tern-files), which the app may
+ * read and upload; each launch empties it. The host also tells Go the
+ * phone's languages, reduced motion (animations off) and network.
+ */
+public final class TernDevice {
+    private static final int REQ_LOCATION = 0x7e01, REQ_PICK = 0x7e02, REQ_CAMERA = 0x7e03, REQ_SHARE = 0x7e04;
+    private static final String SHARED = "land.tern.host.SHARED";
+
+    private final TernHost host;
+    private final Activity activity;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    /** Bumped by a reload: answers to the old app's requests are dropped. */
+    private int generation;
+
+    TernDevice(TernHost host) {
+        this.host = host;
+        this.activity = host.activity;
+    }
+
+    // Start, reset.
+
+    private ConnectivityManager.NetworkCallback netCallback;
+    private boolean online = true;
+
+    /** start tells Go what navigator and matchMedia report, before Start,
+     * and watches the network. */
+    void start() {
+        Ternnative.setLanguages(LocaleList.getDefault().toLanguageTags());
+        ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
+        if (cm != null) {
+            online = connected(cm);
+            Ternnative.setOnline(online);
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) { main.post(() -> setOnline(connected(cm))); }
+                @Override public void onLost(Network n) { main.post(() -> setOnline(connected(cm))); }
+            };
+            try {
+                cm.registerDefaultNetworkCallback(netCallback);
+            } catch (Exception e) {
+                netCallback = null;
+            }
+        }
+        // The files the last launch picked.
+        io.execute(() -> delete(filesDir()));
+    }
+
+    private static boolean connected(ConnectivityManager cm) {
+        Network n = cm.getActiveNetwork();
+        NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+        return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private void setOnline(boolean on) {
+        if (on == online) return;
+        online = on;
+        Ternnative.setOnline(on);
+    }
+
+    void resumed() {
+        ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
+        if (cm != null) setOnline(connected(cm));
+    }
+
+    void stop() {
+        ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
+        if (cm != null && netCallback != null) {
+            try {
+                cm.unregisterNetworkCallback(netCallback);
+            } catch (Exception ignored) {
+            }
+        }
+        reset();
+    }
+
+    /** reset ends the requests of an app a reload replaced. */
+    void reset() {
+        generation++;
+        for (List<CancellationSignal> cs : gets.values()) for (CancellationSignal c : cs) c.cancel();
+        gets.clear();
+        for (int id : new ArrayList<>(watches.keySet())) unwatch(id);
+        waitingForPermission.clear();
+        pendingPick = 0;
+        pendingShare = 0;
+    }
+
+    /** handle does what a device patch asks. */
+    void handle(int id, String api, String arg) {
+        JSONObject a;
+        try {
+            a = arg.isEmpty() ? new JSONObject() : new JSONObject(arg);
+        } catch (JSONException e) {
+            a = new JSONObject();
+        }
+        if (host.verbose) host.log.log("device " + api + " #" + id + " " + arg);
+        switch (api) {
+            case "geo.get":
+                locate(id, a.optBoolean("high"), a.optDouble("maxAge", 0), false);
+                break;
+            case "geo.watch":
+                locate(id, a.optBoolean("high"), 0, true);
+                break;
+            case "geo.stop": {
+                List<CancellationSignal> cs = gets.remove(id);
+                if (cs != null) for (CancellationSignal c : cs) c.cancel();
+                unwatch(id);
+                break;
+            }
+            case "clip.write": {
+                ClipboardManager cb = activity.getSystemService(ClipboardManager.class);
+                cb.setPrimaryClip(ClipData.newPlainText("", a.optString("text")));
+                answer(id, value(JSONObject.NULL));
+                break;
+            }
+            case "clip.read":
+                paste(id);
+                break;
+            case "share":
+                share(id, a);
+                break;
+            case "file.pick":
+                pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"));
+                break;
+            default:
+                if (api.startsWith("notify.") || api.startsWith("push.")) {
+                    // Notifications and push (TernNotifications.java).
+                    int gen = generation;
+                    host.notifications.handle(api, a, o -> {
+                        if (gen == generation) answer(id, o);
+                    });
+                    break;
+                }
+                fail(id, "NotSupportedError", api + " is not supported", 0);
+        }
+    }
+
+    // Answers.
+
+    static JSONObject value(Object v) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("value", v);
+        } catch (JSONException ignored) {
+        }
+        return o;
+    }
+
+    private void answer(int id, JSONObject o) {
+        Ternnative.answer(id, o.toString());
+    }
+
+    /** answerLater answers from another thread, unless a reload came first. */
+    private void answerLater(int id, JSONObject o, int gen) {
+        main.post(() -> {
+            if (gen == generation) answer(id, o);
+        });
+    }
+
+    static JSONObject error(String name, String message) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("error", name);
+            o.put("message", message);
+        } catch (JSONException ignored) {
+        }
+        return o;
+    }
+
+    private void fail(int id, String name, String message, int code) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("error", name);
+            o.put("message", message);
+            if (code != 0) o.put("code", code);
+        } catch (JSONException ignored) {
+        }
+        answer(id, o);
+    }
+
+    // Geolocation.
+
+    private final Map<Integer, List<CancellationSignal>> gets = new HashMap<>();
+    private final Map<Integer, LocationListener> watches = new HashMap<>();
+    /** Requests that wait for the permission: id to {high, maxAge, watch}. */
+    private final Map<Integer, double[]> waitingForPermission = new HashMap<>();
+
+    private boolean granted(String p) {
+        return activity.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean declared(String p) {
+        try {
+            String[] ps = activity.getPackageManager()
+                    .getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if (ps != null) for (String x : ps) if (x.equals(p)) return true;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return false;
+    }
+
+    private void locate(int id, boolean high, double maxAge, boolean watch) {
+        boolean fine = granted(Manifest.permission.ACCESS_FINE_LOCATION);
+        boolean coarse = granted(Manifest.permission.ACCESS_COARSE_LOCATION);
+        if (!fine && !coarse) {
+            if (!declared(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                // tern.json's mobile.permissions.location is false.
+                fail(id, "GeolocationPositionError", "The app doesn't use the location (tern.json: mobile.permissions.location)", 1);
+                return;
+            }
+            boolean asking = !waitingForPermission.isEmpty();
+            waitingForPermission.put(id, new double[] {high ? 1 : 0, maxAge, watch ? 1 : 0});
+            if (!asking) {
+                activity.requestPermissions(new String[] {
+                    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            }
+            return;
+        }
+        LocationManager lm = activity.getSystemService(LocationManager.class);
+        List<String> providers = providers(lm, fine);
+        if (providers.isEmpty()) {
+            fail(id, "GeolocationPositionError", "Location is off", 2);
+            return;
+        }
+        try {
+            if (watch) {
+                // Every provider that is on: the first fix comes from
+                // whichever has one (GPS outdoors, the network indoors).
+                LocationListener l = loc -> answer(id, value(position(loc)));
+                watches.put(id, l);
+                for (String p : providers) lm.requestLocationUpdates(p, 1000, 0, l, Looper.getMainLooper());
+                return;
+            }
+            if (maxAge > 0) {
+                for (String p : providers) {
+                    Location last = lm.getLastKnownLocation(p);
+                    if (last != null && (SystemClock.elapsedRealtimeNanos() - last.getElapsedRealtimeNanos()) / 1e6 <= maxAge) {
+                        answer(id, value(position(last)));
+                        return;
+                    }
+                }
+            }
+            // One position: asked of every provider, the first answers.
+            List<CancellationSignal> cs = new ArrayList<>();
+            gets.put(id, cs);
+            int gen = generation;
+            int[] left = {providers.size()};
+            for (String p : providers) {
+                CancellationSignal cancel = new CancellationSignal();
+                cs.add(cancel);
+                lm.getCurrentLocation(p, cancel, activity.getMainExecutor(), loc -> {
+                    if (gets.get(id) != cs || gen != generation) return;
+                    left[0]--;
+                    if (loc == null && left[0] > 0) return;
+                    gets.remove(id);
+                    for (CancellationSignal c : cs) c.cancel();
+                    if (loc == null) fail(id, "GeolocationPositionError", "No position", 2);
+                    else answer(id, value(position(loc)));
+                });
+            }
+        } catch (SecurityException e) {
+            fail(id, "GeolocationPositionError", "User denied Geolocation", 1);
+        }
+    }
+
+    /** providers are the location providers that are on: GPS (with the
+     * fine location), the fused provider and the network's. */
+    private static List<String> providers(LocationManager lm, boolean fine) {
+        List<String> out = new ArrayList<>();
+        String[] all = fine
+                ? new String[] {LocationManager.GPS_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER}
+                : new String[] {LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER};
+        for (String p : all) {
+            try {
+                if (lm.isProviderEnabled(p)) out.add(p);
+            } catch (IllegalArgumentException ignored) {
+                // Not on this phone.
+            }
+        }
+        return out;
+    }
+
+    private void unwatch(int id) {
+        LocationListener l = watches.remove(id);
+        if (l != null) activity.getSystemService(LocationManager.class).removeUpdates(l);
+    }
+
+    private static JSONObject position(Location l) {
+        JSONObject p = new JSONObject(), c = new JSONObject();
+        try {
+            c.put("latitude", l.getLatitude());
+            c.put("longitude", l.getLongitude());
+            c.put("accuracy", l.hasAccuracy() ? l.getAccuracy() : 0);
+            c.put("altitude", l.hasAltitude() ? l.getAltitude() : JSONObject.NULL);
+            c.put("altitudeAccuracy", l.hasVerticalAccuracy() ? l.getVerticalAccuracyMeters() : JSONObject.NULL);
+            c.put("heading", l.hasBearing() && l.hasSpeed() && l.getSpeed() > 0 ? l.getBearing() : JSONObject.NULL);
+            c.put("speed", l.hasSpeed() ? l.getSpeed() : JSONObject.NULL);
+            p.put("coords", c);
+            p.put("timestamp", l.getTime());
+        } catch (JSONException ignored) {
+        }
+        return p;
+    }
+
+    void permissionsResult(int request, String[] permissions, int[] results) {
+        if (host.notifications.permissionsResult(request)) return;
+        if (request != REQ_LOCATION) return;
+        Map<Integer, double[]> waiting = new HashMap<>(waitingForPermission);
+        waitingForPermission.clear();
+        boolean any = false;
+        for (int r : results) any |= r == PackageManager.PERMISSION_GRANTED;
+        for (Map.Entry<Integer, double[]> e : waiting.entrySet()) {
+            double[] w = e.getValue();
+            if (any) locate(e.getKey(), w[0] != 0, w[1], w[2] != 0);
+            else fail(e.getKey(), "GeolocationPositionError", "User denied Geolocation", 1);
+        }
+    }
+
+    // Clipboard.
+
+    private void paste(int id) {
+        ClipboardManager cb = activity.getSystemService(ClipboardManager.class);
+        ClipData clip = cb.getPrimaryClip();
+        StringBuilder s = new StringBuilder();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                CharSequence t = clip.getItemAt(i).coerceToText(activity);
+                if (t != null) s.append(t);
+            }
+        }
+        answer(id, value(s.toString()));
+    }
+
+    // Sharing.
+
+    private int pendingShare;
+    private boolean shareChosen;
+    private BroadcastReceiver shareReceiver;
+
+    private void share(int id, JSONObject a) {
+        String title = a.optString("title"), text = a.optString("text"), url = a.optString("url");
+        String body = text.isEmpty() ? url : url.isEmpty() ? text : text + "\n" + url;
+        if (body.isEmpty()) body = title;
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, body);
+        if (!title.isEmpty()) {
+            send.putExtra(Intent.EXTRA_SUBJECT, title);
+            send.putExtra(Intent.EXTRA_TITLE, title);
+        }
+        // The chooser says which app the user chose: without one, the
+        // share was dismissed (AbortError).
+        if (shareReceiver == null) {
+            shareReceiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) { shareChosen = true; }
+            };
+            activity.registerReceiver(shareReceiver, new IntentFilter(SHARED), Context.RECEIVER_NOT_EXPORTED);
+        }
+        Intent chosen = new Intent(SHARED).setPackage(activity.getPackageName());
+        PendingIntent pi = PendingIntent.getBroadcast(activity, 0, chosen,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        Intent chooser = Intent.createChooser(send, title.isEmpty() ? null : title, pi.getIntentSender());
+        pendingShare = id;
+        shareChosen = false;
+        try {
+            activity.startActivityForResult(chooser, REQ_SHARE);
+        } catch (Exception e) {
+            pendingShare = 0;
+            fail(id, "AbortError", e.getMessage() == null ? "No share sheet" : e.getMessage(), 0);
+        }
+    }
+
+    private void shareDone() {
+        int id = pendingShare;
+        if (id == 0) return;
+        int gen = generation;
+        // The broadcast may come just after the result.
+        main.postDelayed(() -> {
+            if (pendingShare != id || gen != generation) return;
+            pendingShare = 0;
+            if (shareChosen) answer(id, value(JSONObject.NULL));
+            else fail(id, "AbortError", "Share canceled", 0);
+        }, 300);
+    }
+
+    // Files.
+
+    private int pendingPick;
+    private Uri cameraUri;
+
+    private File filesDir() { return new File(activity.getCacheDir(), "tern-files"); }
+
+    private static void delete(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) delete(k);
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    /** The MIME types accept names: image/png, image/*, and extensions. */
+    private static List<String> types(String accept) {
+        List<String> out = new ArrayList<>();
+        for (String raw : accept.split(",")) {
+            String a = raw.trim().toLowerCase();
+            if (a.isEmpty()) continue;
+            if (a.startsWith(".")) {
+                String t = MimeTypeMap.getSingleton().getMimeTypeFromExtension(a.substring(1));
+                if (t != null) out.add(t);
+            } else out.add(a);
+        }
+        return out;
+    }
+
+    private void pick(int id, String accept, boolean multiple, String capture) {
+        List<String> ts = types(accept);
+        boolean media = !ts.isEmpty();
+        for (String t : ts) media &= t.startsWith("image/") || t.startsWith("video/");
+        boolean images = false, videos = false;
+        for (String t : ts) {
+            images |= t.startsWith("image/");
+            videos |= t.startsWith("video/");
+        }
+        pendingPick = id;
+        try {
+            if (capture != null && media) {
+                // The camera app writes the photo into a MediaStore entry
+                // of this app's (no permission), copied and removed after.
+                // (Not a pending entry: only its owner may write that.)
+                ContentValues cv = new ContentValues();
+                String stamp = String.valueOf(System.currentTimeMillis() / 1000);
+                boolean video = videos && !images;
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, (video ? "VID_" : "IMG_") + stamp + (video ? ".mp4" : ".jpg"));
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : "image/jpeg");
+                Uri collection = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                cameraUri = activity.getContentResolver().insert(collection, cv);
+                Intent cam = new Intent(video ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
+                cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if ("user".equals(capture)) cam.putExtra("android.intent.extras.CAMERA_FACING", 1);
+                activity.startActivityForResult(cam, REQ_CAMERA);
+                return;
+            }
+            Intent in;
+            if (media && Build.VERSION.SDK_INT >= 33) {
+                // The photo picker: no permission.
+                in = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                if (images != videos) in.setType(images ? "image/*" : "video/*");
+                if (multiple) in.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
+            } else {
+                in = new Intent(Intent.ACTION_GET_CONTENT);
+                in.addCategory(Intent.CATEGORY_OPENABLE);
+                in.setType(ts.size() == 1 ? ts.get(0) : "*/*");
+                if (ts.size() > 1) in.putExtra(Intent.EXTRA_MIME_TYPES, ts.toArray(new String[0]));
+                in.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            }
+            activity.startActivityForResult(in, REQ_PICK);
+        } catch (Exception e) {
+            pendingPick = 0;
+            host.log.log("file.pick: " + e);
+            answer(id, value(new JSONArray()));
+        }
+    }
+
+    void activityResult(int request, int result, Intent data) {
+        if (request == REQ_SHARE) {
+            shareDone();
+            return;
+        }
+        if (request != REQ_PICK && request != REQ_CAMERA) return;
+        int id = pendingPick;
+        pendingPick = 0;
+        if (id == 0) return;
+        int gen = generation;
+        List<Uri> uris = new ArrayList<>();
+        Uri cam = request == REQ_CAMERA ? cameraUri : null;
+        cameraUri = null;
+        if (result == Activity.RESULT_OK) {
+            if (cam != null) uris.add(cam);
+            else if (data != null && data.getClipData() != null) {
+                ClipData c = data.getClipData();
+                for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
+            } else if (data != null && data.getData() != null) uris.add(data.getData());
+        }
+        if (host.verbose) host.log.log("file.pick #" + id + ": result " + result + ", " + uris.size() + " files");
+        ContentResolver cr = activity.getContentResolver();
+        io.execute(() -> {
+            JSONArray files = new JSONArray();
+            for (Uri u : uris) {
+                JSONObject f = keep(cr, u);
+                if (f != null) files.put(f);
+            }
+            if (cam != null) {
+                try {
+                    cr.delete(cam, null, null);
+                } catch (Exception ignored) {
+                }
+            }
+            answerLater(id, value(files), gen);
+        });
+    }
+
+    /** keep copies a picked file into the app's cache and describes it. */
+    private JSONObject keep(ContentResolver cr, Uri u) {
+        String name = null;
+        try (Cursor c = cr.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+        } catch (Exception ignored) {
+        }
+        String type = cr.getType(u);
+        if (name == null || name.isEmpty()) {
+            String ext = type == null ? null : MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+            name = "file" + (ext == null ? "" : "." + ext);
+        }
+        name = name.replace('/', '_');
+        if (type == null) {
+            int dot = name.lastIndexOf('.');
+            type = dot < 0 ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase());
+            if (type == null) type = "application/octet-stream";
+        }
+        File dir = new File(filesDir(), UUID.randomUUID().toString());
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File to = new File(dir, name);
+        try (InputStream in = cr.openInputStream(u); OutputStream out = new FileOutputStream(to)) {
+            if (in == null) return null;
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+        } catch (Exception e) {
+            main.post(() -> host.log.log("file.pick: " + e));
+            return null;
+        }
+        JSONObject f = new JSONObject();
+        try {
+            f.put("path", to.getPath());
+            f.put("name", name);
+            f.put("type", type);
+            f.put("size", to.length());
+            f.put("lastModified", System.currentTimeMillis());
+        } catch (JSONException ignored) {
+        }
+        return f;
+    }
+}

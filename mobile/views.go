@@ -79,9 +79,7 @@ type View struct {
 	Type    string     `json:"it,omitempty"`
 	Checked bool       `json:"on,omitempty"`
 	// Tap: the element listens to click.
-	Tap   bool   `json:"tap,omitempty"`
-	Label string `json:"a11y,omitempty"` // accessibility label
-	Head  bool   `json:"hdr,omitempty"`  // a heading (h1-h6)
+	Tap bool `json:"tap,omitempty"`
 	// Image: the image's URL, absolute or data:, and how it fits its
 	// box (object-fit: fill, contain, cover, none or scale-down).
 	Src string `json:"u,omitempty"`
@@ -93,6 +91,35 @@ type View struct {
 	Range string `json:"rg,omitempty"`
 	// Off is a disabled control.
 	Off bool `json:"off,omitempty"`
+	// Gestures (gestures.go). Swipe is the element's swipe actions and
+	// Menu its context menu, one item per line; Press: a long press
+	// fires contextmenu; Refresh: a scroll view's pull to refresh fires
+	// refresh on that node; Pan: pointer events, for a drag.
+	Swipe   string `json:"sw,omitempty"`
+	Menu    string `json:"cm,omitempty"`
+	Press   bool   `json:"lp,omitempty"`
+	Refresh int    `json:"rf,omitempty"`
+	Pan     bool   `json:"pan,omitempty"`
+	// Spin is the seconds a turn takes: the host spins the view (a CSS
+	// animation whose keyframes rotate it, as a spinner's).
+	Spin float64 `json:"sp,omitempty"`
+	// Plain is appearance: none: a select shows no arrow of its own
+	// (the page draws one).
+	Plain bool `json:"pl,omitempty"`
+	// Shadow is box-shadow's largest outer shadow, "x y blur spread r g
+	// b a": offset, blur and spread in points, the color from 0 to 1.
+	Shadow string `json:"sh,omitempty"`
+	// Accessibility (a11y.go): the role, the accessible name, flags
+	// (ax*), a heading's level, the value, the hint, a range's "min max
+	// now" and an item's "pos size".
+	Role  string `json:"role,omitempty"`
+	Label string `json:"a11y,omitempty"`
+	AX    int    `json:"ax,omitempty"`
+	Level int    `json:"lv,omitempty"`
+	Value string `json:"av,omitempty"`
+	Desc  string `json:"ad,omitempty"`
+	Span  string `json:"ar,omitempty"`
+	Set   string `json:"as,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -103,7 +130,8 @@ type View struct {
 //	del    remove view K and its subtree
 //	move   put view K above sibling After in P
 //	shift  move P's children From through To (in their order) by DX, DY
-//	page   the page's content size W by H and background BG
+//	page   the page's content size W by H and background BG; N is the
+//	       node a pull to refresh of the page fires refresh on (0: none)
 //	reset  remove every screen and view (a reload)
 //	offset scroll scroll view K (or the page, K "") to DX, DY
 //	screen open screen S, for URL, on top of the others
@@ -117,6 +145,17 @@ type View struct {
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
+//	refreshed  the refresh that fired on node N is done: the host ends
+//	       its spinner
+//	haptic play haptic feedback Title: light, medium, heavy, selection,
+//	       success, warning or error
+//	vibrate vibrate in the pattern Title, milliseconds on, off, on, …
+//	       separated by commas ("" stops)
+//	device a request N to the platform's API Title, with Arg (JSON): the
+//	       host answers with App.Answer (see device.go)
+//	layer  show or move layer K of node N, of kind Title (sheet, alert,
+//	       popover), in P ("" is the screen) (see layers.go)
+//	unlayer remove layer K
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -140,6 +179,9 @@ type Patch struct {
 	Tab   int         `json:"tab,omitempty"`
 	Tabs  []Tab       `json:"tabs,omitempty"`
 	Bar   []BarItem   `json:"bar,omitempty"`
+	N     int         `json:"n,omitempty"`
+	Arg   string      `json:"arg,omitempty"`
+	Type  string      `json:"type,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -167,6 +209,7 @@ type shown struct {
 // views is what the host shows, and the diff from it to the next layout.
 type views struct {
 	a      *App
+	sc     *screen
 	margin float64
 	// synced is set by the first sync. A scroll view's first sync (the
 	// page's, or one that just appeared) makes only the views on screen,
@@ -179,15 +222,27 @@ type views struct {
 	pageW   float64
 	pageH   float64
 	pageBG  [4]float64
-	out     []Patch
+	// refresh is the node a pull to refresh of the page fires on, as
+	// the App found it, and pageRefresh what the host was told.
+	refresh, pageRefresh int
+	out                  []Patch
+	// layers are the top layer's elements the host shows, by node, and
+	// fixed the elements with position: fixed, which are layers too.
+	layers map[int]*layer
+	fixed  map[*html.Node]bool
+	// layered is the layout the layers were last synced with, layeredN
+	// the scroll count then, and scrollN the scrolls so far.
+	layered           *layout.Frame
+	layeredN, scrollN int
 }
 
 func newViews(a *App, margin float64) *views {
-	return &views{a: a, margin: margin, shown: map[string]*shown{"": {}}, scrolls: map[int][2]float64{}}
+	return &views{a: a, margin: margin, shown: map[string]*shown{"": {}}, scrolls: map[int][2]float64{}, layers: map[int]*layer{}, fixed: map[*html.Node]bool{}}
 }
 
 func (vs *views) scrolled(id int, x, y float64) {
 	vs.scrolls[id] = [2]float64{x, y}
+	vs.scrollN++
 	for k := elemKey(id); k != ""; {
 		s := vs.shown[k]
 		if s == nil {
@@ -218,17 +273,20 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 			bg = b.Background
 		}
 	}
-	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG {
-		vs.pageW, vs.pageH, vs.pageBG = w, h, bg
-		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg})
+	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG || vs.refresh != vs.pageRefresh {
+		vs.pageW, vs.pageH, vs.pageBG, vs.pageRefresh = w, h, bg, vs.refresh
+		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg, N: vs.refresh})
 	}
 	off := vs.scrolls[0]
 	m := vs.margin
 	if !vs.synced {
 		vs.synced, vs.more, m = true, true, 0
 	}
-	vis := rect{math.Inf(-1), off[1] - m, math.Inf(1), off[1] + vs.a.height + m}
+	// What is above or left of the page's start can't be scrolled to,
+	// as in a browser: a skip link at top: -3rem stays out of sight.
+	vis := rect{0, math.Max(0, off[1]-m), math.Inf(1), off[1] + vs.a.height + m}
 	vs.kids("", []layout.Kid{{Frame: root}}, nil, vis)
+	vs.syncLayers(root)
 	out := make([]Patch, len(vs.out))
 	copy(out, vs.out)
 	return out
@@ -252,14 +310,23 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 	draws := 0
 	ownerID := 0
 	skipDraws := false
+	hideDraws := false
 	if owner != nil {
 		ownerID = vs.a.ids[owner.Node]
 		skipDraws = isField(owner.Node)
+		hideDraws = wrapsControl(vs.a, owner.Node)
 	}
 	for i := range kids {
 		k := &kids[i]
 		if f := k.Frame; f != nil {
 			ext := rect{f.X + f.Extent[0], f.Y + f.Extent[1], f.X + f.Extent[2], f.Y + f.Extent[3]}
+			if (f.Fixed || len(vs.a.layered) > 0 && vs.a.layered[f.Node]) && pk != layerKey(vs.a.ids[f.Node]) {
+				// In its layer (layers.go).
+				if f.Fixed {
+					vs.fixed[f.Node] = true
+				}
+				continue
+			}
 			if !vis.meets(ext) {
 				full = false
 				continue
@@ -326,6 +393,10 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		switch {
 		case w.draw != nil:
 			v = drawView(w.draw)
+			if hideDraws {
+				// Read as its control's name.
+				v.AX = axHidden
+			}
 		case s != nil && s.frame == w.frame:
 			// The same frame: only where it is can have changed.
 			v = s.v
@@ -510,7 +581,20 @@ func (vs *views) frameView(f *layout.Frame) View {
 	if f.Opacity < 1 {
 		v.Fade = round(1 - f.Opacity)
 	}
-	v.Tap = vs.a.listens[id]["click"]
+	v.Spin = f.Spin
+	if f.ShadowColor[3] > 0 {
+		var sh []string
+		for _, x := range append(f.Shadow[:], f.ShadowColor[:]...) {
+			sh = append(sh, strconv.FormatFloat(round(x), 'f', -1, 64))
+		}
+		v.Shadow = strings.Join(sh, " ")
+	}
+	if ls := vs.a.listens[id]; ls != nil {
+		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
+	}
+	if len(vs.a.gestures) > 0 {
+		vs.a.gestureItems(&v, n)
+	}
 	if n.Data == "a" {
 		// A link's default action is to follow it.
 		_, href := attr(n, "href")
@@ -519,9 +603,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 	switch n.Data {
 	case "button":
 		v.Kind = "button"
-		v.Label = strings.Join(strings.Fields(textOf(n)), " ")
 	case "input", "textarea", "select":
 		typ, _ := attr(n, "type")
+		v.Plain = n.Data == "select" && f.Plain
 		v.Font, v.Size, v.Fg = f.Font, round(f.FontSize), col(f.Color)
 		for i, p := range f.Padding {
 			v.Pad[i] = round(p + f.Border[i].Width)
@@ -550,14 +634,17 @@ func (vs *views) frameView(f *layout.Frame) View {
 			}
 		}
 		v.Type = typ
-	case "h1", "h2", "h3", "h4", "h5", "h6":
-		v.Head = true
+	case "label":
+		// A tap on it opens its file picker or toggles its checkbox.
+		if !v.Tap {
+			c := labeledControl(vs.a, n)
+			v.Tap = labelsFile(n) || c != nil && isToggle(c)
+		}
 	case "img":
 		v.Kind = "image"
 		src, _ := attr(n, "src")
 		v.Src = vs.a.resolve(src)
 		v.Fit = f.Fit
-		v.Label, _ = attr(n, "alt")
 		for i, p := range f.Padding {
 			v.Pad[i] = round(p + f.Border[i].Width)
 		}
@@ -566,7 +653,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Kind = "scroll"
 		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
 		v.CW, v.CH = round(f.ContentW), round(f.ContentH)
+		v.Refresh = vs.a.refreshOf[id]
 	}
+	vs.access(&v, f)
 	return v
 }
 
@@ -640,7 +729,7 @@ func (a *App) Views() map[string]View {
 	out := map[string]View{}
 	for _, sc := range a.screens {
 		for k, s := range sc.views.shown {
-			if k != "" {
+			if k != "" && k[0] != 'L' { // not a layer (layers.go)
 				out[k] = s.v
 			}
 		}
@@ -653,7 +742,7 @@ func (a *App) ScreenViews(id int) map[string]View {
 	out := map[string]View{}
 	if sc := a.screens[id]; sc != nil {
 		for k, s := range sc.views.shown {
-			if k != "" {
+			if k != "" && k[0] != 'L' { // not a layer (layers.go)
 				out[k] = s.v
 			}
 		}

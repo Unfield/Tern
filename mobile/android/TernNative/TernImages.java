@@ -3,6 +3,7 @@ package land.tern.host;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.net.http.HttpResponseCache;
 import android.os.Handler;
 import android.os.Looper;
@@ -65,8 +66,9 @@ final class TernImages {
         pool.execute(() -> {
             Bitmap b = null;
             try {
-                b = decode(fetch(url));
-            } catch (Exception ignored) {
+                b = url.startsWith("file://") ? file(Uri.parse(url).getPath()) : decode(fetch(url));
+            } catch (Exception e) {
+                android.util.Log.w("tern", "image " + url.substring(0, Math.min(url.length(), 120)) + ": " + e);
             }
             final Bitmap img = b;
             main.post(() -> {
@@ -75,6 +77,38 @@ final class TernImages {
                 if (l != null) for (Done d : l) d.loaded(img);
             });
         });
+    }
+
+    /** A file the user picked (URL.createObjectURL), decoded at about the
+     * screen's size: a photo's 12 or 50 megapixels would take 48 or 200 MB. */
+    private static Bitmap file(String path) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        android.util.DisplayMetrics dm = android.content.res.Resources.getSystem().getDisplayMetrics();
+        int side = Math.max(dm.widthPixels, dm.heightPixels);
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= side) sample *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        Bitmap b = BitmapFactory.decodeFile(path, o);
+        if (b == null) return null;
+        // The camera's orientation.
+        try {
+            int o2 = new android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+            int deg = o2 == 6 ? 90 : o2 == 3 ? 180 : o2 == 8 ? 270 : 0;
+            if (deg != 0) {
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.postRotate(deg);
+                Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+                if (r != b) b.recycle();
+                b = r;
+            }
+        } catch (Exception ignored) {
+        }
+        b.prepareToDraw();
+        return b;
     }
 
     private static byte[] fetch(String url) throws Exception {

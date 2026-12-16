@@ -628,7 +628,8 @@ func (g *generator) tsconfig() {
 		"./types/**/$types.d.ts",
 		"./types/**/$forms.d.ts",
 		"./ambient.d.ts",
-		"./generated/i18n.d.ts"
+		"./generated/i18n.d.ts",
+		"./native/modules.d.ts"
 	],
 	"exclude": ["../node_modules/**"]
 }

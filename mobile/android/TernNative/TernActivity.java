@@ -42,6 +42,7 @@ public class TernActivity extends Activity {
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         host.phoneDark((c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        host.preferences();
     }
 
     @Override
@@ -49,6 +50,51 @@ public class TernActivity extends Activity {
     public void onBackPressed() {
         // Before Android 13; from 13 on the host registers a callback.
         if (!host.back()) super.onBackPressed();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        host.device.activityResult(request, result, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        host.device.permissionsResult(request, permissions, results);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Animation scale and contrast change without a configuration
+        // change: look again when the app comes back.
+        host.preferences();
+        host.device.resumed();
+        host.notifications.refresh();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // In the background, or the system runs low on memory: give back
+        // what isn't in use.
+        if (level >= TRIM_MEMORY_UI_HIDDEN || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) host.trimMemory();
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        // A tap on a notification while the app runs.
+        host.notifications.intent(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        host.notifications.stop();
+        host.device.stop();
+        host.modules.stop();
+        super.onDestroy();
     }
 
     /** The host this activity shows. */

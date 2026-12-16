@@ -26,6 +26,9 @@ const (
 	dTableRow
 	dTableCell
 	dTableCaption
+	dGrid
+	dInlineGrid
+	dContents
 	dNone
 )
 
@@ -34,8 +37,9 @@ var displays = map[string]display{
 	"list-item": dListItem, "table": dTable, "inline-table": dTable, "table-row-group": dTableRowGroup,
 	"table-header-group": dTableHeaderGroup, "table-footer-group": dTableFooterGroup, "table-row": dTableRow,
 	"table-cell": dTableCell, "table-caption": dTableCaption, "none": dNone,
+	"grid": dGrid, "inline-grid": dInlineGrid, "contents": dContents,
 	// Not laid out as such; their children flow as blocks.
-	"grid": dBlock, "inline-grid": dInlineBlock, "flow-root": dBlock, "contents": dBlock,
+	"flow-root":    dBlock,
 	"table-column": dNone, "table-column-group": dNone,
 }
 
@@ -117,14 +121,31 @@ type style struct {
 	z        int
 	zSet     bool // z-index isn't auto
 	noHit    bool
+	// appearance: none: a form control without its platform look
+	// (a select's arrow).
+	plain bool
 	// SVG painting (svg.go), inherited.
 	svg *svgPaint
-	// grid is display: grid, which live layout lays out as a flex column
-	// (gridAsFlex), aligned by place-items or align-items and
-	// justify-items.
-	grid         bool
+	// justifyItems is justify-items, for grid items; gp the other grid
+	// properties (gridcss.go), nil when none is set.
 	justifyItems string
-	placeItems   [2]string
+	gp           *gridProps
+
+	// Live layout only (pages ignore these, so PDFs don't change):
+	// border-radius percentages (of the box's smaller side), translate
+	// (transform: translate() or the translate property, percentages of
+	// the box), the color a gradient background starts with, and the
+	// animation's name and duration in seconds (live.go spins a box
+	// whose keyframes rotate it).
+	radiusPct  [4]float64
+	translate  [2]offset
+	gradientBg Rgba
+	animName   string
+	animDur    float64
+	// box-shadow: the largest outer shadow's x and y offset, blur and
+	// spread, and its color (Tern Native draws one shadow).
+	shadow      [4]float64
+	shadowColor Rgba
 }
 
 // svgPaint is how SVG shapes are painted. Styles share the initial one
@@ -194,8 +215,8 @@ func initialStyle() *style {
 		maxWidth:   length{v: -1},
 		maxHeight:  length{v: -1},
 		direction:  "row",
-		justify:    "flex-start",
-		alignItems: "stretch",
+		justify:    "normal",
+		alignItems: "normal",
 		alignSelf:  "auto",
 		shrink:     1,
 		valign:     "baseline",
@@ -244,10 +265,11 @@ func (s *style) maxH() (length, bool) {
 }
 
 func (s *style) isInlineLevel() bool {
-	return s.display == dInline || s.display == dInlineBlock || s.display == dInlineFlex
+	return s.display == dInline || s.display == dInlineBlock || s.display == dInlineFlex || s.display == dInlineGrid
 }
 
 func (s *style) isFlex() bool { return s.display == dFlex || s.display == dInlineFlex }
+func (s *style) isGrid() bool { return s.display == dGrid || s.display == dInlineGrid }
 
 // The cascade.
 
@@ -268,6 +290,9 @@ type styler struct {
 	// at siblings, they match the same rules (their ancestors' styles
 	// are shared too, so their tags and attributes are the same).
 	shared map[sharedKey]*style
+	// pseudo are the styles of ::before and ::after (live layout), by
+	// their element's style.
+	pseudo map[pseudoKey]pseudoStyle
 }
 
 type sharedKey struct {
@@ -328,11 +353,118 @@ func (st *styler) compute(n *html.Node, parent *style) *style {
 }
 
 func (st *styler) computeStyle(n *html.Node, parent *style) *style {
+	s, _ := st.computeFor(n, parent, "")
+	return s
+}
+
+// computePseudo computes the style of n's ::before or ::after (el), whose
+// parent style is n's, and its content: ok is false when no content
+// makes the box.
+func (st *styler) computePseudo(n *html.Node, parent *style, el string) (s *style, content string, ok bool) {
+	key := pseudoKey{parent, el}
+	if c, hit := st.pseudo[key]; hit {
+		return c.st, c.content, c.st != nil
+	}
+	s, content = st.computeFor(n, parent, el)
+	ok = content != "" && content != "none" && content != "normal"
+	text := ""
+	if ok {
+		text, ok = contentText(content)
+	}
+	if !ok || s.display == dNone {
+		s, ok = nil, false
+	}
+	if st.pseudo != nil {
+		if len(st.pseudo) > 1<<12 {
+			clear(st.pseudo)
+		}
+		st.pseudo[key] = pseudoStyle{s, text}
+	}
+	return s, text, ok
+}
+
+type pseudoKey struct {
+	parent *style
+	el     string
+}
+
+type pseudoStyle struct {
+	st      *style
+	content string
+}
+
+// contentText is the text of a content value of strings; false for
+// what it can't show, such as counter() or attr().
+func contentText(v string) (string, bool) {
+	var b strings.Builder
+	for i := 0; i < len(v); {
+		c := v[i]
+		switch {
+		case isSpace(c):
+			i++
+		case c == '"' || c == '\'':
+			j := i + 1
+			for j < len(v) && v[j] != c {
+				if v[j] == '\\' && j+1 < len(v) {
+					j++
+				}
+				j++
+			}
+			if j >= len(v) {
+				return "", false
+			}
+			b.WriteString(unescapeContent(v[i+1 : j]))
+			i = j + 1
+		default:
+			return "", false
+		}
+	}
+	return b.String(), true
+}
+
+// unescapeContent resolves a CSS string's escapes: \"x" and hex code
+// points such as \2713.
+func unescapeContent(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' || i+1 >= len(s) {
+			b.WriteByte(s[i])
+			continue
+		}
+		j := i + 1
+		for j < len(s) && j < i+7 && strings.IndexByte("0123456789abcdefABCDEF", s[j]) >= 0 {
+			j++
+		}
+		if j == i+1 {
+			b.WriteByte(s[j])
+			i = j
+			continue
+		}
+		r, _ := strconv.ParseUint(s[i+1:j], 16, 32)
+		b.WriteRune(rune(r))
+		if j < len(s) && s[j] == ' ' {
+			j++
+		}
+		i = j - 1
+	}
+	return b.String()
+}
+
+// computeFor computes n's style, or with el its ::before or ::after's,
+// and returns the content property's value.
+func (st *styler) computeFor(n *html.Node, parent *style, el string) (*style, string) {
 	s := inherit(parent)
 	var ds []matched
 	add := func(prio int, sheet *stylesheet) {
-		for _, r := range sheet.rules {
-			if !r.sel.matches(n) {
+		rules := sheet.rules
+		if el != "" {
+			rules = sheet.pseudo
+		}
+		for _, r := range rules {
+			if r.sel.el != el || !r.sel.matches(n) {
 				continue
 			}
 			for _, d := range r.decls {
@@ -349,12 +481,14 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 			}
 		}
 	}
-	add(0, &st.ua)
-	for _, d := range hints(n, st.svg) {
-		ds = append(ds, matched{prio: 1, d: d})
+	if el == "" {
+		add(0, &st.ua)
+		for _, d := range hints(n, st.svg) {
+			ds = append(ds, matched{prio: 1, d: d})
+		}
 	}
 	add(2, &st.author)
-	if v, ok := attrOK(n, "style"); ok {
+	if v, ok := attrOK(n, "style"); ok && el == "" {
 		for i, d := range parseDecls(v) {
 			p := 3
 			if d.important {
@@ -362,6 +496,11 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 			}
 			ds = append(ds, matched{p, 0, i, d})
 		}
+	}
+	// Tern Native's: a popover as wide as its anchor at least (float()'s
+	// matchWidth, which sets the inline min-width in a browser).
+	if v, ok := attrOK(n, "tern-min-width"); ok && el == "" {
+		ds = append(ds, matched{3, 0, 1 << 30, decl{name: "min-width", value: v}})
 	}
 	slices.SortStableFunc(ds, func(a, b matched) int {
 		if c := cmp.Compare(a.prio, b.prio); c != 0 {
@@ -412,10 +551,15 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 			s.applyFontSize(d.value, parent, st.rootFont)
 		}
 	}
-	if n.Data == "html" {
+	if n.Data == "html" && el == "" {
 		st.rootFont = s.fontSize
 	}
+	content := ""
 	for _, d := range rest {
+		if d.name == "content" {
+			content = strings.TrimSpace(d.value)
+			continue
+		}
 		if d.name != "font-size" {
 			if st.viewport.Width > 0 {
 				d.value = viewportUnits(d.value, st.viewport)
@@ -423,7 +567,7 @@ func (st *styler) computeStyle(n *html.Node, parent *style) *style {
 			s.apply(d.name, d.value, parent, st.rootFont)
 		}
 	}
-	return s
+	return s, content
 }
 
 var viewportUnit = regexp.MustCompile(`(-?\d*\.?\d+)(?:d|s|l)?(vw|vh|vmin|vmax)\b`)
@@ -640,10 +784,12 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		}
 		return
 	case strings.HasPrefix(name, "border-") && strings.HasSuffix(name, "-radius") && side >= 0:
+		// Corner order: top-left, top-right, bottom-right, bottom-left.
+		corner := map[string]int{"border-top-left-radius": 0, "border-top-right-radius": 1, "border-bottom-right-radius": 2, "border-bottom-left-radius": 3}[name]
 		if l, ok := lengthOf(strings.Fields(v + " ")[0]); ok && l.fixed() && l.v >= 0 {
-			// Corner order: top-left, top-right, bottom-right, bottom-left.
-			corner := map[string]int{"border-top-left-radius": 0, "border-top-right-radius": 1, "border-bottom-right-radius": 2, "border-bottom-left-radius": 3}[name]
-			s.radius[corner] = l.v
+			s.radius[corner], s.radiusPct[corner] = l.v, 0
+		} else if ok && l.u == uPct && l.v >= 0 {
+			s.radiusPct[corner] = l.v
 		}
 		return
 	case strings.HasPrefix(name, "border-") && side >= 0:
@@ -682,6 +828,10 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		}
 		return
 	}
+	if strings.HasPrefix(name, "grid-") || name == "align-content" || name == "justify-self" {
+		s.applyGrid(name, v, lower, em, rem)
+		return
+	}
 	switch name {
 	case "display":
 		if d, ok := displays[lower]; ok {
@@ -689,7 +839,6 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else if strings.HasPrefix(lower, "inline") {
 			s.display = dInline
 		}
-		s.grid = lower == "grid" || lower == "inline-grid"
 	case "color":
 		if c, ok := parseColor(v, parent.color); ok {
 			s.color = c
@@ -827,19 +976,11 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "justify-content":
 		s.justify = strings.TrimPrefix(strings.TrimPrefix(lower, "safe "), "unsafe ")
 	case "align-items":
-		s.alignItems = lower
+		s.alignItems = alignValue(lower)
 	case "align-self":
-		s.alignSelf = lower
+		s.alignSelf = alignValue(lower)
 	case "justify-items":
-		s.justifyItems = lower
-	case "place-items":
-		f := strings.Fields(lower)
-		if len(f) == 1 {
-			f = append(f, f[0])
-		}
-		if len(f) == 2 {
-			s.placeItems = [2]string{f[0], f[1]}
-		}
+		s.justifyItems = alignValue(lower)
 	case "row-gap":
 		if l, ok := lengthOf(v); ok && !l.isAuto() {
 			s.rowGap = l
@@ -927,8 +1068,28 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else if z, err := strconv.Atoi(lower); err == nil {
 			s.z, s.zSet = z, true
 		}
+	case "appearance", "-webkit-appearance":
+		s.plain = lower == "none"
 	case "pointer-events":
 		s.noHit = lower == "none"
+	case "translate":
+		s.translate = parseTranslate(lower, em, rem)
+	case "transform":
+		s.translate = transformTranslate(lower, em, rem)
+	case "-tern-gradient":
+		if c, ok := parseColor(v, s.color); ok {
+			s.gradientBg = c
+		}
+	case "animation-name":
+		s.animName = lower
+	case "animation-duration":
+		if d, ok := parseDuration(lower); ok {
+			s.animDur = d
+		}
+	case "animation":
+		s.animName, s.animDur = parseAnimation(lower)
+	case "box-shadow":
+		s.shadow, s.shadowColor = parseShadow(v, s.color, em, rem)
 	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity":
 		s.applySVG(name, lower)
 	}
@@ -1011,19 +1172,31 @@ func parseOffset(v string, em, rem float64) (offset, bool) {
 	if !strings.HasPrefix(lower, "calc(") || !strings.HasSuffix(lower, ")") {
 		return offset{}, false
 	}
+	// Terms added and subtracted, as calc(100% - 0.14rem - 0.95rem).
 	f := fields(strings.TrimSuffix(strings.TrimPrefix(lower, "calc("), ")"))
-	if len(f) != 3 || (f[1] != "+" && f[1] != "-") {
+	if len(f)%2 == 0 {
 		return offset{}, false
 	}
-	a, ok1 := parseOffset(f[0], em, rem)
-	b, ok2 := parseOffset(f[2], em, rem)
-	if !ok1 || !ok2 || !a.set || !b.set {
-		return offset{}, false
+	sum := offset{set: true}
+	for i := 0; i < len(f); i += 2 {
+		t, ok := parseOffset(f[i], em, rem)
+		if !ok || !t.set {
+			return offset{}, false
+		}
+		sign := 1.0
+		if i > 0 {
+			switch f[i-1] {
+			case "+":
+			case "-":
+				sign = -1
+			default:
+				return offset{}, false
+			}
+		}
+		sum.pct += sign * t.pct
+		sum.abs += sign * t.abs
 	}
-	if f[1] == "-" {
-		b.pct, b.abs = -b.pct, -b.abs
-	}
-	return offset{set: true, pct: a.pct + b.pct, abs: a.abs + b.abs}, true
+	return sum, true
 }
 
 // positioned reports whether a box is a containing block for absolutely
@@ -1092,6 +1265,8 @@ func (s *style) copyProp(name string, src *style) {
 		s.hidden = src.hidden
 	case "vertical-align":
 		s.valign = src.valign
+	default:
+		s.copyGrid(name, src)
 	}
 	for i, sd := range []string{"top", "right", "bottom", "left"} {
 		switch name {
@@ -1156,3 +1331,169 @@ mark { background-color: yellow; color: black }
 hr { margin: .5em 0; border-top: 1px solid #888 }
 center { text-align: center }
 `
+
+// parseTranslate parses the translate property: one or two lengths or
+// percentages (of the box's own size); none is no translation.
+func parseTranslate(v string, em, rem float64) [2]offset {
+	var out [2]offset
+	f := fields(v)
+	if len(f) == 0 || len(f) > 3 || f[0] == "none" {
+		return out
+	}
+	for i := 0; i < len(f) && i < 2; i++ {
+		o, ok := parseOffset(f[i], em, rem)
+		if !ok {
+			return [2]offset{}
+		}
+		out[i] = o
+	}
+	return out
+}
+
+// transformTranslate takes the translation out of a transform: the sum
+// of its translate(), translateX() and translateY() functions. Other
+// transforms (rotate, scale) aren't supported and are ignored.
+func transformTranslate(v string, em, rem float64) [2]offset {
+	var out [2]offset
+	add := func(i int, s string) {
+		if o, ok := parseOffset(s, em, rem); ok && o.set {
+			out[i] = offset{set: true, pct: out[i].pct + o.pct, abs: out[i].abs + o.abs}
+		}
+	}
+	for _, f := range fields(v) {
+		name, args, ok := strings.Cut(f, "(")
+		if !ok {
+			continue
+		}
+		parts := splitOutside(strings.TrimSuffix(args, ")"), ',')
+		switch name {
+		case "translate":
+			add(0, parts[0])
+			if len(parts) > 1 {
+				add(1, parts[1])
+			}
+		case "translatex":
+			add(0, parts[0])
+		case "translatey":
+			add(1, parts[0])
+		case "translate3d":
+			add(0, parts[0])
+			if len(parts) > 1 {
+				add(1, parts[1])
+			}
+		}
+	}
+	return out
+}
+
+// parseDuration parses a CSS time, such as 0.75s or 200ms, in seconds.
+func parseDuration(v string) (float64, bool) {
+	scale := 1.0
+	var num string
+	switch {
+	case strings.HasSuffix(v, "ms"):
+		scale, num = 0.001, strings.TrimSuffix(v, "ms")
+	case strings.HasSuffix(v, "s"):
+		num = strings.TrimSuffix(v, "s")
+	default:
+		return 0, false
+	}
+	d, err := strconv.ParseFloat(num, 64)
+	if err != nil || d < 0 {
+		return 0, false
+	}
+	return d * scale, true
+}
+
+// animationWords are the animation shorthand's keywords, which aren't
+// its name.
+var animationWords = map[string]bool{
+	"linear": true, "ease": true, "ease-in": true, "ease-out": true, "ease-in-out": true, "step-start": true, "step-end": true,
+	"infinite": true, "normal": true, "reverse": true, "alternate": true, "alternate-reverse": true,
+	"none": true, "forwards": true, "backwards": true, "both": true, "running": true, "paused": true,
+}
+
+// parseAnimation reads the name and duration of the first animation in
+// the animation shorthand.
+func parseAnimation(v string) (name string, dur float64) {
+	first, _, _ := strings.Cut(v, ",")
+	durSet := false
+	for _, f := range fields(first) {
+		if d, ok := parseDuration(f); ok {
+			if !durSet {
+				dur, durSet = d, true
+			}
+			continue
+		}
+		if f == "none" {
+			name = "none"
+			continue
+		}
+		if animationWords[f] || isNumber(f) || strings.Contains(f, "(") {
+			continue
+		}
+		if name == "" {
+			name = f
+		}
+	}
+	return name, dur
+}
+
+// parseShadow takes a box-shadow's outer shadow with the most blur: its
+// offset, blur and spread in points, and its color. none, inset shadows
+// and what doesn't parse give no shadow (a transparent color).
+func parseShadow(v string, current Rgba, em, rem float64) ([4]float64, Rgba) {
+	var best [4]float64
+	var bestC Rgba
+	for _, part := range splitComma(v) {
+		var ls []float64
+		c := current // currentcolor when none is given
+		ok := true
+		for _, f := range fields(part) {
+			lf := strings.ToLower(f)
+			if lf == "inset" {
+				ok = false
+				break
+			}
+			if l, lok := parseLength(lf, em, rem); lok && l.fixed() {
+				ls = append(ls, l.v)
+				continue
+			}
+			if col, cok := parseColor(f, current); cok {
+				c = col
+				continue
+			}
+			ok = false
+			break
+		}
+		if !ok || len(ls) < 2 || len(ls) > 4 || c.A == 0 {
+			continue
+		}
+		var sh [4]float64
+		copy(sh[:], ls)
+		if bestC.A == 0 || sh[2] > best[2] {
+			best, bestC = sh, c
+		}
+	}
+	return best, bestC
+}
+
+// splitComma splits a value at commas outside parentheses.
+func splitComma(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, s[start:])
+}

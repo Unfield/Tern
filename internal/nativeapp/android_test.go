@@ -28,13 +28,14 @@ func TestGenerateAndroid(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(p.Dir, "project.yml")); err == nil {
 			t.Errorf("%s: an Android project has a project.yml", kind)
 		}
-		got, err := os.ReadFile(filepath.Join(p.Dir, "AndroidManifest.xml"))
+		raw, err := os.ReadFile(filepath.Join(p.Dir, "AndroidManifest.xml"))
 		if err != nil {
 			t.Fatal(err)
 		}
+		got := stable(p, raw)
 		golden := filepath.Join("testdata", kind+".AndroidManifest.xml.golden")
 		if *update {
-			if err := os.WriteFile(golden, got, 0o644); err != nil {
+			if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			continue
@@ -43,7 +44,7 @@ func TestGenerateAndroid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != string(want) {
+		if got != string(want) {
 			t.Errorf("%s manifest differs from %s:\n%s", kind, golden, got)
 		}
 	}
@@ -53,7 +54,10 @@ func TestAndroidManifestEscapes(t *testing.T) {
 	p := testProject(t, false)
 	p.Config.Name = `Tom & Jerry's "Todos"`
 	p.Config.Server = "https://example.com"
-	m := p.androidManifest()
+	m, err := p.androidManifest(false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(m, `android:label="Tom &amp; Jerry&#39;s &#34;Todos&#34;"`) {
 		t.Errorf("label not escaped:\n%s", m)
 	}

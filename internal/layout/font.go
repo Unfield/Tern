@@ -364,7 +364,7 @@ func (fs *FontSet) Shape(f *Face, text string) []Shaped {
 		s := &out[len(out)-1]
 		s.Gids = append(s.Gids, g)
 		s.Runes = append(s.Runes, []rune{r})
-		s.Width += fc.Advance(g)
+		s.Width += fs.advance(fc, g, r)
 	}
 	return out
 }
@@ -374,7 +374,20 @@ func (fs *FontSet) measure(f *Face, text string) float64 {
 	w := 0.0
 	for _, r := range text {
 		fc, g := fs.fallback(f, r)
-		w += fc.Advance(g)
+		w += fs.advance(fc, g, r)
 	}
 	return w
+}
+
+// advance returns the advance of r, glyph g of fc, in ems. A host face
+// (the system font), which fallback picks for a character the Go fonts
+// lack, such as ⌘, is measured by the host.
+func (fs *FontSet) advance(fc *Face, g uint16, r rune) float64 {
+	if !fc.host {
+		return fc.Advance(g)
+	}
+	if fs.measureHost == nil {
+		return 0.5
+	}
+	return fs.measureHost(fc.Key(), 100, string(r)) / 100
 }

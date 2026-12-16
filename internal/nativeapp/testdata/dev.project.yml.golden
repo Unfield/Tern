@@ -10,6 +10,8 @@ targets:
     sources:
       - path: "/Volumes/My Disk/tern/mobile/ios/TernNative"
       - path: "/Volumes/My Disk/tern/mobile/ios/TernApp"
+      - path: "/tern/mobile/modules/securestorage/ios"
+      - path: Assets.xcassets
     dependencies:
       - framework: Ternnative.xcframework
     settings:
@@ -19,26 +21,21 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: "Tern Dev"
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
-        # 120 Hz on ProMotion iPhones.
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {"UIColorName":"LaunchBackground"}
         CADisableMinimumFrameDurationOnPhone: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        TernSetup: $(PRODUCT_MODULE_NAME).TernSetup
-        UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
-          UISceneConfigurations:
-            UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Default
-                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
+        UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait"]
+        TernSetup: "$(PRODUCT_MODULE_NAME).TernSetup"
+        UIApplicationSceneManifest: {"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Default","UISceneDelegateClassName":"$(PRODUCT_MODULE_NAME).TernSceneDelegate"}]}}
+        NSLocationWhenInUseUsageDescription: "The app shows your location when you ask for it."
+        NSCameraUsageDescription: "The app takes photos when you ask for it."
+        TernModules: {"secureStorage":"$(PRODUCT_MODULE_NAME).SecureStorageModule"}
         TernDevURL: "http://mac.local:8790"
-        # The dev server is on the local network, over HTTP.
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
+        NSAppTransportSecurity: {"NSAllowsArbitraryLoads":true,"NSAllowsLocalNetworking":true}
         NSLocalNetworkUsageDescription: "The Tern dev host loads your app from tern native dev on your Mac."

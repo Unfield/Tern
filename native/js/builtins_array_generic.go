@@ -31,21 +31,21 @@ func setLen(o *Object, n int) { o.Set("length", float64(n)) }
 
 // move copies element from to to, or deletes to if from is missing.
 func move(o *Object, from, to int) {
-	if k := Itoa(from); o.Has(k) {
-		o.Set(Itoa(to), o.Get(k))
+	if k := indexKey(from); o.Has(k) {
+		o.Set(indexKey(to), o.Get(k))
 	} else {
-		o.Delete(Itoa(to))
+		o.Delete(indexKey(to))
 	}
 }
 
 func genericPush(o *Object, items []Value) Value {
 	n := lengthOf(o)
 	for _, v := range items {
-		o.Set(Itoa(n), v)
+		o.Set(indexKey(n), v)
 		n++
 	}
 	setLen(o, n)
-	return float64(n)
+	return Box(float64(n))
 }
 
 func genericPop(o *Object) Value {
@@ -54,7 +54,7 @@ func genericPop(o *Object) Value {
 		setLen(o, 0)
 		return Undefined
 	}
-	k := Itoa(n - 1)
+	k := indexKey(n - 1)
 	v := o.Get(k)
 	o.Delete(k)
 	setLen(o, n-1)
@@ -71,7 +71,7 @@ func genericShift(o *Object) Value {
 	for k := 1; k < n; k++ {
 		move(o, k, k-1)
 	}
-	o.Delete(Itoa(n - 1))
+	o.Delete(indexKey(n - 1))
 	setLen(o, n-1)
 	return first
 }
@@ -83,11 +83,11 @@ func genericUnshift(o *Object, items []Value) Value {
 			move(o, k-1, k+c-1)
 		}
 		for i, v := range items {
-			o.Set(Itoa(i), v)
+			o.Set(indexKey(i), v)
 		}
 	}
 	setLen(o, n+len(items))
-	return float64(n + len(items))
+	return Box(float64(n + len(items)))
 }
 
 func (rt *Realm) genericSplice(o *Object, args []Value) Value {
@@ -115,7 +115,7 @@ func (rt *Realm) genericSplice(o *Object, args []Value) Value {
 	removed := make([]Value, del)
 	holes := false
 	for k := 0; k < del; k++ {
-		if key := Itoa(start + k); o.Has(key) {
+		if key := indexKey(start + k); o.Has(key) {
 			removed[k] = o.Get(key)
 		} else {
 			removed[k], holes = hole, true
@@ -134,7 +134,7 @@ func (rt *Realm) genericSplice(o *Object, args []Value) Value {
 			move(o, k+del, k+c)
 		}
 		for k := n; k > n-del+c; k-- {
-			o.Delete(Itoa(k - 1))
+			o.Delete(indexKey(k - 1))
 		}
 	case c > del:
 		for k := n - del; k > start; k-- {
@@ -142,7 +142,7 @@ func (rt *Realm) genericSplice(o *Object, args []Value) Value {
 		}
 	}
 	for i, v := range items {
-		o.Set(Itoa(start+i), v)
+		o.Set(indexKey(start+i), v)
 	}
 	setLen(o, n-del+c)
 	return out
@@ -152,8 +152,8 @@ func genericIndexOf(o *Object, args []Value) Value {
 	n := lengthOf(o)
 	x := Arg(args, 0)
 	for k := relIndex(Arg(args, 1), n, 0); k < n; k++ {
-		if key := Itoa(k); o.Has(key) && StrictEquals(o.Get(key), x) {
-			return float64(k)
+		if key := indexKey(k); o.Has(key) && StrictEquals(o.Get(key), x) {
+			return Box(float64(k))
 		}
 	}
 	return -1.0
@@ -177,8 +177,8 @@ func genericLastIndexOf(o *Object, args []Value) Value {
 	}
 	x := Arg(args, 0)
 	for k := from; k >= 0; k-- {
-		if key := Itoa(k); o.Has(key) && StrictEquals(o.Get(key), x) {
-			return float64(k)
+		if key := indexKey(k); o.Has(key) && StrictEquals(o.Get(key), x) {
+			return Box(float64(k))
 		}
 	}
 	return -1.0
@@ -188,7 +188,7 @@ func genericIncludes(o *Object, args []Value) Value {
 	n := lengthOf(o)
 	x := Arg(args, 0)
 	for k := relIndex(Arg(args, 1), n, 0); k < n; k++ {
-		if SameValueZero(o.Get(Itoa(k)), x) {
+		if SameValueZero(o.Get(indexKey(k)), x) {
 			return true
 		}
 	}
@@ -204,10 +204,10 @@ func genericFind(o *Object, f *Object, t Value, last, index bool) Value {
 		if last {
 			k = n - 1 - i
 		}
-		v := o.Get(Itoa(k))
+		v := o.Get(indexKey(k))
 		if Truthy(f.invoke(t, v, float64(k), o)) {
 			if index {
-				return float64(k)
+				return Box(float64(k))
 			}
 			return v
 		}
@@ -223,7 +223,7 @@ func genericFind(o *Object, f *Object, t Value, last, index bool) Value {
 func genericSome(o *Object, f *Object, t Value, want bool) Value {
 	n := lengthOf(o)
 	for k := 0; k < n; k++ {
-		key := Itoa(k)
+		key := indexKey(k)
 		if !o.Has(key) {
 			continue
 		}

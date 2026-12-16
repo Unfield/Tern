@@ -264,3 +264,25 @@ func TestFlexBaseline(t *testing.T) {
 		t.Errorf("the small baseline item at %v isn't below the big one's top %v", g["q"].Y, g["p"].Y)
 	}
 }
+
+// TestInlineFlexFirstItemBaseline: an inline flex box sits in its line
+// on its first item's baseline (CSS Flexbox 8.5), and an item without
+// lines of its own, such as a switch's track, gives the bottom of its
+// border box. The line then keeps the strut's depth below that, so a
+// block after it starts below the line, as in browsers; and an offset
+// takes calc() of more than two terms.
+func TestInlineFlexFirstItemBaseline(t *testing.T) {
+	_, f := layPos(t, `body{font-size:16px;line-height:24px}
+		#sw{display:inline-flex;align-items:center;gap:10px;font-size:14px}
+		#b{display:inline-block;width:36px;height:20px;position:relative;padding:0;border:0}
+		#th{position:absolute;left:calc(100% - 2px - 15px);width:15px;height:15px}
+		#n{height:10px}`,
+		`<div><span id="sw"><button id="b"><span id="th"></span></button><span>Only active</span></span><div id="n"></div></div>`)
+	sw, n := f["sw"], f["n"]
+	if bottom := sw.Y + sw.H; n.Y < bottom+2 {
+		t.Errorf("the block after the line starts at %v, right below the switch's %v: no room for the strut", n.Y, bottom)
+	}
+	if th := f["th"]; th == nil || !close2(th.X, 36-2-15) {
+		t.Errorf("thumb: %+v, want x %v", th, 36-2-15)
+	}
+}

@@ -1,4 +1,5 @@
 import Ternnative
+import ImageIO
 import UIKit
 
 // The views Tern Native's host makes (experimental): one class per kind
@@ -16,6 +17,32 @@ public final class TernBox: UIView, TernView {
     public var node = 0
     var isRect = false
     var tap: UITapGestureRecognizer?
+    // Gestures (TernGestures.swift): swipe actions, the context menu (or
+    // a long press) and its items, and a drag.
+    var swipe: TernSwipe?
+    var menu: UIContextMenuInteraction?
+    var menuSpec = ""
+    var press = false
+    var drag: UIPanGestureRecognizer?
+    // Accessibility (TernAccessibility.swift): what VoiceOver's actions
+    // do. activates: a double tap clicks it; adjustable: swiping up and
+    // down presses the arrow keys (vertical: up and down).
+    weak var screen: TernScreen?
+    var activates = false
+    var adjustable = false
+    var vertical = false
+
+    public override func accessibilityActivate() -> Bool {
+        screen?.axAction(self, "activate") ?? false
+    }
+
+    public override func accessibilityIncrement() {
+        if adjustable { _ = screen?.axAction(self, "increment") }
+    }
+
+    public override func accessibilityDecrement() {
+        if adjustable { _ = screen?.axAction(self, "decrement") }
+    }
 
     /// Children may lie outside the box (position: absolute, such as a
     /// dropdown below a field): unless it clips, they get touches there.
@@ -33,6 +60,8 @@ public final class TernBox: UIView, TernView {
 public final class TernScroll: UIScrollView, TernView {
     public var key = ""
     public var node = 0
+    /// The node a pull to refresh fires on (0: no refresh control).
+    var refreshNode = 0
     public let content = UIView()
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -40,6 +69,25 @@ public final class TernScroll: UIScrollView, TernView {
         contentInsetAdjustmentBehavior = .never
     }
     required init?(coder: NSCoder) { fatalError() }
+}
+
+/// The page's scroll view. A pull down that starts in a scroll view with
+/// pull to refresh, scrolled to its top, is left to that one: UIKit would
+/// give it to the page, which bounces too.
+final class TernPageScroll: UIScrollView {
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === panGestureRecognizer, panGestureRecognizer.velocity(in: self).y > 0 {
+            var v = hitTest(g.location(in: self), with: nil)
+            while let c = v, c !== self {
+                if let sc = c as? TernScroll, sc.refreshNode != 0 {
+                    if sc.contentOffset.y <= -sc.adjustedContentInset.top + 0.5 { return false }
+                    break
+                }
+                v = c.superview
+            }
+        }
+        return super.gestureRecognizerShouldBegin(g)
+    }
 }
 
 /// A <button>; its label is a child.
@@ -52,9 +100,23 @@ public final class TernButton: UIControl, TernView {
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The alpha the CSS gives it (opacity); a press dims it from there.
+    var base: CGFloat = 1 { didSet { alpha = isHighlighted ? base * 0.6 : base } }
     public override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.6 : 1 }
+        didSet { alpha = isHighlighted ? base * 0.6 : base }
     }
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
+    }
+}
+
+/// transparentHit is hitTest for a control styled opacity: 0, such as a
+/// file input laid over a drop zone or a checkbox under a drawn one: it is
+/// invisible, as in a browser, and still takes taps, which UIKit gives no
+/// view under 0.01 alpha.
+func transparentHit(_ v: UIView, _ point: CGPoint, _ event: UIEvent?) -> UIView? {
+    guard v.alpha < 0.01, !v.isHidden, v.isUserInteractionEnabled, v.point(inside: point, with: event) else { return nil }
+    return v
 }
 
 /// A checkbox or radio button.
@@ -98,6 +160,9 @@ public final class TernCheck: UIControl, TernView {
     // A finger is bigger than a checkbox.
     public override func point(inside p: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: min(0, bounds.width - 44) / 2, dy: min(0, bounds.height - 44) / 2).contains(p)
+    }
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
     }
 }
 
@@ -197,6 +262,9 @@ public final class TernImage: UIImageView, TernView {
     public var node = 0
     private(set) var url = ""
     var tap: UITapGestureRecognizer?
+    /// Called once an image loads (true) or fails (false): the element
+    /// gets load or error, as an <img> does.
+    var loaded: ((Bool) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -213,6 +281,7 @@ public final class TernImage: UIImageView, TernView {
         TernImages.shared.load(src) { [weak self] img in
             guard let self, self.url == src else { return }
             self.image = img
+            self.loaded?(img != nil)
         }
     }
 
@@ -272,6 +341,23 @@ public final class TernImages {
                 let payload = String(url[url.index(after: comma)...])
                 let data = meta.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
                 finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+            }
+            return
+        }
+        if url.hasPrefix("file://"), let u = URL(string: url) {
+            // A photo the user picked (URL.createObjectURL): decoded at
+            // the screen's size, not the camera's 12 or 48 megapixels.
+            let side = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * UIScreen.main.scale
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let src = CGImageSourceCreateWithURL(u as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                      let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                          kCGImageSourceCreateThumbnailFromImageAlways: true,
+                          kCGImageSourceCreateThumbnailWithTransform: true,
+                          kCGImageSourceShouldCacheImmediately: true,
+                          kCGImageSourceThumbnailMaxPixelSize: side,
+                      ] as CFDictionary)
+                else { return finish(nil) }
+                finish(UIImage(cgImage: cg, scale: UIScreen.main.scale, orientation: .up))
             }
             return
         }

@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unsafe"
 )
 
 // NewArray makes an array holding elems (which it keeps).
@@ -11,7 +12,15 @@ func (rt *Realm) NewArray(elems []Value) *Object {
 	if elems == nil {
 		elems = []Value{}
 	}
-	return &Object{proto: rt.ArrayPrototype, array: &elems, Class: "Array"}
+	// One allocation for the object and its elements' slice header.
+	x := &arrayObject{o: Object{proto: rt.ArrayPrototype, Class: "Array"}, elems: elems}
+	x.o.array = &x.elems
+	return &x.o
+}
+
+type arrayObject struct {
+	o     Object
+	elems []Value
 }
 
 // IsArray is Array.isArray.
@@ -27,11 +36,7 @@ func IsArray(v Value) bool {
 func search(a []Value, from int, x Value) int {
 	switch v := x.(type) {
 	case *Object:
-		for i := from; i < len(a); i++ {
-			if o, ok := a[i].(*Object); ok && o == v {
-				return i
-			}
-		}
+		return searchWords(a, from, x)
 	case string:
 		for i := from; i < len(a); i++ {
 			if s, ok := a[i].(string); ok && s == v {
@@ -49,6 +54,34 @@ func search(a []Value, from int, x Value) int {
 			if StrictEquals(a[i], x) {
 				return i
 			}
+		}
+	}
+	return -1
+}
+
+// searchWords is search for a pointer (an *Object): equal values have
+// the same two words, so it compares those, eight elements' pointers a
+// step, without a type switch. Svelte's dependency tracking searches arrays of a
+// thousand signals for each of a thousand (includes in its loops over
+// a reaction's dependencies), which makes this the hot loop of a list
+// update.
+func searchWords(a []Value, from int, x Value) int {
+	if from >= len(a) {
+		return -1
+	}
+	w := unsafe.Slice((*eface)(unsafe.Pointer(unsafe.SliceData(a))), len(a))
+	v := *(*eface)(unsafe.Pointer(&x))
+	d := v.data
+	i := from
+	for ; i+8 <= len(w); i += 8 {
+		q := w[i : i+8 : i+8]
+		if q[0].data == d || q[1].data == d || q[2].data == d || q[3].data == d || q[4].data == d || q[5].data == d || q[6].data == d || q[7].data == d {
+			break
+		}
+	}
+	for ; i < len(w); i++ {
+		if w[i].data == v.data && w[i].typ == v.typ {
+			return i
 		}
 	}
 	return -1
@@ -205,7 +238,7 @@ func (rt *Realm) setupArray() {
 			n := int(ToIntegerOrInfinity(o.Get("length")))
 			out = make([]Value, n)
 			for i := range out {
-				out[i] = o.Get(Itoa(i))
+				out[i] = o.Get(indexKey(i))
 			}
 		}
 		if mapFn != nil {
@@ -334,7 +367,7 @@ func (rt *Realm) setupArray() {
 		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := 0; i < len(a); i++ {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
-				return float64(i)
+				return Box(float64(i))
 			}
 		}
 		return -1.0
@@ -360,7 +393,7 @@ func (rt *Realm) setupArray() {
 		a, t, arr := rt.elems(this), Arg(args, 1), this
 		for i := len(a) - 1; i >= 0; i-- {
 			if Truthy(f.invoke(t, a[i], float64(i), arr)) {
-				return float64(i)
+				return Box(float64(i))
 			}
 		}
 		return -1.0
@@ -465,7 +498,7 @@ func (rt *Realm) setupArray() {
 			return genericIndexOf(o, args)
 		}
 		a := rt.rawElems(this) // a hole matches nothing
-		return float64(search(a, relIndex(Arg(args, 1), len(a), 0), Arg(args, 0)))
+		return Box(float64(search(a, relIndex(Arg(args, 1), len(a), 0), Arg(args, 0))))
 	})
 	rt.method(p, "lastIndexOf", 1, func(this Value, args []Value) Value {
 		if o, ok := genericOf(this); ok {
@@ -481,7 +514,7 @@ func (rt *Realm) setupArray() {
 		}
 		for i := from; i >= 0; i-- {
 			if StrictEquals(a[i], Arg(args, 0)) {
-				return float64(i)
+				return Box(float64(i))
 			}
 		}
 		return -1.0
@@ -506,7 +539,7 @@ func (rt *Realm) setupArray() {
 			panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
 		}
 		*o.array = append(*o.array, args...)
-		return float64(len(*o.array))
+		return Box(float64(len(*o.array)))
 	}))
 	rt.method(p, "pop", 0, rt.generic(func(o *Object, _ []Value) Value { return genericPop(o) }, func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
@@ -531,7 +564,7 @@ func (rt *Realm) setupArray() {
 	rt.method(p, "unshift", 1, rt.generic(genericUnshift, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		*o.array = append(append([]Value(nil), args...), *o.array...)
-		return float64(len(*o.array))
+		return Box(float64(len(*o.array)))
 	}))
 	rt.method(p, "slice", 2, func(this Value, args []Value) Value {
 		a := rt.rawElems(this)
@@ -628,7 +661,7 @@ func (rt *Realm) setupArray() {
 				return Undefined, false
 			}
 			i++
-			return float64(i - 1), true
+			return Box(float64(i - 1)), true
 		})
 	}
 	values := func(this Value, _ []Value) Value {
@@ -650,7 +683,7 @@ func (rt *Realm) setupArray() {
 				return Undefined, false
 			}
 			i++
-			return o.Get(Itoa(i - 1)), true
+			return o.Get(indexKey(i - 1)), true
 		})
 	}
 	rt.method(p, "keys", 0, keys)
@@ -718,18 +751,29 @@ func (rt *Realm) NewIterator(next func() (Value, bool)) *Object {
 	if rt.listIteratorPrototype == nil {
 		// The built-in iterators' own prototype, as %ArrayIteratorPrototype%
 		// is: its prototype is Iterator.prototype.
-		rt.listIteratorPrototype = NewObject(rt.IteratorPrototype)
+		rt.setupListIterator()
 	}
 	it := NewObject(rt.listIteratorPrototype)
-	rt.method(it, "next", 0, func(Value, []Value) Value {
-		v, ok := next()
-		r := rt.NewPlainObject()
-		r.Define("value", v)
-		r.Define("done", !ok)
-		return r
-	})
 	it.Internal = next
 	return it
+}
+
+// listNext is the next method of NewIterator's iterators, which their
+// prototype has: one function for them all.
+func (rt *Realm) setupListIterator() {
+	rt.listIteratorPrototype = NewObject(rt.IteratorPrototype)
+	rt.listNext = rt.method(rt.listIteratorPrototype, "next", 0, func(this Value, _ []Value) Value {
+		o, ok := this.(*Object)
+		var next func() (Value, bool)
+		if ok {
+			next, ok = o.Internal.(func() (Value, bool))
+		}
+		if !ok || o.proto == nil {
+			panic(TypeErrorf("next method called on incompatible receiver %s", describeForError(this)))
+		}
+		v, more := next()
+		return rt.ObjAt(&rt.iterResultIC, "value", v, "done", !more)
+	})
 }
 
 func (rt *Realm) setupIteratorPrototype() {
@@ -775,10 +819,17 @@ func (rt *Realm) iteratorFor(v Value) (func() (Value, bool), bool) {
 		if !ok || m.call == nil {
 			return nil, false
 		}
+		if c, ok := x.Internal.(*ordered); ok && (x.Class == "Map" || x.Class == "Set") && (m == rt.mapEntries || m == rt.setValues) {
+			// A Map's or Set's own iteration: no iterator object.
+			if m == rt.mapEntries {
+				return c.iterate(rt, "entries"), true
+			}
+			return c.iterate(rt, "values"), true
+		}
 		it := m.invoke(x)
 		if io, ok := it.(*Object); ok {
-			if next, ok := io.Internal.(func() (Value, bool)); ok && io.proto == rt.IteratorPrototype {
-				return next, true
+			if next, ok := io.Internal.(func() (Value, bool)); ok && (io.proto == rt.IteratorPrototype || (io.proto == rt.listIteratorPrototype && rt.listNext != nil && io.Get("next") == Value(rt.listNext))) {
+				return next, true // a built-in iterator, whose next isn't replaced
 			}
 		}
 		nextFn := rt.Get(it, "next")
@@ -871,10 +922,10 @@ func (rt *Realm) onCopy(fn func(this Value, args []Value) Value) func(this Value
 		r := fn(tmp, args)
 		elems := tmp.Elems()
 		for i, v := range elems {
-			o.Set(Itoa(i), v)
+			o.Set(indexKey(i), v)
 		}
 		for i := len(elems); i < len(old); i++ {
-			o.Delete(Itoa(i))
+			o.Delete(indexKey(i))
 		}
 		o.Set("length", float64(len(elems)))
 		if r == Value(tmp) {

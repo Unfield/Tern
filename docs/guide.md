@@ -1709,6 +1709,8 @@ sw.addEventListener('install', (event) => {
 
 The service worker is built after prerendering, so its lists are complete. It is not registered in development, where a caching worker would serve stale modules; test it with `tern build`. To register it yourself, set `"serviceWorker": { "register": false }` in `tern.json`.
 
+For push notifications, the service worker shows each push and forwards it and taps to the page: see the worker in [Tern Native: notifications and push](native.md#notifications-and-push), which works the same in a browser, and package `push` ([Push notifications](push.md)) for the server.
+
 ## Logging
 
 Log with `log/slog`. A logger from `logging.New` adds the request's ID to records logged in a request, redacts passwords, tokens and other secrets, can sample floods, and ships records to OpenTelemetry, Loki, Datadog or rotating files in the background:
@@ -1748,9 +1750,9 @@ Write links with `route()` from `$routes` and `href="%tern.assets%/favicon.svg"`
 
 ## Commands
 
-`tern new` starts a project. Without a directory, it asks its questions, starting with a bare app or a full one; with one, it uses flags:
+`tern new` starts a project. Without a directory, it asks its questions, starting with a bare app, a full one or a native one; with one, it uses flags:
 
-- **`-template`:** `minimal` (the default), `blog` for Markdown posts with an RSS feed, `api` for typed JSON endpoints with OpenAPI, or `saas` for a full app: accounts with passkeys, two-step sign-in and sign-in with GitHub or Google, teams with invitations and roles, a dashboard, settings, and per-team data in SQLite with a migration, styled with Tern UI. Its README lists the settings it reads from the environment.
+- **`-template`:** `minimal` (the default), `blog` for Markdown posts with an RSS feed, `api` for typed JSON endpoints with OpenAPI, `saas` for a full app: accounts with passkeys, two-step sign-in and sign-in with GitHub or Google, teams with invitations and roles, a dashboard, settings, and per-team data in SQLite with a migration, styled with Tern UI (its README lists the settings it reads from the environment), or `native` for an app that runs on the web and, with [Tern Native](native.md), on iOS and Android: a list, a detail page, a form and tabs, styled with Tern UI, with a `mobile` section in `tern.json`.
 - **`-ui`:** styles the starter with [Tern UI](ui.md).
 - **`-git`:** creates a git repository with a first commit.
 - **`-install`:** runs `npm install`.
@@ -1774,7 +1776,7 @@ Run the CLI with `go tool tern`, which uses the version pinned in your `go.mod`:
 | `tern add [-n] <plugin>...` | add plugins to `main.go`, by name or Go package; without arguments, list them |
 | `tern lsp` | serve the [language server](editors.md) for editors, which the VS Code and Zed extensions start |
 | `tern routes [-json] [dir]` | list routes and who may use each; `-json` prints them for scripts and editors |
-| `tern new [-template minimal\|blog\|api\|saas] [-ui] [-git] [-install] [dir]` | create a project; asks when no directory is given |
+| `tern new [-template minimal\|blog\|api\|saas\|native] [-ui] [-git] [-install] [dir]` | create a project; asks when no directory is given |
 | `tern ui add <Component>...` | copy Tern UI components into `src/lib/ui` to change them; `tern ui list` lists them |
 | `tern version` | print the version |
 

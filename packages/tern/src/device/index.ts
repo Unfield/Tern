@@ -1,0 +1,80 @@
+/**
+ * Device APIs that the web has no standard for (experimental). Tern apps
+ * use web standards where there are some: `navigator.vibrate`, the
+ * `contextmenu` event, Pointer Events, and Tern Native implements them
+ * natively. What has no web equivalent is here, with a fallback for the
+ * browser. A native build resolves this module to its native version
+ * (`@ternkit/tern/native`'s device.ts). See docs/native.md and ADR 0035.
+ *
+ * ```svelte
+ * <script>
+ *   import { haptics, pan } from '@ternkit/tern/device';
+ * </script>
+ * <button onclick={() => haptics.impact('light')}>Tap</button>
+ * <div use:pan={(e) => (x = e.dx)}>Drag me</div>
+ * ```
+ *
+ * Notifications use the web's Notification API. Push follows the Push
+ * API: pushManager (natively without a service worker: APNs on iOS,
+ * UnifiedPush on Android) and notifications, where the service worker's
+ * push and notificationclick events arrive, plus notifications scheduled
+ * for later.
+ *
+ * Native modules (Go packages with Swift and Java glue, listed in
+ * tern.json's mobile.modules) are nativeModule(name); in a browser their
+ * calls reject with NotSupportedError.
+ */
+export { pan } from './pan.js';
+export type { PanEvent, PanHandler } from './pan.js';
+export type { Haptics, ImpactStyle, NotificationType } from './types.js';
+export { call, nativeModule } from './modules.js';
+export { notifications, pushManager } from './notifications.js';
+export type {
+	NotificationClickEvent,
+	NotificationEvents,
+	NotificationInfo,
+	Notifications,
+	PendingNotification,
+	PushEvent,
+	PushMessageData,
+	PushSubscribeOptions,
+	PushSubscriptionChangeEvent,
+	PushSubscriptionJSON,
+	ScheduledNotification,
+	TernPushManager,
+	TernPushSubscription,
+} from './notifications.js';
+export type {
+	NativeModuleBase,
+	NativeModuleError,
+	NativeModules,
+	SecureStorage,
+	SecureStorageChange,
+	Unlisten,
+	UntypedModule,
+} from './modules.js';
+import type { Haptics } from './types.js';
+import { nativeModule } from './modules.js';
+import type { SecureStorage } from './modules.js';
+
+/** Whether the app runs natively (Tern Native): false in a browser. */
+export const native: boolean = false;
+
+/**
+ * Haptic feedback: an impact, a selection change, or the outcome of a
+ * task. In a browser it does nothing (Tern Native: UIKit's feedback
+ * generators on iOS, the view's haptic feedback on Android).
+ */
+export const haptics: Haptics = {
+	impact() {},
+	selection() {},
+	notification() {},
+};
+
+/**
+ * Secure storage for small secrets, such as tokens: the iOS Keychain, and
+ * on Android values encrypted with a key in the Android Keystore. In a
+ * browser every call rejects with NotSupportedError (available is false):
+ * a page has nowhere to keep a secret its scripts can't read.
+ */
+export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');

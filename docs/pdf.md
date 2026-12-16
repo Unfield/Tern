@@ -165,7 +165,7 @@ Styles come from `<style>` elements (Svelte's scoped styles included) and `style
 
 | Properties | Notes |
 |---|---|
-| `display` | `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `table` and its parts, `list-item`, `none`. `grid` lays out as `block`. |
+| `display` | `block`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `table` and its parts, `list-item`, `contents`, `none` |
 | `margin`, `padding` and their sides | margins collapse as in browsers; `auto` centers a block |
 | `width`, `height`, `min-*`, `max-*`, `box-sizing` | |
 | `border`, `border-top`..., `border-width`, `-style`, `-color`, `border-radius` | styles `solid`, `dashed`, `dotted`, `double` (as solid), `none` |
@@ -175,13 +175,26 @@ Styles come from `<style>` elements (Svelte's scoped styles included) and `style
 | `text-decoration` | `underline`, `line-through`, `none` |
 | `text-transform`, `letter-spacing`, `text-indent`, `vertical-align` | `vertical-align` for table cells and inline blocks: `top`, `middle`, `bottom` |
 | `white-space` | `normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line` |
-| `flex-direction`, `flex-wrap`, `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `gap`, `justify-content`, `align-items`, `align-self` | `order` and `align-content` aren't supported |
+| `flex-direction`, `flex-wrap`, `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `gap`, `justify-content`, `align-items`, `align-self` | `order` and `align-content` aren't supported for flex |
+| `grid-template-columns`, `grid-template-rows`, `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow`, `row-gap`, `column-gap` | see [Grid](#grid) |
+| `grid-column`, `grid-row`, `grid-area` and their `-start`/`-end` longhands | line numbers (negative ones too), `span N`, area names |
+| `justify-items`, `justify-self`, `align-content`, `place-items`, `place-self`, `place-content` | grid alignment; `place-*` set the `align-*` and `justify-*` longhands, so `place-items` on a flex container sets its `align-items` |
 | `border-collapse`, `border-spacing` | |
 | `list-style`, `list-style-type`, `list-style-position` | |
 | `break-before`, `break-after`, `break-inside`, `page-break-*` | |
 | `visibility` | |
 
-Other properties are ignored, among them `position`, `float`, `transform`, `opacity`, `box-shadow`, `overflow`, `background-image`, `grid-template-*` and `::before`/`::after` content. Lay out with flex and tables instead.
+Other properties are ignored, among them `position`, `float`, `transform`, `opacity`, `box-shadow`, `overflow`, `background-image` and `::before`/`::after` content. Lay out with flex, grid and tables instead.
+
+### Grid
+
+CSS Grid lays out as in browsers, with the track sizing algorithm of the CSS Grid spec: tracks sized by their items' min-content and max-content widths and heights, items spanning several tracks, `fr` tracks with their automatic minimum (`1fr` is `minmax(auto, 1fr)`, so a long word widens its column; `minmax(0, 1fr)` doesn't), and auto tracks stretched into the space left.
+
+- **Tracks:** lengths, percentages, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()`, `min()`/`max()`/`clamp()` of lengths and percentages (`minmax(min(16rem, 100%), 1fr)`), `repeat()` with a count, and `repeat(auto-fill, …)` and `repeat(auto-fit, …)`, whose empty tracks collapse. Line names in brackets are skipped.
+- **Placement:** line numbers, negative ones counted from the end, `span N`, `grid-area` with line numbers or an area's name, and areas' implicit lines (`main-start`). Items without a position flow by `grid-auto-flow` (`row`, `column`, `dense`) into implicit tracks sized by `grid-auto-rows` and `grid-auto-columns`.
+- **Alignment:** `justify-items`, `align-items`, `justify-self`, `align-self` (stretch, start, end, center, and auto margins), and `justify-content` and `align-content` with free space (start, end, center, `space-between`, `space-around`, `space-evenly`).
+- **Pages:** a grid breaks between its rows, as a table does: a row that doesn't fit on the page starts the next one, unless it is taller than a page. Items are drawn row by row.
+- **Not supported:** subgrid, masonry, named lines (`[name]`, `span name`), the `grid` shorthand's `auto-flow` forms, the `order` property, and baseline alignment, which aligns at the start.
 
 **Text:** lines break at spaces, after hyphens, at soft hyphens (`&shy;`, which shows a hyphen where the line breaks) and at zero-width spaces. A word longer than its line is broken between letters.
 

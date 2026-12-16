@@ -7,10 +7,20 @@ package ternnative
 
 import (
 	"github.com/Unfield/Tern/mobile"
+	"github.com/Unfield/Tern/mobile/module"
 	"github.com/Unfield/Tern/native/js"
 
 	"ternnativeapp/bundle"
+
+	m1 "example.com/todos/native/scanner"
+	m0 "github.com/Unfield/Tern/mobile/modules/securestorage"
 )
+
+// The app's native modules: secure storage and tern.json's mobile.modules.
+func init() {
+	module.MustRegister(m0.Module)
+	module.MustRegister(m1.Module)
+}
 
 // props are tern.json's mobile.props.
 const props = "{\"a\":[1,2]}"
@@ -117,6 +127,56 @@ func Resize(width, height float64) string { return bridge.Resize(width, height) 
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }
 
+// SetLanguages sets the phone's preferred languages, BCP 47 tags separated
+// by commas (navigator.languages). Call it before Start.
+func SetLanguages(tags string) { bridge.SetLanguages(tags) }
+
+// SetReducedMotion says that the user asked for less motion. Call it
+// before Start.
+func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
+
+// SetPreferences tells the app the phone's accessibility settings: the
+// text size as a factor of the default (Dynamic Type, font scale),
+// reduced motion and more contrast. Call it before Start, and when one
+// changes; it returns the patches.
+func SetPreferences(textScale float64, reducedMotion, moreContrast bool) string {
+	return bridge.SetPreferences(textScale, reducedMotion, moreContrast)
+}
+
+// SetOnline says whether the phone has a network: before Start, and when
+// it changes (navigator.onLine, the online and offline events).
+func SetOnline(online bool) { bridge.SetOnline(online) }
+
+// Answer answers device request id (a device patch) with JSON: the
+// position, the clipboard's text, the picked files, a native module's
+// answer, or an error.
+func Answer(id int, answer string) { bridge.Answer(id, answer) }
+
+// Emit delivers an event of native module mod's glue: value is JSON.
+func Emit(mod, event, value string) { bridge.Emit(mod, event, value) }
+
+// SetNotificationPermission says what Notification.permission is
+// (granted, denied or default): before Start, and when it may have
+// changed.
+func SetNotificationPermission(state string) { bridge.SetNotificationPermission(state) }
+
+// Notice delivers what happened to a notification: kind click, push or
+// pushsubscriptionchange, body JSON (package mobile's notify.go). Before
+// Start, the app gets it when it starts.
+func Notice(kind, body string) error { return bridge.Notify(kind, body) }
+
+// PushKeys returns the app's Web Push keys ({"p256dh", "auth"}), kept
+// in dir, making them the first time.
+func PushKeys(dir string) (string, error) { return mobile.PushKeys(dir) }
+
+// DeletePushKeys forgets the app's Web Push keys in dir.
+func DeletePushKeys(dir string) error { return mobile.DeletePushKeys(dir) }
+
+// DecryptPush decrypts a Web Push message (base64) with the keys in dir
+// and returns its payload, {title, body, tag, url, data}, as JSON. It
+// needs no running app.
+func DecryptPush(dir, body string) (string, error) { return mobile.DecryptPush(dir, body) }
+
 // SelectTab says that the user chose tab i of the tab bar.
 func SelectTab(i int) (string, error) { return bridge.SelectTab(i) }
 
@@ -125,6 +185,10 @@ func Stats() string { return bridge.Stats() }
 
 // Memory reports the Go heap, as JSON, in megabytes.
 func Memory() string { return bridge.Memory() }
+
+// TrimMemory returns the memory the Go heap doesn't use to the system;
+// the host calls it when the system asks the app for memory.
+func TrimMemory() { bridge.TrimMemory() }
 
 // FontCount returns how many Go fonts views may name.
 func FontCount() int { return bridge.FontCount() }

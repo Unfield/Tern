@@ -11,6 +11,8 @@
 //   bind:checked={x}  checked={x} onchange={(e) => { x = e.target.checked }}
 //   bind:group={g}    checked={g === v} (radio) or checked={g.includes(v)}
 //                     (checkbox), and an onchange that updates g
+//   bind:files={f}    onchange={(e) => { f = e.target.files }} (a file
+//                     input; the picker sets the files)
 //
 // on <input>, <textarea> and <select>. A handler the element already has
 // (oninput, onchange) runs after the assignment. Other bindings, such as
@@ -24,7 +26,7 @@ import type { PreprocessorGroup } from 'svelte/compiler';
 const E = '__tern_e';
 
 const FORM_ELEMENTS = new Set(['input', 'textarea', 'select']);
-const REWRITTEN = new Set(['value', 'checked', 'group']);
+const REWRITTEN = new Set(['value', 'checked', 'group', 'files']);
 
 interface Edit {
 	start: number;
@@ -222,6 +224,10 @@ function rewriteElement(el: AST.RegularElement, source: string, filename: string
 		} else if (b.name === 'checked') {
 			replacement = `checked={${get}}`;
 			on('change', set(`${E}.target.checked`));
+		} else if (b.name === 'files') {
+			// The files come from the picker; the app can't set them.
+			replacement = '';
+			on('change', set(`${E}.target.files`));
 		} else {
 			if (el.name !== 'input' || (type !== 'radio' && type !== 'checkbox')) {
 				fail(b.start, 'bind:group needs <input type="radio"> or <input type="checkbox"> with a static type in the native build');

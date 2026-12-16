@@ -1,7 +1,9 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '' } = $props();
+	import { haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
+
+	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let tab = $state(startTab);
@@ -30,6 +32,26 @@
 
 	function remove(todo) {
 		todos.splice(todos.indexOf(todo), 1);
+	}
+
+	function toggle(todo) {
+		todo.done = !todo.done;
+		if (todo.done) haptics.notification('success');
+	}
+
+	function toTop(todo) {
+		todos.splice(todos.indexOf(todo), 1);
+		todos.unshift(todo);
+	}
+
+	// Pull to refresh (natively; browsers never fire refresh): load the
+	// remote todos if there are some. The spinner stays until the
+	// promise settles.
+	async function refresh() {
+		if (remote) await load();
+		else await new Promise((done) => setTimeout(done, 600));
+		status = 'aktualisiert';
+		setTimeout(() => (status = ''), 1500);
 	}
 
 	// With a remote (a URL of todos as JSON), Laden adds its todos: fetch
@@ -63,20 +85,231 @@
 	let alerts = $state(true);
 	let done = $state(false);
 	let due = $state('2026-12-24');
+
+	// The device tab: web standards only, so it works in a browser too.
+	// Natively the host implements them with the platform's APIs.
+	let where = $state('');
+	let watchId = $state(null);
+	let fixes = $state(0);
+	function place(p) {
+		const c = p.coords;
+		return `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ± ${Math.round(c.accuracy)} m`;
+	}
+	function failed(e) {
+		where = e.code === 1 ? 'Kein Zugriff auf den Standort' : e.code === 3 ? 'Zeitüberschreitung' : `Fehler: ${e.message}`;
+	}
+	function locate() {
+		where = 'Sucht …';
+		navigator.geolocation.getCurrentPosition((p) => (where = place(p)), failed, { enableHighAccuracy: true, timeout: 15000 });
+	}
+	function follow() {
+		if (watchId !== null) {
+			navigator.geolocation.clearWatch(watchId);
+			watchId = null;
+			return;
+		}
+		fixes = 0;
+		watchId = navigator.geolocation.watchPosition((p) => {
+			fixes++;
+			where = `${place(p)} · ${fixes}×`;
+		}, failed);
+	}
+
+	let clip = $state('Hallo aus Tern Native');
+	let clipNote = $state('');
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(clip);
+			clipNote = 'Kopiert';
+		} catch (e) {
+			clipNote = `${e.name}: ${e.message}`;
+		}
+	}
+	async function paste() {
+		try {
+			clip = await navigator.clipboard.readText();
+			clipNote = 'Eingefügt';
+		} catch (e) {
+			clipNote = `${e.name}: ${e.message}`;
+		}
+	}
+
+	const shareData = { title: 'Tern Native', text: 'Svelte als native App, ohne Web View', url: 'https://tern.land' };
+	let shareNote = $state('');
+	async function shareIt() {
+		try {
+			await navigator.share(shareData);
+			shareNote = 'Geteilt';
+		} catch (e) {
+			shareNote = e.name === 'AbortError' ? 'Abgebrochen' : `${e.name}: ${e.message}`;
+		}
+	}
+
+	let photoInput = $state();
+	let cameraInput = $state();
+	let photo = $state(null);
+	let uploadNote = $state('');
+	function picked(e) {
+		const file = e.currentTarget.files?.[0];
+		if (!file) return;
+		if (photo) URL.revokeObjectURL(photo.url);
+		photo = { file, url: URL.createObjectURL(file), name: file.name, kb: Math.round(file.size / 1024) };
+		uploadNote = '';
+	}
+	async function send() {
+		const body = new FormData();
+		body.append('photo', photo.file);
+		uploadNote = 'Lädt hoch …';
+		try {
+			const res = await fetch(upload, { method: 'POST', body });
+			uploadNote = res.ok ? `Hochgeladen: ${await res.text()}` : `HTTP ${res.status}`;
+		} catch (e) {
+			uploadNote = `Fehler: ${e.message}`;
+		}
+	}
+
+	// A counter that survives a restart: localStorage.
+	let count = $state(Number(localStorage.getItem('native-todo.count') ?? 0));
+	function bump(by) {
+		count = by === 0 ? 0 : count + by;
+		localStorage.setItem('native-todo.count', String(count));
+	}
+
+	let online = $state(navigator.onLine);
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	$effect(() => {
+		const update = () => (online = navigator.onLine);
+		addEventListener('online', update);
+		addEventListener('offline', update);
+		return () => {
+			removeEventListener('online', update);
+			removeEventListener('offline', update);
+		};
+	});
+
+	// Native modules: secure storage (Tern's, in @ternkit/tern/device) and
+	// the app's own battery module (native/battery: Go, Swift and Java).
+	// In a browser their calls reject with NotSupportedError.
+	let secret = $state('geheim-123');
+	let secretNote = $state('');
+	let lastChange = $state('');
+	async function secure(what) {
+		try {
+			if (what === 'set') {
+				await secureStorage.set('token', secret);
+				secretNote = 'Gespeichert';
+			} else if (what === 'get') {
+				const v = await secureStorage.get('token');
+				secretNote = v === null ? 'Nichts gespeichert' : `Gelesen: ${v}`;
+			} else {
+				await secureStorage.remove('token');
+				secretNote = 'Gelöscht';
+			}
+		} catch (e) {
+			secretNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	$effect(() => secureStorage.on('change', (c) => (lastChange = `${c.op} ${c.key}`.trim())));
+
+	const battery = nativeModule('battery');
+	let power = $state(null);
+	let powerNote = $state('');
+	let powerEvents = $state(0);
+	async function readPower() {
+		try {
+			power = await battery.state();
+			powerNote = '';
+		} catch (e) {
+			powerNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	$effect(() => {
+		if (tab !== 'device') return;
+		void readPower();
+		return battery.on('change', (s) => {
+			power = s;
+			powerEvents++;
+		});
+	});
+	const powerText = $derived(
+		!power ? '–' : `${power.percent < 0 ? '? %' : `${power.percent} %`} · ${{ charging: 'lädt', full: 'voll', unplugged: 'entlädt' }[power.status] ?? 'unbekannt'}${power.low ? ' · niedrig' : ''}`,
+	);
+
+	// Notifications: the web's Notification API; push through
+	// @ternkit/tern/device's pushManager (APNs on iOS, UnifiedPush on
+	// Android, the service worker's in a browser). A tap on a notification
+	// opens the tab its data names.
+	const hasNotifications = typeof Notification !== 'undefined';
+	let permission = $state(hasNotifications ? Notification.permission : 'unsupported');
+	let notifyNote = $state('');
+	let endpoint = $state('');
+	async function allow() {
+		permission = await Notification.requestPermission();
+	}
+	function notifyNow() {
+		const n = new Notification('Todos', { body: `${left} offen`, tag: 'todos', data: { tab: 'todos' } });
+		n.onerror = () => (notifyNote = 'Nicht erlaubt');
+		n.onshow = () => (notifyNote = 'Gezeigt');
+	}
+	async function notifyLater() {
+		try {
+			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
+			notifyNote = 'In 5 s';
+		} catch (e) {
+			notifyNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	async function subscribe() {
+		try {
+			notifyNote = 'Abonniert …';
+			const sub = await pushManager.subscribe({ userVisibleOnly: true });
+			endpoint = sub.endpoint;
+			notifyNote = 'Abonniert';
+			if (hasNotifications) permission = Notification.permission;
+		} catch (e) {
+			notifyNote = `${e.name}: ${e.message}`;
+		}
+	}
+	// The APNs device token, or the endpoint, in groups that wrap.
+	const token = $derived((endpoint.includes('/3/device/') ? endpoint.slice(endpoint.lastIndexOf('/') + 1) : endpoint).match(/.{1,16}/g)?.join(' ') ?? '');
+	$effect(() =>
+		notifications.on('notificationclick', (e) => {
+			const to = e.notification.data?.tab;
+			if (['todos', 'rows', 'form', 'device'].includes(to)) tab = to;
+			notifyNote = `Getippt: ${e.notification.title}`;
+		}),
+	);
+	$effect(() => notifications.on('push', (e) => (notifyNote = `Push: ${e.data?.json().title ?? '(ohne Titel)'}`)));
+	$effect(() => {
+		if (tab === 'device' && hasNotifications) permission = Notification.permission;
+	});
+
+	// A card to drag around (Pointer Events, through pan): it follows the
+	// finger and springs back when let go.
+	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
+	function dragged(e) {
+		if (e.phase === 'start' || e.phase === 'move') {
+			drag = { x: e.dx, y: e.dy, v: drag.v, moving: true };
+			return;
+		}
+		drag = { x: 0, y: 0, v: Math.round(Math.hypot(e.vx, e.vy)), moving: false };
+		haptics.impact('light');
+	}
 </script>
 
 <div class="app">
 	<header>
-		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : 'Formular'}</h1>
+		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : tab === 'device' ? 'Gerät' : 'Formular'}</h1>
 		<nav class="tabs">
 			<button class="tab" class:active={tab === 'todos'} onclick={() => (tab = 'todos')}>Todos</button>
 			<button class="tab" class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
 			<button class="tab" class:active={tab === 'form'} onclick={() => (tab = 'form')}>Formular</button>
+			<button class="tab" class:active={tab === 'device'} onclick={() => (tab = 'device')}>Gerät</button>
 		</nav>
 	</header>
 
 	{#if tab === 'todos'}
-		<main class="scroll">
+		<main class="scroll" onrefresh={refresh}>
 			<p class="sub">{left} offen · {todos.length} insgesamt{status ? ` · ${status}` : ''}</p>
 
 			<div class="new">
@@ -94,9 +327,21 @@
 			<ul>
 				{#each shown as todo (todo.id)}
 					<li class:done={todo.done}>
-						<button class="check" onclick={() => (todo.done = !todo.done)}>{todo.done ? '✓' : ''}</button>
+						<button class="check" onclick={() => toggle(todo)}>{todo.done ? '✓' : ''}</button>
 						<span class="title">{todo.title}</span>
-						<button class="del" onclick={() => remove(todo)}>×</button>
+						<!-- In a browser the × button; natively a swipe action. -->
+						<span class="swipe" data-native-swipe>
+							<button class="del" aria-label="Löschen" data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>×</button>
+						</span>
+						<!-- Native only (hidden in a browser): a leading swipe and a long press menu. -->
+						<span hidden data-native-swipe="leading">
+							<button data-native-icon={todo.done ? 'arrow.uturn.backward' : 'checkmark'} data-native-color="#16a34a" onclick={() => toggle(todo)}>{todo.done ? 'Offen' : 'Erledigt'}</button>
+						</span>
+						<menu hidden data-native-contextmenu>
+							<button data-native-icon={todo.done ? 'circle' : 'checkmark.circle'} onclick={() => toggle(todo)}>{todo.done ? 'Als offen markieren' : 'Erledigt'}</button>
+							<button data-native-icon="arrow.up.to.line" onclick={() => toTop(todo)}>Nach oben</button>
+							<button data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>Löschen</button>
+						</menu>
 					</li>
 				{:else}
 					<li class="empty">Nichts zu tun.</li>
@@ -121,7 +366,92 @@
 			<label class="line">Erinnerungen <input type="checkbox" switch bind:checked={alerts} /></label>
 			<label class="line">Erledigt <input type="checkbox" bind:checked={done} /></label>
 			<label class="line">Fällig <input type="date" bind:value={due} /></label>
+			<div class="drag" class:moving={drag.moving} style="left: {drag.x}px; top: {drag.y}px" use:pan={dragged}>
+				{drag.moving ? `${Math.round(drag.x)}, ${Math.round(drag.y)}` : drag.v ? `Zieh mich · ${drag.v} px/s` : 'Zieh mich'}
+			</div>
 			<p class="sub">{prio} · {text.split('\n').length} Zeilen · {level} · {alerts ? 'an' : 'aus'} · {done ? 'erledigt' : 'offen'} · {due}</p>
+		</main>
+	{:else if tab === 'device'}
+		<main class="scroll device">
+			<section class="card">
+				<h2>Standort</h2>
+				<p class="value">{where || '–'}</p>
+				<div class="buttons">
+					<button class="action" onclick={locate}>Position</button>
+					<button class="action quiet" onclick={follow}>{watchId === null ? 'Verfolgen' : 'Stopp'}</button>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Zwischenablage</h2>
+				<input class="field" bind:value={clip} />
+				<div class="buttons">
+					<button class="action" onclick={copy}>Kopieren</button>
+					<button class="action quiet" onclick={paste}>Einfügen</button>
+					<span class="note">{clipNote}</span>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Teilen</h2>
+				<div class="buttons">
+					<button class="action" disabled={!navigator.canShare?.(shareData)} onclick={shareIt}>Teilen …</button>
+					<span class="note">{shareNote}</span>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Foto</h2>
+				<input bind:this={photoInput} type="file" accept="image/*" hidden onchange={picked} />
+				<input bind:this={cameraInput} type="file" accept="image/*" capture="environment" hidden onchange={picked} />
+				<div class="buttons">
+					<button class="action" onclick={() => photoInput.click()}>Foto wählen</button>
+					<button class="action quiet" onclick={() => cameraInput.click()}>Kamera</button>
+				</div>
+				{#if photo}
+					<img class="photo" src={photo.url} alt={photo.name} width="320" height="200" />
+					<p class="note">{photo.name} · {photo.kb} KB{uploadNote ? ` · ${uploadNote}` : ''}</p>
+					{#if upload}<button class="action quiet" onclick={send}>Hochladen</button>{/if}
+				{/if}
+			</section>
+			<section class="card">
+				<h2>Speicher</h2>
+				<div class="buttons">
+					<span class="value counter">{count}</span>
+					<button class="action" onclick={() => bump(1)}>+1</button>
+					<button class="action quiet" onclick={() => bump(0)}>Zurücksetzen</button>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Sicherer Speicher</h2>
+				<div class="buttons"><input class="field" bind:value={secret} /></div>
+				<div class="buttons">
+					<button class="action" onclick={() => secure('set')}>Speichern</button>
+					<button class="action quiet" onclick={() => secure('get')}>Lesen</button>
+					<button class="action quiet" onclick={() => secure('remove')}>Löschen</button>
+				</div>
+				<p class="note">{secretNote}{lastChange ? ` · Ereignis: ${lastChange}` : ''}</p>
+			</section>
+			<section class="card">
+				<h2>Mitteilungen</h2>
+				<p class="note">Berechtigung: {{ granted: 'erlaubt', denied: 'abgelehnt', default: 'nicht gefragt', unsupported: 'nicht verfügbar' }[permission]}</p>
+				<div class="buttons">
+					<button class="action" disabled={permission !== 'default'} onclick={allow}>Erlauben</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyNow}>Jetzt</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyLater}>In 5 s</button>
+				</div>
+				<div class="buttons">
+					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>
+				</div>
+				{#if token}<p class="note token">{token}</p>{/if}
+				<p class="note">{notifyNote}</p>
+			</section>
+			<section class="card">
+				<h2>Akku</h2>
+				<div class="buttons">
+					<span class="value">{powerText}</span>
+					<button class="action quiet" onclick={readPower}>Abfragen</button>
+				</div>
+				<p class="note">{powerNote || `Modul battery · ${powerEvents} Ereignisse`}</p>
+			</section>
+			<p class="sub">{navigator.language} · {online ? 'online' : 'offline'} · Bewegung {reduced ? 'reduziert' : 'normal'}</p>
 		</main>
 	{:else}
 		<div class="bar">
@@ -279,6 +609,25 @@
 		color: #6b7280;
 		justify-content: center;
 	}
+	.swipe {
+		display: contents;
+	}
+	.drag {
+		position: relative;
+		width: 220px;
+		margin-top: 8px;
+		padding: 14px 18px;
+		text-align: center;
+		border-radius: 14px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-weight: 600;
+		cursor: grab;
+		user-select: none;
+	}
+	.drag.moving {
+		background-color: #4338ca;
+	}
 	.bar {
 		display: flex;
 		align-items: center;
@@ -346,6 +695,66 @@
 	.form input[type='range'] {
 		width: 100%;
 	}
+	.card {
+		padding: 14px 16px;
+		margin-bottom: 12px;
+		background-color: #ffffff;
+		border-radius: 14px;
+	}
+	h2 {
+		margin: 0 0 8px;
+		font-size: 13px;
+		font-weight: 600;
+		color: #6b7280;
+		text-transform: uppercase;
+	}
+	.value {
+		margin: 0 0 10px;
+		font-size: 17px;
+	}
+	.counter {
+		margin: 0;
+		min-width: 40px;
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.buttons {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.action {
+		padding: 8px 14px;
+		border-radius: 10px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.action.quiet {
+		background-color: #e0e7ff;
+		color: #3730a3;
+	}
+	.action[disabled] {
+		opacity: 0.4;
+	}
+	.note {
+		color: #6b7280;
+		font-size: 14px;
+	}
+	.token {
+		font-family: ui-monospace, monospace;
+		font-size: 12px;
+	}
+	.photo {
+		display: block;
+		width: 100%;
+		height: 200px;
+		margin: 12px 0 8px;
+		object-fit: cover;
+		border-radius: 10px;
+	}
 	/* Dark mode: the phone's (and the browser's) setting. */
 	@media (prefers-color-scheme: dark) {
 		:global(body),
@@ -382,8 +791,13 @@
 			color: #000000;
 		}
 		li,
-		.row {
+		.row,
+		.card {
 			background-color: #1c1c1e;
+		}
+		.action.quiet {
+			background-color: #2c2c54;
+			color: #c7d2fe;
 		}
 		.check {
 			border-color: #636366;
@@ -397,6 +811,8 @@
 			border-bottom-color: #2c2c2e;
 		}
 		.sub,
+		.note,
+		h2,
 		.empty,
 		.count,
 		.ticked .name {

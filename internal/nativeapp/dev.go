@@ -68,11 +68,17 @@ func DefaultHostID(team string) string {
 	return "land.tern.devhost." + strings.ToLower(team)
 }
 
-// DevDir is where the dev host is built, in the user's cache directory.
+// DevDir is where the dev host is built, in the user's cache directory,
+// with symbolic links resolved: with the cache linked to another disk,
+// Xcode would see one file under two paths, and Swift's module scanner
+// crashes on that.
 func DevDir() (string, error) {
 	c, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
+	}
+	if r, err := filepath.EvalSymlinks(c); err == nil {
+		c = r
 	}
 	return filepath.Join(c, "tern", "native", "devhost"), nil
 }
@@ -288,8 +294,10 @@ func watchBundle(appDir string, c Config, srv *Server, p *ui.Printer) (stop func
 }
 
 // DevHost returns the dev host app for target, built once into DevDir:
-// it is built again only when Tern's sources, the target, the team or
-// the bundle identifier change, or with rebuild.
+// it is built again only when Tern's sources, the app's native modules,
+// the target, the team or the bundle identifier change, or with rebuild.
+// Apps with the same modules (all that have only secure storage) share
+// a dev host.
 func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.Writer, verbose bool) (string, error) {
 	p := ui.New(out)
 	base, err := DevDir()
@@ -300,6 +308,18 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	if err != nil {
 		return "", err
 	}
+	c, err := LoadConfig(appDir)
+	if err != nil {
+		return "", err
+	}
+	mods, err := ResolveModules(appDir, c)
+	if err != nil {
+		return "", err
+	}
+	var modKey []string
+	for _, m := range mods {
+		modKey = append(modKey, m.Import, m.Dir)
+	}
 	host := bonjourName()
 	proj := &Project{
 		Dev:       true,
@@ -309,21 +329,26 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 		Mobile:    mobile,
 		GoVersion: goVersion,
 		DevURL:    "http://" + host + ".local:" + strconv.Itoa(DefaultPort),
+		Modules:   mods,
 	}
 	proj.Config.IOS.DeploymentTarget = "17.0"
-	key := sha256.Sum256([]byte(strings.Join([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID, host}, "\x00")))
+	key := sha256.Sum256([]byte(strings.Join(append([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID, host}, modKey...), "\x00")))
 	proj.Dir = filepath.Join(base, hex.EncodeToString(key[:6]))
 	if target.Android {
 		proj.Dir = filepath.Join(base, "android-"+hex.EncodeToString(key[:6]))
 	}
-	if err := proj.Generate(); err != nil {
-		return "", err
-	}
 	tools := &Tools{Log: out, Verbose: verbose}
-	if err := tools.Tidy(proj, filepath.Join(appDir, "go.sum")); err != nil {
+	if err := tools.PrepareModules(proj, appDir); err != nil {
 		return "", err
 	}
-	stamp, err := sourceStamp(proj.Dir, tern.Dir, target)
+	if err := proj.GenerateNative(); err != nil {
+		return "", err
+	}
+	var modDirs []string
+	for _, m := range proj.Modules {
+		modDirs = append(modDirs, m.Dir)
+	}
+	stamp, err := sourceStamp(proj.Dir, tern.Dir, target, modDirs)
 	if err != nil {
 		return "", err
 	}
@@ -375,7 +400,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 // sourceStamp describes the sources the dev host is built from: the Go
 // packages the binding package imports from Tern, and the Swift or Java
 // host.
-func sourceStamp(modDir, ternDir string, target Target) (string, error) {
+func sourceStamp(modDir, ternDir string, target Target, moduleDirs []string) (string, error) {
 	goos := hostOS(target)
 	host := filepath.Join(ternDir, "mobile", "ios")
 	if target.Android {
@@ -395,6 +420,19 @@ func sourceStamp(modDir, ternDir string, target Target) (string, error) {
 		}
 	}
 	dirs = append(dirs, host)
+	// The modules' packages and their glue, wherever they are.
+	glue := map[string]bool{}
+	for _, d := range moduleDirs {
+		if !strings.HasPrefix(d, ternDir) {
+			dirs = append(dirs, d)
+		}
+		for _, sub := range []string{"ios", "android"} {
+			if g := filepath.Join(d, sub); isDir(g) {
+				dirs = append(dirs, g)
+				glue[g] = true
+			}
+		}
+	}
 	sort.Strings(dirs)
 	h := sha256.New()
 	for _, d := range dirs {
@@ -403,7 +441,7 @@ func sourceStamp(modDir, ternDir string, target Target) (string, error) {
 				return err
 			}
 			if e.IsDir() {
-				if path != d && !strings.HasPrefix(d, host) {
+				if path != d && !strings.HasPrefix(d, host) && !glue[d] {
 					return filepath.SkipDir // a package's own files only
 				}
 				return nil

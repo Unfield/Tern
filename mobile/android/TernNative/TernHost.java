@@ -18,6 +18,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -29,6 +31,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
@@ -48,6 +51,9 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.URI;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.EditText;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -89,6 +95,12 @@ public final class TernHost {
     }
 
     final Activity activity;
+    /** The web's device APIs: location, clipboard, sharing, files. */
+    public final TernDevice device;
+    /** Notifications and push (TernNotifications.java). */
+    public final TernNotifications notifications;
+    /** Native modules' glue (TernModules.java). */
+    public final TernModules modules;
     private final float d;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
@@ -137,6 +149,9 @@ public final class TernHost {
 
     public TernHost(Activity activity) {
         this.activity = activity;
+        this.device = new TernDevice(this);
+        this.notifications = new TernNotifications(this);
+        this.modules = new TernModules(this);
         // Start needs the content's size, which comes after the first
         // layout: meanwhile the app's modules run on another thread.
         Ternnative.prepare();
@@ -257,6 +272,12 @@ public final class TernHost {
 
     private int textColor() { return appDark ? 0xffe6e1e5 : 0xff1c1b1f; }
 
+    /** The color of titles: the bar's and the large titles'. */
+    int titleColor() { return textColor(); }
+
+    /** The screen shown. */
+    TernScreen shownScreen() { return shownScreen; }
+
     private int secondaryColor() { return appDark ? 0xff9aa0a6 : 0xff5f6368; }
 
     int accent() { return appDark ? 0xffa8c7fa : 0xff0b57d0; }
@@ -311,6 +332,47 @@ public final class TernHost {
             return ((android.graphics.drawable.ColorDrawable) shownScreen.getBackground()).getColor();
         }
         return background();
+    }
+
+    // Accessibility.
+
+    /** announce has TalkBack say text (a live region changed). */
+    @SuppressWarnings("deprecation")
+    private void announce(String text, boolean assertive) {
+        if (text.isEmpty()) return;
+        if (verbose) log.log("announce " + (assertive ? "assertive" : "polite") + ": " + text);
+        android.view.accessibility.AccessibilityManager am = activity.getSystemService(android.view.accessibility.AccessibilityManager.class);
+        if (am == null || !am.isEnabled()) return;
+        // announceForAccessibility is deprecated for live regions, but
+        // Go's regions are computed, not views.
+        content.announceForAccessibility(text);
+    }
+
+    private float textScale = -1;
+    private boolean reducedMotion, moreContrast, prefsPending;
+
+    /** preferences tells Go the phone's text size, animation and
+     * contrast settings, and applies what changes. */
+    void preferences() {
+        float scale = activity.getResources().getConfiguration().fontScale;
+        float anim = Settings.Global.getFloat(activity.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        boolean contrast = false;
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            android.app.UiModeManager um = activity.getSystemService(android.app.UiModeManager.class);
+            contrast = um != null && um.getContrast() > 0;
+        }
+        if (scale == textScale && (anim == 0f) == reducedMotion && contrast == moreContrast) return;
+        textScale = scale;
+        reducedMotion = anim == 0f;
+        moreContrast = contrast;
+        if (started && loading) {
+            prefsPending = true;
+            return;
+        }
+        long t0 = System.nanoTime();
+        int n = apply(Ternnative.setPreferences(scale, reducedMotion, moreContrast));
+        if (verbose) log.log(String.format(Locale.US, "preferences text %.2f motion %s contrast %s: %.2f ms, %d patches",
+                scale, reducedMotion ? "reduce" : "full", moreContrast ? "more" : "normal", ms(t0), n));
     }
 
     // Dark mode.
@@ -372,6 +434,9 @@ public final class TernHost {
         }
         Ternnative.setWaker(this::wake);
         Ternnative.setDark(phoneDark);
+        preferences();
+        device.start();
+        notifications.start();
         startDev();
         vw = w;
         vh = h;
@@ -517,6 +582,11 @@ public final class TernHost {
             main.post(() -> {
                 loading = false;
                 loaded(out, e, t);
+                if (prefsPending) {
+                    prefsPending = false;
+                    textScale = -1;
+                    preferences();
+                }
                 if (darkPending) {
                     darkPending = false;
                     apply(Ternnative.setDark(phoneDark));
@@ -769,16 +839,34 @@ public final class TernHost {
             if (animated && old != null && top != null && old.getParent() != null) {
                 float w = content.getWidth();
                 if (push) {
+                    // The new screen slides in over the old one, which
+                    // moves a little the same way and dims.
+                    top.bringToFront();
                     top.setTranslationX(w);
-                    top.animate().translationX(0).setDuration(220).withEndAction(() -> hide(old)).start();
+                    top.animate().translationX(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED)
+                            .withEndAction(() -> hide(old)).start();
+                    old.animate().translationX(-w / 4).alpha(0.85f).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
                 } else {
+                    // Back: the old screen leaves to the side, from where
+                    // the back gesture left it, and the one below comes
+                    // back from where a push put it.
                     old.bringToFront();
-                    top.setTranslationX(-w / 4);
-                    top.animate().translationX(0).setDuration(220).start();
-                    old.animate().translationX(w).setDuration(220).withEndAction(() -> hide(old)).start();
+                    boolean gesture = backGesture == old;
+                    backGesture = null;
+                    if (!gesture) {
+                        top.setTranslationX(-w / 4);
+                        top.setAlpha(0.85f);
+                    }
+                    top.animate().translationX(0).alpha(1).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+                    old.animate().translationX(w).setDuration(gesture ? POP_GESTURE_MS : PUSH_MS)
+                            .setInterpolator(gesture ? DECELERATE : EMPHASIZED).withEndAction(() -> hide(old)).start();
                 }
-            } else if (old != null) {
-                hide(old);
+            } else {
+                if (top != null && backGesture != top) {
+                    top.animate().cancel();
+                    unshift(top);
+                }
+                if (old != null) hide(old);
             }
         }
         for (int i = 0; i < content.getChildCount(); i++) {
@@ -791,6 +879,15 @@ public final class TernHost {
             if (c instanceof TernScreen && !screens.containsValue(c) && c != old) content.removeView(c);
         }
         showBar(top, st.size());
+        if (top != null) {
+            // A pane with a title: TalkBack reads the new screen's title
+            // when it shows (a push, a pop, a tab switch).
+            String t = top.title == null || top.title.isEmpty()
+                    ? (activeTab < tabSpecs.size() ? tabSpecs.get(activeTab).title : "") : top.title;
+            CharSequence was = top.getAccessibilityPaneTitle();
+            if (t != null && !t.isEmpty() && (was == null || !t.contentEquals(was))) top.setAccessibilityPaneTitle(t);
+            if (old != null && old != top) old.setAccessibilityPaneTitle(null);
+        }
         backCallback(st.size() > 1);
         keyboard();
         edges();
@@ -798,7 +895,7 @@ public final class TernHost {
 
     private void hide(TernScreen s) {
         s.animate().cancel();
-        s.setTranslationX(0);
+        unshift(s);
         if (s == shownScreen) return;
         s.setVisibility(View.GONE);
         if (!screens.containsValue(s)) content.removeView(s);
@@ -817,9 +914,13 @@ public final class TernHost {
             barLine.setVisibility(vis);
         }
         titleView.setText(title);
-        boolean large = depth <= 1;
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, large ? 26 : 20);
-        titleView.setTypeface(Typeface.create(Typeface.DEFAULT, large ? 700 : 500, false));
+        // A stack's first screen with a title has a large title, which
+        // collapses into the bar as the page scrolls (followTitle).
+        largeBar = depth <= 1 && !title.isEmpty();
+        if (top != null) top.largeTitle(largeBar ? title : null);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, largeBar ? 22 : 20);
+        titleView.setTypeface(Typeface.create(Typeface.DEFAULT, largeBar ? 600 : 500, false));
+        followTitle(top);
         backButton.setVisibility(depth > 1 ? View.VISIBLE : View.GONE);
         ((LinearLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = depth > 1 ? px(4) : px(12);
         String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
@@ -875,6 +976,26 @@ public final class TernHost {
     }
 
     /** barMenu shows a bar item's menu: its title, then its items. */
+    /** Whether the bar shows a large title's screen. */
+    private boolean largeBar;
+
+    /** followTitle shows the bar's title once the shown screen's large
+     * title has scrolled under the bar, fading it in over the title's last
+     * third, and the bar's line with it, as iOS's bar does. */
+    void followTitle(TernScreen s) {
+        float a = 1;
+        if (largeBar && s != null && s.header != null) {
+            int h = s.headerHeight(), shown = s.headerShown();
+            a = shown <= 0 ? 1 : Math.max(0, Math.min(1, (h / 3f - shown) / (h / 3f)));
+        }
+        if (titleView.getAlpha() != a) titleView.setAlpha(a);
+        if (barLine.getAlpha() != a) barLine.setAlpha(a);
+        // TalkBack reads the large title while it shows, the bar's once it
+        // has collapsed.
+        int imp = a < 0.5f ? View.IMPORTANT_FOR_ACCESSIBILITY_NO : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        if (titleView.getImportantForAccessibility() != imp) titleView.setImportantForAccessibility(imp);
+    }
+
     private void barMenu(View anchor, BarSpec it) {
         PopupMenu m = new PopupMenu(themed(), anchor, Gravity.END);
         Menu menu = m.getMenu();
@@ -893,10 +1014,119 @@ public final class TernHost {
         m.show();
     }
 
+    // Transitions. Pushing and popping slide the screens with Material's
+    // emphasized easing; on Android 14 and later the back gesture is
+    // predictive: the screen follows the finger, shrinking a little with
+    // rounded corners over the screen below, and the release finishes or
+    // cancels the pop (OnBackAnimationCallback).
+
+    private static final int PUSH_MS = 300, POP_GESTURE_MS = 200;
+    private static final android.animation.TimeInterpolator EMPHASIZED = new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f);
+    private static final android.animation.TimeInterpolator DECELERATE = new android.view.animation.DecelerateInterpolator(1.5f);
+
+    /** The screen the back gesture moves, while one runs; null otherwise. */
+    private TernScreen backGesture;
+    private TernScreen backBelow;
+
+    /** unshift puts a screen back where it belongs, after a transition. */
+    private void unshift(TernScreen s) {
+        s.setTranslationX(0);
+        s.setScaleX(1);
+        s.setScaleY(1);
+        s.setAlpha(1);
+        if (s.getClipToOutline()) {
+            s.setClipToOutline(false);
+            s.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        }
+    }
+
+    private void backStarted() {
+        if (loading) return;
+        List<TernScreen> st = stack(activeTab);
+        if (st.size() < 2) return;
+        TernScreen top = st.get(st.size() - 1), below = st.get(st.size() - 2);
+        if (top != shownScreen) return;
+        top.animate().cancel();
+        below.animate().cancel();
+        if (below.getParent() == null) content.addView(below, 0, new FrameLayout.LayoutParams(-1, -1));
+        below.setVisibility(View.VISIBLE);
+        below.setTranslationX(-content.getWidth() / 4f);
+        below.setAlpha(0.85f);
+        top.bringToFront();
+        final float r = 28 * d;
+        top.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, android.graphics.Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), r * Math.min(1, Math.abs(v.getTranslationX()) / (v.getWidth() * 0.1f + 1)));
+            }
+        });
+        top.setClipToOutline(true);
+        backGesture = top;
+        backBelow = below;
+    }
+
+    /** backProgress moves the screens with the gesture: p from 0 to 1. */
+    private void backProgress(float p, boolean fromLeft) {
+        TernScreen top = backGesture;
+        if (top == null) return;
+        float w = content.getWidth();
+        float scale = 1 - 0.1f * p;
+        top.setScaleX(scale);
+        top.setScaleY(scale);
+        // Follows the finger: away from the edge the swipe started at.
+        top.setTranslationX((fromLeft ? 1 : -1) * p * w * 0.3f);
+        top.invalidateOutline();
+        if (backBelow != null) {
+            backBelow.setTranslationX(-w / 4 * (1 - p));
+            backBelow.setAlpha(0.85f + 0.15f * p);
+        }
+    }
+
+    private void backCancelled() {
+        TernScreen top = backGesture, below = backBelow;
+        backGesture = null;
+        backBelow = null;
+        if (top == null) return;
+        top.animate().translationX(0).scaleX(1).scaleY(1).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
+                .withEndAction(() -> unshift(top)).start();
+        if (below != null && below != shownScreen) {
+            below.animate().translationX(-content.getWidth() / 4f).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
+                    .withEndAction(() -> hide(below)).start();
+        }
+    }
+
+    private void backInvoked() {
+        backBelow = null;
+        if (!back()) {
+            backGesture = null;
+            activity.finish();
+        }
+    }
+
     private void backCallback(boolean on) {
         if (Build.VERSION.SDK_INT < 33) return;
         OnBackInvokedDispatcher disp = activity.getOnBackInvokedDispatcher();
-        if (backCallback == null) backCallback = (OnBackInvokedCallback) this::back;
+        if (backCallback == null) {
+            if (Build.VERSION.SDK_INT >= 34) {
+                backCallback = new android.window.OnBackAnimationCallback() {
+                    @Override
+                    public void onBackStarted(android.window.BackEvent e) { backStarted(); }
+
+                    @Override
+                    public void onBackProgressed(android.window.BackEvent e) {
+                        backProgress(e.getProgress(), e.getSwipeEdge() == android.window.BackEvent.EDGE_LEFT);
+                    }
+
+                    @Override
+                    public void onBackCancelled() { backCancelled(); }
+
+                    @Override
+                    public void onBackInvoked() { backInvoked(); }
+                };
+            } else {
+                backCallback = (OnBackInvokedCallback) this::back;
+            }
+        }
         if (on && !backRegistered) {
             disp.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) backCallback);
             backRegistered = true;
@@ -998,8 +1228,15 @@ public final class TernHost {
         boolean stack = false, reset = false;
         for (Patch p : patches) {
             switch (p.op) {
+                case "device":
+                    if (p.title != null && p.title.startsWith("module")) modules.handle(p.n, p.title, p.arg == null ? "" : p.arg);
+                    else device.handle(p.n, p.title == null ? "" : p.title, p.arg == null ? "" : p.arg);
+                    break;
                 case "reset":
-                    // A reload: the new app opens its screens again.
+                    // A reload: the new app opens its screens again, and
+                    // the old one's device requests are over.
+                    device.reset();
+                    modules.reset();
                     for (TernScreen s : screens.values()) content.removeView(s);
                     screens.clear();
                     order.clear();
@@ -1060,12 +1297,26 @@ public final class TernHost {
                 case "focus": {
                     TernScreen s = screens.get(p.s);
                     View v = s == null || p.k == null ? null : s.views.get(p.k);
-                    if (v != null && v.requestFocus()) {
+                    if (v != null && ("a11y".equals(p.type) || !(v instanceof EditText))) {
+                        // TalkBack's focus only (a dialog that opened, the
+                        // button that opened a closed one, element.focus()).
+                        A11y.focus(v);
+                        if (verbose) log.log("focus " + p.k);
+                    } else if (v != null && v.requestFocus()) {
                         InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                         if (im != null) im.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
                     }
                     break;
                 }
+                case "announce":
+                    announce(p.title == null ? "" : p.title, "assertive".equals(p.type));
+                    break;
+                case "haptic":
+                    haptic(p.title == null ? "" : p.title);
+                    break;
+                case "vibrate":
+                    vibrate(p.title == null ? "" : p.title);
+                    break;
                 case "open":
                     if (p.url != null) {
                         try {
@@ -1084,6 +1335,7 @@ public final class TernHost {
         }
         if (stack || reset) syncStack(shown && !reset);
         else edges();
+        trapModal();
         if (!shown && !order.isEmpty()) {
             shown = true;
             if (verbose || activity.getIntent().getBooleanExtra("TernVerbose", false)) {
@@ -1096,6 +1348,89 @@ public final class TernHost {
             if (script != null) run(new ArrayList<>(Arrays.asList(script.split(";"))));
         }
         return patches.size();
+    }
+
+    /** trapModal keeps TalkBack in a modal dialog over the page (one the
+     * page's top layer shows, not a sheet, which is a window of its own):
+     * the page, the other layers and the bars are hidden from it while
+     * the dialog is open, as iOS's accessibilityViewIsModal does. */
+    private void trapModal() {
+        TernScreen s = shownScreen;
+        boolean modal = s != null && s.layers.trapModal();
+        int imp = modal ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        for (View v : new View[] {bar, tabBar}) {
+            if (v.getImportantForAccessibility() != imp) v.setImportantForAccessibility(imp);
+        }
+    }
+
+    /** swipeAction returns the node of the swipe action labeled label of
+     * the topmost row on screen that has one, or 0: what a full swipe on
+     * that row would click (benchmarks and tests). */
+    public int swipeAction(String label) {
+        int node = 0, best = Integer.MAX_VALUE;
+        int[] at = new int[2];
+        for (View v : views().values()) {
+            if (!(v instanceof AbsLayout) || !(((AbsLayout) v).hook instanceof Gestures.Row) || !v.isShown()) continue;
+            int n = ((Gestures.Row) ((AbsLayout) v).hook).action(label);
+            if (n == 0) continue;
+            v.getLocationOnScreen(at);
+            if (at[1] < best) {
+                best = at[1];
+                node = n;
+            }
+        }
+        return node;
+    }
+
+    /** trimMemory gives back memory the app can do without: the screens'
+     * pools of views for reuse, and what the Go heap doesn't use. */
+    public void trimMemory() {
+        for (TernScreen s : screens.values()) s.trimPool();
+        Ternnative.trimMemory();
+        if (verbose) log.log("memory trimmed; go " + Ternnative.memory());
+    }
+
+    // Haptics.
+
+    /** haptic plays haptic feedback (@ternkit/tern/device's haptics) with
+     * the platform's feedback constants, as the user's settings allow. */
+    void haptic(String kind) {
+        int c;
+        switch (kind) {
+            case "light": c = HapticFeedbackConstants.KEYBOARD_TAP; break;
+            case "medium": c = HapticFeedbackConstants.VIRTUAL_KEY; break;
+            case "heavy": c = HapticFeedbackConstants.LONG_PRESS; break;
+            case "selection": c = HapticFeedbackConstants.CLOCK_TICK; break;
+            case "success": c = HapticFeedbackConstants.CONFIRM; break;
+            case "warning": c = HapticFeedbackConstants.LONG_PRESS; break;
+            case "error": c = HapticFeedbackConstants.REJECT; break;
+            default: return;
+        }
+        if (verbose) log.log("haptic " + kind);
+        content.performHapticFeedback(c);
+    }
+
+    /** vibrate plays navigator.vibrate's pattern: milliseconds on, off,
+     * on, …; "" stops. */
+    void vibrate(String pattern) {
+        Vibrator v = activity.getSystemService(Vibrator.class);
+        if (v == null || !v.hasVibrator()) return;
+        String[] parts = pattern.isEmpty() ? new String[0] : pattern.split(",");
+        long[] timings = new long[parts.length + 1];
+        boolean any = false;
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                timings[i + 1] = Math.max(0, Long.parseLong(parts[i].trim()));
+            } catch (NumberFormatException ignored) {
+            }
+            if (i % 2 == 0 && timings[i + 1] > 0) any = true;
+        }
+        try {
+            v.cancel();
+            if (any) v.vibrate(VibrationEffect.createWaveform(timings, -1));
+        } catch (SecurityException e) {
+            log.log("vibrate: " + e.getMessage());
+        }
     }
 
     /** sinceProcessStart is the time since the process started, in seconds. */
@@ -1111,7 +1446,11 @@ public final class TernHost {
      * types text into the Nth text field of the top screen, tap:Text taps
      * the button or link that shows Text (tap:Text@1 the second one), back
      * goes back, tab:N shows tab N, bar:Text taps a bar item or menu item,
-     * wait:S waits S seconds more, log:what logs what.
+     * swipe:Text and lead:Text show the trailing or leading swipe actions
+     * of the row that shows Text, refresh pulls to refresh, wait:S waits S
+     * seconds more, log:what logs what, and activate:Label, increment:Label
+     * and decrement:Label do what TalkBack does to the element read as
+     * Label.
      */
     public void run(List<String> steps) {
         if (steps.isEmpty()) return;
@@ -1164,6 +1503,47 @@ public final class TernHost {
                 else log.log("script: no bar item " + arg);
                 break;
             }
+            case "swipe":
+            case "lead": {
+                Gestures.Row r = top == null ? null : top.swipeRow(arg);
+                if (r != null) r.open(verb.equals("swipe") ? -1 : 1);
+                else log.log("script: no swipe actions on " + arg);
+                break;
+            }
+            case "refresh":
+                if (top == null || !top.pullToRefresh()) log.log("script: nothing to refresh");
+                break;
+            case "activate":
+            case "increment":
+            case "decrement": {
+                // What TalkBack's double tap (swipe up, down on a slider)
+                // does to the element read as arg.
+                View v = A11y.find(activity.getWindow().getDecorView(), arg);
+                int action = verb.equals("activate") ? AccessibilityNodeInfo.ACTION_CLICK
+                        : verb.equals("increment") ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+                if (v == null || !v.performAccessibilityAction(action, null)) log.log("script: nothing reads " + arg);
+                break;
+            }
+            case "ax":
+                // ax logs what TalkBack reads on screen, in order.
+                log.log("ax:\n" + A11y.dump(activity.getWindow().getDecorView()));
+                break;
+            case "scroll":
+                // scroll:Y scrolls the top screen's page to Y (dp), scroll:end to its end.
+                if (top != null) {
+                    ScrollView sv = top.pageScroll;
+                    int end = Math.max(0, sv.getChildAt(0).getHeight() - sv.getHeight() + sv.getPaddingBottom() + sv.getPaddingTop());
+                    int y = end;
+                    if (!arg.equals("end")) {
+                        try {
+                            y = Math.min(end, top.scrollY((int) Math.round(Double.parseDouble(arg) * top.d)));
+                        } catch (NumberFormatException e) {
+                            y = 0;
+                        }
+                    }
+                    sv.scrollTo(0, y);
+                }
+                break;
             case "wait":
                 try {
                     delay += Double.parseDouble(arg);

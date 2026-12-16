@@ -51,8 +51,9 @@ func TestFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Three tabs, Hinzufügen, three filters, and per todo a check and ×.
-	if got := count(a, "button"); got != 3+1+3+3*2 {
+	// Four tabs, Hinzufügen, three filters, and per todo a check (×
+	// is a swipe action natively).
+	if got := count(a, "button"); got != 4+1+3+3 {
 		t.Fatalf("buttons: %d", got)
 	}
 	input := find(t, a, "input", "Was ist zu tun?")
@@ -62,7 +63,7 @@ func TestFlow(t *testing.T) {
 	if _, err := a.Event(find(t, a, "button", "Hinzufügen"), "click", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(a, "button"); got != 3+1+3+4*2 {
+	if got := count(a, "button"); got != 4+1+3+4 {
 		t.Fatalf("buttons after add: %d", got)
 	}
 	if v := a.Views()[fmt.Sprintf("e%d", input)]; v.Text != "" {
@@ -326,7 +327,7 @@ func BenchmarkDelete500(b *testing.B) {
 	add := find(b, a, "button", "Hinzufügen")
 	var del time.Duration
 	for b.Loop() {
-		x := find(b, a, "button", "×")
+		x := SwipeAction(a, "Löschen")
 		t := time.Now()
 		pprof.Do(context.Background(), pprof.Labels("step", "delete"), func(context.Context) {
 			if _, err := a.Event(x, "click", ""); err != nil {

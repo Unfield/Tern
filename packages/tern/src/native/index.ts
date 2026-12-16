@@ -23,11 +23,15 @@
 import './timers.js';
 import './web.js';
 import '../server/polyfills.js';
+import './webapis.js';
+import { notify, setNotificationOpener } from './notifications.js';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
-import { back, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
+import { mediaChanged, setOnline, settleDevice } from './webapis.js';
+import { moduleEvent } from './modules.js';
+import { back, goto, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
 export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
@@ -46,7 +50,9 @@ export interface NativeApp {
 	event(id: number, type: string, detail?: string): string;
 	/**
 	 * Delivers what happened outside JavaScript (JSON: timers that fired,
-	 * responses that came) and returns the operations it caused.
+	 * responses that came, the host's answers to device requests, the
+	 * network and media queries that changed) and returns the operations
+	 * it caused.
 	 */
 	tick(events: string): string;
 	/** The user went back to screen id (the back button or swipe). */
@@ -70,7 +76,14 @@ export interface NativeAppOptions {
 	global?: string;
 }
 
-type HostEvent = { k: 'timer'; id: number } | HttpEvent;
+type HostEvent =
+	| { k: 'timer'; id: number }
+	| HttpEvent
+	| { k: 'device'; id: number; body: string }
+	| { k: 'online'; body: string }
+	| { k: 'media' }
+	| { k: 'module.event'; body: string }
+	| { k: 'notify'; body: string };
 
 // deliver runs the host's events, then lets promises settle.
 function deliver(events: string): void {
@@ -78,6 +91,11 @@ function deliver(events: string): void {
 		try {
 			if (e.k === 'timer') fireTimer(e.id);
 			else if (e.k === 'http') settleFetch(e);
+			else if (e.k === 'device') settleDevice(e.id, e.body);
+			else if (e.k === 'online') setOnline(e.body === 'true');
+			else if (e.k === 'media') mediaChanged();
+			else if (e.k === 'module.event') moduleEvent(e.body);
+			else if (e.k === 'notify') notify(e.body);
 		} catch (err) {
 			console.error(err);
 		}
@@ -155,6 +173,8 @@ export interface NativeRouterOptions extends NativeAppOptions {
  */
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
 	startRouter(manifest, options.tabs);
+	// A tap on a notification opens its url (notificationclick's default).
+	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
 	const app: NativeApp = {
 		mount(_props, state) {
 			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };

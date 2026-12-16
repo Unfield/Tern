@@ -1,0 +1,63 @@
+# {{.Name}}
+
+A [Tern](https://github.com/Unfield/Tern) app for the web, iOS and Android: Svelte pages with their data and form actions in Go, styled with Tern UI. With [Tern Native](https://github.com/Unfield/Tern/blob/main/docs/native.md) the same pages run as a native app, with native views, a tab bar and a navigation stack. It has a list of notes, a page for each note, a form that writes one, and an About page.
+
+## Develop for the web
+
+```sh
+npm install
+npm run dev        # or: go tool tern dev
+```
+
+Open <http://localhost:5173>. Svelte changes update instantly; Go changes rebuild and restart the server.
+
+## Run it on a phone
+
+Keep `npm run dev` running: the app loads its pages' data from that server and posts its forms there. Then, in a second terminal:
+
+```sh
+go tool tern native dev              # the iOS Simulator (needs Xcode and XcodeGen)
+go tool tern native dev -android     # a running Android emulator (needs the Android SDK, an NDK and a JDK 17)
+```
+
+A change to a Svelte file shows in the app in a fraction of a second, without a native build. `tern.json` names the app (`mobile.name`, `mobile.bundleId`) and its tabs; change `bundleId` to your own before you ship. `go tool tern native build` makes a release build. See [docs/native.md](https://github.com/Unfield/Tern/blob/main/docs/native.md) for devices, icons, permissions and store builds.
+
+What differs in the app is in CSS and markup, not in separate code:
+
+- The first `<h1>` of a tab's first page is its large title; other pages take their title from `<svelte:head><title>`.
+- `@media (display-mode: native)` matches only in the app: the layout hides its web header there, because the tab bar and the navigation bar replace it.
+- Colors come from Tern UI's theme, which follows the system's light or dark appearance in both.
+
+## Build for the web
+
+```sh
+npm run build      # or: go tool tern build
+./build/{{.Name}}
+```
+
+`tern build` produces a single binary with the client embedded. It listens on `PORT` (default 3000). Notes are kept in memory, so they start over with each run: `internal/notes` is the place to put a database.
+
+## Test
+
+```sh
+npm test           # or: go tool tern build && go test ./...
+```
+
+## Project layout
+
+```
+tern.json                          the app's name, bundle ID and tabs for iOS and Android
+internal/notes/                    the notes, in memory
+src/
+  app.html                         HTML template
+  routes/
+    +layout.svelte                 the header (hidden in the app) around every page
+    +page.svelte, page.server.go   the list of notes, the Notes tab
+    notes/id.param.integer/        one note, at /notes/1, with a delete action
+    new/                           the form, its rules and action, the New tab
+    about/+page.svelte             the About tab
+static/                            files served as-is
+main.go                            starts the server
+```
+
+The Tern CLI is pinned in `go.mod` as a Go tool, so `go tool tern` always matches the version of the `kit` package your code imports. Update both with `go get -tool github.com/Unfield/Tern/cmd/tern@latest`.

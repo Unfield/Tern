@@ -300,6 +300,31 @@
 		border-radius: 1rem;
 		background: var(--tern-border-strong);
 	}
+	/* Tern Native presents a modal dialog as a sheet that slides up, at
+	   the screen's width: the sheet is the panel, with the system's
+	   grabber instead of the handle. */
+	@media (display-mode: native) {
+		.tern-dialog.tern-dialog.tern-dialog {
+			width: 100%;
+			max-width: none;
+			height: auto;
+			margin: 0;
+		}
+		.tern-dialog.tern-dialog.tern-dialog .panel {
+			display: flex;
+			flex-direction: column;
+			height: auto;
+			max-height: none;
+			overflow: visible;
+			padding: 1.5rem 1.25rem 1.25rem;
+			border: 0;
+			border-radius: 0;
+			box-shadow: none;
+		}
+		.handle {
+			display: none;
+		}
+	}
 	@keyframes from-left {
 		from {
 			transform: translateX(-100%);

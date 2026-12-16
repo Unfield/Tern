@@ -35,10 +35,25 @@ final class Spec {
     double[] p = new double[4];
     String ph, it;
     boolean on, tap;
-    String a11y;
-    boolean hdr;
+    /** Accessibility (A11y.java): role, name, flags (mobile.View.AX), a
+     * heading's level, value, hint, a range's "min max now", an item's
+     * "pos size". */
+    String role, a11y, av, ad, ar, as;
+    int ax, lv;
     String u, fit, o, rg;
     boolean off;
+    /** Swipe actions and context menu items (mobile.View.Swipe, Menu);
+     * lp: a contextmenu listener; rf: the node pull to refresh fires on;
+     * pan: pointer listeners for a drag. */
+    String sw, cm;
+    boolean lp, pan;
+    int rf;
+    /** Seconds a turn takes: the view spins (a CSS spinner). */
+    double sp;
+    /** box-shadow: "x y blur spread r g b a". */
+    String sh;
+    /** appearance: none: a select without its own chevron. */
+    boolean pl;
 
     double size() { return Double.isNaN(z) ? 16 : z; }
 }
@@ -63,11 +78,17 @@ final class Patch {
     int s;
     boolean hasS;
     String url, title, k, p, after, from, to;
+    /** A device request's arguments (JSON; TernDevice). */
+    String arg;
+    /** A layer's type (Layers). */
+    String type;
     Spec v;
     double dx, dy, w, h;
     double[] bg;
     int tab;
     boolean hasTab;
+    /** The page's refresh node, or the node a refresh ended on. */
+    int n;
     List<TabSpec> tabs;
     List<BarSpec> bar;
     /** The bar's JSON, to compare bars. */
@@ -96,6 +117,8 @@ final class Patch {
                 case "s": p.s = r.nextInt(); p.hasS = true; break;
                 case "url": p.url = r.nextString(); break;
                 case "title": p.title = r.nextString(); break;
+                case "arg": p.arg = r.nextString(); break;
+                case "type": p.type = r.nextString(); break;
                 case "k": p.k = r.nextString(); break;
                 case "p": p.p = r.nextString(); break;
                 case "after": p.after = r.nextString(); break;
@@ -108,6 +131,7 @@ final class Patch {
                 case "h": p.h = r.nextDouble(); break;
                 case "bg": p.bg = new double[4]; color(r, p.bg); break;
                 case "tab": p.tab = r.nextInt(); p.hasTab = true; break;
+                case "n": p.n = r.nextInt(); break;
                 case "tabs": p.tabs = tabs(r); break;
                 case "bar": {
                     StringBuilder key = new StringBuilder();
@@ -173,13 +197,27 @@ final class Patch {
                 case "it": s.it = r.nextString(); break;
                 case "on": s.on = r.nextBoolean(); break;
                 case "tap": s.tap = r.nextBoolean(); break;
+                case "role": s.role = r.nextString(); break;
                 case "a11y": s.a11y = r.nextString(); break;
-                case "hdr": s.hdr = r.nextBoolean(); break;
+                case "ax": s.ax = r.nextInt(); break;
+                case "lv": s.lv = r.nextInt(); break;
+                case "av": s.av = r.nextString(); break;
+                case "ad": s.ad = r.nextString(); break;
+                case "ar": s.ar = r.nextString(); break;
+                case "as": s.as = r.nextString(); break;
                 case "u": s.u = r.nextString(); break;
                 case "fit": s.fit = r.nextString(); break;
                 case "o": s.o = r.nextString(); break;
                 case "rg": s.rg = r.nextString(); break;
                 case "off": s.off = r.nextBoolean(); break;
+                case "sw": s.sw = r.nextString(); break;
+                case "cm": s.cm = r.nextString(); break;
+                case "lp": s.lp = r.nextBoolean(); break;
+                case "pan": s.pan = r.nextBoolean(); break;
+                case "rf": s.rf = r.nextInt(); break;
+                case "sp": s.sp = r.nextDouble(); break;
+                case "sh": s.sh = r.nextString(); break;
+                case "pl": s.pl = r.nextBoolean(); break;
                 default: r.skipValue();
             }
         }

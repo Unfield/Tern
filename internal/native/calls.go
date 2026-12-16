@@ -367,11 +367,15 @@ func (c *Compiler) update(s *scope, n *Node) string {
 	} else {
 		w.line("%s := %s - 1", nv, old)
 	}
-	w.line("%s", r.write("js.Box("+nv+")"))
+	// Boxed once, as js.Box does without allocating for most numbers: a
+	// float64 returned as a js.Value would allocate each time.
+	boxed := c.temp("b")
+	w.line("%s := js.Box(%s)", boxed, nv)
+	w.line("%s", r.write(boxed))
 	if n.Bool("prefix") {
-		w.line("return %s", nv)
+		w.line("return %s", boxed)
 	} else {
-		w.line("return %s", old)
+		w.line("return js.Box(%s)", old)
 	}
 	return iife(w.String())
 }

@@ -107,6 +107,9 @@ final class Frames {
         /** Per side (top, right, bottom, left): width in pixels and color. */
         float[] edgeW;
         int[] edgeC;
+        /** box-shadow: offset, blur and spread in pixels, and color (0: none). */
+        float shadowX, shadowY, shadowBlur, shadowSpread;
+        int shadowColor;
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
@@ -134,8 +137,26 @@ final class Frames {
                     }
                 }
             }
+            float sx = 0, sy = 0, sb = 0, ss = 0;
+            int sc = 0;
+            if (s.sh != null && !s.sh.isEmpty()) {
+                String[] n = s.sh.trim().split(" ");
+                if (n.length == 8) {
+                    sx = (float) (Double.parseDouble(n[0]) * d);
+                    sy = (float) (Double.parseDouble(n[1]) * d);
+                    sb = (float) (Double.parseDouble(n[2]) * d);
+                    ss = (float) (Double.parseDouble(n[3]) * d);
+                    sc = color(Double.parseDouble(n[4]), Double.parseDouble(n[5]), Double.parseDouble(n[6]), Double.parseDouble(n[7]));
+                }
+            }
             boolean same = fill == this.fill && r == radius && corners == this.corners && stroke == this.stroke
-                    && strokeColor == this.strokeColor && java.util.Arrays.equals(ew, edgeW) && java.util.Arrays.equals(ec, edgeC);
+                    && strokeColor == this.strokeColor && java.util.Arrays.equals(ew, edgeW) && java.util.Arrays.equals(ec, edgeC)
+                    && sx == shadowX && sy == shadowY && sb == shadowBlur && ss == shadowSpread && sc == shadowColor;
+            shadowX = sx;
+            shadowY = sy;
+            shadowBlur = sb;
+            shadowSpread = ss;
+            shadowColor = sc;
             this.fill = fill;
             radius = r;
             this.corners = corners;
@@ -167,6 +188,21 @@ final class Frames {
         @Override
         public void draw(Canvas canvas) {
             rect.set(getBounds());
+            if (shadowColor != 0 && (fill >>> 24) == 0xFF && shadowSpread <= 0) {
+                // The shadow, under the box: its shape grown by the
+                // spread, drawn with a shadow layer and covered by the fill.
+                rect.inset(-shadowSpread, -shadowSpread);
+                float keep = radius;
+                radius = Math.max(0, radius + shadowSpread);
+                shape(rect);
+                radius = keep;
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(fill);
+                paint.setShadowLayer(Math.max(1, shadowBlur), shadowX, shadowY, shadowColor);
+                canvas.drawPath(path, paint);
+                paint.clearShadowLayer();
+                rect.set(getBounds());
+            }
             if (fill != 0) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(fill);
@@ -193,8 +229,22 @@ final class Frames {
                 }
             }
             if (edgeW != null) {
-                paint.setStyle(Paint.Style.FILL);
                 float w = getBounds().width(), h = getBounds().height();
+                if (radius > 0 && corners == 15 && radius >= Math.min(w, h) / 2 - 1) {
+                    // A circle's sides are its quarters, as a browser draws
+                    // them (a spinner's ring with one side colored).
+                    paint.setStyle(Paint.Style.STROKE);
+                    for (int i = 0; i < 4; i++) {
+                        if (edgeW[i] <= 0 || edgeC[i] == 0) continue;
+                        paint.setStrokeWidth(edgeW[i]);
+                        paint.setColor(edgeC[i]);
+                        rect.set(getBounds());
+                        rect.inset(edgeW[i] / 2, edgeW[i] / 2);
+                        canvas.drawArc(rect, 225 + 90 * i, 90, false, paint);
+                    }
+                    return;
+                }
+                paint.setStyle(Paint.Style.FILL);
                 for (int i = 0; i < 4; i++) {
                     if (edgeW[i] <= 0 || edgeC[i] == 0) continue;
                     paint.setColor(edgeC[i]);

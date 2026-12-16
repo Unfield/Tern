@@ -137,6 +137,28 @@ func TestNative(t *testing.T) {
 	}
 	n.shows("To read")
 
+	// Swipe actions (the list's hidden forms): Read marks a link read, so
+	// it leaves To read; Delete deletes one.
+	n.fill(1, "https://go.dev/doc")
+	n.fill(2, "Go docs")
+	n.tap("Save")
+	n.fill(1, "https://pkg.go.dev")
+	n.fill(2, "Packages")
+	n.tap("Save")
+	n.shows("Go docs")
+	if a := n.swipeAction("Go docs", "Delete"); !a.Destructive || a.Icon != "trash" || a.Leading {
+		t.Fatalf("delete action: %+v", a)
+	}
+	n.event(n.swipeAction("Go docs", "Read").Node, "click", "")
+	if n.has("Go docs") || !n.has("Packages") {
+		t.Fatalf("after Read: %s", n.texts())
+	}
+	n.event(n.swipeAction("Packages", "Delete").Node, "click", "")
+	if n.has("Packages") {
+		t.Fatalf("after Delete: %s", n.texts())
+	}
+	n.screen(0, "Your shelf", "/")
+
 	// Sign out, and in with Keep me signed in: a new app with the same
 	// data directory starts signed in.
 	n.barTap("Sign out")
@@ -237,6 +259,28 @@ func (n *nativeRun) barHas(text string) {
 	if _, ok := n.barItem(text); !ok {
 		n.t.Fatalf("the bar has no %q: %+v", text, n.bridge.App().ScreenBar(n.top()))
 	}
+}
+
+// swipeAction returns the swipe action labeled label of the row that
+// shows text.
+func (n *nativeRun) swipeAction(text, label string) mobile.Action {
+	n.t.Helper()
+	a := n.bridge.App()
+	vs := a.ScreenViews(n.top())
+	for _, k := range n.keys() {
+		if strings.TrimSpace(vs[k].Text) != text {
+			continue
+		}
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			for _, act := range vs[p].SwipeActions() {
+				if act.Label == label {
+					return act
+				}
+			}
+		}
+	}
+	n.t.Fatalf("no swipe action %q on %q: %s", label, text, n.texts())
+	return mobile.Action{}
 }
 
 // barTap taps a bar item, as the host does: a click on its element.

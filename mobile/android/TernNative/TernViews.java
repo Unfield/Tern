@@ -1,14 +1,17 @@
 package land.tern.host;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -52,7 +55,7 @@ final class TernButton extends AbsLayout {
     @Override
     public void setPressed(boolean pressed) {
         super.setPressed(pressed);
-        setAlpha(pressed ? 0.6f : base);
+        setAlpha(pressed ? base * 0.6f : base);
     }
 
     /** The alpha the CSS gives it (opacity). */
@@ -62,6 +65,8 @@ final class TernButton extends AbsLayout {
 /** A run of text on a baseline. */
 final class TernLabel extends View implements TernView {
     String key = "";
+    /** text, or file: a file input's name or Choose File, tapped to pick. */
+    String kind = "text";
     int node;
     String text = "";
     float base;
@@ -74,7 +79,7 @@ final class TernLabel extends View implements TernView {
 
     @Override public String key() { return key; }
     @Override public int node() { return node; }
-    @Override public String kind() { return "text"; }
+    @Override public String kind() { return kind; }
     @Override public String label() { return text; }
     @Override public boolean checked() { return false; }
 
@@ -141,8 +146,17 @@ final class TernField extends EditText implements TernView {
             case "tel": in = InputType.TYPE_CLASS_PHONE; break;
             default: in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
         }
-        setInputType(in);
+        // setSingleLine replaces the transformation method, so it goes
+        // first: after it, setInputType's password masking would be lost
+        // and a password show as plain text. The field keeps its font
+        // and cursor, which setInputType changes.
+        Typeface face = getTypeface();
+        int start = getSelectionStart(), end = getSelectionEnd();
         setSingleLine(true);
+        setInputType(in);
+        setTransformationMethod(t.equals("password") ? PasswordTransformationMethod.getInstance() : null);
+        if (face != null) setTypeface(face);
+        if (start >= 0 && end >= 0 && end <= length()) setSelection(start, end);
         if (t.equals("email")) setAutofillHints(View.AUTOFILL_HINT_USERNAME);
         else if (t.equals("password")) setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
     }
@@ -339,6 +353,8 @@ final class TernSelect extends View implements TernView {
     int picked = -1;
     final Paint paint = Paints.text();
     final Paint chevron = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** appearance: none: no chevron (the page draws one). */
+    boolean plain;
     private final Path path = new Path();
 
     TernSelect(Context c) {
@@ -383,6 +399,7 @@ final class TernSelect extends View implements TernView {
         c.clipRect(getPaddingLeft(), 0, right, getHeight());
         c.drawText(text, getPaddingLeft(), y, paint);
         c.restore();
+        if (plain) return;
         float s = Math.min(10 * d, getHeight() / 3f), cx = right + (getPaddingRight() - s) / 2 + s / 2, cy = getHeight() / 2f;
         chevron.setStrokeWidth(1.6f * d);
         path.reset();
@@ -497,13 +514,22 @@ final class TernImage extends ImageView implements TernView {
         if (src == null) src = "";
         if (src.equals(url)) return;
         url = src;
-        setImageBitmap(TernImages.cached(src));
-        if (getDrawable() != null || src.isEmpty()) return;
+        // setImageBitmap(null) would make a drawable of no bitmap.
+        Bitmap cached = TernImages.cached(src);
+        if (cached != null) setImageBitmap(cached);
+        else setImageDrawable(null);
+        if (cached != null || src.isEmpty()) return;
         final String want = src;
         TernImages.load(getContext(), src, bmp -> {
-            if (want.equals(url)) setImageBitmap(bmp);
+            if (!want.equals(url)) return;
+            setImageBitmap(bmp);
+            if (loaded != null) loaded.accept(bmp != null);
         });
     }
+
+    /** Called once an image loads (true) or fails (false): the element
+     * gets load or error, as an <img> does. */
+    java.util.function.Consumer<Boolean> loaded;
 
     /** fit sets how the image fills its box: CSS's object-fit. */
     void fit(String f) {
@@ -608,6 +634,24 @@ final class TernScroll extends ScrollView implements Scroller {
     int node;
     final AbsLayout content;
     final Frames.Box box = new Frames.Box();
+    /** Pull to refresh. */
+    final Gestures.Refresher refresher = new Gestures.Refresher(this);
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onTouchEvent(ev);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
+        refresher.draw(c);
+    }
 
     TernScroll(Context c) {
         super(c);
@@ -629,6 +673,29 @@ final class TernScroll extends ScrollView implements Scroller {
     @Override public boolean checked() { return false; }
     @Override public AbsLayout content() { return content; }
     @Override public View view() { return this; }
+}
+
+/** The page's scroll view, with pull to refresh. */
+final class PageScroll extends ScrollView {
+    final Gestures.Refresher refresher = new Gestures.Refresher(this);
+
+    PageScroll(Context c) { super(c); }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        return refresher.handle(ev) || super.onTouchEvent(ev);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        super.dispatchDraw(c);
+        refresher.draw(c);
+    }
 }
 
 /** A scroll view that scrolls sideways only. */

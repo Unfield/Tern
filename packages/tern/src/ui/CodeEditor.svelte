@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { native } from '../device/index.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { announce } from './announce.js';
 	import { highlight, type Language } from './code.js';
@@ -64,7 +65,9 @@
 
 	let host = $state<HTMLElement>();
 	let editor = $state<Editor>();
-	let failed = $state(false);
+	// Tern Native has no DOM for CodeMirror: the textarea, a native text
+	// view, is the editor there, as when CodeMirror fails to load.
+	let failed = $state(native);
 	const ready = $derived(!!editor);
 
 	const phrases = (): Record<string, string> => {
@@ -103,7 +106,7 @@
 	};
 
 	$effect(() => {
-		if (import.meta.env.SSR || !host) return;
+		if (import.meta.env.SSR || !host || native) return;
 		const parent = host;
 		let cancelled = false;
 		let made: Editor | undefined;

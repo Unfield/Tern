@@ -7,6 +7,7 @@ import android.content.res.ColorStateList;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -19,6 +20,7 @@ import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -40,11 +42,11 @@ public final class TernScreen extends FrameLayout {
     String barKey = "";
     final Map<String, Integer> barNodes = new HashMap<>();
 
-    final ScrollView pageScroll;
+    final PageScroll pageScroll;
     final AbsLayout page;
     final Map<String, View> views = new HashMap<>();
     final TernHost host;
-    private final float d;
+    final float d;
 
     private final Map<String, ArrayList<View>> pool = new HashMap<>();
     private final Map<Integer, float[]> reported = new HashMap<>();
@@ -52,13 +54,19 @@ public final class TernScreen extends FrameLayout {
     private boolean applying;
     /** The page's background, 0 for the scheme's. */
     private int pageBg;
+    /** The row whose swipe actions show. */
+    Gestures.Row openSwipe;
+    /** The top layer: popovers over the page, sheets and alerts (Layers). */
+    final Layers layers;
 
     TernScreen(Context c, TernHost host, int id) {
         super(c);
         this.host = host;
         this.id = id;
         d = c.getResources().getDisplayMetrics().density;
-        pageScroll = new ScrollView(c);
+        pageScroll = new PageScroll(c);
+        pageScroll.refresher.fire = this::refresh;
+        pageScroll.refresher.color(host.accent());
         pageScroll.setFillViewport(false);
         pageScroll.setClipToPadding(false);
         page = new AbsLayout(c);
@@ -67,17 +75,98 @@ public final class TernScreen extends FrameLayout {
         page.contentH = 0;
         pageScroll.addView(page, new ScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(pageScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled(0, v));
+        pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            followHeader();
+            scrolled(0, v);
+        });
         setBackgroundColor(host.background());
+        layers = new Layers(this);
     }
+
+    // The large title: a stack's first screen with a title shows it big
+    // above the page, in the page scroll's top padding, and it scrolls away
+    // under the bar as the page scrolls, where the bar's own title takes
+    // over (TernHost.followTitle), as a large top app bar collapses. The
+    // padding keeps the page's viewport (Go's layout) the same size, so
+    // collapsing lays nothing out again: Go sees the page's offset less the
+    // header's height (pageY).
+
+    /** The large title's view, or null while the screen has none. */
+    TextView header;
+
+    /** largeTitle shows title as the screen's large title; null hides it. */
+    void largeTitle(String title) {
+        if (title == null || title.isEmpty()) {
+            if (header == null) return;
+            int top = headerHeight();
+            removeView(header);
+            header = null;
+            pagePadding();
+            if (pageScroll.getScrollY() > 0) pageScroll.scrollBy(0, -Math.min(top, pageScroll.getScrollY()));
+            followHeader();
+            return;
+        }
+        if (header == null) {
+            header = new TextView(getContext());
+            header.setSingleLine(true);
+            header.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            header.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30);
+            header.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 700, false));
+            header.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.START);
+            header.setPadding(Math.round(16 * d), 0, Math.round(16 * d), Math.round(6 * d));
+            header.setAccessibilityHeading(true);
+            addView(header, indexOfChild(pageScroll) + 1, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(HEADER * d)));
+            pagePadding();
+        }
+        header.setTextColor(host.titleColor());
+        if (!title.contentEquals(header.getText())) header.setText(title);
+        followHeader();
+    }
+
+    /** The large title's height, in dp. */
+    static final float HEADER = 56;
+
+    int headerHeight() { return header == null ? 0 : Math.round(HEADER * d); }
+
+    private int keyboardPx;
+
+    private void pagePadding() {
+        int top = headerHeight();
+        if (pageScroll.getPaddingTop() != top || pageScroll.getPaddingBottom() != keyboardPx) {
+            pageScroll.setPadding(0, top, 0, keyboardPx);
+        }
+    }
+
+    /** headerShown is how much of the large title shows, in pixels. */
+    int headerShown() {
+        return Math.max(0, headerHeight() - pageScroll.getScrollY());
+    }
+
+    /** followHeader moves the large title with the page, and the popovers'
+     * overlay with the page's viewport. */
+    void followHeader() {
+        int shown = headerShown();
+        if (header != null) header.setTranslationY(-pageScroll.getScrollY());
+        if (layers.overlay != null) layers.overlay.setTranslationY(shown);
+        if (host.shownScreen() == this) host.followTitle(this);
+    }
+
+    /** pageY is the page scroll's offset as Go counts it: from the top of
+     * the page, below the large title. */
+    int pageY(int scrollY) { return Math.max(0, scrollY - headerHeight()); }
+
+    /** scrollY is where the page scroll goes for Go's offset y (pixels):
+     * the top shows the large title again. */
+    int scrollY(int y) { return y <= 0 ? 0 : y + headerHeight(); }
 
     /** The views of the screen. */
     public Map<String, View> views() { return views; }
 
     /** keyboard makes room under the page for the keyboard, px high. */
     void keyboard(int px) {
-        if (pageScroll.getPaddingBottom() == px) return;
-        pageScroll.setPadding(0, 0, 0, px);
+        if (keyboardPx == px) return;
+        keyboardPx = px;
+        pagePadding();
         if (px > 0) {
             View f = findFocus();
             if (f != null) post(() -> {
@@ -95,7 +184,8 @@ public final class TernScreen extends FrameLayout {
     private void settle() {
         for (Map.Entry<Integer, View> e : new ArrayList<>(moving.entrySet())) {
             float[] last = reported.get(e.getKey());
-            float x = e.getValue().getScrollX() / d, y = e.getValue().getScrollY() / d;
+            View sv = e.getValue();
+            float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
             if (last == null || last[0] != x || last[1] != y) reportScroll(e.getKey(), x, y);
         }
         moving.clear();
@@ -103,7 +193,8 @@ public final class TernScreen extends FrameLayout {
 
     void scrolled(int node, View sv) {
         if (applying) return;
-        float x = sv.getScrollX() / d, y = sv.getScrollY() / d;
+        if (openSwipe != null) closeSwipes(null);
+        float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
         float[] last = reported.get(node);
         if (last == null) last = new float[2];
         float step = Math.max(40, Math.min(sv.getWidth(), sv.getHeight()) / d / 4);
@@ -120,10 +211,17 @@ public final class TernScreen extends FrameLayout {
 
     // Events.
 
-    private void send(int node, String type) { host.send(node, type, null); }
+    void send(int node, String type) { host.send(node, type, null); }
 
     private void send(int node, String type, String key, Object value) {
         host.send(node, type, TernHost.detail(key, value));
+    }
+
+    /** key presses and releases a key on node, as a keyboard would (a
+     * slider's TalkBack swipe up or down). */
+    void key(int node, String key) {
+        send(node, "keydown", "key", key);
+        send(node, "keyup", "key", key);
     }
 
     private static boolean composing(EditText t) {
@@ -184,6 +282,7 @@ public final class TernScreen extends FrameLayout {
 
     /** apply applies one patch to this screen's views. */
     void apply(Patch p) {
+        closeSwipe(p);
         applying = true;
         try {
             apply1(p);
@@ -200,6 +299,14 @@ public final class TernScreen extends FrameLayout {
                 sizeNow(page);
                 pageBg = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
                 setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+                pageScroll.refresher.node = p.n;
+                break;
+            }
+            case "refreshed": {
+                if (pageScroll.refresher.refreshing == p.n) pageScroll.refresher.end();
+                for (View v : views.values()) {
+                    if (v instanceof TernScroll && ((TernScroll) v).refresher.refreshing == p.n) ((TernScroll) v).refresher.end();
+                }
                 break;
             }
             case "offset": {
@@ -211,7 +318,7 @@ public final class TernScreen extends FrameLayout {
                         reported.put(((Scroller) v).node(), new float[] {(float) p.dx, (float) p.dy});
                     }
                 } else {
-                    pageScroll.scrollTo(x, y);
+                    pageScroll.scrollTo(x, scrollY(y));
                     reported.put(0, new float[] {(float) p.dx, (float) p.dy});
                 }
                 break;
@@ -268,6 +375,12 @@ public final class TernScreen extends FrameLayout {
                 views.put(p.k, nv);
                 break;
             }
+            case "layer":
+                layers.layer(p);
+                break;
+            case "unlayer":
+                layers.unlayer(p);
+                break;
             case "move": {
                 View v = p.k == null ? null : views.get(p.k);
                 if (v == null) return;
@@ -336,7 +449,7 @@ public final class TernScreen extends FrameLayout {
     }
 
     /** drop forgets a removed view and its subtree, and keeps views for reuse. */
-    private void drop(View v) {
+    void drop(View v) {
         AbsLayout c = container(v);
         if (c != null) {
             for (int i = c.getChildCount() - 1; i >= 0; i--) {
@@ -352,13 +465,17 @@ public final class TernScreen extends FrameLayout {
             if (views.get(key) == v) views.remove(key);
         }
         String k = kindOf(v);
-        if (k.equals("text") || k.equals("box") || k.equals("rect")) {
+        // A view TalkBack has its focus on isn't reused for another
+        // element: TalkBack's next action on it, often right after a
+        // scroll moved the rows, would reach that element.
+        if ((k.equals("text") || k.equals("box") || k.equals("rect")) && !v.isAccessibilityFocused()) {
             ArrayList<View> list = pool.get(k);
             if (list == null) pool.put(k, list = new ArrayList<>());
             if (list.size() < 300) {
                 if (v instanceof TernLabel) ((TernLabel) v).set("", null, 1, 0, 0);
                 if (v instanceof AbsLayout) {
                     AbsLayout a = (AbsLayout) v;
+                    dropGestures(a);
                     a.setOnClickListener(null);
                     a.setClickable(false);
                     a.noHit = false;
@@ -369,6 +486,9 @@ public final class TernScreen extends FrameLayout {
             }
         }
     }
+
+    /** trimPool lets the views kept for reuse go. */
+    void trimPool() { pool.clear(); }
 
     private static String kindOf(View v) {
         if (v instanceof TernView) return ((TernView) v).kind();
@@ -528,8 +648,21 @@ public final class TernScreen extends FrameLayout {
             }
             case "text":
                 return new TernLabel(c);
-            case "image":
-                return new TernImage(c);
+            case "file": {
+                // <input type="file">: a tap is a click, which opens the picker.
+                TernLabel f = new TernLabel(c);
+                f.kind = "file";
+                f.setClickable(true);
+                f.setOnClickListener(v -> send(f.node, "click"));
+                return f;
+            }
+            case "image": {
+                TernImage img = new TernImage(c);
+                img.loaded = ok -> {
+                    if (img.node != 0) send(img.node, ok ? "load" : "error");
+                };
+                return img;
+            }
             case "shape":
                 return new TernShape(c);
             case "scroll":
@@ -604,6 +737,19 @@ public final class TernScreen extends FrameLayout {
         dlg.show();
     }
 
+    /**
+     * fade applies opacity and visibility: hidden, to every kind of view,
+     * so that a control styled opacity: 0, such as a file input over a
+     * drop zone, is invisible as in a browser and still takes taps.
+     */
+    private static void fade(View v, Spec s) {
+        float alpha = (float) (1 - s.fd);
+        if (v instanceof TernButton) ((TernButton) v).base = alpha;
+        if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
+        int vis = s.hd ? INVISIBLE : VISIBLE;
+        if (v.getVisibility() != vis) v.setVisibility(vis);
+    }
+
     private void configure(View v, Spec s) {
         setNode(v, s.n);
         if (v instanceof TernLabel) {
@@ -611,7 +757,15 @@ public final class TernScreen extends FrameLayout {
             double size = s.size();
             float px = (float) (size * d);
             double base = Double.isNaN(s.b) ? s.h : s.b;
-            l.set(s.s, host.font(s.f, size), px, Frames.color(s.c), (float) (base * d));
+            int color = Frames.color(s.c);
+            if (l.kind.equals("file")) {
+                color = s.off ? 0xFF8E8E93 : 0xFF0A84FF;
+                l.setContentDescription(s.s);
+                l.setEnabled(!s.off);
+            }
+            l.set(s.s, host.font(s.f, size), px, color, (float) (base * d));
+            fade(v, s);
+            A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
             return;
@@ -627,6 +781,8 @@ public final class TernScreen extends FrameLayout {
             int[] in = sw.intrinsic();
             int cx = (int) Math.round((s.x + s.w / 2) * d), cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, cx - in[0] / 2, cy - in[1] / 2, in[0], in[1]);
+            fade(v, s);
+            A11y.apply(this, v, s);
             return;
         }
         if (v instanceof TernSlider) {
@@ -638,12 +794,16 @@ public final class TernScreen extends FrameLayout {
             int h = sl.intrinsicHeight();
             int cy = (int) Math.round((s.y + s.h / 2) * d);
             Frames.setPx(v, (int) Math.round(s.x * d), cy - h / 2, (int) Math.round(s.w * d), h);
+            fade(v, s);
+            A11y.apply(this, v, s);
             return;
         }
         Frames.set(v, s.x, s.y, s.w, s.h, d);
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);
+            fade(v, s);
+            A11y.apply(this, v, s);
             return;
         }
         Frames.Box box = box(v);
@@ -654,11 +814,8 @@ public final class TernScreen extends FrameLayout {
                 else if (!shows && v.getBackground() != null) v.setBackground(null);
             }
         }
-        float alpha = (float) (1 - s.fd);
-        if (v instanceof TernButton) ((TernButton) v).base = alpha;
-        if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
-        int vis = s.hd ? INVISIBLE : VISIBLE;
-        if (v.getVisibility() != vis) v.setVisibility(vis);
+        fade(v, s);
+        Layers.spin(v, s.sp);
         if (v instanceof AbsLayout) {
             AbsLayout a = (AbsLayout) v;
             if (a.clip != s.cl) a.setClip(s.cl);
@@ -669,7 +826,6 @@ public final class TernScreen extends FrameLayout {
         if (v instanceof TernButton) {
             TernButton b = (TernButton) v;
             b.label = s.a11y;
-            b.setContentDescription(s.a11y);
             b.setEnabled(!s.off);
         } else if (v instanceof TernField) {
             TernField f = (TernField) v;
@@ -715,6 +871,10 @@ public final class TernScreen extends FrameLayout {
             sel.paint.setTextSize((float) (s.size() * d));
             sel.paint.setColor(Frames.color(s.fg));
             sel.chevron.setColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.6));
+            if (sel.plain != s.pl) {
+                sel.plain = s.pl;
+                sel.invalidate();
+            }
             pad(sel, s);
             int picked = -1;
             try {
@@ -752,6 +912,14 @@ public final class TernScreen extends FrameLayout {
                 sizeNow(content);
             }
             Scroller sc = (Scroller) v;
+            if (v instanceof TernScroll) {
+                Gestures.Refresher r = ((TernScroll) v).refresher;
+                if (r.fire == null) {
+                    r.fire = this::refresh;
+                    r.color(host.accent());
+                }
+                r.node = s.rf;
+            }
             if (!(v.getTag() instanceof Boolean)) {
                 v.setTag(Boolean.TRUE);
                 v.setOnScrollChangeListener((sv, x, y, ox, oy) -> scrolled(sc.node(), sv));
@@ -761,13 +929,110 @@ public final class TernScreen extends FrameLayout {
             img.load(s.u);
             img.fit(s.fit);
             img.alt = s.a11y == null ? "" : s.a11y;
-            img.setContentDescription(s.a11y);
             tappable(img, s.tap);
         } else if (v instanceof AbsLayout) {
             AbsLayout b = (AbsLayout) v;
             if (!b.kind.equals("rect")) tappable(b, s.tap);
-            b.setAccessibilityHeading(s.hdr);
         }
+        A11y.apply(this, v, s);
+        if (v instanceof AbsLayout && !((AbsLayout) v).kind.equals("rect")) gestures((AbsLayout) v, s);
+    }
+
+    // Gestures (Gestures.java).
+
+    /** gestures gives a box the gestures its spec asks for. */
+    private void gestures(AbsLayout b, Spec s) {
+        boolean any = (s.sw != null && !s.sw.isEmpty()) || (s.cm != null && !s.cm.isEmpty()) || s.lp || s.pan;
+        Gestures.Row r = b.hook instanceof Gestures.Row ? (Gestures.Row) b.hook : null;
+        if (!any) {
+            if (r != null) dropGestures(b);
+            return;
+        }
+        if (r == null) b.hook = r = new Gestures.Row(this, b);
+        r.swipe(s.sw);
+        r.cm = s.cm == null ? "" : s.cm;
+        r.press = s.lp;
+        r.pan = s.pan;
+    }
+
+    private static void dropGestures(AbsLayout b) {
+        if (b.hook instanceof Gestures.Row) ((Gestures.Row) b.hook).remove();
+        b.hook = null;
+        b.setOnCreateContextMenuListener(null);
+        b.setTranslationX(0);
+    }
+
+    /** refresh fires refresh on node, from a pull. */
+    private void refresh(int node) {
+        closeSwipes(null);
+        host.send(node, "refresh", null);
+    }
+
+    /** closeSwipes closes the open swipe actions but keep's. */
+    void closeSwipes(Gestures.Row keep) {
+        if (openSwipe != null && openSwipe != keep) openSwipe.close(true);
+    }
+
+    /** closeSwipe closes open swipe actions before a patch that moves
+     * views around them or changes the row. */
+    private void closeSwipe(Patch p) {
+        Gestures.Row o = openSwipe;
+        if (o == null) return;
+        switch (p.op) {
+            case "shift":
+            case "move":
+            case "del":
+            case "page":
+                o.close(false);
+                break;
+            case "set":
+            case "add":
+                if (p.k != null && p.k.equals(o.row.key)) o.close(false);
+                break;
+            default:
+        }
+    }
+
+    /** client is a point on screen in the page's viewport (clientX, clientY), in points. */
+    float[] client(float rawX, float rawY) {
+        int[] loc = new int[2];
+        pageScroll.getLocationOnScreen(loc);
+        return new float[] {(rawX - loc[0]) / d, (rawY - loc[1] - headerShown()) / d};
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        // A touch elsewhere closes open swipe actions.
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && openSwipe != null && !openSwipe.hits(ev.getRawX(), ev.getRawY())) {
+            closeSwipes(null);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /** swipeRow returns the gestures of the row that shows text. */
+    Gestures.Row swipeRow(String text) {
+        for (View v : views.values()) {
+            if (!(v instanceof TernLabel) || !text.equals(((TernLabel) v).text.trim())) continue;
+            for (android.view.ViewParent p = v.getParent(); p instanceof AbsLayout && p != page; p = p.getParent()) {
+                if (((AbsLayout) p).hook instanceof Gestures.Row) return (Gestures.Row) ((AbsLayout) p).hook;
+            }
+        }
+        return null;
+    }
+
+    /** pullToRefresh starts the first refresh, as a pull would: for scripts. */
+    boolean pullToRefresh() {
+        if (pageScroll.refresher.node != 0) {
+            pageScroll.refresher.start();
+            return true;
+        }
+        for (View v : views.values()) {
+            if (v instanceof TernScroll && ((TernScroll) v).refresher.node != 0) {
+                ((TernScroll) v).refresher.start();
+                return true;
+            }
+        }
+        return false;
     }
 
     private void tappable(View v, boolean on) {
@@ -805,6 +1070,7 @@ public final class TernScreen extends FrameLayout {
     /** restyle follows the app's scheme in views that draw their own colors. */
     void restyle() {
         setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+        if (header != null) header.setTextColor(host.titleColor());
         for (View v : views.values()) {
             if (v instanceof TernCheck) {
                 ((TernCheck) v).tint = host.accent();

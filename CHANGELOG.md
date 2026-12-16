@@ -6,6 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-16
+
+### Added
+
+- CSS grid in the layout engine, for PDF documents and Tern Native: `display: grid` and `inline-grid`; `grid-template-columns` and `grid-template-rows` with lengths, percentages, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()`, `repeat()` with a count and `repeat(auto-fill | auto-fit, …)`; `grid-auto-rows`, `grid-auto-columns` and `grid-auto-flow` (`row`, `column`, `dense`); `gap`, `row-gap` and `column-gap`; placement with `grid-row`, `grid-column`, their `-start`/`-end` longhands, `grid-area`, `span` and negative lines; `grid-template-areas` with `grid-area: name` and the `grid-template` and `grid` shorthands; `justify-items`, `justify-self`, `align-items`, `align-self`, `justify-content` and `align-content` on grids. Tracks are sized as the CSS Grid algorithm sizes them (content sizes, spanning items, `fr`, stretched `auto` tracks). A grid on pages breaks between rows and moves a row that doesn't fit to the next page, as table rows do. Not supported: subgrid, masonry and named lines (docs/pdf.md, Grid). Tern UI's `Timeline` and `TraceWaterfall` now work natively.
+- Layout: `display: contents`: the element has no box, its children are laid out as its parent's.
+
+### Changed
+
+- Layout: `place-items`, `place-self` and `place-content` set their `align-*` and `justify-*` longhands, so `place-items` on a flex container now aligns its items as in browsers. Before, PDF documents ignored it on flex containers.
+- Tern Native: a gradient background that only draws hairlines (a color up to 2px, then `transparent`) shows no color instead of its first one.
+- Tern Native: the compiled JavaScript runtime is faster, mostly in what Svelte does per item of a long list. Calls pass their arguments without allocating, `fn.call(…)` calls `fn` directly, inline caches answer own properties and methods one prototype up without walking the chain and keep a second shape, proxies' traps are cached, numbers box without allocating for most values, comparisons with literals and `typeof`, bitwise tests and object literals compile to direct code, and `Map`/`Set` are an ordered hash table iterated without result objects. Deleting the first of 500 todos takes 1.9 ms in Go instead of 3.1 ms headless (M4), 2.3 instead of 3.7 ms on the iOS Simulator and 3.0 instead of 3.9 ms in the Android emulator; typing on the 1000-row screen is 40% faster, opening it 20%, and allocations per delete drop from 33k to 10k (docs/native.md, Numbers).
+
+### Fixed
+
+- Tern Native on Android: `<input type="password">` showed its text: the single-line setting replaced the password masking. It is masked as on iOS, also when the type changes at runtime (Tern UI's `KeyValueEditor` show/hide).
+- Tern Native: a control styled `opacity: 0` (Tern UI's `FileUpload` input over its drop zone) showed on Android, where file inputs, switches, sliders and shapes ignored `opacity` and `visibility: hidden`, and on iOS it took no taps, as UIKit skips views under 1% alpha, and a press made it visible. Both platforms now keep it invisible and tappable, as browsers do.
+
+## [1.32.0] - 2026-12-16
+
+### Added
+
+- Tern Native: Tern UI runs natively unchanged ([ADR 0036](docs/adr/0036-tern-ui-on-tern-native.md)). A generic top layer: modal dialogs become bottom sheets, an `AlertDialog` without fields the system alert (`data-native-role="cancel"`/`"destructive"` on its buttons), popovers (menus, listboxes, date pickers, popovers) are placed next to their anchors by Go as `float()` places them in a browser, and `position: fixed` elements (the toaster) stay on screen. Swiping a sheet down or tapping outside a popover closes it as Escape would. `layer` and `unlayer` patches on iOS and Android.
+- Tern Native: CSS for components: `::before`/`::after`, `:checked`, `:disabled`, `:popover-open`, `:modal`, percentage radii and heights, `translate`, `min()`/`max()`/`clamp()`, `box-shadow`, `appearance: none` on selects, the first color of gradients, and spinning animations. Live layout only; PDF output is unchanged.
+- Tern Native: `classList`, `dataset`, `instanceof` for element classes, `document` listeners, `window`/`self`, constraint validation, and no-op `scrollTo`/`scrollBy` in the renderer. Views carry their ARIA role and accessibility (see below).
+- Tern Native: accessibility for VoiceOver and TalkBack ([ADR 0037](docs/adr/0037-native-accessibility.md)). Go computes each element's role, name (`aria-labelledby`, `aria-label`, labels, `alt`, content), states (checked and mixed, selected, expanded, pressed, disabled, invalid, required, current), value and range, heading level, list position and hint (`aria-describedby`, `aria-errormessage`), and groups a button's or a row's text into one element; iOS maps them to traits, values, hints and adjustable sliders, Android to an `AccessibilityDelegate` (class names, checkable, state descriptions, `RangeInfo`, collection info, scroll actions). `aria-hidden` and `inert` content is hidden, a checkbox or radio button inside its label is read (and toggled) as the label, dialogs and popovers take the accessibility focus and give it back to their opener, `focus()` and `autofocus` move it, and live regions (`aria-live`, `alert`, `status`, Tern UI's toasts and `announce()`) are announced. Text follows the phone's text size (Dynamic Type, font scale) with a relayout when it changes; `prefers-reduced-motion` and `prefers-contrast` follow the phone. New `SetPreferences` in the generated package and `mobile.Bridge`; `announce` patches; `ax`, `activate`, `increment` and `decrement` steps in the dev hosts' scripts.
+- Tern Native: a click on a `<label>` checks its checkbox or radio button, as in a browser.
+- Tern Native on Android: the large title scrolls with the page and gives way to the bar's title, as iOS's collapses; pushes and pops slide like the platform's screens, and on Android 14 and newer the back gesture previews the pop (`OnBackAnimationCallback`).
+- Tern Native: heading levels for screen readers (iOS: the header trait, the level as value and `accessibilityTextHeadingLevel`; Android: in the state description), "Required" in iOS's hint, a modal element over the page hides the page and the bars from TalkBack, and TalkBack's set-progress action on Tern UI's range slider. The `ax` script step logs what TalkBack reads on Android too.
+- Tern Native: the hosts give memory back when the system asks (`onTrimMemory`, `didReceiveMemoryWarning`): Android drops the views kept for reuse, and both return the Go heap's unused memory (`TrimMemory` in the generated package, `Bridge.TrimMemory`).
+- `examples/ui` is also a native app (tern.json `mobile`, a More tab, an Account page with the account, team and billing blocks), with a headless test of the whole gallery through both engines and screenshots in `examples/ui/screenshots`. docs/ui.md has a Native section with every component's status.
+- `tern new -template native` (and the third choice in `tern new`'s questions): an app for the web, iOS and Android, styled with Tern UI: a list of notes loaded in Go, a note's page with a delete action, a form with a validated Go action that redirects to the list, and an About page, with a `mobile` section in `tern.json` (name, a `com.example.` bundle ID, the dev server, three tabs). Its README says how to run it with `go tool tern native dev` and `-android`. docs/native.md has a Getting started section; CI runs `scripts/test-template.sh native`. New projects' `.gitignore` also has `dist/`.
+
+### Changed
+
+- Tern Native: a view's `hdr` and `aria` fields are replaced by `role`, `a11y`, `ax`, `lv`, `av`, `ad`, `ar` and `as` (docs/native.md, Accessibility). The native user agent's root font size is `100%` of the text-size-scaled default instead of `16px`. `SetReducedMotion` is kept; the hosts call `SetPreferences`.
+
+### Fixed
+
+- Tern Native on iOS: switching to the first tab from the app (a form action's redirect to its page, from another tab) did nothing, as that patch has no tab number.
+- Tern Native on Android: memory the Go heap gave back still counted to the app until the system ran short, as Go uses `MADV_FREE` on Android; Android builds now use `madvdontneed=1`. native-todo in the emulator: 90–96 MB PSS two seconds after the bench instead of 101 MB.
+- Tern Native: deleting a todo from a list of 500 is about 12% faster (`Array.prototype.includes` and `indexOf` compare objects two words at a time, the loop Svelte's dependency tracking spends its time in).
+- Native layout: an `inline-flex` box's baseline is its first item's, so a line with a switch (a label after it) has its strut below, and the next block no longer touches it; `calc()` with more than two terms in `left`/`top` (Tern UI's switch thumb). Live layout only; PDF output is unchanged.
+- `tern native`: the iOS build retries from a clean derived-data directory when Xcode's build service crashes on a stale module.
+- native-todo's bench deletes todos with the rows' swipe action again (the delete button became one), on iOS and Android.
+- Native: number literals beyond a double's range (`1e400`, a minifier's `Infinity`) compiled to `null`, which made `RelativeTime` reschedule its timer forever.
+- Native: an exception in a `queueMicrotask` job is reported by the QuickJS dev engine as it is by the compiled bundle.
+- Native: the router no longer fails on a reload with a tab whose stack was never opened.
+- `Intl.DateTimeFormat` on the server and natively shows only the fields asked for (a weekday alone is "Mon").
+- `CodeEditor` keeps its textarea natively instead of loading CodeMirror.
+
+## [1.31.0] - 2026-12-16
+
 ### Added
 
 - Tern Native (experimental): Svelte apps as native iOS views. `@ternkit/tern/native` (renderer, `createNativeApp`, `buildNative` with a `bind:` rewrite), package `mobile` (incremental layout, nested views, virtualized scroll views) and the Swift host in `mobile/ios/TernNative`. See docs/native.md.
@@ -17,12 +70,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `fetch`, `setTimeout`, `setInterval` and `requestAnimationFrame` in both engines, backed by Go's `net/http` and timers through one host function; cookies persist in the app's container, so "Keep me signed in" survives a restart. The app needs no CSRF allowance: like any non-browser client it sends no `Origin`.
 - Tern Native: `<img>` as `UIImageView` with background loading and caching, sized by `width`/`height` attributes or CSS; `object-fit`; tappable links; `focus()`; screen media queries; `oklch()`, `oklab()` and `color-mix()`; `.native.svelte` variants; rewrites for `<svelte:head>`, `<svelte:window>`, transitions, `{@html}` and `on:` in the native build.
 - Tern Native: tern.json `mobile.server`, `tern native dev -server`, and the host's launch arguments `-TernServer`, `-TernVerbose` and `-TernScript` (scripted taps and typing for screenshots and smoke tests). A hot reload keeps the navigation stack.
+- Tern Native on Android: plain Android views from a Java host (`mobile/android/TernNative`), built with the SDK's tools without Gradle. `tern native dev -android` runs the dev host in an emulator or on a device; `tern native build -android` builds an APK.
+- Tern Native: dark mode follows the system on both platforms; tab bars from tern.json `mobile.tabs`, each with its own navigation stack; `data-native-bar` puts links and buttons in the navigation bar; a page's first `<h1>` becomes its large title.
+- Tern Native: `<select>`, growing `<textarea>`, range, checkbox switches and date and time inputs as native controls, all with `bind:value`; `position: absolute` and `relative`; SVG icons drawn natively; `@media (display-mode: native)` for native-only styles.
+- Tern Native: long lists (`{#each}` over more than 40 items) render their first 20 rows at once and the rest over the next ticks; the bundle's module code and font measurement run off the main thread at start; on iOS, queued work runs after the frame is committed.
+- Tern Native: gestures with each platform's recognizers, written as markup and DOM events so the same components work in a browser ([ADR 0035](docs/adr/0035-native-gestures-and-device-apis.md)): swipe actions on rows (`data-native-swipe`), long-press context menus (`data-native-contextmenu` and the `contextmenu` event), pull to refresh (`onrefresh`, ending when the handler's promise settles) and drags (Pointer Events). `examples/native-todo` swipes to delete and tick, has a long-press menu, pull to refresh and a card to drag; `examples/shelf` swipes to mark a link read or delete it.
+- Tern Native: `navigator.vibrate` vibrates on iOS and Android, and `@ternkit/tern/device` has `haptics` (impact, selection, notification), `pan` (drags with translation and velocity) and `native`, with web fallbacks. Android apps get the `VIBRATE` permission.
+- Tern Native: the web's device APIs on iOS and Android ([ADR 0035](docs/adr/0035-native-gestures-and-device-apis.md), milestone 2): `navigator.geolocation` (Core Location, `LocationManager`), `navigator.clipboard` text, `navigator.share` and `canShare`, `<input type="file">` with `accept`, `multiple` and `capture` (photo pickers, the camera, the file pickers) with `File`, `Blob`, `FileReader`, `URL.createObjectURL` and multipart `FormData` uploads, `localStorage` and `sessionStorage`, `navigator.onLine` with `online`/`offline` events, `navigator.language(s)` and `matchMedia` (`prefers-reduced-motion` follows the phone). The same code runs in a browser; `examples/native-todo` has a Gerät tab that uses each.
+- Tern Native: tern.json `mobile.permissions` (`location`, `camera`): the reason iOS shows, or `false` to leave the permission out. Builds add `NSLocationWhenInUseUsageDescription` and `NSCameraUsageDescription` with default reasons, and on Android `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` (asked for at first use) and `ACCESS_NETWORK_STATE`.
+- Tern Native: app config in tern.json's `mobile` section ([ADR 0035](docs/adr/0035-native-gestures-and-device-apis.md), milestone 3; docs/native.md, "App config"): `icon` (one image of at least 1024 pixels, scaled in Go to every iOS size and to Android's legacy and adaptive icons), `splash` (background, dark background, image and its width; iOS `UILaunchScreen`, Android's launch theme and the Android 12 splash screen), `orientation`, `version` as Android's `versionName`, `android.applicationId` and `android.versionCode`, and an escape hatch: `ios.info` (Info.plist values), `android.permissions`, `android.manifest` and `android.application` (XML). The config is checked before a build, with errors that name the key.
+- Tern Native: native modules (docs/native.md, "Native modules"): a Go package that exports a `module.Module` (package `mobile/module`) with functions and events, and Swift and Java glue (`TernModule` subclasses) in its `ios/` and `android/` folders. tern.json `mobile.modules` lists them; `tern native build` and `tern native dev` compile them in, add their permissions and manifest entries, and write TypeScript types to `.tern/native/modules.d.ts`. From Svelte, `nativeModule(name)` in `@ternkit/tern/device` returns an object with async functions and `on(event, fn)`, in both engines; in a browser calls reject with `NotSupportedError`. `examples/native-todo` has a battery module (Go, Swift and Java) on its Gerät tab.
+- Tern Native: `secureStorage` in `@ternkit/tern/device` (`get`, `set`, `remove`, `keys`, `clear`, a `change` event): the Keychain on iOS, an Android Keystore key encrypting `SharedPreferences` on Android, built as a native module (`mobile/modules/securestorage`) that every app includes.
+- Tern Native: store builds and uploads ([ADR 0035](docs/adr/0035-native-gestures-and-device-apis.md), milestone 5; docs/native.md, "Releasing to the stores"). `tern native build -release` archives and exports an `.ipa` (`-method app-store-connect`, `ad-hoc`, `development`, `enterprise`; automatic signing with `-team`, or manual with `-identity` and `-profile`; `-unsigned` for CI), after checking that the keychain and the Mac have a fitting certificate and profile; `-android -release` makes an App Bundle (assembled from aapt2's proto output, without bundletool or Gradle) and an APK, both signed with the upload key from `TERN_ANDROID_KEYSTORE*` settings. `tern native keystore` makes an upload key. `tern native doctor` checks icons, usage descriptions, debug flags, App Transport Security, push environments, build numbers, the privacy manifest and signing; store builds run it too. `tern native submit` uploads the `.ipa` with altool and an App Store Connect API key, or the `.aab` to a Google Play track through the Android Publisher API with a service account; `-dry-run` checks without uploading. `-build-number` sets the build for CI.
+- Tern Native: every iOS build has a privacy manifest (`PrivacyInfo.xcprivacy`) with Tern's required-reason APIs, its modules' (`module.IOS.PrivacyAPIs`) and the app's (`mobile.ios.privacy`).
+- Tern Native: `mobile.permissions` takes the permissions native modules declare besides `location` and `camera`; an unknown name is an error that lists the known ones.
+- Tern Native: notifications and push ([ADR 0035](docs/adr/0035-native-gestures-and-device-apis.md), milestone 4; docs/native.md, "Notifications and push"). The web's `Notification` API natively (`requestPermission`, `permission`, `new Notification` with `tag` and `data`, click events) with `UNUserNotificationCenter` and Android's `NotificationManager` (`POST_NOTIFICATIONS` on Android 13); `notifications` in `@ternkit/tern/device` with `notificationclick` and `push` events and `schedule` for notifications later (the web has no API for it: `NotSupportedError` in a browser); `pushManager`, shaped like the Push API's `PushManager`, whose subscriptions' endpoints are APNs device URLs on iOS and UnifiedPush (Web Push) endpoints on Android, without Firebase. A tap navigates an app with pages to the push's `url`. tern.json `mobile.push` adds the `aps-environment` entitlement and the UnifiedPush receiver. `examples/native-todo` has a Mitteilungen card on its Gerät tab.
+- Package `push`: push notifications from the server to browsers (Web Push with VAPID and RFC 8291 encryption, through `safehttp`), iOS (APNs over HTTP/2 with `.p8` token authentication) and Android (UnifiedPush, or FCM HTTP v1 with a service account) through one `Send`; keys as settings secrets (`PUSH_*`), `push.ErrGone` for subscriptions to delete, and `push.Job` for a jobs queue with retries. `push/webpush` encrypts and decrypts Web Push messages. See docs/push.md.
+- bench/native-vs-rn: Tern Native measured against a React Native twin of examples/native-todo on the iOS Simulator, the Android emulator and an iPhone 15 Pro. See docs/native-vs-react-native.md.
 
 ### Fixed
 
+- Tern Native on Android: the native library is linked for 16 KB memory pages, which Google Play requires of apps for Android 15 and later; it was aligned to 4 KB.
+- Tern Native: the `hidden` attribute hides an element, and a boolean attribute Svelte sets to `false` (`disabled={false}`) is removed rather than set to "false", which matched `[disabled]`.
+- Tern Native: pseudo-classes about the element alone, such as `:disabled` or `:hover`, no longer turn off the sharing of computed styles, which made a 1000-row list take six times as long and twice the memory.
+- Tern Native on Android: `<img>` loads images that aren't in the cache yet (an empty bitmap counted as loaded).
 - Tern Native: the renderer and package `mobile` forget removed nodes and emptied fragments, so a long-running app no longer keeps every node it made.
 - Native JS runtime: iterating a Proxy of an array, such as a Svelte `$state` list in `{#each}`, no longer copies the whole array on every step.
+- Native JS runtime: `Array.isArray` sees through a Proxy of an array, and array methods on a Proxy follow the spec instead of reading one element at a time through the proxy.
+- Tern Native: a filtered `{#each}` that shows nothing no longer fails with "insert of unknown node".
 - Layout: an intrinsic width no longer takes a percentage `max-width` as 0 (a `max-width: 100%` button in a flex row collapsed), and a single-line flex container fills its `min-height`, so `align-items: center` centers in it.
+- Tern Native: `tern native build` signs Simulator builds ad hoc instead of not at all, so the Keychain works there.
+- Tern Native: `tern native dev` builds its dev host when the user's cache directory is a symbolic link to another disk; Swift's module scanner crashed on the two paths.
 
 ## [1.30.0] - 2026-12-14
 
@@ -758,7 +836,10 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.30.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.33.0...HEAD
+[1.33.0]: https://github.com/Unfield/Tern/releases/tag/v1.33.0
+[1.32.0]: https://github.com/Unfield/Tern/releases/tag/v1.32.0
+[1.31.0]: https://github.com/Unfield/Tern/releases/tag/v1.31.0
 [1.30.0]: https://github.com/Unfield/Tern/releases/tag/v1.30.0
 [1.29.0]: https://github.com/Unfield/Tern/releases/tag/v1.29.0
 [1.28.0]: https://github.com/Unfield/Tern/releases/tag/v1.28.0

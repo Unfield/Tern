@@ -198,7 +198,7 @@ func (l *layouter) atomicSize(b *box, cw float64) (w, h, base float64, hasBase b
 	// edge. Pages keep the bottom edge, as they always have.
 	if l.live != nil && rec.set && b.kind != kImage && !b.st.clips() {
 		base, hasBase = rec.last+m[Top], true
-		if b.st.isFlex() {
+		if b.st.isFlex() || b.st.isGrid() {
 			base = rec.first + m[Top]
 		}
 	}

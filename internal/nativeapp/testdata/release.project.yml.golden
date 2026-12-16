@@ -10,30 +10,40 @@ targets:
     sources:
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNative"
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernApp"
+      - path: "/tern/mobile/modules/securestorage/ios"
+      - path: "/app/native/scanner/ios"
       - path: "/app/ios/Extra"
+      - path: Assets.xcassets
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - framework: Ternnative.xcframework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.example.todos"
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: "7"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: App.entitlements
+      properties:
+        aps-environment: "development"
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: "My Todos"
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
-        # 120 Hz on ProMotion iPhones.
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {"UIColorName":"LaunchBackground","UIImageName":"LaunchImage","UIImageRespectsSafeAreaInsets":true}
         CADisableMinimumFrameDurationOnPhone: true
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        TernSetup: $(PRODUCT_MODULE_NAME).TernSetup
-        UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
-          UISceneConfigurations:
-            UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Default
-                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).TernSceneDelegate
+        UISupportedInterfaceOrientations: ["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]
+        TernSetup: "$(PRODUCT_MODULE_NAME).TernSetup"
+        UIApplicationSceneManifest: {"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Default","UISceneDelegateClassName":"$(PRODUCT_MODULE_NAME).TernSceneDelegate"}]}}
+        NSLocationWhenInUseUsageDescription: "The app shows your location when you ask for it."
+        NSBluetoothAlwaysUsageDescription: "Verbindet den Scanner."
+        UIBackgroundModes: ["bluetooth-central","remote-notification","audio"]
+        TernModules: {"scanner":"$(PRODUCT_MODULE_NAME).ScannerModule","secureStorage":"$(PRODUCT_MODULE_NAME).SecureStorageModule"}
+        TernPushEnvironment: "development"
+        ITSAppUsesNonExemptEncryption: false

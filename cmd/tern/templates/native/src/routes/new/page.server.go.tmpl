@@ -1,0 +1,33 @@
+// Package new is the form that writes a note.
+package newnote
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/Unfield/Tern/kit"
+
+	"{{.Module}}/internal/notes"
+)
+
+var Access = kit.Public
+
+// NewNote is the form. Its tags are the rules: kit.FormAction checks them
+// on the server, and Tern UI's Form the same rules as the user types.
+type NewNote struct {
+	Title string `form:"title" validate:"required,max=100" label:"Title"`
+	Body  string `form:"body" validate:"max=2000" label:"Note"`
+}
+
+var Actions = kit.Actions{
+	"default": kit.FormAction(func(ctx *kit.Ctx, in NewNote) (struct{}, error) {
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			return struct{}{}, kit.FieldError("title", "Give the note a title.")
+		}
+		notes.Add(title, strings.TrimSpace(in.Body))
+		// Back to the list, which shows the new note first. In the app,
+		// a redirect to a tab's page shows that tab.
+		return struct{}{}, kit.Redirect(http.StatusSeeOther, "/")
+	}),
+}

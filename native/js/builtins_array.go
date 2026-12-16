@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unsafe"
 )
 
 // NewArray makes an array holding elems (which it keeps).
@@ -27,11 +28,7 @@ func IsArray(v Value) bool {
 func search(a []Value, from int, x Value) int {
 	switch v := x.(type) {
 	case *Object:
-		for i := from; i < len(a); i++ {
-			if o, ok := a[i].(*Object); ok && o == v {
-				return i
-			}
-		}
+		return searchWords(a, from, x)
 	case string:
 		for i := from; i < len(a); i++ {
 			if s, ok := a[i].(string); ok && s == v {
@@ -49,6 +46,33 @@ func search(a []Value, from int, x Value) int {
 			if StrictEquals(a[i], x) {
 				return i
 			}
+		}
+	}
+	return -1
+}
+
+// searchWords is search for a pointer (an *Object): equal values have
+// the same two words, so it compares those, four elements a step, without
+// a type switch. Svelte's dependency tracking searches arrays of a
+// thousand signals for each of a thousand (includes in its loops over
+// a reaction's dependencies), which makes this the hot loop of a list
+// update.
+func searchWords(a []Value, from int, x Value) int {
+	if from >= len(a) {
+		return -1
+	}
+	w := unsafe.Slice((*eface)(unsafe.Pointer(unsafe.SliceData(a))), len(a))
+	v := *(*eface)(unsafe.Pointer(&x))
+	i := from
+	for ; i+4 <= len(w); i += 4 {
+		q := w[i : i+4 : i+4]
+		if q[0].data == v.data || q[1].data == v.data || q[2].data == v.data || q[3].data == v.data {
+			break
+		}
+	}
+	for ; i < len(w); i++ {
+		if w[i].data == v.data && w[i].typ == v.typ {
+			return i
 		}
 	}
 	return -1

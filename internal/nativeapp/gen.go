@@ -482,6 +482,10 @@ func Stats() string { return bridge.Stats() }
 // Memory reports the Go heap, as JSON, in megabytes.
 func Memory() string { return bridge.Memory() }
 
+// TrimMemory returns the memory the Go heap doesn't use to the system;
+// the host calls it when the system asks the app for memory.
+func TrimMemory() { bridge.TrimMemory() }
+
 // FontCount returns how many Go fonts views may name.
 func FontCount() int { return bridge.FontCount() }
 

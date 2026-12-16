@@ -402,6 +402,11 @@ func (b *Bridge) Memory() string {
 	return string(out)
 }
 
+// TrimMemory returns the memory the Go heap doesn't use to the system
+// now: the host calls it when the system runs low on memory or the app
+// goes to the background.
+func (b *Bridge) TrimMemory() { b.trim.trim() }
+
 // FontCount returns how many Go fonts views may name; the host registers
 // them (FontKey, FontData) before it applies patches.
 func (b *Bridge) FontCount() int { return len(b.fonts) }

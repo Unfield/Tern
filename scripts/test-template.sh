@@ -7,7 +7,7 @@ set -euo pipefail
 template="${1:-minimal}"
 shift || true # the rest are flags for tern new, such as -ui
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-work="$(mktemp -d)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/tern-template.XXXXXX")"
 cleanup() {
 	status=$?
 	# Only the server: "kill 0" would end the whole process group.
@@ -91,6 +91,17 @@ saas)
 	grep -q 'From CI' <<<"$(curl -fs -b "$jar" "http://localhost:$port/projects")" || { echo "the project isn't listed"; exit 1; }
 	grep -q 'Two-step sign-in' <<<"$(curl -fs -b "$jar" "http://localhost:$port/settings/security")" || { echo "the security page is missing"; exit 1; }
 	grep -qE 'link"?[=:]"?http' "$work/server.log" || { echo "the verification email's link wasn't logged"; exit 1; }
+	;;
+native)
+	grep -q 'Groceries' <<<"$html" || { echo "the seeded notes aren't listed"; exit 1; }
+	grep -q '<h1[^>]*>Welcome</h1>' <<<"$(curl -fs "http://localhost:$port/notes/1")" || { echo "the note's page is missing"; exit 1; }
+	[ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$port/notes/999")" = 404 ] || { echo "an unknown note isn't a 404"; exit 1; }
+	origin="Origin: http://localhost:$port"
+	created="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "$origin" -d 'title=From+CI&body=made+by+the+template+test' "http://localhost:$port/new")"
+	[ "$created" = "303 http://localhost:$port/" ] || { echo "creating a note failed: $created"; exit 1; }
+	grep -q 'From CI' <<<"$(curl -fs "http://localhost:$port/")" || { echo "the new note isn't listed"; exit 1; }
+	[ "$(curl -s -o /dev/null -w '%{http_code}' -H "$origin" -d 'title=' "http://localhost:$port/new")" = 400 ] || { echo "validation failed"; exit 1; }
+	grep -q '"bundleId": "com.example.app"' tern.json || { echo "tern.json has no bundle ID"; exit 1; }
 	;;
 esac
 

@@ -107,6 +107,36 @@ final class A11y {
         return null;
     }
 
+    /** dump describes what TalkBack reads under v, one node a line: its
+     * text, class, state and hint (the dev host's ax step). */
+    static String dump(View v) {
+        StringBuilder b = new StringBuilder();
+        dump(v, b);
+        return b.toString();
+    }
+
+    private static void dump(View v, StringBuilder b) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return;
+        if (v.isImportantForAccessibility() && v.isShown()) {
+            AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+            CharSequence text = info.getContentDescription() != null ? info.getContentDescription() : info.getText();
+            if (text != null && text.length() > 0 || info.isHeading() || info.getStateDescription() != null) {
+                b.append('"').append(text == null ? "" : text).append('"');
+                if (info.getClassName() != null) b.append(" <").append(info.getClassName()).append('>');
+                if (info.isHeading()) b.append(" [heading]");
+                if (info.getStateDescription() != null) b.append(" state=").append(info.getStateDescription());
+                if (info.getHintText() != null) b.append(" hint=").append(info.getHintText());
+                b.append('\n');
+            }
+            if (v instanceof AbsLayout && ((AbsLayout) v).leaf) return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) dump(g.getChildAt(i), b);
+        }
+    }
+
     /** find returns the view under v TalkBack reads as label. */
     static View find(View v, String label) {
         if (v.getVisibility() != View.VISIBLE) return null;
@@ -153,6 +183,9 @@ final class A11y {
             if ((ax & MIXED) != 0) state.add("partially checked");
             if ((ax & CURRENT) != 0) state.add("current");
             if ((ax & REQUIRED) != 0) state.add("required");
+            // AccessibilityNodeInfo has no heading level: TalkBack reads it
+            // as the state, before "Heading".
+            if (role.equals("heading") && s.lv > 0) state.add("level " + s.lv);
             boolean range = s.ar != null && !s.ar.isEmpty();
             if (s.av != null && !s.av.isEmpty() && !(host instanceof EditText)) state.add(0, s.av);
             if (!state.isEmpty()) info.setStateDescription(String.join(", ", state));
@@ -200,6 +233,10 @@ final class A11y {
             if ((ax & ADJUSTABLE) != 0) {
                 info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD);
                 info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD);
+                // TalkBack adjusts a SeekBar with a range by setting its
+                // progress where the node offers it (and Voice Access
+                // sets values): it moves by arrow keys too.
+                if (range && !(host instanceof TernSlider)) info.addAction(AccessibilityAction.ACTION_SET_PROGRESS);
             }
         }
 
@@ -210,8 +247,24 @@ final class A11y {
                 int ax = s.ax;
                 if ((ax & ADJUSTABLE) != 0 && (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
                     boolean up = action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
-                    String key = (ax & VERTICAL) != 0 ? (up ? "ArrowUp" : "ArrowDown") : (up ? "ArrowRight" : "ArrowLeft");
-                    screen.key(s.n, key);
+                    screen.key(s.n, arrow(ax, up));
+                    afterAdjust(host);
+                    return true;
+                }
+                if ((ax & ADJUSTABLE) != 0 && action == android.R.id.accessibilityActionSetProgress && args != null) {
+                    // Arrow keys until the value reaches the one asked
+                    // for, as a keyboard user would press them.
+                    float want = args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, Float.NaN);
+                    float now = now(s);
+                    if (Float.isNaN(want) || Float.isNaN(now)) return false;
+                    boolean up = want > now;
+                    for (int i = 0; i < 1000 && (up ? now < want : now > want); i++) {
+                        screen.key(s.n, arrow(ax, up));
+                        float next = now(spec);
+                        if (Float.isNaN(next) || next == now) break;
+                        now = next;
+                    }
+                    afterAdjust(host);
                     return true;
                 }
                 if ((action == AccessibilityNodeInfo.ACTION_EXPAND && (ax & COLLAPSED) != 0)
@@ -223,6 +276,31 @@ final class A11y {
             }
             return super.performAccessibilityAction(host, action, args);
         }
+    }
+
+    private static String arrow(int ax, boolean up) {
+        return (ax & VERTICAL) != 0 ? (up ? "ArrowUp" : "ArrowDown") : (up ? "ArrowRight" : "ArrowLeft");
+    }
+
+    /** now is a slider's value from its range ("min max now"). */
+    private static float now(Spec s) {
+        if (s == null || s.ar == null) return Float.NaN;
+        String[] r = s.ar.split(" ");
+        try {
+            return r.length == 3 ? Float.parseFloat(r[2]) : Float.NaN;
+        } catch (NumberFormatException e) {
+            return Float.NaN;
+        }
+    }
+
+    /** afterAdjust tells TalkBack the slider's value changed, so it reads
+     * the new value and draws its focus where the slider now is. */
+    private static void afterAdjust(View host) {
+        host.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED);
+        android.view.accessibility.AccessibilityEvent e = android.view.accessibility.AccessibilityEvent.obtain(
+                android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        e.setContentChangeTypes(android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_STATE_DESCRIPTION);
+        host.sendAccessibilityEventUnchecked(e);
     }
 
     /** className is the Android widget TalkBack announces for a role. */

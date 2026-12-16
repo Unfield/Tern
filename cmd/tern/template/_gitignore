@@ -1,6 +1,7 @@
 node_modules/
 /build/
 .tern/
+dist/
 tern.gen.go
 tern_native.gen.go
 .env

@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -74,18 +75,98 @@ public final class TernScreen extends FrameLayout {
         page.contentH = 0;
         pageScroll.addView(page, new ScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(pageScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled(0, v));
+        pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            followHeader();
+            scrolled(0, v);
+        });
         setBackgroundColor(host.background());
         layers = new Layers(this);
     }
+
+    // The large title: a stack's first screen with a title shows it big
+    // above the page, in the page scroll's top padding, and it scrolls away
+    // under the bar as the page scrolls, where the bar's own title takes
+    // over (TernHost.followTitle), as a large top app bar collapses. The
+    // padding keeps the page's viewport (Go's layout) the same size, so
+    // collapsing lays nothing out again: Go sees the page's offset less the
+    // header's height (pageY).
+
+    /** The large title's view, or null while the screen has none. */
+    TextView header;
+
+    /** largeTitle shows title as the screen's large title; null hides it. */
+    void largeTitle(String title) {
+        if (title == null || title.isEmpty()) {
+            if (header == null) return;
+            int top = headerHeight();
+            removeView(header);
+            header = null;
+            pagePadding();
+            if (pageScroll.getScrollY() > 0) pageScroll.scrollBy(0, -Math.min(top, pageScroll.getScrollY()));
+            followHeader();
+            return;
+        }
+        if (header == null) {
+            header = new TextView(getContext());
+            header.setSingleLine(true);
+            header.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            header.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 30);
+            header.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 700, false));
+            header.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.START);
+            header.setPadding(Math.round(16 * d), 0, Math.round(16 * d), Math.round(6 * d));
+            header.setAccessibilityHeading(true);
+            addView(header, indexOfChild(pageScroll) + 1, new LayoutParams(LayoutParams.MATCH_PARENT, Math.round(HEADER * d)));
+            pagePadding();
+        }
+        header.setTextColor(host.titleColor());
+        if (!title.contentEquals(header.getText())) header.setText(title);
+        followHeader();
+    }
+
+    /** The large title's height, in dp. */
+    static final float HEADER = 56;
+
+    int headerHeight() { return header == null ? 0 : Math.round(HEADER * d); }
+
+    private int keyboardPx;
+
+    private void pagePadding() {
+        int top = headerHeight();
+        if (pageScroll.getPaddingTop() != top || pageScroll.getPaddingBottom() != keyboardPx) {
+            pageScroll.setPadding(0, top, 0, keyboardPx);
+        }
+    }
+
+    /** headerShown is how much of the large title shows, in pixels. */
+    int headerShown() {
+        return Math.max(0, headerHeight() - pageScroll.getScrollY());
+    }
+
+    /** followHeader moves the large title with the page, and the popovers'
+     * overlay with the page's viewport. */
+    void followHeader() {
+        int shown = headerShown();
+        if (header != null) header.setTranslationY(-pageScroll.getScrollY());
+        if (layers.overlay != null) layers.overlay.setTranslationY(shown);
+        if (host.shownScreen() == this) host.followTitle(this);
+    }
+
+    /** pageY is the page scroll's offset as Go counts it: from the top of
+     * the page, below the large title. */
+    int pageY(int scrollY) { return Math.max(0, scrollY - headerHeight()); }
+
+    /** scrollY is where the page scroll goes for Go's offset y (pixels):
+     * the top shows the large title again. */
+    int scrollY(int y) { return y <= 0 ? 0 : y + headerHeight(); }
 
     /** The views of the screen. */
     public Map<String, View> views() { return views; }
 
     /** keyboard makes room under the page for the keyboard, px high. */
     void keyboard(int px) {
-        if (pageScroll.getPaddingBottom() == px) return;
-        pageScroll.setPadding(0, 0, 0, px);
+        if (keyboardPx == px) return;
+        keyboardPx = px;
+        pagePadding();
         if (px > 0) {
             View f = findFocus();
             if (f != null) post(() -> {
@@ -103,7 +184,8 @@ public final class TernScreen extends FrameLayout {
     private void settle() {
         for (Map.Entry<Integer, View> e : new ArrayList<>(moving.entrySet())) {
             float[] last = reported.get(e.getKey());
-            float x = e.getValue().getScrollX() / d, y = e.getValue().getScrollY() / d;
+            View sv = e.getValue();
+            float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
             if (last == null || last[0] != x || last[1] != y) reportScroll(e.getKey(), x, y);
         }
         moving.clear();
@@ -112,7 +194,7 @@ public final class TernScreen extends FrameLayout {
     void scrolled(int node, View sv) {
         if (applying) return;
         if (openSwipe != null) closeSwipes(null);
-        float x = sv.getScrollX() / d, y = sv.getScrollY() / d;
+        float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
         float[] last = reported.get(node);
         if (last == null) last = new float[2];
         float step = Math.max(40, Math.min(sv.getWidth(), sv.getHeight()) / d / 4);
@@ -236,7 +318,7 @@ public final class TernScreen extends FrameLayout {
                         reported.put(((Scroller) v).node(), new float[] {(float) p.dx, (float) p.dy});
                     }
                 } else {
-                    pageScroll.scrollTo(x, y);
+                    pageScroll.scrollTo(x, scrollY(y));
                     reported.put(0, new float[] {(float) p.dx, (float) p.dy});
                 }
                 break;
@@ -383,7 +465,10 @@ public final class TernScreen extends FrameLayout {
             if (views.get(key) == v) views.remove(key);
         }
         String k = kindOf(v);
-        if (k.equals("text") || k.equals("box") || k.equals("rect")) {
+        // A view TalkBack has its focus on isn't reused for another
+        // element: TalkBack's next action on it, often right after a
+        // scroll moved the rows, would reach that element.
+        if ((k.equals("text") || k.equals("box") || k.equals("rect")) && !v.isAccessibilityFocused()) {
             ArrayList<View> list = pool.get(k);
             if (list == null) pool.put(k, list = new ArrayList<>());
             if (list.size() < 300) {
@@ -401,6 +486,9 @@ public final class TernScreen extends FrameLayout {
             }
         }
     }
+
+    /** trimPool lets the views kept for reuse go. */
+    void trimPool() { pool.clear(); }
 
     private static String kindOf(View v) {
         if (v instanceof TernView) return ((TernView) v).kind();
@@ -896,7 +984,7 @@ public final class TernScreen extends FrameLayout {
     float[] client(float rawX, float rawY) {
         int[] loc = new int[2];
         pageScroll.getLocationOnScreen(loc);
-        return new float[] {(rawX - loc[0]) / d, (rawY - loc[1]) / d};
+        return new float[] {(rawX - loc[0]) / d, (rawY - loc[1] - headerShown()) / d};
     }
 
     @Override
@@ -969,6 +1057,7 @@ public final class TernScreen extends FrameLayout {
     /** restyle follows the app's scheme in views that draw their own colors. */
     void restyle() {
         setBackgroundColor(pageBg != 0 ? pageBg : host.background());
+        if (header != null) header.setTextColor(host.titleColor());
         for (View v : views.values()) {
             if (v instanceof TernCheck) {
                 ((TernCheck) v).tint = host.accent();

@@ -43,7 +43,10 @@ extension TernScreen {
         }
         let role = s.role ?? ""
         let label = (s.a11y ?? "").isEmpty ? nil : s.a11y
-        let hint = (s.ad ?? "").isEmpty ? nil : s.ad
+        // UIKit has no required state: VoiceOver reads it in the hint,
+        // after the name, the value and the traits.
+        var hint = (s.ad ?? "").isEmpty ? nil : s.ad
+        if ax.contains(.required) { hint = hint.map { "Required. " + $0 } ?? "Required" }
         switch v {
         case let b as TernBox:
             b.screen = self
@@ -56,6 +59,7 @@ extension TernScreen {
             b.accessibilityHint = element ? hint : nil
             b.accessibilityValue = element ? value(role, ax, s) : nil
             b.accessibilityTraits = element ? traits(role, ax) : (role == "tablist" ? .tabBar : [])
+            heading(b, element && role == "heading" ? s.lv ?? 0 : 0, label)
             b.accessibilityContainerType = element ? .none : container(role, label != nil)
             expanded(b, ax)
         case let sc as TernScroll:
@@ -149,6 +153,25 @@ extension TernScreen {
             return named ? .semanticGroup : .none
         default:
             return .none
+        }
+    }
+
+    /// heading gives a heading its level. VoiceOver's rotor moves by the
+    /// header trait; UIKit has no heading level for a view, so the level
+    /// is the value ("Fields, heading, level 2", where Safari reads
+    /// "heading level 2, Fields") and the label carries it as the
+    /// accessibility text attribute too.
+    private func heading(_ v: UIView, _ level: Int, _ label: String?) {
+        guard level > 0, let label else {
+            if v.accessibilityAttributedLabel?.attribute(.accessibilityTextHeadingLevel, at: 0, effectiveRange: nil) != nil {
+                v.accessibilityAttributedLabel = nil
+                v.accessibilityLabel = label
+            }
+            return
+        }
+        if v.accessibilityValue == nil { v.accessibilityValue = "level \(level)" }
+        if !label.isEmpty {
+            v.accessibilityAttributedLabel = NSAttributedString(string: label, attributes: [.accessibilityTextHeadingLevel: level])
         }
     }
 

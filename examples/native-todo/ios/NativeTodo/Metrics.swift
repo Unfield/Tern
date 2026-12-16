@@ -135,9 +135,10 @@ final class Bench {
             }
         }
         var deletes: [(Double, Double, Int)] = []
+        // The delete button is the rows' swipe action.
         for _ in 0..<5 {
-            if let del = sorted(TernButton.self).first(where: { $0.accessibilityLabel == "×" }) {
-                deletes.append(host.send(del.node, "click"))
+            if let node = host.swipeAction("Löschen") {
+                deletes.append(host.send(node, "click"))
             }
         }
         report("todos toggle", toggles)

@@ -1,0 +1,7 @@
+# Build output and results go to OUT on the external drive (run.sh); these
+# keep stray local runs out of git.
+hermes-host*
+*.hbc
+*.pprof
+*.traces
+trace*.txt

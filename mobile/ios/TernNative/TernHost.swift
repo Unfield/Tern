@@ -1492,7 +1492,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.layer.borderWidth = s.bw ?? 0
         v.layer.borderColor = (s.bw ?? 0) > 0 ? color(s.bc).cgColor : nil
         edges(v, s.be, frame.size)
-        v.alpha = 1 - (s.fd ?? 0)
+        let alpha = 1 - (s.fd ?? 0)
+        if let b = v as? TernButton {
+            b.base = alpha
+        } else if let f = v as? TernFileButton {
+            f.base = alpha
+        } else {
+            v.alpha = alpha
+        }
         v.isHidden = s.hd ?? false
         v.clipsToBounds = s.cl ?? false
         spin(v, s.sp ?? 0)

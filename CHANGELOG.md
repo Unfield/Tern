@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Layout: `place-items`, `place-self` and `place-content` set their `align-*` and `justify-*` longhands, so `place-items` on a flex container now aligns its items as in browsers. Before, PDF documents ignored it on flex containers.
 - Tern Native: a gradient background that only draws hairlines (a color up to 2px, then `transparent`) shows no color instead of its first one.
 
+### Fixed
+
+- Tern Native on Android: `<input type="password">` showed its text: the single-line setting replaced the password masking. It is masked as on iOS, also when the type changes at runtime (Tern UI's `KeyValueEditor` show/hide).
+- Tern Native: a control styled `opacity: 0` (Tern UI's `FileUpload` input over its drop zone) showed on Android, where file inputs, switches, sliders and shapes ignored `opacity` and `visibility: hidden`, and on iOS it took no taps, as UIKit skips views under 1% alpha, and a press made it visible. Both platforms now keep it invisible and tappable, as browsers do.
+
 ## [1.32.0] - 2026-12-16
 
 ### Added

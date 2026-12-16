@@ -100,9 +100,23 @@ public final class TernButton: UIControl, TernView {
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The alpha the CSS gives it (opacity); a press dims it from there.
+    var base: CGFloat = 1 { didSet { alpha = isHighlighted ? base * 0.6 : base } }
     public override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.6 : 1 }
+        didSet { alpha = isHighlighted ? base * 0.6 : base }
     }
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
+    }
+}
+
+/// transparentHit is hitTest for a control styled opacity: 0, such as a
+/// file input laid over a drop zone or a checkbox under a drawn one: it is
+/// invisible, as in a browser, and still takes taps, which UIKit gives no
+/// view under 0.01 alpha.
+func transparentHit(_ v: UIView, _ point: CGPoint, _ event: UIEvent?) -> UIView? {
+    guard v.alpha < 0.01, !v.isHidden, v.isUserInteractionEnabled, v.point(inside: point, with: event) else { return nil }
+    return v
 }
 
 /// A checkbox or radio button.
@@ -146,6 +160,9 @@ public final class TernCheck: UIControl, TernView {
     // A finger is bigger than a checkbox.
     public override func point(inside p: CGPoint, with event: UIEvent?) -> Bool {
         bounds.insetBy(dx: min(0, bounds.width - 44) / 2, dy: min(0, bounds.height - 44) / 2).contains(p)
+    }
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
     }
 }
 

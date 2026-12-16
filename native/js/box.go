@@ -28,9 +28,13 @@ type eface struct {
 }
 
 var (
-	stringType  = typeOf(any(""))
-	float64Type = typeOf(any(float64(0)))
-	emptyString = Value("")
+	stringType   = typeOf(any(""))
+	float64Type  = typeOf(any(float64(0)))
+	objectType   = typeOf(any((*Object)(nil)))
+	symbolType   = typeOf(any((*Symbol)(nil)))
+	undefinedTyp = typeOf(Undefined)
+	nullTyp      = typeOf(Null)
+	emptyString  = Value("")
 )
 
 func typeOf(v any) unsafe.Pointer { return (*eface)(unsafe.Pointer(&v)).typ }

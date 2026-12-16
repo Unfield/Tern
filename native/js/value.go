@@ -15,6 +15,7 @@ package js
 import (
 	"math"
 	"math/big"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -59,7 +60,44 @@ var (
 )
 
 // IsNullish reports whether v is undefined or null.
-func IsNullish(v Value) bool { return v == Undefined || v == Null }
+func IsNullish(v Value) bool {
+	switch v.(type) {
+	case undefinedType, nullType:
+		return true
+	}
+	return false
+}
+
+// IsUndefined is v === undefined. Comparing the interfaces would call
+// the runtime's equality for the empty struct; this compares types.
+func IsUndefined(v Value) bool {
+	_, ok := v.(undefinedType)
+	return ok
+}
+
+// IsNull is v === null.
+func IsNull(v Value) bool {
+	_, ok := v.(nullType)
+	return ok
+}
+
+// IsNumber is v === n for a number literal n.
+func IsNumber(v Value, n float64) bool {
+	f, ok := v.(float64)
+	return ok && f == n
+}
+
+// IsString is v === s for a string literal s.
+func IsString(v Value, s string) bool {
+	x, ok := v.(string)
+	return ok && x == s
+}
+
+// IsBool is v === b for true or false.
+func IsBool(v Value, b bool) bool {
+	x, ok := v.(bool)
+	return ok && x == b
+}
 
 // Typeof is the typeof operator.
 func Typeof(v Value) string {
@@ -85,6 +123,40 @@ func Typeof(v Value) string {
 		return "object"
 	}
 	panic(TypeErrorf("unknown value of Go type %T", v))
+}
+
+// typeof's results as Values, made once: a string put in an interface
+// allocates.
+var (
+	tUndefined Value = "undefined"
+	tObject    Value = "object"
+	tBoolean   Value = "boolean"
+	tNumber    Value = "number"
+	tString    Value = "string"
+	tSymbol    Value = "symbol"
+	tBigint    Value = "bigint"
+	tFunction  Value = "function"
+)
+
+// TypeofValue is Typeof as a Value, for typeof whose result is kept.
+func TypeofValue(v Value) Value {
+	switch Typeof(v) {
+	case "undefined":
+		return tUndefined
+	case "object":
+		return tObject
+	case "boolean":
+		return tBoolean
+	case "number":
+		return tNumber
+	case "string":
+		return tString
+	case "symbol":
+		return tSymbol
+	case "bigint":
+		return tBigint
+	}
+	return tFunction
 }
 
 // Truthy is ToBoolean.
@@ -120,11 +192,35 @@ var boxedInts = func() []Value {
 }()
 
 // Box makes a number a Value, without allocating for small integers.
+// Other numbers come from boxCache when they were boxed recently.
 func Box(f float64) Value {
 	if i := int(f); float64(i) == f && i >= 0 && i < len(boxedInts) && (i != 0 || !math.Signbit(f)) {
 		return boxedInts[i]
 	}
-	return f
+	return boxCached(f)
+}
+
+// boxCache holds recently boxed numbers, by a hash of their bits. Code
+// computes the same few numbers over and over (Svelte's flags, such as
+// f & ~DIRTY | CLEAN, are larger than the small integers), and putting a
+// float64 in an interface allocates. A slot holds a pointer to an
+// immutable float64, which an interface may point to as its box; slots are
+// read and written atomically, as realms on other goroutines share them.
+var boxCache [1 << 12]atomic.Pointer[float64]
+
+func boxCached(f float64) Value {
+	bits := math.Float64bits(f)
+	slot := &boxCache[(bits*0x9E3779B97F4A7C15)>>52]
+	p := slot.Load()
+	if p == nil || math.Float64bits(*p) != bits {
+		p = new(float64)
+		*p = f
+		slot.Store(p)
+	}
+	var v Value
+	e := (*eface)(unsafe.Pointer(&v))
+	e.typ, e.data = float64Type, unsafe.Pointer(p)
+	return v
 }
 
 // SetUndefined sets n Values in a row, from first, to Undefined: the

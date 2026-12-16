@@ -82,12 +82,19 @@ func (o *Object) invoke(this Value, args ...Value) Value {
 	if rt == nil {
 		return o.call(this, append([]Value(nil), args...))
 	}
-	rt.enter()
+	// push, by hand: Go doesn't inline it here.
+	if rt.depth >= MaxDepth || rt.interrupted.Load() {
+		rt.enter() // panics
+	}
+	rt.depth++
 	base := len(rt.argStack)
-	rt.argStack = append(rt.argStack, args...)
-	top := len(rt.argStack)
+	st := rt.argStack
+	for _, a := range args { //nolint:staticcheck // S1011: append(st, args...) calls memmove, slower for a few arguments
+		st = append(st, a)
+	}
+	rt.argStack = st
 	defer rt.leave(base)
-	return o.call(this, rt.argStack[base:top:top])
+	return o.call(this, st[base:len(st):len(st)])
 }
 
 // constructArgs calls a constructor with arguments from its realm's stack.
@@ -96,12 +103,26 @@ func (o *Object) constructArgs(args []Value, newTarget *Object) Value {
 	if rt == nil {
 		return o.constructOf()(append([]Value(nil), args...), newTarget)
 	}
-	rt.enter()
-	base := len(rt.argStack)
-	rt.argStack = append(rt.argStack, args...)
-	top := len(rt.argStack)
+	base := rt.push(args)
 	defer rt.leave(base)
-	return o.constructOf()(rt.argStack[base:top:top], newTarget)
+	return o.constructOf()(rt.argStack[base:len(rt.argStack):len(rt.argStack)], newTarget)
+}
+
+// push enters a call: it copies the call's arguments to the stack and
+// returns where they start. Arguments are few, so a loop beats copy's
+// call.
+func (rt *Realm) push(args []Value) int {
+	if rt.depth >= MaxDepth || rt.interrupted.Load() {
+		rt.enter() // panics
+	}
+	rt.depth++
+	base := len(rt.argStack)
+	st := rt.argStack
+	for _, a := range args { //nolint:staticcheck // S1011: append(st, args...) calls memmove, slower for a few arguments
+		st = append(st, a)
+	}
+	rt.argStack = st
+	return base
 }
 
 // MaxDepth is how deep calls may nest before a RangeError, as engines
@@ -120,8 +141,11 @@ func (rt *Realm) enter() {
 
 func (rt *Realm) leave(base int) {
 	rt.depth--
-	clear(rt.argStack[base:])
-	rt.argStack = rt.argStack[:base]
+	st := rt.argStack
+	for i := base; i < len(st); i++ {
+		st[i] = nil
+	}
+	rt.argStack = st[:base]
 }
 
 // Call calls f with a this value.

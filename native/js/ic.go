@@ -34,6 +34,13 @@ type IC struct {
 	// key is the site's key as a Value, made once: turning a string into
 	// one allocates, which a miss would do each time.
 	key PropKey
+	// own is shape when the cache is a data property of the receiver
+	// itself, for GetIC's fast path; nil otherwise. ownW is the same for
+	// SetIC: a writable data property of the receiver. own2 and index2
+	// keep the own data property of a second shape, for sites that see
+	// two kinds of objects (Svelte's sources and deriveds).
+	own, ownW, own2 *Shape
+	index2          int32
 }
 
 func (c *IC) boxed(key string) PropKey {
@@ -58,8 +65,13 @@ func lazyFnShape(proto *Object) *Shape {
 func (rt *Realm) receiverShape(v Value) *Shape {
 	switch x := v.(type) {
 	case *Object:
-		if x.shape == nil && x.fnLazy != 0 {
-			return lazyFnShape(x.proto)
+		if x.shape == nil {
+			switch {
+			case x.fnLazy != 0:
+				return lazyFnShape(x.proto)
+			case x.proto != nil:
+				return rootShape(x.proto) // the shape it gets: no own properties yet
+			}
 		}
 		return x.shape
 	case string:
@@ -74,8 +86,24 @@ func (rt *Realm) receiverShape(v Value) *Shape {
 	return nil
 }
 
-// GetIC is obj.key with a cache.
+// GetIC is obj.key with a cache. An own data property takes the short
+// way.
 func (rt *Realm) GetIC(c *IC, v Value, key string) Value {
+	if o, ok := v.(*Object); ok {
+		if o.shape == c.own && c.own != nil {
+			return o.slots[c.index]
+		}
+		if o.shape == c.own2 && c.own2 != nil {
+			return o.slots[c.index2]
+		}
+	}
+	return rt.getIC(c, v, key)
+}
+
+func (rt *Realm) getIC(c *IC, v Value, key string) Value {
+	if o, ok := v.(*Object); ok && o.x != nil && o.x.proxy != nil {
+		return o.x.proxy.get(c.boxed(key), v) // nothing to cache: the trap runs
+	}
 	if key == "length" {
 		// Arrays and strings, mostly: no shape to cache, and no key to box.
 		switch x := v.(type) {
@@ -90,6 +118,12 @@ func (rt *Realm) GetIC(c *IC, v Value, key string) Value {
 	s := rt.receiverShape(v)
 	if s != c.shape || s == nil || c.add {
 		return rt.getMiss(c, v, key)
+	}
+	if c.depth == 1 && !c.absent && !c.accessor {
+		// A method on the prototype, the usual call.
+		if p := s.proto; p.shape == c.protos[0] {
+			return p.slots[c.index]
+		}
 	}
 	var holder *Object
 	if c.depth == 0 {
@@ -125,7 +159,12 @@ func (rt *Realm) GetIC(c *IC, v Value, key string) Value {
 
 // getMiss looks key up and fills the cache.
 func (rt *Realm) getMiss(c *IC, v Value, key string) Value {
-	c.shape = nil
+	if c.own != nil {
+		// Keep the own property of the shape seen before: the site may
+		// see objects of two shapes in turn.
+		c.own2, c.index2 = c.own, c.index
+	}
+	c.shape, c.own = nil, nil
 	if !cacheable(key) {
 		return rt.Get(v, c.boxed(key))
 	}
@@ -155,6 +194,9 @@ func (rt *Realm) fill(c *IC, v Value, s *Shape, key string) {
 		if i := s.findString(key); i >= 0 {
 			c.shape, c.depth, c.index, c.absent = s, 0, int32(i), false
 			c.accessor, c.add = s.attrs[i]&attrAccessor != 0, false
+			if !c.accessor {
+				c.own = s
+			}
 			return
 		}
 	}
@@ -194,12 +236,34 @@ func (rt *Realm) CallIC(c *IC, obj Value, key string, args ...Value) Value {
 	if !ok || o.call == nil {
 		panic(TypeErrorf("%s.%s is not a function", describeForError(obj), key))
 	}
+	if o == rt.fnCall {
+		// fn.call(this, ...args), as Svelte calls includes and indexOf:
+		// call fn itself, without Function.prototype.call's frame.
+		if t, ok := obj.(*Object); ok && t.call != nil {
+			if len(args) == 0 {
+				return t.invoke(Undefined)
+			}
+			return t.invoke(args[0], args[1:]...)
+		}
+	}
 	return o.invoke(obj, args...)
 }
 
 // SetIC is obj.key = v with a cache, for a writable own property or for
-// adding one.
+// adding one. A writable own data property takes the short way.
 func (rt *Realm) SetIC(c *IC, obj Value, key string, v Value) {
+	if o, ok := obj.(*Object); ok && o.shape == c.ownW && c.ownW != nil {
+		o.slots[c.index] = v
+		return
+	}
+	rt.setIC(c, obj, key, v)
+}
+
+func (rt *Realm) setIC(c *IC, obj Value, key string, v Value) {
+	if o, ok := obj.(*Object); ok && o.x != nil && o.x.proxy != nil {
+		o.x.proxy.set(c.boxed(key), v, o)
+		return
+	}
 	if o, ok := obj.(*Object); ok && o.shape == c.shape && o.shape != nil {
 		if !c.add {
 			if c.depth == 0 && !c.accessor {
@@ -237,7 +301,7 @@ func (rt *Realm) setMiss(c *IC, obj Value, key string, v Value) {
 		return
 	}
 	before := o.sh()
-	c.shape = nil
+	c.shape, c.ownW = nil, nil
 	if before.dict {
 		o.Set(c.boxed(key), v)
 		return
@@ -246,6 +310,7 @@ func (rt *Realm) setMiss(c *IC, obj Value, key string, v Value) {
 		o.Set(c.boxed(key), v)
 		if a := before.attrs[i]; a&attrAccessor == 0 && a&attrWritable != 0 && o.shape == before {
 			c.shape, c.depth, c.index, c.accessor, c.add = before, 0, int32(i), false, false
+			c.ownW = before
 		}
 		return
 	}

@@ -17,31 +17,34 @@ func (p *proxyData) live() {
 	}
 }
 
-// Trap names as property keys, boxed once: a Proxy's traps run for
-// every access to a Svelte $state object.
-var (
-	trapApply                    PropKey = "apply"
-	trapConstruct                PropKey = "construct"
-	trapDefineProperty           PropKey = "defineProperty"
-	trapDeleteProperty           PropKey = "deleteProperty"
-	trapGet                      PropKey = "get"
-	trapGetOwnPropertyDescriptor PropKey = "getOwnPropertyDescriptor"
-	trapGetPrototypeOf           PropKey = "getPrototypeOf"
-	trapHas                      PropKey = "has"
-	trapOwnKeys                  PropKey = "ownKeys"
-	trapSet                      PropKey = "set"
+// The traps, by number: the realm has an inline cache for each, as
+// Svelte's $state proxies run their traps on every access.
+const (
+	trapApply = iota
+	trapConstruct
+	trapDefineProperty
+	trapDeleteProperty
+	trapGet
+	trapGetOwnPropertyDescriptor
+	trapGetPrototypeOf
+	trapHas
+	trapOwnKeys
+	trapSet
+	numTraps
 )
 
+var trapNames = [numTraps]string{"apply", "construct", "defineProperty", "deleteProperty", "get", "getOwnPropertyDescriptor", "getPrototypeOf", "has", "ownKeys", "set"}
+
 // trap returns the handler's trap, or nil to use the target.
-func (p *proxyData) trap(name PropKey) *Object {
+func (p *proxyData) trap(k int) *Object {
 	p.live()
-	t := p.handler.Get(name)
+	t := p.rt.GetIC(&p.rt.trapICs[k], p.handler, trapNames[k])
 	if IsNullish(t) {
 		return nil
 	}
 	f, ok := t.(*Object)
 	if !ok || f.call == nil {
-		panic(TypeErrorf("proxy trap %s is not a function", name))
+		panic(TypeErrorf("proxy trap %s is not a function", trapNames[k]))
 	}
 	return f
 }

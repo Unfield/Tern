@@ -242,9 +242,9 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 		p.DefineAccessor(name, rt.NewFunction("get "+name, 0, func(this Value, _ []Value) Value { return fn(thisTyped(this)) }), nil, false)
 	}
 	getter("buffer", func(t *typedArray) Value { return t.buffer })
-	getter("byteLength", func(t *typedArray) Value { return float64(t.length * t.kind.size) })
-	getter("byteOffset", func(t *typedArray) Value { return float64(t.offset) })
-	getter("length", func(t *typedArray) Value { return float64(t.length) })
+	getter("byteLength", func(t *typedArray) Value { return Box(float64(t.length * t.kind.size)) })
+	getter("byteOffset", func(t *typedArray) Value { return Box(float64(t.offset)) })
+	getter("length", func(t *typedArray) Value { return Box(float64(t.length)) })
 	p.DefineAccessor(SymbolToStringTag, rt.NewFunction("get [Symbol.toStringTag]", 0, func(this Value, _ []Value) Value {
 		if o, ok := this.(*Object); ok && o.typedOf() != nil {
 			return o.typedOf().kind.name
@@ -600,7 +600,7 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 			})
 		})
 	}
-	iter("keys", func(_ *typedArray, i int) Value { return float64(i) })
+	iter("keys", func(_ *typedArray, i int) Value { return Box(float64(i)) })
 	iter("entries", func(t *typedArray, i int) Value { return rt.NewArray([]Value{float64(i), t.at(i)}) })
 	values := iter("values", func(t *typedArray, i int) Value { return t.at(i) })
 	p.DefineHidden(SymbolIterator, values)
@@ -772,8 +772,8 @@ func (rt *Realm) setupDataView() {
 		panic(TypeErrorf("not a DataView"))
 	}
 	p.DefineAccessor("buffer", rt.NewFunction("get buffer", 0, func(t Value, _ []Value) Value { return this(t).buffer }), nil, false)
-	p.DefineAccessor("byteLength", rt.NewFunction("get byteLength", 0, func(t Value, _ []Value) Value { return float64(this(t).length) }), nil, false)
-	p.DefineAccessor("byteOffset", rt.NewFunction("get byteOffset", 0, func(t Value, _ []Value) Value { return float64(this(t).offset) }), nil, false)
+	p.DefineAccessor("byteLength", rt.NewFunction("get byteLength", 0, func(t Value, _ []Value) Value { return Box(float64(this(t).length)) }), nil, false)
+	p.DefineAccessor("byteOffset", rt.NewFunction("get byteOffset", 0, func(t Value, _ []Value) Value { return Box(float64(this(t).offset)) }), nil, false)
 	for _, k := range rt.typedKinds {
 		if k.name == "Uint8ClampedArray" {
 			continue

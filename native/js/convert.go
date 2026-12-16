@@ -283,9 +283,20 @@ func ToInt32(v Value) int32 {
 	if _, ok := v.(*big.Int); ok {
 		panic(TypeErrorf("Cannot mix BigInt and other types, use explicit conversions"))
 	}
-	n := ToNumber(v)
+	var n float64
+	if x, ok := v.(float64); ok {
+		n = x
+	} else {
+		n = ToNumber(v)
+	}
+	if i := int32(n); float64(i) == n {
+		return i // the common case: already an int32
+	}
 	if math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0
+	}
+	if n > -1<<63 && n < 1<<63 {
+		return int32(uint32(int64(n))) // int64 truncates, as ToInt32 does
 	}
 	return int32(uint32(int64(math.Mod(math.Trunc(n), 4294967296))))
 }

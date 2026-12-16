@@ -237,6 +237,68 @@ func (rt *Realm) Obj(kv ...Value) *Object {
 	return o
 }
 
+// ObjAt is Obj at one place in compiled code, whose literal always makes
+// objects of one shape: c caches it after the first, and later objects
+// get it and their slots at once, without looking up each key.
+func (rt *Realm) ObjAt(c *IC, kv ...Value) *Object {
+	if s := c.shape; s != nil && len(s.keys)*2 == len(kv) {
+		o := newSlotted(len(kv) / 2)
+		o.proto, o.shape = rt.ObjectPrototype, s
+		for i := range o.slots {
+			o.slots[i] = kv[2*i+1]
+		}
+		return o
+	}
+	o := rt.Obj(kv...)
+	// Only a shape of plain data properties, one per key (a key given
+	// twice keeps one slot).
+	if s := o.shape; !s.dict && s.proto == rt.ObjectPrototype && len(s.keys)*2 == len(kv) {
+		for i := range s.keys {
+			if s.keys[i] != kv[2*i] || s.attrs[i] != attrEnumerable|attrWritable|attrConfigurable {
+				return o
+			}
+		}
+		c.shape = s
+	}
+	return o
+}
+
+// newSlotted makes an object with n slots, in one allocation with the
+// object when there are few.
+func newSlotted(n int) *Object {
+	switch {
+	case n <= 2:
+		x := new(struct {
+			o Object
+			s [2]Value
+		})
+		x.o.slots = x.s[:n]
+		return &x.o
+	case n <= 4:
+		x := new(struct {
+			o Object
+			s [4]Value
+		})
+		x.o.slots = x.s[:n]
+		return &x.o
+	case n <= 6:
+		x := new(struct {
+			o Object
+			s [6]Value
+		})
+		x.o.slots = x.s[:n]
+		return &x.o
+	case n <= 8:
+		x := new(struct {
+			o Object
+			s [8]Value
+		})
+		x.o.slots = x.s[:n]
+		return &x.o
+	}
+	return &Object{slots: make([]Value, n)}
+}
+
 // CopyDataProperties is object spread: {...src}.
 func CopyDataProperties(target *Object, src Value) {
 	if IsNullish(src) {

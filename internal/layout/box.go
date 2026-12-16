@@ -12,12 +12,13 @@ import (
 type boxKind uint8
 
 const (
-	kBlock   boxKind = iota // a block-level or atomic inline box: flow, flex, table parts
-	kInline                 // an inline element: span, a, strong
-	kText                   // text, styled by its parent
-	kBreak                  // <br>
-	kImage                  // <img>
-	kCounter                // data-pdf="page" or "pages"
+	kBlock    boxKind = iota // a block-level or atomic inline box: flow, flex, table parts
+	kInline                  // an inline element: span, a, strong
+	kText                    // text, styled by its parent
+	kBreak                   // <br>
+	kImage                   // <img>
+	kCounter                 // data-pdf="page" or "pages"
+	kContents                // display: contents: its children take its place
 )
 
 type box struct {
@@ -40,6 +41,7 @@ type box struct {
 	intrinsicDone bool
 	minW, maxW    float64
 	grid          *tgrid
+	gplan         *gridPlan // a grid container's (grid.go)
 	// heights caches measured heights, which nested flex items and table
 	// cells would otherwise measure again at every level.
 	heights []heightMemo
@@ -287,9 +289,6 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	if st.display == dNone {
 		return nil
 	}
-	if b.live != nil && st.grid {
-		st = b.live.derived(&b.live.grids, st, gridAsFlex)
-	}
 	if b.live != nil && st.height.u == uPct && parent != nil && parent.height.fixed() {
 		st = b.live.pctHeight(st, parent)
 	}
@@ -355,6 +354,12 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 			bx.colspan = min(v, 1000)
 		}
 	}
+	if st.display == dContents && parentElement(n) != nil {
+		// No box of its own: the parent takes its children (children).
+		bx.kind = kContents
+		b.children(bx, n)
+		return bx
+	}
 	if st.display == dInline {
 		bx.kind = kInline
 	} else {
@@ -405,6 +410,11 @@ func (b *builder) children(bx *box, n *html.Node) {
 		switch c.Type {
 		case html.ElementNode:
 			if cb := b.element(c, bx.st); cb != nil {
+				if cb.kind == kContents {
+					bx.children = append(bx.children, cb.children...)
+					bx.abs = append(bx.abs, cb.abs...)
+					continue
+				}
 				if b.live != nil && cb.st.outOfFlow() && cb.kind != kText {
 					bx.abs = append(bx.abs, cb)
 					continue
@@ -443,12 +453,12 @@ func hoist(bx *box, kids []*box) {
 
 // normalize makes a block container's children all blocks or all inline
 // content, wrapping runs of inline content in anonymous blocks. Flex
-// items and table parts are blocks.
+// and grid items and table parts are blocks.
 func (b *builder) normalize(bx *box) {
 	st := bx.st
 	inTable := st.display == dTable || st.display == dTableRowGroup || st.display == dTableHeaderGroup ||
 		st.display == dTableFooterGroup || st.display == dTableRow
-	needBlocks := st.isFlex() || inTable
+	needBlocks := st.isFlex() || st.isGrid() || inTable
 	if !needBlocks {
 		for _, c := range bx.children {
 			if isBlockLevel(c) {
@@ -475,8 +485,8 @@ func (b *builder) normalize(bx *box) {
 		run = nil
 	}
 	for _, c := range bx.children {
-		if st.isFlex() && c.kind != kText && c.kind != kBreak {
-			// Flex items are blocks, whatever their display.
+		if (st.isFlex() || st.isGrid()) && c.kind != kText && c.kind != kBreak {
+			// Flex and grid items are blocks, whatever their display.
 			flush()
 			if c.kind == kInline || c.st.isInlineLevel() {
 				c.st = b.blockified(c.st)
@@ -516,45 +526,14 @@ func (b *builder) anonStyle(parent *style) *style {
 	return b.live.derived(&b.live.anon, parent, anonStyle)
 }
 
-// gridAsFlex is a grid's style as a flex column: its items in a column,
-// aligned as place-items says. That is a one-column grid's layout, the
-// common use of grid for centering an icon; other grids stack their
-// items as blocks do.
-func gridAsFlex(st *style) *style {
-	c := *st
-	c.display = dFlex
-	if st.display == dInlineBlock {
-		c.display = dInlineFlex
-	}
-	c.direction = "column"
-	c.wrap = false
-	v, h := st.alignItems, st.justifyItems
-	if st.placeItems[0] != "" {
-		v, h = st.placeItems[0], st.placeItems[1]
-	}
-	switch h {
-	case "center", "end", "flex-end", "self-end", "start", "flex-start", "self-start", "left", "right":
-		c.alignItems = map[string]string{"left": "start", "right": "end"}[h]
-		if c.alignItems == "" {
-			c.alignItems = h
-		}
-	default:
-		c.alignItems = "stretch"
-	}
-	switch v {
-	case "center", "end", "flex-end":
-		c.justify = v
-	default:
-		c.justify = "flex-start"
-	}
-	return &c
-}
-
 func blockified(st *style) *style {
 	c := *st
 	switch st.display {
 	case dInlineFlex:
 		c.display = dFlex
+	case dInlineGrid:
+		c.display = dGrid
+	case dGrid:
 	default:
 		c.display = dBlock
 	}

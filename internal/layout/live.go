@@ -141,7 +141,6 @@ type Live struct {
 	// blocked and anon share the styles derived from a computed style:
 	// blockified (flex items) and anonymous blocks'.
 	blocked, anon map[*style]*style
-	grids         map[*style]*style
 	pcts          map[pctKey]*style
 	pseudo        map[pseudoKey]pseudoStyle
 	looks         map[Look]*Look
@@ -289,7 +288,7 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 			lv.shared = map[sharedKey]*style{}
 		}
 		clear(lv.faces)
-		lv.blocked, lv.anon, lv.grids, lv.pcts, lv.pseudo = nil, nil, nil, nil, nil
+		lv.blocked, lv.anon, lv.pcts, lv.pseudo = nil, nil, nil, nil
 	}
 	if len(lv.faces) > 1<<14 {
 		clear(lv.faces)

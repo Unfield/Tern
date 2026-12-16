@@ -330,7 +330,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. **Works**: 105. **Works with gaps**: 11. **Broken**: 2. **Web-only**: 2. **Not checked**: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. **Works**: 107. **Works with gaps**: 11. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -360,9 +360,9 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
 | `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
 | `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
-| `Timeline` | Broken | its two grid columns collapse into one, so the line runs through the text |
-| `TraceWaterfall` | Broken | its grid columns collapse, so the bars overlap the span names |
+| `Timeline` | Works | vertical and `horizontal` |
+| `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
 
-The two broken ones need CSS grid tracks (`grid-template-columns` with more than one column), which native layout doesn't have yet: a grid lays out as a single column.
+Native layout has CSS grid (see [Tern Native](native.md#styles)): `Timeline` and `TraceWaterfall`, which need grid columns, work since it does. Screenshots: `examples/ui/screenshots/native-grid-*.png`.

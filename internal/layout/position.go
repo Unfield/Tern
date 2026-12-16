@@ -78,14 +78,37 @@ func (l *layouter) absolute(a, p *box, cx, cy, cw, ch float64) {
 		o.height = math.Max(1e-9, st.clampHeight(cb.h-top-bottom-m[Top]-m[Bottom], cb.w))
 	}
 	h := 0.0
-	if !in[Top].set || p.st.isFlex() {
+	if !in[Top].set || p.st.isFlex() || p.st.isGrid() {
 		h = l.measure(func() float64 { return l.block(a, 0, 0, cb.w, o) })
 	}
 
 	// The static position: where the box would be as its parent's only
-	// content. A flex container aligns it as its only item.
+	// content. A flex container aligns it as its only item, a grid
+	// container as the only item of an area that is its content box.
 	sx, sy := cx, cy
-	if ps := p.st; ps.isFlex() {
+	if ps := p.st; ps.isGrid() {
+		for i, al := range [2]string{
+			selfAlign(st.gridProp().justifySelf, ps.justifyItems, a.kind == kImage),
+			selfAlign(st.alignSelf, ps.alignItems, a.kind == kImage),
+		} {
+			free := cw - w - m[Left] - m[Right]
+			if i == 1 {
+				free = ch - h - m[Top] - m[Bottom]
+			}
+			d := 0.0
+			switch al {
+			case "center":
+				d = free / 2
+			case "end":
+				d = free
+			}
+			if i == 0 {
+				sx += d
+			} else {
+				sy += d
+			}
+		}
+	} else if ps.isFlex() {
 		mainFree, crossFree := cw-w-m[Left]-m[Right], ch-h-m[Top]-m[Bottom]
 		if ps.direction == "column" {
 			mainFree, crossFree = crossFree, mainFree

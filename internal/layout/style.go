@@ -26,6 +26,9 @@ const (
 	dTableRow
 	dTableCell
 	dTableCaption
+	dGrid
+	dInlineGrid
+	dContents
 	dNone
 )
 
@@ -34,8 +37,9 @@ var displays = map[string]display{
 	"list-item": dListItem, "table": dTable, "inline-table": dTable, "table-row-group": dTableRowGroup,
 	"table-header-group": dTableHeaderGroup, "table-footer-group": dTableFooterGroup, "table-row": dTableRow,
 	"table-cell": dTableCell, "table-caption": dTableCaption, "none": dNone,
+	"grid": dGrid, "inline-grid": dInlineGrid, "contents": dContents,
 	// Not laid out as such; their children flow as blocks.
-	"grid": dBlock, "inline-grid": dInlineBlock, "flow-root": dBlock, "contents": dBlock,
+	"flow-root":    dBlock,
 	"table-column": dNone, "table-column-group": dNone,
 }
 
@@ -122,12 +126,10 @@ type style struct {
 	plain bool
 	// SVG painting (svg.go), inherited.
 	svg *svgPaint
-	// grid is display: grid, which live layout lays out as a flex column
-	// (gridAsFlex), aligned by place-items or align-items and
-	// justify-items.
-	grid         bool
+	// justifyItems is justify-items, for grid items; gp the other grid
+	// properties (gridcss.go), nil when none is set.
 	justifyItems string
-	placeItems   [2]string
+	gp           *gridProps
 
 	// Live layout only (pages ignore these, so PDFs don't change):
 	// border-radius percentages (of the box's smaller side), translate
@@ -213,8 +215,8 @@ func initialStyle() *style {
 		maxWidth:   length{v: -1},
 		maxHeight:  length{v: -1},
 		direction:  "row",
-		justify:    "flex-start",
-		alignItems: "stretch",
+		justify:    "normal",
+		alignItems: "normal",
 		alignSelf:  "auto",
 		shrink:     1,
 		valign:     "baseline",
@@ -263,10 +265,11 @@ func (s *style) maxH() (length, bool) {
 }
 
 func (s *style) isInlineLevel() bool {
-	return s.display == dInline || s.display == dInlineBlock || s.display == dInlineFlex
+	return s.display == dInline || s.display == dInlineBlock || s.display == dInlineFlex || s.display == dInlineGrid
 }
 
 func (s *style) isFlex() bool { return s.display == dFlex || s.display == dInlineFlex }
+func (s *style) isGrid() bool { return s.display == dGrid || s.display == dInlineGrid }
 
 // The cascade.
 
@@ -825,6 +828,10 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		}
 		return
 	}
+	if strings.HasPrefix(name, "grid-") || name == "align-content" || name == "justify-self" {
+		s.applyGrid(name, v, lower, em, rem)
+		return
+	}
 	switch name {
 	case "display":
 		if d, ok := displays[lower]; ok {
@@ -832,7 +839,6 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else if strings.HasPrefix(lower, "inline") {
 			s.display = dInline
 		}
-		s.grid = lower == "grid" || lower == "inline-grid"
 	case "color":
 		if c, ok := parseColor(v, parent.color); ok {
 			s.color = c
@@ -970,19 +976,11 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "justify-content":
 		s.justify = strings.TrimPrefix(strings.TrimPrefix(lower, "safe "), "unsafe ")
 	case "align-items":
-		s.alignItems = lower
+		s.alignItems = alignValue(lower)
 	case "align-self":
-		s.alignSelf = lower
+		s.alignSelf = alignValue(lower)
 	case "justify-items":
-		s.justifyItems = lower
-	case "place-items":
-		f := strings.Fields(lower)
-		if len(f) == 1 {
-			f = append(f, f[0])
-		}
-		if len(f) == 2 {
-			s.placeItems = [2]string{f[0], f[1]}
-		}
+		s.justifyItems = alignValue(lower)
 	case "row-gap":
 		if l, ok := lengthOf(v); ok && !l.isAuto() {
 			s.rowGap = l
@@ -1267,6 +1265,8 @@ func (s *style) copyProp(name string, src *style) {
 		s.hidden = src.hidden
 	case "vertical-align":
 		s.valign = src.valign
+	default:
+		s.copyGrid(name, src)
 	}
 	for i, sd := range []string{"top", "right", "bottom", "left"} {
 		switch name {

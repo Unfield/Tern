@@ -79,7 +79,7 @@ func (p *promise) schedule(rc reaction) {
 			}
 			return
 		}
-		out, thrown := callCatching(f, Undefined, v)
+		out, thrown := callCatching(p.rt, f, Undefined, v)
 		if thrown != nil {
 			rc.reject(thrown.In(p.rt))
 			return
@@ -88,13 +88,15 @@ func (p *promise) schedule(rc reaction) {
 	})
 }
 
-func callCatching(f *Object, this Value, args ...Value) (out Value, thrown *Throw) {
+func callCatching(rt *Realm, f *Object, this Value, args ...Value) (out Value, thrown *Throw) {
+	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
 			t, ok := r.(*Throw)
 			if !ok {
 				panic(r)
 			}
+			rt.Unwind(mark)
 			thrown = t
 		}
 	}()
@@ -124,7 +126,7 @@ func (rt *Realm) resolvers(o *Object, p *promise) (resolve, reject func(Value)) 
 			p.settle(fulfilled, v)
 			return
 		}
-		then, thrown := getCatching(t, "then")
+		then, thrown := getCatching(rt, t, "then")
 		if thrown != nil {
 			p.settle(rejected, thrown.In(rt))
 			return
@@ -137,7 +139,7 @@ func (rt *Realm) resolvers(o *Object, p *promise) (resolve, reject func(Value)) 
 		// Adopt the thenable's state, in a job.
 		rt.jobs = append(rt.jobs, func() {
 			res, rej := rt.resolvers(o, p)
-			if _, th := callCatching(tf, t, rt.fnValue(res), rt.fnValue(rej)); th != nil {
+			if _, th := callCatching(rt, tf, t, rt.fnValue(res), rt.fnValue(rej)); th != nil {
 				rej(th.In(rt))
 			}
 		})
@@ -145,13 +147,15 @@ func (rt *Realm) resolvers(o *Object, p *promise) (resolve, reject func(Value)) 
 	return resolve, reject
 }
 
-func getCatching(o *Object, key PropKey) (v Value, thrown *Throw) {
+func getCatching(rt *Realm, o *Object, key PropKey) (v Value, thrown *Throw) {
+	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
 			t, ok := r.(*Throw)
 			if !ok {
 				panic(r)
 			}
+			rt.Unwind(mark)
 			thrown = t
 		}
 	}()
@@ -197,7 +201,7 @@ func (rt *Realm) setupPromise() {
 		}
 		o, p := rt.newPromise(OrdinaryCreateFromConstructor(nt, rt.PromisePrototype).proto)
 		res, rej := rt.resolvers(o, p)
-		if _, th := callCatching(exec, Undefined, rt.fnValue(res), rt.fnValue(rej)); th != nil {
+		if _, th := callCatching(rt, exec, Undefined, rt.fnValue(res), rt.fnValue(rej)); th != nil {
 			rej(th.In(rt))
 		}
 		return o

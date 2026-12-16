@@ -38,8 +38,13 @@ type Realm struct {
 
 	// interrupted stops the realm's code at the next call or loop turn.
 	interrupted atomic.Bool
-	depth       int     // calls in progress, to stop runaway recursion
-	newTarget   *Object // being handed to a function that reads new.target
+	depth       int // calls in progress, to stop runaway recursion
+	fuel        int // calls and loop turns before the next look at interrupted
+	// frame is where the running generator body was last resumed: Marks
+	// are relative to it, as a body's calls may be at another place in
+	// the stack each time it runs.
+	frame     Mark
+	newTarget *Object // being handed to a function that reads new.target
 
 	argStack    []Value    // see invoke
 	lastConcat  []byte     // see Concat

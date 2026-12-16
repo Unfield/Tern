@@ -226,13 +226,13 @@ func (rt *Realm) setupProxy() {
 		if len(args) > 3 {
 			receiver = args[3]
 		}
-		return succeeds(func() { o.SetFrom(ToPropertyKey(Arg(args, 1)), Arg(args, 2), receiver) })
+		return succeeds(rt, func() { o.SetFrom(ToPropertyKey(Arg(args, 1)), Arg(args, 2), receiver) })
 	})
 	rt.method(r, "has", 2, func(_ Value, args []Value) Value { return target(args, "has").Has(ToPropertyKey(Arg(args, 1))) })
 	rt.method(r, "deleteProperty", 2, func(_ Value, args []Value) Value {
 		o := target(args, "deleteProperty")
 		var ok bool
-		if !succeeds(func() { ok = o.Delete(ToPropertyKey(Arg(args, 1))) }) {
+		if !succeeds(rt, func() { ok = o.Delete(ToPropertyKey(Arg(args, 1))) }) {
 			return false
 		}
 		return ok
@@ -250,7 +250,7 @@ func (rt *Realm) setupProxy() {
 	rt.method(r, "defineProperty", 3, func(_ Value, args []Value) Value {
 		o := target(args, "defineProperty")
 		d := toObject(Arg(args, 2), "Property description")
-		return succeeds(func() { o.DefineProperty(ToPropertyKey(Arg(args, 1)), d) })
+		return succeeds(rt, func() { o.DefineProperty(ToPropertyKey(Arg(args, 1)), d) })
 	})
 	rt.method(r, "getPrototypeOf", 1, func(_ Value, args []Value) Value {
 		o := target(args, "getPrototypeOf")
@@ -302,10 +302,12 @@ func (rt *Realm) setupProxy() {
 
 // succeeds runs f and reports whether it finished without a TypeError,
 // for the Reflect functions that return false where an operator throws.
-func succeeds(f func()) (ok bool) {
+func succeeds(rt *Realm, f func()) (ok bool) {
+	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
 			if t, isThrow := r.(*Throw); isThrow && t.Value == nil && t.Kind == "TypeError" {
+				rt.Unwind(mark)
 				ok = false
 				return
 			}

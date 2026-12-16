@@ -76,8 +76,13 @@ func (e *realmEngine) Bind(name string, fn HostFunc) error {
 
 // catch runs f and turns a JavaScript exception into an error.
 func (e *realmEngine) catch(f func()) (err error) {
+	mark := e.rt.Mark()
 	defer func() {
-		switch x := recover().(type) {
+		r := recover()
+		if r != nil {
+			e.rt.Unwind(mark) // the calls the panic left
+		}
+		switch x := r.(type) {
 		case nil:
 		case *js.Throw:
 			se := &ScriptError{Message: js.ToDisplay(x.In(e.rt))}

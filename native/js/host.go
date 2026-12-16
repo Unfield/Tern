@@ -14,8 +14,9 @@ func (rt *Realm) Interrupt() { rt.interrupted.Store(true) }
 
 // Tick is compiled into every loop: it stops interrupted code.
 func (rt *Realm) Tick() {
-	if rt.interrupted.Load() {
-		panic(ErrInterrupted)
+	rt.fuel--
+	if rt.fuel < 0 {
+		rt.checkpoint()
 	}
 }
 
@@ -25,6 +26,7 @@ func (rt *Realm) Reset() {
 	clear(rt.argStack)
 	rt.argStack = rt.argStack[:0]
 	rt.depth = 0
+	rt.frame = Mark{}
 	rt.jobs = nil
 }
 

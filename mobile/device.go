@@ -99,6 +99,8 @@ type env struct {
 	languages []string
 	offline   bool
 	reduced   bool
+	// notifications is Notification.permission (notify.go).
+	notifications string
 }
 
 func (e *env) online() bool {
@@ -141,6 +143,7 @@ func (e *env) json() string {
 //	                                  "text" (UTF-8)
 //	"env"                             {"languages": [...], "online": bool}
 //	"media", query                    whether a media query matches
+//	"notify", "permission"            Notification.permission (notify.go)
 func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
 	switch kind {
 	case "storage":
@@ -168,6 +171,8 @@ func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
 			return false, true, nil
 		}
 		return r.media(q), true, nil
+	case "notify":
+		return r.env.notificationState(), true, nil
 	}
 	return nil, false, nil
 }

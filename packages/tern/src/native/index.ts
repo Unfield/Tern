@@ -24,13 +24,14 @@ import './timers.js';
 import './web.js';
 import '../server/polyfills.js';
 import './webapis.js';
+import { notify, setNotificationOpener } from './notifications.js';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
 import { mediaChanged, setOnline, settleDevice } from './webapis.js';
 import { moduleEvent } from './modules.js';
-import { back, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
+import { back, goto, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
 export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
@@ -81,7 +82,8 @@ type HostEvent =
 	| { k: 'device'; id: number; body: string }
 	| { k: 'online'; body: string }
 	| { k: 'media' }
-	| { k: 'module.event'; body: string };
+	| { k: 'module.event'; body: string }
+	| { k: 'notify'; body: string };
 
 // deliver runs the host's events, then lets promises settle.
 function deliver(events: string): void {
@@ -93,6 +95,7 @@ function deliver(events: string): void {
 			else if (e.k === 'online') setOnline(e.body === 'true');
 			else if (e.k === 'media') mediaChanged();
 			else if (e.k === 'module.event') moduleEvent(e.body);
+			else if (e.k === 'notify') notify(e.body);
 		} catch (err) {
 			console.error(err);
 		}
@@ -170,6 +173,8 @@ export interface NativeRouterOptions extends NativeAppOptions {
  */
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
 	startRouter(manifest, options.tabs);
+	// A tap on a notification opens its url (notificationclick's default).
+	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
 	const app: NativeApp = {
 		mount(_props, state) {
 			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };

@@ -512,6 +512,10 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 		manifest = append(manifest, c.Android.Manifest...)
 		application = append(application, c.Android.Application...)
 	}
+	if c.Push.Enabled {
+		// UnifiedPush: the distributors the app may register with.
+		manifest = append([]string{`<queries><intent><action android:name="org.unifiedpush.android.distributor.REGISTER" /></intent></queries>`}, manifest...)
+	}
 	for _, e := range manifest {
 		fmt.Fprintf(&b, "    %s\n", strings.TrimSpace(e))
 	}
@@ -529,6 +533,23 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 		if m.Describe.Android.Class != "" {
 			fmt.Fprintf(&b, "        <meta-data android:name=\"land.tern.module.%s\" android:value=\"%s\" />\n", x(m.Describe.Name), x(m.Describe.Android.Class))
 		}
+	}
+	// Notifications scheduled for later (notifications.schedule): an
+	// alarm the app's own receiver turns into the notification.
+	b.WriteString("        <receiver android:name=\"land.tern.host.TernNotificationReceiver\" android:exported=\"false\" />\n")
+	if c.Push.Enabled {
+		// Push through UnifiedPush (mobile.push): the distributor app
+		// delivers endpoints and messages to this receiver.
+		b.WriteString(`        <receiver android:name="land.tern.host.TernPushReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+            </intent-filter>
+        </receiver>
+        <meta-data android:name="TernPush" android:value="true" />
+`)
 	}
 	for _, e := range application {
 		fmt.Fprintf(&b, "        %s\n", strings.TrimSpace(e))

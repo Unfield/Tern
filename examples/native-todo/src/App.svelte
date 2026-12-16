@@ -1,7 +1,7 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	import { haptics, nativeModule, pan, secureStorage } from '@ternkit/tern/device';
+	import { haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
@@ -235,6 +235,55 @@
 		!power ? '–' : `${power.percent < 0 ? '? %' : `${power.percent} %`} · ${{ charging: 'lädt', full: 'voll', unplugged: 'entlädt' }[power.status] ?? 'unbekannt'}${power.low ? ' · niedrig' : ''}`,
 	);
 
+	// Notifications: the web's Notification API; push through
+	// @ternkit/tern/device's pushManager (APNs on iOS, UnifiedPush on
+	// Android, the service worker's in a browser). A tap on a notification
+	// opens the tab its data names.
+	const hasNotifications = typeof Notification !== 'undefined';
+	let permission = $state(hasNotifications ? Notification.permission : 'unsupported');
+	let notifyNote = $state('');
+	let endpoint = $state('');
+	async function allow() {
+		permission = await Notification.requestPermission();
+	}
+	function notifyNow() {
+		const n = new Notification('Todos', { body: `${left} offen`, tag: 'todos', data: { tab: 'todos' } });
+		n.onerror = () => (notifyNote = 'Nicht erlaubt');
+		n.onshow = () => (notifyNote = 'Gezeigt');
+	}
+	async function notifyLater() {
+		try {
+			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
+			notifyNote = 'In 5 s';
+		} catch (e) {
+			notifyNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
+		}
+	}
+	async function subscribe() {
+		try {
+			notifyNote = 'Abonniert …';
+			const sub = await pushManager.subscribe({ userVisibleOnly: true });
+			endpoint = sub.endpoint;
+			notifyNote = 'Abonniert';
+			if (hasNotifications) permission = Notification.permission;
+		} catch (e) {
+			notifyNote = `${e.name}: ${e.message}`;
+		}
+	}
+	// The APNs device token, or the endpoint, in groups that wrap.
+	const token = $derived((endpoint.includes('/3/device/') ? endpoint.slice(endpoint.lastIndexOf('/') + 1) : endpoint).match(/.{1,16}/g)?.join(' ') ?? '');
+	$effect(() =>
+		notifications.on('notificationclick', (e) => {
+			const to = e.notification.data?.tab;
+			if (['todos', 'rows', 'form', 'device'].includes(to)) tab = to;
+			notifyNote = `Getippt: ${e.notification.title}`;
+		}),
+	);
+	$effect(() => notifications.on('push', (e) => (notifyNote = `Push: ${e.data?.json().title ?? '(ohne Titel)'}`)));
+	$effect(() => {
+		if (tab === 'device' && hasNotifications) permission = Notification.permission;
+	});
+
 	// A card to drag around (Pointer Events, through pan): it follows the
 	// finger and springs back when let go.
 	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
@@ -379,6 +428,20 @@
 					<button class="action quiet" onclick={() => secure('remove')}>Löschen</button>
 				</div>
 				<p class="note">{secretNote}{lastChange ? ` · Ereignis: ${lastChange}` : ''}</p>
+			</section>
+			<section class="card">
+				<h2>Mitteilungen</h2>
+				<p class="note">Berechtigung: {{ granted: 'erlaubt', denied: 'abgelehnt', default: 'nicht gefragt', unsupported: 'nicht verfügbar' }[permission]}</p>
+				<div class="buttons">
+					<button class="action" disabled={permission !== 'default'} onclick={allow}>Erlauben</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyNow}>Jetzt</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyLater}>In 5 s</button>
+				</div>
+				<div class="buttons">
+					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>
+				</div>
+				{#if token}<p class="note token">{token}</p>{/if}
+				<p class="note">{notifyNote}</p>
 			</section>
 			<section class="card">
 				<h2>Akku</h2>
@@ -679,6 +742,10 @@
 	.note {
 		color: #6b7280;
 		font-size: 14px;
+	}
+	.token {
+		font-family: ui-monospace, monospace;
+		font-size: 12px;
 	}
 	.photo {
 		display: block;

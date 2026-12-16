@@ -94,6 +94,9 @@ type Options struct {
 	// prefers-color-scheme: dark query; an app without one stays light,
 	// as a page without dark styles does in a browser.
 	Dark bool
+	// Notifications is the notification permission
+	// (Notification.permission): granted, denied or default ("").
+	Notifications string
 }
 
 // HostFonts is a host's text engine: the faces of its system font and a
@@ -276,7 +279,7 @@ func build(o Options) (*App, error) {
 	a.darkCSS = hasDarkQuery(o.CSS)
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
-	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion}
+	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
 	a.rt.media = a.matchMedia
 	return a, nil
 }

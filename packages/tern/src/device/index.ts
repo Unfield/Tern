@@ -14,6 +14,12 @@
  * <div use:pan={(e) => (x = e.dx)}>Drag me</div>
  * ```
  *
+ * Notifications use the web's Notification API. Push follows the Push
+ * API: pushManager (natively without a service worker: APNs on iOS,
+ * UnifiedPush on Android) and notifications, where the service worker's
+ * push and notificationclick events arrive, plus notifications scheduled
+ * for later.
+ *
  * Native modules (Go packages with Swift and Java glue, listed in
  * tern.json's mobile.modules) are nativeModule(name); in a browser their
  * calls reject with NotSupportedError.
@@ -22,6 +28,22 @@ export { pan } from './pan.js';
 export type { PanEvent, PanHandler } from './pan.js';
 export type { Haptics, ImpactStyle, NotificationType } from './types.js';
 export { call, nativeModule } from './modules.js';
+export { notifications, pushManager } from './notifications.js';
+export type {
+	NotificationClickEvent,
+	NotificationEvents,
+	NotificationInfo,
+	Notifications,
+	PendingNotification,
+	PushEvent,
+	PushMessageData,
+	PushSubscribeOptions,
+	PushSubscriptionChangeEvent,
+	PushSubscriptionJSON,
+	ScheduledNotification,
+	TernPushManager,
+	TernPushSubscription,
+} from './notifications.js';
 export type {
 	NativeModuleBase,
 	NativeModuleError,

@@ -68,12 +68,12 @@ func TestPermissions(t *testing.T) {
 	for _, g := range gs {
 		names = append(names, g.Name+"="+g.Reason)
 	}
-	if got := strings.Join(names, ","); got != "location="+defaultLocationReason+",bluetooth=Verbindet den Scanner." {
+	if got := strings.Join(names, ","); got != "location="+defaultLocationReason+",notifications="+defaultNotificationsReason+",bluetooth=Verbindet den Scanner." {
 		t.Errorf("grants: %s", got)
 	}
 	p.Config.Permissions["nfc"] = Permission{Reason: "x"}
 	_, err = p.grants()
-	if err == nil || !strings.Contains(err.Error(), "no permission nfc; the app's are bluetooth, camera, location") {
+	if err == nil || !strings.Contains(err.Error(), "no permission nfc; the app's are bluetooth, camera, location, notifications") {
 		t.Errorf("unknown permission: %v", err)
 	}
 }

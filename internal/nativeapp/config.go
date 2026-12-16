@@ -80,6 +80,13 @@ type Config struct {
 	// the permission out (Android's manifest, iOS's usage description),
 	// and the API then fails with a permission error.
 	Permissions map[string]Permission `json:"permissions"`
+	// Push turns on push notifications (pushManager.subscribe): true, or
+	// {"environment": "production"} for builds that go to the App Store
+	// (default: development, APNs' sandbox). iOS gets the aps-environment
+	// entitlement and remote-notification background mode, which the
+	// app's provisioning profile must allow; Android gets UnifiedPush's
+	// receiver. Local notifications need no setting.
+	Push Push `json:"push"`
 	// Modules are the app's native modules: Go packages, by import path,
 	// with an exported Module (package mobile/module). Secure storage
 	// (mobile/modules/securestorage) is always there.
@@ -117,6 +124,36 @@ type Config struct {
 		Manifest    []string `json:"manifest"`
 		Application []string `json:"application"`
 	} `json:"android"`
+}
+
+// Push is mobile.push: true, or {"environment": "development" |
+// "production"}.
+type Push struct {
+	Enabled     bool
+	Environment string
+}
+
+// UnmarshalJSON reads true, false or an object.
+func (p *Push) UnmarshalJSON(b []byte) error {
+	switch strings.TrimSpace(string(b)) {
+	case "true":
+		*p = Push{Enabled: true, Environment: "development"}
+		return nil
+	case "false", "null":
+		*p = Push{}
+		return nil
+	}
+	var o struct {
+		Environment string `json:"environment"`
+	}
+	if err := json.Unmarshal(b, &o); err != nil {
+		return errors.New(`give true, or {"environment": "production"}`)
+	}
+	if o.Environment == "" {
+		o.Environment = "development"
+	}
+	*p = Push{Enabled: true, Environment: o.Environment}
+	return nil
 }
 
 // Icon is mobile.icon: a path, or {"image", "background"}.
@@ -290,6 +327,9 @@ func (c *Config) check(dir string) error {
 			return fmt.Errorf("tern.json: mobile.splash.image %q: %w", c.Splash.Image, err)
 		}
 	}
+	if c.Push.Enabled && c.Push.Environment != "development" && c.Push.Environment != "production" {
+		return fmt.Errorf("tern.json: mobile.push.environment %q: use development or production", c.Push.Environment)
+	}
 	for name := range c.Permissions {
 		if !identRe.MatchString(name) {
 			return fmt.Errorf("tern.json: mobile.permissions: %q isn't a permission's name", name)
@@ -333,6 +373,7 @@ var reservedInfo = map[string]string{
 	"TernSetup":                        "it names the app's TernSetup class",
 	"TernModules":                      "it lists the app's native modules (mobile.modules)",
 	"TernDevURL":                       "the dev host's",
+	"TernPushEnvironment":              "use mobile.push",
 }
 
 // checkXML reports whether s is one or more well-formed XML elements, with
@@ -389,6 +430,9 @@ func (p Permission) Text(def string) string {
 const (
 	defaultLocationReason = "The app shows your location when you ask for it."
 	defaultCameraReason   = "The app takes photos when you ask for it."
+	// iOS's notification prompt shows no reason; the default documents
+	// the permission in tern.json.
+	defaultNotificationsReason = "The app shows notifications you allow."
 )
 
 // builtinPermissions are what the web's device APIs ask for (ADR 0035,
@@ -397,6 +441,9 @@ var builtinPermissions = []module.Permission{
 	{Name: "location", Reason: defaultLocationReason, IOS: "NSLocationWhenInUseUsageDescription",
 		Android: []string{"android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"}},
 	{Name: "camera", Reason: defaultCameraReason, IOS: "NSCameraUsageDescription"},
+	// Notification.requestPermission: Android 13's runtime permission;
+	// iOS asks without a usage description.
+	{Name: "notifications", Reason: defaultNotificationsReason, Android: []string{"android.permission.POST_NOTIFICATIONS"}},
 }
 
 // grant is a permission the app declares: its Info.plist key and reason,

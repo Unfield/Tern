@@ -1709,6 +1709,8 @@ sw.addEventListener('install', (event) => {
 
 The service worker is built after prerendering, so its lists are complete. It is not registered in development, where a caching worker would serve stale modules; test it with `tern build`. To register it yourself, set `"serviceWorker": { "register": false }` in `tern.json`.
 
+For push notifications, the service worker shows each push and forwards it and taps to the page: see the worker in [Tern Native: notifications and push](native.md#notifications-and-push), which works the same in a browser, and package `push` ([Push notifications](push.md)) for the server.
+
 ## Logging
 
 Log with `log/slog`. A logger from `logging.New` adds the request's ID to records logged in a request, redacts passwords, tokens and other secrets, can sample floods, and ships records to OpenTelemetry, Loki, Datadog or rotating files in the background:

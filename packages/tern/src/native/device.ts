@@ -9,6 +9,22 @@ export { pan } from '../device/pan.js';
 export type { PanEvent, PanHandler } from '../device/pan.js';
 export type { Haptics, ImpactStyle, NotificationType } from '../device/types.js';
 export { call, nativeModule } from './modules.js';
+export { notifications, pushManager } from './notifications.js';
+export type {
+	NotificationClickEvent,
+	NotificationEvents,
+	NotificationInfo,
+	Notifications,
+	PendingNotification,
+	PushEvent,
+	PushMessageData,
+	PushSubscribeOptions,
+	PushSubscriptionChangeEvent,
+	PushSubscriptionJSON,
+	ScheduledNotification,
+	TernPushManager,
+	TernPushSubscription,
+} from '../device/notifications.js';
 export type {
 	NativeModuleBase,
 	NativeModuleError,

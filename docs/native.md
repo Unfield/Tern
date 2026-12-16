@@ -31,11 +31,11 @@ Go runs on the main thread, inside each call from Swift. A tap that changes one 
 |---|---|
 | `packages/tern/src/native/` | `@ternkit/tern/native`: the renderer, `createNativeApp(App)`, the native router (`router.svelte.ts`) and forms (`forms.ts`), `fetch` and friends (`web.ts`) and timers (`timers.ts`). `@ternkit/tern/native/build`: `buildNative()`, the `bind:` rewrite and the compatibility rewrites (`compat.ts`). |
 | `internal/layout/` | The CSS layouter: cascade, box tree, block, inline, flex and table layout. Used by `pdf` (pages) and by `mobile` (live layout, see below). |
-| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`), the device APIs' requests, storage and uploads (`device.go`), native modules' calls and events (`modules.go`) and the cookie jar (`cookies.go`). |
+| `mobile/` | The Go side: `App` (operations, screens, events, layout, view diff), `Bridge`, which is the small API an app exposes to gomobile, the host function behind `fetch` and timers (`runtime.go`), the device APIs' requests, storage and uploads (`device.go`), native modules' calls and events (`modules.go`), notifications' events and Android's Web Push keys (`notify.go`) and the cookie jar (`cookies.go`). |
 | `mobile/module/` | The native module API: `Module`, `Setup`, `Ctx` and the registry (see [Native modules](#native-modules)). Standard library only. |
 | `mobile/modules/` | Tern's own native modules: `securestorage` (Go, `ios/` Swift, `android/` Java). |
-| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`, the device APIs (`TernDevice.swift`) and native modules' base class and registry (`TernModules.swift`). An app's Xcode project compiles these files. |
-| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`), native modules' base class and registry (`TernModule.java`, `TernModules.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
+| `mobile/ios/TernNative/` | The Swift host: `TernHostController` (the navigation stack), `TernScreen` (one screen's views), the view classes and the image loader (`TernViews.swift`), and `SystemFonts`, the device APIs (`TernDevice.swift`), notifications and push (`TernNotifications.swift`) and native modules' base class and registry (`TernModules.swift`). An app's Xcode project compiles these files. |
+| `mobile/android/TernNative/` | The Java host for Android (package `land.tern.host`): `TernActivity`, `TernHost` (the stacks, bars and tabs), `TernScreen` (one screen's views), the view classes (`TernViews.java`, `AbsLayout`, `Frames`), the patch parser, `SystemFonts`, the image loader, the device APIs (`TernDevice.java`), notifications (`TernNotifications.java`, `TernNotificationReceiver`, `TernPushReceiver` for UnifiedPush), native modules' base class and registry (`TernModule.java`, `TernModules.java`) and the Material icons for SF Symbol names. Every APK compiles these files. See [Android](#android). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
 | `mobile/ios/TernApp/` | The app entry every app shares: a window with a `TernHostController`. |
 | `internal/nativeapp/` | `tern native dev`, `build` and `bundle`: the dev server, Vite, the app config's checks, project generation (Info.plist, asset catalog, manifest, resources, icons in `assets.go`), native modules (`modules.go`), gomobile, XcodeGen and xcodebuild, and for Android the APK build with the SDK's tools and `adb`. |
@@ -137,6 +137,7 @@ Everything about the app as an app, its name, version, icon, launch screen, perm
 | `orientation` | `portrait` (the default), `landscape` or `all`. |
 | `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
 | `modules` | The app's native modules, as Go import paths. See [Native modules](#native-modules). |
+| `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. See [Notifications and push](#notifications-and-push). |
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }` (see [Tabs](#tabs)). |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. `-team` overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
@@ -183,6 +184,7 @@ iOS shows the app's reason in its prompt (the Info.plist's usage descriptions); 
 |---|---|---|
 | `location` | `NSLocationWhenInUseUsageDescription` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, asked for at first use; the user may give only the approximate location |
 | `camera` | `NSCameraUsageDescription` | none: the camera app takes the photo |
+| `notifications` | none: iOS asks without a reason | `POST_NOTIFICATIONS`, asked for by `Notification.requestPermission()` (Android 13 and later) |
 | (always) | none: the photo picker runs outside the app | `INTERNET`, `VIBRATE`, `ACCESS_NETWORK_STATE`, granted at install |
 | a module's | its Info.plist key | its manifest permissions |
 
@@ -644,6 +646,99 @@ Apps use the web's own APIs for the device; the host implements them with each p
 **Permissions.** The build declares what these APIs need, `location` and `camera`, with default reasons that tern.json can replace or turn off: see [Permissions](#permissions).
 
 Screenshots: `examples/native-todo/screenshots/webapis-ios-*.png` (`geolocation`, `watch`, `clipboard`, `share`, `picker`, `photo`, `storage`) and `webapis-android-*.png` (the same, plus `permission`, `camera`, `camera-photo` and `offline`).
+
+## Notifications and push
+
+Notifications are the web's Notification API, natively too. Push has no service worker natively, so `@ternkit/tern/device` has the closest honest mapping: `pushManager`, shaped like the Push API's `PushManager`, and `notifications`, where the events a service worker would get (`push`, `notificationclick`) arrive in the app. The design and its deviations are in [ADR 0035, milestone 4](adr/0035-native-gestures-and-device-apis.md#milestone-4-notifications-and-push); the server half is package `push` ([Push notifications](push.md)).
+
+```svelte
+<script>
+  import { notifications, pushManager } from '@ternkit/tern/device';
+
+  let permission = $state(Notification.permission); // default, granted or denied
+
+  async function ask() {
+    permission = await Notification.requestPermission();
+  }
+  function now() {
+    const n = new Notification('Todos', { body: '2 offen', tag: 'todos', data: { url: '/todos' } });
+    n.onclick = () => console.log('tapped while running');
+  }
+  async function later() {
+    await notifications.schedule({ at: Date.now() + 60_000, title: 'Erinnerung', body: 'Eine Minute ist um', tag: 'later' });
+  }
+  async function subscribe() {
+    const sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data.vapidKey });
+    await fetch('/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+  }
+
+  // A tap on any notification, also one that launched the app.
+  $effect(() => notifications.on('notificationclick', (e) => console.log(e.url, e.notification.data)));
+  // A push while the app runs (iOS shows it as a banner too).
+  $effect(() => notifications.on('push', (e) => console.log(e.data?.json())));
+</script>
+```
+
+| API | iOS | Android |
+|---|---|---|
+| `Notification.requestPermission()`, `Notification.permission` | `UNUserNotificationCenter`'s authorization (alert, sound, badge) | The `POST_NOTIFICATIONS` runtime permission on Android 13 and later; granted before |
+| `new Notification(title, { body, tag, data, silent })`, `close()`, `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is the identifier, so a new one replaces the old | `NotificationManager` with a channel `tern` (high importance), tag as the notification's tag |
+| `notifications.schedule({ at, title, body, tag, data, url })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
+| `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
+| `pushManager.subscribe`, `getSubscription`, `unsubscribe` | APNs: `registerForRemoteNotifications`; the endpoint is `https://api.push.apple.com/3/device/<token>` (`api.sandbox.push.apple.com` for development builds) | [UnifiedPush](https://unifiedpush.org): a distributor app, such as ntfy, gives a Web Push endpoint, and the app's keys decrypt its messages |
+| `notifications.on('push')` | The push, in the foreground; in the background iOS shows it | A distributor's message, decrypted in Go; shown when it has a title |
+
+**Options.** `icon` is ignored: both platforms show the app's icon (Android a monochrome one made from it). `requireInteraction`, `actions` and `image` aren't supported.
+
+**Permission.** `Notification.permission` is synchronous, as on the web, and follows the system setting when the app comes back to the front. `new Notification` without permission fires `error`, as browsers do. The build declares the permission (Android's `POST_NOTIFICATIONS`); `"notifications": false` in `mobile.permissions` leaves it out. `pushManager.subscribe` asks for the permission first when it was never asked.
+
+**Taps.** A tap brings the app to the front, or starts it, and fires `notificationclick` with the notification's title, body, tag and `data`, and `url`: the push's `url`, or `data.url` of a notification the app showed. In an app with pages, Tern then navigates to `url` with `goto`, unless a listener called `preventDefault()`. A tap that started the app waits until the first listener; up to five are kept. `onclick` on the `Notification` object fires only while the object still exists, in the same run of the app.
+
+**Push.** Tern's payload is the same JSON on every platform: `{ title, body, tag, url, data }`. Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message; the hosts turn either back into the payload, so `e.data.json()` is the same object everywhere. A push with a title is shown by the system, in the foreground too; a tap on it is a `notificationclick`. A push without a title (data-only) reaches only a running app. `userVisibleOnly` must be true, as in Chrome.
+
+**Turning push on.** `mobile.push` in tern.json:
+
+```json
+{ "mobile": { "push": true } }
+```
+
+`true` is APNs' development environment; `{ "environment": "production" }` is the one for App Store and TestFlight builds. On iOS the build then adds the `aps-environment` entitlement (in `App.entitlements`), `remote-notification` to `UIBackgroundModes` and `TernPushEnvironment` to the Info.plist; the app's App ID needs the Push Notifications capability. On Android it adds the UnifiedPush receiver and the query for distributors. Without `mobile.push`, local notifications still work and `pushManager.subscribe` rejects with `NotSupportedError`.
+
+**Android without Firebase.** Tern's Android host has no Play services, AndroidX or Gradle, and FCM needs all three (or at least its client library). Push on Android goes through UnifiedPush: the user installs a distributor (ntfy or NextPush, for example), and the app registers with it by plain broadcasts. Its endpoint is a Web Push endpoint, and Tern's subscription has Web Push keys (`p256dh`, `auth`) that live in the app's files; the server encrypts with them, the distributor carries the message, Go decrypts it. One set of VAPID keys covers browsers and Android. Without a distributor, `subscribe` rejects with `NotSupportedError` and says so. An app that needs FCM can register with Firebase in a native module and give the server an FCM endpoint (`https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`), which package `push` sends to.
+
+**In a browser.** `Notification` is the browser's own. `pushManager` is the service worker registration's, so it needs a registered service worker (`NotSupportedError` otherwise). `notifications.on` hears what the service worker forwards, and `schedule` rejects with `NotSupportedError`, since the web has no API for it. A service worker that shows pushes and forwards them:
+
+```ts
+sw.addEventListener('push', (event) => {
+	const msg = event.data?.json() ?? {};
+	event.waitUntil(
+		sw.registration.showNotification(msg.title, { body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url } }).then(async () => {
+			for (const c of await sw.clients.matchAll()) c.postMessage({ tern: 'push', shown: true, data: msg });
+		}),
+	);
+});
+sw.addEventListener('notificationclick', (event) => {
+	const { title, body, tag, data } = event.notification;
+	event.notification.close();
+	event.waitUntil(
+		sw.clients.matchAll({ type: 'window' }).then((all) => {
+			if (!all.length) return sw.clients.openWindow(data?.url ?? '/');
+			all[0].postMessage({ tern: 'notificationclick', notification: { title, body, tag, data }, url: data?.url });
+			return all[0].focus();
+		}),
+	);
+});
+```
+
+**Testing on the Simulator.** `xcrun simctl push <udid> <bundle id> payload.apns` delivers a push without APNs:
+
+```json
+{ "aps": { "alert": { "title": "Neues Todo", "body": "Milch kaufen" } }, "tern": { "url": "/todos", "data": { "tab": "todos" } } }
+```
+
+In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team's push capability. On the Android emulator, local notifications and taps work as on a phone; push needs a distributor installed.
+
+Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `local`, `tap`, `foreground`, `background`, `background-tap`, `coldstart`) and `push-android-*.png` (`permission`, `local`, `tap`, `subscribe`).
 
 ## Native modules
 

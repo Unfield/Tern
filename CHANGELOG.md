@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Compiled JavaScript (`native/js`, server rendering and Tern Native): calls are cheaper. A call no longer defers its return, reads the interrupt flag atomically (it is checked every 1024 calls and loop turns instead) or clears its arguments as it returns. Code that recovers a panic from compiled JavaScript and keeps using the realm calls the new `Realm.Mark` before and `Realm.Unwind` after, as `Try`, `mobile` and `internal/ssr` do. Deleting the first of 500 todos: 1.66 instead of 1.77 ms of JavaScript (M4).
 - Compiled JavaScript: a call by name of a module's top-level function declaration that nothing assigns to is a direct Go call with one parameter per JavaScript parameter, without the function object, the argument stack or an indirect call. It applies to plain functions with plain parameters that don't read `arguments` or `new.target`, called with no more arguments than parameters and no spread; other calls, and the function as a value, are as before. Deleting the first of 500 todos: 1.58 instead of 1.66 ms of JavaScript.
+- Compiled JavaScript: `obj.method(…)` finds a method one prototype up without a property lookup, and runs Array's `includes`, `indexOf`, `push` and `splice` and Map's and Set's `get`, `set`, `add`, `has` and `delete` without a call when the receiver is a real array, Map or Set and the method is the built-in one; also through `fn.call(receiver, …)`. A method replaced or deleted on the prototype, an own method, a getter, a subclass's override, proxies, array-likes and WeakMaps take the usual path. Deleting the first of 500 todos: 1.48 instead of 1.58 ms of JavaScript, ticking one 162 instead of 173 µs.
+
+### Fixed
+
+- Compiled JavaScript: instances of a class that extends `Array` have the subclass's prototype, so its methods and `instanceof` work; before, `new` made a plain array.
+- Compiled JavaScript: calling a `Map` or `Set` method on a proxy of one throws a `TypeError`, as in engines, instead of panicking.
 
 ## [1.33.0] - 2026-12-16
 

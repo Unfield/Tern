@@ -197,4 +197,122 @@ function three(a, b, c) {
 }
 out.order = [three(seq, next(), seq), three(next(), seq, next())];
 
+// Built-in methods called without a call: arrays, Map and Set, and what
+// must turn that off.
+const arr = [1, 2, NaN, 'x', undefined];
+const holes = [1, , 3];
+out.arrays = [
+	arr.includes(2), arr.includes(NaN), arr.includes('y'), arr.includes(undefined), arr.includes(1, 1), arr.includes(1, -5),
+	arr.indexOf(2), arr.indexOf(NaN), arr.indexOf('x', -2), arr.indexOf(1, 1),
+	holes.includes(undefined), holes.indexOf(undefined), [].includes(), [undefined].includes(),
+];
+const pushed = [];
+out.push = [pushed.push(1), pushed.push(), pushed.push(2, 3), pushed.slice()];
+const spliced = [0, 1, 2, 3, 4, 5];
+out.splice = [spliced.splice(1, 2), spliced.splice(-1), spliced.splice(1, 0, 'a', 'b'), spliced.splice(), spliced.splice(2), spliced.slice()];
+try {
+	Object.freeze([1]).push(2);
+} catch (e) {
+	out.frozenPush = e instanceof TypeError;
+}
+const m = new Map([[1, 'one']]);
+const key = {};
+const s = new Set();
+out.collections = [
+	m.get(1), m.get(2), m.set(key, 'obj') === m, m.get(key), m.has(key), m.has({}), m.delete(key), m.delete(key), m.size,
+	m.set(-0, 'zero').get(0), m.set(NaN, 'nan').get(NaN),
+	s.add(1) === s, s.add(key).has(key), s.has(2), s.delete(1), s.delete(1), s.size,
+	Map.prototype.get.call(m, 1), Set.prototype.has.call(s, key), [].includes.call('abc', 'b'), Array.prototype.indexOf.call({ length: 2, 0: 'a', 1: 'b' }, 'b'),
+];
+// The same call site sees an array, an array-like and a proxy.
+const kinds = [[1, 2], { 0: 1, length: 1, includes: Array.prototype.includes, indexOf: Array.prototype.indexOf }, new Proxy([1, 2], {}), Object.create(Array.prototype)];
+out.mixedSites = kinds.map((k) => [k.includes(1), k.indexOf(2)]);
+const weak = new WeakMap([[key, 'weak']]);
+out.weak = [weak.get(key), weak.has({}), new WeakSet([key]).has(key)];
+try {
+	Map.prototype.get.call(weak, key);
+} catch (e) {
+	out.weakReceiver = e instanceof TypeError;
+}
+try {
+	Object.create(Map.prototype).get(1);
+} catch (e) {
+	out.noSlot = e instanceof TypeError;
+}
+try {
+	new Proxy(new Map(), {}).get(1);
+} catch (e) {
+	out.mapProxy = e instanceof TypeError;
+}
+// Subclasses, with and without their own methods.
+class Stack extends Array {
+	push(x) {
+		return super.push('<' + x + '>');
+	}
+}
+class Plain extends Array {}
+class Counting extends Map {
+	get(k) {
+		Counting.reads = (Counting.reads || 0) + 1;
+		return super.get(k);
+	}
+}
+const st = new Stack();
+st.push(1);
+const pl = new Plain();
+pl.push(1);
+const cm = new Counting([[1, 'a']]);
+out.subclasses = [st.slice(), st.includes('<1>'), pl.includes(1), pl.indexOf(1), cm.get(1), cm.get(1), Counting.reads, cm.has(1)];
+// A method replaced on the prototype mid-loop, then restored, and an
+// own method on one array.
+const log = [];
+const origIncludes = Array.prototype.includes;
+const origSet = Map.prototype.set;
+const sites = [];
+const mm = new Map();
+for (let i = 0; i < 6; i++) {
+	if (i === 2) {
+		Array.prototype.includes = function (x) {
+			log.push('replaced includes ' + x);
+			return 'replaced';
+		};
+		Map.prototype.set = function (k, v) {
+			log.push('replaced set ' + k);
+			return origSet.call(this, k, v * 10);
+		};
+	}
+	if (i === 4) {
+		Array.prototype.includes = origIncludes;
+		Map.prototype.set = origSet;
+	}
+	sites.push([1, 2].includes(i));
+	mm.set(i, i);
+}
+const own = [1];
+own.push = function (x) {
+	log.push('own push ' + x);
+	return 0;
+};
+sites.push(own.push(5), own.length);
+// A getter in place of the method. (Node runs every case in one realm:
+// Set.prototype.has is put back.)
+const origHas = Object.getOwnPropertyDescriptor(Set.prototype, 'has');
+Object.defineProperty(Set.prototype, 'has', {
+	configurable: true,
+	get() {
+		log.push('getter');
+		return () => 'from getter';
+	},
+});
+sites.push(new Set([1]).has(1));
+delete Set.prototype.has;
+try {
+	new Set().has(1);
+} catch (e) {
+	sites.push('deleted ' + (e instanceof TypeError));
+}
+Object.defineProperty(Set.prototype, 'has', origHas);
+sites.push(new Set([2]).has(2));
+out.replaced = [sites, [...mm], log];
+
 globalThis.out = out;

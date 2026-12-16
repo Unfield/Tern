@@ -198,22 +198,14 @@ func relIndex(v Value, length int, def int) int {
 
 func (rt *Realm) setupArray() {
 	rt.ArrayCtor = rt.NewConstructor("Array", 1, nil, func(args []Value, nt *Object) Value {
-		if len(args) == 1 {
-			if n, ok := args[0].(float64); ok {
-				l := int(n)
-				if float64(l) != n || l < 0 {
-					panic(RangeErrorf("Invalid array length"))
-				}
-				out := make([]Value, l)
-				for i := range out {
-					out[i] = hole
-				}
-				a := rt.NewArray(out)
-				a.holes = l > 0
-				return a
+		a := rt.newArrayFor(args)
+		if nt != nil && nt != rt.ArrayCtor {
+			// A subclass's instance: its prototype is the subclass's.
+			if p, ok := nt.Get("prototype").(*Object); ok {
+				a.proto = p
 			}
 		}
-		return rt.NewArray(append([]Value(nil), args...))
+		return a
 	}, rt.ArrayPrototype)
 	rt.ArrayCtor.call = func(_ Value, args []Value) Value { return rt.ArrayCtor.constructOf()(args, rt.ArrayCtor) }
 	rt.ArrayPrototype.array = &[]Value{}
@@ -475,30 +467,17 @@ func (rt *Realm) setupArray() {
 		}
 		return rt.NewArray(flatten(nil, rt.rawElems(this), depth))
 	})
-	rt.method(p, "includes", 1, func(this Value, args []Value) Value {
+	rt.fastMethod(p, "includes", 1, fastIncludes, func(this Value, args []Value) Value {
 		if o, ok := genericOf(this); ok {
 			return genericIncludes(o, args)
 		}
-		a := rt.elems(this)
-		x := Arg(args, 0)
-		from := relIndex(Arg(args, 1), len(a), 0)
-		if f, ok := x.(float64); !ok || f == f {
-			// Not NaN: SameValueZero is ===.
-			return search(a, from, x) >= 0
-		}
-		for i := from; i < len(a); i++ {
-			if SameValueZero(a[i], x) {
-				return true
-			}
-		}
-		return false
+		return includes(rt.elems(this), args)
 	})
-	rt.method(p, "indexOf", 1, func(this Value, args []Value) Value {
+	rt.fastMethod(p, "indexOf", 1, fastIndexOf, func(this Value, args []Value) Value {
 		if o, ok := genericOf(this); ok {
 			return genericIndexOf(o, args)
 		}
-		a := rt.rawElems(this) // a hole matches nothing
-		return Box(float64(search(a, relIndex(Arg(args, 1), len(a), 0), Arg(args, 0))))
+		return indexOf(rt.rawElems(this), args) // a hole matches nothing
 	})
 	rt.method(p, "lastIndexOf", 1, func(this Value, args []Value) Value {
 		if o, ok := genericOf(this); ok {
@@ -533,13 +512,8 @@ func (rt *Realm) setupArray() {
 		return Join(rt.elems(this), ",")
 	})
 	rt.method(p, "toLocaleString", 0, func(this Value, _ []Value) Value { return Join(rt.elems(this), ",") })
-	rt.arrayPush = rt.method(p, "push", 1, rt.generic(genericPush, func(this Value, args []Value) Value {
-		o := rt.ToObject(this)
-		if o.frozen {
-			panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
-		}
-		*o.array = append(*o.array, args...)
-		return Box(float64(len(*o.array)))
+	rt.arrayPush = rt.fastMethod(p, "push", 1, fastPush, rt.generic(genericPush, func(this Value, args []Value) Value {
+		return push(rt.ToObject(this), args)
 	}))
 	rt.method(p, "pop", 0, rt.generic(func(o *Object, _ []Value) Value { return genericPop(o) }, func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
@@ -575,28 +549,8 @@ func (rt *Realm) setupArray() {
 		}
 		return rt.newHoley(append([]Value(nil), a[start:end]...))
 	})
-	splice := func(a []Value, args []Value) (kept, removed []Value) {
-		start := relIndex(Arg(args, 0), len(a), 0)
-		del := len(a) - start
-		switch {
-		case len(args) == 0:
-			del = 0
-		case len(args) >= 2:
-			del = int(max(0, min(ToIntegerOrInfinity(args[1]), float64(len(a)-start))))
-		}
-		removed = append([]Value(nil), a[start:start+del]...)
-		var items []Value
-		if len(args) > 2 {
-			items = args[2:]
-		}
-		kept = append(append(append([]Value(nil), a[:start]...), items...), a[start+del:]...)
-		return kept, removed
-	}
-	rt.method(p, "splice", 2, rt.generic(rt.genericSplice, func(this Value, args []Value) Value {
-		o := rt.ToObject(this)
-		kept, removed := splice(*o.array, args)
-		*o.array = kept
-		return rt.NewArray(removed)
+	rt.fastMethod(p, "splice", 2, fastSplice, rt.generic(rt.genericSplice, func(this Value, args []Value) Value {
+		return rt.spliceArray(rt.ToObject(this), args)
 	}))
 	rt.method(p, "toSpliced", 2, func(this Value, args []Value) Value {
 		kept, _ := splice(rt.elems(this), args)
@@ -933,4 +887,78 @@ func (rt *Realm) onCopy(fn func(this Value, args []Value) Value) func(this Value
 		}
 		return r
 	}
+}
+
+// The bodies of the built-in array methods CallIC calls directly (see
+// fastCall), for arrays.
+
+func includes(a []Value, args []Value) Value {
+	x := Arg(args, 0)
+	from := relIndex(Arg(args, 1), len(a), 0)
+	if f, ok := x.(float64); !ok || f == f {
+		// Not NaN: SameValueZero is ===.
+		return search(a, from, x) >= 0
+	}
+	for i := from; i < len(a); i++ {
+		if SameValueZero(a[i], x) {
+			return true
+		}
+	}
+	return false
+}
+
+func indexOf(a []Value, args []Value) Value {
+	return Box(float64(search(a, relIndex(Arg(args, 1), len(a), 0), Arg(args, 0))))
+}
+
+func push(o *Object, args []Value) Value {
+	if o.frozen {
+		panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
+	}
+	*o.array = append(*o.array, args...)
+	return Box(float64(len(*o.array)))
+}
+
+func (rt *Realm) spliceArray(o *Object, args []Value) Value {
+	kept, removed := splice(*o.array, args)
+	*o.array = kept
+	return rt.NewArray(removed)
+}
+
+func splice(a []Value, args []Value) (kept, removed []Value) {
+	start := relIndex(Arg(args, 0), len(a), 0)
+	del := len(a) - start
+	switch {
+	case len(args) == 0:
+		del = 0
+	case len(args) >= 2:
+		del = int(max(0, min(ToIntegerOrInfinity(args[1]), float64(len(a)-start))))
+	}
+	removed = append([]Value(nil), a[start:start+del]...)
+	var items []Value
+	if len(args) > 2 {
+		items = args[2:]
+	}
+	kept = append(append(append([]Value(nil), a[:start]...), items...), a[start+del:]...)
+	return kept, removed
+}
+
+// newArrayFor is what new Array(...args) makes.
+func (rt *Realm) newArrayFor(args []Value) *Object {
+	if len(args) == 1 {
+		if n, ok := args[0].(float64); ok {
+			l := int(n)
+			if float64(l) != n || l < 0 {
+				panic(RangeErrorf("Invalid array length"))
+			}
+			out := make([]Value, l)
+			for i := range out {
+				out[i] = hole
+			}
+			a := rt.NewArray(out)
+			a.holes = l > 0
+			return a
+		}
+	}
+	return rt.NewArray(append([]Value(nil), args...))
 }

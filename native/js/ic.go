@@ -34,6 +34,9 @@ type IC struct {
 	// key is the site's key as a Value, made once: turning a string into
 	// one allocates, which a miss would do each time.
 	key PropKey
+	// proto1: the cache is a data property of the receiver's prototype,
+	// for CallIC's fast path.
+	proto1 bool
 	// own is shape when the cache is a data property of the receiver
 	// itself, for GetIC's fast path; nil otherwise. ownW is the same for
 	// SetIC: a writable data property of the receiver. own2 and index2
@@ -164,7 +167,7 @@ func (rt *Realm) getMiss(c *IC, v Value, key string) Value {
 		// see objects of two shapes in turn.
 		c.own2, c.index2 = c.own, c.index
 	}
-	c.shape, c.own = nil, nil
+	c.shape, c.own, c.proto1 = nil, nil, false
 	if !cacheable(key) {
 		return rt.Get(v, c.boxed(key))
 	}
@@ -211,6 +214,7 @@ func (rt *Realm) fill(c *IC, v Value, s *Shape, key string) {
 		if i := ps.findString(key); i >= 0 {
 			c.shape, c.depth, c.index, c.absent = s, uint8(depth), int32(i), false
 			c.accessor, c.add = ps.attrs[i]&attrAccessor != 0, false
+			c.proto1 = depth == 1 && !c.accessor
 			return
 		}
 	}
@@ -229,24 +233,62 @@ func cacheable(key string) bool {
 	return !numeric
 }
 
-// CallIC is obj.key(…args) with a cache.
+// CallIC is obj.key(…args) with a cache. A method one prototype up, the
+// usual case, is found here without GetIC; a built-in method fastCall
+// knows runs without a call.
 func (rt *Realm) CallIC(c *IC, obj Value, key string, args ...Value) Value {
+	if o, ok := obj.(*Object); ok && c.proto1 {
+		s := o.shape
+		if s == nil {
+			s = rt.receiverShape(o)
+		}
+		if s == c.shape {
+			if p := s.proto; p.shape == c.protos[0] {
+				if f, ok := p.slots[c.index].(*Object); ok && f.call != nil {
+					if f == rt.fnCall {
+						return rt.callCall(o, args)
+					}
+					if f.fast != 0 {
+						if v, ok := rt.fastCall(f.fast, o, args); ok {
+							return v
+						}
+					}
+					return f.invoke(obj, args...)
+				}
+			}
+		}
+	}
 	f := rt.GetIC(c, obj, key)
 	o, ok := f.(*Object)
 	if !ok || o.call == nil {
 		panic(TypeErrorf("%s.%s is not a function", describeForError(obj), key))
 	}
 	if o == rt.fnCall {
-		// fn.call(this, ...args), as Svelte calls includes and indexOf:
-		// call fn itself, without Function.prototype.call's frame.
-		if t, ok := obj.(*Object); ok && t.call != nil {
-			if len(args) == 0 {
-				return t.invoke(Undefined)
-			}
-			return t.invoke(args[0], args[1:]...)
+		if t, ok := obj.(*Object); ok {
+			return rt.callCall(t, args)
 		}
 	}
 	return o.invoke(obj, args...)
+}
+
+// callCall is fn.call(this, ...args), as Svelte calls includes and
+// indexOf: fn itself is called, without Function.prototype.call's frame,
+// or run by fastCall.
+func (rt *Realm) callCall(fn *Object, args []Value) Value {
+	if fn.call == nil {
+		return rt.fnCall.invoke(fn, args...) // the TypeError
+	}
+	if len(args) == 0 {
+		return fn.invoke(Undefined)
+	}
+	if fn.fast != 0 {
+		if this, ok := args[0].(*Object); ok {
+			if v, ok := rt.fastCall(fn.fast, this, args[1:]); ok {
+				return v
+			}
+		}
+	}
+	return fn.invoke(args[0], args[1:]...)
 }
 
 // SetIC is obj.key = v with a cache, for a writable own property or for
@@ -301,7 +343,7 @@ func (rt *Realm) setMiss(c *IC, obj Value, key string, v Value) {
 		return
 	}
 	before := o.sh()
-	c.shape, c.ownW = nil, nil
+	c.shape, c.ownW, c.proto1 = nil, nil, false
 	if before.dict {
 		o.Set(c.boxed(key), v)
 		return
@@ -330,5 +372,87 @@ func (rt *Realm) setMiss(c *IC, obj Value, key string, v Value) {
 	o.Set(c.boxed(key), v)
 	if after := o.shape; !after.dict && len(after.keys) == len(before.keys)+1 && after.keys[len(before.keys)] == c.boxed(key) {
 		c.shape, c.next, c.add, c.depth, c.protos, c.accessor = before, after, true, uint8(depth), protos, false
+	}
+}
+
+// The built-in methods CallIC runs without a call: their Go bodies, for
+// receivers of the kind they're written for. Anything else, such as
+// Array.prototype.includes on an array-like or Map.prototype.get on a
+// WeakMap, is a call as usual. A method replaced on the prototype or the
+// receiver is another function, and called as usual too.
+const (
+	fastIncludes uint8 = 1 + iota
+	fastIndexOf
+	fastPush
+	fastSplice
+	fastMapGet
+	fastMapSet
+	fastMapHas
+	fastMapDelete
+	fastSetHas
+	fastSetAdd
+	fastSetDelete
+)
+
+// fastMethod adds a built-in method fastCall runs for kind.
+func (rt *Realm) fastMethod(o *Object, name string, length int, kind uint8, fn func(this Value, args []Value) Value) *Object {
+	f := rt.method(o, name, length, fn)
+	f.fast = kind
+	return f
+}
+
+// fastCall runs the built-in method kind on o, if o is what its body is
+// for; it reports false otherwise. args don't escape: they are the
+// caller's.
+func (rt *Realm) fastCall(kind uint8, o *Object, args []Value) (Value, bool) {
+	switch kind {
+	case fastIncludes, fastIndexOf, fastPush, fastSplice:
+		if o.array == nil {
+			return nil, false
+		}
+		switch kind {
+		case fastIncludes:
+			if o.holes {
+				return nil, false
+			}
+			return includes(*o.array, args), true
+		case fastIndexOf:
+			return indexOf(*o.array, args), true
+		case fastPush:
+			return push(o, args), true
+		default:
+			return rt.spliceArray(o, args), true
+		}
+	}
+	m, ok := o.Internal.(*ordered)
+	if !ok {
+		return nil, false
+	}
+	switch kind {
+	case fastMapGet, fastMapSet, fastMapHas, fastMapDelete:
+		if o.Class != "Map" {
+			return nil, false
+		}
+	default:
+		if o.Class != "Set" {
+			return nil, false
+		}
+	}
+	k := Arg(args, 0)
+	switch kind {
+	case fastMapGet:
+		v, _ := m.get(k)
+		return v, true
+	case fastMapSet:
+		m.set(k, Arg(args, 1))
+		return o, true
+	case fastSetAdd:
+		m.set(k, k)
+		return o, true
+	case fastMapHas, fastSetHas:
+		_, ok := m.get(k)
+		return ok, true
+	default:
+		return m.del(k), true
 	}
 }

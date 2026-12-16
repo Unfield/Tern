@@ -236,7 +236,9 @@ func (rt *Realm) setupCollections() {
 		proto.DefineHidden(SymbolToStringTag, name)
 		this := func(v Value) *ordered {
 			if o, ok := v.(*Object); ok && o.Class == name {
-				return o.Internal.(*ordered)
+				if m, ok := o.Internal.(*ordered); ok { // a proxy has the class, not the data
+					return m
+				}
 			}
 			panic(TypeErrorf("Method %s.prototype called on incompatible receiver", name))
 		}
@@ -262,13 +264,25 @@ func (rt *Realm) setupCollections() {
 			return o
 		}, proto)
 		rt.Global.DefineHidden(name, ctor)
-		rt.method(proto, "has", 1, func(t Value, args []Value) Value { _, ok := this(t).get(Arg(args, 0)); return ok })
-		rt.method(proto, "delete", 1, func(t Value, args []Value) Value { return this(t).del(Arg(args, 0)) })
+		// Map's and Set's own methods are fast (see fastCall), not
+		// WeakMap's and WeakSet's: the class is checked there.
+		fast := func(kind uint8) uint8 {
+			if weak {
+				return 0
+			}
+			return kind
+		}
+		has, del := fastMapHas, fastMapDelete
 		if isSet {
-			rt.method(proto, "add", 1, func(t Value, args []Value) Value { this(t).set(Arg(args, 0), Arg(args, 0)); return t })
+			has, del = fastSetHas, fastSetDelete
+		}
+		rt.fastMethod(proto, "has", 1, fast(has), func(t Value, args []Value) Value { _, ok := this(t).get(Arg(args, 0)); return ok })
+		rt.fastMethod(proto, "delete", 1, fast(del), func(t Value, args []Value) Value { return this(t).del(Arg(args, 0)) })
+		if isSet {
+			rt.fastMethod(proto, "add", 1, fast(fastSetAdd), func(t Value, args []Value) Value { this(t).set(Arg(args, 0), Arg(args, 0)); return t })
 		} else {
-			rt.method(proto, "get", 1, func(t Value, args []Value) Value { v, _ := this(t).get(Arg(args, 0)); return v })
-			rt.method(proto, "set", 2, func(t Value, args []Value) Value { this(t).set(Arg(args, 0), Arg(args, 1)); return t })
+			rt.fastMethod(proto, "get", 1, fast(fastMapGet), func(t Value, args []Value) Value { v, _ := this(t).get(Arg(args, 0)); return v })
+			rt.fastMethod(proto, "set", 2, fast(fastMapSet), func(t Value, args []Value) Value { this(t).set(Arg(args, 0), Arg(args, 1)); return t })
 		}
 		if weak {
 			return

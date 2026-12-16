@@ -223,6 +223,62 @@
 	.form.svelte-1n46o8q input[type='range']:where(.svelte-1n46o8q) {
 		width: 100%;
 	}
+	.card.svelte-1n46o8q {
+		padding: 14px 16px;
+		margin-bottom: 12px;
+		background-color: #ffffff;
+		border-radius: 14px;
+	}
+	h2.svelte-1n46o8q {
+		margin: 0 0 8px;
+		font-size: 13px;
+		font-weight: 600;
+		color: #6b7280;
+		text-transform: uppercase;
+	}
+	.value.svelte-1n46o8q {
+		margin: 0 0 10px;
+		font-size: 17px;
+	}
+	.counter.svelte-1n46o8q {
+		margin: 0;
+		min-width: 40px;
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.buttons.svelte-1n46o8q {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.action.svelte-1n46o8q {
+		padding: 8px 14px;
+		border-radius: 10px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.action.quiet.svelte-1n46o8q {
+		background-color: #e0e7ff;
+		color: #3730a3;
+	}
+	.action[disabled].svelte-1n46o8q {
+		opacity: 0.4;
+	}
+	.note.svelte-1n46o8q {
+		color: #6b7280;
+		font-size: 14px;
+	}
+	.photo.svelte-1n46o8q {
+		display: block;
+		width: 100%;
+		height: 200px;
+		margin: 12px 0 8px;
+		object-fit: cover;
+		border-radius: 10px;
+	}
 	/* Dark mode: the phone's (and the browser's) setting. */
 	@media (prefers-color-scheme: dark) {
 		body,
@@ -259,8 +315,13 @@
 			color: #000000;
 		}
 		li.svelte-1n46o8q,
-		.row.svelte-1n46o8q {
+		.row.svelte-1n46o8q,
+		.card.svelte-1n46o8q {
 			background-color: #1c1c1e;
+		}
+		.action.quiet.svelte-1n46o8q {
+			background-color: #2c2c54;
+			color: #c7d2fe;
 		}
 		.check.svelte-1n46o8q {
 			border-color: #636366;
@@ -274,6 +335,8 @@
 			border-bottom-color: #2c2c2e;
 		}
 		.sub.svelte-1n46o8q,
+		.note.svelte-1n46o8q,
+		h2.svelte-1n46o8q,
 		.empty.svelte-1n46o8q,
 		.count.svelte-1n46o8q,
 		.ticked.svelte-1n46o8q .name:where(.svelte-1n46o8q) {

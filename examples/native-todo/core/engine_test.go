@@ -316,7 +316,7 @@ func TestEmptyFilter(t *testing.T) {
 		if _, err := a.Event(find(t, a, "button", "Alle"), "click", ""); err != nil {
 			t.Fatalf("%s: %v", eng, err)
 		}
-		if got := count(a, "button"); got != 3+1+3+3 || texts() != 0 {
+		if got := count(a, "button"); got != 4+1+3+3 || texts() != 0 {
 			t.Fatalf("%s: %d buttons, %d empty notes after Alle", eng, got, texts())
 		}
 		if eng == "quickjs" {

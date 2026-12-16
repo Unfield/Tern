@@ -56,8 +56,10 @@ export async function postForm(form: NativeNode, submitter: NativeNode | null): 
 	const method = (attr(form, submitter, 'method') || 'get').toLowerCase();
 	const action = new URL(attr(form, submitter, 'action') || '', location.href);
 	const formData = new FormData(form as never, submitter as never);
+	// A file is sent by its name unless the form is multipart, as browsers do.
+	const pairs = () => [...formData].map(([k, v]) => [k, typeof v === 'string' ? v : (v as File).name] as [string, string]);
 	if (method !== 'post') {
-		action.search = new URLSearchParams([...formData] as [string, string][]).toString();
+		action.search = new URLSearchParams(pairs()).toString();
 		const filtering = action.pathname === location.pathname;
 		await r.goto(action, { keepFocus: filtering, noScroll: filtering, replaceState: filtering });
 		return;
@@ -81,7 +83,7 @@ export async function postForm(form: NativeNode, submitter: NativeNode | null): 
 		const res = await fetch(action, {
 			method: 'POST',
 			headers: { accept: 'application/json', 'x-tern-action': 'true' },
-			body: new URLSearchParams([...formData] as [string, string][]),
+			body: attr(form, submitter, 'enctype').toLowerCase() === 'multipart/form-data' ? formData : new URLSearchParams(pairs()),
 			signal: controller.signal
 		});
 		if (res.headers.get('content-type')?.includes('application/json')) {

@@ -25,7 +25,7 @@ input, textarea, select { display: inline-block; padding: 1px 2px; border: 2px s
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; padding: 0; margin: 3px 3px 3px 4px; border: 1px solid #767676 }
 input[type=radio] { border-radius: 50% }
 textarea { white-space: pre-wrap }
-tern-head, input[type=hidden] { display: none }
+tern-head, input[type=hidden], [hidden] { display: none }
 img { display: inline-block }
 a[href] { display: inline-block }
 textarea { min-height: 2.4em }
@@ -34,6 +34,7 @@ select { padding: 1px 22px 1px 4px; border-radius: 4px }
 input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
 input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
+input[type=file] { padding: 0; border: 0; background-color: transparent }
 [data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu] { display: none !important }
 `
 
@@ -77,6 +78,17 @@ type Options struct {
 	// AppName is the app's name: a page title that ends with it, such as
 	// "Sign in · Shelf", shows without it in the navigation bar.
 	AppName string
+	// DataDir is a directory only the app reads, where localStorage is
+	// kept ("": in memory, for the process).
+	DataDir string
+	// Languages are the phone's preferred languages, as BCP 47 tags
+	// (navigator.languages); none is en-US.
+	Languages []string
+	// Offline says that the phone has no network (navigator.onLine).
+	Offline bool
+	// ReducedMotion says that the user asked for less motion
+	// (prefers-reduced-motion: reduce).
+	ReducedMotion bool
 	// Dark says that the phone is in dark mode. The app is laid out
 	// dark (prefers-color-scheme: dark matches) if its CSS has a
 	// prefers-color-scheme: dark query; an app without one stays light,
@@ -262,6 +274,9 @@ func build(o Options) (*App, error) {
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
+	a.rt.local = localStore(o.DataDir)
+	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion}
+	a.rt.media = a.matchMedia
 	return a, nil
 }
 
@@ -287,6 +302,8 @@ func (a *App) call(name string, args ...any) (string, error) {
 
 // Close frees the app's engine and stops its timers and requests.
 func (a *App) Close() {
+	a.rt.local.persist()
+	a.rt.local.wait()
 	a.rt.close()
 	if a.js != nil {
 		a.js.Close()
@@ -408,6 +425,8 @@ func (a *App) after(t time.Time, out string) ([]Patch, error) {
 // them after each call, after the call returned its operations. A
 // bundle without app.flush (older ones) has none to give.
 func (a *App) flush() ([]op, error) {
+	// localStorage's changes, once the JavaScript of this turn ran.
+	defer a.rt.local.persist()
 	if a.noFlush {
 		return nil, nil
 	}
@@ -650,7 +669,7 @@ func (a *App) newLive() *layout.Live {
 	if a.dark() {
 		ua += nativeUADark
 	}
-	lv := layout.NewLiveMedia(a.css, ua, a.fonts, layout.Media{Width: a.width, Height: a.height, Dark: a.dark()})
+	lv := layout.NewLiveMedia(a.css, ua, a.fonts, layout.Media{Width: a.width, Height: a.height, Dark: a.dark(), ReducedMotion: a.opts.ReducedMotion})
 	lv.Full = a.full
 	return lv
 }
@@ -688,6 +707,10 @@ func hasDarkQuery(css string) bool {
 // scheme, with a scheme patch, so that the host's bars match.
 func (a *App) SetDark(dark bool) []Patch {
 	was := a.dark()
+	if a.opts.Dark != dark {
+		// matchMedia's lists of prefers-color-scheme change.
+		a.rt.push(hostEvent{Kind: "media"})
+	}
 	a.opts.Dark = dark
 	a.Last = Timing{}
 	a.out = a.out[:0]
@@ -898,6 +921,8 @@ func (a *App) apply(ops []op) error {
 			a.out = append(a.out, feedback(str(2)))
 		case 20:
 			a.out = append(a.out, a.refreshed(id))
+		case 21:
+			a.out = append(a.out, Patch{Op: "device", N: id, Title: str(2), Arg: str(3)})
 		}
 	}
 	return nil

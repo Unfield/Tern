@@ -51,6 +51,30 @@ public class TernActivity extends Activity {
         if (!host.back()) super.onBackPressed();
     }
 
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        host.device.activityResult(request, result, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        host.device.permissionsResult(request, permissions, results);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        host.device.resumed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        host.device.stop();
+        super.onDestroy();
+    }
+
     /** The host this activity shows. */
     public TernHost host() { return host; }
 }

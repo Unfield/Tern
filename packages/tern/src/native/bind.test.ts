@@ -48,6 +48,12 @@ describe('native bind: rewrite', () => {
 		);
 	});
 
+	it('bind:files listens to change', () => {
+		expect(rewriteBinds('<input type="file" accept="image/*" bind:files={photos} />')).toBe(
+			`<input type="file" accept="image/*"  onchange={(${E}) => { photos = ${E}.target.files; }} />`,
+		);
+	});
+
 	it('bind:group on radios and checkboxes', () => {
 		expect(rewriteBinds('<input type="radio" value="a" bind:group={pick} />')).toBe(
 			`<input type="radio" value="a" checked={pick === "a"} onchange={(${E}) => { if (${E}.target.checked) pick = "a"; }} />`,

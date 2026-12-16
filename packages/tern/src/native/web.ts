@@ -8,6 +8,7 @@
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
 import { activeElement, byId, record, type NativeNode } from './renderer.js';
+import { Blob, File, toBase64 } from './blob.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
 
@@ -70,9 +71,24 @@ function selectedValue(sel: NativeNode): string {
 	return o.attrs.value != null ? String(o.attrs.value) : o.textContent.trim();
 }
 
-/** A form's fields, or fields added by hand. Files are not supported. */
+type FormValue = string | File;
+
+// A FormData value: a string, or a blob as a File (with a filename).
+function formValue(v: unknown, filename?: string): FormValue {
+	if (v instanceof Blob) {
+		if (v instanceof File && filename === undefined) return v;
+		const f = new File([], filename ?? (v instanceof File ? v.name : 'blob'), { type: v.type, lastModified: v instanceof File ? v.lastModified : undefined });
+		f._data = v._data;
+		f._path = v._path;
+		f._size = v._size;
+		return f;
+	}
+	return String(v);
+}
+
+/** A form's fields, or fields added by hand; a file input's files are Files. */
 export class FormData {
-	#list: [string, string][] = [];
+	#list: [string, FormValue][] = [];
 
 	constructor(form?: NativeNode | null, submitter?: NativeNode | null) {
 		if (!form) return;
@@ -89,21 +105,27 @@ export class FormData {
 				if (el.checked) this.#list.push([name, el.attrs.value != null && el.attrs.value !== '' ? String(el.attrs.value) : 'on']);
 				continue;
 			}
-			if (type === 'file') continue;
+			if (type === 'file') {
+				// As browsers do: each file, or an empty one without a name.
+				const files = (el.files ?? []) as File[];
+				if (files.length === 0) this.#list.push([name, new File([], '', { type: 'application/octet-stream' })]);
+				for (const f of files) this.#list.push([name, f]);
+				continue;
+			}
 			this.#list.push([name, tag === 'select' && !el.value ? selectedValue(el) : el.value]);
 		}
 	}
-	append(k: string, v: unknown): void {
-		this.#list.push([String(k), String(v)]);
+	append(k: string, v: unknown, filename?: string): void {
+		this.#list.push([String(k), formValue(v, filename)]);
 	}
-	set(k: string, v: unknown): void {
+	set(k: string, v: unknown, filename?: string): void {
 		this.delete(k);
-		this.append(k, v);
+		this.append(k, v, filename);
 	}
-	get(k: string): string | null {
+	get(k: string): FormValue | null {
 		return this.#list.find(([n]) => n === k)?.[1] ?? null;
 	}
-	getAll(k: string): string[] {
+	getAll(k: string): FormValue[] {
 		return this.#list.filter(([n]) => n === k).map(([, v]) => v);
 	}
 	has(k: string): boolean {
@@ -112,24 +134,68 @@ export class FormData {
 	delete(k: string): void {
 		this.#list = this.#list.filter(([n]) => n !== k);
 	}
-	forEach(fn: (value: string, key: string, f: FormData) => void): void {
+	forEach(fn: (value: FormValue, key: string, f: FormData) => void): void {
 		for (const [k, v] of this.#list) fn(v, k, this);
 	}
-	*entries(): IterableIterator<[string, string]> {
+	*entries(): IterableIterator<[string, FormValue]> {
 		yield* this.#list;
 	}
 	*keys(): IterableIterator<string> {
 		for (const [k] of this.#list) yield k;
 	}
-	*values(): IterableIterator<string> {
+	*values(): IterableIterator<FormValue> {
 		for (const [, v] of this.#list) yield v;
 	}
-	[Symbol.iterator](): IterableIterator<[string, string]> {
+	[Symbol.iterator](): IterableIterator<[string, FormValue]> {
 		return this.entries();
+	}
+	/** Whether a value is a file with a name or content (it is sent as multipart/form-data). Experimental. */
+	hasFiles(): boolean {
+		return this.#list.some(([, v]) => v instanceof File && (v.name !== '' || v.size > 0));
 	}
 }
 
-type BodyInit = string | URLSearchParams | FormData | null | undefined;
+type BodyInit = string | URLSearchParams | FormData | Blob | ArrayBuffer | ArrayBufferView | null | undefined;
+
+// The body of a request, as the host sends it: text, a FormData with
+// files as multipart/form-data parts (picked files streamed from disk),
+// or bytes, as a file's path or base64.
+interface WireBody {
+	body?: string | null;
+	form?: ({ name: string; value: string } | { name: string; filename: string; type: string; path?: string; data?: string })[];
+	bodyPath?: string;
+	body64?: string;
+}
+
+function wireBody(b: BodyInit, headers: Headers): WireBody {
+	if (b == null) return { body: null };
+	if (typeof b === 'string') {
+		if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
+		return { body: b };
+	}
+	if (b instanceof FormData && b.hasFiles()) {
+		const form: NonNullable<WireBody['form']> = [];
+		for (const [name, v] of b) {
+			if (typeof v === 'string') form.push({ name, value: v });
+			else if (v._path && !v._data) form.push({ name, filename: v.name, type: v.type, path: v._path });
+			else form.push({ name, filename: v.name, type: v.type, data: toBase64(v._bytes()) });
+		}
+		headers.delete('content-type'); // the boundary is Go's
+		return { form };
+	}
+	if (b instanceof URLSearchParams || b instanceof FormData) {
+		const pairs = b instanceof FormData ? [...b].map(([k, v]) => [k, typeof v === 'string' ? v : v.name] as [string, string]) : b;
+		if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
+		return { body: new URLSearchParams(pairs).toString() };
+	}
+	if (b instanceof Blob) {
+		if (b.type && !headers.has('content-type')) headers.set('content-type', b.type);
+		return b._path && !b._data ? { bodyPath: b._path } : { body64: toBase64(b._bytes()) };
+	}
+	if (b instanceof ArrayBuffer) return { body64: toBase64(new Uint8Array(b)) };
+	if (ArrayBuffer.isView(b)) return { body64: toBase64(new Uint8Array(b.buffer, b.byteOffset, b.byteLength)) };
+	return { body: String(b) };
+}
 
 interface RequestInit {
 	method?: string;
@@ -249,23 +315,13 @@ export function fetch(input: string | URL | Request, init: RequestInit = {}): Pr
 		}
 		const id = nextRequest++;
 		const headers = req.headers;
-		let body: string | null = null;
-		const b = req.body;
-		if (typeof b === 'string') {
-			body = b;
-			if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
-		} else if (b instanceof URLSearchParams || b instanceof FormData) {
-			body = new URLSearchParams(b instanceof FormData ? [...b] : b).toString();
-			if (!headers.has('content-type')) headers.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8');
-		} else if (b != null) {
-			body = String(b);
-		}
 		pending.set(id, { resolve, reject });
 		req.signal?.addEventListener('abort', () => {
 			if (pending.delete(id)) reject(abortError());
 		});
 		try {
-			host('http', JSON.stringify({ id, method: req.method, url: req.url, headers: [...headers], body, redirect: req.redirect }));
+			const body = wireBody(req.body, headers);
+			host('http', JSON.stringify({ id, method: req.method, url: req.url, headers: [...headers], ...body, redirect: req.redirect }));
 		} catch (err) {
 			pending.delete(id);
 			reject(err instanceof Error ? new TypeError(err.message) : err);
@@ -365,7 +421,8 @@ g.document ??= {
 	},
 	set title(_v: string) {}
 };
-g.navigator ??= { userAgent: 'TernNative', language: 'en-US', languages: ['en-US'], onLine: true };
+// navigator's languages, network and device APIs: webapis.ts.
+g.navigator ??= { userAgent: 'TernNative' };
 // navigator.vibrate, as on the web: a pattern of milliseconds on, off,
 // on, …; 0 or [] stops. The host plays it with the platform's haptics.
 (g.navigator as Record<string, unknown>).vibrate ??= vibrate;
@@ -375,5 +432,3 @@ function vibrate(pattern: number | number[]): boolean {
 	record([19, 0, 'vibrate:' + (list.some((n) => n > 0) ? list.join(',') : '')]);
 	return true;
 }
-g.addEventListener ??= () => {};
-g.removeEventListener ??= () => {};

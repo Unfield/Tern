@@ -184,7 +184,16 @@ func screenFeature(f string, m Media) bool {
 			return val == "dark"
 		}
 		return val == "light"
-	case "prefers-reduced-motion", "prefers-contrast":
+	case "prefers-reduced-motion":
+		if val == "" {
+			// The boolean form, (prefers-reduced-motion), matches reduce.
+			return m.ReducedMotion
+		}
+		if m.ReducedMotion {
+			return val == "reduce"
+		}
+		return val == "no-preference"
+	case "prefers-contrast":
 		return val == "no-preference"
 	case "display-mode":
 		// A native app is standalone, and native: a value of Tern's that

@@ -20,6 +20,9 @@ import (
 //	<textarea>             a text view (UITextView) that grows with its
 //	                       lines
 //	<select>               a button with a menu of the options (UIMenu)
+//	<input type=file>      a button that shows the chosen file's name, or
+//	                       "Choose File"; a tap is a click, which opens
+//	                       the picker (@ternkit/tern/native's files)
 
 // fieldText is the text a control's box is measured with: its value or
 // placeholder, or for a select its longest option, so that it is as
@@ -41,6 +44,8 @@ func fieldText(in *html.Node) string {
 	switch typ {
 	case "checkbox", "radio", "range":
 		return " "
+	case "file":
+		return fileLabel(in)
 	case "date":
 		if v, _ := attr(in, "value"); v == "" {
 			return "0000-00-00"
@@ -190,6 +195,11 @@ func controlView(v *View, n *html.Node, typ string) bool {
 		v.Text = f(val)
 		v.Range = f(lo) + " " + f(hi) + " " + f(step)
 		return true
+	case typ == "file":
+		v.Kind = "file"
+		v.Text = fileLabel(n)
+		v.Tap = true
+		return true
 	case typ == "date" || typ == "time" || typ == "datetime-local":
 		v.Kind = "date"
 		v.Text, _ = attr(n, "value")
@@ -197,6 +207,33 @@ func controlView(v *View, n *html.Node, typ string) bool {
 			v.Range = lo + " " + hi
 		}
 		return true
+	}
+	return false
+}
+
+// fileLabel is what a file input shows: the chosen file's name (its value
+// is C:\fakepath\name, as in browsers), or Choose File.
+func fileLabel(n *html.Node) string {
+	v, _ := attr(n, "value")
+	if i := strings.LastIndexAny(v, `\/`); i >= 0 {
+		v = v[i+1:]
+	}
+	if v == "" {
+		return "Choose File"
+	}
+	return v
+}
+
+// labelsFile reports whether a <label> holds a file input: a tap on it
+// opens the picker, as a click on the label does in a browser.
+func labelsFile(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		if c.Data == "input" && attrOr(c, "type") == "file" || labelsFile(c) {
+			return true
+		}
 	}
 	return false
 }

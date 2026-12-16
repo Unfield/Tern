@@ -544,6 +544,14 @@ public final class TernScreen extends FrameLayout {
             }
             case "text":
                 return new TernLabel(c);
+            case "file": {
+                // <input type="file">: a tap is a click, which opens the picker.
+                TernLabel f = new TernLabel(c);
+                f.kind = "file";
+                f.setClickable(true);
+                f.setOnClickListener(v -> send(f.node, "click"));
+                return f;
+            }
             case "image":
                 return new TernImage(c);
             case "shape":
@@ -627,7 +635,13 @@ public final class TernScreen extends FrameLayout {
             double size = s.size();
             float px = (float) (size * d);
             double base = Double.isNaN(s.b) ? s.h : s.b;
-            l.set(s.s, host.font(s.f, size), px, Frames.color(s.c), (float) (base * d));
+            int color = Frames.color(s.c);
+            if (l.kind.equals("file")) {
+                color = s.off ? 0xFF8E8E93 : 0xFF0A84FF;
+                l.setContentDescription(s.s);
+                l.setEnabled(!s.off);
+            }
+            l.set(s.s, host.font(s.f, size), px, color, (float) (base * d));
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
             return;

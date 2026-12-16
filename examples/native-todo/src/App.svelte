@@ -3,7 +3,7 @@
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
 	import { haptics, pan } from '@ternkit/tern/device';
 
-	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '' } = $props();
+	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let tab = $state(startTab);
@@ -86,6 +86,107 @@
 	let done = $state(false);
 	let due = $state('2026-12-24');
 
+	// The device tab: web standards only, so it works in a browser too.
+	// Natively the host implements them with the platform's APIs.
+	let where = $state('');
+	let watchId = $state(null);
+	let fixes = $state(0);
+	function place(p) {
+		const c = p.coords;
+		return `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ± ${Math.round(c.accuracy)} m`;
+	}
+	function failed(e) {
+		where = e.code === 1 ? 'Kein Zugriff auf den Standort' : e.code === 3 ? 'Zeitüberschreitung' : `Fehler: ${e.message}`;
+	}
+	function locate() {
+		where = 'Sucht …';
+		navigator.geolocation.getCurrentPosition((p) => (where = place(p)), failed, { enableHighAccuracy: true, timeout: 15000 });
+	}
+	function follow() {
+		if (watchId !== null) {
+			navigator.geolocation.clearWatch(watchId);
+			watchId = null;
+			return;
+		}
+		fixes = 0;
+		watchId = navigator.geolocation.watchPosition((p) => {
+			fixes++;
+			where = `${place(p)} · ${fixes}×`;
+		}, failed);
+	}
+
+	let clip = $state('Hallo aus Tern Native');
+	let clipNote = $state('');
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(clip);
+			clipNote = 'Kopiert';
+		} catch (e) {
+			clipNote = `${e.name}: ${e.message}`;
+		}
+	}
+	async function paste() {
+		try {
+			clip = await navigator.clipboard.readText();
+			clipNote = 'Eingefügt';
+		} catch (e) {
+			clipNote = `${e.name}: ${e.message}`;
+		}
+	}
+
+	const shareData = { title: 'Tern Native', text: 'Svelte als native App, ohne Web View', url: 'https://tern.land' };
+	let shareNote = $state('');
+	async function shareIt() {
+		try {
+			await navigator.share(shareData);
+			shareNote = 'Geteilt';
+		} catch (e) {
+			shareNote = e.name === 'AbortError' ? 'Abgebrochen' : `${e.name}: ${e.message}`;
+		}
+	}
+
+	let photoInput = $state();
+	let cameraInput = $state();
+	let photo = $state(null);
+	let uploadNote = $state('');
+	function picked(e) {
+		const file = e.currentTarget.files?.[0];
+		if (!file) return;
+		if (photo) URL.revokeObjectURL(photo.url);
+		photo = { file, url: URL.createObjectURL(file), name: file.name, kb: Math.round(file.size / 1024) };
+		uploadNote = '';
+	}
+	async function send() {
+		const body = new FormData();
+		body.append('photo', photo.file);
+		uploadNote = 'Lädt hoch …';
+		try {
+			const res = await fetch(upload, { method: 'POST', body });
+			uploadNote = res.ok ? `Hochgeladen: ${await res.text()}` : `HTTP ${res.status}`;
+		} catch (e) {
+			uploadNote = `Fehler: ${e.message}`;
+		}
+	}
+
+	// A counter that survives a restart: localStorage.
+	let count = $state(Number(localStorage.getItem('native-todo.count') ?? 0));
+	function bump(by) {
+		count = by === 0 ? 0 : count + by;
+		localStorage.setItem('native-todo.count', String(count));
+	}
+
+	let online = $state(navigator.onLine);
+	const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	$effect(() => {
+		const update = () => (online = navigator.onLine);
+		addEventListener('online', update);
+		addEventListener('offline', update);
+		return () => {
+			removeEventListener('online', update);
+			removeEventListener('offline', update);
+		};
+	});
+
 	// A card to drag around (Pointer Events, through pan): it follows the
 	// finger and springs back when let go.
 	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
@@ -101,11 +202,12 @@
 
 <div class="app">
 	<header>
-		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : 'Formular'}</h1>
+		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : tab === 'device' ? 'Gerät' : 'Formular'}</h1>
 		<nav class="tabs">
 			<button class="tab" class:active={tab === 'todos'} onclick={() => (tab = 'todos')}>Todos</button>
 			<button class="tab" class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
 			<button class="tab" class:active={tab === 'form'} onclick={() => (tab = 'form')}>Formular</button>
+			<button class="tab" class:active={tab === 'device'} onclick={() => (tab = 'device')}>Gerät</button>
 		</nav>
 	</header>
 
@@ -171,6 +273,56 @@
 				{drag.moving ? `${Math.round(drag.x)}, ${Math.round(drag.y)}` : drag.v ? `Zieh mich · ${drag.v} px/s` : 'Zieh mich'}
 			</div>
 			<p class="sub">{prio} · {text.split('\n').length} Zeilen · {level} · {alerts ? 'an' : 'aus'} · {done ? 'erledigt' : 'offen'} · {due}</p>
+		</main>
+	{:else if tab === 'device'}
+		<main class="scroll device">
+			<section class="card">
+				<h2>Standort</h2>
+				<p class="value">{where || '–'}</p>
+				<div class="buttons">
+					<button class="action" onclick={locate}>Position</button>
+					<button class="action quiet" onclick={follow}>{watchId === null ? 'Verfolgen' : 'Stopp'}</button>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Zwischenablage</h2>
+				<input class="field" bind:value={clip} />
+				<div class="buttons">
+					<button class="action" onclick={copy}>Kopieren</button>
+					<button class="action quiet" onclick={paste}>Einfügen</button>
+					<span class="note">{clipNote}</span>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Teilen</h2>
+				<div class="buttons">
+					<button class="action" disabled={!navigator.canShare?.(shareData)} onclick={shareIt}>Teilen …</button>
+					<span class="note">{shareNote}</span>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Foto</h2>
+				<input bind:this={photoInput} type="file" accept="image/*" hidden onchange={picked} />
+				<input bind:this={cameraInput} type="file" accept="image/*" capture="environment" hidden onchange={picked} />
+				<div class="buttons">
+					<button class="action" onclick={() => photoInput.click()}>Foto wählen</button>
+					<button class="action quiet" onclick={() => cameraInput.click()}>Kamera</button>
+				</div>
+				{#if photo}
+					<img class="photo" src={photo.url} alt={photo.name} width="320" height="200" />
+					<p class="note">{photo.name} · {photo.kb} KB{uploadNote ? ` · ${uploadNote}` : ''}</p>
+					{#if upload}<button class="action quiet" onclick={send}>Hochladen</button>{/if}
+				{/if}
+			</section>
+			<section class="card">
+				<h2>Speicher</h2>
+				<div class="buttons">
+					<span class="value counter">{count}</span>
+					<button class="action" onclick={() => bump(1)}>+1</button>
+					<button class="action quiet" onclick={() => bump(0)}>Zurücksetzen</button>
+				</div>
+			</section>
+			<p class="sub">{navigator.language} · {online ? 'online' : 'offline'} · Bewegung {reduced ? 'reduziert' : 'normal'}</p>
 		</main>
 	{:else}
 		<div class="bar">
@@ -414,6 +566,62 @@
 	.form input[type='range'] {
 		width: 100%;
 	}
+	.card {
+		padding: 14px 16px;
+		margin-bottom: 12px;
+		background-color: #ffffff;
+		border-radius: 14px;
+	}
+	h2 {
+		margin: 0 0 8px;
+		font-size: 13px;
+		font-weight: 600;
+		color: #6b7280;
+		text-transform: uppercase;
+	}
+	.value {
+		margin: 0 0 10px;
+		font-size: 17px;
+	}
+	.counter {
+		margin: 0;
+		min-width: 40px;
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.buttons {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+	}
+	.action {
+		padding: 8px 14px;
+		border-radius: 10px;
+		background-color: #4f46e5;
+		color: #ffffff;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.action.quiet {
+		background-color: #e0e7ff;
+		color: #3730a3;
+	}
+	.action[disabled] {
+		opacity: 0.4;
+	}
+	.note {
+		color: #6b7280;
+		font-size: 14px;
+	}
+	.photo {
+		display: block;
+		width: 100%;
+		height: 200px;
+		margin: 12px 0 8px;
+		object-fit: cover;
+		border-radius: 10px;
+	}
 	/* Dark mode: the phone's (and the browser's) setting. */
 	@media (prefers-color-scheme: dark) {
 		:global(body),
@@ -450,8 +658,13 @@
 			color: #000000;
 		}
 		li,
-		.row {
+		.row,
+		.card {
 			background-color: #1c1c1e;
+		}
+		.action.quiet {
+			background-color: #2c2c54;
+			color: #c7d2fe;
 		}
 		.check {
 			border-color: #636366;
@@ -465,6 +678,8 @@
 			border-bottom-color: #2c2c2e;
 		}
 		.sub,
+		.note,
+		h2,
 		.empty,
 		.count,
 		.ticked .name {

@@ -318,13 +318,20 @@ function detach(n) {
 	n.parent = n.prev = n.next = null;
 }
 function forget(n) {
-	nodes.delete(n.id);
 	n.gone = true;
+	drop(n);
+}
+function drop(n) {
+	if (n.kind === "element") nodes.delete(n.id);
 	if (focused === n) focused = null;
-	for (let c = n.first; c; c = c.next) forget(c);
+	for (let c = n.first; c; c = c.next) drop(c);
+}
+function isGone(n) {
+	for (let p = n; p; p = p.parent) if (p.gone) return true;
+	return false;
 }
 function revive$1(n) {
-	n.gone = false;
+	if (n.gone) n.gone = false;
 	switch (n.kind) {
 		case "element":
 			nodes.set(n.id, n);
@@ -355,7 +362,7 @@ function insertBefore(parent, n, anchor) {
 	else parent.last = n;
 }
 function insertNode(parent, n, anchor) {
-	if (n.gone) revive$1(n);
+	if (isGone(n)) revive$1(n);
 	if (n.kind === "fragment") for (let c = n.first; c;) {
 		const next = c.next;
 		detach(c);

@@ -159,7 +159,7 @@ export class NativeNode {
 	declare files: unknown[] | null;
 	/** @internal The style object, made when first asked for. */
 	declare _style: NativeStyle | null;
-	/** @internal Removed: the host forgot it (see revive). */
+	/** @internal Removed: the host forgot it and its subtree (see forget). */
 	declare gone: boolean;
 	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
 	get style(): NativeStyle {
@@ -732,19 +732,31 @@ function detach(n: NativeNode): void {
 
 // A removed node is gone: drop it and its subtree from nodes, so that a
 // long-running app doesn't keep every node it ever made. The host forgets
-// it too.
+// it too. Only the removed node is marked: its subtree is gone with it
+// (isGone), and nodes of many shapes each getting a property would cost
+// more than the walk does.
 function forget(n: NativeNode): void {
-	nodes.delete(n.id);
 	n.gone = true;
+	drop(n);
+}
+
+function drop(n: NativeNode): void {
+	if (n.kind === 'element') nodes.delete(n.id);
 	if (focused === n) focused = null;
-	for (let c = n.first; c; c = c.next) forget(c);
+	for (let c = n.first; c; c = c.next) drop(c);
+}
+
+// isGone reports whether n was removed: it or an ancestor was forgotten.
+function isGone(n: NativeNode): boolean {
+	for (let p: NativeNode | null = n; p; p = p.parent) if (p.gone) return true;
+	return false;
 }
 
 // Svelte may insert a node it removed: an {#each} that is the only child
 // of its element empties the element and puts its anchor back. The host
 // forgot the node, so it is made again, with its subtree.
 function revive(n: NativeNode): void {
-	n.gone = false;
+	if (n.gone) n.gone = false;
 	switch (n.kind) {
 		case 'element':
 			nodes.set(n.id, n);
@@ -778,7 +790,7 @@ function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | nu
 }
 
 function insertNode(parent: NativeNode, n: NativeNode, anchor: NativeNode | null): void {
-	if (n.gone) revive(n);
+	if (isGone(n)) revive(n);
 	if (n.kind === 'fragment') {
 		for (let c = n.first; c; ) {
 			const next: NativeNode | null = c.next;

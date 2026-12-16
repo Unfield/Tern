@@ -58,6 +58,9 @@ type Object struct {
 	// Functions get their name, length and prototype properties when first
 	// asked for: most closures never are.
 	fnLazy uint8 // lazyNameLength, or lazyPrototype for that and prototype
+	// fast marks the built-in methods CallIC runs without a call (see
+	// fastCall).
+	fast uint8
 }
 
 // objectExt is the part of an Object that most objects don't use.

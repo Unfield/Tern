@@ -25,7 +25,11 @@ const (
 // Try runs try…catch…finally. Each part returns how it ended: CtlNone to
 // carry on, or a return, break or continue with its value (a break or
 // continue carries the target's number).
+//
+// A panic through the try block leaves the calls it was in unreturned:
+// catch and finally unwind them first.
 func (rt *Realm) Try(body func() (int, Value), catch func(Value) (int, Value), finally func() (int, Value)) (ctl int, val Value) {
+	mark := rt.Mark()
 	run := func() (ctl int, val Value) {
 		if catch == nil {
 			return body()
@@ -44,6 +48,7 @@ func (rt *Realm) Try(body func() (int, Value), catch func(Value) (int, Value), f
 			ctl, val = body()
 		}()
 		if thrown != nil {
+			rt.Unwind(mark)
 			return catch(thrown.In(rt))
 		}
 		return ctl, val
@@ -58,6 +63,9 @@ func (rt *Realm) Try(body func() (int, Value), catch func(Value) (int, Value), f
 	}()
 	if isAbort(panicked) {
 		panic(panicked) // a dropped generator runs nothing more
+	}
+	if panicked != nil {
+		rt.Unwind(mark)
 	}
 	if fc, fv := finally(); fc != CtlNone {
 		return fc, fv // the finally block's return, break or continue wins

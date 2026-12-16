@@ -44,8 +44,10 @@ func TestUint8Base64(t *testing.T) {
 }
 
 func catch(f func()) (err *Throw) {
+	mark := tr.Mark()
 	defer func() {
 		if r := recover(); r != nil {
+			tr.Unwind(mark)
 			err = r.(*Throw)
 		}
 	}()

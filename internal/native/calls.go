@@ -96,6 +96,11 @@ func (c *Compiler) call(s *scope, n *Node) string {
 
 // callWith calls callee with either compiled args or argument nodes.
 func (c *Compiler) callWith(s *scope, callee *Node, compiled []string, useNodes bool, nodes ...*Node) string {
+	if useNodes {
+		if e, ok := c.directCall(s, callee, nodes); ok {
+			return e
+		}
+	}
 	args := ""
 	if useNodes {
 		args = c.args(s, nodes)

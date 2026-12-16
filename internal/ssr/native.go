@@ -278,12 +278,14 @@ func (n *Native) run(ctx context.Context, s *realmSlot, payload []byte, href str
 	stop := context.AfterFunc(ctx, s.rt.Interrupt)
 	defer stop()
 	s.ctx = ctx
+	mark := s.rt.Mark()
 	defer func() {
 		s.ctx = nil
 		r := recover()
 		if r == nil {
 			return
 		}
+		s.rt.Unwind(mark) // the calls the panic left
 		if r == any(js.ErrInterrupted) {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				err = ErrTimeout
@@ -394,12 +396,14 @@ func (n *Native) call(ctx context.Context, s *realmSlot, f *js.Object, args []st
 	stop := context.AfterFunc(ctx, s.rt.Interrupt)
 	defer stop()
 	s.ctx = ctx
+	mark := s.rt.Mark()
 	defer func() {
 		s.ctx = nil
 		r := recover()
 		if r == nil {
 			return
 		}
+		s.rt.Unwind(mark) // the calls the panic left
 		if r == any(js.ErrInterrupted) {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				err = ErrTimeout

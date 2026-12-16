@@ -77,14 +77,17 @@ func Arg(args []Value, i int) Value {
 // the call (rest parameters, arguments objects, Array.of…) copy them.
 
 // invoke calls a function object with arguments from its realm's stack.
+// It has no defer: a panic leaves the call's arguments and depth behind,
+// and whoever recovers it unwinds the stack to its Mark (Try does).
 func (o *Object) invoke(this Value, args ...Value) Value {
 	rt := o.realm
 	if rt == nil {
 		return o.call(this, append([]Value(nil), args...))
 	}
 	// push, by hand: Go doesn't inline it here.
-	if rt.depth >= MaxDepth || rt.interrupted.Load() {
-		rt.enter() // panics
+	rt.fuel--
+	if rt.fuel < 0 || rt.depth >= MaxDepth {
+		rt.checkpoint() // panics, or refuels
 	}
 	rt.depth++
 	base := len(rt.argStack)
@@ -93,8 +96,9 @@ func (o *Object) invoke(this Value, args ...Value) Value {
 		st = append(st, a)
 	}
 	rt.argStack = st
-	defer rt.leave(base)
-	return o.call(this, st[base:len(st):len(st)])
+	v := o.call(this, st[base:len(st):len(st)])
+	rt.leave(base)
+	return v
 }
 
 // constructArgs calls a constructor with arguments from its realm's stack.
@@ -104,16 +108,18 @@ func (o *Object) constructArgs(args []Value, newTarget *Object) Value {
 		return o.constructOf()(append([]Value(nil), args...), newTarget)
 	}
 	base := rt.push(args)
-	defer rt.leave(base)
-	return o.constructOf()(rt.argStack[base:len(rt.argStack):len(rt.argStack)], newTarget)
+	v := o.constructOf()(rt.argStack[base:len(rt.argStack):len(rt.argStack)], newTarget)
+	rt.leave(base)
+	return v
 }
 
 // push enters a call: it copies the call's arguments to the stack and
 // returns where they start. Arguments are few, so a loop beats copy's
 // call.
 func (rt *Realm) push(args []Value) int {
-	if rt.depth >= MaxDepth || rt.interrupted.Load() {
-		rt.enter() // panics
+	rt.fuel--
+	if rt.fuel < 0 || rt.depth >= MaxDepth {
+		rt.checkpoint()
 	}
 	rt.depth++
 	base := len(rt.argStack)
@@ -129,23 +135,67 @@ func (rt *Realm) push(args []Value) int {
 // have: Go's stack would otherwise overflow, which ends the process.
 const MaxDepth = 10000
 
-func (rt *Realm) enter() {
+// fuelPerCheck is how many calls and loop turns run between two looks at
+// the interrupt flag: an atomic load on every call costs more than the
+// call's other bookkeeping.
+const fuelPerCheck = 1024
+
+// checkpoint stops interrupted code and runaway recursion, and refuels.
+func (rt *Realm) checkpoint() {
+	rt.fuel = fuelPerCheck
 	if rt.interrupted.Load() {
 		panic(ErrInterrupted)
 	}
 	if rt.depth >= MaxDepth {
 		panic(RangeErrorf("Maximum call stack size exceeded"))
 	}
-	rt.depth++
 }
 
+// leave returns from a call: it pops the call's arguments. They stay in
+// the stack's array until a call overwrites them, which saves clearing
+// them on every return; when the outermost call returns, the stale part
+// is cleared, so that it keeps nothing alive between calls from Go.
 func (rt *Realm) leave(base int) {
 	rt.depth--
-	st := rt.argStack
-	for i := base; i < len(st); i++ {
+	rt.argStack = rt.argStack[:base]
+	if base == 0 {
+		rt.clearStale()
+	}
+}
+
+// clearStale clears the arguments of returned calls, up to the first
+// empty slot: arguments are never nil, so the rest was never used or is
+// cleared already.
+func (rt *Realm) clearStale() {
+	st := rt.argStack[len(rt.argStack):cap(rt.argStack)]
+	for i := range st {
+		if st[i] == nil {
+			return
+		}
 		st[i] = nil
 	}
-	rt.argStack = st[:base]
+}
+
+// A Mark is where a realm's calls stand: Unwind returns to it after a
+// panic that left calls without returning. Code that recovers a panic
+// from JavaScript and goes on using the realm unwinds to the mark it took
+// before (Try does, for catch and finally).
+type Mark struct{ depth, sp int }
+
+// Mark returns where the realm's calls stand.
+func (rt *Realm) Mark() Mark {
+	return Mark{rt.depth - rt.frame.depth, len(rt.argStack) - rt.frame.sp}
+}
+
+// Unwind drops the calls a panic left behind since m.
+func (rt *Realm) Unwind(m Mark) {
+	d, sp := m.depth+rt.frame.depth, m.sp+rt.frame.sp
+	if sp > len(rt.argStack) || d > rt.depth {
+		return // nothing to drop
+	}
+	rt.depth = d
+	clear(rt.argStack[sp:])
+	rt.argStack = rt.argStack[:sp]
 }
 
 // Call calls f with a this value.
@@ -220,3 +270,16 @@ func describeForError(v Value) string {
 	}
 	return ToString(v)
 }
+
+// Enter is what a call does before a direct call's body runs (see
+// internal/native): the depth and interrupt checks, without arguments.
+func (rt *Realm) Enter() {
+	rt.fuel--
+	if rt.fuel < 0 || rt.depth >= MaxDepth {
+		rt.checkpoint()
+	}
+	rt.depth++
+}
+
+// Exit is what a direct call does after its body returns.
+func (rt *Realm) Exit() { rt.depth-- }

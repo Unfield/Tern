@@ -217,7 +217,11 @@ func (g *Gen) resume(mode int, v Value, owner *Object) (Value, bool) {
 	g.io.mode, g.io.sent = mode, v
 	g.running = true
 	finished := true
+	rt := g.rt
+	frame := rt.frame
+	rt.frame = Mark{rt.depth, len(rt.argStack)}
 	defer func() {
+		rt.frame = frame
 		g.running = false
 		if finished {
 			g.done = true

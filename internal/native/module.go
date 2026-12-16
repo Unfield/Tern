@@ -11,6 +11,7 @@ type binding struct {
 	kind    string // var, let, const, func, param, class, import, catch
 	assign  bool   // the expression is assignable in Go
 	lazyImp *importRef
+	direct  *directFn // a function calls reach directly (see directFn)
 }
 
 type importRef struct {

@@ -298,8 +298,17 @@ func funcs(path string) ([]fn, error) {
 	}
 	infos := map[string][2]any{} // fiN -> name, start
 	var out []fn
+	// Direct functions (see internal/native's directFn) are methods: the
+	// body fnN_name, called by the function object's func literal, and the
+	// call callN_name. They are the function of the literal's FnInfo.
+	methodInfo := map[string]string{}
+	var methods []*ast.FuncDecl
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.FuncDecl:
+			if x.Recv != nil && (strings.HasPrefix(x.Name.Name, "fn") || strings.HasPrefix(x.Name.Name, "call")) {
+				methods = append(methods, x)
+			}
 		case *ast.ValueSpec:
 			if len(x.Names) == 1 && strings.HasPrefix(x.Names[0].Name, "fi") && len(x.Values) == 1 {
 				if cl, ok := x.Values[0].(*ast.CompositeLit); ok {
@@ -334,11 +343,29 @@ func funcs(path string) ([]fn, error) {
 				}
 				if lit, ok := a.(*ast.FuncLit); ok && info != "" {
 					out = append(out, fn{from: fset.Position(lit.Pos()).Line, to: fset.Position(lit.End()).Line, info: info})
+					if len(lit.Body.List) == 1 {
+						if ret, ok := lit.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+							if call, ok := ret.Results[0].(*ast.CallExpr); ok {
+								if sel, ok := call.Fun.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "fn") {
+									methodInfo[sel.Sel.Name] = info
+								}
+							}
+						}
+					}
 				}
 			}
 		}
 		return true
 	})
+	for _, m := range methods {
+		name := m.Name.Name
+		if strings.HasPrefix(name, "call") {
+			name = "fn" + strings.TrimPrefix(name, "call")
+		}
+		if info, ok := methodInfo[name]; ok {
+			out = append(out, fn{from: fset.Position(m.Pos()).Line, to: fset.Position(m.End()).Line, info: info})
+		}
+	}
 	for i := range out {
 		if v, ok := infos[out[i].info]; ok {
 			out[i].name, out[i].start = v[0].(string), v[1].(int)

@@ -108,7 +108,7 @@ func (a *asyncGen) step(mode int, v Value) {
 	}
 	var out Value
 	var finished bool
-	if th := catchThrow(func() { out, finished = a.g.resume(mode, v, a.owner) }); th != nil {
+	if th := catchThrow(a.g.rt, func() { out, finished = a.g.resume(mode, v, a.owner) }); th != nil {
 		a.done, a.running = true, false
 		a.queue = a.queue[1:]
 		req.fail(th.In(a.rt))
@@ -135,9 +135,7 @@ func iterResultIn(rt *Realm, v Value, done bool) *Object { return rt.Obj("value"
 
 func (rt *Realm) setupAsyncGenerators() {
 	rt.AsyncIteratorPrototype = rt.NewPlainObject()
-	rt.method(rt.AsyncIteratorPrototype, "[Symbol.asyncIterator]", 0, func(this Value, _ []Value) Value { return this })
-	f, _ := rt.AsyncIteratorPrototype.GetOwn("[Symbol.asyncIterator]")
-	rt.AsyncIteratorPrototype.Delete("[Symbol.asyncIterator]")
+	f := rt.NewFunction("[Symbol.asyncIterator]", 0, func(this Value, _ []Value) Value { return this })
 	rt.AsyncIteratorPrototype.DefineHidden(SymbolAsyncIterator, f)
 	p := NewObject(rt.AsyncIteratorPrototype)
 	rt.AsyncGeneratorPrototype = p
@@ -161,7 +159,7 @@ func (rt *Realm) setupAsyncGenerators() {
 	}{{"next", resumeNext}, {"return", resumeReturn}, {"throw", resumeThrow}} {
 		rt.method(p, m.name, 1, func(t Value, args []Value) Value {
 			var a *asyncGen
-			if th := catchThrow(func() { a = this(t) }); th != nil {
+			if th := catchThrow(rt, func() { a = this(t) }); th != nil {
 				return reject(th)
 			}
 			return a.request(m.mode, Arg(args, 0))

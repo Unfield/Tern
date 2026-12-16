@@ -100,6 +100,10 @@ func (c *Compiler) functionWith(s *scope, n *Node, name string, setup func(*fnCt
 			}
 			g := c.local(p.Str("name"))
 			fs.names[p.Str("name")] = &binding{expr: g, kind: "param", assign: true}
+			if f.direct != nil {
+				f.params = append(f.params, g)
+				continue
+			}
 			body.line("var %s js.Value = js.Arg(%s, %d)", g, f.args, i)
 			body.line("_ = %s", g)
 		case "AssignmentPattern":
@@ -176,6 +180,17 @@ func (c *Compiler) functionWith(s *scope, n *Node, name string, setup func(*fnCt
 			return iife(fmt.Sprintf("var %s js.Value\n%s = %s\nreturn %s\n", selfName, selfName, fn, selfName))
 		}
 		return "js.Value(" + fn + ")"
+	}
+	if f.direct != nil {
+		// The body is a method; the function object calls it.
+		c.directMethods(f.direct, f.this, f.params, body.String()+main.String())
+		call := "r." + f.direct.method + "(" + f.this
+		for i := range f.params {
+			call += fmt.Sprintf(", js.Arg(%s, %d)", f.args, i)
+		}
+		call += ")"
+		fn := fmt.Sprintf("js.NewFunctionOf(&%s, func(%s js.Value, %s []js.Value) js.Value {\n\treturn %s\n})", c.fnInfo(name, length, n), f.this, f.args, call)
+		return "js.Value(js.NonArrow(" + fn + "))"
 	}
 	fn := fmt.Sprintf("js.NewFunctionOf(&%s, func(%s js.Value, %s []js.Value) js.Value {\n%s%s%s})", c.fnInfo(name, length, n), thisParam, f.args, prelude, body.String(), main.String())
 	switch {

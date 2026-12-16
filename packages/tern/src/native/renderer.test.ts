@@ -52,6 +52,47 @@ describe('native renderer: attributes', () => {
 	});
 });
 
+describe('native renderer: removed nodes', () => {
+	type Tree = { createElement(t: string): NativeNode; createText(d: string): NativeNode; insert(p: NativeNode, n: NativeNode, a: NativeNode | null): void; remove(n: NativeNode): void };
+	const r = renderer as unknown as Tree;
+
+	it('forgets a removed subtree and makes it again when it is inserted', () => {
+		const root = r.createElement('div');
+		const list = r.createElement('ul');
+		const item = r.createElement('li');
+		const text = r.createText('one');
+		r.insert(root, list, null);
+		r.insert(list, item, null);
+		r.insert(item, text, null);
+		drain();
+		r.remove(list);
+		expect(nodes.has(list.id)).toBe(false);
+		expect(nodes.has(item.id)).toBe(false);
+		expect(ops()).toEqual([[5, list.id]]);
+		// A node of the removed subtree, inserted elsewhere, is made again
+		// with its own subtree.
+		r.insert(root, item, null);
+		expect(ops()).toEqual([
+			[0, item.id, 'li'],
+			[1, text.id, 'one'],
+			[4, item.id, text.id, 0],
+			[4, root.id, item.id, 0],
+		]);
+		expect(nodes.get(item.id)).toBe(item);
+		// The removed node itself, inserted again, is made again without
+		// the child that left it.
+		r.insert(root, list, item);
+		expect(ops()).toEqual([
+			[0, list.id, 'ul'],
+			[4, root.id, list.id, item.id],
+		]);
+		expect(nodes.get(list.id)).toBe(list);
+		// Moving a node that is in place makes nothing.
+		r.insert(root, item, list);
+		expect(ops()).toEqual([[4, root.id, item.id, list.id]]);
+	});
+});
+
 describe('native renderer: gestures and feedback', () => {
 	beforeEach(() => {
 		drain();

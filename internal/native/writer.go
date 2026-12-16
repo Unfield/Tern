@@ -74,6 +74,10 @@ type fnCtx struct {
 	// a function's that reads it, newTargetVar.
 	classCtor    bool
 	newTargetVar string
+	// direct is set for a direct function (see directFn): its parameters
+	// are Go parameters, params.
+	direct *directFn
+	params []string
 }
 
 func (f *fnCtx) push(t *target) {

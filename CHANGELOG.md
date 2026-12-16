@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Compiled JavaScript (`native/js`, server rendering and Tern Native): calls are cheaper. A call no longer defers its return, reads the interrupt flag atomically (it is checked every 1024 calls and loop turns instead) or clears its arguments as it returns. Code that recovers a panic from compiled JavaScript and keeps using the realm calls the new `Realm.Mark` before and `Realm.Unwind` after, as `Try`, `mobile` and `internal/ssr` do. Deleting the first of 500 todos: 1.66 instead of 1.77 ms of JavaScript (M4).
+- Compiled JavaScript: a call by name of a module's top-level function declaration that nothing assigns to is a direct Go call with one parameter per JavaScript parameter, without the function object, the argument stack or an indirect call. It applies to plain functions with plain parameters that don't read `arguments` or `new.target`, called with no more arguments than parameters and no spread; other calls, and the function as a value, are as before. Deleting the first of 500 todos: 1.58 instead of 1.66 ms of JavaScript.
+- Compiled JavaScript: `obj.method(…)` finds a method one prototype up without a property lookup, and runs Array's `includes`, `indexOf`, `push` and `splice` and Map's and Set's `get`, `set`, `add`, `has` and `delete` without a call when the receiver is a real array, Map or Set and the method is the built-in one; also through `fn.call(receiver, …)`. A method replaced or deleted on the prototype, an own method, a getter, a subclass's override, proxies, array-likes and WeakMaps take the usual path. Deleting the first of 500 todos: 1.48 instead of 1.58 ms of JavaScript, ticking one 162 instead of 173 µs.
+- Compiled JavaScript: property caches serve objects of many shapes. A cache that misses checks whether the property is still an own data property in the slot where it last found it (objects built alike keep a property's slot whatever is added after it), and a method or default on a prototype is cached for up to four kinds of receivers. `Object.prototype`, `Function.prototype`, `String.prototype` and the iterator prototypes no longer have dictionary shapes, which no cache would keep: `fn.call(…)`, string methods and reads of absent properties were looked up from scratch each time. Opening the 1000-row screen: 3.66 instead of 4.67 ms of JavaScript; deleting a todo 1.38 instead of 1.48 ms; server rendering 2–4% faster.
+- Tern Native: the renderer marks only the removed node when Svelte removes a subtree, not each node in it, and drops only elements from its id map (only they are in it): a node of a removed subtree counts as removed through its ancestors when it is inserted again. Opening the 1000-row screen, which removes the 500-todo screen: 2.47 instead of 3.66 ms of JavaScript, below Hermes's 3.22 ms on the same bundle.
+
+### Fixed
+
+- Compiled JavaScript: instances of a class that extends `Array` have the subclass's prototype, so its methods and `instanceof` work; before, `new` made a plain array.
+- Compiled JavaScript: calling a `Map` or `Set` method on a proxy of one throws a `TypeError`, as in engines, instead of panicking.
+
 ## [1.33.0] - 2026-12-16
 
 ### Added

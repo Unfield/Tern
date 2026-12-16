@@ -13,7 +13,7 @@ func (rt *Realm) NewAsyncFunction(name string, length int, call func(this Value,
 		po, p := rt.newPromise(rt.PromisePrototype)
 		resolve, reject := rt.resolvers(po, p)
 		var body func(*Gen) Value
-		if th := catchThrow(func() { body = call(this, args) }); th != nil {
+		if th := catchThrow(rt, func() { body = call(this, args) }); th != nil {
 			reject(th.In(rt)) // a failing default parameter rejects too
 			return po
 		}
@@ -25,7 +25,7 @@ func (rt *Realm) NewAsyncFunction(name string, length int, call func(this Value,
 		step = func(mode int, v Value) {
 			var out Value
 			var done bool
-			if th := catchThrow(func() { out, done = g.resume(mode, v, owner) }); th != nil {
+			if th := catchThrow(g.rt, func() { out, done = g.resume(mode, v, owner) }); th != nil {
 				reject(th.In(rt))
 				return
 			}
@@ -51,13 +51,15 @@ func (g *Gen) Await(v Value) Value {
 
 // catchThrow runs f and returns the JavaScript exception it threw, if
 // any; other panics go on.
-func catchThrow(f func()) (thrown *Throw) {
+func catchThrow(rt *Realm, f func()) (thrown *Throw) {
+	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
 			t, ok := r.(*Throw)
 			if !ok {
 				panic(r)
 			}
+			rt.Unwind(mark)
 			thrown = t
 		}
 	}()

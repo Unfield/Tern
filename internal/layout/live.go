@@ -178,6 +178,14 @@ type Media struct {
 	Width, Height float64
 	Dark          bool
 	ReducedMotion bool
+	// MoreContrast is a user who asked for more contrast
+	// (prefers-contrast: more).
+	MoreContrast bool
+	// TextScale is the phone's text size setting as a factor of the
+	// default (0 is 1): the initial font size (16px) is scaled,
+	// and with it rem, em and percentages, as a browser does for a page
+	// that follows the system's text size. Fonts in px stay as they are.
+	TextScale float64
 }
 
 // MatchMedia reports whether a media query list, such as
@@ -201,6 +209,9 @@ func NewLiveMedia(css, ua string, fonts *FontSet, m Media) *Live {
 	}
 	lv.root = initialStyle()
 	lv.root.display = dBlock
+	if m.TextScale > 0 {
+		lv.root.fontSize *= m.TextScale
+	}
 	lv.structural = structural(lv.ua.rules) || structural(lv.css.rules)
 	if !lv.structural {
 		lv.styles = map[*html.Node]cachedStyle{}
@@ -617,6 +628,13 @@ func structural(rules []rule) bool {
 		}
 	}
 	return false
+}
+
+// Rendered reports whether element n was laid out as a box the last
+// time: not display: none, nor inside such an element.
+func (lv *Live) Rendered(n *html.Node) bool {
+	b, ok := lv.boxes[n]
+	return ok && b != nil
 }
 
 // Scrolls reports whether element n, as last laid out, scrolls: overflow

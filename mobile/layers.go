@@ -77,6 +77,10 @@ type alertAction struct {
 type layer struct {
 	p    Patch
 	root string // the key of its element's view
+	// trigger is the node the user tapped to open it: closing it gives
+	// the trigger accessibility focus again, as a browser gives a closed
+	// dialog's opener focus.
+	trigger int
 }
 
 // layerKey is the key of the layer of element id.
@@ -140,6 +144,7 @@ func (vs *views) syncLayers(root *layout.Frame) {
 		}
 	}
 	// Close what closed.
+	back, backFrom := 0, 0
 	for id, l := range vs.layers {
 		n := a.nodes[id]
 		if n != nil && want[n] {
@@ -151,6 +156,12 @@ func (vs *views) syncLayers(root *layout.Frame) {
 		vs.forget(l.root)
 		delete(vs.shown, layerKey(id))
 		delete(vs.layers, id)
+		if l.trigger != 0 && (backFrom == 0 || id < backFrom) {
+			back, backFrom = l.trigger, id
+		}
+	}
+	if t := a.nodes[back]; t != nil && !a.focusing && a.screenOf(t) == vs.sc {
+		vs.out = append(vs.out, Patch{Op: "focus", Key: elemKey(back), Type: "a11y"})
 	}
 	// Open or move the rest, bottom first: fixed elements, then the top
 	// layer in the order it opened.
@@ -171,11 +182,16 @@ func (vs *views) syncLayers(root *layout.Frame) {
 		key := layerKey(id)
 		p := vs.layerPatch(n, pl, found)
 		l := vs.layers[id]
+		opened := false
 		if l == nil || !sameLayer(l.p, p) {
 			if l == nil {
 				l = &layer{root: elemKey(id)}
 				vs.layers[id] = l
 				vs.shown[key] = &shown{}
+				opened = true
+				if t := a.nodes[a.lastTap]; t != nil && p.Title != "fixed" && !isAncestor(n, t) {
+					l.trigger = a.lastTap
+				}
 			}
 			l.p = p
 			vs.out = append(vs.out, p)
@@ -187,6 +203,12 @@ func (vs *views) syncLayers(root *layout.Frame) {
 		f := *pl.f
 		f.X, f.Y = 0, 0
 		vs.kids(key, []layout.Kid{{Frame: &f}}, nil, rect{0, 0, math.Inf(1), math.Inf(1)})
+		if opened && p.Title == "popover" && p.Type != "pass" && !a.focusing {
+			// A popover or dialog that opens takes accessibility focus,
+			// as a sheet does (the platform moves it into a presented
+			// sheet itself); a tooltip doesn't.
+			vs.out = append(vs.out, Patch{Op: "focus", Key: elemKey(id), Type: "a11y"})
+		}
 	}
 }
 

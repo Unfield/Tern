@@ -51,6 +51,9 @@ import android.window.OnBackInvokedDispatcher;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.net.URI;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.EditText;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -325,6 +328,47 @@ public final class TernHost {
         return background();
     }
 
+    // Accessibility.
+
+    /** announce has TalkBack say text (a live region changed). */
+    @SuppressWarnings("deprecation")
+    private void announce(String text, boolean assertive) {
+        if (text.isEmpty()) return;
+        if (verbose) log.log("announce " + (assertive ? "assertive" : "polite") + ": " + text);
+        android.view.accessibility.AccessibilityManager am = activity.getSystemService(android.view.accessibility.AccessibilityManager.class);
+        if (am == null || !am.isEnabled()) return;
+        // announceForAccessibility is deprecated for live regions, but
+        // Go's regions are computed, not views.
+        content.announceForAccessibility(text);
+    }
+
+    private float textScale = -1;
+    private boolean reducedMotion, moreContrast, prefsPending;
+
+    /** preferences tells Go the phone's text size, animation and
+     * contrast settings, and applies what changes. */
+    void preferences() {
+        float scale = activity.getResources().getConfiguration().fontScale;
+        float anim = Settings.Global.getFloat(activity.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        boolean contrast = false;
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            android.app.UiModeManager um = activity.getSystemService(android.app.UiModeManager.class);
+            contrast = um != null && um.getContrast() > 0;
+        }
+        if (scale == textScale && (anim == 0f) == reducedMotion && contrast == moreContrast) return;
+        textScale = scale;
+        reducedMotion = anim == 0f;
+        moreContrast = contrast;
+        if (started && loading) {
+            prefsPending = true;
+            return;
+        }
+        long t0 = System.nanoTime();
+        int n = apply(Ternnative.setPreferences(scale, reducedMotion, moreContrast));
+        if (verbose) log.log(String.format(Locale.US, "preferences text %.2f motion %s contrast %s: %.2f ms, %d patches",
+                scale, reducedMotion ? "reduce" : "full", moreContrast ? "more" : "normal", ms(t0), n));
+    }
+
     // Dark mode.
 
     /** phoneDark tells Go the phone's scheme when it changes. */
@@ -384,6 +428,7 @@ public final class TernHost {
         }
         Ternnative.setWaker(this::wake);
         Ternnative.setDark(phoneDark);
+        preferences();
         device.start();
         notifications.start();
         startDev();
@@ -531,6 +576,11 @@ public final class TernHost {
             main.post(() -> {
                 loading = false;
                 loaded(out, e, t);
+                if (prefsPending) {
+                    prefsPending = false;
+                    textScale = -1;
+                    preferences();
+                }
                 if (darkPending) {
                     darkPending = false;
                     apply(Ternnative.setDark(phoneDark));
@@ -805,6 +855,15 @@ public final class TernHost {
             if (c instanceof TernScreen && !screens.containsValue(c) && c != old) content.removeView(c);
         }
         showBar(top, st.size());
+        if (top != null) {
+            // A pane with a title: TalkBack reads the new screen's title
+            // when it shows (a push, a pop, a tab switch).
+            String t = top.title == null || top.title.isEmpty()
+                    ? (activeTab < tabSpecs.size() ? tabSpecs.get(activeTab).title : "") : top.title;
+            CharSequence was = top.getAccessibilityPaneTitle();
+            if (t != null && !t.isEmpty() && (was == null || !t.contentEquals(was))) top.setAccessibilityPaneTitle(t);
+            if (old != null && old != top) old.setAccessibilityPaneTitle(null);
+        }
         backCallback(st.size() > 1);
         keyboard();
         edges();
@@ -1081,12 +1140,20 @@ public final class TernHost {
                 case "focus": {
                     TernScreen s = screens.get(p.s);
                     View v = s == null || p.k == null ? null : s.views.get(p.k);
-                    if (v != null && v.requestFocus()) {
+                    if (v != null && ("a11y".equals(p.type) || !(v instanceof EditText))) {
+                        // TalkBack's focus only (a dialog that opened, the
+                        // button that opened a closed one, element.focus()).
+                        A11y.focus(v);
+                        if (verbose) log.log("focus " + p.k);
+                    } else if (v != null && v.requestFocus()) {
                         InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                         if (im != null) im.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
                     }
                     break;
                 }
+                case "announce":
+                    announce(p.title == null ? "" : p.title, "assertive".equals(p.type));
+                    break;
                 case "haptic":
                     haptic(p.title == null ? "" : p.title);
                     break;
@@ -1183,7 +1250,9 @@ public final class TernHost {
      * goes back, tab:N shows tab N, bar:Text taps a bar item or menu item,
      * swipe:Text and lead:Text show the trailing or leading swipe actions
      * of the row that shows Text, refresh pulls to refresh, wait:S waits S
-     * seconds more, log:what logs what.
+     * seconds more, log:what logs what, and activate:Label, increment:Label
+     * and decrement:Label do what TalkBack does to the element read as
+     * Label.
      */
     public void run(List<String> steps) {
         if (steps.isEmpty()) return;
@@ -1246,6 +1315,17 @@ public final class TernHost {
             case "refresh":
                 if (top == null || !top.pullToRefresh()) log.log("script: nothing to refresh");
                 break;
+            case "activate":
+            case "increment":
+            case "decrement": {
+                // What TalkBack's double tap (swipe up, down on a slider)
+                // does to the element read as arg.
+                View v = A11y.find(activity.getWindow().getDecorView(), arg);
+                int action = verb.equals("activate") ? AccessibilityNodeInfo.ACTION_CLICK
+                        : verb.equals("increment") ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+                if (v == null || !v.performAccessibilityAction(action, null)) log.log("script: nothing reads " + arg);
+                break;
+            }
             case "scroll":
                 // scroll:Y scrolls the top screen's page to Y (dp), scroll:end to its end.
                 if (top != null) {

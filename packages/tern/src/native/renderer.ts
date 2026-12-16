@@ -26,7 +26,7 @@
 //   [11, screen, root, url] open a screen, with root (an element) as its body
 //   [12, screen]            close a screen
 //   [13, screen, url]       a screen shows another URL
-//   [14, id]                focus an element (a text field)
+//   [14, id]                focus an element: a text field gets the keyboard, any element accessibility focus
 //   [15, 0, url]            open a URL in the system's browser
 //   [16, 0, tabs]           show a tab bar: tabs is JSON, [{path, title, icon}]
 //   [17, screen, tab]       the next screen opens in tab's stack (before 11)
@@ -277,7 +277,7 @@ export class NativeNode {
 		return false;
 	}
 
-	/** Shows the keyboard for a text field. */
+	/** Shows the keyboard for a text field, and moves VoiceOver's or TalkBack's focus to the element. */
 	focus(): void {
 		if (this.kind === 'element') {
 			focused = this;
@@ -397,6 +397,8 @@ export class NativeNode {
 	showModal(): void {
 		if (!this.open) setAttr(this, 'open', '');
 		if (this.attrs['tern-modal'] == null) setAttr(this, 'tern-modal', '');
+		// As in a browser, what has autofocus gets focus.
+		this.querySelector('[autofocus]')?.focus();
 	}
 	close(returnValue?: string): void {
 		if (!this.open) return;
@@ -1055,6 +1057,12 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 					picker?.(c);
 					break;
 				}
+				// And toggles its checkbox or radio button (a tap on the
+				// label's text, VoiceOver or TalkBack activating the label).
+				if (c && isToggle(c) && !c.contains(target) && !c.disabled) {
+					toggle(c);
+					break;
+				}
 			}
 			if ((n.tag === 'button' || n.tag === 'input') && !n.disabled) {
 				if (submitsForm(n)) {
@@ -1069,6 +1077,27 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		if (form) submit(form, form.querySelectorAll('button, input').find((b) => submitsForm(b) && !b.disabled) ?? null);
 	}
 	return true;
+}
+
+function isToggle(n: NativeNode): boolean {
+	const t = String(n.attrs.type ?? '').toLowerCase();
+	return n.tag === 'input' && (t === 'checkbox' || t === 'radio');
+}
+
+// toggle does what clicking a checkbox or radio button does: checks it
+// (a checkbox the other way), then fires click, input and change.
+function toggle(c: NativeNode): void {
+	const radio = String(c.attrs.type).toLowerCase() === 'radio';
+	if (radio && c.checked) {
+		fire(c, 'click');
+		return;
+	}
+	if (c.checked) removeAttr(c, 'checked');
+	else setAttr(c, 'checked', true);
+	if (c.attrs.indeterminate != null && c.attrs.indeterminate !== false) removeAttr(c, 'indeterminate');
+	fire(c, 'click');
+	fire(c, 'input');
+	fire(c, 'change');
 }
 
 /** The element with the given id attribute, on any screen, or null. Experimental. */

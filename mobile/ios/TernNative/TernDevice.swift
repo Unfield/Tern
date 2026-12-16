@@ -76,7 +76,6 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     /// and watches the network.
     func start() {
         TernnativeSetLanguages(Locale.preferredLanguages.joined(separator: ","))
-        TernnativeSetReducedMotion(UIAccessibility.isReduceMotionEnabled)
         network.pathUpdateHandler = { [weak self] path in
             let on = path.status == .satisfied
             DispatchQueue.main.async {

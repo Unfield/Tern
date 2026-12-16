@@ -24,6 +24,9 @@ public class AbsLayout extends ViewGroup implements TernView {
     /** The size the view reports when measured (a page, a scroll's
      * content); -1 takes the parent's. */
     int contentW = -1, contentH = -1;
+    /** One accessibility element (A11y): TalkBack reads the box, not
+     * its children. */
+    boolean leaf;
     /** The background, made when the view first has one. */
     Frames.Box box;
 
@@ -56,6 +59,11 @@ public class AbsLayout extends ViewGroup implements TernView {
     @Override public String kind() { return kind; }
     @Override public String label() { return label; }
     @Override public boolean checked() { return false; }
+
+    @Override
+    public void addChildrenForAccessibility(java.util.ArrayList<View> out) {
+        if (!leaf) super.addChildrenForAccessibility(out);
+    }
 
     void setClip(boolean on) {
         clip = on;

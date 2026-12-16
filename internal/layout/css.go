@@ -214,6 +214,9 @@ func screenFeature(f string, m Media) bool {
 		}
 		return val == "no-preference"
 	case "prefers-contrast":
+		if m.MoreContrast {
+			return val == "" || val == "more"
+		}
 		return val == "no-preference"
 	case "display-mode":
 		// A native app is standalone, and native: a value of Tern's that

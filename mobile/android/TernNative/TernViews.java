@@ -343,6 +343,8 @@ final class TernSelect extends View implements TernView {
     int picked = -1;
     final Paint paint = Paints.text();
     final Paint chevron = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** appearance: none: no chevron (the page draws one). */
+    boolean plain;
     private final Path path = new Path();
 
     TernSelect(Context c) {
@@ -387,6 +389,7 @@ final class TernSelect extends View implements TernView {
         c.clipRect(getPaddingLeft(), 0, right, getHeight());
         c.drawText(text, getPaddingLeft(), y, paint);
         c.restore();
+        if (plain) return;
         float s = Math.min(10 * d, getHeight() / 3f), cx = right + (getPaddingRight() - s) / 2 + s / 2, cy = getHeight() / 2f;
         chevron.setStrokeWidth(1.6f * d);
         path.reset();
@@ -508,9 +511,15 @@ final class TernImage extends ImageView implements TernView {
         if (cached != null || src.isEmpty()) return;
         final String want = src;
         TernImages.load(getContext(), src, bmp -> {
-            if (want.equals(url)) setImageBitmap(bmp);
+            if (!want.equals(url)) return;
+            setImageBitmap(bmp);
+            if (loaded != null) loaded.accept(bmp != null);
         });
     }
+
+    /** Called once an image loads (true) or fails (false): the element
+     * gets load or error, as an <img> does. */
+    java.util.function.Consumer<Boolean> loaded;
 
     /** fit sets how the image fills its box: CSS's object-fit. */
     void fit(String f) {

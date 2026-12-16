@@ -129,16 +129,27 @@ class DateTimeFormat {
 		const hasTime = o.hour || o.minute || o.timeStyle;
 		const parts: string[] = [];
 		if (hasDate || !hasTime) {
-			const month = o.month ?? (o.dateStyle ? 'short' : 'numeric');
-			if (o.weekday) parts.push((o.weekday === 'long' ? DAYS[get.w] : DAYS[get.w]!.slice(0, 3))! + ',');
+			// Only the fields asked for, as a browser does; none is a
+			// numeric date.
+			const all = !(o.year || o.month || o.day || o.weekday || o.dateStyle);
+			const month = o.month ?? (o.dateStyle ? 'short' : all ? 'numeric' : undefined);
+			const showDay = o.day !== undefined || !!o.dateStyle || all;
+			const showYear = o.year !== undefined || !!o.dateStyle || all;
+			let date: string;
 			if (month === 'numeric' || month === '2-digit') {
-				parts.push(`${get.m + 1}/${get.d}/${get.y}`);
+				date = [get.m + 1, showDay ? get.d : null, showYear ? get.y : null].filter((x) => x !== null).join('/');
+			} else if (month) {
+				const name = month === 'long' ? MONTHS[get.m]! : month === 'narrow' ? MONTHS[get.m]![0]! : MONTHS[get.m]!.slice(0, 3);
+				date = name + (showDay ? ` ${get.d}` : '') + (showYear ? (showDay ? `, ${get.y}` : ` ${get.y}`) : '');
 			} else {
-				const name = month === 'long' ? MONTHS[get.m]! : MONTHS[get.m]!.slice(0, 3);
-				const day = o.day !== undefined || o.dateStyle ? ` ${get.d}` : '';
-				const year = o.year !== undefined || o.dateStyle ? `, ${get.y}` : '';
-				parts.push(name + day + (day ? year : year.replace(', ', ' ')));
+				date = [showDay ? String(get.d) : '', showYear ? String(get.y) : ''].filter(Boolean).join(' ');
 			}
+			if (o.weekday) {
+				const w = DAYS[get.w]!;
+				const name = o.weekday === 'long' ? w : o.weekday === 'narrow' ? w[0]! : w.slice(0, 3);
+				parts.push(date ? name + ',' : name);
+			}
+			if (date) parts.push(date);
 		}
 		if (hasTime) {
 			const h12 = o.hour12 !== false;

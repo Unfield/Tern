@@ -1,0 +1,486 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Unfield/Tern/mobile"
+	"github.com/Unfield/Tern/mobile/dev"
+)
+
+// TestNative runs the gallery as Tern Native runs it on a phone, without
+// the phone: its pages in the native router, in QuickJS (as tern native
+// dev's dev host does), against the app's server. It checks what Tern UI
+// needs from Tern Native: the theme's custom properties, state
+// pseudo-classes (a checked radio), round shapes and spinners, the top
+// layer (a dialog as a sheet, a confirmation as an alert, a menu and a
+// popover next to their buttons, a toast), and a form with a Go action.
+//
+// It builds the native bundle with go tool tern native bundle, which
+// needs Node; TERN_NATIVE_BUNDLE names a bundle's directory to use
+// instead.
+func TestNative(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the native bundle")
+	}
+	nativeFlow(t, startNative(t, quickJS(t, nativeBundle(t))))
+}
+
+// nativeFlow is TestNative's walk through the gallery, which
+// TestEnginesMatch repeats with the compiled bundle.
+func nativeFlow(t *testing.T, n *nativeRun) {
+
+	// Components: the theme resolves (the page's color is --tern-bg),
+	// a spinner spins, an avatar is round.
+	n.shows("Buttons")
+	all := n.allViews()
+	var spins, round int
+	for _, v := range all {
+		if v.Spin > 0 {
+			spins++
+		}
+		if v.Radius > 0 && v.Radius*2 >= v.W-0.01 && v.W == v.H && v.W > 20 {
+			round++
+		}
+	}
+	if spins == 0 || round == 0 {
+		t.Fatalf("%d spinning views, %d round ones", spins, round)
+	}
+	// ARIA flows into the views, for accessibility.
+	status := 0
+	for _, v := range all {
+		if v.Role == "status" {
+			status++
+		}
+	}
+	if status == 0 {
+		t.Fatal("no view with role status")
+	}
+
+	// The radio group's bound value is checked.
+	checked := 0
+	for _, v := range all {
+		if v.Kind == "check" && v.Type == "radio" && v.Checked {
+			checked++
+		}
+	}
+	if checked != 1 {
+		t.Fatalf("%d radio buttons checked", checked)
+	}
+
+	// Inputs.
+	n.selectTab(1)
+	n.title("Inputs")
+	// The combobox's list opens as you type, as wide as its field, and
+	// picking an option closes it.
+	field := n.control("input", 0)
+	n.fill("input", 0, "py")
+	list := n.layer("popover")
+	var fw float64
+	for _, v := range n.views() {
+		if v.Node == field {
+			fw = v.W
+		}
+	}
+	if list.W < fw-1 || fw == 0 {
+		t.Fatalf("list %v wide, its field %v", list.W, fw)
+	}
+	n.shows("Python")
+	n.tap("Python")
+	n.noLayer("popover")
+	n.shows("Language: py")
+	// The calendar's weekday names are only the names.
+	n.shows("Mon")
+	if strings.Contains(n.texts(), "Mon,") {
+		t.Fatal("weekday names with dates")
+	}
+
+	// Overlays: a dialog is a sheet; closing it removes it.
+	n.selectTab(2)
+	n.title("Overlays")
+	n.tap("Open filters")
+	l := n.layer("sheet")
+	filters := l
+	if l.W != 393 || l.H < 100 || l.BG == nil {
+		t.Fatalf("sheet %+v", l)
+	}
+	n.shows("Narrow down what the list shows.")
+	n.tap("Apply")
+	n.noLayers()
+
+	// Swiping the sheet down closes it as Escape does.
+	n.tap("Open drawer")
+	n.event(n.layer("sheet").N, "dismiss", "")
+	n.noLayers()
+
+	// A confirmation without fields is the system's alert.
+	n.tap("Remove member")
+	l = n.layer("alert")
+	for _, want := range []string{`"title":"Remove Ada from the team?"`, `"message":"She loses access to every project right away."`, `"s":"Cancel"`, `"role":"cancel"`, `"s":"Remove"`, `"role":"destructive"`} {
+		if !strings.Contains(l.Arg, want) {
+			t.Fatalf("alert %s lacks %s", l.Arg, want)
+		}
+	}
+	var remove int
+	_, _ = fmt.Sscanf(l.Arg[strings.Index(l.Arg, `"s":"Remove"`):], `"s":"Remove","n":%d`, &remove)
+	n.event(remove, "click", "")
+	time.Sleep(400 * time.Millisecond) // the confirmation waits 300 ms
+	n.settle()
+	n.noLayer("alert")
+	// Its toast stays on screen, where the toaster's position: fixed puts it.
+	n.layer("fixed")
+
+	// With a field it stays a sheet.
+	n.tap("Delete project")
+	if d := n.layer("sheet"); d.BG == nil || *d.BG != *filters.BG {
+		t.Fatalf("sheet colors %v and %v", filters.BG, d.BG)
+	}
+	n.event(n.layer("sheet").N, "dismiss", "")
+
+	// A menu opens next to its button; a tap outside closes it.
+	n.tap("View options")
+	m := n.layer("popover")
+	if m.Type != "dismiss" || m.DY <= 0 || m.W < 150 {
+		t.Fatalf("menu %+v", m)
+	}
+	n.shows("Word wrap")
+	// Its box-shadow flows to the host.
+	shadow := false
+	for _, v := range n.views() {
+		if v.Node == m.N && v.Shadow != "" {
+			shadow = true
+		}
+	}
+	if !shadow {
+		t.Error("the menu has no shadow")
+	}
+	n.event(m.N, "dismiss", "")
+	if n.has("Word wrap") {
+		t.Fatal("the menu stayed open")
+	}
+
+	// Form: the sign-up action runs in Go and answers with field errors.
+	n.selectTab(3)
+	n.tap("Create account")
+	n.shows("Name is required.")
+	n.fill("input", 0, "Ada")
+	n.fill("input", 1, "taken@example.com")
+	n.fill("input", 2, "a long enough password")
+	n.fill("input", 3, "a long enough password")
+	n.event(n.control("select", 0), "change", `{"value":"dev"}`)
+	n.event(n.control("check", 0), "change", `{"checked":true}`)
+	n.tap("Create account")
+	n.shows("That email already has an account.")
+	n.fill("input", 1, "ada@example.com")
+	n.tap("Create account")
+	n.shows("Welcome, Ada.")
+
+	// More: every other page of the gallery opens on its own screen,
+	// without an error, and back goes back.
+	n.selectTab(4)
+	n.title("More")
+	more := n.top()
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Sizes", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+		n.tap(link)
+		top := n.top()
+		if top == more {
+			t.Fatalf("%s didn't open a screen", link)
+		}
+		if vs := n.views(); len(vs) < 5 {
+			t.Errorf("%s: %d views", link, len(vs))
+		}
+		t.Logf("%s: %q, %d views", link, n.bridge.App().ScreenTitle(top), len(n.allViews()))
+		n.rec(n.bridge.Back(more))
+		n.settle()
+		if n.top() != more {
+			t.Fatalf("back from %s", link)
+		}
+	}
+}
+
+// control returns the node of the top screen's i-th view of a kind.
+func (n *nativeRun) control(kind string, i int) int {
+	n.t.Helper()
+	var ids []int
+	for _, v := range n.views() {
+		if v.Kind == kind {
+			ids = append(ids, v.Node)
+		}
+	}
+	if i >= len(ids) {
+		n.t.Fatalf("no %s %d of %d: %s", kind, i, len(ids), n.texts())
+	}
+	return ids[i]
+}
+
+func (n *nativeRun) fill(kind string, i int, value string) {
+	n.t.Helper()
+	n.event(n.control(kind, i), "input", `{"value":"`+value+`"}`)
+}
+
+type nativeRun struct {
+	t      *testing.T
+	base   string
+	bridge *mobile.Bridge
+	wake   chan struct{}
+	// log is every batch of patches the app made, for TestEnginesMatch.
+	log []string
+}
+
+// rec keeps a batch of patches.
+func (n *nativeRun) rec(out string, err error) {
+	n.t.Helper()
+	if err != nil {
+		var se *mobile.ScriptError
+		if errors.As(err, &se) {
+			n.t.Fatalf("%s\n%s", se.Message, se.Stack)
+		}
+		n.t.Fatal(err)
+	}
+	if out != "" && out != "[]" && out != "null" {
+		// Without the test server's address, which differs between runs.
+		n.log = append(n.log, strings.ReplaceAll(out, n.base, "SERVER"))
+	}
+}
+
+// nativeBundle returns the directory of the gallery's native bundle,
+// which it builds with go tool tern native bundle unless
+// TERN_NATIVE_BUNDLE names one.
+func nativeBundle(t *testing.T) string {
+	t.Helper()
+	dir := os.Getenv("TERN_NATIVE_BUNDLE")
+	if dir == "" {
+		dir = filepath.Join(t.TempDir(), "bundle")
+		cmd := exec.Command("go", "tool", "tern", "native", "bundle", "-o", dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("tern native bundle: %v\n%s", err, out)
+		}
+	}
+	return dir
+}
+
+// quickJS returns options that run the bundle in dir in QuickJS, as tern
+// native dev's dev host does; console.error fails the test.
+func quickJS(t *testing.T, dir string) mobile.Options {
+	t.Helper()
+	js, err := os.ReadFile(filepath.Join(dir, "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := os.ReadFile(filepath.Join(dir, "app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mobile.Options{CSS: string(css), Engine: func() (mobile.Engine, error) {
+		return dev.NewEngine(string(js), "", func(level, msg string) {
+			if level == "error" {
+				t.Errorf("console.%s: %s", level, msg)
+			}
+		})
+	}}
+}
+
+// startNative starts the app's server and the gallery on it, with o's
+// bundle, in a 393 by 700 point viewport.
+func startNative(t *testing.T, o mobile.Options) *nativeRun {
+	t.Helper()
+	app, err := ternApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(app)
+	t.Cleanup(srv.Close)
+	n := &nativeRun{t: t, base: srv.URL, bridge: mobile.NewBridge(mobile.Options{}), wake: make(chan struct{}, 1)}
+	if err := n.bridge.SetServer(srv.URL, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	n.bridge.SetAppName("Tern UI")
+	n.bridge.SetWake(func() {
+		select {
+		case n.wake <- struct{}{}:
+		default:
+		}
+	})
+	n.bridge.SetBundle(o)
+	n.rec(n.bridge.Start(393, 700, ""))
+	n.settle()
+	return n
+}
+
+// settle delivers responses and timers until none come for a while.
+func (n *nativeRun) settle() {
+	n.t.Helper()
+	for {
+		select {
+		case <-n.wake:
+			n.rec(n.bridge.Tick())
+		case <-time.After(400 * time.Millisecond):
+			return
+		}
+	}
+}
+
+func (n *nativeRun) top() int {
+	s := n.bridge.App().TopScreen()
+	if s == 0 {
+		n.t.Fatal("no screens")
+	}
+	return s
+}
+
+func (n *nativeRun) selectTab(i int) {
+	n.t.Helper()
+	n.rec(n.bridge.SelectTab(i))
+	n.settle()
+}
+
+// keys are the top screen's views' keys, in the document's order.
+func (n *nativeRun) keys() []string {
+	vs := n.bridge.App().ScreenViews(n.top())
+	keys := make([]string, 0, len(vs))
+	for k := range vs {
+		keys = append(keys, k)
+	}
+	order := func(k string) (int, int) {
+		var node, run int
+		_, _ = fmt.Sscanf(k[1:], "%d.%d", &node, &run)
+		return node, run
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, ar := order(keys[i])
+		b, br := order(keys[j])
+		if a != b {
+			return a < b
+		}
+		return ar < br
+	})
+	return keys
+}
+
+func (n *nativeRun) views() []mobile.View {
+	vs := n.bridge.App().ScreenViews(n.top())
+	var out []mobile.View
+	for _, k := range n.keys() {
+		out = append(out, vs[k])
+	}
+	return out
+}
+
+// allViews scrolls through the top screen's page and returns every view
+// that showed, then scrolls back to the top.
+func (n *nativeRun) allViews() []mobile.View {
+	n.t.Helper()
+	seen := map[string]mobile.View{}
+	for y := 0.0; y < 40000; y += 500 {
+		n.rec(n.bridge.Scroll(0, 0, y), nil)
+		n.settle()
+		before := len(seen)
+		for k, v := range n.bridge.App().ScreenViews(n.top()) {
+			seen[k] = v
+		}
+		if len(seen) == before && y > 0 {
+			break
+		}
+	}
+	n.rec(n.bridge.Scroll(0, 0, 0), nil)
+	n.settle()
+	out := make([]mobile.View, 0, len(seen))
+	for _, v := range seen {
+		out = append(out, v)
+	}
+	return out
+}
+
+func (n *nativeRun) texts() string {
+	var s []string
+	for _, v := range n.views() {
+		if v.Text != "" {
+			s = append(s, v.Text)
+		}
+	}
+	return strings.Join(s, " | ")
+}
+
+// title checks the top screen's title, its <h1> (the large title).
+func (n *nativeRun) title(want string) {
+	n.t.Helper()
+	if got := n.bridge.App().ScreenTitle(n.top()); got != want {
+		n.t.Fatalf("title %q, want %q", got, want)
+	}
+}
+
+func (n *nativeRun) has(text string) bool { return strings.Contains(n.texts(), text) }
+
+func (n *nativeRun) shows(text string) {
+	n.t.Helper()
+	if !n.has(text) {
+		n.t.Fatalf("%q isn't shown: %s", text, n.texts())
+	}
+}
+
+func (n *nativeRun) event(id int, typ, detail string) {
+	n.t.Helper()
+	n.rec(n.bridge.Event(id, typ, detail))
+	n.settle()
+}
+
+// tap taps the tappable view (a button or a link) around text.
+func (n *nativeRun) tap(text string) {
+	n.t.Helper()
+	a := n.bridge.App()
+	vs := a.ScreenViews(n.top())
+	for _, k := range n.keys() {
+		if strings.TrimSpace(vs[k].Text) != text {
+			continue
+		}
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			if v, ok := vs[p]; ok && v.Tap {
+				n.event(v.Node, "click", "")
+				return
+			}
+		}
+	}
+	n.t.Fatalf("nothing tappable shows %q: %s", text, n.texts())
+}
+
+// layer returns the top screen's last layer of a kind.
+func (n *nativeRun) layer(kind string) mobile.Patch {
+	n.t.Helper()
+	ls := n.bridge.App().ScreenLayers(n.top())
+	for i := len(ls) - 1; i >= 0; i-- {
+		if ls[i].Title == kind {
+			return ls[i]
+		}
+	}
+	n.t.Fatalf("no %s layer: %+v\n%s", kind, ls, n.texts())
+	return mobile.Patch{}
+}
+
+func (n *nativeRun) noLayer(kind string) {
+	n.t.Helper()
+	for _, l := range n.bridge.App().ScreenLayers(n.top()) {
+		if l.Title == kind {
+			n.t.Fatalf("a %s layer: %+v", kind, l)
+		}
+	}
+}
+
+func (n *nativeRun) noLayers() {
+	n.t.Helper()
+	for _, l := range n.bridge.App().ScreenLayers(n.top()) {
+		if (l.Title != "popover" && l.Title != "fixed") || l.Type == "dismiss" {
+			n.t.Fatalf("a layer: %+v", l)
+		}
+	}
+}

@@ -62,6 +62,12 @@ export function compute(anchor: Rect, size: { width: number; height: number }, v
  * it ended up on, for styles.
  */
 export function float(el: HTMLElement, anchor: Element | { x: number; y: number }, o: FloatingOptions = {}): () => void {
+	// Tern Native places it in its top layer, next to the anchor.
+	const native = el as HTMLElement & { anchorTo?: (a: unknown, o?: FloatingOptions) => void };
+	if (typeof native.anchorTo === 'function') {
+		native.anchorTo(anchor, o);
+		return () => native.anchorTo!(null);
+	}
 	el.style.position = 'fixed';
 	el.style.margin = '0';
 	el.style.inset = 'auto';

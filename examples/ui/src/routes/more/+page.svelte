@@ -1,0 +1,38 @@
+<script lang="ts">
+	import { Item } from '@ternkit/tern/ui';
+
+	// Every page of the gallery: the header's links, for the native app,
+	// whose tab bar has room for five.
+	const pages = [
+		{ href: '/layout', title: 'Layout', description: 'Navigation, app shell, panes, lists, tables' },
+		{ href: '/data', title: 'Data', description: 'Charts, stats and a data table' },
+		{ href: '/devtools', title: 'Developer tools', description: 'Code, logs, diffs, trees and editors of values' },
+		{ href: '/flows', title: 'Flows', description: 'Steppers, checklists and banners' },
+		{ href: '/dashboards', title: 'Dashboards', description: 'Filters, usage meters and a heatmap' },
+		{ href: '/inspect', title: 'Inspect', description: 'JSON, snippets, a terminal and traces' },
+		{ href: '/time', title: 'Time', description: 'Durations, relative times, cron and date ranges' },
+		{ href: '/sizes', title: 'Sizes', description: 'Every control in every size' },
+		{ href: '/pages', title: 'Pages', description: 'Page, section and key-value layouts' },
+		{ href: '/account', title: 'Account', description: 'Account, team and billing blocks' },
+		{ href: '/auth/signin', title: 'Sign in', description: 'The auth blocks' },
+		{ href: '/auth/signup', title: 'Sign up', description: 'Creating an account' },
+		{ href: '/auth/consent', title: 'Consent', description: 'Allowing an app access' },
+		{ href: '/editor', title: 'Editor', description: 'The code editor' }
+	];
+</script>
+
+<svelte:head><title>More · Tern UI</title></svelte:head>
+
+<h1>More</h1>
+<ul class="pages">
+	{#each pages as p (p.href)}
+		<Item as="li" title={p.title} description={p.description} href={p.href} />
+	{/each}
+</ul>
+
+<style>
+	.pages {
+		margin: 0;
+		padding: 0;
+	}
+</style>

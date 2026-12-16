@@ -64,6 +64,12 @@ public struct ViewSpec: Decodable, Equatable {
     public let lp: Bool?
     public let rf: Int?
     public let pan: Bool?
+    /// Seconds a turn takes: the view spins (a CSS spinner).
+    public let sp: Double?
+    /// box-shadow: "x y blur spread r g b a".
+    public let sh: String?
+    /// appearance: none: a select without its own chevron.
+    public let pl: Bool?
 }
 
 /// A tab of the tab bar (mobile.Tab).
@@ -107,6 +113,8 @@ public struct Patch: Decodable {
     public let n: Int?
     /// A device request's arguments (JSON; TernDevice.swift).
     public let arg: String?
+    /// A layer's type (TernLayers.swift).
+    public let type: String?
 }
 
 /// TernHostController shows a Tern Native app. Start it with props, the
@@ -159,7 +167,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var tickWanted = false
     private var tickObserver: CFRunLoopObserver?
     private let placeholder = TernScreen(id: 0)
-    private var viewport = CGSize.zero
+    private(set) var viewport = CGSize.zero
     // The dev host loads the bundle off the main thread (see load).
     private var loading = false
     private var loadAgain = false
@@ -795,7 +803,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// second one), back goes back, tab:N shows tab N, bar:Text taps a
     /// bar item or menu item, swipe:Text and lead:Text open the trailing
     /// or leading swipe actions of the row that shows Text, refresh pulls
-    /// to refresh, wait:S waits S seconds more, log:what logs what.
+    /// to refresh, scroll:Y scrolls the page to Y (scroll:end to its end),
+    /// wait:S waits S seconds more, log:what logs what.
     public func run(_ steps: [String]) {
         guard let step = steps.first else { return }
         var delay = 1.0
@@ -854,6 +863,16 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if topScreen?.pullToRefresh() != true { log("script: nothing to refresh") }
         case "wait":
             delay += Double(arg) ?? 1
+        case "scroll":
+            // scroll:Y scrolls the top screen's page to Y points from its
+            // top, scroll:end to its end.
+            if let s = topScreen {
+                let sv = s.scroll
+                let top = -sv.adjustedContentInset.top
+                let end = max(top, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
+                let y = arg == "end" ? end : min(end, top + (Double(arg) ?? 0))
+                sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: y), animated: false)
+            }
         default:
             log("script: \(arg)")
         }
@@ -896,7 +915,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private var barSpec: [BarSpec] = []
     public let scroll: UIScrollView = TernPageScroll()
     public let page = UIView()
-    public private(set) var views: [String: UIView] = [:]
+    public internal(set) var views: [String: UIView] = [:]
     weak var host: TernHostController?
 
     private var pool: [String: [UIView]] = [:]
@@ -908,6 +927,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     weak var openSwipe: TernSwipe?
     var refreshing: [Int: UIRefreshControl] = [:]
     var pageRefresh = 0
+    // The top layer (TernLayers.swift): popovers over the page, sheets
+    // and alerts by their layer's key.
+    var screenOverlay: TernOverlay?
+    var sheets: [String: TernSheetController] = [:]
+    var alerts: [String: UIAlertController] = [:]
 
     init(id: Int) {
         self.id = id
@@ -940,6 +964,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     open override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         host?.screenResized(self)
+    }
+
+    open override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutOverlay()
     }
 
     // MARK: Events
@@ -1193,6 +1222,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             v.superview?.insertSubview(nv, aboveSubview: v)
             v.removeFromSuperview()
             views[k] = nv
+        case "layer":
+            layer(p)
+        case "unlayer":
+            unlayer(p)
         case "move":
             guard let k = p.k, let v = views[k] else { return }
             v.removeFromSuperview()
@@ -1209,7 +1242,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
     }
 
-    private func container(of key: String) -> UIView {
+    func container(of key: String) -> UIView {
         if key.isEmpty { return page }
         return views[key].map(container) ?? page
     }
@@ -1226,7 +1259,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// drop forgets a removed view and its subtree, and keeps views for reuse.
-    private func drop(_ v: UIView) {
+    func drop(_ v: UIView) {
         for c in container(v).subviews where c is TernView {
             drop(c)
             c.removeFromSuperview()
@@ -1312,7 +1345,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case "text":
             return TernLabel()
         case "image":
-            return TernImage(frame: .zero)
+            let img = TernImage(frame: .zero)
+            img.loaded = { [weak self, weak img] ok in
+                guard let self, let img, img.node != 0 else { return }
+                self.host?.send(img.node, ok ? "load" : "error")
+            }
+            return img
         case "file":
             let f = TernFileButton(frame: .zero)
             f.addTarget(self, action: #selector(pressedFile(_:)), for: .touchUpInside)
@@ -1371,6 +1409,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.alpha = 1 - (s.fd ?? 0)
         v.isHidden = s.hd ?? false
         v.clipsToBounds = s.cl ?? false
+        spin(v, s.sp ?? 0)
+        shadow(v, s.sh, v.layer.cornerRadius)
         switch v {
         case let b as TernButton:
             b.accessibilityLabel = s.a11y
@@ -1417,6 +1457,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sel.label.font = host.font(s.f, s.z ?? 16)
             sel.label.textColor = color(s.fg)
             sel.chevron.tintColor = color(s.fg).withAlphaComponent(0.6)
+            sel.chevron.isHidden = s.pl == true
             sel.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
             sel.set(s.o ?? "", selected: Int(s.rg ?? "") ?? -1, text: s.s ?? "")
             sel.isEnabled = s.off != true
@@ -1484,7 +1525,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// edges draws borders whose sides differ as four sublayers.
     private func edges(_ v: UIView, _ spec: String?, _ size: CGSize) {
-        let old = v.layer.sublayers?.filter { $0.name == "tern.edge" } ?? []
+        let old = v.layer.sublayers?.compactMap { $0.name == "tern.edge" ? $0 as? CAShapeLayer : nil } ?? []
+        v.layer.sublayers?.filter { $0.name == "tern.edge" && !($0 is CAShapeLayer) }.forEach { $0.removeFromSuperlayer() }
         guard let spec, !spec.isEmpty else {
             old.forEach { $0.removeFromSuperlayer() }
             return
@@ -1493,16 +1535,34 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         guard n.count == 20 else { return }
         var layers = old
         while layers.count < 4 {
-            let l = CALayer()
+            let l = CAShapeLayer()
             l.name = "tern.edge"
             v.layer.addSublayer(l)
             layers.append(l)
         }
+        // A circle's sides are its quarters, as a browser draws them (a
+        // spinner's ring with one side colored).
+        let round = v.layer.cornerRadius >= min(size.width, size.height) / 2 - 0.5 && v.layer.cornerRadius > 0
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for i in 0..<4 {
             let w = n[i * 5]
             let c = UIColor(red: n[i * 5 + 1], green: n[i * 5 + 2], blue: n[i * 5 + 3], alpha: n[i * 5 + 4])
+            let l = layers[i]
+            l.zPosition = 1000
+            if round {
+                let r = min(size.width, size.height) / 2
+                let mid = -Double.pi / 2 + Double(i) * Double.pi / 2
+                l.frame = CGRect(origin: .zero, size: size)
+                l.backgroundColor = nil
+                l.path = UIBezierPath(arcCenter: CGPoint(x: size.width / 2, y: size.height / 2), radius: max(0, r - w / 2),
+                                      startAngle: mid - Double.pi / 4, endAngle: mid + Double.pi / 4, clockwise: true).cgPath
+                l.fillColor = nil
+                l.strokeColor = c.cgColor
+                l.lineWidth = w
+                continue
+            }
+            l.path = nil
             let r: CGRect
             switch i {
             case 0: r = CGRect(x: 0, y: 0, width: size.width, height: w)
@@ -1510,14 +1570,13 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             case 2: r = CGRect(x: 0, y: size.height - w, width: size.width, height: w)
             default: r = CGRect(x: 0, y: 0, width: w, height: size.height)
             }
-            layers[i].frame = r
-            layers[i].backgroundColor = c.cgColor
-            layers[i].zPosition = 1000
+            l.frame = r
+            l.backgroundColor = c.cgColor
         }
         CATransaction.commit()
     }
 
-    private func color(_ c: [Double]) -> UIColor {
+    func color(_ c: [Double]) -> UIColor {
         UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3])
     }
 }

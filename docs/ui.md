@@ -307,3 +307,60 @@ Every color, radius and shadow is a CSS custom property, so a theme is a few ove
 - **Part of a page:** overrides on any element apply to the components inside it.
 - **Motion:** it respects `prefers-reduced-motion`.
 - **The full list:** see [theme.css](../packages/tern/src/ui/theme.css).
+
+## Native
+
+The components run in [Tern Native](native.md) apps unchanged, as native iOS and Android views: the same Svelte code, the same props, the same Go actions. [examples/ui](../examples/ui) is the gallery for both; its `tern.json` has a `mobile` section, so `go tool tern native dev` runs it on the iOS Simulator and `-android` in the emulator, with five tabs and the other pages under More. Screenshots, light and dark, are in [examples/ui/screenshots](../examples/ui/screenshots) (`native-*.png`).
+
+Where a platform has its own control, the component becomes it (see [Tern UI in docs/native.md](native.md#tern-ui) for how):
+
+| On the web | Natively |
+|---|---|
+| `AlertDialog` without fields | The system alert (`UIAlertController`, `AlertDialog`). `data-native-role="cancel"` and `"destructive"` (or class `danger`) on its buttons set their roles |
+| `Dialog`, `Sheet`, `Drawer`, `AlertDialog` with a field | A bottom sheet with a grabber, sized to its content; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
+| `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
+| `Toaster` | Fixed above the tab bar, over the page |
+| `Select` | The platform's menu of options, as for any `<select>` |
+| `Tabs` | The component's segmented tabs, not `UISegmentedControl`: the panels and keyboard handling are the component's |
+| `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
+
+The theme's custom properties and dark mode resolve natively: an app follows the phone's appearance, as `prefers-color-scheme` does in a browser.
+
+### What works natively
+
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. **Works**: 105. **Works with gaps**: 11. **Broken**: 2. **Web-only**: 2. **Not checked**: 1.
+
+| Component | Natively | Notes |
+|---|---|---|
+| `Accordion`, `Collapsible` | Works | |
+| `Alert`, `Banner`, `Badge`, `StatusDot`, `Kbd`, `Label`, `Separator`, `Skeleton`, `Spinner`, `Empty` | Works | the spinner turns |
+| `AlertDialog` | Works | the system alert without fields, a sheet with them |
+| `AspectRatio`, `ScrollArea`, `Header`, `Sidebar`, `NavigationMenu`, `Breadcrumb`, `Pagination`, `Item`, `Page`, `Section` | Works | |
+| `Avatar` | Works | the initials when the image fails |
+| `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
+| `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
+| `Card`, `Stat`, `UsageMeter`, `Stepper`, `Checklist`, `KeyValueList`, `KeyValueItem` | Works | |
+| `Checkbox`, `RadioGroup`, `Switch`, `Slider` | Works | |
+| `CodeBlock`, `Diff`, `Snippet`, `JsonViewer`, `Tree`, `LogViewer`, `VirtualList`, `Terminal`, `Highlight` | Works | |
+| `Combobox`, `SelectMenu`, `Command`, `SearchBox`, `TagsInput`, `FilterBar` | Works | lists as popovers at least as wide as their field |
+| `ContextMenu`, `Menu`, `MenuList`, `Menubar`, `Popover`, `TeamSwitcher` | Works | popovers; a long press opens a context menu |
+| `DataTable`, `Table` | Works | sorting, selection and row menus |
+| `Dialog`, `Drawer`, `Sheet` | Works | bottom sheets |
+| `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |
+| `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | |
+| `AccountSection`, `Devices`, `TwoStep`, `BillingSettings`, `PricingTable`, `TeamMembers`, `TeamInvitations`, `TeamSettings`, `NewTeam`, `AcceptInvitation`, `ActivityLog` | Works | |
+| `Tabs`, `Toaster` | Works | |
+| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with "Show data"; the values on hover are web-only |
+| `ChartFrame`, `Sparkline` | Works | |
+| `Progress` | Works with gaps | the indeterminate bar stands still (only rotating animations run) |
+| `Carousel` | Works with gaps | the track scrolls sideways without snapping; Previous and Next do nothing, as scripts can't scroll yet |
+| `Resizable` | Works with gaps | the panes show; dragging the handle isn't checked |
+| `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
+| `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
+| `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
+| `Timeline` | Broken | its two grid columns collapse into one, so the line runs through the text |
+| `TraceWaterfall` | Broken | its grid columns collapse, so the bars overlap the span names |
+| `Tooltip`, `HoverCard` | Web-only | open on hover |
+| `Admin` | Not checked | not in the gallery |
+
+The two broken ones need CSS grid tracks (`grid-template-columns` with more than one column), which native layout doesn't have yet: a grid lays out as a single column.

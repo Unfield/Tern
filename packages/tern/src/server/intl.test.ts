@@ -41,3 +41,23 @@ describe('NumberFormat', () => {
 		}
 	});
 });
+
+describe('DateTimeFormat', () => {
+	// The fields a calendar and a date picker ask for, against the
+	// platform's Intl.
+	it('shows only the fields asked for', () => {
+		const d = Date.UTC(2026, 9, 26);
+		for (const o of [
+			{ weekday: 'short' },
+			{ weekday: 'long' },
+			{ month: 'long', year: 'numeric' },
+			{ day: 'numeric' },
+			{ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' },
+			{ month: 'short', day: 'numeric' },
+			{}
+		] as Intl.DateTimeFormatOptions[]) {
+			const want = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(d);
+			expect(new shim.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }).format(d), JSON.stringify(o)).toBe(want);
+		}
+	});
+});

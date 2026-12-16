@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: Tern UI runs natively unchanged ([ADR 0036](docs/adr/0036-tern-ui-on-tern-native.md)). A generic top layer: modal dialogs become bottom sheets, an `AlertDialog` without fields the system alert (`data-native-role="cancel"`/`"destructive"` on its buttons), popovers (menus, listboxes, date pickers, popovers) are placed next to their anchors by Go as `float()` places them in a browser, and `position: fixed` elements (the toaster) stay on screen. Swiping a sheet down or tapping outside a popover closes it as Escape would. `layer` and `unlayer` patches on iOS and Android.
+- Tern Native: CSS for components: `::before`/`::after`, `:checked`, `:disabled`, `:popover-open`, `:modal`, percentage radii and heights, `translate`, `min()`/`max()`/`clamp()`, `box-shadow`, `appearance: none` on selects, the first color of gradients, and spinning animations. Live layout only; PDF output is unchanged.
+- Tern Native: `classList`, `dataset`, `instanceof` for element classes, `document` listeners, `window`/`self`, constraint validation, and no-op `scrollTo`/`scrollBy` in the renderer. Views carry `role` and `aria-*` for the accessibility work to come.
+- `examples/ui` is also a native app (tern.json `mobile`, a More tab, an Account page with the account, team and billing blocks), with a headless test of the whole gallery through both engines and screenshots in `examples/ui/screenshots`. docs/ui.md has a Native section with every component's status.
+
+### Fixed
+
+- Native: number literals beyond a double's range (`1e400`, a minifier's `Infinity`) compiled to `null`, which made `RelativeTime` reschedule its timer forever.
+- Native: an exception in a `queueMicrotask` job is reported by the QuickJS dev engine as it is by the compiled bundle.
+- Native: the router no longer fails on a reload with a tab whose stack was never opened.
+- `Intl.DateTimeFormat` on the server and natively shows only the fields asked for (a weekday alone is "Mon").
+- `CodeEditor` keeps its textarea natively instead of loading CodeMirror.
+
 ## [1.31.0] - 2026-12-16
 
 ### Added

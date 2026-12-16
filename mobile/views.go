@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -102,6 +103,19 @@ type View struct {
 	Press   bool   `json:"lp,omitempty"`
 	Refresh int    `json:"rf,omitempty"`
 	Pan     bool   `json:"pan,omitempty"`
+	// Spin is the seconds a turn takes: the host spins the view (a CSS
+	// animation whose keyframes rotate it, as a spinner's).
+	Spin float64 `json:"sp,omitempty"`
+	// Plain is appearance: none: a select shows no arrow of its own
+	// (the page draws one).
+	Plain bool `json:"pl,omitempty"`
+	// Shadow is box-shadow's largest outer shadow, "x y blur spread r g
+	// b a": offset, blur and spread in points, the color from 0 to 1.
+	Shadow string `json:"sh,omitempty"`
+	// Role and ARIA are the element's role attribute and its aria-*
+	// attributes ("name=value" lines, sorted), kept for accessibility.
+	Role string `json:"role,omitempty"`
+	ARIA string `json:"aria,omitempty"`
 }
 
 // Patch is one change to the views. Ops:
@@ -135,6 +149,9 @@ type View struct {
 //	       separated by commas ("" stops)
 //	device a request N to the platform's API Title, with Arg (JSON): the
 //	       host answers with App.Answer (see device.go)
+//	layer  show or move layer K of node N, of kind Title (sheet, alert,
+//	       popover), in P ("" is the screen) (see layers.go)
+//	unlayer remove layer K
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -160,6 +177,7 @@ type Patch struct {
 	Bar   []BarItem   `json:"bar,omitempty"`
 	N     int         `json:"n,omitempty"`
 	Arg   string      `json:"arg,omitempty"`
+	Type  string      `json:"type,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -203,14 +221,23 @@ type views struct {
 	// the App found it, and pageRefresh what the host was told.
 	refresh, pageRefresh int
 	out                  []Patch
+	// layers are the top layer's elements the host shows, by node, and
+	// fixed the elements with position: fixed, which are layers too.
+	layers map[int]*layer
+	fixed  map[*html.Node]bool
+	// layered is the layout the layers were last synced with, layeredN
+	// the scroll count then, and scrollN the scrolls so far.
+	layered           *layout.Frame
+	layeredN, scrollN int
 }
 
 func newViews(a *App, margin float64) *views {
-	return &views{a: a, margin: margin, shown: map[string]*shown{"": {}}, scrolls: map[int][2]float64{}}
+	return &views{a: a, margin: margin, shown: map[string]*shown{"": {}}, scrolls: map[int][2]float64{}, layers: map[int]*layer{}, fixed: map[*html.Node]bool{}}
 }
 
 func (vs *views) scrolled(id int, x, y float64) {
 	vs.scrolls[id] = [2]float64{x, y}
+	vs.scrollN++
 	for k := elemKey(id); k != ""; {
 		s := vs.shown[k]
 		if s == nil {
@@ -250,8 +277,11 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 	if !vs.synced {
 		vs.synced, vs.more, m = true, true, 0
 	}
-	vis := rect{math.Inf(-1), off[1] - m, math.Inf(1), off[1] + vs.a.height + m}
+	// What is above or left of the page's start can't be scrolled to,
+	// as in a browser: a skip link at top: -3rem stays out of sight.
+	vis := rect{0, math.Max(0, off[1]-m), math.Inf(1), off[1] + vs.a.height + m}
 	vs.kids("", []layout.Kid{{Frame: root}}, nil, vis)
+	vs.syncLayers(root)
 	out := make([]Patch, len(vs.out))
 	copy(out, vs.out)
 	return out
@@ -283,6 +313,13 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		k := &kids[i]
 		if f := k.Frame; f != nil {
 			ext := rect{f.X + f.Extent[0], f.Y + f.Extent[1], f.X + f.Extent[2], f.Y + f.Extent[3]}
+			if (f.Fixed || len(vs.a.layered) > 0 && vs.a.layered[f.Node]) && pk != layerKey(vs.a.ids[f.Node]) {
+				// In its layer (layers.go).
+				if f.Fixed {
+					vs.fixed[f.Node] = true
+				}
+				continue
+			}
 			if !vis.meets(ext) {
 				full = false
 				continue
@@ -533,6 +570,15 @@ func (vs *views) frameView(f *layout.Frame) View {
 	if f.Opacity < 1 {
 		v.Fade = round(1 - f.Opacity)
 	}
+	v.Spin = f.Spin
+	if f.ShadowColor[3] > 0 {
+		var sh []string
+		for _, x := range append(f.Shadow[:], f.ShadowColor[:]...) {
+			sh = append(sh, strconv.FormatFloat(round(x), 'f', -1, 64))
+		}
+		v.Shadow = strings.Join(sh, " ")
+	}
+	v.Role, v.ARIA = ariaOf(n)
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
 	}
@@ -550,6 +596,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Label = strings.Join(strings.Fields(textOf(n)), " ")
 	case "input", "textarea", "select":
 		typ, _ := attr(n, "type")
+		v.Plain = n.Data == "select" && f.Plain
 		v.Font, v.Size, v.Fg = f.Font, round(f.FontSize), col(f.Color)
 		for i, p := range f.Padding {
 			v.Pad[i] = round(p + f.Border[i].Width)
@@ -671,7 +718,7 @@ func (a *App) Views() map[string]View {
 	out := map[string]View{}
 	for _, sc := range a.screens {
 		for k, s := range sc.views.shown {
-			if k != "" {
+			if k != "" && k[0] != 'L' { // not a layer (layers.go)
 				out[k] = s.v
 			}
 		}
@@ -684,7 +731,7 @@ func (a *App) ScreenViews(id int) map[string]View {
 	out := map[string]View{}
 	if sc := a.screens[id]; sc != nil {
 		for k, s := range sc.views.shown {
-			if k != "" {
+			if k != "" && k[0] != 'L' { // not a layer (layers.go)
 				out[k] = s.v
 			}
 		}
@@ -723,4 +770,22 @@ func (a *App) Children(key string) []string {
 		return append([]string(nil), s.kids...)
 	}
 	return nil
+}
+
+// ariaOf returns an element's role and its aria-* attributes, as
+// "name=value" lines in name order ("" without any).
+func ariaOf(n *html.Node) (role, aria string) {
+	var lines []string
+	for _, at := range n.Attr {
+		switch {
+		case at.Key == "role":
+			role = at.Val
+		case strings.HasPrefix(at.Key, "aria-"):
+			lines = append(lines, at.Key[5:]+"="+at.Val)
+		}
+	}
+	if len(lines) > 1 {
+		slices.Sort(lines)
+	}
+	return role, strings.Join(lines, "\n")
 }

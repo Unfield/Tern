@@ -45,7 +45,7 @@ public final class TernScreen extends FrameLayout {
     final AbsLayout page;
     final Map<String, View> views = new HashMap<>();
     final TernHost host;
-    private final float d;
+    final float d;
 
     private final Map<String, ArrayList<View>> pool = new HashMap<>();
     private final Map<Integer, float[]> reported = new HashMap<>();
@@ -55,6 +55,8 @@ public final class TernScreen extends FrameLayout {
     private int pageBg;
     /** The row whose swipe actions show. */
     Gestures.Row openSwipe;
+    /** The top layer: popovers over the page, sheets and alerts (Layers). */
+    final Layers layers;
 
     TernScreen(Context c, TernHost host, int id) {
         super(c);
@@ -74,6 +76,7 @@ public final class TernScreen extends FrameLayout {
         addView(pageScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled(0, v));
         setBackgroundColor(host.background());
+        layers = new Layers(this);
     }
 
     /** The views of the screen. */
@@ -126,7 +129,7 @@ public final class TernScreen extends FrameLayout {
 
     // Events.
 
-    private void send(int node, String type) { host.send(node, type, null); }
+    void send(int node, String type) { host.send(node, type, null); }
 
     private void send(int node, String type, String key, Object value) {
         host.send(node, type, TernHost.detail(key, value));
@@ -283,6 +286,12 @@ public final class TernScreen extends FrameLayout {
                 views.put(p.k, nv);
                 break;
             }
+            case "layer":
+                layers.layer(p);
+                break;
+            case "unlayer":
+                layers.unlayer(p);
+                break;
             case "move": {
                 View v = p.k == null ? null : views.get(p.k);
                 if (v == null) return;
@@ -351,7 +360,7 @@ public final class TernScreen extends FrameLayout {
     }
 
     /** drop forgets a removed view and its subtree, and keeps views for reuse. */
-    private void drop(View v) {
+    void drop(View v) {
         AbsLayout c = container(v);
         if (c != null) {
             for (int i = c.getChildCount() - 1; i >= 0; i--) {
@@ -552,8 +561,13 @@ public final class TernScreen extends FrameLayout {
                 f.setOnClickListener(v -> send(f.node, "click"));
                 return f;
             }
-            case "image":
-                return new TernImage(c);
+            case "image": {
+                TernImage img = new TernImage(c);
+                img.loaded = ok -> {
+                    if (img.node != 0) send(img.node, ok ? "load" : "error");
+                };
+                return img;
+            }
             case "shape":
                 return new TernShape(c);
             case "scroll":
@@ -689,6 +703,7 @@ public final class TernScreen extends FrameLayout {
         if (v.getAlpha() != alpha && !v.isPressed()) v.setAlpha(alpha);
         int vis = s.hd ? INVISIBLE : VISIBLE;
         if (v.getVisibility() != vis) v.setVisibility(vis);
+        Layers.spin(v, s.sp);
         if (v instanceof AbsLayout) {
             AbsLayout a = (AbsLayout) v;
             if (a.clip != s.cl) a.setClip(s.cl);
@@ -745,6 +760,10 @@ public final class TernScreen extends FrameLayout {
             sel.paint.setTextSize((float) (s.size() * d));
             sel.paint.setColor(Frames.color(s.fg));
             sel.chevron.setColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.6));
+            if (sel.plain != s.pl) {
+                sel.plain = s.pl;
+                sel.invalidate();
+            }
             pad(sel, s);
             int picked = -1;
             try {

@@ -45,6 +45,12 @@ final class Spec {
     String sw, cm;
     boolean lp, pan;
     int rf;
+    /** Seconds a turn takes: the view spins (a CSS spinner). */
+    double sp;
+    /** box-shadow: "x y blur spread r g b a". */
+    String sh;
+    /** appearance: none: a select without its own chevron. */
+    boolean pl;
 
     double size() { return Double.isNaN(z) ? 16 : z; }
 }
@@ -71,6 +77,8 @@ final class Patch {
     String url, title, k, p, after, from, to;
     /** A device request's arguments (JSON; TernDevice). */
     String arg;
+    /** A layer's type (Layers). */
+    String type;
     Spec v;
     double dx, dy, w, h;
     double[] bg;
@@ -107,6 +115,7 @@ final class Patch {
                 case "url": p.url = r.nextString(); break;
                 case "title": p.title = r.nextString(); break;
                 case "arg": p.arg = r.nextString(); break;
+                case "type": p.type = r.nextString(); break;
                 case "k": p.k = r.nextString(); break;
                 case "p": p.p = r.nextString(); break;
                 case "after": p.after = r.nextString(); break;
@@ -197,6 +206,9 @@ final class Patch {
                 case "lp": s.lp = r.nextBoolean(); break;
                 case "pan": s.pan = r.nextBoolean(); break;
                 case "rf": s.rf = r.nextInt(); break;
+                case "sp": s.sp = r.nextDouble(); break;
+                case "sh": s.sh = r.nextString(); break;
+                case "pl": s.pl = r.nextBoolean(); break;
                 default: r.skipValue();
             }
         }

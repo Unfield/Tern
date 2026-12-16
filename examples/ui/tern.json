@@ -1,0 +1,14 @@
+{
+  "mobile": {
+    "name": "Tern UI",
+    "bundleId": "land.tern.spike.ui",
+    "server": "http://127.0.0.1:5173",
+    "tabs": [
+      { "path": "/", "title": "Components", "icon": "square.grid.2x2" },
+      { "path": "/inputs", "title": "Inputs", "icon": "slider.horizontal.3" },
+      { "path": "/overlays", "title": "Overlays", "icon": "rectangle.stack" },
+      { "path": "/form", "title": "Form", "icon": "doc.text" },
+      { "path": "/more", "title": "More", "icon": "ellipsis" }
+    ]
+  }
+}

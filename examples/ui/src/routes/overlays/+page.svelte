@@ -258,4 +258,10 @@
 		letter-spacing: 0.1em;
 		font-weight: 700;
 	}
+	/* In the app the column takes only what its menu button needs. */
+	@media (display-mode: native) {
+		.cell-menu .end {
+			width: auto;
+		}
+	}
 </style>

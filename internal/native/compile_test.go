@@ -33,3 +33,19 @@ func TestCompileIR(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestNumberLiteralOverflow: JSON has no Infinity, so the IR's value of a
+// literal too large for a double (1e400, a minifier's Infinity) is null;
+// the compiler reads its source instead.
+func TestNumberLiteralOverflow(t *testing.T) {
+	for raw, want := range map[string]string{"1e400": "js.Inf", "null": "js.Null", "1_000": "float64(1000.0)"} {
+		var n Node
+		if err := n.UnmarshalJSON([]byte(`{"type":"Literal","value":null,"raw":"` + raw + `"}`)); err != nil {
+			t.Fatal(err)
+		}
+		v, ok := literalValue(&n)
+		if got := goLiteral(v); !ok || got != want {
+			t.Errorf("%s: %s, want %s", raw, got, want)
+		}
+	}
+}

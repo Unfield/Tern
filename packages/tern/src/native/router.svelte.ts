@@ -123,19 +123,19 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = []): void 
  * Opens the first screen at path, or, after a reload in tern native dev,
  * the screens the app had (stack). Experimental.
  */
-export async function open(start: string, stackURLs?: string[], tabStacks?: string[][], tab = 0): Promise<void> {
+export async function open(start: string, stackURLs?: string[], tabStacks?: (string[] | null)[], tab = 0): Promise<void> {
 	if (!tabs.length) {
 		await openStack(stackURLs?.length ? stackURLs : [start]);
 		return;
 	}
 	record([16, 0, JSON.stringify(tabs)]);
-	if (!tabStacks?.some((s) => s.length)) {
+	if (!tabStacks?.some((s) => s?.length)) {
 		await openStack([tabs[0]!.path]);
 		return;
 	}
 	// After a reload: every tab that was open, then the one shown.
 	for (const [i, urls] of tabStacks.entries()) {
-		if (i >= tabs.length || !urls.length) continue;
+		if (i >= tabs.length || !urls?.length) continue;
 		active = i;
 		await openStack(urls);
 	}

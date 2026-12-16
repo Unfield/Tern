@@ -1246,6 +1246,22 @@ public final class TernHost {
             case "refresh":
                 if (top == null || !top.pullToRefresh()) log.log("script: nothing to refresh");
                 break;
+            case "scroll":
+                // scroll:Y scrolls the top screen's page to Y (dp), scroll:end to its end.
+                if (top != null) {
+                    ScrollView sv = top.pageScroll;
+                    int end = Math.max(0, sv.getChildAt(0).getHeight() - sv.getHeight() + sv.getPaddingBottom());
+                    int y = end;
+                    if (!arg.equals("end")) {
+                        try {
+                            y = Math.min(end, (int) Math.round(Double.parseDouble(arg) * top.d));
+                        } catch (NumberFormatException e) {
+                            y = 0;
+                        }
+                    }
+                    sv.scrollTo(0, y);
+                }
+                break;
             case "wait":
                 try {
                     delay += Double.parseDouble(arg);

@@ -149,8 +149,12 @@ export class NativeNode {
 	declare text: string;
 	declare value: string;
 	declare checked: boolean;
+	/** setCustomValidity's message. */
+	declare customError: string;
 	/** A form's value as it was first rendered, for reset(). */
 	declare defaultValue: string | undefined;
+	/** A dialog's return value, which close() sets. */
+	declare returnValue: string;
 	/** A file input's files, once the user picked some (a FileList). */
 	declare files: unknown[] | null;
 	/** @internal The style object, made when first asked for. */
@@ -286,12 +290,48 @@ export class NativeNode {
 	click(): void {
 		dispatch(this.id, 'click');
 	}
-	scrollIntoView(): void {}
+	// Scrolling from script isn't supported yet: these do nothing, so
+	// components that call them (a carousel's buttons) don't fail.
+	scrollIntoView(_options?: unknown): void {}
+	scrollTo(_x?: unknown, _y?: number): void {}
+	scrollBy(_x?: unknown, _y?: number): void {}
 	getBoundingClientRect() {
 		return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
 	}
 	setSelectionRange(): void {}
 	select(): void {}
+
+	// Constraint validation, as far as an app's own checks use it: a
+	// custom error, required, and the form's checkValidity. The native
+	// controls show no browser bubbles; Tern UI shows its own errors.
+	setCustomValidity(message: string): void {
+		this.customError = String(message ?? '');
+	}
+	get validationMessage(): string {
+		return this.validity.valid ? '' : this.customError || 'Please fill out this field.';
+	}
+	get validity(): { valid: boolean; customError: boolean; valueMissing: boolean } {
+		const custom = !!this.customError;
+		const control = this.tag === 'input' || this.tag === 'textarea' || this.tag === 'select';
+		const missing = control && !this.disabled && truthy(this.attrs.required) && (this.type === 'checkbox' || this.type === 'radio' ? !this.checked : this.value === '');
+		return { valid: !custom && !missing, customError: custom, valueMissing: missing };
+	}
+	get willValidate(): boolean {
+		return (this.tag === 'input' || this.tag === 'textarea' || this.tag === 'select') && !this.disabled;
+	}
+	checkValidity(): boolean {
+		if (this.tag === 'form') {
+			let ok = true;
+			for (const f of this.querySelectorAll('input, textarea, select')) if (!f.checkValidity()) ok = false;
+			return ok;
+		}
+		if (!this.willValidate || this.validity.valid) return true;
+		fire(this, 'invalid');
+		return false;
+	}
+	reportValidity(): boolean {
+		return this.checkValidity();
+	}
 	/** A form's reset: its fields get their first values back. */
 	/** A form's requestSubmit: the submit event, then the default action. */
 	requestSubmit(submitter?: NativeNode | null): void {
@@ -322,6 +362,113 @@ export class NativeNode {
 		if (i >= 0) list.splice(i, 1);
 		if (i >= 0 && !listening(this, type) && this.kind === 'element') ops.push(10, this.id, type);
 	}
+	// The Popover API. An open popover has the attribute tern-popover-open,
+	// which the native layout's :popover-open matches; Go shows it in the
+	// screen's top layer (mobile's layers.go).
+	showPopover(): void {
+		if (this.kind !== 'element' || this.attrs['tern-popover-open'] != null) return;
+		setAttr(this, 'tern-popover-open', '');
+		fire(this, 'toggle', { oldState: 'closed', newState: 'open' });
+	}
+	hidePopover(): void {
+		if (this.attrs['tern-popover-open'] == null) return;
+		removeAttr(this, 'tern-popover-open');
+		fire(this, 'toggle', { oldState: 'open', newState: 'closed' });
+	}
+	togglePopover(force?: boolean): boolean {
+		const open = force ?? this.attrs['tern-popover-open'] == null;
+		if (open) this.showPopover();
+		else this.hidePopover();
+		return open;
+	}
+
+	// <dialog>. showModal also sets tern-modal, which :modal matches: Go
+	// presents a modal dialog natively, as a sheet or an alert.
+	get open(): boolean {
+		return this.attrs.open != null && this.attrs.open !== false;
+	}
+	set open(v: boolean) {
+		if (v) setAttr(this, 'open', '');
+		else if ('open' in this.attrs) removeAttr(this, 'open');
+	}
+	show(): void {
+		if (!this.open) setAttr(this, 'open', '');
+	}
+	showModal(): void {
+		if (!this.open) setAttr(this, 'open', '');
+		if (this.attrs['tern-modal'] == null) setAttr(this, 'tern-modal', '');
+	}
+	close(returnValue?: string): void {
+		if (!this.open) return;
+		if (returnValue !== undefined) this.returnValue = String(returnValue);
+		removeAttr(this, 'open');
+		if (this.attrs['tern-modal'] != null) removeAttr(this, 'tern-modal');
+		fire(this, 'close');
+	}
+	/** Asks the dialog to close, as Escape does: cancel, which may be prevented, then close. */
+	requestClose(returnValue?: string): void {
+		if (!this.open) return;
+		if (!fire(this, 'cancel').defaultPrevented) this.close(returnValue);
+	}
+
+	/**
+	 * Floats the element next to anchor, an element or a point on the
+	 * screen, as @ternkit/tern/ui's float() does in a browser: Go places
+	 * it in the top layer (tern-anchor). null stops. Experimental.
+	 */
+	anchorTo(anchor: NativeNode | { x: number; y: number } | null, o: { side?: string; align?: string; offset?: number; matchWidth?: boolean } = {}): void {
+		if (!anchor) {
+			if (this.attrs['tern-anchor'] != null) removeAttr(this, 'tern-anchor');
+			return;
+		}
+		const at = anchor instanceof NativeNode ? String(anchor.id) : `@${Math.round(anchor.x)},${Math.round(anchor.y)}`;
+		const v = `${at} ${o.side ?? 'bottom'} ${o.align ?? 'start'} ${o.offset ?? 6} ${o.matchWidth ? 1 : 0}`;
+		if (this.attrs['tern-anchor'] !== v) setAttr(this, 'tern-anchor', v);
+	}
+
+	/** The class attribute as a token list. */
+	get classList(): ClassList {
+		return classList(this);
+	}
+	get className(): string {
+		return String(this.attrs.class ?? '');
+	}
+	set className(v: string) {
+		setAttr(this, 'class', v);
+	}
+	/** The data-* attributes, by their camel-case names. */
+	get dataset(): Record<string, string | undefined> {
+		return dataset(this);
+	}
+	get hidden(): boolean {
+		return this.hasAttribute('hidden');
+	}
+	set hidden(v: boolean) {
+		setProp(this, 'hidden', !!v);
+	}
+	get inert(): boolean {
+		return this.hasAttribute('inert');
+	}
+	set inert(v: boolean) {
+		setProp(this, 'inert', !!v);
+	}
+	get lang(): string {
+		return String(this.attrs.lang ?? '');
+	}
+	set lang(v: string) {
+		setAttr(this, 'lang', v);
+	}
+	append(...kids: (NativeNode | string)[]): void {
+		for (const k of kids) insertNode(this, typeof k === 'string' ? textNode(k) : k, null);
+	}
+	appendChild(k: NativeNode): NativeNode {
+		insertNode(this, k, null);
+		return k;
+	}
+	remove(): void {
+		if (this.parent) removeNode(this);
+	}
+
 	/** Pointer capture is the host's: a drag's events go to the element it started on. */
 	setPointerCapture(_id?: number): void {}
 	releasePointerCapture(_id?: number): void {}
@@ -333,13 +480,84 @@ export class NativeNode {
 	}
 }
 
+/** An element's classList. */
+export interface ClassList {
+	readonly length: number;
+	add(...tokens: string[]): void;
+	remove(...tokens: string[]): void;
+	toggle(token: string, force?: boolean): boolean;
+	contains(token: string): boolean;
+	replace(token: string, by: string): boolean;
+	toString(): string;
+}
+
+function classList(e: NativeNode): ClassList {
+	const get = () => String(e.attrs.class ?? '').split(/\s+/).filter(Boolean);
+	const put = (list: string[]) => setAttr(e, 'class', list.join(' '));
+	return {
+		get length() {
+			return get().length;
+		},
+		add(...tokens) {
+			const list = get();
+			const more = tokens.filter((t) => !list.includes(t));
+			if (more.length) put([...list, ...more]);
+		},
+		remove(...tokens) {
+			const list = get();
+			if (tokens.some((t) => list.includes(t))) put(list.filter((t) => !tokens.includes(t)));
+		},
+		toggle(token, force) {
+			const has = get().includes(token);
+			const on = force ?? !has;
+			if (on && !has) this.add(token);
+			else if (!on && has) this.remove(token);
+			return on;
+		},
+		contains: (token) => get().includes(token),
+		replace(token, by) {
+			const list = get();
+			const i = list.indexOf(token);
+			if (i < 0) return false;
+			list[i] = by;
+			put(list);
+			return true;
+		},
+		toString: () => String(e.attrs.class ?? ''),
+	};
+}
+
+const kebab = (k: string) => 'data-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+
+function dataset(e: NativeNode): Record<string, string | undefined> {
+	return new Proxy({} as Record<string, string | undefined>, {
+		get: (_t, k) => (typeof k === 'string' ? (e.getAttribute(kebab(k)) ?? undefined) : undefined),
+		set: (_t, k, v) => {
+			if (typeof k === 'string') setAttr(e, kebab(k), String(v));
+			return true;
+		},
+		deleteProperty: (_t, k) => {
+			if (typeof k === 'string' && kebab(k) in e.attrs) removeAttr(e, kebab(k));
+			return true;
+		},
+		has: (_t, k) => typeof k === 'string' && e.hasAttribute(kebab(k)),
+		ownKeys: () =>
+			Object.keys(e.attrs)
+				.filter((a) => a.startsWith('data-'))
+				.map((a) => a.slice(5).replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())),
+		getOwnPropertyDescriptor: (_t, k) => (typeof k === 'string' && e.hasAttribute(kebab(k)) ? { value: e.getAttribute(kebab(k)), enumerable: true, configurable: true } : undefined),
+	});
+}
+
 Object.assign(NativeNode.prototype, {
 	listeners: null,
 	extra: null,
 	text: '',
 	value: '',
 	checked: false,
+	customError: '',
 	defaultValue: undefined,
+	returnValue: '',
 	files: null,
 	_style: null,
 	gone: false,
@@ -411,7 +629,35 @@ function matches(n: NativeNode, selector: string): boolean {
 	});
 }
 
-const TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
+const TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(:[\w-]+)|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
+
+// The state pseudo-classes, from the attributes that keep the state.
+function pseudoMatches(n: NativeNode, name: string): boolean {
+	switch (name) {
+		case 'popover-open':
+			return n.attrs['tern-popover-open'] != null;
+		case 'modal':
+			return n.attrs['tern-modal'] != null;
+		case 'open':
+			return n.open;
+		case 'checked':
+			return n.checked;
+		case 'disabled':
+			return n.disabled;
+		case 'enabled':
+			return !n.disabled;
+		case 'focus':
+		case 'focus-visible':
+			return focused === n;
+		case 'focus-within':
+			return !!focused && n.contains(focused);
+		case 'first-child':
+			return n.prev == null || !n.parent?.children.length || n.parent.children[0] === n;
+		case 'last-child':
+			return n.parent?.children.at(-1) === n;
+	}
+	return false;
+}
 
 function compound(n: NativeNode, sel: string): boolean {
 	let m: RegExpExecArray | null;
@@ -424,6 +670,8 @@ function compound(n: NativeNode, sel: string): boolean {
 	for (const t of tokens) {
 		if (t.startsWith(':not(')) {
 			if (compound(n, t.slice(5, -1))) return false;
+		} else if (t[0] === ':') {
+			if (!pseudoMatches(n, t.slice(1))) return false;
 		} else if (t[0] === '#') {
 			if (n.attrs.id !== t.slice(1)) return false;
 		} else if (t[0] === '.') {
@@ -527,6 +775,42 @@ function insertBefore(parent: NativeNode, n: NativeNode, anchor: NativeNode | nu
 	else parent.last = n;
 }
 
+function insertNode(parent: NativeNode, n: NativeNode, anchor: NativeNode | null): void {
+	if (n.gone) revive(n);
+	if (n.kind === 'fragment') {
+		for (let c = n.first; c; ) {
+			const next: NativeNode | null = c.next;
+			detach(c);
+			insertBefore(parent, c, anchor);
+			c = next;
+		}
+	} else {
+		detach(n);
+		insertBefore(parent, n, anchor);
+	}
+	ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
+}
+
+function removeNode(n: NativeNode): void {
+	detach(n);
+	forget(n);
+	ops.push(5, n.id);
+}
+
+function textNode(data: string): NativeNode {
+	const n = node('text');
+	n.text = data;
+	ops.push(1, n.id, data);
+	return n;
+}
+
+/** Makes an element, as document.createElement does. Experimental. */
+export function createElement(tag: string): NativeNode {
+	const n = node('element', tag.toLowerCase());
+	ops.push(0, n.id, n.tag!);
+	return n;
+}
+
 const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; text: NativeNode; comment: NativeNode }>({
 	createFragment() {
 		const n = node('fragment');
@@ -539,12 +823,7 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 		ops.push(0, n.id, name);
 		return n;
 	},
-	createText(data) {
-		const n = node('text');
-		n.text = data;
-		ops.push(1, n.id, data);
-		return n;
-	},
+	createText: textNode,
 	createComment(data) {
 		const n = node('comment');
 		n.text = data;
@@ -565,26 +844,8 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 	getLastChild: (e) => e.last,
 	getNextSibling: (n) => n.next,
 	getParent: (n) => n.parent,
-	insert(parent, n, anchor) {
-		if (n.gone) revive(n);
-		if (n.kind === 'fragment') {
-			for (let c = n.first; c; ) {
-				const next: NativeNode | null = c.next;
-				detach(c);
-				insertBefore(parent, c, anchor);
-				c = next;
-			}
-		} else {
-			detach(n);
-			insertBefore(parent, n, anchor);
-		}
-		ops.push(4, parent.id, n.id, anchor ? anchor.id : 0);
-	},
-	remove(n) {
-		detach(n);
-		forget(n);
-		ops.push(5, n.id);
-	},
+	insert: insertNode,
+	remove: removeNode,
 	addEventListener(target, type, handler: NativeHandler) {
 		(target.listeners ??= {})[type] = handler;
 		ops.push(9, target.id, type);
@@ -657,6 +918,7 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 		waitUntil: wait,
 	};
 	// A detail's own preventDefault (an Event passed to dispatchEvent) is replaced.
+	documentPhase(event, type, true);
 	for (let n: NativeNode | null = target; n && !stopped; n = n.parent) {
 		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
@@ -665,7 +927,46 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 		if (h) wait(h.call(n, event));
 		if (more) for (const f of [...more]) wait(f.call(n, event));
 	}
+	if (!stopped) documentPhase(event, type, false);
 	return event;
+}
+
+/** A listener added with document.addEventListener. */
+interface DocListener {
+	fn: (event: NativeEvent) => void;
+	capture: boolean;
+}
+
+/** The document's listeners, by event type (web.ts's document adds them). Experimental. */
+export const documentListeners = new Map<string, DocListener[]>();
+
+// documentPhase runs the document's listeners for an event: those that
+// capture before the target's, the others after it bubbled.
+function documentPhase(event: NativeEvent, type: string, capture: boolean): void {
+	const list = documentListeners.get(type);
+	if (!list?.length) return;
+	const current = event.currentTarget;
+	for (const l of [...list]) {
+		if (l.capture !== capture) continue;
+		event.currentTarget = documentNode();
+		l.fn(event);
+	}
+	event.currentTarget = current;
+}
+
+let docNode: NativeNode | null = null;
+
+/**
+ * The document's element, <html>: its attributes (data-theme, lang,
+ * class) apply to every screen's root, which Go keeps (an element made
+ * with the tag html). Experimental.
+ */
+export function documentNode(): NativeNode {
+	if (!docNode) {
+		docNode = node('element', 'html');
+		ops.push(0, docNode.id, 'html');
+	}
+	return docNode;
 }
 
 // refresh fires a pull to refresh on target and tells the host when the
@@ -721,6 +1022,19 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		refresh(target, detail);
 		return true;
 	}
+	if (type === 'click' && documentListeners.get('pointerdown')?.length) {
+		// A tap presses before it clicks: code that closes a popover on a
+		// press outside it (document pointerdown listeners) hears it.
+		const down = { ...detail, type: 'pointerdown', target, currentTarget: target, defaultPrevented: false, pointerType: 'touch', preventDefault() {}, stopPropagation() {}, waitUntil() {} } as NativeEvent;
+		documentPhase(down, 'pointerdown', true);
+		documentPhase(down, 'pointerdown', false);
+	}
+	if (type === 'dismiss') {
+		// The host closed a top-layer element: a sheet swiped down, a tap
+		// outside a popover or a menu, the system's back.
+		dismiss(target);
+		return true;
+	}
 	const event = fire(target, type, detail);
 	if (event.defaultPrevented) return true;
 	if (type === 'click') {
@@ -766,4 +1080,22 @@ export function byId(id: string): NativeNode | null {
 /** The element that has the keyboard, or null. Experimental. */
 export function activeElement(): NativeNode | null {
 	return focused;
+}
+
+// dismiss closes a top-layer element the host closed (dispatch's
+// dismiss): a modal dialog as Escape does (cancel, then close), a
+// popover as a press outside it does (the document hears a pointerdown
+// on the document's element, then it hides).
+function dismiss(target: NativeNode): void {
+	if (target.attrs['tern-modal'] != null || (target.tag === 'dialog' && target.open)) {
+		target.requestClose();
+		return;
+	}
+	const outside = documentNode();
+	const down = { type: 'pointerdown', target: outside, currentTarget: outside, defaultPrevented: false, pointerType: 'touch', preventDefault() {}, stopPropagation() {}, waitUntil() {} } as NativeEvent;
+	documentPhase(down, 'pointerdown', true);
+	documentPhase(down, 'pointerdown', false);
+	// Escape, which menus and listboxes close on.
+	fire(target, 'keydown', { key: 'Escape', code: 'Escape' });
+	target.hidePopover();
 }

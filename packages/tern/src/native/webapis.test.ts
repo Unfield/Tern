@@ -284,3 +284,18 @@ describe('native web APIs', () => {
 		expect(r.result).toBe('data:image/jpeg;base64,' + Buffer.from('JPEG').toString('base64'));
 	});
 });
+
+describe('window', () => {
+	it('is the global object, with its event methods, as in a browser', () => {
+		const g = globalThis as unknown as { window: unknown; self: unknown };
+		expect(g.window).toBe(globalThis);
+		expect(g.self).toBe(globalThis);
+		let heard = 0;
+		const f = () => heard++;
+		window.addEventListener('online', f);
+		setOnline(false);
+		setOnline(true);
+		window.removeEventListener('online', f);
+		expect(heard).toBe(1);
+	});
+});

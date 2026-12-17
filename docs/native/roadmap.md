@@ -59,17 +59,30 @@ Left from this step:
 
 Queuing form posts while offline and syncing them later stays out of 1.0: it needs a conflict story an app has to choose, and a native module can do it today.
 
-## 3. Look and motion
+## 3. Look and motion (done)
 
-What makes an app feel finished rather than correct.
+What makes an app feel finished rather than correct. Done in the release after step 2:
 
-| Work | Why | Size |
-|---|---|---|
-| Transitions | Svelte's `transition:`, `in:`, `out:` and `animate:flip` are removed from native builds. Run the common ones (`fade`, `fly`, `slide`, `scale`, `flip`) as native animations, and CSS transitions on `opacity` and `transform`. | L |
-| Sticky positioning | Section headers in lists, and toolbars that stay on top. | M |
-| Fonts | `@font-face` with fonts bundled in the app. | M |
-| Boxes | Gradients, `aspect-ratio`, `outline`, more than one shadow, scale and rotate transforms. | M |
-| SVG | `<text>` and `<use>`, common in icon sets and charts. | M |
+| Work | What was done |
+|---|---|
+| Transitions | Svelte's `transition:`, `in:`, `out:` and `animate:` run as native animations: `fade`, `fly`, `slide`, `scale`, `blur` (as a fade), custom transitions that return `css`, and `flip`. The renderer runs a transition's `css` once against a neutral element and sends the frames; Go reads them for the element's size and the host animates (Core Animation, an Android `ValueAnimator`), with no Go or JavaScript per frame. Outros keep their element until they end; a `slide` takes it out of layout at once and moves what is below with it. CSS `transition` of `opacity`, transforms and `background-color`. Reduce Motion leaves only opacity and color. |
+| Sticky positioning | `position: sticky` with `top`, in scroll views and the page: Go sends how far the view may move within its parent, and the host moves it as it scrolls. |
+| Fonts | `@font-face` with TrueType files from `static` or imported by the CSS: the build inlines them into the app's CSS, Go measures with them, the hosts register them. |
+| Boxes | Linear and radial gradients, `aspect-ratio`, `outline` and `outline-offset`, every `box-shadow`, and scale, rotate, skew and matrix transforms, layout-neutral. |
+| SVG | `<text>` and `<tspan>` as native text, `<use>` of symbols and shapes (sprites), and gradient fills. Tern UI's charts show their labels; `ColorPicker` draws real gradients. |
+
+Left from this step:
+
+- A transition's `css` runs against a neutral element (100 points square, opacity 1, no transform), not the element's own computed style, so a transition that reads `getComputedStyle` gets neutral values. Transitions that only use `tick`, and `crossfade`'s `send`/`receive`, don't animate; `introstart`, `introend`, `outrostart` and `outroend` events aren't fired. `|global` is ignored.
+- `animate:flip` runs when the keyed list's order or membership changed in that update; a row that moves because something above it changed size jumps.
+- During a `slide` intro, siblings that move without their own animation follow the slide's progress, an approximation of the browser's per-frame layout.
+- Reduce Motion was checked in Go's tests, not on a device with the setting on.
+- `@keyframes` animations other than an infinite rotation still don't run (`Progress`'s indeterminate bar stands still).
+- Sticky `bottom`, `left` and `right` don't stick.
+- Fonts: WOFF, WOFF2 and CFF-outline fonts, `unicode-range` and remote fonts aren't loaded; a variable font is used at one weight. `tern native dev` inlines fonts too, but was only checked in tests; the release builds were checked on both platforms.
+- Boxes: `inset` shadows, repeating and conic gradients, more than one gradient layer, outline styles other than solid; Android has no skew for views.
+- SVG: `textPath`, per-character positions, `letter-spacing` in SVG text, gradient strokes, `gradientTransform`, patterns, clip paths, masks, markers and dashes. A change to a `<symbol>` doesn't redraw the drawings that use it until they change.
+- Tern UI's charts are laid out at their default width and scaled to fit, because `bind:clientWidth` isn't measured natively.
 
 ## 4. Platform gaps
 

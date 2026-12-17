@@ -104,6 +104,8 @@ Only the names listed match; a `.fill` variant that isn't in the table has no ic
 - **Push** goes through UnifiedPush rather than Firebase, and scheduled notifications are inexact. See [Notifications and push](notifications.md).
 - **Secure storage** doesn't survive a reinstall on Android; the iOS Keychain does. See [Secure storage](modules.md#secure-storage).
 - **Architectures.** Only arm64 is built: current phones and emulators on Apple silicon. x86_64 emulators aren't supported.
+- **Transforms** have no skew on Android: a `skew()` (or a skewed `matrix()`) is left out, while scale and rotation apply.
+- **Animations** run in a `ValueAnimator` on the main thread; a `slide` resizes its view's clip each frame rather than animating a mask as Core Animation does.
 - **Memory** is reported as the process's PSS, which counts the app's share of the Android runtime and the zygote, so it doesn't compare one to one with iOS's footprint. See [Performance](performance.md).
 - **The dev host** can't be opened from the launcher before `tern native dev` has started it once, since that passes it the dev server's URL (it keeps the last one). See [Development](development.md).
 

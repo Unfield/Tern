@@ -10,6 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Tern Native: a page cache. The app keeps the last data of each page it showed (per URL, query included) in its cache directory, up to 20 MB, and shows it when the server can't be reached, also for the first screen at start, instead of the 503 page. `page.stale` and `page.cachedAt` (from `@ternkit/tern`; always `false` and `null` on the web) say the data is a copy, and a banner says so unless tern.json's `mobile.offlineBanner` is `false`. The page loads again when the phone is back online, every 30 seconds while it shows stale data, and when it is shown again. The cache belongs to one user: it is emptied whenever the cookies the app sends to its server change (signing in or out). See [When the server can't be reached](docs/native/data.md#when-the-server-cant-be-reached).
 - kit: page data of a route that asks for `no-store` itself (`const CacheControl`, or `Cache-Control` set in a load) is marked `Tern-Native-Cache: no-store`, which keeps it out of Tern Native's page cache.
+- Tern Native: Svelte's `transition:`, `in:`, `out:` and `animate:` run as native animations (Core Animation, an Android animator) instead of being removed: `fade`, `fly`, `slide`, `scale`, `blur` (as a fade), custom transitions that return `css`, and `flip`. The renderer sends each transition's frames of CSS once; Go turns them into the view's animation, and the host plays it with no Go or JavaScript per frame. An outro keeps its element until it ends; a `slide` takes it out of layout at once and what is below moves along. CSS `transition` of `opacity`, transforms and `background-color` animates too. With Reduce Motion only opacity and colors animate. See [Motion](docs/native/styling.md#motion).
+- Tern Native: `position: sticky` with `top` sticks in scroll views and the page; the host moves the view as it scrolls, and the next section's header pushes the last one out.
+- Tern Native: `@font-face` fonts bundled in the app: a TrueType file in `static` named by a root-relative URL, or one imported by the CSS. Go measures text with it and the hosts draw with it. The build warns about fonts it can't use (remote URLs, WOFF, CFF outlines).
+- Tern Native: `linear-gradient()` and `radial-gradient()` backgrounds, `outline` with `outline-offset`, every `box-shadow` of a list, `aspect-ratio`, and `transform` scale, rotate, skew and matrix (and the `rotate` and `scale` properties), layout-neutral as on the web.
+- Tern Native: SVG `<text>` and `<tspan>` as native text views, `<use>` of a `<symbol>` or any shape (icon sprites), and `linearGradient`/`radialGradient` fills. Tern UI's charts show their axis and value labels natively.
+- examples/ui: a Look and motion page with the boxes, transitions, a sticky list, a bundled font and SVG.
 
 ### Changed
 
@@ -17,10 +23,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `preloadData` results are used by a navigation to the same page in the next 10 seconds, and a finger down on a link preloads its page while the tap finishes (`data-tern-preload="off"` stops it).
 - Tern Native: page data goes through the host's own request call rather than `fetch`; hosts call the new `SetCacheDir` (Caches on iOS, the cache directory on Android).
 - examples/shelf: a link's page lists the user's other links on the same site, streamed in after the page.
+- Tern UI: `ColorPicker` draws its area and hue bar as gradients natively too, instead of a grid of colored cells.
+- Tern Native: `aspect-ratio` sizes boxes in PDFs as well (the layout engine is shared); PDFs of documents that don't use it are unchanged.
+- Tern Native: `box-shadow` on Android draws under any background, and with a spread.
 
 ### Fixed
 
 - Tern Native: dates in release builds use the phone's time zone; Go on iOS and Android couldn't read it and used UTC. The hosts pass it at start (`SetTimeZone`).
+- `tern native build -android` works when `ANDROID_HOME` (or the NDK path) contains a space. gomobile passes the NDK's compiler to cgo as `CC` with flags, and the go command split it at the space; the build now reaches the NDK through a symbolic link without spaces.
 
 ## [1.36.0] - 2026-12-17
 

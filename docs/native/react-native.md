@@ -382,7 +382,7 @@ The raw results are in `bench/native-vs-rn/results/`: `ios/`, `ios-device/` and 
 
 ### What was installed for React Native
 
-Everything on the external drive, under `/Volumes/980 1TB/.cache` unless noted:
+Everything went into one cache directory on an external drive (paths below are relative to it) unless noted:
 
 | What | Where | Size |
 |---|---|---|

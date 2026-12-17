@@ -17,7 +17,8 @@ import (
 // DefaultContentSecurityPolicy is the Content-Security-Policy pages are sent
 // unless the app sets its own (WithContentSecurityPolicy) or none
 // (WithoutContentSecurityPolicy); see ADR 0027. Only the app's own scripts,
-// and inline scripts with the request's nonce, run.
+// and inline scripts with the request's nonce (Tern's, those in
+// <svelte:head> and those in src/app.html), run.
 //
 // The one inline event handler allowed is Svelte's: server rendering puts
 // onload="this.__e=event" and onerror="this.__e=event" on elements whose

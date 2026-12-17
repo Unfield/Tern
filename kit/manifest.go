@@ -294,9 +294,9 @@ func WithoutNativeSSR() Option {
 // WithContentSecurityPolicy replaces the Content-Security-Policy every page
 // is sent (see DefaultContentSecurityPolicy). Tern adds a per-request nonce
 // to script-src (creating the directive if needed) and puts it on its own
-// scripts and on inline scripts in <svelte:head>, so a strict policy such
-// as "default-src 'self'" works without 'unsafe-inline'. Use %tern.nonce%
-// in src/app.html for your own inline scripts.
+// scripts, on inline scripts in <svelte:head> and on those in
+// src/app.html, so a strict policy such as "default-src 'self'" works
+// without 'unsafe-inline'.
 func WithContentSecurityPolicy(policy string) Option {
 	return func(o *options) { o.csp, o.cspReportOnly, o.cspSet = policy, false, true }
 }

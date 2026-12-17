@@ -548,6 +548,25 @@ func TestShell(t *testing.T) {
 	}
 }
 
+// Inline scripts in app.html are the app's own: they get the request's
+// nonce without %tern.nonce%. Ones with a nonce, src scripts' attributes
+// aside, and data scripts are left as they are.
+func TestShellScriptsGetNonce(t *testing.T) {
+	s, err := parseShell(`<html><head><script>theme()</script><script nonce="%tern.nonce%">a()</script>` +
+		`<script type="application/ld+json">{}</script><SCRIPT type="module">b()</SCRIPT>%tern.head%</head>` +
+		`<body>%tern.body%<script>c()</script></body></html>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.render("", "", "N", "", "en")
+	want := `<html><head><script nonce="N">theme()</script><script nonce="N">a()</script>` +
+		`<script type="application/ld+json">{}</script><SCRIPT nonce="N" type="module">b()</SCRIPT></head>` +
+		`<body><script nonce="N">c()</script></body></html>`
+	if got != want {
+		t.Errorf("render =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestCookieSecureOnLocalhost(t *testing.T) {
 	a, _ := newTestApp(t, testManifest())
 	rec := do(t, a, "GET", "http://localhost:5173/blog/hi", nil)

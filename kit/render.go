@@ -118,6 +118,10 @@ func parseShell(src string) (*shell, error) {
 			return nil, fmt.Errorf("kit: src/app.html must contain %s", required)
 		}
 	}
+	// app.html is the app's own markup, so its inline scripts get the
+	// request's nonce like those in <svelte:head>: a theme script there
+	// runs under the default policy without %tern.nonce%.
+	src = stampNonce(src, "%tern.nonce%")
 	s := &shell{}
 	rest := src
 	for {

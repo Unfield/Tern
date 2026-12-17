@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: a page cache. The app keeps the last data of each page it showed (per URL, query included) in its cache directory, up to 20 MB, and shows it when the server can't be reached, also for the first screen at start, instead of the 503 page. `page.stale` and `page.cachedAt` (from `@ternkit/tern`; always `false` and `null` on the web) say the data is a copy, and a banner says so unless tern.json's `mobile.offlineBanner` is `false`. The page loads again when the phone is back online, every 30 seconds while it shows stale data, and when it is shown again. The cache belongs to one user: it is emptied whenever the cookies the app sends to its server change (signing in or out). See [When the server can't be reached](docs/native/data.md#when-the-server-cant-be-reached).
+- kit: page data of a route that asks for `no-store` itself (`const CacheControl`, or `Cache-Control` set in a load) is marked `Tern-Native-Cache: no-store`, which keeps it out of Tern Native's page cache.
+
+### Changed
+
+- Tern Native: streamed data (`kit.Deferred`) resolves value by value as it arrives, as on the web, instead of when the whole response is in.
+- Tern Native: `preloadData` results are used by a navigation to the same page in the next 10 seconds, and a finger down on a link preloads its page while the tap finishes (`data-tern-preload="off"` stops it).
+- Tern Native: page data goes through the host's own request call rather than `fetch`; hosts call the new `SetCacheDir` (Caches on iOS, the cache directory on Android).
+- examples/shelf: a link's page lists the user's other links on the same site, streamed in after the page.
+
+### Fixed
+
+- Tern Native: dates in release builds use the phone's time zone; Go on iOS and Android couldn't read it and used UTC. The hosts pass it at start (`SetTimeZone`).
+
 ## [1.36.0] - 2026-12-17
 
 ### Added
@@ -17,22 +33,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `text-overflow: ellipsis` and `-webkit-line-clamp`.
 - Tern Native: `:active` (while a finger is down on a tappable element), `:focus`, `:focus-visible` and `:focus-within` match in native styling.
 - Tern Native: `inputmode`, `enterkeyhint` and `autocomplete` pick the keyboard, the return key and autofill; `readonly` stops editing; `setSelectionRange()` and `select()` select a field's text.
-- Tern Native: a page cache. The app keeps the last data of each page it showed (per URL, query included) in its cache directory, up to 20 MB, and shows it when the server can't be reached, also for the first screen at start, instead of the 503 page. `page.stale` and `page.cachedAt` (from `@ternkit/tern`; always `false` and `null` on the web) say the data is a copy, and a banner says so unless tern.json's `mobile.offlineBanner` is `false`. The page loads again when the phone is back online, every 30 seconds while it shows stale data, and when it is shown again. The cache belongs to one user: it is emptied whenever the cookies the app sends to its server change (signing in or out). See [When the server can't be reached](docs/native/data.md#when-the-server-cant-be-reached).
-- kit: page data of a route that asks for `no-store` itself (`const CacheControl`, or `Cache-Control` set in a load) is marked `Tern-Native-Cache: no-store`, which keeps it out of Tern Native's page cache.
 
 ### Changed
 
-- Tern Native: streamed data (`kit.Deferred`) resolves value by value as it arrives, as on the web, instead of when the whole response is in.
-- Tern Native: `preloadData` results are used by a navigation to the same page in the next 10 seconds, and a finger down on a link preloads its page while the tap finishes (`data-tern-preload="off"` stops it).
-- Tern Native: page data goes through the host's own request call rather than `fetch`; hosts call the new `SetCacheDir` (Caches on iOS, the cache directory on Android).
-- examples/shelf: a link's page lists the user's other links on the same site, streamed in after the page.
 - Tern Native: images on the app's own server load with the app's session cookies, so images behind sign-in show. Images on other hosts, and redirect hops to them, get no cookies.
 - Tern Native: a screen's elements are laid out before its components mount, so an effect can measure on its first run.
 - Tern UI: `ChatThread` keeps to its newest message when its size changes (the typing line, the keyboard), not only when a message arrives.
 
 ### Fixed
 
-- Tern Native: dates in release builds use the phone's time zone; Go on iOS and Android couldn't read it and used UTC. The hosts pass it at start (`SetTimeZone`).
 - Tern Native: a tap outside a popover closes it, and taps keep working afterwards (they could stop responding after a `DatePicker`, `TimePicker`, `ColorPicker` or menu closed).
 - Tern Native on iOS: a text field styled `opacity: 0` over drawn boxes, as in Tern UI's `InputOTP`, takes taps.
 - Tern Native on Android: a field Go fills shows the start of its text, not the end, unless it is being edited.

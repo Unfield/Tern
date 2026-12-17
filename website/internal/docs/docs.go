@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +39,27 @@ type Page struct {
 	Section string `json:"section"`
 	// Summary is a sentence under the title.
 	Summary string `json:"summary,omitempty"`
+	// Tab is the part of the site the page belongs to, with a sidebar of
+	// its own: "" for the docs, or a tab in tabs.
+	Tab string `json:"tab,omitempty"`
+}
+
+// tabInfo is a part of the docs with its own sidebar and header link.
+type tabInfo struct {
+	// Section and Link are the single entry the docs' sidebar has for
+	// the tab, which goes to its first page.
+	Section, Link string
+}
+
+// tabs are the parts of the docs other than the docs themselves.
+var tabs = map[string]tabInfo{
+	"native": {Section: "Native (experimental)", Link: "Native apps →"},
+}
+
+// moved maps the slugs of pages that moved to their new slugs. The old
+// URLs are kept as pages that send the reader on.
+var moved = map[string]string{
+	"native-vs-react-native": "native/react-native",
 }
 
 // URL is the page's path on the site.
@@ -65,6 +87,9 @@ type Doc struct {
 	Next     *Link     `json:"next,omitempty"`
 	// Words is the page's length, for the reading time.
 	Words int `json:"words"`
+	// MovedTo is set on a page that moved: its new URL. The page has
+	// nothing else but its title and tab.
+	MovedTo string `json:"movedTo,omitempty"`
 	// text is the plain text, for search.
 	text string
 }
@@ -130,8 +155,6 @@ func list() ([]*Page, error) {
 			{Source: "docs/mcp-server.md", Slug: "assistants", Title: "Apps for assistants (MCP)", Section: "Building"},
 			{Source: "docs/mcp.md", Slug: "mcp", Title: "AI coding tools (MCP)", Section: "Building"},
 			{Source: "docs/experimental-go-script.md", Slug: "go-script", Title: "Go in components", Section: "Building"},
-			{Source: "docs/native.md", Slug: "native", Title: "Native apps", Section: "Native (experimental)", Summary: "Run a Svelte app as a native iOS or Android app, without a web view."},
-			{Source: "docs/native-vs-react-native.md", Slug: "native-vs-react-native", Title: "Compared with React Native", Section: "Native (experimental)"},
 			{Source: "docs/security.md", Slug: "security", Title: "Security", Section: "Shipping"},
 			{Source: "docs/deployment.md", Slug: "deployment", Title: "Deployment", Section: "Shipping"},
 			{Source: "docs/benchmarks.md", Slug: "benchmarks", Title: "Benchmarks", Section: "Shipping"},
@@ -142,6 +165,39 @@ func list() ([]*Page, error) {
 			{Source: "CONTRIBUTING.md", Slug: "contributing", Title: "Contributing", Section: "Project"},
 			{Source: "docs/adr/README.md", Slug: "decisions", Title: "Decision records", Section: "Decisions"},
 		}
+		native := []*Page{
+			{Source: "docs/native/README.md", Slug: "native", Title: "Tern Native", Section: "Start", Summary: "Run a Svelte app as a native iOS or Android app, without a web view."},
+			{Source: "docs/native/getting-started.md", Slug: "native/getting-started", Title: "Getting started", Section: "Start", Summary: "From an empty folder to the app in the Simulator, the emulator and a phone."},
+			{Source: "docs/native/how-it-works.md", Slug: "native/how-it-works", Title: "How it works", Section: "Start", Summary: "Svelte compiled to Go, laid out with CSS, shown as native views."},
+			{Source: "docs/native/app-config.md", Slug: "native/app-config", Title: "App config", Section: "Building apps", Summary: "The app's name, icon, launch screen and permissions, in tern.json."},
+			{Source: "docs/native/navigation.md", Slug: "native/navigation", Title: "Pages and navigation", Section: "Building apps", Summary: "Routes become screens, with tabs and navigation bars."},
+			{Source: "docs/native/data.md", Slug: "native/data", Title: "Data, forms and sign-in", Section: "Building apps", Summary: "Loads, actions, cookies, fetch and timers, as on the web."},
+			{Source: "docs/native/styling.md", Slug: "native/styling", Title: "Styling and layout", Section: "Building apps", Summary: "The CSS Tern Native lays out, and what it doesn't."},
+			{Source: "docs/native/controls.md", Slug: "native/controls", Title: "Controls and forms", Section: "Building apps", Summary: "Form fields as the platforms' own controls."},
+			{Source: "docs/native/lists.md", Slug: "native/lists", Title: "Long lists", Section: "Building apps", Summary: "Only the visible rows get views; long arrays render progressively."},
+			{Source: "docs/native/images.md", Slug: "native/images", Title: "Images", Section: "Building apps"},
+			{Source: "docs/native/gestures.md", Slug: "native/gestures", Title: "Gestures and haptics", Section: "Building apps", Summary: "Swipe actions, context menus, pull to refresh, drags and haptics, in markup."},
+			{Source: "docs/native/device-apis.md", Slug: "native/device-apis", Title: "Device APIs", Section: "Building apps", Summary: "The web's APIs for location, files, sharing and storage, on the platforms' own."},
+			{Source: "docs/native/notifications.md", Slug: "native/notifications", Title: "Notifications and push", Section: "Building apps"},
+			{Source: "docs/native/modules.md", Slug: "native/modules", Title: "Native modules", Section: "Building apps", Summary: "Your own native code: logic in Go, a little Swift and Java glue."},
+			{Source: "docs/native/ui.md", Slug: "native/ui", Title: "Tern UI on native", Section: "Building apps"},
+			{Source: "docs/native/accessibility.md", Slug: "native/accessibility", Title: "Accessibility", Section: "Building apps"},
+			{Source: "docs/native/platforms.md", Slug: "native/platforms", Title: "iOS and Android", Section: "Building apps", Summary: "Where the platforms differ, and native variants of components."},
+			{Source: "docs/native/development.md", Slug: "native/development", Title: "Development", Section: "Shipping", Summary: "tern native dev: the app on a simulator or phone, reloaded on every save."},
+			{Source: "docs/native/release-builds.md", Slug: "native/release-builds", Title: "Release builds and signing", Section: "Shipping"},
+			{Source: "docs/native/app-stores.md", Slug: "native/app-stores", Title: "App stores", Section: "Shipping", Summary: "Store checks, the privacy manifest and uploads to TestFlight and Google Play."},
+			{Source: "docs/native/cli.md", Slug: "native/cli", Title: "CLI reference", Section: "Reference", Summary: "Every tern native command and flag."},
+			{Source: "docs/native/performance.md", Slug: "native/performance", Title: "Performance", Section: "Reference"},
+			{Source: "docs/native/react-native.md", Slug: "native/react-native", Title: "Compared with React Native", Section: "Reference", Summary: "The same app in Tern Native and React Native, measured side by side."},
+			{Source: "docs/native/internals.md", Slug: "native/internals", Title: "Internals", Section: "Reference", Summary: "The code, the views and patches protocol, and the tests."},
+		}
+		// Tern Native's pages have their own tab; the docs' sidebar links
+		// to it where its pages are, before Shipping.
+		for _, p := range native {
+			p.Tab = "native"
+		}
+		at := slices.IndexFunc(pages, func(p *Page) bool { return p.Section == "Shipping" })
+		pages = slices.Insert(pages, at, native...)
 		adrs, err := filepath.Glob(filepath.Join(Root, "docs", "adr", "0*.md"))
 		if err != nil {
 			loadErr = err
@@ -187,21 +243,107 @@ func Slugs(prefix string) ([]string, error) {
 	return out, nil
 }
 
-// Nav is the sidebar.
-func Nav() ([]Section, error) {
+// Nav is the sidebar of a tab ("" for the docs). The docs' sidebar
+// has one link to each other tab, in that tab's section, where its pages
+// are in the list.
+func Nav(tab string) ([]Section, error) {
 	ps, err := list()
 	if err != nil {
 		return nil, err
 	}
 	var out []Section
-	for _, p := range ps {
-		if len(out) == 0 || out[len(out)-1].Name != p.Section {
-			out = append(out, Section{Name: p.Section})
+	add := func(section string, l Link) {
+		if len(out) == 0 || out[len(out)-1].Name != section {
+			out = append(out, Section{Name: section})
 		}
 		s := &out[len(out)-1]
-		s.Links = append(s.Links, Link{Title: shortTitle(p), URL: p.URL()})
+		s.Links = append(s.Links, l)
+	}
+	linked := map[string]bool{}
+	for _, p := range ps {
+		switch {
+		case p.Tab == tab:
+			add(p.Section, Link{Title: shortTitle(p), URL: p.URL()})
+		case tab == "" && !linked[p.Tab]:
+			linked[p.Tab] = true
+			t := tabs[p.Tab]
+			add(t.Section, Link{Title: t.Link, URL: p.URL()})
+		}
 	}
 	return out, nil
+}
+
+// Navs is every tab's sidebar, by tab: "docs" for the docs.
+func Navs() (map[string][]Section, error) {
+	out := map[string][]Section{}
+	for _, tab := range append([]string{""}, tabNames()...) {
+		nav, err := Nav(tab)
+		if err != nil {
+			return nil, err
+		}
+		key := tab
+		if key == "" {
+			key = "docs"
+		}
+		out[key] = nav
+	}
+	return out, nil
+}
+
+func tabNames() []string {
+	var out []string
+	for t := range tabs {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// URLs lists every page's path, for the sitemap.
+func URLs() ([]string, error) {
+	ps, err := list()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.URL()
+	}
+	return out, nil
+}
+
+// Moved is where the page that was at slug is now, as a page of the
+// site, and the page itself.
+func Moved(slug string) (*Page, bool) {
+	if _, err := list(); err != nil {
+		return nil, false
+	}
+	to, ok := moved[slug]
+	if !ok {
+		return nil, false
+	}
+	p, ok := bySlug[to]
+	return p, ok
+}
+
+// GetMoved is the page that sends a reader from slug, where a page used
+// to be, to where it is now.
+func GetMoved(slug string) (*Doc, error) {
+	p, ok := Moved(slug)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &Doc{Page: Page{Slug: slug, Title: p.Title, Section: p.Section, Tab: p.Tab}, MovedTo: p.URL()}, nil
+}
+
+// MovedSlugs lists the slugs of pages that moved, for prerendering.
+func MovedSlugs() []string {
+	var out []string
+	for s := range moved {
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // shortTitle is a decision record's number and name: "0013 · Native
@@ -243,15 +385,22 @@ func Get(slug string) (*Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	for i, q := range ps {
+	// Previous and next stay in the page's tab.
+	var same []*Page
+	for _, q := range ps {
+		if q.Tab == p.Tab {
+			same = append(same, q)
+		}
+	}
+	for i, q := range same {
 		if q != p {
 			continue
 		}
 		if i > 0 {
-			d.Prev = &Link{Title: shortTitle(ps[i-1]), URL: ps[i-1].URL()}
+			d.Prev = &Link{Title: shortTitle(same[i-1]), URL: same[i-1].URL()}
 		}
-		if i+1 < len(ps) {
-			d.Next = &Link{Title: shortTitle(ps[i+1]), URL: ps[i+1].URL()}
+		if i+1 < len(same) {
+			d.Next = &Link{Title: shortTitle(same[i+1]), URL: same[i+1].URL()}
 		}
 	}
 	cache[slug] = d
@@ -415,7 +564,11 @@ func Index() ([]SearchEntry, error) {
 				snippet = snippet[:i]
 			}
 		}
-		out = append(out, SearchEntry{Title: shortTitle(p), Section: p.Section, URL: p.URL(), Text: strings.Join(strings.Fields(snippet), " ")})
+		section := p.Section
+		if p.Tab != "" {
+			section = tabs[p.Tab].Section + " · " + section
+		}
+		out = append(out, SearchEntry{Title: shortTitle(p), Section: section, URL: p.URL(), Text: strings.Join(strings.Fields(snippet), " ")})
 		for _, h := range d.Headings {
 			out = append(out, SearchEntry{Title: h.Text, Section: shortTitle(p), URL: p.URL() + "#" + h.ID})
 		}

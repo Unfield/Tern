@@ -1,4 +1,5 @@
-// Package docs is the documentation's layout: the sidebar.
+// Package docs is the documentation's layout: the sidebar of each tab.
+// The page's tab picks one.
 package docs
 
 import (
@@ -8,10 +9,11 @@ import (
 )
 
 type Layout struct {
-	Nav []docs.Section `json:"nav"`
+	// Navs are the sidebars by tab: "docs", "native".
+	Navs map[string][]docs.Section `json:"navs"`
 }
 
 func LayoutLoad(ctx *kit.Ctx) (Layout, error) {
-	nav, err := docs.Nav()
-	return Layout{Nav: nav}, err
+	navs, err := docs.Navs()
+	return Layout{Navs: navs}, err
 }

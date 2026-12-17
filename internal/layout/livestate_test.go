@@ -6,8 +6,9 @@ import (
 
 // TestLiveStyles: what live layout adds for apps' component libraries,
 // which pages don't use: percentage corner radii, translate, a
-// gradient's first color, spinning animations, and the state
+// gradient, spinning animations, and the state
 // pseudo-classes, which match the attributes the native renderer keeps.
+// look_test.go has the rest of what a view draws.
 func TestLiveStyles(t *testing.T) {
 	css := `
 .dot { width: 40px; height: 20px; border-radius: 50% }
@@ -56,8 +57,8 @@ dialog:modal { width: 60px }
 	if x := fs[2].X; x != -40 {
 		t.Errorf("translateX(-100%%): x %v, want -40", x)
 	}
-	if bg := fs[3].Background; bg != [4]float64{1, 0, 0, 1} {
-		t.Errorf("gradient: background %v, want its first color", bg)
+	if g := fs[3].Gradient; g != "L 0 0.5 1 0.5 0.25 1 0 0 1 0.5 0 0 1 1" || fs[3].Background[3] != 0 {
+		t.Errorf("gradient %q, background %v", g, fs[3].Background)
 	}
 	if s := fs[4].Spin; s != 0.75 {
 		t.Errorf("spinner: spin %v, want 0.75", s)
@@ -144,7 +145,7 @@ func TestLivePseudoElements(t *testing.T) {
 	}
 }
 
-// TestLiveShadowAppearance: box-shadow's largest outer shadow, through
+// TestLiveShadowAppearance: box-shadow's outer shadows, through
 // var(); appearance: none; and tern-min-width, a popover's width from
 // its anchor, which wins over the author's width as an inline one does.
 func TestLiveShadowAppearance(t *testing.T) {
@@ -172,11 +173,11 @@ select { display: block; appearance: none }
 	if len(fs) != 5 {
 		t.Fatalf("%d frames", len(fs))
 	}
-	if s, c := fs[0].Shadow, fs[0].ShadowColor; s != [4]float64{0, 12, 32, -8} || c != [4]float64{0, 0, 0, 0.5} {
-		t.Errorf("shadow %v %v, want the one with the most blur", s, c)
+	if s := fs[0].Shadows; s != "0 1 2 0 0 0 0 0.1;0 12 32 -8 0 0 0 0.5" {
+		t.Errorf("shadows %q, want both", s)
 	}
-	if fs[1].ShadowColor[3] != 0 || fs[2].ShadowColor[3] != 0 {
-		t.Errorf("inset or none: shadows %v, %v", fs[1].ShadowColor, fs[2].ShadowColor)
+	if fs[1].Shadows != "" || fs[2].Shadows != "" {
+		t.Errorf("inset or none: shadows %q, %q", fs[1].Shadows, fs[2].Shadows)
 	}
 	if !fs[3].Plain || fs[0].Plain {
 		t.Errorf("appearance: none: plain %v, %v", fs[3].Plain, fs[0].Plain)

@@ -213,6 +213,16 @@ func (st *style) specWidth(cw float64) (float64, bool) {
 	return w, true
 }
 
+// ratioWidth is the border-box width aspect-ratio gives a box whose
+// height is set.
+func (st *style) ratioWidth(cw float64) float64 {
+	sh, _ := st.specHeight(cw)
+	if st.borderBox {
+		return sh * st.aspect
+	}
+	return (sh-st.frameY(cw))*st.aspect + st.frameX(cw)
+}
+
 // specHeight returns the border-box height set by height, if any. A
 // percentage height has no definite base here, so it counts as auto.
 func (st *style) specHeight(cw float64) (float64, bool) {
@@ -273,6 +283,8 @@ func (l *layouter) usedWidth(b *box, cw float64) (w, ml float64) {
 	default:
 		if sw, ok := st.specWidth(cw); ok {
 			w = sw
+		} else if st.aspect > 0 && st.height.fixed() {
+			w = st.ratioWidth(cw)
 		} else {
 			w = cw - m[Left] - m[Right]
 			sized = false
@@ -414,6 +426,16 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	h := bd[Top] + pd[Top] + ch + pd[Bottom] + bd[Bottom]
 	if sh, ok := st.specHeight(cw); ok && b.kind != kImage {
 		h = sh
+	} else if st.aspect > 0 && b.kind != kImage && o.height == 0 {
+		// aspect-ratio: the height from the width, or taller if the
+		// content needs it and isn't clipped.
+		ah := w / st.aspect
+		if !st.borderBox {
+			ah = (w-st.frameX(cw))/st.aspect + st.frameY(cw)
+		}
+		if st.clips() || ah > h {
+			h = ah
+		}
 	}
 	h = math.Max(st.clampHeight(h, cw), o.minH)
 	if o.height > 0 {
@@ -582,6 +604,15 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	sh, hasH := 0.0, st.height.fixed()
 	if hasH {
 		sh = st.height.v - frame
+	}
+	if st.aspect > 0 {
+		// aspect-ratio wins over the image's own ratio.
+		switch {
+		case nw > 0:
+			nh = nw / st.aspect
+		case hasW || hasH:
+			nw, nh = st.aspect, 1 // only the ratio counts
+		}
 	}
 	switch {
 	case hasW && hasH:

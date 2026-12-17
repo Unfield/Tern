@@ -25,6 +25,9 @@ func (l *layouter) intrinsic(b *box) (minW, maxW float64) {
 	case st.width.fixed():
 		w, _ := st.specWidth(0)
 		minW, maxW = w, w
+	case st.aspect > 0 && st.height.fixed():
+		w := st.ratioWidth(0)
+		minW, maxW = w, w
 	default:
 		var mn, mx float64
 		switch {

@@ -54,8 +54,11 @@ final class Spec {
     int rf;
     /** Seconds a turn takes: the view spins (a CSS spinner). */
     double sp;
-    /** box-shadow: "x y blur spread r g b a". */
+    /** box-shadow: "x y blur spread r g b a", several separated by ";". */
     String sh;
+    /** The look beyond fill and border: transform "sx sy rotate skew ox
+     * oy", gradient, outline "width offset r g b a" (Frames.Box). */
+    String tf, gr, ol;
     /** appearance: none: a select without its own chevron. */
     boolean pl;
 
@@ -225,6 +228,9 @@ final class Patch {
                 case "rf": s.rf = r.nextInt(); break;
                 case "sp": s.sp = r.nextDouble(); break;
                 case "sh": s.sh = r.nextString(); break;
+                case "tf": s.tf = r.nextString(); break;
+                case "gr": s.gr = r.nextString(); break;
+                case "ol": s.ol = r.nextString(); break;
                 case "pl": s.pl = r.nextBoolean(); break;
                 default: r.skipValue();
             }

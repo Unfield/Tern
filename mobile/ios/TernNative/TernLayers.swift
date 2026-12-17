@@ -249,25 +249,6 @@ extension TernScreen {
 
     /// spin turns a view once every seconds (0 stops), as a CSS spinner's
     /// rotate animation does.
-    /// shadow draws a CSS box-shadow ("x y blur spread r g b a") under
-    /// v; a view that clips can't show one.
-    func shadow(_ v: UIView, _ spec: String?, _ radius: CGFloat) {
-        let n = (spec ?? "").split(separator: " ").compactMap { Double($0) }
-        guard n.count == 8 else {
-            if v.layer.shadowOpacity != 0 {
-                v.layer.shadowOpacity = 0
-                v.layer.shadowPath = nil
-            }
-            return
-        }
-        v.layer.shadowColor = UIColor(red: n[4], green: n[5], blue: n[6], alpha: 1).cgColor
-        v.layer.shadowOpacity = Float(n[7])
-        v.layer.shadowOffset = CGSize(width: n[0], height: n[1])
-        v.layer.shadowRadius = n[2] / 2
-        let r = v.bounds.insetBy(dx: -n[3], dy: -n[3])
-        v.layer.shadowPath = UIBezierPath(roundedRect: r, cornerRadius: max(0, radius + CGFloat(n[3]))).cgPath
-    }
-
     func spin(_ v: UIView, _ seconds: Double) {
         let key = "tern-spin"
         if seconds <= 0 {

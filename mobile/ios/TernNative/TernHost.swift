@@ -68,8 +68,11 @@ public struct ViewSpec: Decodable, Equatable {
     public let pan: Bool?
     /// Seconds a turn takes: the view spins (a CSS spinner).
     public let sp: Double?
-    /// box-shadow: "x y blur spread r g b a".
+    /// box-shadow: "x y blur spread r g b a", several separated by ";".
     public let sh: String?
+    /// The look beyond fill and border (TernLook.swift): transform
+    /// "sx sy rotate skew ox oy", gradient, outline "width offset r g b a".
+    public let tf, gr, ol: String?
     /// appearance: none: a select without its own chevron.
     public let pl: Bool?
     // Accessibility (TernAccessibility.swift): role, name, flags, a
@@ -1364,7 +1367,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let subs = parent.subviews
             guard let i = subs.firstIndex(of: from), let j = subs.firstIndex(of: to), i <= j else { return }
             let dx = CGFloat(p.dx ?? 0), dy = CGFloat(p.dy ?? 0)
-            for v in subs[i...j] { v.frame = v.frame.offsetBy(dx: dx, dy: dy) }
+            // The center, not the frame: a transformed view's frame is
+            // its transformed bounds.
+            for v in subs[i...j] { v.center = CGPoint(x: v.center.x + dx, y: v.center.y + dy) }
         default:
             break
         }
@@ -1517,7 +1522,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             return
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
-        if v.frame != frame { v.frame = frame }
+        place(v, frame, s.tf)
         if let sh = v as? TernShape {
             sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
                    width: s.bw ?? 0, style: s.it)
@@ -1551,6 +1556,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.clipsToBounds = s.cl ?? false
         spin(v, s.sp ?? 0)
         shadow(v, s.sh, v.layer.cornerRadius)
+        gradient(v, s.gr)
+        outline(v, s.ol)
         switch v {
         case let f as TernField:
             f.font = host.font(s.f, s.z ?? 16)

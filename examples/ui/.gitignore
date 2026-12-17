@@ -9,3 +9,4 @@ tern_native.gen.go
 .DS_Store
 /internal/nativebundle/
 test-results/
+dist/

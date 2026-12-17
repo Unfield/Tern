@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"strings"
 
 	"golang.org/x/net/html"
 )
@@ -73,10 +74,22 @@ type Look struct {
 	// Spin is the seconds a turn takes when the element runs an infinite
 	// animation whose keyframes rotate it (a spinner); 0 otherwise.
 	Spin float64
-	// Shadow is box-shadow's largest outer shadow: x and y offset, blur
-	// and spread in pixels; ShadowColor its color (alpha 0: none).
-	Shadow      [4]float64
-	ShadowColor [4]float64
+	// Shadows are box-shadow's outer shadows, first on top: "x y blur
+	// spread r g b a" each, in pixels and colors from 0 to 1, separated
+	// by ";" ("" none).
+	Shadows string
+	// Transform is the box's transform other than its translation (see
+	// Transform), formatted; "" none. Translate is the translation, in
+	// pixels, which X and Y include.
+	Transform string
+	Translate [2]float64
+	// Gradient is the background's gradient (see gradientSpec); "" none.
+	Gradient string
+	// Outline is "width offset r g b a" in pixels; "" none.
+	Outline string
+	// Transition is the CSS transitions a host runs (see
+	// transitionSpec); "" none.
+	Transition string
 }
 
 // plainLook is the look of a frame without style.
@@ -479,11 +492,28 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 		lk.Background = col(st.gradientBg)
 	}
 	lk.Fixed = st.position == pFixed
-	if st.shadowColor.A > 0 {
-		lk.ShadowColor = col(st.shadowColor)
-		for i, v := range st.shadow {
-			lk.Shadow[i] = v * ptToPx
+	if len(st.shadows) > 0 {
+		lk.Shadows = shadowSpec(st.shadows)
+	}
+	wpx, hpx := fb.w*ptToPx, fb.h*ptToPx
+	if st.gradient != "" && !st.bgSized {
+		lk.Gradient = gradientSpec(st.gradient, st.color, st.fontSize, st.fontSize, wpx, hpx)
+		if lk.Gradient != "" && st.bg.A == 0 {
+			lk.Background = [4]float64{}
 		}
+	}
+	if st.outlineStyle != "" && st.outlineW > 0 {
+		oc := st.color
+		if st.outlineColorSet {
+			oc = st.outlineColor
+		}
+		if oc.A > 0 {
+			lk.Outline = shadowSpec([]boxShadow{{x: st.outlineW, y: st.outlineOff, c: oc}})
+			lk.Outline = strings.Replace(lk.Outline, " 0 0 ", " ", 1)
+		}
+	}
+	if len(st.transitions) > 0 {
+		lk.Transition = transitionSpec(st.transitions)
 	}
 	if st.animName != "" && st.animDur > 0 && c.lv.spins(st.animName) {
 		lk.Spin = st.animDur
@@ -503,13 +533,33 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
 	lk.NoHit = st.noHit
 	lk.Plain = st.plain
-	f.Look = c.lv.look(lk)
 	if dx, dy := relShift(st, fb.cw); dx != 0 || dy != 0 {
 		f.X, f.Y = f.X+dx*ptToPx, f.Y+dy*ptToPx
 	}
-	if t := st.translate; t[0].set || t[1].set {
-		f.X, f.Y = f.X+t[0].of(fb.w)*ptToPx, f.Y+t[1].of(fb.h)*ptToPx
+	var turn matrix // the linear part, about the origin, for the extent
+	if t := st.translate; t[0].set || t[1].set || st.tf != nil || st.rotate != 0 || st.scaleSet {
+		m := st.boxMatrix(wpx, hpx)
+		f.X, f.Y = f.X+m[4], f.Y+m[5]
+		if m[4] != 0 || m[5] != 0 {
+			lk.Translate = [2]float64{math.Round(m[4]*100) / 100, math.Round(m[5]*100) / 100}
+		}
+		if st.hasTransform() {
+			tr := decompose(m, st.turned())
+			ox, oy := wpx/2, hpx/2
+			if st.origin[0].set {
+				ox = st.origin[0].of(fb.w) * ptToPx
+			}
+			if st.origin[1].set {
+				oy = st.origin[1].of(fb.h) * ptToPx
+			}
+			tr.OX, tr.OY = math.Round(ox*100)/100, math.Round(oy*100)/100
+			if tr != (Transform{SX: 1, SY: 1, OX: tr.OX, OY: tr.OY}) {
+				lk.Transform = tr.String()
+				turn = matrix{m[0], m[1], m[2], m[3], ox - m[0]*ox - m[2]*oy, oy - m[1]*ox - m[3]*oy}
+			}
+		}
 	}
+	f.Look = c.lv.look(lk)
 	stack(f, st)
 	ext := o.ext
 	if len(f.Kids) == 0 {
@@ -520,6 +570,17 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	f.Extent = [4]float64{0, 0, f.W, f.H}
 	if !f.Clip && len(f.Kids) > 0 {
 		f.Extent = [4]float64{math.Min(0, ext[0]), math.Min(0, ext[1]), math.Max(f.W, ext[2]), math.Max(f.H, ext[3])}
+	}
+	if turn != (matrix{}) {
+		// What a turned or scaled box covers: its extent's corners,
+		// transformed.
+		e := f.Extent
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, p := range [][2]float64{{e[0], e[1]}, {e[2], e[1]}, {e[0], e[3]}, {e[2], e[3]}} {
+			x, y := turn.apply(p[0], p[1])
+			x0, y0, x1, y1 = math.Min(x0, x), math.Min(y0, y), math.Max(x1, x), math.Max(y1, y)
+		}
+		f.Extent = [4]float64{x0, y0, x1, y1}
 	}
 	if len(c.stack) > 0 {
 		c.top().add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])

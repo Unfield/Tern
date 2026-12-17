@@ -817,6 +817,7 @@ public final class TernScreen extends FrameLayout {
         }
         fade(v, s);
         Layers.spin(v, s.sp);
+        Motion.transform(v, s.tf, d);
         if (v instanceof AbsLayout) {
             AbsLayout a = (AbsLayout) v;
             if (a.clip != s.cl) a.setClip(s.cl);

@@ -148,10 +148,29 @@ type style struct {
 	gradientBg Rgba
 	animName   string
 	animDur    float64
-	// box-shadow: the largest outer shadow's x and y offset, blur and
-	// spread, and its color (Tern Native draws one shadow).
-	shadow      [4]float64
-	shadowColor Rgba
+	// box-shadow's outer shadows (look.go).
+	shadows []boxShadow
+	// The other transforms (look.go): the transform list, the rotate
+	// and scale properties, and transform-origin (unset: the center).
+	tf       []tfFn
+	rotate   float64
+	scale    [2]float64
+	scaleSet bool
+	origin   [2]offset
+	// gradient is the background's first gradient, as written; bgSized
+	// a background-size, which live layout doesn't draw (a pattern).
+	gradient string
+	bgSized  bool
+	// outline: width and offset in points, color (currentcolor unless
+	// set), drawn when the style isn't none.
+	outlineW, outlineOff float64
+	outlineStyle         string
+	outlineColor         Rgba
+	outlineColorSet      bool
+	// transitions are the transition property's (look.go).
+	transitions []transition
+	// aspect is aspect-ratio, width over height; 0 is auto.
+	aspect float64
 }
 
 // svgPaint is how SVG shapes are painted. Styles share the initial one
@@ -1089,11 +1108,66 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "translate":
 		s.translate = parseTranslate(lower, em, rem)
 	case "transform":
-		s.translate = transformTranslate(lower, em, rem)
+		if fns, ok := parseTransformList(lower, em, rem); ok {
+			s.tf = fns
+		}
+	case "rotate":
+		if a, ok := parseRotateProp(lower); ok {
+			s.rotate = a
+		}
+	case "scale":
+		if sc, ok := parseScaleProp(lower); ok {
+			s.scale, s.scaleSet = sc, sc != [2]float64{1, 1}
+		}
+	case "transform-origin":
+		if o, ok := parseOrigin(lower, em, rem); ok {
+			s.origin = o
+		}
 	case "-tern-gradient":
 		if c, ok := parseColor(v, s.color); ok {
 			s.gradientBg = c
 		}
+	case "-tern-gradient-image":
+		s.gradient = ""
+		if lower != "none" {
+			s.gradient = v
+		}
+	case "background-size":
+		s.bgSized = lower != "auto" && lower != "auto auto" && lower != "100%" && lower != "100% 100%" && lower != "cover"
+	case "outline-width":
+		switch lower {
+		case "thin":
+			s.outlineW = 0.75
+		case "medium":
+			s.outlineW = 2.25
+		case "thick":
+			s.outlineW = 3.75
+		default:
+			if l, ok := parseLength(lower, em, rem); ok && l.fixed() && l.v >= 0 {
+				s.outlineW = l.v
+			}
+		}
+	case "outline-style":
+		s.outlineStyle = ""
+		if lower != "none" && lower != "hidden" && borderStyles[lower] || lower == "auto" {
+			s.outlineStyle = "solid"
+		}
+	case "outline-color":
+		if lower == "currentcolor" || lower == "auto" || lower == "invert" {
+			s.outlineColorSet = false
+		} else if c, ok := parseColor(v, s.color); ok {
+			s.outlineColor, s.outlineColorSet = c, true
+		}
+	case "outline-offset":
+		if l, ok := parseLength(lower, em, rem); ok && l.fixed() {
+			s.outlineOff = l.v
+		}
+	case "transition":
+		s.transitions = parseTransitions(lower)
+	case "transition-property", "transition-duration", "transition-delay", "transition-timing-function":
+		s.setTransitionList(name, lower)
+	case "aspect-ratio":
+		s.aspect = parseAspect(lower)
 	case "animation-name":
 		s.animName = lower
 	case "animation-duration":
@@ -1103,7 +1177,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "animation":
 		s.animName, s.animDur = parseAnimation(lower)
 	case "box-shadow":
-		s.shadow, s.shadowColor = parseShadow(v, s.color, em, rem)
+		s.shadows = parseShadows(v, s.color, em, rem)
 	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity":
 		s.applySVG(name, lower)
 	}
@@ -1364,42 +1438,6 @@ func parseTranslate(v string, em, rem float64) [2]offset {
 	return out
 }
 
-// transformTranslate takes the translation out of a transform: the sum
-// of its translate(), translateX() and translateY() functions. Other
-// transforms (rotate, scale) aren't supported and are ignored.
-func transformTranslate(v string, em, rem float64) [2]offset {
-	var out [2]offset
-	add := func(i int, s string) {
-		if o, ok := parseOffset(s, em, rem); ok && o.set {
-			out[i] = offset{set: true, pct: out[i].pct + o.pct, abs: out[i].abs + o.abs}
-		}
-	}
-	for _, f := range fields(v) {
-		name, args, ok := strings.Cut(f, "(")
-		if !ok {
-			continue
-		}
-		parts := splitOutside(strings.TrimSuffix(args, ")"), ',')
-		switch name {
-		case "translate":
-			add(0, parts[0])
-			if len(parts) > 1 {
-				add(1, parts[1])
-			}
-		case "translatex":
-			add(0, parts[0])
-		case "translatey":
-			add(1, parts[0])
-		case "translate3d":
-			add(0, parts[0])
-			if len(parts) > 1 {
-				add(1, parts[1])
-			}
-		}
-	}
-	return out
-}
-
 // parseDuration parses a CSS time, such as 0.75s or 200ms, in seconds.
 func parseDuration(v string) (float64, bool) {
 	scale := 1.0
@@ -1451,45 +1489,6 @@ func parseAnimation(v string) (name string, dur float64) {
 		}
 	}
 	return name, dur
-}
-
-// parseShadow takes a box-shadow's outer shadow with the most blur: its
-// offset, blur and spread in points, and its color. none, inset shadows
-// and what doesn't parse give no shadow (a transparent color).
-func parseShadow(v string, current Rgba, em, rem float64) ([4]float64, Rgba) {
-	var best [4]float64
-	var bestC Rgba
-	for _, part := range splitComma(v) {
-		var ls []float64
-		c := current // currentcolor when none is given
-		ok := true
-		for _, f := range fields(part) {
-			lf := strings.ToLower(f)
-			if lf == "inset" {
-				ok = false
-				break
-			}
-			if l, lok := parseLength(lf, em, rem); lok && l.fixed() {
-				ls = append(ls, l.v)
-				continue
-			}
-			if col, cok := parseColor(f, current); cok {
-				c = col
-				continue
-			}
-			ok = false
-			break
-		}
-		if !ok || len(ls) < 2 || len(ls) > 4 || c.A == 0 {
-			continue
-		}
-		var sh [4]float64
-		copy(sh[:], ls)
-		if bestC.A == 0 || sh[2] > best[2] {
-			best, bestC = sh, c
-		}
-	}
-	return best, bestC
 }
 
 // splitComma splits a value at commas outside parentheses.

@@ -116,9 +116,22 @@ type View struct {
 	// Plain is appearance: none: a select shows no arrow of its own
 	// (the page draws one).
 	Plain bool `json:"pl,omitempty"`
-	// Shadow is box-shadow's largest outer shadow, "x y blur spread r g
-	// b a": offset, blur and spread in points, the color from 0 to 1.
+	// Shadow is box-shadow's outer shadows, first on top, separated by
+	// ";": "x y blur spread r g b a" each, offset, blur and spread in
+	// points, the color from 0 to 1.
 	Shadow string `json:"sh,omitempty"`
+	// Transform is the view's transform other than its translation
+	// (which X and Y include): "sx sy rotate skew ox oy", scale, rotation
+	// in degrees, the tangent of skewX's angle, and the point it turns
+	// about from the view's top left (layout.Transform).
+	Transform string `json:"tf,omitempty"`
+	// Gradient is the background's gradient, drawn over Fill: "L x0 y0
+	// x1 y1" or "R cx cy rx ry" in fractions of the view, then
+	// "position r g b a" for each stop.
+	Gradient string `json:"gr,omitempty"`
+	// Outline is "width offset r g b a": a line drawn outside the
+	// border, offset from it, following its corners.
+	Outline string `json:"ol,omitempty"`
 	// Accessibility (a11y.go): the role, the accessible name, flags
 	// (ax*), a heading's level, the value, the hint, a range's "min max
 	// now" and an item's "pos size".
@@ -592,13 +605,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Fade = round(1 - f.Opacity)
 	}
 	v.Spin = f.Spin
-	if f.ShadowColor[3] > 0 {
-		var sh []string
-		for _, x := range append(f.Shadow[:], f.ShadowColor[:]...) {
-			sh = append(sh, strconv.FormatFloat(round(x), 'f', -1, 64))
-		}
-		v.Shadow = strings.Join(sh, " ")
-	}
+	v.Shadow, v.Transform, v.Gradient, v.Outline = f.Shadows, f.Transform, f.Gradient, f.Outline
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
 	}

@@ -1,0 +1,52 @@
+package mobile
+
+import "testing"
+
+// viewOf returns the view of element id.
+func viewOf(t *testing.T, a *App, id int) View {
+	t.Helper()
+	for _, v := range a.Views() {
+		if v.Node == a.ids[a.nodes[id]] {
+			return v
+		}
+	}
+	t.Fatalf("no view of %d", id)
+	return View{}
+}
+
+// TestLookViews: gradients, outlines, every box-shadow and transforms
+// reach the views; a transform leaves layout alone.
+func TestLookViews(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	card := tr.el("div", "style", "width: 100px; height: 50px; background: linear-gradient(to right, red, blue); "+
+		"outline: 2px solid #0000ff; outline-offset: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 8px 16px rgba(0,0,0,.2)")
+	tr.insert(body, card, 0)
+	turned := tr.el("div", "style", "width: 40px; height: 20px; rotate: 90deg; transform: scale(2)")
+	tr.insert(body, turned, 0)
+	after := tr.el("div", "style", "height: 10px")
+	tr.insert(body, after, 0)
+	a, p := buildApp(t, tr, body, false, 1e6)
+	newHost().apply(t, p)
+
+	v := viewOf(t, a, card)
+	if v.Gradient != "L 0 0.5 1 0.5 0 1 0 0 1 1 0 0 1 1" {
+		t.Errorf("gradient %q", v.Gradient)
+	}
+	if v.Fill[3] != 0 {
+		t.Errorf("a gradient over no color has no fill: %v", v.Fill)
+	}
+	if v.Outline != "2 3 0 0 1 1" {
+		t.Errorf("outline %q", v.Outline)
+	}
+	if v.Shadow != "0 1 2 0 0 0 0 0.1;0 8 16 0 0 0 0 0.2" {
+		t.Errorf("shadows %q", v.Shadow)
+	}
+	w := viewOf(t, a, turned)
+	if w.Transform != "2 2 90 0 20 10" || w.X != 0 || w.Y != 50 || w.W != 40 || w.H != 20 {
+		t.Errorf("turned %+v", w)
+	}
+	if y := viewOf(t, a, after).Y; y != 70 {
+		t.Errorf("a transform moved what follows: y %v", y)
+	}
+}

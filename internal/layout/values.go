@@ -71,15 +71,39 @@ func expand(name, value string) []decl {
 			}
 		}
 		g := gradientColor(value)
-		if g == "" {
+		img := "none"
+		switch {
+		case g == "":
 			g = "transparent"
+		case strings.Contains(stripParens(value), "/"):
+			img = "" // a background-size: a pattern, which isn't drawn
+		default:
+			img = firstGradient(value)
 		}
-		return []decl{one("background-color", col), one("-tern-gradient", g)}
+		out := []decl{one("background-color", col), one("-tern-gradient", g)}
+		if img != "" {
+			out = append(out, one("-tern-gradient-image", img))
+		}
+		return out
 	case "background-image":
 		if g := gradientColor(value); g != "" {
-			return []decl{one("-tern-gradient", g)}
+			return []decl{one("-tern-gradient", g), one("-tern-gradient-image", firstGradient(value))}
 		}
-		return nil
+		return []decl{one("-tern-gradient-image", "none")}
+	case "outline":
+		w, s, c := "medium", "none", "currentcolor"
+		for _, f := range fields(value) {
+			fl := strings.ToLower(f)
+			switch {
+			case borderStyles[fl] || fl == "auto":
+				s = fl
+			case fl == "thin" || fl == "medium" || fl == "thick" || isLength(fl):
+				w = f
+			default:
+				c = f
+			}
+		}
+		return []decl{one("outline-width", w), one("outline-style", s), one("outline-color", c)}
 	case "font":
 		return expandFont(value)
 	case "flex":
@@ -771,6 +795,25 @@ func gradientColor(v string) string {
 		}
 	}
 	return ""
+}
+
+// stripParens drops what is inside parentheses.
+func stripParens(v string) string {
+	var b strings.Builder
+	depth := 0
+	for i := 0; i < len(v); i++ {
+		switch v[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		default:
+			if depth == 0 {
+				b.WriteByte(v[i])
+			}
+		}
+	}
+	return b.String()
 }
 
 // hairline reports whether a color stop ends within 2px (stop) and the

@@ -372,5 +372,5 @@ final class Layers {
     }
 
     /** The tag key of a view's spin animator. */
-    private static final int R_SPIN = 0x7e7e0001;
+    static final int R_SPIN = 0x7e7e0001;
 }

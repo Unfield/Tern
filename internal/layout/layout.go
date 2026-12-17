@@ -427,7 +427,7 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		case st.hidden:
 		case b.svg != nil:
 			if !l.c.discard {
-				for _, s := range b.svg.draw(iw, ih) {
+				for _, s := range b.svg.draw(iw, ih, l.d.Fonts) {
 					l.emit(Item{Kind: IShape, X: cx, Y: cy, W: iw, H: ih, Shape: s})
 				}
 			}

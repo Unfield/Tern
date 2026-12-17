@@ -13,6 +13,36 @@ import android.view.ViewGroup;
 
 /** Frames places views at the frames Go's layout gave them, in pixels. */
 final class Frames {
+    /** gradientShader makes a gradient's shader for a box w by h pixels:
+     * "L x0 y0 x1 y1" or "R cx cy rx ry" in fractions of the box, then
+     * "position r g b a" for each stop; null if the spec is bad. */
+    static android.graphics.Shader gradientShader(String gradient, int w, int h) {
+        String[] f = gradient.trim().split(" ");
+        if (f.length < 15 || (f.length - 5) % 5 != 0) return null;
+        double[] n = new double[f.length - 1];
+        for (int i = 1; i < f.length; i++) n[i - 1] = Double.parseDouble(f[i]);
+        int stops = (n.length - 4) / 5;
+        int[] colors = new int[stops];
+        float[] at = new float[stops];
+        for (int i = 0; i < stops; i++) {
+            int k = 4 + i * 5;
+            at[i] = (float) n[k];
+            colors[i] = color(n[k + 1], n[k + 2], n[k + 3], n[k + 4]);
+        }
+        android.graphics.Shader.TileMode clamp = android.graphics.Shader.TileMode.CLAMP;
+        if (f[0].equals("L")) {
+            return new android.graphics.LinearGradient((float) (n[0] * w), (float) (n[1] * h), (float) (n[2] * w),
+                    (float) (n[3] * h), colors, at, clamp);
+        }
+        float cx = (float) (n[0] * w), cy = (float) (n[1] * h);
+        float rx = (float) Math.max(0.5, n[2] * w), ry = (float) Math.max(0.5, n[3] * h);
+        android.graphics.Shader sh = new android.graphics.RadialGradient(cx, cy, rx, colors, at, clamp);
+        android.graphics.Matrix m = new android.graphics.Matrix();
+        m.setScale(1, ry / rx, cx, cy);
+        sh.setLocalMatrix(m);
+        return sh;
+    }
+
     private Frames() {}
 
     /** A child's frame in its parent, in pixels. */
@@ -202,31 +232,7 @@ final class Frames {
          * "position r g b a" for each stop. */
         private android.graphics.Shader shader(int w, int h) {
             if (shader != null && shaderW == w && shaderH == h) return shader;
-            shader = null;
-            String[] f = gradient.trim().split(" ");
-            if (f.length < 15 || (f.length - 5) % 5 != 0) return null;
-            double[] n = new double[f.length - 1];
-            for (int i = 1; i < f.length; i++) n[i - 1] = Double.parseDouble(f[i]);
-            int stops = (n.length - 4) / 5;
-            int[] colors = new int[stops];
-            float[] at = new float[stops];
-            for (int i = 0; i < stops; i++) {
-                int k = 4 + i * 5;
-                at[i] = (float) n[k];
-                colors[i] = color(n[k + 1], n[k + 2], n[k + 3], n[k + 4]);
-            }
-            android.graphics.Shader.TileMode clamp = android.graphics.Shader.TileMode.CLAMP;
-            if (f[0].equals("L")) {
-                shader = new android.graphics.LinearGradient((float) (n[0] * w), (float) (n[1] * h), (float) (n[2] * w),
-                        (float) (n[3] * h), colors, at, clamp);
-            } else {
-                float cx = (float) (n[0] * w), cy = (float) (n[1] * h);
-                float rx = (float) Math.max(0.5, n[2] * w), ry = (float) Math.max(0.5, n[3] * h);
-                shader = new android.graphics.RadialGradient(cx, cy, rx, colors, at, clamp);
-                android.graphics.Matrix m = new android.graphics.Matrix();
-                m.setScale(1, ry / rx, cx, cy);
-                shader.setLocalMatrix(m);
-            }
+            shader = gradientShader(gradient, w, h);
             shaderW = w;
             shaderH = h;
             return shader;

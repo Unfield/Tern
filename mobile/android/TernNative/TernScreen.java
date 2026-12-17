@@ -872,6 +872,8 @@ public final class TernScreen extends FrameLayout {
             A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
+            // SVG text may be turned about its baseline's start.
+            if (s.tf != null || v.getRotation() != 0 || v.getScaleX() != 1) Motion.transform(v, s.tf, d);
             return;
         }
         if (v instanceof TernSwitch) {
@@ -907,6 +909,7 @@ public final class TernScreen extends FrameLayout {
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);
+            ((TernShape) v).setGradient(s.gr);
             fade(v, s);
             A11y.apply(this, v, s);
             return;

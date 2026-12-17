@@ -303,9 +303,13 @@ Tern UI's theme has dark rules, so an app styled with it follows the phone witho
 
 ## Inline SVG
 
-An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from its `viewBox`), and each shape is a native shape layer: `path` (every command, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`. `viewBox` with `preserveAspectRatio` of `xMidYMid meet` (the default) or `none`, `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity`, as attributes or CSS, with `currentColor`. Stroked and filled icons drawn with these shapes, such as Tern UI's, show as on the web.
+An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from its `viewBox`), and each shape is a native shape layer: `path` (every command, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`, plus text, `<use>` and gradients (below). `viewBox` with `preserveAspectRatio` of `xMidYMid meet` (the default) or `none`, `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity`, as attributes or CSS, with `currentColor`. Stroked and filled icons drawn with these shapes, such as Tern UI's, show as on the web.
 
-Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **`<text>` and `<tspan>`** are native text views that Go places: `x`, `y`, `dx` and `dy` (the first value of a list), `text-anchor`, `dominant-baseline` (`middle`/`central`, `hanging`, `text-bottom`), `fill`, and the font properties as attributes or CSS (a number `font-size` is in user units). Text is measured as HTML text is, in the same fonts, and scaled with the drawing; a rotated, skewed or unevenly scaled `transform` turns the text view about the start of its baseline. A `<tspan>` with `x` or `y` starts a new chunk, which `text-anchor` aligns. Per-character positions and rotations, `textPath`, `textLength`, `letter-spacing` and stroked text aren't drawn.
+- **`<use>`** draws what its `href` (or `xlink:href`) names: a `<symbol>` scaled from its `viewBox` into the use's `width` and `height` (the drawing's size if not set), or any shape or group, moved by `x` and `y`. The referenced element is found in the same `<svg>` first, then anywhere in the document, so an icon sprite in a hidden `<svg>` works. The use's style is inherited, so `currentColor` and `fill` on it color the symbol. A change to a symbol doesn't redraw the drawings that use it until they change themselves.
+- **Gradients:** a `fill` of `url(#id)` naming a `<linearGradient>` or `<radialGradient>`, with `x1`/`y1`/`x2`/`y2` or `cx`/`cy`/`r`, `gradientUnits`, and stops with `offset`, `stop-color` and `stop-opacity` (attributes or `style`), also taken through the gradient's `href`. A fallback color after the URL is used if the id isn't found. `gradientTransform`, `fx`/`fy` and `spreadMethod` are ignored, and a gradient `stroke` draws its fallback color.
+
+Not supported: patterns, clip paths, masks, markers, dashes and filters.
 
 ## Motion
 
@@ -329,7 +333,7 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 - **Flexbox:** `order`.
 - **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
 - **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
-- **SVG:** `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
 - **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
 - **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).

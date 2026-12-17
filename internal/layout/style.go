@@ -182,11 +182,16 @@ type svgPaint struct {
 	cap, join             string  // "" is butt and miter
 	evenOdd               bool
 	fillOpacity, strokeOp float64
+	// fillURL is the id of the gradient a fill: url(#id) names.
+	fillURL string
+	// Text: text-anchor and dominant-baseline.
+	anchor, baseline uint8
 }
 
 var initialPaint = &svgPaint{fill: paint{kind: paintColor, c: Rgba{0, 0, 0, 1}}, strokeWidth: 1, fillOpacity: 1, strokeOp: 1}
 
-// paint is a fill or stroke: none, a color, or currentColor.
+// paint is a fill or stroke: none, a color, currentColor, or a
+// gradient (url(#id), with c the fallback color).
 type paint struct {
 	kind uint8
 	c    Rgba
@@ -196,6 +201,21 @@ const (
 	paintNone uint8 = iota
 	paintColor
 	paintCurrent
+	paintURL
+)
+
+// text-anchor and dominant-baseline.
+const (
+	anchorStart uint8 = iota
+	anchorMiddle
+	anchorEnd
+)
+
+const (
+	baselineAuto uint8 = iota
+	baselineMiddle
+	baselineHanging
+	baselineBottom
 )
 
 // position is a box's CSS position.
@@ -659,8 +679,15 @@ func hints(n *html.Node, svg bool) []decl {
 	if svg && svgTags[n.Data] {
 		for _, a := range n.Attr {
 			switch a.Key {
-			case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity", "opacity", "display", "color":
+			case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity", "opacity", "display", "color",
+				"text-anchor", "dominant-baseline", "font-family", "font-weight", "font-style", "visibility":
 				out = append(out, decl{name: a.Key, value: a.Val})
+			case "font-size":
+				v := a.Val
+				if isNumber(v) {
+					v += "px"
+				}
+				out = append(out, decl{name: a.Key, value: v})
 			case "width", "height":
 				if n.Data == "svg" && a.Val != "" {
 					v := a.Val
@@ -1178,7 +1205,12 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		s.animName, s.animDur = parseAnimation(lower)
 	case "box-shadow":
 		s.shadows = parseShadows(v, s.color, em, rem)
-	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity":
+	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity",
+		"text-anchor", "dominant-baseline":
+		if name == "fill" && strings.HasPrefix(lower, "url(") {
+			s.applySVG(name, v)
+			break
+		}
 		s.applySVG(name, lower)
 	}
 }
@@ -1189,6 +1221,33 @@ func (s *style) applySVG(name, v string) {
 	switch name {
 	case "fill", "stroke":
 		var pt paint
+		if name == "fill" {
+			p.fillURL = ""
+		}
+		if strings.HasPrefix(strings.ToLower(v), "url(") {
+			// url(#id) [fallback]: a gradient fill; a stroke draws its fallback.
+			end := strings.IndexByte(v, ')')
+			if end < 0 {
+				return
+			}
+			id := strings.Trim(strings.TrimSpace(v[4:end]), `"'`)
+			if fb := strings.TrimSpace(v[end+1:]); fb != "" {
+				if c, ok := parseColor(strings.ToLower(fb), s.color); ok {
+					pt = paint{kind: paintColor, c: c}
+				}
+			}
+			if name == "fill" {
+				if id, ok := strings.CutPrefix(id, "#"); ok {
+					p.fillURL = id
+					pt.kind = paintURL
+				}
+				p.fill = pt
+			} else {
+				p.stroke = pt
+			}
+			s.svg = &p
+			return
+		}
 		switch v {
 		case "none", "transparent":
 		case "currentcolor":
@@ -1227,6 +1286,26 @@ func (s *style) applySVG(name, v string) {
 		}
 	case "fill-rule":
 		p.evenOdd = v == "evenodd"
+	case "text-anchor":
+		switch v {
+		case "middle":
+			p.anchor = anchorMiddle
+		case "end":
+			p.anchor = anchorEnd
+		case "start":
+			p.anchor = anchorStart
+		}
+	case "dominant-baseline":
+		switch v {
+		case "middle", "central":
+			p.baseline = baselineMiddle
+		case "hanging", "text-before-edge", "text-top":
+			p.baseline = baselineHanging
+		case "text-after-edge", "text-bottom", "ideographic":
+			p.baseline = baselineBottom
+		default:
+			p.baseline = baselineAuto
+		}
 	case "fill-opacity", "stroke-opacity":
 		o, ok := parseAlpha(v)
 		if !ok {

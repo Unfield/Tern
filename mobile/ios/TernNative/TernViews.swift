@@ -239,6 +239,18 @@ public final class TernShape: UIView, TernView {
         shape.fillRule = part(2) == "evenodd" ? .evenOdd : .nonZero
     }
 
+    /// maskGradient clips an SVG gradient fill (TernLook.gradient's
+    /// layer) to the shape, which then has no fill color of its own.
+    func maskGradient() {
+        guard let g = layer.sublayers?.first(where: { $0.name == "tern.gradient" }) else { return }
+        shape.fillColor = nil
+        let m = (g.mask as? CAShapeLayer) ?? CAShapeLayer()
+        m.path = shape.path
+        m.fillRule = shape.fillRule
+        g.cornerRadius = 0
+        g.mask = m
+    }
+
     static func parse(_ d: String) -> CGPath {
         let p = CGMutablePath()
         var nums: [CGFloat] = []

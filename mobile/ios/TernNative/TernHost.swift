@@ -1549,7 +1549,20 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             l.textColor = color(s.c)
             // UIKit puts a label's baseline at ascender below its top.
             let base = s.y + (s.b ?? s.h)
-            l.frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            let frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            if let tf = s.tf {
+                // SVG text, turned about its baseline's start: Go's origin
+                // is from its box's top, the label's top is at its ascender.
+                var n = tf.split(separator: " ").map(String.init)
+                if n.count == 6, let oy = Double(n[5]) {
+                    n[5] = String(oy - (frame.minY - s.y))
+                }
+                place(l, frame, n.joined(separator: " "))
+            } else if !l.transform.isIdentity {
+                place(l, frame, nil)
+            } else {
+                l.frame = frame
+            }
             accessibility(l, s)
             return
         }
@@ -1559,6 +1572,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if let sh = v as? TernShape {
             sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
                    width: s.bw ?? 0, style: s.it)
+            gradient(sh, s.gr)
+            sh.maskGradient()
             return
         }
         v.backgroundColor = s.c[3] > 0 ? color(s.c) : nil

@@ -721,7 +721,7 @@ func drawView(d *layout.Draw) View {
 	switch d.Kind {
 	case layout.DText:
 		return View{Kind: "text", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Base: round(d.Baseline - d.Y),
-			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size)}
+			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size), Transform: d.Transform}
 	case layout.DBox:
 		v := View{Kind: "rect", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Fill: col(d.Color)}
 		v.Radius, v.Corners = radius(d.Radius)
@@ -734,7 +734,7 @@ func drawView(d *layout.Draw) View {
 	case layout.DShape:
 		s := d.Shape
 		v := View{Kind: "shape", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Text: s.Path,
-			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth)}
+			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth), Gradient: s.Gradient}
 		if s.Cap != "" || s.Join != "" || s.EvenOdd {
 			rule := ""
 			if s.EvenOdd {

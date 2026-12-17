@@ -140,6 +140,8 @@ type Draw struct {
 	Font       string // the face's Key
 	Size       float64
 	Shape      *Shape // DShape
+	// Transform turns DText from SVG (see Transform): "" none.
+	Transform string
 }
 
 // Live lays out a changing element tree. It is not safe for concurrent
@@ -644,6 +646,14 @@ func (c *liveCtx) draw(it Item) {
 	case IRect:
 		d.Kind = DRect
 	case IShape:
+		if s := it.Shape; s.Text != "" {
+			// A run of SVG text: a text view where the drawing puts it.
+			d.Kind = DText
+			d.X, d.Y, d.W, d.H = d.X+s.X, d.Y+s.Y, s.W, s.H
+			d.Baseline = d.Y + s.Base
+			d.Text, d.Font, d.Size, d.Color, d.Transform = s.Text, s.Font, s.Size, s.Fill, s.Transform
+			break
+		}
 		d.Kind, d.Shape = DShape, it.Shape
 	case IBox:
 		d.Kind = DBox

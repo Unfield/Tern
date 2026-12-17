@@ -566,6 +566,13 @@ func gradientSpec(v string, current Rgba, em, rem, w, h float64) string {
 			cols[i].A = 0
 		}
 	}
+	return formatGradient(kind, geo, pos, cols)
+}
+
+// formatGradient formats a gradient for a host: its kind ('L' or 'R'),
+// its geometry in fractions of the box, and its stops' positions and
+// colors.
+func formatGradient(kind byte, geo [4]float64, pos []float64, cols []Rgba) string {
 	var b strings.Builder
 	b.WriteByte(kind)
 	num := func(v float64) {

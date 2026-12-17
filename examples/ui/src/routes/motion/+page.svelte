@@ -18,7 +18,7 @@
 <svelte:head><title>Look and motion · Tern UI</title></svelte:head>
 
 <h1>Look and motion</h1>
-<p class="lead">Gradients, shadows, outlines and transforms; Svelte's transitions, CSS transitions, fonts and sticky headers.</p>
+<p class="lead">Gradients, shadows, outlines and transforms; SVG text, symbols and gradients; Svelte's transitions, CSS transitions, fonts and sticky headers.</p>
 
 <section aria-labelledby="boxes">
 	<h2 id="boxes">Boxes</h2>
@@ -66,6 +66,40 @@
 	</ul>
 </section>
 
+<section aria-labelledby="svg">
+	<h2 id="svg">SVG</h2>
+	<svg class="sprite" aria-hidden="true">
+		<defs>
+			<symbol id="icon-star" viewBox="0 0 24 24">
+				<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" fill="currentColor" />
+			</symbol>
+			<symbol id="icon-heart" viewBox="0 0 24 24">
+				<path d="M12 21s-7.5-4.6-9.5-9.2C1 8 3.5 4 7.4 4c2 0 3.6 1.2 4.6 2.7C13 5.2 14.6 4 16.6 4 20.5 4 23 8 21.5 11.8 19.5 16.4 12 21 12 21z" fill="currentColor" />
+			</symbol>
+		</defs>
+	</svg>
+	<div class="icons">
+		<svg width="32" height="32" class="star"><use href="#icon-star" /></svg>
+		<svg width="32" height="32" class="heart"><use href="#icon-heart" /></svg>
+		<svg width="48" height="48" class="star"><use href="#icon-star" /></svg>
+	</div>
+	<svg class="chart" viewBox="0 0 300 160" role="img" aria-label="Sales by month">
+		<defs>
+			<linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+				<stop offset="0" stop-color="#6366f1" />
+				<stop offset="1" stop-color="#22d3ee" />
+			</linearGradient>
+		</defs>
+		<text x="150" y="16" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Sales by month</text>
+		<text x="12" y="85" text-anchor="middle" font-size="10" fill="currentColor" transform="rotate(-90 12 85)">Units</text>
+		{#each [40, 72, 55, 96, 80] as v, i (i)}
+			<rect x={40 + i * 50} y={136 - v} width="32" height={v} rx="4" fill="url(#bar)" />
+			<text x={56 + i * 50} y="150" text-anchor="middle" font-size="10" fill="currentColor">{['Jan', 'Feb', 'Mar', 'Apr', 'May'][i]}</text>
+			<text x={56 + i * 50} y={131 - v} text-anchor="middle" font-size="9" fill="currentColor">{v}</text>
+		{/each}
+	</svg>
+</section>
+
 <section aria-labelledby="fonts">
 	<h2 id="fonts">Fonts</h2>
 	<p class="caps">Go Smallcaps, bundled from static/fonts with @font-face.</p>
@@ -92,6 +126,30 @@
 </section>
 
 <style>
+	.sprite {
+		position: absolute;
+		width: 0;
+		height: 0;
+		overflow: hidden;
+	}
+	.icons {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+	}
+	.star {
+		color: #f59e0b;
+	}
+	.heart {
+		color: #e11d48;
+	}
+	.chart {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-block-start: 1rem;
+		color: var(--tern-fg);
+	}
 	@font-face {
 		font-family: 'Go Smallcaps';
 		src: url('/fonts/Go-Smallcaps.ttf') format('truetype');

@@ -117,8 +117,8 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `sp` | Seconds per turn of a spinning view (a CSS animation that rotates it). |
 | `pl` | A `<select>` with `appearance: none`. |
 | `sh` | `box-shadow`'s outer shadows, the first on top, separated by `;`: `x y blur spread r g b a` each. |
-| `tf` | The transform other than its translation (which `x` and `y` include): `sx sy rotate skew ox oy`, rotation in degrees, skew the tangent of `skewX`'s angle, about the origin `ox`, `oy` from the view's top left. |
-| `gr` | The background's gradient, over `c`: `L x0 y0 x1 y1` or `R cx cy rx ry` in fractions of the view, then `position r g b a` per stop. |
+| `tf` | On a `text` view, SVG text's turn about its baseline's start. Otherwise, the transform other than its translation (which `x` and `y` include): `sx sy rotate skew ox oy`, rotation in degrees, skew the tangent of `skewX`'s angle, about the origin `ox`, `oy` from the view's top left. |
+| `gr` | The background's gradient, over `c`: `L x0 y0 x1 y1` or `R cx cy rx ry` in fractions of the view, then `position r g b a` per stop. On a `shape`, its fill. |
 | `ol` | The outline: `width offset r g b a`. |
 | `sk` | `position: sticky`: `top max`, the view stays `top` points below its scroll view's visible top, moving at most `max` points down from where it is. |
 | `role`, `a11y`, `ax`, `lv`, `av`, `ad`, `ar`, `as` | Accessibility: the role, the name, flags, a heading's level, the value, the hint, a range's `min max now`, an item's `position size`. |

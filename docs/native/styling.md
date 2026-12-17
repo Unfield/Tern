@@ -336,6 +336,5 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 - **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
 - **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
-- **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).
 
 Android has a few differences of its own in how it draws, such as shadows: see [iOS and Android](platforms.md).

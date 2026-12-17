@@ -485,20 +485,50 @@ public final class TernSelect: UIButton, TernView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// set shows opts ("label\tvalue" lines) with the selected index.
-    func set(_ opts: String, selected i: Int, text: String) {
+    /// <select multiple>: the menu stays open and toggles options.
+    var multiple = false
+    /// A multiple select's selected indexes.
+    var chosen = Set<Int>()
+    /// Called with a multiple select's values after a toggle.
+    var onPickMany: (([String]) -> Void)?
+
+    /// set shows opts ("label\tvalue" lines) with the selected index, or
+    /// for a multiple select the selected indexes separated by spaces.
+    func set(_ opts: String, selected sel: String, text: String, multiple: Bool) {
         label.text = text
         accessibilityValue = text
-        let key = opts + "#\(i)"
+        let key = opts + "#\(sel)#\(multiple)"
         guard key != spec else { return }
         spec = key
+        self.multiple = multiple
         options = opts.isEmpty ? [] : opts.split(separator: "\n", omittingEmptySubsequences: false).map {
             let parts = $0.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
             return (parts[0], parts.count > 1 ? parts[1] : parts[0])
         }
+        if multiple {
+            chosen = Set(sel.split(separator: " ").compactMap { Int($0) })
+            picked = chosen.min() ?? -1
+            rebuild()
+            return
+        }
+        let i = Int(sel) ?? -1
         picked = i
         let actions = options.enumerated().map { (j, o) in
             UIAction(title: o.label, state: j == i ? .on : .off) { [weak self] _ in self?.onPick?(o.value) }
+        }
+        menu = UIMenu(children: actions)
+    }
+
+    /// A multiple select's menu: each option toggles, and the menu stays
+    /// open, as a list box with checkmarks.
+    private func rebuild() {
+        let actions = options.enumerated().map { (j, o) in
+            UIAction(title: o.label, attributes: .keepsMenuPresented, state: chosen.contains(j) ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                if self.chosen.contains(j) { self.chosen.remove(j) } else { self.chosen.insert(j) }
+                self.rebuild()
+                self.onPickMany?(self.chosen.sorted().map { self.options[$0].value })
+            }
         }
         menu = UIMenu(children: actions)
     }
@@ -667,5 +697,50 @@ enum TernKeys {
             let b = v.position(from: v.beginningOfDocument, offset: end)
         else { return }
         v.selectedTextRange = v.textRange(from: a, to: b)
+    }
+}
+
+/// <input type=color>: a swatch of the value inside the CSS box; a tap
+/// opens UIColorPickerViewController.
+public final class TernColor: UIControl, TernView {
+    public var key = ""
+    public var node = 0
+    let swatch = UIView()
+    var padding = UIEdgeInsets.zero
+    /// The value, #rrggbb.
+    var value = "#000000"
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        swatch.isUserInteractionEnabled = false
+        swatch.layer.cornerRadius = 2
+        swatch.layer.borderWidth = 1 / UIScreen.main.scale
+        swatch.layer.borderColor = UIColor.separator.cgColor
+        addSubview(swatch)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    func set(_ v: String) {
+        value = v
+        swatch.backgroundColor = TernColor.color(v)
+        accessibilityValue = v
+    }
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        swatch.frame = bounds.inset(by: padding)
+    }
+    public override var isHighlighted: Bool {
+        didSet { swatch.alpha = isHighlighted ? 0.6 : 1 }
+    }
+    static func color(_ hex: String) -> UIColor {
+        let h = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard h.count == 6, let n = UInt32(h, radix: 16) else { return .black }
+        return UIColor(red: CGFloat((n >> 16) & 255) / 255, green: CGFloat((n >> 8) & 255) / 255, blue: CGFloat(n & 255) / 255, alpha: 1)
+    }
+    static func hex(_ c: UIColor) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let f = { (x: CGFloat) in Int((min(max(x, 0), 1) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", f(r), f(g), f(b))
     }
 }

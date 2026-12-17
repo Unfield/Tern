@@ -388,6 +388,50 @@ export class NativeNode {
 	/** The selection script set last. */
 	private selection?: [number, number];
 
+	// A select's options. A <select multiple>'s value attribute is the
+	// selected values (an array: bind:value sets it, the host's change
+	// event sends it as JSON); its value property is the first, as in the
+	// DOM. Otherwise an option is selected by its selected attribute.
+	/** A select's options, in order (through optgroups). */
+	get options(): NativeNode[] {
+		return this.tag === 'select' ? this.querySelectorAll('option') : [];
+	}
+	/** A select's selected options; each option's value is set from its text when it has no value attribute. */
+	get selectedOptions(): NativeNode[] {
+		const opts = this.options;
+		for (const o of opts) o.value = optionValue(o);
+		if (this.tag !== 'select') return [];
+		if (truthy(this.attrs.multiple)) {
+			const vals = multiValues(this.attrs.value);
+			if (vals) return opts.filter((o) => vals.includes(o.value));
+			return opts.filter((o) => truthy(o.attrs.selected));
+		}
+		const i = this.selectedIndex;
+		return i >= 0 ? [opts[i]!] : [];
+	}
+	/** The first selected option's index, -1 for none. */
+	get selectedIndex(): number {
+		const opts = this.options;
+		if (opts.length === 0) return -1;
+		if (truthy(this.attrs.multiple)) {
+			const vals = multiValues(this.attrs.value);
+			return vals ? opts.findIndex((o) => vals.includes(optionValue(o))) : opts.findIndex((o) => truthy(o.attrs.selected));
+		}
+		if ('value' in this.attrs) {
+			const i = opts.findIndex((o) => optionValue(o) === String(this.attrs.value ?? ''));
+			if (i >= 0) return i;
+		}
+		let last = -1;
+		opts.forEach((o, i) => {
+			if (truthy(o.attrs.selected)) last = i;
+		});
+		return last < 0 ? 0 : last;
+	}
+	set selectedIndex(i: number) {
+		const o = this.options[i];
+		setAttr(this, 'value', truthy(this.attrs.multiple) ? (o ? [optionValue(o)] : []) : o ? optionValue(o) : '');
+	}
+
 	// Constraint validation, as far as an app's own checks use it: a
 	// custom error, required, and the form's checkValidity. The native
 	// controls show no browser bubbles; Tern UI shows its own errors.
@@ -670,7 +714,34 @@ export function screenRoot(root: NativeNode, open: boolean): void {
 	else screens.delete(root);
 }
 
+/** An option's value: its value attribute, else its text. */
+function optionValue(o: NativeNode): string {
+	return 'value' in o.attrs && o.attrs.value != null ? String(o.attrs.value) : o.textContent.replace(/\s+/g, ' ').trim();
+}
+
+/** A multiple select's values from its value attribute: an array, or JSON of one (the host's change); null when it has none. */
+function multiValues(v: unknown): string[] | null {
+	if (Array.isArray(v)) return v.map(String);
+	if (typeof v === 'string' && v.trimStart().startsWith('[')) {
+		try {
+			const a = JSON.parse(v) as unknown;
+			if (Array.isArray(a)) return a.map(String);
+		} catch {
+			// not a list
+		}
+	}
+	return null;
+}
+
 function setAttr(e: NativeNode, k: string, v: unknown): void {
+	if (k === 'value' && e.tag === 'select' && Array.isArray(v)) {
+		// <select multiple>'s values (bind:value): JSON for Go.
+		const vals = v.map(String);
+		e.attrs[k] = vals;
+		e.value = vals[0] ?? '';
+		ops.push(7, e.id, k, JSON.stringify(vals));
+		return;
+	}
 	e.attrs[k] = v;
 	if (k === 'value') {
 		e.value = v == null ? '' : String(v);
@@ -1216,8 +1287,15 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 	if (!target) return false;
 	if (detail && 'value' in detail) {
 		const v = detail.value;
-		target.value = v == null ? '' : String(v);
-		target.attrs.value = v;
+		const vals = target.tag === 'select' && truthy(target.attrs.multiple) ? multiValues(v) : null;
+		if (vals) {
+			// A multiple select's change: the values, as JSON.
+			target.value = vals[0] ?? '';
+			target.attrs.value = vals;
+		} else {
+			target.value = v == null ? '' : String(v);
+			target.attrs.value = v;
+		}
 	}
 	if (detail && typeof detail.checked === 'boolean') {
 		target.checked = detail.checked;

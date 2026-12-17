@@ -22,7 +22,10 @@ import (
 //	range   <input type=range> (UISlider): Text the value, Range
 //	date    <input type=date>, time or datetime-local (UIDatePicker)
 //	select  a <select>: a button with a menu (UIMenu) of Opts, Text the
-//	        selected option's label
+//	        selected option's label; Type multiple for <select multiple>,
+//	        Range then the selected indexes and Text their labels
+//	color   <input type=color>: a swatch of Text (#rrggbb) that opens
+//	        the color picker
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
 //	image   an <img> (UIImageView), which the host loads from Src
@@ -95,7 +98,8 @@ type View struct {
 	Src string `json:"u,omitempty"`
 	Fit string `json:"fit,omitempty"`
 	// Controls: a select's options, one per line, label and value
-	// separated by a tab, and the selected one's index in Range; a
+	// separated by a tab, and the selected one's index in Range (a
+	// multiple select's indexes, separated by spaces); a
 	// range's "min max step" (step 0 is any); a date's "min max".
 	Opts  string `json:"o,omitempty"`
 	Range string `json:"rg,omitempty"`
@@ -690,6 +694,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 				typ = "textarea"
 			}
 			fieldKeys(&v, n, typ)
+		}
+		if n.Data == "select" && hasAttr(n, "multiple") {
+			typ = "multiple"
 		}
 		v.Type = typ
 	case "label":

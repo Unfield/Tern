@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -19,7 +20,13 @@ import (
 //	                       time and datetime-local
 //	<textarea>             a text view (UITextView) that grows with its
 //	                       lines
-//	<select>               a button with a menu of the options (UIMenu)
+//	<select>               a button with a menu of the options (UIMenu);
+//	                       with multiple, a menu that stays open and
+//	                       toggles options (UIMenu, Android's multiple
+//	                       choice dialog)
+//	<input type=color>     a swatch; a tap opens the color picker
+//	                       (UIColorPickerViewController, the host's own
+//	                       dialog on Android)
 //	<input type=file>      a button that shows the chosen file's name, or
 //	                       "Choose File"; a tap is a click, which opens
 //	                       the picker (@ternkit/tern/native's files)
@@ -42,7 +49,7 @@ func fieldText(in *html.Node) string {
 	}
 	typ, _ := attr(in, "type")
 	switch typ {
-	case "checkbox", "radio", "range":
+	case "checkbox", "radio", "range", "color":
 		return " "
 	case "file":
 		return fileLabel(in)
@@ -144,6 +151,64 @@ func selected(sel *html.Node, opts [][2]string) int {
 	return found
 }
 
+// multiSelected returns the indexes of a <select multiple>'s selected
+// options: the values its value attribute lists (a JSON array of
+// strings, as the renderer sets it for bind:value and the host's change
+// event), else the options with selected.
+func multiSelected(sel *html.Node, opts [][2]string) []int {
+	var out []int
+	if v, ok := attr(sel, "value"); ok && strings.HasPrefix(strings.TrimSpace(v), "[") {
+		var vals []string
+		if json.Unmarshal([]byte(v), &vals) == nil {
+			want := map[string]bool{}
+			for _, x := range vals {
+				want[x] = true
+			}
+			for i, o := range opts {
+				if want[o[1]] {
+					out = append(out, i)
+				}
+			}
+			return out
+		}
+	}
+	i := 0
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
+			switch c.Data {
+			case "option":
+				if hasAttr(c, "selected") {
+					out = append(out, i)
+				}
+				i++
+			case "optgroup":
+				walk(c)
+			}
+		}
+	}
+	walk(sel)
+	return out
+}
+
+// colorValue is a color input's value as browsers keep it: #rrggbb in
+// lower case, #000000 when it isn't one.
+func colorValue(n *html.Node) string {
+	v := strings.ToLower(strings.TrimSpace(attrOr(n, "value")))
+	if len(v) != 7 || v[0] != '#' {
+		return "#000000"
+	}
+	for _, c := range v[1:] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "#000000"
+		}
+	}
+	return v
+}
+
 // controlView fills in v for a form control's element n, of type typ,
 // and reports whether n is one.
 func controlView(v *View, n *html.Node, typ string) bool {
@@ -161,6 +226,17 @@ func controlView(v *View, n *html.Node, typ string) bool {
 			b.WriteString(strings.ReplaceAll(strings.ReplaceAll(o[1], "\t", " "), "\n", " "))
 		}
 		v.Opts = b.String()
+		if hasAttr(n, "multiple") {
+			// The labels of the selected options, and their indexes.
+			var labels, idx []string
+			for _, i := range multiSelected(n, opts) {
+				labels = append(labels, opts[i][0])
+				idx = append(idx, strconv.Itoa(i))
+			}
+			v.Text = strings.Join(labels, ", ")
+			v.Range = strings.Join(idx, " ")
+			return true
+		}
 		if i := selected(n, opts); i >= 0 {
 			v.Text = opts[i][0]
 			v.Range = strconv.Itoa(i)
@@ -194,6 +270,11 @@ func controlView(v *View, n *html.Node, typ string) bool {
 		f := func(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
 		v.Text = f(val)
 		v.Range = f(lo) + " " + f(hi) + " " + f(step)
+		return true
+	case typ == "color":
+		v.Kind = "color"
+		v.Text = colorValue(n)
+		v.Tap = true
 		return true
 	case typ == "file":
 		v.Kind = "file"

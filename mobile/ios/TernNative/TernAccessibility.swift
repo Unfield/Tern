@@ -85,7 +85,7 @@ extension TernScreen {
             c.accessibilityHint = hint
             c.accessibilityTraits = traits(c.radio ? "radio" : "checkbox", ax)
             c.accessibilityValue = value(c.radio ? "radio" : "checkbox", ax, s)
-        case is TernSwitch, is TernSlider, is TernDate, is TernSelect, is TernFileButton:
+        case is TernSwitch, is TernSlider, is TernDate, is TernSelect, is TernFileButton, is TernColor:
             if let label { v.accessibilityLabel = label }
             v.accessibilityHint = hint
         default:

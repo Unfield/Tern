@@ -714,6 +714,20 @@ public final class TernScreen extends FrameLayout {
                 sel.setOnClickListener(v -> pick(sel));
                 return sel;
             }
+            case "color": {
+                TernColorWell cw = new TernColorWell(c);
+                cw.setOnClickListener(v -> {
+                    send(cw.node, "click");
+                    TernColors.pick(host.themed(), host.dialogTheme(), cw.value, (val, done) -> {
+                        if (!val.equals(cw.value)) {
+                            cw.setValue(val);
+                            send(cw.node, "input", "value", val);
+                            send(cw.node, "change", "value", val);
+                        }
+                    });
+                });
+                return cw;
+            }
             case "switch": {
                 TernSwitch sw = new TernSwitch(host.themed());
                 sw.setOnCheckedChangeListener((b, on) -> {
@@ -787,8 +801,23 @@ public final class TernScreen extends FrameLayout {
         if (im != null) im.hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
-    /** pick shows a select's options in a menu. */
+    /** pick shows a select's options in a menu, or a multiple select's
+     * in a dialog of checkboxes, each toggle a change, as on the web. */
     private void pick(TernSelect sel) {
+        if (sel.multiple) {
+            boolean[] on = sel.chosen.clone();
+            new android.app.AlertDialog.Builder(getContext(), host.dialogTheme())
+                    .setMultiChoiceItems(sel.labels, on, (dlg, i, checked) -> {
+                        on[i] = checked;
+                        org.json.JSONArray vs = new org.json.JSONArray();
+                        for (int j = 0; j < on.length; j++) if (on[j]) vs.put(sel.values[j]);
+                        send(sel.node, "input", "value", vs.toString());
+                        send(sel.node, "change", "value", vs.toString());
+                    })
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
         PopupMenu m = new PopupMenu(host.themed(), sel);
         Menu menu = m.getMenu();
         for (int i = 0; i < sel.labels.length; i++) {
@@ -986,6 +1015,11 @@ public final class TernScreen extends FrameLayout {
                 String fill = TernKeys.autofill(s.ac);
                 if (fill != null) a.setAutofillHints(fill);
             }
+        } else if (v instanceof TernColorWell) {
+            TernColorWell cw = (TernColorWell) v;
+            pad(cw, s);
+            cw.setValue(s.s);
+            cw.setEnabled(!s.off);
         } else if (v instanceof TernSelect) {
             TernSelect sel = (TernSelect) v;
             sel.paint.setTypeface(host.font(s.f, s.size()));
@@ -1003,6 +1037,8 @@ public final class TernScreen extends FrameLayout {
             } catch (NumberFormatException ignored) {
             }
             sel.set(s.o, picked, s.s);
+            if ("multiple".equals(s.it)) sel.setMultiple(s.rg);
+            else sel.multiple = false;
             sel.setEnabled(!s.off);
         } else if (v instanceof TernDate) {
             TernDate dt = (TernDate) v;

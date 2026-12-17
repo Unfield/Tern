@@ -448,7 +448,7 @@ final class TernSlider extends SeekBar implements TernView {
 
 /** A <select>: shows the selected option's label and a chevron; a tap
  * opens a menu of the options. */
-final class TernSelect extends View implements TernView {
+class TernSelect extends View implements TernView {
     String key = "";
     int node;
     final Frames.Box box = new Frames.Box();
@@ -459,6 +459,9 @@ final class TernSelect extends View implements TernView {
     final Paint chevron = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** appearance: none: no chevron (the page draws one). */
     boolean plain;
+    /** select multiple: the options toggle; chosen are the selected ones. */
+    boolean multiple;
+    boolean[] chosen = new boolean[0];
     private final Path path = new Path();
 
     TernSelect(Context c) {
@@ -493,6 +496,23 @@ final class TernSelect extends View implements TernView {
         invalidate();
     }
 
+    /** setMultiple takes a multiple select's selected indexes, separated by spaces. */
+    void setMultiple(String indexes) {
+        multiple = true;
+        chosen = new boolean[labels.length];
+        picked = -1;
+        for (String p : (indexes == null ? "" : indexes).split(" ")) {
+            try {
+                int i = Integer.parseInt(p);
+                if (i >= 0 && i < chosen.length) {
+                    chosen[i] = true;
+                    if (picked < 0) picked = i;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         float d = getResources().getDisplayMetrics().density;
@@ -514,6 +534,49 @@ final class TernSelect extends View implements TernView {
         path.lineTo(cx, cy + s * 2 / 3);
         path.lineTo(cx + s / 2, cy + s / 6);
         c.drawPath(path, chevron);
+    }
+}
+
+/** <input type=color>: a swatch of the value inside the CSS box; a tap
+ * opens the host's color dialog (Android has no color picker of its own). */
+final class TernColorWell extends TernSelect {
+    /** The value, #rrggbb. */
+    String value = "#000000";
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF();
+
+    TernColorWell(Context c) {
+        super(c);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setColor(0x33000000);
+    }
+
+    @Override public String kind() { return "color"; }
+    @Override public String label() { return value; }
+
+    void setValue(String v) {
+        value = v == null || v.isEmpty() ? "#000000" : v;
+        setContentDescription(value);
+        invalidate();
+    }
+
+    static int parse(String hex) {
+        try {
+            return 0xff000000 | Integer.parseInt(hex.startsWith("#") ? hex.substring(1) : hex, 16);
+        } catch (NumberFormatException e) {
+            return 0xff000000;
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        float d = getResources().getDisplayMetrics().density;
+        rect.set(getPaddingLeft(), getPaddingTop(), getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
+        fill.setColor(parse(value));
+        c.drawRoundRect(rect, 2 * d, 2 * d, fill);
+        edge.setStrokeWidth(Math.max(1, d / 2));
+        c.drawRoundRect(rect, 2 * d, 2 * d, edge);
     }
 }
 

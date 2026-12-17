@@ -121,7 +121,7 @@ func roleOf(n *html.Node) string {
 			return "radio"
 		case "range":
 			return "slider"
-		case "button", "submit", "reset", "image", "file":
+		case "button", "submit", "reset", "image", "file", "color":
 			return "button"
 		case "hidden":
 			return "none"
@@ -130,7 +130,7 @@ func roleOf(n *html.Node) string {
 				return "combobox"
 			}
 			return "searchbox"
-		case "date", "time", "datetime-local", "month", "week", "color":
+		case "date", "time", "datetime-local", "month", "week":
 			return ""
 		default:
 			if hasAttr(n, "list") {

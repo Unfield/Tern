@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -96,5 +97,64 @@ func TestSelectDefault(t *testing.T) {
 	a, _ := buildApp(t, tr, body, false, 0)
 	if v := a.Views()[elemKey(sel)]; v.Text != "Two" || v.Opts != "One\tOne\nTwo\tTwo\nThree\tThree" {
 		t.Errorf("select %+v", v)
+	}
+}
+
+// TestMultipleAndColor: a <select multiple> shows its selected options'
+// labels and sends their indexes, from the options' selected or a JSON
+// value (bind:value, the host's change); a color input is a swatch.
+func TestMultipleAndColor(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	sel := tr.el("select", "multiple", "")
+	for _, o := range [][3]string{{"r", "Red", "selected"}, {"g", "Green", ""}, {"b", "Blue", "selected"}} {
+		op := tr.el("option", "value", o[0])
+		if o[2] != "" {
+			op = tr.el("option", "value", o[0], "selected", "")
+		}
+		tr.insert(op, tr.text(o[1]), 0)
+		tr.insert(sel, op, 0)
+	}
+	col := tr.el("input", "type", "color", "value", "#3A4CE0")
+	bad := tr.el("input", "type", "color", "value", "blue")
+	for _, n := range []int{sel, col, bad} {
+		tr.insert(body, n, 0)
+	}
+	tr.op(11, 1, body, "")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	vs := a.Views()
+	if v := vs[elemKey(sel)]; v.Kind != "select" || v.Type != "multiple" || v.Text != "Red, Blue" || v.Range != "0 2" || v.Role != "listbox" {
+		t.Errorf("multiple %+v", v)
+	}
+	if v := vs[elemKey(col)]; v.Kind != "color" || v.Text != "#3a4ce0" || !v.Tap || v.W != 50 || v.H != 27 || v.Role != "button" {
+		t.Errorf("color %+v", v)
+	}
+	if v := vs[elemKey(bad)]; v.Text != "#000000" {
+		t.Errorf("not a color: %+v", v)
+	}
+	// bind:value, and the host's change: the values as JSON.
+	set := func(v string) {
+		t.Helper()
+		b, _ := json.Marshal(v)
+		ops, _ := parseOps(`[7, ` + itoa(sel) + `, "value", ` + string(b) + `]`)
+		a.out = a.out[:0]
+		if err := a.apply(ops); err != nil {
+			t.Fatal(err)
+		}
+		a.update()
+	}
+	set(`["g"]`)
+	if v := a.Views()[elemKey(sel)]; v.Text != "Green" || v.Range != "1" {
+		t.Errorf("after change %+v", v)
+	}
+	set(`[]`)
+	if v := a.Views()[elemKey(sel)]; v.Text != "" || v.Range != "" {
+		t.Errorf("none %+v", v)
 	}
 }

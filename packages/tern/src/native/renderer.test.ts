@@ -54,6 +54,56 @@ describe('native renderer: attributes', () => {
 	});
 });
 
+describe('native renderer: selects', () => {
+	const r = renderer as unknown as { setAttribute(e: NativeNode, k: string, v: unknown): void };
+	function select(multiple: boolean) {
+		const sel = element('select');
+		if (multiple) sel.setAttribute('multiple', '');
+		for (const [v, t] of [['r', 'Red'], ['g', 'Green'], [null, 'Blue']]) {
+			const o = element('option');
+			if (v) o.setAttribute('value', v);
+			const tx = new NativeNode('text');
+			tx.text = t!;
+			o.appendChild(tx);
+			sel.appendChild(o);
+		}
+		return sel;
+	}
+
+	it('sends a multiple select\'s values as JSON and reads the host\'s change', () => {
+		const sel = select(true);
+		drain();
+		r.setAttribute(sel, 'value', ['r', 'Blue']);
+		expect(ops()).toEqual([[7, sel.id, 'value', '["r","Blue"]']]);
+		expect(sel.selectedOptions.map((o) => o.value)).toEqual(['r', 'Blue']);
+		expect(sel.value).toBe('r');
+		let got: string[] = [];
+		sel.addEventListener('change', (e) => (got = Array.from((e.target as unknown as NativeNode).selectedOptions, (o) => o.value)));
+		dispatch(sel.id, 'change', { value: '["g"]' });
+		expect(got).toEqual(['g']);
+		expect(sel.selectedIndex).toBe(1);
+	});
+
+	it('posts each selected option of a multiple select', async () => {
+		const { FormData } = await import('./web.js');
+		const form = element('form');
+		const sel = select(true);
+		sel.setAttribute('name', 'colors');
+		form.appendChild(sel);
+		r.setAttribute(sel, 'value', ['r', 'Blue']);
+		expect(new FormData(form).getAll('colors')).toEqual(['r', 'Blue']);
+	});
+
+	it('answers options, selectedIndex and selectedOptions for a single select', () => {
+		const sel = select(false);
+		expect(sel.options).toHaveLength(3);
+		expect(sel.selectedIndex).toBe(0);
+		dispatch(sel.id, 'change', { value: 'Blue' });
+		expect(sel.selectedIndex).toBe(2);
+		expect(sel.selectedOptions.map((o) => o.value)).toEqual(['Blue']);
+	});
+});
+
 describe('native renderer: transitions', () => {
 	const r = renderer as unknown as { setAttribute(e: NativeNode, k: string, v: unknown): void };
 

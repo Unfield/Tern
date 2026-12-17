@@ -23,6 +23,8 @@ Go decides what each element is and where it goes; the host only creates and upd
 | `<input>` | `UITextField` with the CSS box, and the keyboard, return key, autocorrection and autofill from `type`, `inputmode`, `enterkeyhint` and `autocomplete` | `EditText` with the CSS box, input type, IME action and autofill hints from the same attributes |
 | `<textarea>` | A `UITextView` that grows with its text | A multi-line `EditText` that grows with its text |
 | `<select>` | A button showing the value; a tap opens a `UIMenu` of the options | A view showing the value and a chevron; a tap opens a `PopupMenu` with radio items |
+| `<select multiple>` | A button; a menu that stays open and toggles options | A view; a dialog with a checkbox per option |
+| `<input type="color">` | A swatch; `UIColorPickerViewController` | A swatch; the host's palette dialog |
 | `<input type="checkbox" switch>` | `UISwitch` | `Switch`, at its own size, centered in its box |
 | `<input type="range">` | `UISlider` | `SeekBar`, the width of its box |
 | `date`, `time`, `datetime-local` | A compact `UIDatePicker` | A pill with the value; a tap opens `DatePickerDialog` and `TimePickerDialog` |

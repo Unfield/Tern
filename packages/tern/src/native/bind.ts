@@ -51,7 +51,7 @@ export class NativeBindError extends Error {
  * The bind: rewrite on its own: returns the component's source with the
  * form bindings rewritten, or null when there is nothing to rewrite. Throws
  * a NativeBindError for a binding it can't rewrite (bind:group without a
- * static type or a value, bind:value on <select multiple>). Experimental.
+ * static type or a value). Experimental.
  */
 export function rewriteBinds(source: string, filename?: string): string | null {
 	return rewrite(source, filename)?.code ?? null;
@@ -216,9 +216,10 @@ function rewriteElement(el: AST.RegularElement, source: string, filename: string
 		const set = expr.set;
 		let replacement: string;
 		if (b.name === 'value') {
-			if (el.name === 'select' && attr('multiple')) fail(b.start, 'bind:value on <select multiple> is not supported in the native build');
 			const numeric = el.name === 'input' && (type === 'number' || type === 'range');
-			const read = numeric ? `${E}.target.value === '' ? null : +${E}.target.value` : `${E}.target.value`;
+			let read = numeric ? `${E}.target.value === '' ? null : +${E}.target.value` : `${E}.target.value`;
+			// <select multiple>: an array of the selected options' values.
+			if (el.name === 'select' && attr('multiple')) read = `Array.from(${E}.target.selectedOptions, (__tern_o) => __tern_o.value)`;
 			replacement = `value={${get}}`;
 			on(el.name === 'select' ? 'change' : 'input', set(read));
 		} else if (b.name === 'checked') {

@@ -95,12 +95,19 @@ describe('native bind: rewrite', () => {
 		expect(out).toContain('.a { .b { color: red; } }');
 	});
 
+	it('binds a multiple select to an array of the selected values', () => {
+		const out = rewriteBinds('<select multiple bind:value={xs}></select>')!;
+		expect(out).toContain('value={xs}');
+		expect(out).toContain('Array.from(');
+		expect(out).toContain('.target.selectedOptions');
+		expect(out).toContain('onchange=');
+	});
+
 	it('reports bindings it cannot rewrite, with their position', () => {
 		expect(() => rewriteBinds('<input type="radio" bind:group={g} />', 'A.svelte')).toThrow(NativeBindError);
 		expect(() => rewriteBinds('<input type="radio" bind:group={g} />', 'A.svelte')).toThrow(/A\.svelte:1:21: bind:group needs a value/);
 		expect(() => rewriteBinds('<p></p>\n<input type={t} value="a" bind:group={g} />')).toThrow(/:2:27: bind:group needs <input type="radio">/);
 		expect(() => rewriteBinds('<input type="radio" value="a{b}" bind:group={g} />')).toThrow(/needs a value/);
-		expect(() => rewriteBinds('<select multiple bind:value={xs}></select>')).toThrow(/select multiple/);
 		expect(() => rewriteBinds('<input bind:value={x} oninput="go()" />')).toThrow(/oninput must be a \{handler\}/);
 	});
 });

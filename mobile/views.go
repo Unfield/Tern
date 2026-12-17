@@ -284,7 +284,7 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 	}
 	// What is above or left of the page's start can't be scrolled to,
 	// as in a browser: a skip link at top: -3rem stays out of sight.
-	vis := rect{0, math.Max(0, off[1]-m), math.Inf(1), off[1] + vs.a.height + m}
+	vis := rect{0, math.Max(0, off[1]-m), math.Inf(1), off[1] + vs.a.viewH() + m}
 	vs.kids("", []layout.Kid{{Frame: root}}, nil, vis)
 	vs.syncLayers(root)
 	out := make([]Patch, len(vs.out))

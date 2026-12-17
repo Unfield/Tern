@@ -635,6 +635,20 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         apply(TernnativeScrollScreen(screen, node, Double(o.x), Double(o.y)))
     }
 
+    /// The keyboard's height over the top screen's page, as Go was told.
+    private var keyboardShown: CGFloat = 0
+
+    /// keyboardChanged tells Go how much of the top screen's page the
+    /// keyboard covers: Go lays the page out above it and scrolls the
+    /// focused field into view.
+    func keyboardChanged(_ s: TernScreen, _ overlap: CGFloat) {
+        guard started, !loading, s === topScreen, abs(overlap - keyboardShown) > 0.5 else { return }
+        keyboardShown = overlap
+        let t0 = CACurrentMediaTime()
+        let n = apply(TernnativeKeyboard(Double(overlap)))
+        if verbose { log(String(format: "keyboard %.0f: %.2f ms, %d patches", overlap, (CACurrentMediaTime() - t0) * 1000, n)) }
+    }
+
     // MARK: Navigation
 
     public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
@@ -1205,6 +1219,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv))
     }
 
+    public func scrollViewDidEndScrollingAnimation(_ sv: UIScrollView) {
+        reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv))
+    }
+
     public func scrollViewDidEndDragging(_ sv: UIScrollView, willDecelerate: Bool) {
         if !willDecelerate { reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv)) }
     }
@@ -1220,6 +1238,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         let overlap = max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
         scroll.contentInset.bottom = overlap
         scroll.verticalScrollIndicatorInsets.bottom = overlap
+        host?.keyboardChanged(self, overlap)
     }
 
     /// ordered returns the screen's views of a kind, top to bottom.
@@ -1267,14 +1286,17 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
             refreshPage(p.n ?? 0)
         case "offset":
+            // A reload's offsets, and scrolls from script and for the
+            // keyboard ("smooth" ones animate).
+            let smooth = p.type == "smooth" && !UIAccessibility.isReduceMotionEnabled
             if let k = p.k, !k.isEmpty {
                 if let sv = views[k] as? TernScroll {
-                    sv.contentOffset = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
-                    reported[sv.node] = sv.contentOffset
+                    sv.setContentOffset(CGPoint(x: p.dx ?? 0, y: p.dy ?? 0), animated: smooth)
+                    reported[sv.node] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
                 }
             } else {
                 let inset = scroll.adjustedContentInset
-                scroll.contentOffset = CGPoint(x: (p.dx ?? 0) - inset.left, y: (p.dy ?? 0) - inset.top)
+                scroll.setContentOffset(CGPoint(x: (p.dx ?? 0) - inset.left, y: (p.dy ?? 0) - inset.top), animated: smooth)
                 reported[0] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
             }
         case "del":

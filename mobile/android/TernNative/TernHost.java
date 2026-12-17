@@ -244,7 +244,16 @@ public final class TernHost {
         int below = navInset + (tabBar.getVisibility() == View.VISIBLE ? tabBar.getHeight() + tabLine.getHeight() : 0);
         int kb = Math.max(0, imeInset - below);
         for (TernScreen s : screens.values()) s.keyboard(s == shownScreen ? kb : 0);
+        // Go lays the page out above the keyboard and scrolls the focused
+        // field into view.
+        if (kb != keyboardTold && running && !loading) {
+            keyboardTold = kb;
+            apply(Ternnative.keyboard(kb / d));
+        }
     }
+
+    /** The keyboard's height as Go was last told, in pixels. */
+    private int keyboardTold;
 
     /** The launch arguments: the "args" extra, split at spaces (as -bench). */
     public List<String> arguments() {

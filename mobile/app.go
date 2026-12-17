@@ -214,6 +214,12 @@ type App struct {
 	darkCSS bool
 	// scheme is the scheme the host was last told ("light", "dark").
 	scheme string
+	// keyboard is how much of the page the keyboard covers (Keyboard),
+	// focus the element the host last said has focus, and scrollReqs
+	// the scrolls the next update resolves (scroll.go).
+	keyboard   float64
+	focus      int
+	scrollReqs []scrollReq
 
 	Last Timing
 }
@@ -418,8 +424,19 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			}
 		}
 	}
-	if typ == "click" {
+	switch typ {
+	case "click":
 		a.lastTap = id
+	case "focus":
+		a.focus = id
+		if a.keyboard > 0 {
+			// Another field while the keyboard is up: it shows above it.
+			a.revealFocus()
+		}
+	case "blur", "focusout":
+		if a.focus == id {
+			a.focus = 0
+		}
 	}
 	if typ == "dismiss" {
 		// The host closed the layer: the next sync shows it again if it
@@ -1036,6 +1053,9 @@ func (a *App) forget(n *html.Node) {
 	delete(a.ids, n)
 	delete(a.nodes, id)
 	delete(a.listens, id)
+	if a.focus == id {
+		a.focus = 0
+	}
 	delete(a.inputs, n)
 	delete(a.titles, n)
 	delete(a.heads, n)
@@ -1146,12 +1166,15 @@ func (a *App) update() []Patch {
 		sc := a.screens[id]
 		if sc.dirty {
 			sc.dirty = false
-			sc.frame = sc.live.Lay(sc.root, a.width, a.height)
+			sc.frame = sc.live.Lay(sc.root, a.width, a.viewH())
 		}
 	}
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
 	a.findRefreshers()
+	// Scrolls from script and for the keyboard: the views sync at the
+	// new offsets, which the host gets after the views.
+	offs := a.resolveScrolls()
 	// Live regions speak after this update's other patches.
 	said := a.announcements()
 	// Every screen syncs: one whose layout didn't change may have
@@ -1167,6 +1190,7 @@ func (a *App) update() []Patch {
 			}
 		}
 	}
+	out = append(out, offs...)
 	out = append(out, focus...)
 	out = append(out, said...)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)

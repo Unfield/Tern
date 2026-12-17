@@ -331,7 +331,7 @@ func (vs *views) float(spec string, w, h float64, found map[*html.Node]placed) (
 			}
 		}
 	}
-	vw, vh := vs.a.width, vs.a.height
+	vw, vh := vs.a.width, vs.a.viewH()
 	const pad = 8.0
 	at := func(s string) (float64, float64) {
 		var x, y float64

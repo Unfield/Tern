@@ -376,6 +376,20 @@ func (b *Bridge) Resize(width, height float64) string {
 	return s
 }
 
+// Keyboard tells the app that the keyboard covers the bottom h points of
+// the top screen's page (0: it closed): the page is laid out above it,
+// and the focused field scrolls into view.
+func (b *Bridge) Keyboard(h float64) string {
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.Keyboard(h)
+	b.total = time.Since(t)
+	s, _ := encode(p)
+	return s
+}
+
 // Stats is where the last call's time went, as JSON, in microseconds.
 func (b *Bridge) Stats() string {
 	if b.app == nil {

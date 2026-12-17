@@ -419,6 +419,10 @@ func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScr
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }
 
+// Keyboard says that the keyboard covers the bottom h points of the
+// page (0: it closed). It returns the patches.
+func Keyboard(h float64) string { return bridge.Keyboard(h) }
+
 // SetDark says whether the phone is in dark mode: before Start, and
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }

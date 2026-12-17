@@ -68,6 +68,8 @@ public struct ViewSpec: Decodable, Equatable {
     public let pan: Bool?
     /// Seconds a turn takes: the view spins (a CSS spinner).
     public let sp: Double?
+    /// A CSS animation (@keyframes) the view plays (TernMotion.swift css).
+    public let ca: String?
     /// box-shadow: "x y blur spread r g b a", several separated by ";".
     public let sh: String?
     /// The look beyond fill and border (TernLook.swift): transform
@@ -1667,6 +1669,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.isHidden = s.hd ?? false
         v.clipsToBounds = s.cl ?? false
         spin(v, s.sp ?? 0)
+        css(v, s.ca)
         shadow(v, s.sh, v.layer.cornerRadius)
         gradient(v, s.gr)
         outline(v, s.ol)

@@ -148,6 +148,7 @@ type style struct {
 	gradientBg Rgba
 	animName   string
 	animDur    float64
+	anim       animProps
 	// box-shadow's outer shadows (look.go).
 	shadows []boxShadow
 	// The other transforms (look.go): the transform list, the rotate
@@ -1202,7 +1203,9 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 			s.animDur = d
 		}
 	case "animation":
-		s.animName, s.animDur = parseAnimation(lower)
+		s.animName, s.animDur, s.anim = parseAnimationFull(lower)
+	case "animation-delay", "animation-timing-function", "animation-iteration-count", "animation-direction", "animation-fill-mode":
+		s.anim.set(name, lower)
 	case "box-shadow":
 		s.shadows = parseShadows(v, s.color, em, rem)
 	case "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "fill-opacity", "stroke-opacity",
@@ -1542,32 +1545,6 @@ var animationWords = map[string]bool{
 	"linear": true, "ease": true, "ease-in": true, "ease-out": true, "ease-in-out": true, "step-start": true, "step-end": true,
 	"infinite": true, "normal": true, "reverse": true, "alternate": true, "alternate-reverse": true,
 	"none": true, "forwards": true, "backwards": true, "both": true, "running": true, "paused": true,
-}
-
-// parseAnimation reads the name and duration of the first animation in
-// the animation shorthand.
-func parseAnimation(v string) (name string, dur float64) {
-	first, _, _ := strings.Cut(v, ",")
-	durSet := false
-	for _, f := range fields(first) {
-		if d, ok := parseDuration(f); ok {
-			if !durSet {
-				dur, durSet = d, true
-			}
-			continue
-		}
-		if f == "none" {
-			name = "none"
-			continue
-		}
-		if animationWords[f] || isNumber(f) || strings.Contains(f, "(") {
-			continue
-		}
-		if name == "" {
-			name = f
-		}
-	}
-	return name, dur
 }
 
 // splitComma splits a value at commas outside parentheses.

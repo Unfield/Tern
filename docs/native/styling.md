@@ -12,7 +12,7 @@ Most CSS written for a phone-sized web page works as it is. The rules of thumb:
 - Give images a size (see [Images](images.md)).
 - Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
 - Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
-- Don't rely on `:hover` or on `@keyframes` animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
+- Don't rely on `:hover`, or on `@keyframes` that animate anything but opacity and transforms (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
 
 ## A screen with a fixed header
 
@@ -319,14 +319,14 @@ Svelte's transitions and animations, and CSS transitions, run as native animatio
 - **`animate:flip`** (and any `animate:` function, taken as a FLIP with its delay, easing and duration): an element of a keyed `{#each}` that moves when the list changes slides from its old place to its new one.
 - **CSS `transition`** of `opacity`, `transform` (and `translate`, `rotate`, `scale`), `background-color` and `all`, with durations, delays and timing functions (`ease` and its variants, `linear`, `cubic-bezier()`, `steps()`). Other properties change at once.
 - **Reduce Motion** (iOS) and removed animations (Android): only opacity and colors animate; moves, scaling, turns and slides are skipped.
-- `@keyframes` animations: an infinite animation that rotates the element turns its view natively, at the animation's duration (a spinner). No other `@keyframes` animation runs.
+- `@keyframes` animations of `opacity` and transforms (`transform`'s translation, scale and rotation, and the `translate`, `scale` and `rotate` properties), finite or `infinite`, with `animation-duration`, `-delay`, `-timing-function` (also per keyframe), `-iteration-count`, `-direction` and `-fill-mode`. Go samples the keyframes once for the element's size, with the iterations and directions in the values, and the host plays them (Core Animation, an Android `ValueAnimator`); an infinite animation loops on its own. The animation starts when its element gets it and restarts when it changes (another name, duration or size); the same animation in a later patch keeps running. An infinite animation that only rotates its element is a spin, as before. A finite animation with more than 8 iterations plays 8. With Reduce Motion, only the opacity part runs (Tern UI's components also turn their animations off under `prefers-reduced-motion`).
 
 ## Not supported
 
 What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
 
 - **Interaction styles:** `:hover` and `:visited` never match.
-- **Motion:** `@keyframes` animations other than an infinite rotation; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
+- **Motion:** `@keyframes` of properties other than opacity and transforms (colors, sizes, `skew`), `animation-play-state` and the second and later animations in a list; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
 - **Positioning:** sticky `bottom`, `left` and `right`.
 - **Transforms:** 3D, and skew on Android.
 - **Grid:** subgrid, masonry and named lines.
@@ -335,6 +335,6 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 - **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
 - **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
-- **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
+- **Measuring from script:** `getComputedStyle()` returns the element's inline style, bindings of the window and media such as `bind:scrollY` are dropped (size bindings such as `bind:clientWidth` work), and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
 
 Android has a few differences of its own in how it draws, such as shadows: see [iOS and Android](platforms.md).

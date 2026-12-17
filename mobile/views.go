@@ -114,6 +114,10 @@ type View struct {
 	Press   bool   `json:"lp,omitempty"`
 	Refresh int    `json:"rf,omitempty"`
 	Pan     bool   `json:"pan,omitempty"`
+	// Anim is a CSS animation (@keyframes) the host plays: "@ repeat
+	// fill" then channels, see layout.Animation.Spec; it restarts when
+	// it changes.
+	Anim string `json:"ca,omitempty"`
 	// Spin is the seconds a turn takes: the host spins the view (a CSS
 	// animation whose keyframes rotate it, as a spinner's).
 	Spin float64 `json:"sp,omitempty"`
@@ -649,6 +653,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Fade = round(1 - f.Opacity)
 	}
 	v.Spin = f.Spin
+	if f.Animation != nil {
+		v.Anim = f.Animation.Spec(v.W, v.H, vs.a.still())
+	}
 	v.Shadow, v.Transform, v.Gradient, v.Outline = f.Shadows, f.Transform, f.Gradient, f.Outline
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]

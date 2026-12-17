@@ -15,6 +15,8 @@ type stylesheet struct {
 	// spins are the names of @keyframes that rotate (live layout spins
 	// boxes that run them).
 	spins map[string]bool
+	// keyframes are the @keyframes by name, for live layout's animations.
+	keyframes map[string][]keyStop
 	// pseudo are the rules for ::before and ::after, which live layout
 	// generates boxes for.
 	pseudo []rule
@@ -103,6 +105,10 @@ func (s *stylesheet) atRule(prelude, body string) {
 			}
 			s.spins[strings.ToLower(strings.TrimSpace(rest))] = true
 		}
+		if s.keyframes == nil {
+			s.keyframes = map[string][]keyStop{}
+		}
+		s.keyframes[strings.ToLower(strings.TrimSpace(rest))] = parseKeyframes(body)
 	case "page":
 		if strings.TrimSpace(rest) == "" {
 			s.page = append(s.page, parseDecls(body)...)

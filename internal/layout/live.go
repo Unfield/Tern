@@ -74,6 +74,10 @@ type Look struct {
 	// Spin is the seconds a turn takes when the element runs an infinite
 	// animation whose keyframes rotate it (a spinner); 0 otherwise.
 	Spin float64
+	// Animation is the element's other CSS animation (@keyframes that
+	// fade, move, scale or turn it), nil if none; Animation.Spec says
+	// what a host plays.
+	Animation *Animation
 	// Shadows are box-shadow's outer shadows, first on top: "x y blur
 	// spread r g b a" each, in pixels and colors from 0 to 1, separated
 	// by ";" ("" none).
@@ -525,8 +529,10 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	if len(st.transitions) > 0 {
 		lk.Transition = transitionSpec(st.transitions)
 	}
-	if st.animName != "" && st.animDur > 0 && c.lv.spins(st.animName) {
+	if st.animName != "" && st.animDur > 0 && c.lv.spins(st.animName) && math.IsInf(st.anim.count, 1) && st.anim.direction == "" {
 		lk.Spin = st.animDur
+	} else {
+		lk.Animation = c.lv.animation(st)
 	}
 	for i := range 4 {
 		lk.Radius[i] = st.radius[i] * ptToPx

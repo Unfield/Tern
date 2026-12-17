@@ -95,6 +95,7 @@ final class Motion {
     /** reset ends v's animation and its marks, for a view kept for reuse. */
     static void reset(View v) {
         stop(v);
+        css(v, null, 1);
         v.setTranslationX(0);
         v.setTranslationY(0);
         v.setClipBounds(null);
@@ -164,6 +165,76 @@ final class Motion {
         });
         // The first frame shows during the delay, as on the web.
         at.onAnimationUpdate(a);
+        a.start();
+    }
+
+    /** The tag keys of a view's CSS animation: its animator and its spec. */
+    private static final int R_CSS = 0x7e7e0011, R_CSS_SPEC = 0x7e7e0012;
+
+    /**
+     * css runs a CSS animation (@keyframes, a patch's ca): "@ repeat
+     * fill", then channels (o, x, y, sx, sy, r) as play has them. Go made
+     * the iterations and directions into the values, so it loops (repeat
+     * inf) or plays once; fill forwards or both keeps the last frame. The
+     * same spec again leaves it running; null or "" stops it.
+     */
+    static void css(View v, String spec, float d) {
+        String was = (String) v.getTag(R_CSS_SPEC);
+        if (spec == null) spec = "";
+        if (spec.equals(was == null ? "" : was)) return;
+        Object old = v.getTag(R_CSS);
+        if (old instanceof Animator) ((Animator) old).cancel();
+        v.setTag(R_CSS, null);
+        v.setTag(R_CSS_SPEC, spec.isEmpty() ? null : spec);
+        if (spec.isEmpty()) return;
+        int semi = spec.indexOf(';');
+        if (!spec.startsWith("@ ") || semi < 0) return;
+        String[] head = spec.substring(2, semi).split(" ");
+        boolean loop = head.length > 0 && head[0].equals("inf");
+        String fill = head.length > 1 ? head[1] : "none";
+        List<Channel> cs = parse(spec.substring(semi + 1));
+        if (cs.isEmpty()) return;
+        Channel first = cs.get(0);
+        final Channel o = find(cs, "o"), x = find(cs, "x"), y = find(cs, "y"), sx = find(cs, "sx"), sy = find(cs, "sy");
+        final Channel r = find(cs, "r");
+        final float alpha = v.getAlpha(), scaleX = v.getScaleX(), scaleY = v.getScaleY(), rot = v.getRotation();
+        final float tx = v.getTranslationX(), ty = v.getTranslationY();
+        ValueAnimator a = ValueAnimator.ofFloat(0, 1);
+        a.setDuration(Math.max(1, first.dur));
+        a.setStartDelay(Math.max(0, first.delay));
+        a.setInterpolator(new LinearInterpolator());
+        if (loop) a.setRepeatCount(ValueAnimator.INFINITE);
+        ValueAnimator.AnimatorUpdateListener at = an1 -> {
+            float f = (float) an1.getAnimatedValue();
+            if (o != null) v.setAlpha(alpha * at(o.v, f));
+            if (x != null) v.setTranslationX(tx + at(x.v, f) * d);
+            if (y != null) v.setTranslationY(ty + at(y.v, f) * d);
+            if (sx != null) v.setScaleX(scaleX * at(sx.v, f));
+            if (sy != null) v.setScaleY(scaleY * at(sy.v, f));
+            if (r != null) v.setRotation(rot + at(r.v, f));
+        };
+        a.addUpdateListener(at);
+        final boolean keep = fill.equals("forwards") || fill.equals("both");
+        a.addListener(new AnimatorListenerAdapter() {
+            boolean cancelled;
+
+            @Override public void onAnimationCancel(Animator an1) { cancelled = true; }
+
+            @Override
+            public void onAnimationEnd(Animator an1) {
+                if (v.getTag(R_CSS) == a) v.setTag(R_CSS, null);
+                if (keep && !cancelled) return;
+                if (o != null) v.setAlpha(alpha);
+                if (x != null) v.setTranslationX(tx);
+                if (y != null) v.setTranslationY(ty);
+                if (sx != null) v.setScaleX(scaleX);
+                if (sy != null) v.setScaleY(scaleY);
+                if (r != null) v.setRotation(rot);
+            }
+        });
+        // backwards and both show the first frame during the delay.
+        if (first.delay == 0 || fill.equals("backwards") || fill.equals("both")) at.onAnimationUpdate(a);
+        v.setTag(R_CSS, a);
         a.start();
     }
 

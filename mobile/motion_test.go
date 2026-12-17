@@ -173,3 +173,32 @@ func TestFlipAndCSSTransitions(t *testing.T) {
 		t.Errorf("css transition: %+v", set)
 	}
 }
+
+// TestCSSAnimation: a box that runs @keyframes carries the animation a
+// host plays; with reduced motion only its fading.
+func TestCSSAnimation(t *testing.T) {
+	css := testCSS + `
+.bar { display: block; width: 100px; height: 8px; animation: slide 1.2s ease-in-out infinite }
+@keyframes slide { from { translate: -100% 0; opacity: 0.5 } to { translate: 300% 0 } }
+`
+	for _, still := range []bool{false, true} {
+		a, err := build(Options{CSS: css, Width: 390, Height: 600, ReducedMotion: still})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := newTree()
+		body := tr.el("body")
+		bar := tr.el("div", "class", "bar")
+		tr.insert(body, bar, 0)
+		if _, err := a.mount(body, parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		an := a.Views()[elemKey(bar)].Anim
+		if !strings.HasPrefix(an, "@ inf none;o 1.2 0 0.5,") {
+			t.Errorf("still %v: %q", still, an)
+		}
+		if moves := strings.Contains(an, ";x 1.2 0 -100,"); moves == still {
+			t.Errorf("still %v: moves %v: %q", still, moves, an)
+		}
+	}
+}

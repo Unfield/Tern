@@ -17,6 +17,14 @@ class PageState {
 	form = $state<unknown>(null);
 	/** State stored with the current history entry (see goto's `state`). */
 	state = $state<Record<string, unknown>>({});
+	/**
+	 * Tern Native: the page shows data from the app's cache because the
+	 * server couldn't be reached. It loads again when the network is back.
+	 * Always false on the web.
+	 */
+	stale = $state(false);
+	/** Tern Native: when the stale data shown was fetched, or null when it's fresh. */
+	cachedAt = $state<Date | null>(null);
 }
 
 /**
@@ -83,4 +91,6 @@ export function applyPayloadToPage(p: Payload, url: URL, state: Record<string, u
 	page.data = data[data.length - 1] ?? {};
 	page.state = state;
 	page.form = p.hasForm ? (p.form ?? null) : null;
+	page.stale = p.cached != null;
+	page.cachedAt = p.cached != null ? new Date(p.cached) : null;
 }

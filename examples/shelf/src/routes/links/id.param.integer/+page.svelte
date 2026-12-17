@@ -30,6 +30,23 @@
 	</form>
 </div>
 
+{#await data.more}
+	<p class="more-wait">Looking for more from {new URL(link.url).host}…</p>
+{:then more}
+	{#if more.length}
+		<section class="more">
+			<h2>More from {new URL(link.url).host}</h2>
+			<ul>
+				{#each more as m (m.id)}
+					<li><a href="/links/{m.id}">{m.title}</a></li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{:catch}
+	<p class="more-wait">Couldn't look for more from this site.</p>
+{/await}
+
 <style>
 	.back a {
 		color: var(--tern-muted);
@@ -47,6 +64,25 @@
 		gap: 0.5rem;
 		margin: 0 0 1.5rem;
 		color: var(--tern-muted);
+	}
+	.more-wait {
+		margin: 1.5rem 0 0;
+		color: var(--tern-muted);
+		font-size: 0.875rem;
+	}
+	.more h2 {
+		margin: 2rem 0 0.5rem;
+		font-size: 1rem;
+	}
+	.more ul {
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+	.more li {
+		margin: 0.25rem 0;
+	}
+	.more a {
+		color: inherit;
 	}
 	.actions {
 		display: flex;

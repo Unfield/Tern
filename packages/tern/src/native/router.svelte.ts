@@ -18,12 +18,17 @@
 // createNativeRouter), the app is a tab bar with a stack for each tab.
 // A tab's first page opens when the tab is first shown. A link to
 // another tab's page that isn't in the current stack shows that tab.
+//
+// Page data comes through the host's page cache (pages.ts): when the
+// server can't be reached, a page gets the data it had last, marked as
+// stale (page.stale), and a banner says so. The router loads it again
+// when the phone is back online, every half minute while it is shown,
+// and when the screen is shown again.
 import { mount, unmount, tick, type Component } from 'svelte';
 import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
-import Root from '../runtime/Root.svelte';
+import NativeScreen from './Screen.svelte';
 import { setBase } from '../runtime/base.js';
-import { readStreamed } from '../runtime/deferred.js';
 import { configureI18n, useLocale } from '../runtime/i18n.svelte.js';
 import { runAfter, runBefore, runOn } from '../runtime/navigation.js';
 import { plan } from '../runtime/select.js';
@@ -32,14 +37,19 @@ import type { ActionResult, ClientManifest, GotoOptions, Navigation, NavigationT
 import renderer, { record, screenRoot, setDefaultActions, type NativeNode } from './renderer.js';
 import { baseURL, resolve, setHere } from './web.js';
 import { postForm } from './forms.js';
+import { isUnreachable, loadPage } from './pages.js';
 
 const MAX_REDIRECTS = 20;
+/** How long a preloadData result waits for the navigation that uses it, as on the web. */
+const PRELOAD_TTL = 10_000;
+/** How often a screen with stale data tries the server again. */
+const RETRY_STALE = 30_000;
 
 /** One screen of the stack. */
 interface Screen {
 	id: number;
 	root: NativeNode;
-	props: { components: Component<any>[]; data: Record<string, unknown>[]; form: unknown };
+	props: { components: Component<any>[]; data: Record<string, unknown>[]; form: unknown; cached: number | null; banner: boolean };
 	inst: ReturnType<typeof mount> | null;
 	url: URL;
 	payload: Payload;
@@ -63,6 +73,11 @@ let stacks: Screen[][] = [[]];
 let active = 0;
 let nextScreen = 1;
 let token = 0;
+/** Whether a screen with cached data says so (tern.json's mobile.offlineBanner). */
+let banner = true;
+/** preloadData's results, by path and query, for the next navigation there. */
+const preloads = new Map<string, { at: number; promise: Promise<Payload> }>();
+let retry: ReturnType<typeof setTimeout> | null = null;
 
 /** The stack shown. */
 function cur(): Screen[] {
@@ -86,6 +101,8 @@ export interface NativeRouterOptions {
 	start?: string;
 	/** A tab bar's tabs, each a stack of screens. */
 	tabs?: NativeTab[];
+	/** Whether a screen that shows cached data says so in a banner. Default: true. */
+	offlineBanner?: boolean;
 }
 
 /**
@@ -93,8 +110,13 @@ export interface NativeRouterOptions {
  * (.tern/generated/manifest.js). The native build's default entry calls
  * it when the app has no src/native.js. Experimental.
  */
-export function startRouter(m: ClientManifest, tabList: NativeTab[] = []): void {
+export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: { offlineBanner?: boolean } = {}): void {
 	manifest = m;
+	banner = opts.offlineBanner !== false;
+	// Back online: a screen with stale data loads again.
+	(globalThis as { addEventListener?: (type: string, fn: () => void) => void }).addEventListener?.('online', () => {
+		if (showsStale()) void invalidateAll();
+	});
 	tabs = tabList.filter((t) => t && typeof t.path === 'string');
 	stacks = tabs.length ? tabs.map(() => []) : [[]];
 	active = 0;
@@ -112,6 +134,18 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = []): void 
 			}
 			const replace = a.closest('[data-tern-replacestate]') !== null;
 			void navigate(url, { replaceState: replace }, 'link', 0);
+		},
+		press(a) {
+			// A finger is down on a link: its data loads while the tap
+			// finishes, as on the web (data-tern-preload="off" stops it).
+			const href = String(a.attrs.href ?? '');
+			if (!href || href.startsWith('#') || a.closest('[data-tern-preload="off"]')) return;
+			const url = new URL(href, here());
+			const t = top();
+			if (!inApp(url) || (t && t.url.pathname === url.pathname && t.url.search === url.search)) return;
+			const target = String(a.attrs.target ?? '');
+			if ((target && target !== '_self') || a.attrs.download != null || String(a.attrs.rel ?? '').split(/\s+/).includes('external')) return;
+			void preloadData(url);
 		},
 		submit(form, submitter) {
 			void postForm(form, submitter);
@@ -225,9 +259,39 @@ export function invalidateAll(): Promise<void> {
 	return navigate(t.url, { replaceState: true, noScroll: true, keepFocus: true, state: t.state, reload: true }, 'goto', 0);
 }
 
-/** Loads a page's data; a later navigation doesn't use it yet on native. */
+/** Loads a page's data; a navigation there in the next 10 seconds uses it. */
 export function preloadData(href: string | URL): Promise<Payload | null> {
-	return fetchPayload(new URL(href, here()));
+	const url = new URL(href, here());
+	const key = url.pathname + url.search;
+	const hit = preloads.get(key);
+	if (hit && Date.now() - hit.at < PRELOAD_TTL) return hit.promise;
+	const promise = fetchPayload(url);
+	preloads.set(key, { at: Date.now(), promise });
+	return promise;
+}
+
+/** The preloaded data for url, if it is recent and not an error; used once. */
+function takePreload(url: URL): Promise<Payload> | null {
+	const key = url.pathname + url.search;
+	const hit = preloads.get(key);
+	preloads.delete(key);
+	if (!hit || Date.now() - hit.at >= PRELOAD_TTL) return null;
+	return hit.promise.then((p) => (p.type === 'error' ? fetchPayload(url) : p));
+}
+
+/** Whether the screen on top shows stale data, or couldn't reach the server. */
+function showsStale(): boolean {
+	const t = top();
+	return !!t && (t.payload.cached != null || isUnreachable(t.payload));
+}
+
+/** Tries the server again later while the screen on top shows stale data. */
+function retryStale(): void {
+	if (retry != null || !showsStale()) return;
+	retry = setTimeout(() => {
+		retry = null;
+		if (showsStale()) void invalidateAll();
+	}, RETRY_STALE);
 }
 
 /** Applies a form action's result to the page on top, as use:enhance does. */
@@ -254,18 +318,10 @@ export async function start(): Promise<void> {
 	throw new Error('Tern Native: start() is the web router; native apps start with startRouter');
 }
 
-/** Fetches a page's data from the server. */
-async function fetchPayload(url: URL): Promise<Payload | null> {
+/** Fetches a page's data from the server, or from the page cache when it can't be reached. */
+function fetchPayload(url: URL): Promise<Payload> {
 	const path = url.pathname.replace(/\/$/, '');
-	try {
-		const res = await fetch(`${url.origin}${path}/__data.json${url.search}`, { headers: { accept: 'application/json' } });
-		if (!res.headers.get('content-type')?.includes('application/json')) {
-			return { type: 'error', status: res.status || 500, error: { message: res.statusText || `The server answered ${res.status}` } };
-		}
-		return await readStreamed<Payload>(res);
-	} catch (err) {
-		return { type: 'error', status: 503, error: { message: `Can't reach the server: ${err instanceof Error ? err.message : String(err)}` } };
-	}
+	return loadPage(`${url.origin}${path}/__data.json${url.search}`);
 }
 
 interface NavigateOptions extends GotoOptions {
@@ -280,6 +336,7 @@ interface NavigateOptions extends GotoOptions {
 /** Marks every screen but keep stale: it loads again when it's shown. */
 function markStale(keep: Screen | undefined): void {
 	for (const st of stacks) for (const s of st) if (s !== keep) s.stale = true;
+	preloads.clear();
 }
 
 function target(url: URL, p?: Payload): NavigationTarget {
@@ -297,8 +354,15 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 	if (!opts.reload && type !== 'enter' && !runBefore(nav, false)) return;
 	if (!opts.reload) setNavigating(nav);
 	try {
-		const payload = await fetchPayload(url);
+		const payload = await ((!opts.reload && takePreload(url)) || fetchPayload(url));
 		if (id !== token && !opts.push) return;
+		// Trying again found the same cached data: nothing to render.
+		const shown = top();
+		if (opts.reload && payload.cached != null && shown && shown.url.href === url.href && shown.payload.cached === payload.cached) {
+			shown.stale = true;
+			retryStale();
+			return;
+		}
 		if (payload?.type === 'redirect' && payload.location) {
 			const next = new URL(payload.location, url);
 			if (redirects >= MAX_REDIRECTS || !inApp(next)) {
@@ -360,6 +424,7 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 		}
 		setHere(top()!.url.href);
 		setNavigating(null);
+		retryStale();
 		await tick();
 		finish();
 		if (!opts.reload) runAfter(nav);
@@ -372,7 +437,7 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 function newScreen(url: URL): Screen {
 	const root = renderer.createElement('body');
 	screenRoot(root, true);
-	const props: Screen['props'] = $state({ components: [], data: [], form: null });
+	const props: Screen['props'] = $state({ components: [], data: [], form: null, cached: null, banner });
 	return {
 		id: nextScreen++,
 		root,
@@ -448,14 +513,16 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 	s.payload = p;
 	s.data = data;
 	s.state = state;
-	s.stale = false;
 	applyPayloadToPage(p, url, state, data);
+	// Data from the cache, or no data at all: shown again, it loads again.
+	s.stale = p.cached != null || isUnreachable(p);
 	s.props.components = components;
 	s.props.data = data;
 	s.props.form = page.form;
+	s.props.cached = p.cached ?? null;
 	if (!s.inst) {
 		opening?.();
-		s.inst = mount(Root, { target: s.root as never, renderer, props: s.props } as never);
+		s.inst = mount(NativeScreen, { target: s.root as never, renderer, props: s.props } as never);
 		if (opening) return;
 	}
 	if (stackOf(s)) record([13, s.id, url.href]);

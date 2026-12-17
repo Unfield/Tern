@@ -169,6 +169,7 @@ func list() ([]*Page, error) {
 			{Source: "docs/native/README.md", Slug: "native", Title: "Tern Native", Section: "Start", Summary: "Run a Svelte app as a native iOS or Android app, without a web view."},
 			{Source: "docs/native/getting-started.md", Slug: "native/getting-started", Title: "Getting started", Section: "Start", Summary: "From an empty folder to the app in the Simulator, the emulator and a phone."},
 			{Source: "docs/native/how-it-works.md", Slug: "native/how-it-works", Title: "How it works", Section: "Start", Summary: "Svelte compiled to Go, laid out with CSS, shown as native views."},
+			{Source: "docs/native/roadmap.md", Slug: "native/roadmap", Title: "Roadmap to 1.0", Section: "Start", Summary: "What Tern Native needs before it is stable, in the planned order."},
 			{Source: "docs/native/app-config.md", Slug: "native/app-config", Title: "App config", Section: "Building apps", Summary: "The app's name, icon, launch screen and permissions, in tern.json."},
 			{Source: "docs/native/navigation.md", Slug: "native/navigation", Title: "Pages and navigation", Section: "Building apps", Summary: "Routes become screens, with tabs and navigation bars."},
 			{Source: "docs/native/data.md", Slug: "native/data", Title: "Data, forms and sign-in", Section: "Building apps", Summary: "Loads, actions, cookies, fetch and timers, as on the web."},

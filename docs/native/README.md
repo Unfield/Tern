@@ -6,7 +6,7 @@ Tern Native runs a Svelte 5 app, made of ordinary HTML elements and CSS, as a na
 
 Tern Native is **experimental**. Nothing in `kit` depends on it, its APIs and its protocol between Go and the hosts change without notice, and it has gaps (each page lists its own). [ADR 0034](../adr/0034-tern-native.md) records the decision, [ADR 0035](../adr/0035-native-gestures-and-device-apis.md) gestures, device APIs, notifications and store builds, [ADR 0036](../adr/0036-tern-ui-on-tern-native.md) Tern UI on native and [ADR 0037](../adr/0037-native-accessibility.md) accessibility.
 
-Use it for apps you can test on the platforms you ship to, and expect to adapt your app when Tern changes.
+Use it for apps you can test on the platforms you ship to, and expect to adapt your app when Tern changes. The [roadmap to 1.0](roadmap.md) says what it needs before it is stable.
 
 ## How it differs from React Native and Expo
 

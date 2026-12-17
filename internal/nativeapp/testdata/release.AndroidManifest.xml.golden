@@ -25,6 +25,7 @@
         <meta-data android:name="land.tern.module.secureStorage" android:value="land.tern.modules.SecureStorageModule" />
         <meta-data android:name="land.tern.module.scanner" android:value="com.example.ScannerModule" />
         <receiver android:name="land.tern.host.TernNotificationReceiver" android:exported="false" />
+        <provider android:name="land.tern.host.TernFiles" android:authorities="com.example.todos.tern.files" android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name="land.tern.host.TernPushReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />

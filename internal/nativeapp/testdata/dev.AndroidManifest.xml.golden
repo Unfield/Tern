@@ -19,6 +19,7 @@
         <meta-data android:name="TernDevURL" android:value="http://mac.local:8790" />
         <meta-data android:name="land.tern.module.secureStorage" android:value="land.tern.modules.SecureStorageModule" />
         <receiver android:name="land.tern.host.TernNotificationReceiver" android:exported="false" />
+        <provider android:name="land.tern.host.TernFiles" android:authorities="land.tern.devhost.tern.files" android:exported="false" android:grantUriPermissions="true" />
         <activity
             android:name="land.tern.host.TernActivity"
             android:exported="true"

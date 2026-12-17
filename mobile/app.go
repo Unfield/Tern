@@ -338,6 +338,7 @@ func build(o Options) (*App, error) {
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
+	a.rt.cacheDir = o.CacheDir
 	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure

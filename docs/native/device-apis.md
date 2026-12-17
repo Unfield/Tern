@@ -84,7 +84,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 |---|---|---|
 | `navigator.geolocation`: `getCurrentPosition`, `watchPosition`, `clearWatch`; `enableHighAccuracy`, `timeout`, `maximumAge` | Core Location, When In Use; `kCLLocationAccuracyBest` for high accuracy, else a hundred meters | `LocationManager`, without Play services: every provider that is on (GPS, fused, network); the first fix answers |
 | `navigator.clipboard.writeText`, `readText` | `UIPasteboard`; iOS asks before the app reads what another app copied, and a refusal is `NotAllowedError` | `ClipboardManager` |
-| `navigator.share({ title, text, url })`, `navigator.canShare` | `UIActivityViewController`; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` chooser); without a chosen target, `AbortError` |
+| `navigator.share({ title, text, url, files })`, `navigator.canShare` | `UIActivityViewController`, files as file URLs; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` or `ACTION_SEND_MULTIPLE` chooser), files as `content:` URIs of the host's own provider; without a chosen target, `AbortError` |
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
@@ -117,9 +117,16 @@ The build declares the `location` permission with a default reason; see [Permiss
 
 ## Sharing
 
-`navigator.share` opens the share sheet with a `title`, `text` and `url` (a relative URL resolves against the app's server). It resolves when the user shared and rejects with `AbortError` when they dismissed the sheet. A second call while a share is open rejects with `InvalidStateError`, and a call without any of the three fields throws a `TypeError`.
+`navigator.share` opens the share sheet with a `title`, `text`, `url` (a relative URL resolves against the app's server) and `files`. It resolves when the user shared and rejects with `AbortError` when they dismissed the sheet. A second call while a share is open rejects with `InvalidStateError`, and a call without any of the four fields throws a `TypeError`.
 
-Files aren't shared yet: `canShare({ files })` is false, and `share` with files rejects with `NotAllowedError`.
+`files` takes `File` objects: ones the user picked with a file input, and ones the app made (`new File([csv], 'export.csv', { type: 'text/csv' })`). Go copies or writes each into a directory of its own under the app's cache directory (`tern-share`), under the file's name, so the receiving app sees `export.csv` rather than a temporary name; the next launch empties that directory. On Android the host's content provider (`land.tern.host.TernFiles`, at `<application id>.tern.files`) serves only that directory, read only, to the app the user chose.
+
+```js
+const file = new File([csv], 'export.csv', { type: 'text/csv' });
+if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Export' });
+```
+
+`canShare({ files })` is true for up to 64 files of together at most 256 MB; anything that isn't a `File`, or more than that, is false, and `share` rejects with `NotAllowedError`. Unlike browsers, there is no list of allowed file types: the receiving apps decide what they take.
 
 ## Files and the camera
 
@@ -165,7 +172,7 @@ The build declares what these APIs need, `location` and `camera`, with default r
 
 ## Limits
 
-- `navigator.share` doesn't share files.
+- Shared files are limited to 64 files and 256 MB per share; a file made in memory is held in memory until Go has written it.
 - The clipboard is text only.
 - No Web Bluetooth, NFC, USB, sensors (`DeviceOrientationEvent`, `DeviceMotionEvent`), `getUserMedia` or wake lock. A [native module](modules.md) covers what you need.
 - Picked files can be read into memory up to 64 MB each.

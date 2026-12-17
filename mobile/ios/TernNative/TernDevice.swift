@@ -279,6 +279,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         var items: [Any] = []
         if !text.isEmpty { items.append(text) } else if !title.isEmpty { items.append(title) }
         if let s = args["url"] as? String, !s.isEmpty, let u = URL(string: s) { items.append(u) }
+        // Files: Go wrote each under its own name (navigator.share's files).
+        for f in args["files"] as? [[String: Any]] ?? [] {
+            if let path = f["path"] as? String, !path.isEmpty { items.append(URL(fileURLWithPath: path)) }
+        }
         guard let top = presenter(), !items.isEmpty else { return fail(id, "AbortError", "Nothing to share") }
         if !title.isEmpty { items[0] = Subject(title, items[0]) }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)

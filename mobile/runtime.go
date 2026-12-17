@@ -64,8 +64,9 @@ type runtime struct {
 	dataDir    string
 
 	// cache keeps the last data of the pages the app showed, for when
-	// the server can't be reached (pagedata.go).
-	cache *pageCache
+	// the server can't be reached (pagedata.go), in cacheDir.
+	cache    *pageCache
+	cacheDir string
 }
 
 // hostEvent is something that happened outside JavaScript, for

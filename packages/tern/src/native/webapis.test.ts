@@ -37,6 +37,7 @@ const calls: unknown[][] = [];
 		}
 		case 'file': {
 			const [op, path] = args as string[];
+			if (op === 'share') return '/shared/' + path;
 			const data = files.get(path!) ?? '';
 			return op === 'text' ? data : toBase64(new TextEncoder().encode(data));
 		}
@@ -148,9 +149,34 @@ describe('native web APIs', () => {
 		const s = g.navigator.share({ title: 'Tern', url: '/docs' });
 		const [[sid, sapi, sargs]] = requests();
 		expect(sapi).toBe('share');
-		expect(JSON.parse(sargs)).toEqual({ title: 'Tern', text: '', url: 'http://localhost/docs' });
+		expect(JSON.parse(sargs)).toEqual({ title: 'Tern', text: '', url: 'http://localhost/docs', files: [] });
 		settleDevice(sid, JSON.stringify({ error: 'AbortError', message: 'Share canceled' }));
 		await expect(s).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('shares files: picked ones from disk, made ones written by Go', async () => {
+		const made = new NFile(['a,b\n1,2\n'], 'table.csv', { type: 'text/csv' });
+		const picked = pickedFile({ path: '/cache/tern-files/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 1234 });
+		const files = [made, picked] as unknown as File[];
+		expect(g.navigator.canShare({ files })).toBe(true);
+		expect(g.navigator.canShare({ files: ['not a file'] as unknown as File[] })).toBe(false);
+		expect(g.navigator.canShare({ files: [] })).toBe(false);
+		calls.length = 0;
+		const s = g.navigator.share({ files, title: 'Export' });
+		const shares = calls.filter((c) => c[0] === 'file' && c[1] === 'share');
+		expect(shares).toEqual([
+			['file', 'share', 'table.csv', '', toBase64(new TextEncoder().encode('a,b\n1,2\n'))],
+			['file', 'share', 'IMG_1.jpg', '/cache/tern-files/IMG_1.jpg', ''],
+		]);
+		const [[sid, sapi, sargs]] = requests();
+		expect(sapi).toBe('share');
+		expect(JSON.parse(sargs).files).toEqual([
+			{ path: '/shared/table.csv', name: 'table.csv', type: 'text/csv' },
+			{ path: '/shared/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg' },
+		]);
+		settleDevice(sid, JSON.stringify({ value: null }));
+		await expect(s).resolves.toBeUndefined();
+		await expect(g.navigator.share({ files: [{ name: 'x' }] as unknown as File[] })).rejects.toMatchObject({ name: 'NotAllowedError' });
 	});
 
 	it('keeps localStorage through the host', () => {

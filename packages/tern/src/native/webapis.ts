@@ -17,7 +17,7 @@
 // the answer at the next tick. What Go knows (storage, media queries) is a
 // call of the host function. Evaluated after the server's polyfills, so
 // that URL, TextEncoder and DOMException's stand-ins exist.
-import { Blob, File, FileReader, createObjectURL, fileList, pickedFile, type PickedFile } from './blob.js';
+import { Blob, File, FileReader, createObjectURL, fileList, pickedFile, toBase64, type PickedFile } from './blob.js';
 import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
@@ -407,7 +407,9 @@ const clipboard = {
 	},
 };
 
-// Sharing: the share sheet.
+// Sharing: the share sheet. Files are shared from disk: a picked file
+// from where it is, a file made in memory after Go wrote it to the
+// app's cache directory (host 'file', 'share'), under its own name.
 
 interface ShareData {
 	title?: string;
@@ -418,9 +420,26 @@ interface ShareData {
 
 let sharing = false;
 
+/** The most files one share takes, and their total size: a share sheet isn't a backup tool. */
+const maxShareFiles = 64;
+const maxShareBytes = 256 << 20;
+
+function shareableFiles(files: unknown[] | undefined): boolean {
+	if (files === undefined) return true;
+	if (!Array.isArray(files) && !(files && typeof (files as { length?: unknown }).length === 'number')) return false;
+	const list = Array.from(files as ArrayLike<unknown>);
+	if (list.length > maxShareFiles) return false;
+	let total = 0;
+	for (const f of list) {
+		if (!(f instanceof File) || !f.name) return false;
+		total += f.size;
+	}
+	return total <= maxShareBytes;
+}
+
 function shareable(d: ShareData | undefined): boolean {
 	if (!d || typeof d !== 'object') return false;
-	if (d.files && d.files.length > 0) return false; // files aren't shared yet
+	if (!shareableFiles(d.files)) return false;
 	if (d.url !== undefined) {
 		try {
 			resolve(String(d.url));
@@ -428,21 +447,30 @@ function shareable(d: ShareData | undefined): boolean {
 			return false;
 		}
 	}
-	return d.title !== undefined || d.text !== undefined || d.url !== undefined;
+	return d.title !== undefined || d.text !== undefined || d.url !== undefined || (d.files?.length ?? 0) > 0;
+}
+
+/** A shared file on disk: Go copies or writes it under its own name. */
+function shareFile(f: File): { path: string; name: string; type: string } {
+	const src = !f._data && f._path ? f._path : '';
+	const path = String(host('file', 'share', f.name, src, src ? '' : toBase64(f._bytes())));
+	return { path, name: f.name, type: f.type || 'application/octet-stream' };
 }
 
 async function share(d: ShareData): Promise<void> {
 	if (!shareable(d)) {
-		if (d?.files?.length) throw domError('NotAllowedError', 'Sharing files is not supported');
-		throw new TypeError('navigator.share: give a title, text or url');
+		if (d?.files !== undefined && !shareableFiles(d.files)) throw domError('NotAllowedError', 'These files can\'t be shared');
+		throw new TypeError('navigator.share: give a title, text, url or files');
 	}
 	if (sharing) throw domError('InvalidStateError', 'A share is already in progress');
 	sharing = true;
 	try {
+		const files = Array.from((d.files ?? []) as File[]).map(shareFile);
 		const a = await ask('share', {
 			title: d.title === undefined ? '' : String(d.title),
 			text: d.text === undefined ? '' : String(d.text),
 			url: d.url === undefined ? '' : resolve(String(d.url)),
+			files,
 		});
 		if (a.error) throw failure(a);
 	} finally {

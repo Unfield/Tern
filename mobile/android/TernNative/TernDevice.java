@@ -408,10 +408,33 @@ public final class TernDevice {
     private void share(int id, JSONObject a) {
         String title = a.optString("title"), text = a.optString("text"), url = a.optString("url");
         String body = text.isEmpty() ? url : url.isEmpty() ? text : text + "\n" + url;
-        if (body.isEmpty()) body = title;
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, body);
+        // Files: Go wrote each under its own name; TernFiles serves them
+        // to the app the user chooses, read only.
+        ArrayList<Uri> uris = new ArrayList<>();
+        String type = null;
+        JSONArray files = a.optJSONArray("files");
+        for (int i = 0; files != null && i < files.length(); i++) {
+            JSONObject f = files.optJSONObject(i);
+            Uri u = f == null ? null : TernFiles.uri(activity, f.optString("path"));
+            if (u == null) continue;
+            uris.add(u);
+            String t = f.optString("type", "application/octet-stream");
+            type = type == null ? t : commonType(type, t);
+        }
+        if (body.isEmpty() && uris.isEmpty()) body = title;
+        Intent send = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+        if (uris.isEmpty()) {
+            send.setType("text/plain");
+        } else {
+            send.setType(type);
+            if (uris.size() > 1) send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            else send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            android.content.ClipData clip = android.content.ClipData.newRawUri(title, uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new android.content.ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        if (!body.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, body);
         if (!title.isEmpty()) {
             send.putExtra(Intent.EXTRA_SUBJECT, title);
             send.putExtra(Intent.EXTRA_TITLE, title);
@@ -436,6 +459,14 @@ public final class TernDevice {
             pendingShare = 0;
             fail(id, "AbortError", e.getMessage() == null ? "No share sheet" : e.getMessage(), 0);
         }
+    }
+
+    /** The MIME type that covers both: image/png and image/jpeg are image/*. */
+    private static String commonType(String a, String b) {
+        if (a.equals(b)) return a;
+        int i = a.indexOf('/'), j = b.indexOf('/');
+        if (i > 0 && j > 0 && a.substring(0, i).equals(b.substring(0, j))) return a.substring(0, i) + "/*";
+        return "*/*";
     }
 
     private void shareDone() {

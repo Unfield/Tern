@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Tern Native's documentation is a section of its own on tern.land, with a Native tab in the header and its own sidebar: 23 pages under [docs/native](docs/native/README.md) in place of the single docs/native.md, from getting started to store builds and a CLI reference, each checked against the code. The comparison with React Native moved to [docs/native/react-native.md](docs/native/react-native.md); its old URL, /docs/native-vs-react-native, sends readers on.
+
 ## [1.34.0] - 2026-12-17
 
 ### Changed

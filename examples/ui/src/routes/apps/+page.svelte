@@ -90,7 +90,10 @@
 		{ id: 2, from: 'Grace Hopper', subject: 'Re: cache change', unread: true },
 		{ id: 3, from: 'GitHub', subject: '[tern] CI passed on main', unread: false },
 		{ id: 4, from: 'Ada Lovelace', subject: 'Notes from the design review', unread: false },
-		{ id: 5, from: 'Hetzner', subject: 'Scheduled maintenance in fsn1', unread: false }
+		{ id: 5, from: 'Hetzner', subject: 'Scheduled maintenance in fsn1', unread: false },
+		{ id: 6, from: 'Linus', subject: 'Release notes for v2', unread: false },
+		{ id: 7, from: 'Margaret Hamilton', subject: 'Retro on Friday', unread: false },
+		{ id: 8, from: 'npm', subject: 'Security advisory for a dependency', unread: false }
 	]);
 	let mailId = 10;
 	let refreshed = $state(0);

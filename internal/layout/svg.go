@@ -306,11 +306,7 @@ func (b *builder) svgText(d *svgDoc, n *html.Node, st *style, m matrix, opacity 
 // text element, whose x and y start the first chunk (0 if not set).
 func (b *builder) svgRuns(d *svgDoc, n *html.Node, st *style, m matrix, opacity float64, first bool) {
 	first1 := func(name string) (float64, bool) {
-		f := numbers(attr(n, name))
-		if len(f) == 0 {
-			return 0, false
-		}
-		return f[0], true
+		return svgLength(attr(n, name), st)
 	}
 	x, okX := first1("x")
 	y, okY := first1("y")
@@ -358,6 +354,28 @@ func (b *builder) svgRuns(d *svgDoc, n *html.Node, st *style, m matrix, opacity 
 	if !placed && (abs || dx != 0 || dy != 0) {
 		add("")
 	}
+}
+
+// svgLength is the first length of a list (x, y, dx, dy) in user units:
+// a number, px, or em of the element's font size.
+func svgLength(v string, st *style) (float64, bool) {
+	f := strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
+	if len(f) == 0 {
+		return 0, false
+	}
+	t := strings.ToLower(f[0])
+	scale := 1.0
+	switch {
+	case strings.HasSuffix(t, "em") && !strings.HasSuffix(t, "rem"):
+		t, scale = strings.TrimSuffix(t, "em"), st.fontSize*ptToPx
+	case strings.HasSuffix(t, "px"):
+		t = strings.TrimSuffix(t, "px")
+	}
+	x, err := strconv.ParseFloat(t, 64)
+	if err != nil {
+		return 0, false
+	}
+	return x * scale, true
 }
 
 // collapseSVGSpace is SVG's default white space handling: newlines

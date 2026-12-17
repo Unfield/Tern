@@ -132,7 +132,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ChartFrame`, `Sparkline` | Works | |
 | `Timeline` | Works | vertical and `horizontal` |
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
-| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with "Show data"; the values on hover are web-only |
+| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with their axis and value labels as native text (SVG `<text>`) and "Show data"; a chart is laid out at its default width and scaled to fit, as `bind:clientWidth` isn't measured natively, which leaves space above and below it; the values on hover are web-only |
 | `Progress` | Works with gaps | the indeterminate bar stands still (only rotating `@keyframes` animations run) |
 | `Carousel` | Works with gaps | the track scrolls sideways without snapping; Previous and Next scroll it |
 | `Resizable` | Works with gaps | the panes show; dragging the handle isn't checked |

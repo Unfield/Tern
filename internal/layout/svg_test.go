@@ -138,7 +138,7 @@ func TestSVGText(t *testing.T) {
 	_, f := layPos(t, ``,
 		`<div><svg id="s" viewBox="0 0 100 50" width="200" height="100" font-family="Go">`+
 			`<text x="10" y="20" font-size="10" fill="red">Hi <tspan fill="blue">there</tspan></text>`+
-			`<text x="50" y="40" font-size="10" text-anchor="middle">mid</text>`+
+			`<text x="50" y="40" font-size="10" text-anchor="middle" dy="0.5em">mid</text>`+
 			`<text x="0" y="0" font-size="10" transform="rotate(90)">up</text>`+
 			`</svg></div>`)
 	s := f["s"]
@@ -154,8 +154,8 @@ func TestSVGText(t *testing.T) {
 	if there.Text != "there" || !close2(there.X, hi.X+hi.W) || !close2(there.Baseline, 40) || there.Color != [4]float64{0, 0, 1, 1} {
 		t.Errorf("tspan run %+v after %+v", there, hi)
 	}
-	if !close2(mid.X+mid.W/2, 100) {
-		t.Errorf("middle anchor: %v + %v/2, want 100", mid.X, mid.W)
+	if !close2(mid.X+mid.W/2, 100) || !close2(mid.Baseline, 90) {
+		t.Errorf("middle anchor: %v + %v/2, want 100; baseline %v (0.5em down), want 90", mid.X, mid.W, mid.Baseline)
 	}
 	// Turned a quarter: unscaled text, turned by the transform about its
 	// baseline's start, which lands at the origin.

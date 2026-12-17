@@ -595,6 +595,9 @@ final class Gestures {
         private final int slop;
         private float x0, y0, pull;
         private boolean atTop, pulling, armed;
+        /** Whether a scroll view in the page keeps the touch from the page's
+         * scroll view until it is clear the touch isn't a pull. */
+        private boolean held;
         /** The node a refresh fired on, while it runs; 0: none. */
         int refreshing;
         private ValueAnimator anim;
@@ -628,9 +631,18 @@ final class Gestures {
                     y0 = ev.getY();
                     atTop = sv.getScrollY() == 0 && refreshing == 0;
                     pulling = false;
+                    // A scroll view in the page: the page's scroll view
+                    // would take a drag down first, as it intercepts.
+                    held = atTop && !(sv instanceof PageScroll);
+                    if (held) hold(true);
                     return false;
                 case MotionEvent.ACTION_MOVE: {
                     float dx = ev.getX() - x0, dy = ev.getY() - y0;
+                    if (held && !pulling && (dy < -slop || Math.abs(dx) > slop) && !sv.canScrollVertically(1)) {
+                        // Not a pull, and nothing to scroll here: the page's.
+                        held = false;
+                        hold(false);
+                    }
                     if (!pulling && atTop && dy > slop && dy > Math.abs(dx)) {
                         pulling = true;
                         y0 += slop;
@@ -653,6 +665,7 @@ final class Gestures {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
+                    held = false;
                     if (!pulling) return false;
                     pulling = false;
                     armed = false;
@@ -666,6 +679,11 @@ final class Gestures {
                 default:
                     return pulling;
             }
+        }
+
+        private void hold(boolean on) {
+            ViewGroup p = (ViewGroup) sv.getParent();
+            if (p != null) p.requestDisallowInterceptTouchEvent(on);
         }
 
         /** start shows the indicator spinning and fires refresh. */

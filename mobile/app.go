@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/html"
@@ -304,7 +305,7 @@ func build(o Options) (*App, error) {
 	if o.Width <= 0 || o.Height <= 0 {
 		return nil, errors.New("mobile: the viewport has no size")
 	}
-	fonts, err := layout.NewFontSet(nil)
+	fonts, err := layout.NewFontSet(cssFonts(o.CSS))
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +353,25 @@ func (a *App) FontFiles() []FontFile {
 		out = append(out, FontFile{Key: f.Key(), Data: f.Data})
 	}
 	return out
+}
+
+// cssFonts are the fonts of the CSS's @font-face rules with data: URLs
+// (the native build inlines the app's own font files), kept for the
+// next app with the same CSS: a reload doesn't decode them again.
+func cssFonts(css string) []layout.Font {
+	fontCache.Lock()
+	defer fontCache.Unlock()
+	if fontCache.css != css || fontCache.fonts == nil {
+		fontCache.fonts, _ = layout.FontFaces(css)
+		fontCache.css = css
+	}
+	return fontCache.fonts
+}
+
+var fontCache struct {
+	sync.Mutex
+	css   string
+	fonts []layout.Font
 }
 
 // FontFile is a font for the host to register.

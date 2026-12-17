@@ -1,6 +1,11 @@
 package mobile
 
-import "testing"
+import (
+	"encoding/base64"
+	"testing"
+
+	"golang.org/x/image/font/gofont/gosmallcaps"
+)
 
 // viewOf returns the view of element id.
 func viewOf(t *testing.T, a *App, id int) View {
@@ -75,4 +80,39 @@ func TestStickyViews(t *testing.T) {
 	if patchOf(ps, "del", elemKey(head)) != nil {
 		t.Errorf("the header went as its place scrolled away: %v", ops(ps))
 	}
+}
+
+// TestFontFaceViews: an @font-face font in the CSS is a Go font the host
+// registers, and text in it names it.
+func TestFontFaceViews(t *testing.T) {
+	css := testCSS + "\n@font-face { font-family: Caps; src: url(data:font/ttf;base64," + base64.StdEncoding.EncodeToString(gosmallcaps.TTF) + ") }\n.caps { font-family: Caps, sans-serif }"
+	a, err := build(Options{CSS: css, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	p := tr.el("p", "class", "caps")
+	tr.insert(p, tr.text("Hello"), 0)
+	tr.insert(body, p, 0)
+	ps, err := a.mount(body, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, f := range a.FontFiles() {
+		found = found || f.Key == "Caps/400/normal" && len(f.Data) == len(gosmallcaps.TTF)
+	}
+	if !found {
+		t.Fatalf("Caps isn't among the host's fonts")
+	}
+	for _, x := range ps {
+		if x.View != nil && x.View.Text != "" {
+			if x.View.Font != "Caps/400/normal" {
+				t.Errorf("text %q in %q", x.View.Text, x.View.Font)
+			}
+			return
+		}
+	}
+	t.Fatalf("no text view: %v", ops(ps))
 }

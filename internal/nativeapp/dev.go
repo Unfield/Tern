@@ -113,6 +113,7 @@ func Dev(ctx context.Context, o DevOptions) error {
 
 	// The server first: the bundle builds while the dev host does.
 	srv := NewServer(c.Props)
+	srv.Static = filepath.Join(o.AppDir, "static")
 	addr := "127.0.0.1"
 	url := "http://127.0.0.1:" + strconv.Itoa(o.Port)
 	if o.Device != "" {

@@ -18,7 +18,7 @@
 <svelte:head><title>Look and motion · Tern UI</title></svelte:head>
 
 <h1>Look and motion</h1>
-<p class="lead">Gradients, shadows, outlines and transforms; Svelte's transitions, CSS transitions and sticky headers.</p>
+<p class="lead">Gradients, shadows, outlines and transforms; Svelte's transitions, CSS transitions, fonts and sticky headers.</p>
 
 <section aria-labelledby="boxes">
 	<h2 id="boxes">Boxes</h2>
@@ -66,6 +66,11 @@
 	</ul>
 </section>
 
+<section aria-labelledby="fonts">
+	<h2 id="fonts">Fonts</h2>
+	<p class="caps">Go Smallcaps, bundled from static/fonts with @font-face.</p>
+</section>
+
 <section aria-labelledby="sticky">
 	<h2 id="sticky">Sticky headers</h2>
 	<div class="contacts" data-testid="contacts">
@@ -87,6 +92,14 @@
 </section>
 
 <style>
+	@font-face {
+		font-family: 'Go Smallcaps';
+		src: url('/fonts/Go-Smallcaps.ttf') format('truetype');
+	}
+	.caps {
+		font-family: 'Go Smallcaps', serif;
+		font-size: 1.25rem;
+	}
 	.lead {
 		color: var(--tern-muted);
 	}

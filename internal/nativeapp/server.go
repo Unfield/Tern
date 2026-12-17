@@ -20,6 +20,9 @@ type Server struct {
 	// OnLog gets what the app sends: console output, errors and reload
 	// times. It may be nil.
 	OnLog func(dev.LogEntry)
+	// Static is the app's static directory, whose fonts the CSS's
+	// @font-face rules bundle (inlineFonts); "" none.
+	Static string
 
 	mu      sync.Mutex
 	bundle  dev.Bundle
@@ -65,7 +68,11 @@ func (s *Server) UpdateFrom(dir string) error {
 	}
 	m, _ := os.ReadFile(filepath.Join(dir, "app.js.map"))
 	css, _ := os.ReadFile(filepath.Join(dir, "app.css"))
-	s.Update(string(js), string(m), string(css))
+	inlined := string(css)
+	if s.Static != "" {
+		inlined, _ = inlineFonts(inlined, s.Static)
+	}
+	s.Update(string(js), string(m), inlined)
 	return nil
 }
 

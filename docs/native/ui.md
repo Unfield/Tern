@@ -23,6 +23,8 @@ Screenshots, light and dark, are in [examples/ui/screenshots](../../examples/ui/
 | `Dialog`, `Sheet`, `Drawer`, and `AlertDialog` with a field | A bottom sheet sized to its content, with the system's grabber on iOS; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
 | `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, next to its anchor (flipped and shifted to stay on screen); a tap outside closes it |
 | `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
+| `SwipeRow` | The platform's swipe actions, with the actions' icons and a haptic when a full swipe arms (the row's `data-native-swipe` markup, see [Gestures and haptics](gestures.md)) |
+| `PullToRefresh` | `UIRefreshControl` on iOS and the host's circular indicator on Android, on the list's own scroll view (`onrefresh`); the component's indicator is hidden |
 | `Select` | The platform's menu of options, as for any `<select>` |
 | `Tabs` | The component's segmented tabs |
 | `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
@@ -81,10 +83,13 @@ What does nothing yet: `scrollTo()`, `scrollBy()` and `scrollIntoView()`; `getBo
 
 ## Native-only adjustments
 
-Two components have native-only code, in markup and CSS that browsers ignore:
+Some components have native-only code, in markup and CSS that browsers ignore:
 
 - `Dialog` drops its card frame in a sheet with `@media (display-mode: native)`: the sheet is the panel, with the system's grabber instead of the drawer's handle.
 - `CodeEditor` keeps its plain `<textarea>` natively, as it does in a browser when CodeMirror can't load.
+- `ColorPicker` draws its area as a grid of cells and its hue bar as segments (native gradients show only their first color), and works out a drag from the thumb's place and the area's size, as `getBoundingClientRect()` returns zeros.
+- `Kanban`'s handle is a box rather than a button natively, because a native button takes no drag; the card's menu moves it for VoiceOver and TalkBack. The drop place comes from the board's column and card sizes.
+- `SwipeRow` and `PullToRefresh` hand their gestures to the host (see above) and hide their own.
 
 ## What isn't mapped
 
@@ -99,7 +104,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ## Support matrix
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. Works: 107. Works with gaps: 11. Broken: 0. Web-only: 2. Not checked: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 111. Works with gaps: 16. Broken: 0. Web-only: 2. Not checked: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -110,6 +115,9 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Avatar` | Works | the initials when the image fails |
 | `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
 | `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
+| `Rating`, `NotificationInbox` | Works | the bell's list is a popover |
+| `SwipeRow` | Works | the platform's swipe actions; the row's menu has every action too |
+| `PullToRefresh` | Works | the platform's refresh control on the list's scroll view |
 | `Card`, `Stat`, `UsageMeter`, `Stepper`, `Checklist`, `KeyValueList`, `KeyValueItem` | Works | |
 | `Checkbox`, `RadioGroup`, `Switch`, `Slider` | Works | |
 | `CodeBlock`, `Diff`, `Snippet`, `JsonViewer`, `Tree`, `LogViewer`, `VirtualList`, `Terminal`, `Highlight` | Works | |
@@ -131,6 +139,11 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
 | `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
 | `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
+| `TimePicker` | Works with gaps | the chosen hour isn't scrolled into view when the popover opens, as scripts can't scroll yet |
+| `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments; a drag moves the thumb from where it is, so a tap alone doesn't jump to the finger |
+| `Kanban` | Works with gaps | cards drag by the handle (checked on both) and move by their menu; the drop place is estimated from the board's sizes, the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
+| `ChatThread` | Works with gaps | it doesn't keep to the newest message (scripts can't scroll yet), and Return adds a line: the send button sends |
+| `EventCalendar` | Works with gaps | the three views on CSS grid, and taps on events and empty half hours; the week view doesn't scroll to `scrollToHour` |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
 

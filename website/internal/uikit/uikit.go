@@ -86,7 +86,10 @@ var categories = []struct {
 		{"Toggle", "A button that stays pressed."},
 		{"ToggleGroup", "One or several choices from a row of buttons."},
 		{"Slider", "One value or a range, with the keyboard and the pointer."},
+		{"Rating", "Stars as a radio group, with half stars and a read-only mode.", "new"},
+		{"ColorPicker", "A color from swatches, a hex field or a saturation and hue area, posted as #rrggbb.", "new"},
 		{"DatePicker", "A date or a range, typed or picked from a calendar."},
+		{"TimePicker", "A time of day from columns of hours and minutes, posted as 14:30.", "new"},
 		{"DateRangePicker", "A range of days from presets such as Last 7 days, or from a calendar.", "new"},
 		{"Calendar", "The ARIA date grid, for a day or a range."},
 		{"CronInput", "A cron expression, described in words with its next runs, as the jobs package reads it.", "new"},
@@ -171,6 +174,14 @@ var categories = []struct {
 		{"TraceWaterfall", "The spans of a trace on a shared time axis, nested by parent.", "new"},
 		{"Snippet", "A shell command with copying, and tabs for its variants such as package managers.", "new"},
 		{"Terminal", "A command line with history, streaming output and ANSI colors.", "new"},
+	}},
+	{"Apps", "Larger parts of app screens: boards, chats, inboxes, calendars and mobile lists.", [][3]string{
+		{"Kanban", "Cards in columns, moved by dragging, by the keyboard or from their menu.", "new"},
+		{"ChatThread", "Messages grouped by author and day, with a composer, kept at the newest.", "new"},
+		{"NotificationInbox", "Read and unread notifications, inline or behind a bell with a count.", "new"},
+		{"EventCalendar", "Events in month, week and day views, with overlaps side by side.", "new"},
+		{"SwipeRow", "A list row with actions behind it, also in its menu.", "new"},
+		{"PullToRefresh", "A list that refreshes when pulled down, or from a button.", "new"},
 	}},
 }
 

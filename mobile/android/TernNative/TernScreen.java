@@ -186,6 +186,7 @@ public final class TernScreen extends FrameLayout {
     }
 
     void scrolled(int node, View sv) {
+        restick(sv);
         if (applying) return;
         if (openSwipe != null) closeSwipes(null);
         float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
@@ -419,6 +420,7 @@ public final class TernScreen extends FrameLayout {
                     View c = parent.getChildAt(k);
                     Motion.Before b = p.an == null ? null : Motion.before(c, null);
                     Frames.offset(c, dx, dy);
+                    if (stickies.contains(c)) moveSticky(c);
                     if (b != null) Motion.change(c, p.an, b, null);
                 }
                 parent.invalidate();
@@ -488,6 +490,7 @@ public final class TernScreen extends FrameLayout {
             String key = ((TernView) v).key();
             if (views.get(key) == v) views.remove(key);
         }
+        if (stickies.remove(v)) v.setTranslationY(0);
         String k = kindOf(v);
         // A view TalkBack has its focus on isn't reused for another
         // element: TalkBack's next action on it, often right after a
@@ -530,6 +533,61 @@ public final class TernScreen extends FrameLayout {
         }
         AbsLayout c = container(v);
         if (c != null) for (int i = 0; i < c.getChildCount(); i++) forgetKeys(c.getChildAt(i));
+    }
+
+    // position: sticky. Go places a sticky view where the flow puts it;
+    // as its scroll view (or the page) scrolls, it moves down (by its
+    // translation) to stay its top below the visible area's top, at most
+    // max points.
+
+    /** The sticky views. */
+    final java.util.Set<View> stickies = new java.util.HashSet<>();
+    private static final int R_STICK = 0x7e7e0003;
+
+    /** stick notes v's sticky spec ("top max", null for none). */
+    void stick(View v, String sk) {
+        String[] n = sk == null ? new String[0] : sk.trim().split(" ");
+        if (n.length != 2) {
+            if (stickies.remove(v)) {
+                v.setTag(R_STICK, null);
+                v.setTranslationY(0);
+            }
+            return;
+        }
+        v.setTag(R_STICK, new float[] {Float.parseFloat(n[0]) * d, Float.parseFloat(n[1]) * d});
+        stickies.add(v);
+        moveSticky(v);
+    }
+
+    /** restick moves the sticky views in scroll view sv as it scrolled. */
+    void restick(View sv) {
+        for (View v : stickies) if (scroller(v) == sv) moveSticky(v);
+    }
+
+    private View scroller(View v) {
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) {
+            if (p == page) return pageScroll;
+            if (p instanceof AbsLayout && ((View) p).getParent() instanceof Scroller && ((Scroller) ((View) p).getParent()).content() == p) {
+                return (View) ((View) p).getParent();
+            }
+        }
+        return null;
+    }
+
+    void moveSticky(View v) {
+        Object t = v.getTag(R_STICK);
+        View sv = scroller(v);
+        if (!(t instanceof float[]) || sv == null) return;
+        float[] s = (float[]) t;
+        View content = sv == pageScroll ? page : ((Scroller) sv).content();
+        // Where the view's top is in the flow, in the content's coordinates.
+        float at = Frames.frame(v).t;
+        for (android.view.ViewParent p = v.getParent(); p instanceof View && p != content; p = p.getParent()) {
+            at += ((View) p).getTop() + ((View) p).getTranslationY();
+        }
+        float top = sv.getScrollY() - (sv == pageScroll ? pageScroll.getPaddingTop() : 0);
+        float shift = Math.min(Math.max(0, top + s[0] - at), s[1]);
+        if (v.getTranslationY() != shift) v.setTranslationY(shift);
     }
 
     /** trimPool lets the views kept for reuse go. */
@@ -845,6 +903,7 @@ public final class TernScreen extends FrameLayout {
             return;
         }
         Frames.set(v, s.x, s.y, s.w, s.h, d);
+        stick(v, s.sk);
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);

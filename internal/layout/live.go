@@ -90,6 +90,11 @@ type Look struct {
 	// Transition is the CSS transitions a host runs (see
 	// transitionSpec); "" none.
 	Transition string
+	// Sticky is position: sticky with top: the frame stays StickyTop
+	// pixels below the top of its scroll container's visible area while
+	// its parent is in view (StickyRoom).
+	Sticky    bool
+	StickyTop float64
 }
 
 // plainLook is the look of a frame without style.
@@ -492,6 +497,9 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 		lk.Background = col(st.gradientBg)
 	}
 	lk.Fixed = st.position == pFixed
+	if st.position == pSticky && st.inset[Top].set {
+		lk.Sticky, lk.StickyTop = true, st.inset[Top].abs*ptToPx
+	}
 	if len(st.shadows) > 0 {
 		lk.Shadows = shadowSpec(st.shadows)
 	}
@@ -561,6 +569,7 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	}
 	f.Look = c.lv.look(lk)
 	stack(f, st)
+
 	ext := o.ext
 	if len(f.Kids) == 0 {
 		ext = [4]float64{}
@@ -714,3 +723,9 @@ func ParseColor(s string) ([4]float64, bool) {
 
 // spins reports whether the keyframes named name rotate the element.
 func (lv *Live) spins(name string) bool { return lv.css.spins[name] || lv.ua.spins[name] }
+
+// StickyRoom is how far sticky frame f, a child of parent, may move down
+// before parent's content box ends, in pixels.
+func StickyRoom(parent, f *Frame) float64 {
+	return math.Max(0, math.Round((parent.H-parent.Padding[2]-parent.Border[2].Width-f.Y-f.H)*100)/100)
+}

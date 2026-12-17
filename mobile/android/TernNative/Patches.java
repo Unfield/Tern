@@ -59,6 +59,8 @@ final class Spec {
     /** The look beyond fill and border: transform "sx sy rotate skew ox
      * oy", gradient, outline "width offset r g b a" (Frames.Box). */
     String tf, gr, ol;
+    /** position: sticky: "top max" (TernScreen.stick). */
+    String sk;
     /** appearance: none: a select without its own chevron. */
     boolean pl;
 
@@ -234,6 +236,7 @@ final class Patch {
                 case "tf": s.tf = r.nextString(); break;
                 case "gr": s.gr = r.nextString(); break;
                 case "ol": s.ol = r.nextString(); break;
+                case "sk": s.sk = r.nextString(); break;
                 case "pl": s.pl = r.nextBoolean(); break;
                 default: r.skipValue();
             }

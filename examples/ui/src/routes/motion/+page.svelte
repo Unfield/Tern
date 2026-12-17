@@ -18,7 +18,7 @@
 <svelte:head><title>Look and motion · Tern UI</title></svelte:head>
 
 <h1>Look and motion</h1>
-<p class="lead">Gradients, shadows, outlines and transforms; Svelte's transitions and CSS transitions.</p>
+<p class="lead">Gradients, shadows, outlines and transforms; Svelte's transitions, CSS transitions and sticky headers.</p>
 
 <section aria-labelledby="boxes">
 	<h2 id="boxes">Boxes</h2>
@@ -64,6 +64,20 @@
 			</li>
 		{/each}
 	</ul>
+</section>
+
+<section aria-labelledby="sticky">
+	<h2 id="sticky">Sticky headers</h2>
+	<div class="contacts" data-testid="contacts">
+		{#each ['A', 'B', 'C'] as letter (letter)}
+			<div class="group">
+				<h3 class="letter">{letter}</h3>
+				{#each [1, 2, 3, 4, 5, 6] as n (n)}
+					<p class="contact">{letter} contact {n}</p>
+				{/each}
+			</div>
+		{/each}
+	</div>
 </section>
 
 <section aria-labelledby="css">
@@ -166,6 +180,25 @@
 		border-radius: 0.5rem;
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border);
+	}
+	.contacts {
+		height: 15rem;
+		overflow-y: auto;
+		border: 1px solid var(--tern-border);
+		border-radius: 0.75rem;
+	}
+	.letter {
+		position: sticky;
+		top: 0;
+		margin: 0;
+		padding: 0.25rem 0.75rem;
+		font-size: 0.875rem;
+		background: var(--tern-surface-2);
+		border-bottom: 1px solid var(--tern-border);
+	}
+	.contact {
+		margin: 0;
+		padding: 0.5rem 0.75rem;
 	}
 	.card {
 		margin-block-start: 1rem;

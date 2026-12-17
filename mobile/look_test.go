@@ -50,3 +50,29 @@ func TestLookViews(t *testing.T) {
 		t.Errorf("a transform moved what follows: y %v", y)
 	}
 }
+
+// TestStickyViews: a sticky header's view says how it sticks, and stays
+// while its section is in view though its own place scrolled away.
+func TestStickyViews(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	list := tr.el("div", "style", "height: 300px; overflow-y: auto")
+	tr.insert(body, list, 0)
+	sec := tr.el("section", "style", "display: block")
+	tr.insert(list, sec, 0)
+	head := tr.el("div", "style", "position: sticky; top: 0; height: 20px")
+	tr.insert(sec, head, 0)
+	rows := tr.el("div", "style", "height: 5000px")
+	tr.insert(sec, rows, 0)
+	a, p := buildApp(t, tr, body, false, 100)
+	h := newHost()
+	h.apply(t, p)
+	if v := viewOf(t, a, head); v.Stick != "0 5000" {
+		t.Fatalf("sticky view %+v", v)
+	}
+	ps := a.Scroll(list, 0, 3000)
+	h.apply(t, ps)
+	if patchOf(ps, "del", elemKey(head)) != nil {
+		t.Errorf("the header went as its place scrolled away: %v", ops(ps))
+	}
+}

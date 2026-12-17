@@ -120,6 +120,7 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `tf` | The transform other than its translation (which `x` and `y` include): `sx sy rotate skew ox oy`, rotation in degrees, skew the tangent of `skewX`'s angle, about the origin `ox`, `oy` from the view's top left. |
 | `gr` | The background's gradient, over `c`: `L x0 y0 x1 y1` or `R cx cy rx ry` in fractions of the view, then `position r g b a` per stop. |
 | `ol` | The outline: `width offset r g b a`. |
+| `sk` | `position: sticky`: `top max`, the view stays `top` points below its scroll view's visible top, moving at most `max` points down from where it is. |
 | `role`, `a11y`, `ax`, `lv`, `av`, `ad`, `ar`, `as` | Accessibility: the role, the name, flags, a heading's level, the value, the hint, a range's `min max now`, an item's `position size`. |
 
 `ax` is a sum of flags: element 1, hidden 2, modal 4, checked 8, mixed 16, selected 32, expanded 64, collapsed 128, pressed 256, toggle 512, disabled 1024, invalid 2048, required 4096, current 8192, adjustable 16384, vertical 32768. [Accessibility](accessibility.md) explains them.

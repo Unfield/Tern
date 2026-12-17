@@ -16,7 +16,9 @@ import (
 // ancestor, or the viewport. Its frame is a child of its parent's, as in
 // the DOM. A fixed box is absolute against the viewport, at the top of
 // the page: it scrolls with the page. A sticky box is relative without
-// offsets: it doesn't stick.
+// offsets: it stays in the flow, and its frame says how it sticks (its
+// top, and how far it may go within its parent), which the host applies
+// as it scrolls.
 //
 // Painting follows z-index within a frame's children: positioned boxes
 // with a negative z-index, then the flow, then positioned boxes with z-index auto

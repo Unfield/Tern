@@ -165,4 +165,63 @@ extension TernScreen {
         l.strokeColor = UIColor(red: n[2], green: n[3], blue: n[4], alpha: n[5]).cgColor
         l.lineWidth = n[0]
     }
+
+    // position: sticky. Go places a sticky view where the flow puts it;
+    // as its scroll view (or the page) scrolls, it moves down to stay
+    // its top below the visible area's top, at most max points.
+
+    /// stick notes v's sticky spec ("top max", nil for none) after
+    /// configure placed it, and moves it for the current scroll.
+    func stick(_ v: UIView, _ spec: String?) {
+        let n = (spec ?? "").split(separator: " ").compactMap { Double($0) }
+        guard n.count == 2 else {
+            if stickies.remove(v) != nil { v.layer.setValue(nil, forKey: "tern.stick") }
+            return
+        }
+        v.layer.setValue([n[0], n[1], Double(v.layer.position.y)], forKey: "tern.stick")
+        stickies.insert(v)
+        moveSticky(v)
+    }
+
+    /// shiftSticky moves a sticky view's place in the flow by dy (a shift).
+    func shiftSticky(_ v: UIView, _ dy: CGFloat) {
+        guard stickies.contains(v), var s = v.layer.value(forKey: "tern.stick") as? [Double], s.count == 3 else { return }
+        s[2] += dy
+        v.layer.setValue(s, forKey: "tern.stick")
+        moveSticky(v)
+    }
+
+    /// restick moves the sticky views in sv as it scrolled.
+    func restick(_ sv: UIScrollView) {
+        for v in stickies where scroller(of: v) === sv { moveSticky(v) }
+    }
+
+    private func scroller(of v: UIView) -> UIScrollView? {
+        var p = v.superview
+        while let c = p {
+            if c === page { return scroll }
+            if let sc = c.superview as? TernScroll, sc.content === c { return sc }
+            p = c.superview
+        }
+        return nil
+    }
+
+    private func moveSticky(_ v: UIView) {
+        guard let s = v.layer.value(forKey: "tern.stick") as? [Double], s.count == 3,
+              let sv = scroller(of: v), let parent = v.superview else { return }
+        let content: UIView = sv === scroll ? page : (sv as? TernScroll)?.content ?? page
+        var top = sv.contentOffset.y
+        if sv === scroll { top += sv.adjustedContentInset.top }
+        // Where the view's top is in the flow, in the content's coordinates.
+        let flowTop = s[2] - v.layer.anchorPoint.y * v.bounds.height
+        let at = parent.convert(CGPoint(x: 0, y: flowTop), to: content).y
+        let shift = min(max(0, top + s[0] - at), s[1])
+        let y = s[2] + shift
+        if v.layer.position.y != y {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            v.layer.position.y = y
+            CATransaction.commit()
+        }
+    }
 }

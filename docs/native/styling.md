@@ -177,7 +177,7 @@ Not supported: subgrid, masonry and named lines (a `[name]` in a track list is s
 - **`relative`** lays the element out in the flow, then moves its view by `top`/`left` (or `bottom`/`right`). The flow stays as it was.
 - **`absolute`** takes the element out of the flow and places it against the padding box of its nearest positioned ancestor, or the screen. `top`, `right`, `bottom`, `left` and `inset` take lengths, percentages and `calc()` sums such as `calc(100% + 6px)`. Without a width the element shrinks to its content; with both `left` and `right` it stretches. Without offsets on an axis it stays where it would have been in the flow; in a flex container, that is aligned as the container's only item would be (an icon inside a search field).
 - **`fixed`** is laid out against the screen and stays on screen while the page scrolls, as a layer above it (a toaster, a floating button). On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
-- **`sticky`** stays in the flow, like `relative` without offsets: it doesn't stick.
+- **`sticky`** with `top` stays in the flow and sticks: as its scroll view (or the page) scrolls, the host moves its view down to stay `top` below the visible area's top, until its parent's content box ends, which pushes a section's header out as the next section's arrives. The host moves it as it scrolls, without a round trip to Go. `bottom`, `left` and `right` don't stick.
 - **`z-index`** orders siblings: negative values, then the flow, then positioned elements, then positive values. A positive `z-index` lifts its ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field, and gets its taps.
 - **`pointer-events: none`** lets taps through to what is below.
 
@@ -310,7 +310,7 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 
 - **Interaction styles:** `:hover` and `:visited` never match.
 - **Motion:** `@keyframes` animations other than an infinite rotation; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
-- **Positioning:** sticky positioning (`sticky` doesn't stick).
+- **Positioning:** sticky `bottom`, `left` and `right`.
 - **Transforms:** 3D, and skew on Android.
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.

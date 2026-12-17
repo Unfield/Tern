@@ -132,6 +132,10 @@ type View struct {
 	// Outline is "width offset r g b a": a line drawn outside the
 	// border, offset from it, following its corners.
 	Outline string `json:"ol,omitempty"`
+	// Stick is position: sticky: "top max", the view stays top points
+	// below the top of its scroll view's (or the page's) visible area,
+	// moving down at most max points from where it is.
+	Stick string `json:"sk,omitempty"`
 	// Accessibility (a11y.go): the role, the accessible name, flags
 	// (ax*), a heading's level, the value, the hint, a range's "min max
 	// now" and an item's "pos size".
@@ -326,6 +330,8 @@ type want struct {
 	frame *layout.Frame
 	draw  *layout.Draw
 	vis   rect // a frame's visible area in its own coordinates
+	// stick is a sticky frame's View.Stick: it depends on its parent.
+	stick string
 }
 
 // kids syncs the children of view pk: the frames and drawing in kids
@@ -348,6 +354,13 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		k := &kids[i]
 		if f := k.Frame; f != nil {
 			ext := rect{f.X + f.Extent[0], f.Y + f.Extent[1], f.X + f.Extent[2], f.Y + f.Extent[3]}
+			stick := ""
+			if f.Sticky && owner != nil {
+				// Shown while its parent is: it moves down that far.
+				room := layout.StickyRoom(owner, f)
+				ext[3] += room
+				stick = fnum(f.StickyTop) + " " + fnum(room)
+			}
 			if (f.Fixed || len(vs.a.layered) > 0 && vs.a.layered[f.Node]) && pk != layerKey(vs.a.ids[f.Node]) {
 				// In its layer (layers.go).
 				if f.Fixed {
@@ -360,7 +373,7 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 				continue
 			}
 			key := elemKey(vs.a.ids[f.Node])
-			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil)})
+			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil), stick: stick})
 			continue
 		}
 		d := k.Draw
@@ -436,6 +449,9 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 			v.X, v.Y = round(w.frame.X), round(w.frame.Y)
 		default:
 			v = vs.frameView(w.frame)
+		}
+		if w.frame != nil {
+			v.Stick = w.stick
 		}
 		switch {
 		case s == nil:

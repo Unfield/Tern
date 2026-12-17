@@ -275,3 +275,17 @@ func TestMotionChannels(t *testing.T) {
 		t.Errorf("still: %v", got)
 	}
 }
+
+// TestSticky: a sticky header stays in the flow and knows how far it
+// may stick within its section.
+func TestSticky(t *testing.T) {
+	css := `.sec { padding-bottom: 10px } .head { position: sticky; top: 4px; height: 20px } .row { height: 100px }`
+	fs := layFrames(t, css, `<div class="sec"><div class="head"></div><div class="row"></div></div>`)
+	h := fs["head"]
+	if h == nil || !h.Sticky || h.StickyTop != 4 || h.Y != 0 || StickyRoom(fs["sec"], h) != 100 {
+		t.Fatalf("sticky head: %+v", h)
+	}
+	if r := fs["row"]; r.Y != 20 {
+		t.Errorf("the row moved: y %v", r.Y)
+	}
+}

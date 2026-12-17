@@ -73,6 +73,8 @@ public struct ViewSpec: Decodable, Equatable {
     /// The look beyond fill and border (TernLook.swift): transform
     /// "sx sy rotate skew ox oy", gradient, outline "width offset r g b a".
     public let tf, gr, ol: String?
+    /// position: sticky: "top max" (TernLook.swift).
+    public let sk: String?
     /// appearance: none: a select without its own chevron.
     public let pl: Bool?
     // Accessibility (TernAccessibility.swift): role, name, flags, a
@@ -1039,6 +1041,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     weak var host: TernHostController?
 
     private var pool: [String: [UIView]] = [:]
+    /// The sticky views (TernLook.swift).
+    var stickies = Set<UIView>()
     private var reported: [Int: CGPoint] = [:]
     private var applying = false
     // Gestures (TernGestures.swift): the row whose swipe actions are
@@ -1232,6 +1236,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// other rows come into view.
     public func scrollViewDidScroll(_ sv: UIScrollView) {
         guard !applying else { return }
+        restick(sv)
         let node = (sv as? TernScroll)?.node ?? 0
         let o = offset(sv)
         let last = reported[node] ?? .zero
@@ -1390,6 +1395,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             for v in subs[i...j] {
                 let before = p.an == nil ? nil : TernBefore(v)
                 v.center = CGPoint(x: v.center.x + dx, y: v.center.y + dy)
+                shiftSticky(v, dy)
                 if let before { change(v, p.an, from: before) }
             }
         default:
@@ -1422,6 +1428,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if let tv = v as? TernView {
             if views[tv.key] === v { views[tv.key] = nil }
         }
+        stickies.remove(v)
         (v as? TernBox)?.dropGestures()
         let k = kind(of: v)
         if k == "text" || k == "box" || k == "rect", pool[k, default: []].count < 300 {
@@ -1548,6 +1555,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
         place(v, frame, s.tf)
+        stick(v, s.sk)
         if let sh = v as? TernShape {
             sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
                    width: s.bw ?? 0, style: s.it)

@@ -31,6 +31,8 @@ type Bridge struct {
 	// notices are notifications' events that came before the app started
 	// (notify.go).
 	notices [][2]string
+	// links are deep links that came before the app started (links.go).
+	links []string
 	// images is the server and cookie jar ImageCookies answers from,
 	// which the host may ask from any thread.
 	images imageCookies
@@ -236,6 +238,7 @@ func (b *Bridge) mount(keep []ScrollPos, state string) ([]Patch, error) {
 	b.app = a
 	b.fonts = a.FontFiles()
 	b.deliverNotices()
+	b.deliverLinks()
 	return append(p, a.RestoreScroll(keep)...), nil
 }
 

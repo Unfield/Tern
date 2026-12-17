@@ -204,6 +204,11 @@ func SetNotificationPermission(state string) { bridge.SetNotificationPermission(
 // Start, the app gets it when it starts.
 func Notice(kind, body string) error { return bridge.Notify(kind, body) }
 
+// OpenURL delivers a link that opened the app: its URL scheme, a
+// universal link or an App Link. Before Start, the app gets it when it
+// starts.
+func OpenURL(url string) error { return bridge.OpenURL(url) }
+
 // PushKeys returns the app's Web Push keys ({"p256dh", "auth"}), kept
 // in dir, making them the first time.
 func PushKeys(dir string) (string, error) { return mobile.PushKeys(dir) }

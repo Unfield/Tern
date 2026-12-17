@@ -36,6 +36,21 @@ public class TernActivity extends Activity {
             Log.w("tern", "TernSetup: " + e);
         }
         setContentView(host.root());
+        // A link that launched the app (mobile.scheme, mobile.links): the
+        // app opens it once it has started.
+        link(getIntent());
+    }
+
+    /** link gives the app the deep link an intent carries, once. */
+    private void link(android.content.Intent i) {
+        if (i == null || !android.content.Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return;
+        String url = i.getData().toString();
+        i.setData(null);
+        try {
+            ternnative.Ternnative.openURL(url);
+        } catch (Exception e) {
+            Log.w("tern", "link " + url + ": " + e.getMessage());
+        }
     }
 
     @Override
@@ -85,8 +100,9 @@ public class TernActivity extends Activity {
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
-        // A tap on a notification while the app runs.
+        // A tap on a notification, or a link, while the app runs.
         host.notifications.intent(intent);
+        link(intent);
     }
 
     @Override

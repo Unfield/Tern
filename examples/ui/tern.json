@@ -3,6 +3,7 @@
     "name": "Tern UI",
     "bundleId": "land.tern.spike.ui",
     "server": "http://127.0.0.1:5173",
+    "scheme": "ternui",
     "tabs": [
       { "path": "/", "title": "Components", "icon": "square.grid.2x2" },
       { "path": "/inputs", "title": "Inputs", "icon": "slider.horizontal.3" },

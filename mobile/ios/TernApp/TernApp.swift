@@ -1,3 +1,4 @@
+import Ternnative
 import UIKit
 
 // The app around Tern Native's host (experimental): one window that shows
@@ -57,5 +58,29 @@ final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = host
         window.makeKeyAndVisible()
         self.window = window
+        // A link that launched the app: its URL scheme, or a universal
+        // link. The app opens it once it has started.
+        for c in options.urlContexts { open(c.url) }
+        for a in options.userActivities { continueActivity(a) }
+    }
+
+    /// A link with the app's URL scheme, while it runs.
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        for c in contexts { open(c.url) }
+    }
+
+    /// A universal link, while it runs.
+    func scene(_ scene: UIScene, continue activity: NSUserActivity) {
+        continueActivity(activity)
+    }
+
+    private func continueActivity(_ a: NSUserActivity) {
+        if a.activityType == NSUserActivityTypeBrowsingWeb, let url = a.webpageURL { open(url) }
+    }
+
+    private func open(_ url: URL) {
+        var err: NSError?
+        TernnativeOpenURL(url.absoluteString, &err)
+        if let err { NSLog("tern: link %@: %@", url.absoluteString, err.localizedDescription) }
     }
 }

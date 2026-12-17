@@ -253,6 +253,18 @@ func (g *generator) goFile() error {
 	if g.locales != nil {
 		fmt.Fprintf(&b, "\tDefaultLocale: %q,\n", g.locales.Default)
 	}
+	if m := g.cfg.Mobile; m.AppleAppID() != "" || m.AndroidPackage() != "" {
+		// mobile.links: kit serves apple-app-site-association and
+		// assetlinks.json.
+		b.WriteString("\tAppLinks: &kit.AppLinks{")
+		if id := m.AppleAppID(); id != "" {
+			fmt.Fprintf(&b, "AppleAppIDs: []string{%q}, ", id)
+		}
+		if pkg := m.AndroidPackage(); pkg != "" {
+			fmt.Fprintf(&b, "AndroidPackage: %q, AndroidFingerprints: %#v", pkg, m.Android.CertFingerprints)
+		}
+		b.WriteString("},\n")
+	}
 	b.WriteString("\tLayouts: []kit.LayoutDef{\n")
 	for _, l := range g.layouts {
 		fmt.Fprintf(&b, "\t\t{Dir: %q", l.Dir)

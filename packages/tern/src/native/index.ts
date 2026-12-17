@@ -25,6 +25,7 @@ import './web.js';
 import '../server/polyfills.js';
 import './webapis.js';
 import { observed } from './observers.js';
+import { opened, setLinkNavigator } from './links.js';
 import { notify, setNotificationOpener } from './notifications.js';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import renderer, { dispatch, drain, record, screenRoot, scrolled } from './renderer.js';
@@ -85,6 +86,7 @@ type HostEvent =
 	| { k: 'media' }
 	| { k: 'module.event'; body: string }
 	| { k: 'notify'; body: string }
+	| { k: 'open'; body: string }
 	| { k: 'scroll'; id: number }
 	| { k: 'resize' | 'intersect'; id: number; body: string };
 
@@ -99,6 +101,7 @@ function deliver(events: string): void {
 			else if (e.k === 'media') mediaChanged();
 			else if (e.k === 'module.event') moduleEvent(e.body);
 			else if (e.k === 'notify') notify(e.body);
+			else if (e.k === 'open') opened(e.body);
 			else if (e.k === 'resize' || e.k === 'intersect') observed(e.id, e.body);
 			else if (e.k === 'scroll') {
 				if (e.id) scrolled(e.id);
@@ -184,6 +187,8 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 	startRouter(manifest, options.tabs);
 	// A tap on a notification opens its url (notificationclick's default).
 	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
+	// A deep link opens its route.
+	setLinkNavigator((path) => void goto(path).catch((err) => console.error(err)));
 	const app: NativeApp = {
 		mount(_props, state) {
 			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };
@@ -221,4 +226,5 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 }
 
 export { goto, invalidate, invalidateAll, stackURLs } from './router.svelte.js';
+export { onOpenURL, type OpenURLEvent, type OpenURLListener } from './links.js';
 export type { NativeTab } from './router.svelte.js';

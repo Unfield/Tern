@@ -87,6 +87,16 @@ type Config struct {
 	// app's provisioning profile must allow; Android gets UnifiedPush's
 	// receiver. Local notifications need no setting.
 	Push Push `json:"push"`
+	// Scheme is the app's own URL scheme, such as "shelf": a link
+	// shelf://books/3 opens the app at the route /books/3
+	// (docs/native/navigation.md).
+	Scheme string `json:"scheme"`
+	// Links are web domains, such as example.com, whose https links open
+	// the app at the same path: universal links on iOS (the Associated
+	// Domains entitlement, which the provisioning profile must allow) and
+	// App Links on Android. Each domain serves a file that says the app
+	// may open its links, which kit serves from this config.
+	Links []string `json:"links"`
 	// Modules are the app's native modules: Go packages, by import path,
 	// with an exported Module (package mobile/module). Secure storage
 	// (mobile/modules/securestorage) is always there.
@@ -118,6 +128,11 @@ type Config struct {
 		ApplicationID string `json:"applicationId"`
 		// VersionCode is the versionCode, if not Build.
 		VersionCode int `json:"versionCode"`
+		// CertFingerprints are the SHA-256 fingerprints of the
+		// certificates that sign the app (Play App Signing's and the
+		// upload key's), such as "14:6D:E9:...": kit puts them in
+		// /.well-known/assetlinks.json for mobile.links.
+		CertFingerprints []string `json:"certFingerprints"`
 		// Permissions are manifest permissions of the app's own, such as
 		// android.permission.RECORD_AUDIO.
 		Permissions []string `json:"permissions"`
@@ -281,6 +296,16 @@ func (c *Config) check(dir string) error {
 	for i, t := range c.Tabs {
 		if !strings.HasPrefix(t.Path, "/") || t.Title == "" {
 			return fmt.Errorf(`tern.json: mobile.tabs[%d]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}`, i)
+		}
+	}
+	if c.Scheme != "" {
+		if !schemeRe.MatchString(c.Scheme) || reservedSchemes[c.Scheme] {
+			return fmt.Errorf("tern.json: mobile.scheme %q: use lowercase letters, digits, +, - and ., starting with a letter, such as \"shelf\" (not http, https or another the system has)", c.Scheme)
+		}
+	}
+	for i, d := range c.Links {
+		if !domainRe.MatchString(d) {
+			return fmt.Errorf("tern.json: mobile.links[%d] %q: give a domain without https:// or a path, such as \"example.com\" or \"*.example.com\"", i, d)
 		}
 	}
 	if c.BundleID != "" && !bundleIDRe.MatchString(c.BundleID) {
@@ -516,7 +541,11 @@ type Tab struct {
 
 var (
 	bundleIDRe = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
-	identRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	// schemeRe is a URL scheme an app may claim (mobile.scheme).
+	schemeRe = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
+	// domainRe is a domain for mobile.links: a host name, or *. and one.
+	domainRe = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$`)
+	identRe  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
 // ApplicationID is the Android application ID: android.applicationId,
@@ -566,4 +595,11 @@ func (c Config) PropsJSON() string {
 		return ""
 	}
 	return string(c.Props)
+}
+
+// reservedSchemes are schemes the system or the web has: an app that
+// claimed one would take links that aren't its.
+var reservedSchemes = map[string]bool{
+	"http": true, "https": true, "file": true, "ftp": true, "mailto": true, "tel": true, "sms": true,
+	"data": true, "javascript": true, "about": true, "content": true, "intent": true, "market": true,
 }

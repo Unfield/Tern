@@ -143,7 +143,7 @@
 		<span class="muted" data-testid="unread">{notifications.filter((n) => !n.read).length} unread</span>
 	</div>
 	<div class="inline">
-		<NotificationInbox bind:notifications variant="inline" level={3} />
+		<NotificationInbox bind:notifications variant="inline" level={3} title="Inbox" />
 	</div>
 </section>
 

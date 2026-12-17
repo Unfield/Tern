@@ -9,7 +9,7 @@
 		value?: number;
 		/** How many stars. */
 		max?: number;
-		/** Half stars: a value can end in .5. */
+		/** Half stars: a value can end in .5. A tap on the star already chosen takes half a star off; arrow keys step by halves. */
 		half?: boolean;
 		/** Shows the value without letting it change, read as "Rated 4 out of 5". */
 		readonly?: boolean;
@@ -40,14 +40,19 @@
 	function pick(v: number) {
 		if (off || readonly || v === value) return;
 		value = v;
+		hover = null;
 		onchange?.(v);
 	}
+	// What a tap on star n picks: n, or with half stars n - 0.5 once n is chosen.
+	const next = (n: number) => (half && value === n ? n - 0.5 : n);
 </script>
 
 {#snippet star(n: number)}
-	<svg class="empty" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.23l-5.66 2.98 1.08-6.3L2.85 9.45l6.32-.92z" /></svg>
-	<span class="full" style:width="{fill(n) * 100}%" aria-hidden="true">
-		<svg viewBox="0 0 24 24"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.23l-5.66 2.98 1.08-6.3L2.85 9.45l6.32-.92z" /></svg>
+	<span class="art">
+		<svg class="empty" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.23l-5.66 2.98 1.08-6.3L2.85 9.45l6.32-.92z" /></svg>
+		<span class="full" style:width="{fill(n) * 100}%" aria-hidden="true">
+			<svg viewBox="0 0 24 24"><path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.23l-5.66 2.98 1.08-6.3L2.85 9.45l6.32-.92z" /></svg>
+		</span>
 	</span>
 {/snippet}
 
@@ -72,10 +77,12 @@
 		{#each stars as n (n)}
 			<span class="star">
 				{@render star(n)}
-				{#each half ? [n - 0.5, n] : [n] as v (v)}
-					<label class="hit" class:left={half && v % 1 !== 0} class:right={half && v % 1 === 0} onpointerenter={() => !off && (hover = v)}>
+				<!-- One target per star, at least 24px: the radio a tap picks is on top. -->
+				<label class="hit" onpointerenter={() => !off && (hover = next(n))}>
+					{#each half ? [n - 0.5, n] : [n] as v (v)}
 						<input
 							type="radio"
+							class:top={v === next(n)}
 							{name}
 							value={v}
 							checked={value === v}
@@ -84,8 +91,8 @@
 							aria-label={words(v)}
 							onchange={() => pick(v)}
 						/>
-					</label>
-				{/each}
+					{/each}
+				</label>
 			</span>
 		{/each}
 	</div>
@@ -95,7 +102,7 @@
 	.tern-rating {
 		--star: 20px;
 		display: inline-flex;
-		gap: 2px;
+		gap: 0;
 		vertical-align: middle;
 		color: var(--tern-warning);
 	}
@@ -106,11 +113,26 @@
 		--star: 28px;
 		gap: 4px;
 	}
+	/* A star's cell is at least 24px, a target a finger can hit; the star sits in its middle. */
 	.star {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: max(24px, var(--star));
+		height: max(24px, var(--star));
+	}
+	.art {
 		position: relative;
 		display: block;
 		width: var(--star);
 		height: var(--star);
+	}
+	.readonly .star {
+		width: var(--star);
+		height: var(--star);
+	}
+	.readonly {
+		gap: 2px;
 	}
 	svg {
 		display: block;
@@ -144,12 +166,6 @@
 		right: 0;
 		cursor: pointer;
 	}
-	.hit.left {
-		right: 50%;
-	}
-	.hit.right {
-		left: 50%;
-	}
 	input {
 		position: absolute;
 		inset: 0;
@@ -158,6 +174,13 @@
 		margin: 0;
 		opacity: 0;
 		cursor: inherit;
+		pointer-events: none;
+		/* The star around it shows the focus. */
+		outline: none;
+	}
+	input.top {
+		z-index: 1;
+		pointer-events: auto;
 	}
 	.star:has(input:focus-visible) {
 		border-radius: 4px;

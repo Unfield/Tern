@@ -72,7 +72,20 @@
 	const allDay = $derived(segments(placed.filter((p) => p.spans), days));
 	const lo = $derived(Math.max(0, Math.min(23, Math.floor(startHour))));
 	const hi = $derived(Math.max(lo + 1, Math.min(24, Math.ceil(endHour))));
-	const ROW = 12; // pixels per quarter hour
+	// Pixels per quarter hour: an event is at least half an hour (columns()
+	// gives short ones that), so it is at least 26px tall, enough to tap.
+	const ROW = 13;
+	// A day column's width, to stack overlapping events instead of placing
+	// them side by side when they would be too narrow to tap. 0 natively,
+	// where elements have no measured width: side by side.
+	let bodyWidth = $state(0);
+	const colWidth = $derived(bodyWidth > 0 ? (bodyWidth - 56) / days.length : 0);
+	const TAP = 28;
+	/** A narrow column's events overlap, each indented a little more, at least TAP wide. */
+	function indent(col: number, cols: number): number | null {
+		if (!colWidth || cols < 2 || colWidth / cols >= TAP) return null;
+		return Math.max(0, Math.floor((col * (colWidth - TAP)) / (cols - 1)));
+	}
 	const quarters = $derived((hi - lo) * 4);
 	const halfHours = $derived((hi - lo) * 2);
 	const timed = $derived(
@@ -106,14 +119,15 @@
 	};
 	const longDay = (d: ISODate) => format(d, locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 	const shortDay = (d: ISODate) => format(d, locale, { month: 'short', day: 'numeric' });
-	function describe(p: Placed): string {
+	/** When an event is, read after its title: the title is the visible text, and so the start of its name. */
+	function when(p: Placed): string {
 		if (p.allDay) {
-			const when = p.startDay === p.endDay ? longDay(p.startDay) : `${shortDay(p.startDay)} – ${shortDay(p.endDay)}`;
-			return `${p.event.title}, ${when}, ${tb('tern.ui.eventCalendar.allDay')}`;
+			const days = p.startDay === p.endDay ? longDay(p.startDay) : `${shortDay(p.startDay)} – ${shortDay(p.endDay)}`;
+			return `, ${days}, ${tb('tern.ui.eventCalendar.allDay')}`;
 		}
 		const start = `${longDay(p.startDay)}, ${formatTime(p.startMin, locale, h12)}`;
 		const end = p.endDay === p.startDay ? formatTime(p.endMin % 1440, locale, h12) : `${shortDay(p.endDay)}, ${formatTime(p.endMin % 1440, locale, h12)}`;
-		return `${p.event.title}, ${start} – ${end}`;
+		return `, ${start} – ${end}`;
 	}
 
 	function move(n: number) {
@@ -225,7 +239,7 @@
 				{#each weekdayNames as w (w.long)}<span>{w.short}</span>{/each}
 			</div>
 			{#each rows as row (row.days[0])}
-				<div class="week" style:grid-template-rows="1.75rem repeat({maxLanes}, 1.375rem) 1.25rem">
+				<div class="week" style:grid-template-rows="1.75rem repeat({maxLanes}, 1.5rem) 1.5rem">
 					{#each row.days as d, i (d)}
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the day's button does the same from the keyboard) -->
 						<div class="cell" class:outside={d.slice(0, 7) !== month} class:today={d === now} style:grid-column="{i + 1}" onclick={() => onslot?.({ date: d })}></div>
@@ -261,11 +275,10 @@
 							style:grid-column="{s.col + 1} / span {s.span}"
 							style:grid-row={s.lane + 2}
 							style:--event={color(s.placed)}
-							aria-label={describe(s.placed)}
 							onclick={() => onevent?.(s.placed.event)}
 						>
 							{#if !s.placed.spans}<span class="dot" aria-hidden="true"></span><span class="time" aria-hidden="true">{formatTime(s.placed.startMin, locale, h12)}</span>{/if}
-							<span class="name" aria-hidden="true">{s.placed.event.title}</span>
+							<span class="name">{s.placed.event.title}</span><span class="tern-sr-only">{when(s.placed)}</span>
 						</button>
 					{/each}
 				</div>
@@ -283,7 +296,7 @@
 				{/each}
 			</div>
 			{#if allDay.lanes > 0}
-				<div class="allday" style:grid-template-columns={cols} style:grid-template-rows="repeat({allDay.lanes}, 1.375rem)">
+				<div class="allday" style:grid-template-columns={cols} style:grid-template-rows="repeat({allDay.lanes}, 1.5rem)">
 					<span class="gutter-label" style:grid-row="1 / -1">{tb('tern.ui.eventCalendar.allDay')}</span>
 					{#each allDay.segments as s (`${s.placed.event.id}`)}
 						<button
@@ -294,15 +307,15 @@
 							style:grid-column="{s.col + 2} / span {s.span}"
 							style:grid-row={s.lane + 1}
 							style:--event={color(s.placed)}
-							aria-label={describe(s.placed)}
 							onclick={() => onevent?.(s.placed.event)}
 						>
-							<span class="name" aria-hidden="true">{s.placed.event.title}</span>
+							<span class="name">{s.placed.event.title}</span><span class="tern-sr-only">{when(s.placed)}</span>
 						</button>
 					{/each}
 				</div>
 			{/if}
-			<div class="body" bind:this={body}>
+			<!-- Events are as tall as they last: sizes differ on purpose (data-mixed-sizes, for the gallery's row checks). -->
+			<div class="body" bind:this={body} bind:clientWidth={bodyWidth} data-mixed-sizes>
 				<div class="hours" style:grid-template-columns={cols} style:grid-template-rows="repeat({quarters}, {ROW}px)">
 					{#each Array.from({ length: hi - lo }, (_, i) => lo + i) as h (h)}
 						<span class="hour" style:grid-row="{(h - lo) * 4 + 1} / span 4">{h === lo ? '' : hourLabel(h)}</span>
@@ -325,18 +338,21 @@
 							{/each}
 							{#each t.slots as s (`${s.placed.event.id}`)}
 								{@const span = Math.max(1, Math.floor(t.width / s.cols))}
+								{@const inset = indent(s.col, s.cols)}
+								{@const minutes = s.placed.endMin - s.placed.startMin}
 								<button
 									type="button"
 									class="event block"
-									class:short={s.to - s.from < 30}
+									class:short={minutes < 30}
+									class:stacked={inset !== null}
 									style:grid-row="{Math.floor((s.from - lo * 60) / 15) + 1} / {Math.max(Math.floor((s.from - lo * 60) / 15) + 2, Math.ceil((s.to - lo * 60) / 15) + 1)}"
-									style:grid-column="{s.col * span + 1} / span {span}"
+									style:grid-column={inset === null ? `${s.col * span + 1} / span ${span}` : '1 / -1'}
+									style:margin-left={inset === null ? undefined : `${inset}px`}
 									style:--event={color(s.placed)}
-									aria-label={describe(s.placed)}
 									onclick={() => onevent?.(s.placed.event)}
 								>
-									<span class="name" aria-hidden="true">{s.placed.event.title}</span>
-									{#if s.to - s.from >= 45}<span class="time" aria-hidden="true">{formatTime(s.placed.startMin, locale, h12)} – {formatTime(s.placed.endMin % 1440, locale, h12)}</span>{/if}
+									<span class="name">{s.placed.event.title}</span><span class="tern-sr-only">{when(s.placed)}</span>
+									{#if minutes >= 45}<span class="time" aria-hidden="true">{formatTime(s.placed.startMin, locale, h12)} – {formatTime(s.placed.endMin % 1440, locale, h12)}</span>{/if}
 								</button>
 							{/each}
 							{#if t.day === now && nowMin >= lo * 60 && nowMin < hi * 60}
@@ -675,6 +691,11 @@
 		font-variant-numeric: tabular-nums;
 	}
 	/* Under half an hour: one small line. */
+	/* Overlapping events in a narrow column: each a little further in, over the one before. */
+	.block.stacked {
+		margin-right: 1px;
+		box-shadow: -1px 0 0 var(--tern-surface);
+	}
 	.block.short {
 		justify-content: center;
 		margin-block: 0;

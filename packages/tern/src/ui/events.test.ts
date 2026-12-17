@@ -59,6 +59,16 @@ describe('events', () => {
 		expect(by('c')).toMatchObject({ col: 0, cols: 2 });
 		expect(by('d')).toMatchObject({ col: 0, cols: 1 });
 	});
+	it('gives short events half an hour, so they are tall enough to tap', () => {
+		const day = '2026-12-17';
+		const slots = columns(
+			[p({ title: 'standup', start: `${day}T09:30`, end: `${day}T09:45` }), p({ title: 'call', start: `${day}T09:45`, end: `${day}T10:00` })],
+			day
+		);
+		expect(slots[0]).toMatchObject({ from: 570, to: 600, col: 0, cols: 2 });
+		expect(slots[1]).toMatchObject({ from: 585, to: 615, col: 1, cols: 2 });
+		expect(columns([p({ title: 'x', start: `${day}T09:30`, end: `${day}T09:45` })], day, 15)[0]).toMatchObject({ to: 585 });
+	});
 	it('finds a grid fine enough for every cluster', () => {
 		expect(lcm([1, 2, 3])).toBe(6);
 		expect(lcm([4, 6])).toBe(12);

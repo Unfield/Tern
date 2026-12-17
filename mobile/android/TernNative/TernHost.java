@@ -1305,6 +1305,13 @@ public final class TernHost {
                     }
                     break;
                 }
+                case "select": {
+                    // setSelectionRange or select() on a text field.
+                    TernScreen s = screens.get(p.s);
+                    View v = s == null || p.k == null ? null : s.views.get(p.k);
+                    if (v instanceof EditText) TernKeys.select((EditText) v, p.arg);
+                    break;
+                }
                 case "focus": {
                     TernScreen s = screens.get(p.s);
                     View v = s == null || p.k == null ? null : s.views.get(p.k);

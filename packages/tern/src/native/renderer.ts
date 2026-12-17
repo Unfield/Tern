@@ -41,6 +41,8 @@
 //                           smooth} for an element's own scroll view (id
 //                           0: the page), {k: "into", block, inline,
 //                           smooth} to scroll an element into view
+//   [23, id, start, end]    select a text field's text from start to end
+//                           (UTF-16 offsets; end -1: to its end)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -73,7 +75,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3];
 
 let ops: (string | number)[] = [];
 
@@ -357,8 +359,27 @@ export class NativeNode {
 			height = m?.h ?? 0;
 		return { x, y, top: y, left: x, right: x + width, bottom: y + height, width, height, toJSON: () => ({ x, y, width, height }) };
 	}
-	setSelectionRange(): void {}
-	select(): void {}
+	/** Selects the field's text from start to end (the host shows it while the field has focus). */
+	setSelectionRange(start: number, end: number): void {
+		const s = Math.max(0, Math.trunc(Number(start) || 0));
+		const e = end == null ? s : Math.max(s, Math.trunc(Number(end) || 0));
+		this.selection = [s, e];
+		record([23, this.id, s, e]);
+	}
+	/** Focuses the field and selects all its text. */
+	select(): void {
+		this.focus();
+		this.selection = [0, String(this.value ?? '').length];
+		record([23, this.id, 0, -1]);
+	}
+	get selectionStart(): number {
+		return this.selection?.[0] ?? String(this.value ?? '').length;
+	}
+	get selectionEnd(): number {
+		return this.selection?.[1] ?? String(this.value ?? '').length;
+	}
+	/** The selection script set last. */
+	private selection?: [number, number];
 
 	// Constraint validation, as far as an app's own checks use it: a
 	// custom error, required, and the form's checkValidity. The native

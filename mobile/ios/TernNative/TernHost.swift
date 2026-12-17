@@ -55,6 +55,10 @@ public struct ViewSpec: Decodable, Equatable {
     public let o: String?
     public let rg: String?
     public let off: Bool?
+    // Text fields (mobile/keyboard.go): keyboard, return key, autofill,
+    // read only.
+    public let kb, ek, ac: String?
+    public let ro: Bool?
     // Gestures (TernGestures.swift): swipe actions, context menu, long
     // press, pull to refresh, drag.
     public let sw: String?
@@ -813,6 +817,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 } else {
                     s.accessibilityFocus(v)
                 }
+            case "select":
+                // setSelectionRange or select() on a text field.
+                guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k], let arg = p.arg else { continue }
+                if let f = v as? UITextField {
+                    TernKeys.select(f, arg, length: (f.text ?? "").utf16.count)
+                } else if let t = v as? UITextView {
+                    TernKeys.select(t, arg, length: t.text.utf16.count)
+                }
             case "announce":
                 announce(p.title ?? "", assertive: p.type == "assertive")
             case "open":
@@ -1094,6 +1106,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         // Wait for a composition (IME, marked text) to end.
         guard sender.markedTextRange == nil else { return }
         host?.send(sender.node, "input", ["value": sender.text ?? ""])
+    }
+
+    /// readonly: no keyboard, no editing.
+    public func textFieldShouldBeginEditing(_ field: UITextField) -> Bool {
+        !((field as? TernField)?.readOnly ?? false)
     }
 
     public func textFieldDidBeginEditing(_ field: UITextField) {
@@ -1536,23 +1553,24 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             f.textColor = color(s.fg)
             f.placeholder = s.ph
             f.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            f.keyboardType = TernKeys.keyboard(s.kb)
             switch s.it {
-            case "number": f.keyboardType = .decimalPad
-            case "email":
-                f.keyboardType = .emailAddress
+            case "email", "url", "password":
                 f.autocapitalizationType = .none
                 f.autocorrectionType = .no
-                f.textContentType = .username
-            case "url":
-                f.keyboardType = .URL
-                f.autocapitalizationType = .none
-                f.autocorrectionType = .no
-            case "password":
-                f.autocapitalizationType = .none
-                f.autocorrectionType = .no
-                f.textContentType = .password
-            default: f.keyboardType = .default
+            default:
+                let plain = s.kb == "numeric" || s.kb == "decimal" || s.kb == "tel"
+                f.autocapitalizationType = plain ? .none : .sentences
+                f.autocorrectionType = plain || s.ac == "off" ? .no : .default
             }
+            // autocomplete first; the type's guess without one.
+            if s.ac != nil {
+                f.textContentType = TernKeys.content(s.ac)
+            } else {
+                f.textContentType = s.it == "email" ? .username : s.it == "password" ? .password : nil
+            }
+            f.returnKeyType = TernKeys.returnKey(s.ek, .done)
+            f.readOnly = s.ro == true
             f.isSecureTextEntry = s.it == "password"
             // Only a value Go changed: what the user types is already
             // there, and setting it again would move the caret.
@@ -1568,7 +1586,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // As for a text field: only a value Go changed.
             let value = s.s ?? ""
             if a.text != value && a.markedTextRange == nil { a.text = value }
-            a.isEditable = s.off != true
+            a.isEditable = s.off != true && s.ro != true
+            a.keyboardType = TernKeys.keyboard(s.kb)
+            a.returnKeyType = TernKeys.returnKey(s.ek, .default)
+            if s.ac != nil { a.textContentType = TernKeys.content(s.ac) }
             a.updateHint()
         case let sel as TernSelect:
             sel.label.font = host.font(s.f, s.z ?? 16)

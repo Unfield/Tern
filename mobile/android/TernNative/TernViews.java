@@ -137,18 +137,25 @@ final class TernField extends EditText implements TernView {
     @Override public String label() { return getHint() == null ? "" : getHint().toString(); }
     @Override public boolean checked() { return false; }
 
+    /** The keyboard (View.kb) and autofill (View.ac) the field has. */
+    String keys = "", auto = "";
+
     void setType(String t) {
+        setType(t, "", "");
+    }
+
+    void setType(String t, String kb, String ac) {
         if (t == null) t = "";
-        if (t.equals(type)) return;
+        if (kb == null) kb = "";
+        if (ac == null) ac = "";
+        if (t.equals(type) && kb.equals(keys) && ac.equals(auto)) return;
         type = t;
+        keys = kb;
+        auto = ac;
         int in;
         switch (t) {
-            case "number": in = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED; break;
-            case "email": in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; break;
-            case "url": in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI; break;
             case "password": in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD; break;
-            case "tel": in = InputType.TYPE_CLASS_PHONE; break;
-            default: in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+            default: in = TernKeys.inputType(kb, t, ac);
         }
         // setSingleLine replaces the transformation method, so it goes
         // first: after it, setInputType's password masking would be lost
@@ -161,8 +168,81 @@ final class TernField extends EditText implements TernView {
         setTransformationMethod(t.equals("password") ? PasswordTransformationMethod.getInstance() : null);
         if (face != null) setTypeface(face);
         if (start >= 0 && end >= 0 && end <= length()) setSelection(start, end);
-        if (t.equals("email")) setAutofillHints(View.AUTOFILL_HINT_USERNAME);
+        String hint = TernKeys.autofill(ac);
+        if (!ac.isEmpty()) {
+            if (hint != null) setAutofillHints(hint);
+            setImportantForAutofill(hint == null ? View.IMPORTANT_FOR_AUTOFILL_NO : View.IMPORTANT_FOR_AUTOFILL_YES);
+        } else if (t.equals("email")) setAutofillHints(View.AUTOFILL_HINT_USERNAME);
         else if (t.equals("password")) setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+    }
+}
+
+/** Keyboards: what a text field's View.kb, ek and ac ask for (mobile/keyboard.go). */
+final class TernKeys {
+    private TernKeys() {}
+
+    static int inputType(String kb, String type, String ac) {
+        switch (kb) {
+            case "numeric": return InputType.TYPE_CLASS_NUMBER;
+            case "decimal": return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | ("number".equals(type) ? InputType.TYPE_NUMBER_FLAG_SIGNED : 0);
+            case "tel": return InputType.TYPE_CLASS_PHONE;
+            case "email": return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+            case "url": return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+            case "none": return InputType.TYPE_NULL;
+            default:
+                if ("off".equals(ac)) return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+                if ("one-time-code".equals(ac)) return InputType.TYPE_CLASS_NUMBER;
+                return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+        }
+    }
+
+    /** The IME action for enterkeyhint; fallback without one. */
+    static int imeAction(String ek, int fallback) {
+        if (ek == null) return fallback;
+        switch (ek) {
+            case "enter": return EditorInfo.IME_ACTION_UNSPECIFIED;
+            case "done": return EditorInfo.IME_ACTION_DONE;
+            case "go": return EditorInfo.IME_ACTION_GO;
+            case "next": return EditorInfo.IME_ACTION_NEXT;
+            case "previous": return EditorInfo.IME_ACTION_PREVIOUS;
+            case "search": return EditorInfo.IME_ACTION_SEARCH;
+            case "send": return EditorInfo.IME_ACTION_SEND;
+            default: return fallback;
+        }
+    }
+
+    /** The autofill hint for autocomplete's token; null for off or one Android has none for. */
+    static String autofill(String ac) {
+        switch (ac) {
+            case "username": return View.AUTOFILL_HINT_USERNAME;
+            case "current-password": case "new-password": return View.AUTOFILL_HINT_PASSWORD;
+            case "email": return View.AUTOFILL_HINT_EMAIL_ADDRESS;
+            case "name": return View.AUTOFILL_HINT_NAME;
+            case "tel": case "tel-national": return View.AUTOFILL_HINT_PHONE;
+            case "street-address": return View.AUTOFILL_HINT_POSTAL_ADDRESS;
+            case "postal-code": return View.AUTOFILL_HINT_POSTAL_CODE;
+            case "cc-number": return View.AUTOFILL_HINT_CREDIT_CARD_NUMBER;
+            case "cc-csc": return View.AUTOFILL_HINT_CREDIT_CARD_SECURITY_CODE;
+            case "cc-exp": return View.AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DATE;
+            case "one-time-code": return "smsOTPCode";
+            default: return null;
+        }
+    }
+
+    /** Selects an EditText's text from start to end (-1: its end). */
+    static void select(android.widget.EditText v, String arg) {
+        if (arg == null) return;
+        String[] f = arg.split(" ");
+        if (f.length != 2) return;
+        try {
+            int n = v.length();
+            int start = Math.min(Math.max(0, Integer.parseInt(f[0])), n);
+            int end = Integer.parseInt(f[1]);
+            end = end < 0 ? n : Math.min(Math.max(start, end), n);
+            v.setSelection(start, end);
+        } catch (NumberFormatException ignored) {
+            // Not from Go.
+        }
     }
 }
 
@@ -292,6 +372,26 @@ final class TernSlider extends SeekBar implements TernView {
     boolean applying, tracking;
 
     TernSlider(Context c) { super(c); }
+
+    private float downX, downY;
+
+    /** A sideways drag is the slider's: the scroll views around it don't take it. */
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = ev.getX();
+                downY = ev.getY();
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                float dx = Math.abs(ev.getX() - downX), dy = Math.abs(ev.getY() - downY);
+                if (dx > dy && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                break;
+            }
+            default:
+        }
+        return super.onTouchEvent(ev);
+    }
 
     @Override public String key() { return key; }
     @Override public int node() { return node; }
@@ -625,6 +725,48 @@ final class TernShape extends View implements TernView {
     }
 }
 
+/** Touches on sliders and drags in scroll views. */
+final class Touches {
+    private Touches() {}
+
+    /**
+     * slider reports whether a touch going down in sv lands on a slider
+     * or on a box with a drag (Tern UI's Slider, a pointer-driven
+     * control). A scroll view still flinging takes such a touch to stop
+     * the fling, so the first drag after a scroll was lost: instead the
+     * fling stops and the touch goes to the control.
+     */
+    static boolean slider(android.widget.FrameLayout sv, MotionEvent ev) {
+        if (ev.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
+        if (!drags(sv, ev.getX() + sv.getScrollX(), ev.getY() + sv.getScrollY())) return false;
+        // A scroll by nothing replaces the fling: the content stays put.
+        if (sv instanceof ScrollView) ((ScrollView) sv).smoothScrollBy(0, 0);
+        else if (sv instanceof HorizontalScrollView) ((HorizontalScrollView) sv).smoothScrollBy(0, 0);
+        return true;
+    }
+
+    /**
+     * drags reports whether a view at x, y in g's content takes drags
+     * itself. Like AbsLayout's dispatch it looks past boxes that don't
+     * clip for children outside them; it doesn't ask which view is on
+     * top, as the worst a wrong answer does is stop a fling.
+     */
+    private static boolean drags(android.view.ViewGroup g, float x, float y) {
+        for (int i = g.getChildCount() - 1; i >= 0; i--) {
+            View c = g.getChildAt(i);
+            if (c.getVisibility() != View.VISIBLE) continue;
+            float cx = x - c.getLeft() - c.getTranslationX(), cy = y - c.getTop() - c.getTranslationY();
+            boolean inside = cx >= 0 && cy >= 0 && cx < c.getWidth() && cy < c.getHeight();
+            if (inside && c instanceof TernSlider) return true;
+            if (!(c instanceof AbsLayout)) continue;
+            AbsLayout l = (AbsLayout) c;
+            if (inside && l.hook instanceof Gestures.Row && ((Gestures.Row) l.hook).pan) return true;
+            if ((inside || !l.clip) && drags(l, cx + c.getScrollX(), cy + c.getScrollY())) return true;
+        }
+        return false;
+    }
+}
+
 /** A scroll view: TernScroll (vertical) and TernHScroll (horizontal). */
 interface Scroller extends TernView {
     AbsLayout content();
@@ -643,6 +785,7 @@ final class TernScroll extends ScrollView implements Scroller {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (Touches.slider(this, ev)) return false;
         return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
     }
 
@@ -687,6 +830,7 @@ final class PageScroll extends ScrollView {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (Touches.slider(this, ev)) return false;
         return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
     }
 

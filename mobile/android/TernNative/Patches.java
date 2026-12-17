@@ -42,6 +42,10 @@ final class Spec {
     int ax, lv;
     String u, fit, o, rg;
     boolean off;
+    /** Text fields (mobile/keyboard.go): keyboard, return key, autofill,
+     * read only. */
+    String kb, ek, ac;
+    boolean ro;
     /** Swipe actions and context menu items (mobile.View.Swipe, Menu);
      * lp: a contextmenu listener; rf: the node pull to refresh fires on;
      * pan: pointer listeners for a drag. */
@@ -210,6 +214,10 @@ final class Patch {
                 case "o": s.o = r.nextString(); break;
                 case "rg": s.rg = r.nextString(); break;
                 case "off": s.off = r.nextBoolean(); break;
+                case "kb": s.kb = r.nextString(); break;
+                case "ek": s.ek = r.nextString(); break;
+                case "ac": s.ac = r.nextString(); break;
+                case "ro": s.ro = r.nextBoolean(); break;
                 case "sw": s.sw = r.nextString(); break;
                 case "cm": s.cm = r.nextString(); break;
                 case "lp": s.lp = r.nextBoolean(); break;

@@ -176,6 +176,12 @@ public final class TernField: UITextField, TernView {
     public var key = ""
     public var node = 0
     var padding = UIEdgeInsets.zero
+    /// readonly: it shows its text and takes no editing.
+    var readOnly = false
+    /// opacity: 0 over drawn boxes, as InputOTP's: it still takes taps.
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
+    }
     public override func textRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
     public override func editingRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
     public override func placeholderRect(forBounds bounds: CGRect) -> CGRect { bounds.inset(by: padding) }
@@ -403,6 +409,9 @@ public final class TernImages: NSObject, URLSessionTaskDelegate {
 public final class TernTextArea: UITextView, TernView {
     public var key = ""
     public var node = 0
+    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
+    }
     let hint = UILabel()
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
@@ -568,5 +577,83 @@ public final class TernDate: UIDatePicker, TernView {
     func string() -> String {
         shown = formatter().string(from: date)
         return shown
+    }
+}
+
+/// Keyboards: what a text field's View.kb, ek and ac ask for
+/// (mobile/keyboard.go), with the type's defaults where they say nothing.
+enum TernKeys {
+    static func keyboard(_ kb: String?) -> UIKeyboardType {
+        switch kb {
+        case "numeric": return .numberPad
+        case "decimal": return .decimalPad
+        case "tel": return .phonePad
+        case "email": return .emailAddress
+        case "url": return .URL
+        case "search": return .webSearch
+        default: return .default
+        }
+    }
+
+    static func returnKey(_ ek: String?, _ fallback: UIReturnKeyType) -> UIReturnKeyType {
+        switch ek {
+        case "enter": return .default
+        case "done": return .done
+        case "go": return .go
+        case "next": return .next
+        case "previous": return .default
+        case "search": return .search
+        case "send": return .send
+        default: return fallback
+        }
+    }
+
+    /// The text content type for autocomplete's token; nil for off or one
+    /// UIKit has none for.
+    static func content(_ ac: String?) -> UITextContentType? {
+        switch ac {
+        case "username": return .username
+        case "current-password": return .password
+        case "new-password": return .newPassword
+        case "one-time-code": return .oneTimeCode
+        case "email": return .emailAddress
+        case "name": return .name
+        case "given-name": return .givenName
+        case "additional-name": return .middleName
+        case "family-name": return .familyName
+        case "honorific-prefix": return .namePrefix
+        case "honorific-suffix": return .nameSuffix
+        case "nickname": return .nickname
+        case "organization": return .organizationName
+        case "organization-title": return .jobTitle
+        case "street-address": return .fullStreetAddress
+        case "address-line1": return .streetAddressLine1
+        case "address-line2": return .streetAddressLine2
+        case "address-level2": return .addressCity
+        case "address-level1": return .addressState
+        case "postal-code": return .postalCode
+        case "country-name", "country": return .countryName
+        case "tel", "tel-national": return .telephoneNumber
+        case "url": return .URL
+        case "cc-number": return .creditCardNumber
+        case "cc-name": return .creditCardName
+        case "cc-csc": return .creditCardSecurityCode
+        case "cc-exp": return .creditCardExpiration
+        case "bday": return .birthdate
+        default: return nil
+        }
+    }
+
+    /// Selects a text input's text from start to end (-1: its end), in
+    /// UTF-16 offsets.
+    static func select(_ v: UITextInput, _ arg: String, length: Int) {
+        let f = arg.split(separator: " ").compactMap { Int($0) }
+        guard f.count == 2 else { return }
+        let start = min(max(0, f[0]), length)
+        let end = f[1] < 0 ? length : min(max(start, f[1]), length)
+        guard let a = v.position(from: v.beginningOfDocument, offset: start),
+            let b = v.position(from: v.beginningOfDocument, offset: end)
+        else { return }
+        v.selectedTextRange = v.textRange(from: a, to: b)
     }
 }

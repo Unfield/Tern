@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1082,6 +1083,14 @@ func (a *App) apply(ops []op) error {
 			a.out = append(a.out, Patch{Op: "device", N: id, Title: str(2), Arg: str(3)})
 		case 22:
 			a.scrollOp(id, str(2))
+		case 23:
+			// A text field's selection, which the host shows (end -1: to
+			// the end of its text).
+			if n := a.nodes[id]; n != nil {
+				if sc := a.screenOf(n); sc != nil {
+					a.out = append(a.out, Patch{Op: "select", S: sc.id, Key: elemKey(id), Arg: strconv.Itoa(num(2)) + " " + strconv.Itoa(num(3))})
+				}
+			}
 		}
 	}
 	return nil

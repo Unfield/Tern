@@ -16,6 +16,8 @@ test: ## Run Go tests with the race detector
 	go test -race -count=1 ./...
 	# Tern Native: the compiled bundle and QuickJS make the same views.
 	cd examples/native-todo && go test -count=1 ./core/
+	# The client package's unit tests (vitest), as CI runs them.
+	cd packages/tern && pnpm test
 	# tern.land's docs: every page renders, links between pages resolve.
 	cd website && go test -count=1 ./internal/docs/
 

@@ -444,6 +444,26 @@ describe('native renderer: top layer and DOM helpers', () => {
 		}
 	});
 
+	it("reads the user's selection from Go, else script's, else the end", () => {
+		const g = globalThis as Record<string, unknown>;
+		const old = g.__tern_host;
+		let sel = '';
+		g.__tern_host = (...args: unknown[]) => (args[0] === 'selection' ? sel : undefined);
+		try {
+			const i = element('input');
+			i.setAttribute('value', 'Hallo Welt');
+			expect([i.selectionStart, i.selectionEnd]).toEqual([10, 10]);
+			i.setSelectionRange(1, 3);
+			expect([i.selectionStart, i.selectionEnd]).toEqual([1, 3]);
+			sel = '6 10';
+			expect([i.selectionStart, i.selectionEnd]).toEqual([6, 10]);
+			sel = '6 99';
+			expect(i.selectionEnd).toBe(10);
+		} finally {
+			g.__tern_host = old;
+		}
+	});
+
 	it('validates as the DOM does: a custom error, required, a form', () => {
 		const f = element('form');
 		const i = element('input');

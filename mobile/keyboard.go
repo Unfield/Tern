@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -55,4 +56,30 @@ func autofillToken(a string) string {
 		t = f[len(f)-2]
 	}
 	return t
+}
+
+// The user's selection in a text field. The hosts send selectionEvent
+// with {"start", "end"} (UTF-16 offsets) whenever the selection or the
+// caret moves; Go keeps it without calling the app, and the renderer's
+// selectionStart and selectionEnd ask for it (the host function's
+// "selection"). Script's setSelectionRange (operation 23) sets it too,
+// and a value set by script forgets it, as the caret goes to the end.
+const selectionEvent = "tern:selection"
+
+// setSelection keeps element id's selection.
+func (a *App) setSelection(id, start, end int) {
+	if a.selections == nil {
+		a.selections = map[int][2]int{}
+	}
+	a.selections[id] = [2]int{start, end}
+}
+
+// selectionOf answers "selection": "start end", or "" when the user
+// hasn't selected in the field.
+func (a *App) selectionOf(id int) string {
+	s, ok := a.selections[id]
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(s[0]) + " " + strconv.Itoa(s[1])
 }

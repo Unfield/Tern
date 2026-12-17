@@ -1170,6 +1170,26 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
     }
 
+    // The user's selection: Go keeps it for selectionStart and
+    // selectionEnd (mobile/keyboard.go), without calling the app.
+    private var sentSelection: (Int, Int, Int) = (0, -1, -1)
+
+    private func selectionChanged(_ node: Int, _ v: UITextInput) {
+        guard node != 0, let r = v.selectedTextRange else { return }
+        let a = v.offset(from: v.beginningOfDocument, to: r.start), b = v.offset(from: v.beginningOfDocument, to: r.end)
+        guard sentSelection != (node, a, b) else { return }
+        sentSelection = (node, a, b)
+        _ = host?.send(node, "tern:selection", ["start": a, "end": b])
+    }
+
+    public func textFieldDidChangeSelection(_ field: UITextField) {
+        if let f = field as? TernField { selectionChanged(f.node, f) }
+    }
+
+    public func textViewDidChangeSelection(_ tv: UITextView) {
+        if let a = tv as? TernTextArea { selectionChanged(a.node, a) }
+    }
+
     public func textViewDidBeginEditing(_ tv: UITextView) {
         if let a = tv as? TernTextArea { host?.send(a.node, "focus") }
     }

@@ -44,7 +44,7 @@ The file input and the pickers it opens are covered in [Device APIs](device-apis
 | `autocomplete` | What autofill offers: the field name (the last token, such as `current-password` in `section-login current-password`) becomes iOS's text content type and Android's autofill hint, for the common names (`username`, `current-password`, `new-password`, `one-time-code`, `email`, `name` and its parts, addresses, `postal-code`, `tel`, `url`, card fields, `bday`). `off` turns autocorrection off and, on Android, autofill. Names a platform has no type for are ignored. |
 | `readonly` | The field shows its text and doesn't edit: no keyboard comes up. Its value is still posted. |
 
-Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field, and `selectionStart` and `selectionEnd` read back what script set last. A field Go fills shows the start of its text when it isn't being edited.
+Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field. `selectionStart` and `selectionEnd` read the field's selection, or its caret, as the user left it or script set it last, in UTF-16 offsets as in browsers. The hosts tell Go about every move of the selection; Go keeps it and answers when script asks, so moving the caret doesn't run the app's JavaScript. A value set by script puts them at the end of the new text. A field Go fills shows the start of its text when it isn't being edited.
 
 Hidden inputs (`type="hidden"`) take no space and are posted with their form.
 
@@ -155,4 +155,4 @@ The page's CSS styles the control's box: size, margin, padding, border, `border-
 - `<input type="color">`'s `list` (suggested colors) and `alpha`; Android's color dialog is the host's own palette, not a full color picker.
 - `<select multiple>` with `size` (a list box drawn in the page): it is always a button with a menu.
 - Built-in validation beyond `required`, and blocking a submit on invalid fields.
-- `selectionStart` and `selectionEnd` don't follow what the user selects, only what script set; `setSelectionRange()`'s `direction` is ignored.
+- `setSelectionRange()`'s `direction` is ignored, and `selectionDirection` isn't there; no `selectionchange` event fires.

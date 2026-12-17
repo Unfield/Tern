@@ -243,6 +243,8 @@ type App struct {
 	pressed, focused        int
 	// scriptFocus is the element script focused last, until it blurs.
 	scriptFocus int
+	// selections are text fields' selections, by element (keyboard.go).
+	selections map[int][2]int
 	// observed are the elements ResizeObserver and IntersectionObserver
 	// observe, by the app's key (observe.go).
 	observed map[int]*observation
@@ -344,6 +346,7 @@ func build(o Options) (*App, error) {
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall
+	a.rt.selection = a.selectionOf
 	return a, nil
 }
 
@@ -475,6 +478,14 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 		}
 	}
 	switch typ {
+	case selectionEvent:
+		// The user's selection: kept for selectionStart, the app isn't
+		// called.
+		var d struct{ Start, End int }
+		if json.Unmarshal([]byte(detail), &d) == nil && d.Start >= 0 && d.End >= d.Start {
+			a.setSelection(id, d.Start, d.End)
+		}
+		return nil, nil
 	case activeEvent:
 		// A finger went down on a tappable element, or up: the styles
 		// change, and a link's page starts loading its data (the router's
@@ -1036,6 +1047,8 @@ func (a *App) apply(ops []op) error {
 				k := a.intern(str(2))
 				setAttr(n, k, strings.Clone(str(3)))
 				switch k {
+				case "value":
+					delete(a.selections, id)
 				case "id", "for":
 					a.indexID(n, k, str(3))
 				case "role", "aria-live":
@@ -1136,6 +1149,11 @@ func (a *App) apply(ops []op) error {
 			// A text field's selection, which the host shows (end -1: to
 			// the end of its text).
 			if n := a.nodes[id]; n != nil {
+				if s, e := num(2), num(3); e >= s {
+					a.setSelection(id, s, e)
+				} else {
+					delete(a.selections, id) // to its end: the renderer knows the length
+				}
 				if sc := a.screenOf(n); sc != nil {
 					a.out = append(a.out, Patch{Op: "select", S: sc.id, Key: elemKey(id), Arg: strconv.Itoa(num(2)) + " " + strconv.Itoa(num(3))})
 				}

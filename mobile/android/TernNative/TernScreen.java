@@ -208,6 +208,15 @@ public final class TernScreen extends FrameLayout {
 
     void send(int node, String type) { host.send(node, type, null); }
 
+    /** The user's selection in a text field: Go keeps it for selectionStart (mobile/keyboard.go). */
+    private void selected(int node, int start, int end) {
+        if (node == 0) return;
+        try {
+            host.send(node, "tern:selection", new org.json.JSONObject().put("start", start).put("end", end).toString());
+        } catch (org.json.JSONException ignored) {
+        }
+    }
+
     private void send(int node, String type, String key, Object value) {
         host.send(node, type, TernHost.detail(key, value));
     }
@@ -643,6 +652,7 @@ public final class TernScreen extends FrameLayout {
             }
             case "input": {
                 TernField f = new TernField(c);
+                f.onSelect = (st, en) -> selected(f.node, st, en);
                 f.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
                     @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
@@ -687,6 +697,7 @@ public final class TernScreen extends FrameLayout {
             }
             case "textarea": {
                 TernTextArea a = new TernTextArea(c);
+                a.onSelect = (st, en) -> selected(a.node, st, en);
                 a.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence s, int x, int y, int n) {}
                     @Override public void onTextChanged(CharSequence s, int x, int y, int n) {}

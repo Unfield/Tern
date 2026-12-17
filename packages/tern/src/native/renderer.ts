@@ -380,13 +380,28 @@ export class NativeNode {
 		record([23, this.id, 0, -1]);
 	}
 	get selectionStart(): number {
-		return this.selection?.[0] ?? String(this.value ?? '').length;
+		return this.userSelection()?.[0] ?? this.selection?.[0] ?? String(this.value ?? '').length;
 	}
 	get selectionEnd(): number {
-		return this.selection?.[1] ?? String(this.value ?? '').length;
+		return this.userSelection()?.[1] ?? this.selection?.[1] ?? String(this.value ?? '').length;
 	}
 	/** The selection script set last. */
 	private selection?: [number, number];
+	/** The field's selection as Go knows it (the user's, or script's), clamped to the value; null when it knows none. */
+	private userSelection(): [number, number] | null {
+		const h = (globalThis as { __tern_host?: (...a: unknown[]) => unknown }).__tern_host;
+		if (typeof h !== 'function' || this.kind !== 'element') return null;
+		let s: unknown;
+		try {
+			s = h('selection', this.id);
+		} catch {
+			return null;
+		}
+		const m = /^(\d+) (\d+)$/.exec(String(s ?? ''));
+		if (!m) return null;
+		const n = String(this.value ?? '').length;
+		return [Math.min(Number(m[1]), n), Math.min(Number(m[2]), n)];
+	}
 
 	// A select's options. A <select multiple>'s value attribute is the
 	// selected values (an array: bind:value sets it, the host's change

@@ -131,6 +131,19 @@ final class TernField extends EditText implements TernView {
         setImeOptions(EditorInfo.IME_ACTION_DONE);
     }
 
+    /** Hears the user's selection (selectionStart and selectionEnd). */
+    java.util.function.BiConsumer<Integer, Integer> onSelect;
+    private int selStart = -1, selEnd = -1;
+
+    @Override
+    protected void onSelectionChanged(int start, int end) {
+        super.onSelectionChanged(start, end);
+        if (onSelect == null || applying || (start == selStart && end == selEnd)) return;
+        selStart = start;
+        selEnd = end;
+        onSelect.accept(Math.min(start, end), Math.max(start, end));
+    }
+
     @Override public String key() { return key; }
     @Override public int node() { return node; }
     @Override public String kind() { return "input"; }
@@ -266,6 +279,19 @@ final class TernTextArea extends EditText implements TernView {
         setMinWidth(0);
         setMinimumWidth(0);
         setHorizontallyScrolling(false);
+    }
+
+    /** Hears the user's selection (selectionStart and selectionEnd). */
+    java.util.function.BiConsumer<Integer, Integer> onSelect;
+    private int selStart = -1, selEnd = -1;
+
+    @Override
+    protected void onSelectionChanged(int start, int end) {
+        super.onSelectionChanged(start, end);
+        if (onSelect == null || applying || (start == selStart && end == selEnd)) return;
+        selStart = start;
+        selEnd = end;
+        onSelect.accept(Math.min(start, end), Math.max(start, end));
     }
 
     @Override public String key() { return key; }

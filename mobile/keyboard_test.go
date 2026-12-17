@@ -44,4 +44,29 @@ func TestFieldKeys(t *testing.T) {
 	if len(sel) != 2 || sel[0] != elemKey(mail)+" 2 5" || sel[1] != elemKey(note)+" 0 -1" {
 		t.Errorf("selections %q", sel)
 	}
+
+	// What selectionStart asks: script's selection, then the user's,
+	// which doesn't call the app; a value set by script forgets it.
+	sel1 := func(id int) any {
+		v, _ := a.rt.call([]any{"selection", id})
+		return v
+	}
+	if v := sel1(mail); v != "2 5" {
+		t.Errorf("script's selection: %v", v)
+	}
+	if v := sel1(note); v != "" {
+		t.Errorf("to the end: %v", v)
+	}
+	if out, err := a.Event(mail, selectionEvent, `{"start":1,"end":3}`); err != nil || out != nil {
+		t.Fatalf("selection event: %v, %v", out, err)
+	}
+	if v := sel1(mail); v != "1 3" {
+		t.Errorf("user's selection: %v", v)
+	}
+	if err := a.apply(parsed(t, opsOf([]any{7, mail, "value", "x"}))); err != nil {
+		t.Fatal(err)
+	}
+	if v := sel1(mail); v != "" {
+		t.Errorf("after a value: %v", v)
+	}
 }

@@ -187,7 +187,29 @@ steps.after = { state: out(), text: by('text').value, red: by('red').checked, bl
 console.log(JSON.stringify(steps));
 `,
 		);
-		const stdout = execFileSync(process.execPath, ['--conditions=svelte-custom-renderer', path.join(dir, 'run.js')], { encoding: 'utf8' });
+		// The renderer's sources import each other as './x.js', as the built
+		// package does; from the sources, Node finds './x.ts' instead.
+		fs.writeFileSync(
+			path.join(dir, 'hooks.mjs'),
+			`export async function resolve(specifier, context, next) {
+	try {
+		return await next(specifier, context);
+	} catch (err) {
+		if (specifier.startsWith('.') && specifier.endsWith('.js')) return next(specifier.slice(0, -3) + '.ts', context);
+		throw err;
+	}
+}
+`,
+		);
+		fs.writeFileSync(
+			path.join(dir, 'register.mjs'),
+			`import { register } from 'node:module';\nregister('./hooks.mjs', import.meta.url);\n`,
+		);
+		const stdout = execFileSync(
+			process.execPath,
+			['--conditions=svelte-custom-renderer', '--import', path.join(dir, 'register.mjs'), path.join(dir, 'run.js')],
+			{ encoding: 'utf8' },
+		);
 		const steps = JSON.parse(stdout.trim().split('\n').at(-1)!);
 		expect(steps.initial).toEqual({
 			state: { text: '', count: 0, done: false, color: 'red', tags: [], log: [], todos: [{ title: 'a', done: false }] },

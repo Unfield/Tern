@@ -48,6 +48,12 @@ type runtime struct {
 	files          map[string]bool
 	env            *env
 	media          func(query string) bool
+	// measure answers "measure": an element's place in the app's layout
+	// (scroll.go).
+	measure func(id int, ops string) (string, error)
+	// observe answers "observe": ResizeObserver and IntersectionObserver
+	// (observe.go).
+	observe func(args []any)
 
 	// Native modules (modules.go): how many listeners each module's event
 	// has, the Go calls waiting for the glue's answer, by their (negative)
@@ -94,6 +100,12 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 //	                  body, redirect), deliver {k: "http", id, status,
 //	                  url, headers, body} or {k: "http", id, error}
 //	"base"            the backend's URL ("" if none)
+//	"measure", id, ops an element's place and size in the layout, after
+//	                  the operations ops (JSON) the app recorded so far
+//	                  (App.measure in scroll.go)
+//	"observe", key, id, kind, options  observe element id's size
+//	                  ("resize") or visibility ("intersect"); kind ""
+//	                  stops (observe.go)
 //
 // and the device calls (deviceCall in device.go): storage, file, env and
 // media, and the native modules' (moduleCall in modules.go).
@@ -122,6 +134,17 @@ func (r *runtime) call(args []any) (any, error) {
 			return nil, fmt.Errorf("__tern_host http: %w", err)
 		}
 		return nil, r.request(req)
+	case "measure":
+		if r.measure == nil {
+			return "", nil
+		}
+		ops, _ := arg(args, 2).(string)
+		return r.measure(toInt(arg(args, 1)), ops)
+	case "observe":
+		if r.observe != nil {
+			r.observe(args)
+		}
+		return nil, nil
 	case "base":
 		if r.base == nil {
 			return "", nil

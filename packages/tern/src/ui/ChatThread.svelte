@@ -70,6 +70,18 @@
 		});
 	});
 
+	// When the thread's box changes size (the typing line comes and goes,
+	// the window resizes), it keeps to the newest message if it was there.
+	$effect(() => {
+		const el = scroller;
+		if (!el || typeof ResizeObserver === 'undefined') return;
+		const ro = new ResizeObserver(() => {
+			if (stuck) el.scrollTop = el.scrollHeight;
+		});
+		ro.observe(el);
+		return () => ro.disconnect();
+	});
+
 	async function send() {
 		const text = draft.trim();
 		if (!text || disabled || !onsend) return;

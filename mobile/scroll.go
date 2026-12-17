@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"encoding/json"
 	"math"
 
 	"golang.org/x/net/html"
@@ -147,6 +148,8 @@ func (a *App) resolveScrolls() []Patch {
 		}
 		for _, t := range ts {
 			t.sc.views.scrolled(t.id, t.x, t.y)
+			// As in a browser, a scroll from script is a scroll too.
+			a.scrollEvent(t.id)
 			p := Patch{Op: "offset", S: t.sc.id, DX: round(t.x), DY: round(t.y)}
 			if t.id != 0 {
 				p.Key = elemKey(t.id)
@@ -335,5 +338,133 @@ const keyboardPad = 8
 func (a *App) revealFocus() {
 	if a.focus != 0 && a.nodes[a.focus] != nil {
 		a.scrollReqs = append(a.scrollReqs, scrollReq{Node: a.focus, Kind: "into", Block: "nearest", Inline: "nearest", Smooth: true, Pad: keyboardPad})
+	}
+}
+
+// scrollOp is the renderer's scroll operation (22): spec is JSON.
+func (a *App) scrollOp(id int, spec string) {
+	var r scrollReq
+	if json.Unmarshal([]byte(spec), &r) != nil {
+		return
+	}
+	r.Node = id
+	switch r.Block {
+	case "start", "center", "end", "nearest":
+	default:
+		r.Block = "start"
+	}
+	switch r.Inline {
+	case "start", "center", "end", "nearest":
+	default:
+		r.Inline = "nearest"
+	}
+	if a.opts.ReducedMotion {
+		r.Smooth = false
+	}
+	a.scrollReqs = append(a.scrollReqs, r)
+}
+
+// boxMetrics is what the renderer's measure returns: an element's border
+// box on screen (X, Y, W, H), its scroll offset, the size of its
+// content, the inside of its border, and where it is in the scroll view
+// or the page it is in.
+type boxMetrics struct {
+	X  float64 `json:"x"`
+	Y  float64 `json:"y"`
+	W  float64 `json:"w"`
+	H  float64 `json:"h"`
+	SL float64 `json:"sl"`
+	ST float64 `json:"st"`
+	SW float64 `json:"sw"`
+	SH float64 `json:"sh"`
+	CW float64 `json:"cw"`
+	CH float64 `json:"ch"`
+	OL float64 `json:"ol"`
+	OT float64 `json:"ot"`
+}
+
+// measure is the host function's "measure": the operations the app
+// recorded since its last call are applied and laid out, then element
+// id (0: the top screen's page) is measured. It returns "" when the
+// element isn't laid out (not on a screen, display: none).
+func (a *App) measure(id int, ops string) (string, error) {
+	if ops != "" && ops != "[]" {
+		o, err := parseOps(ops)
+		if err != nil {
+			return "", err
+		}
+		if err := a.apply(o); err != nil {
+			return "", err
+		}
+	}
+	a.fieldTexts()
+	a.layoutScreens()
+	// Scrolls asked for before: what the app reads now is where they go.
+	a.scrollOut = append(a.scrollOut, a.resolveScrolls()...)
+	m, ok := a.metrics(a.nodes[id])
+	if !ok {
+		return "", nil
+	}
+	b, err := json.Marshal(m)
+	return string(b), err
+}
+
+// metrics measures n; nil, <html> and <body> are the page.
+func (a *App) metrics(n *html.Node) (boxMetrics, bool) {
+	if n == nil || n == a.docEl || n.Data == "html" || n.Data == "body" && n.Parent != nil && n.Parent.Parent == nil {
+		sc := a.top()
+		if n != nil && n != a.docEl {
+			sc = a.screenOf(n)
+		}
+		if sc == nil || sc.frame == nil {
+			return boxMetrics{}, false
+		}
+		off := sc.views.scrolls[0]
+		root := sc.frame
+		w := math.Max(a.width, root.X+root.Extent[2])
+		h := math.Max(a.viewH(), root.Y+root.Extent[3])
+		return boxMetrics{X: -off[0], Y: -off[1], W: a.width, H: h, SL: off[0], ST: off[1], SW: w, SH: h, CW: a.width, CH: a.viewH()}, true
+	}
+	r, ok := a.clientRect(n)
+	if !ok {
+		return boxMetrics{}, false
+	}
+	sc, path := a.framed(n)
+	f := path[len(path)-1]
+	m := boxMetrics{X: round(r[0]), Y: round(r[1]), W: round(r[2] - r[0]), H: round(r[3] - r[1])}
+	if f.Look != nil {
+		m.CW = math.Max(0, f.W-f.Border[1].Width-f.Border[3].Width)
+		m.CH = math.Max(0, f.H-f.Border[0].Width-f.Border[2].Width)
+	} else {
+		m.CW, m.CH = f.W, f.H
+	}
+	m.SW, m.SH = m.CW, m.CH
+	if scrolls(f) {
+		off := sc.views.scrolls[a.ids[f.Node]]
+		m.SL, m.ST = off[0], off[1]
+		m.SW, m.SH = math.Max(m.CW, f.ContentW), math.Max(m.CH, f.ContentH)
+	}
+	// offsetLeft and offsetTop: from the scroll view or the page it is in.
+	x, y := 0.0, 0.0
+	for i := len(path) - 1; i > 0; i-- {
+		x, y = x+path[i].X, y+path[i].Y
+		if scrolls(path[i-1]) {
+			break
+		}
+	}
+	m.OL, m.OT = round(x), round(y)
+	m.CW, m.CH, m.SW, m.SH = round(m.CW), round(m.CH), round(m.SW), round(m.SH)
+	return m, true
+}
+
+// scrollEvent tells the app that the host scrolled node id's scroll
+// view (0: the page), when it listens to scroll there.
+func (a *App) scrollEvent(id int) {
+	listens := a.listens[id]
+	if id == 0 && a.docEl != nil {
+		listens = a.listens[a.ids[a.docEl]]
+	}
+	if listens["scroll"] {
+		a.rt.push(hostEvent{Kind: "scroll", ID: id})
 	}
 }

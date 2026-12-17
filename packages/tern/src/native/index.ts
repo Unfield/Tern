@@ -24,12 +24,13 @@ import './timers.js';
 import './web.js';
 import '../server/polyfills.js';
 import './webapis.js';
+import { observed } from './observers.js';
 import { notify, setNotificationOpener } from './notifications.js';
 import { flushSync, mount, unmount, type Component } from 'svelte';
-import renderer, { dispatch, drain, record, screenRoot } from './renderer.js';
+import renderer, { dispatch, drain, record, screenRoot, scrolled } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
-import { mediaChanged, setOnline, settleDevice } from './webapis.js';
+import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
 import { moduleEvent } from './modules.js';
 import { back, goto, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
@@ -83,7 +84,9 @@ type HostEvent =
 	| { k: 'online'; body: string }
 	| { k: 'media' }
 	| { k: 'module.event'; body: string }
-	| { k: 'notify'; body: string };
+	| { k: 'notify'; body: string }
+	| { k: 'scroll'; id: number }
+	| { k: 'resize' | 'intersect'; id: number; body: string };
 
 // deliver runs the host's events, then lets promises settle.
 function deliver(events: string): void {
@@ -96,6 +99,11 @@ function deliver(events: string): void {
 			else if (e.k === 'media') mediaChanged();
 			else if (e.k === 'module.event') moduleEvent(e.body);
 			else if (e.k === 'notify') notify(e.body);
+			else if (e.k === 'resize' || e.k === 'intersect') observed(e.id, e.body);
+			else if (e.k === 'scroll') {
+				if (e.id) scrolled(e.id);
+				else windowScrolled();
+			}
 		} catch (err) {
 			console.error(err);
 		}
@@ -123,9 +131,10 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 		mount(props) {
 			const root = renderer.createElement(options.root ?? 'body');
 			screenRoot(root, true);
+			// The screen opens first, so that the app's effects can measure it.
+			record([11, 1, root.id, '']);
 			inst = mount(App, { target: root, renderer, props: props ? JSON.parse(props) : {} });
 			flushSync();
-			record([11, 1, root.id, '']);
 			return JSON.stringify({ root: root.id, ops: drain() });
 		},
 		event(id, type, detail) {

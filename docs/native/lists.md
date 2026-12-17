@@ -106,6 +106,5 @@ Two things lay out more than the changed element:
 
 ## Limits
 
-- Scrolling from script (`scrollTo`, `scrollBy`, `scrollIntoView`) does nothing yet, so "scroll to top" buttons and jumping to an item don't work.
 - Every row stays in Go's element tree and layout, so memory grows with the number of rows even though views don't: the 1000-row screen of native-todo takes about 25 MB of Go heap.
 - `position: sticky` section headers don't stick (see [Styling and layout](styling.md#positioning)).

@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: keyboard avoidance on iOS and Android. The page is laid out above the keyboard and the focused field scrolls into view, so a chat's composer at the bottom of a full-height layout stays visible.
+- Tern Native: scrolling from script. `scrollTo()`, `scrollBy()`, `scrollIntoView()` with `block`, `inline` and `behavior: 'smooth'`, and setting `scrollTop` and `scrollLeft`, on the page and on scroll views; a scroll from script fires `scroll`.
+- Tern Native: measuring from script. `getBoundingClientRect()` (in viewport coordinates), `clientWidth`, `offsetTop`, `scrollHeight` and the other size getters answer from Go's layout, `ResizeObserver` calls back after layout, and `IntersectionObserver` reports real visibility with thresholds and `rootMargin`.
+- Tern Native: deep links. `mobile.scheme` in tern.json registers the app's URL scheme, and `mobile.links` its web domains for universal links (iOS) and App Links (Android); a link opens the matching route at launch and while the app runs. `onOpenURL` from `@ternkit/tern/native` can handle a link first. The Tern server serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` from the same config (`mobile.ios.team`, `mobile.android.certFingerprints`). See [Deep links](docs/native/navigation.md#deep-links).
+- Tern Native: `text-overflow: ellipsis` and `-webkit-line-clamp`.
+- Tern Native: `:active` (while a finger is down on a tappable element), `:focus`, `:focus-visible` and `:focus-within` match in native styling.
+- Tern Native: `inputmode`, `enterkeyhint` and `autocomplete` pick the keyboard, the return key and autofill; `readonly` stops editing; `setSelectionRange()` and `select()` select a field's text.
+
+### Changed
+
+- Tern Native: images on the app's own server load with the app's session cookies, so images behind sign-in show. Images on other hosts, and redirect hops to them, get no cookies.
+- Tern Native: a screen's elements are laid out before its components mount, so an effect can measure on its first run.
+- Tern UI: `ChatThread` keeps to its newest message when its size changes (the typing line, the keyboard), not only when a message arrives.
+
+### Fixed
+
+- Tern Native: a tap outside a popover closes it, and taps keep working afterwards (they could stop responding after a `DatePicker`, `TimePicker`, `ColorPicker` or menu closed).
+- Tern Native on iOS: a text field styled `opacity: 0` over drawn boxes, as in Tern UI's `InputOTP`, takes taps.
+- Tern Native on Android: a field Go fills shows the start of its text, not the end, unless it is being edited.
+- Tern Native on Android: a drag on a slider (or another drag control) while the page is still flinging moves the slider, instead of only stopping the fling.
+
 ## [1.35.0] - 2026-12-17
 
 ### Added

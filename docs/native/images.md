@@ -37,7 +37,7 @@ The same markup works in a browser, where the sizes also prevent layout shifts.
 
 `srcset`, `sizes`, `<picture>`'s `<source>` elements, `loading` and `decoding` are ignored: the host loads `src`. An image's view is made only when its row comes near the visible area (see [Long lists](lists.md)), so images far down a list load when the user scrolls to them, as `loading="lazy"` does in a browser.
 
-Image requests come from the host, not from Go's HTTP client that `fetch`, page data and form actions use, so they don't carry the app's cookies. An image behind the app's sign-in doesn't load; serve images that need no session, or with a signed URL.
+Image requests come from the host, not from Go's HTTP client that `fetch`, page data and form actions use, but they carry the same session: for each request the host asks Go for the cookies its jar holds for that URL, so an image behind the app's sign-in loads. Only images on the app's own server (the same scheme, host and port as `mobile.server`, or the dev server) get cookies; an image on any other host is requested without them. A redirect is followed one hop at a time, and each hop gets cookies only if it is on the app's server too, so a redirect to a CDN doesn't take the session along. The image cache is keyed by URL, not by cookie: an image whose content depends on who is signed in should have a URL that does too.
 
 Use HTTPS for images. A release build allows plain HTTP only when `mobile.server` is itself `http://`, and then on iOS only to the local network (App Transport Security's `NSAllowsLocalNetworking`); on Android it allows cleartext traffic. The dev host allows plain HTTP everywhere, so an `http://` image that shows in development can fail in a release build.
 
@@ -99,6 +99,5 @@ An inline `<svg>` is drawn as native shapes, not as an image: see [Styling and l
 
 - Natural sizes: an image without a size is 0 × 0.
 - `srcset`, `sizes` and `<picture>` sources: `src` is loaded.
-- Cookies on image requests.
 - SVG files in `<img>`, and animated GIFs (the first frame shows).
 - `object-position` and `background-image`.

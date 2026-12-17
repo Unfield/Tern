@@ -12,22 +12,31 @@ Tern Native is experimental. This page says what it needs before it drops that l
 - **Tested in CI.** The iOS and Android hosts are exercised on every change in CI, not only the Go side headless.
 - **Documented limits.** Every page's "Not supported" list is what is left after 1.0, and none of it is a surprise in a typical app.
 
-## 1. Blockers for real apps
+## 1. Blockers for real apps (done)
 
-What a team porting an app hits in its first day. This comes first.
+What a team porting an app hits in its first day. Done in the release after v1.35.0:
 
-| Work | Why | Size |
-|---|---|---|
-| Keyboard avoidance | The iOS keyboard covers fields near the bottom of a screen (a chat composer, a form's last fields). The screen has to shrink or scroll the focused field above the keyboard, on both platforms. | M |
-| Popovers close on an outside tap | A tap outside an open popover doesn't close it natively, and later taps can stop responding. Affects `DatePicker`, `TimePicker`, `ColorPicker`, `Menu` and `Select`-like components. | M |
-| Cookies on image requests | Images load without the app's cookies, so images behind sign-in don't show. The host should load images with the session the Go side holds. | M |
-| Scrolling from script | `scrollTo`, `scrollBy` and `scrollIntoView` do nothing: no "scroll to top", no keeping a chat at its newest message, no jumping to a row. | M |
-| Measuring from script | `getBoundingClientRect()` returns zeros and `ResizeObserver` never calls back, which breaks components that position or size themselves. Go knows every box, so both can answer from the layout. | M |
-| Deep links | A URL scheme, universal links on iOS and App Links on Android, opening the matching route. | M |
-| Truncating text | `text-overflow: ellipsis` and `-webkit-line-clamp`, used by nearly every list row. | S |
-| Pressed and focus styles | `:active` and `:focus`/`:focus-visible` never match, so buttons don't show a press and fields don't show focus from CSS. | M |
-| Keyboard hints | `autocomplete`, `inputmode` and `enterkeyhint`, and `readonly` that stops editing. | S |
-| Android fixes | Key fields show the end of the text instead of the start; the first slider drag after scrolling is lost. | S |
+| Work | What was done |
+|---|---|
+| Keyboard avoidance | The hosts tell Go how much of the page the keyboard covers; Go lays the page out above it and scrolls the focused field into view, on both platforms. A chat composer at the bottom of a full-height layout stays above the keyboard. |
+| Popovers close on an outside tap | An outside tap closes the popover and later taps keep working (`DatePicker`, `TimePicker`, `ColorPicker`, `Menu`, `Select`-like components). |
+| Cookies on image requests | Images on the app's own server load with the session cookies Go holds; images on other hosts, and redirect hops to them, get none. |
+| Scrolling from script | `scrollTo`, `scrollBy`, `scrollIntoView` (with `block`, `inline` and smooth scrolling) and `scrollTop`, on the page and on scroll views. `ChatThread` keeps to its newest message, `EventCalendar` opens at `scrollToHour`, `Carousel`'s buttons scroll it. |
+| Measuring from script | `getBoundingClientRect()` and the size getters from Go's layout, `ResizeObserver` after layout, `IntersectionObserver` with real visibility, thresholds and `rootMargin`. |
+| Deep links | `mobile.scheme`, and `mobile.links` for universal links and App Links, open the matching route at launch and while running; `onOpenURL` can handle a link first; the Tern server serves `apple-app-site-association` and `assetlinks.json` from `tern.json`. |
+| Truncating text | `text-overflow: ellipsis` and `-webkit-line-clamp`, in Go's layout. |
+| Pressed and focus styles | `:active` while a finger is down on a tappable element, `:focus`, `:focus-visible` and `:focus-within`. |
+| Keyboard hints | `inputmode`, `enterkeyhint`, `autocomplete`, `readonly`, `setSelectionRange()` and `select()`. |
+| Android fixes | Fields show the start of their text; a drag on a slider while the page still flings goes to the slider. |
+
+Left from this step:
+
+- Universal links and App Links were checked with the generated entitlement, intent filter and served files, but not end to end: that needs a release build signed with a profile that allows Associated Domains, and a public domain. URL scheme links were checked on the iOS Simulator and the Android emulator, at launch and while running.
+- A deep link is pushed on the current tab; it can't pick a tab or replace the stack.
+- `TimePicker` should now scroll the chosen time into view; it hasn't been checked on a device.
+- `selectionStart` and `selectionEnd` read what script set, not what the user selected.
+- On Android, a page with a large title shown is laid out as if the keyboard were taller by the title's height, so the focused field can scroll a little further than needed.
+- `:hover` never matches (there is no pointer), and measuring bindings such as `bind:clientWidth` are still dropped by the native build.
 
 ## 2. Data that survives a bad connection
 

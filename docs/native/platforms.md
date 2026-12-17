@@ -20,7 +20,7 @@ Go decides what each element is and where it goes; the host only creates and upd
 |---|---|---|
 | A box, button or page | `UIView` with the background, borders, radius and shadow | `AbsLayout`, a `ViewGroup` that places its children at the frames Go computed, with a drawable for background, borders and radius |
 | A run of text | `UILabel` | `TernLabel`, a view that draws the run at its baseline with a `TextPaint` |
-| `<input>` | `UITextField` with the CSS box, and the keyboard, autocorrection and password autofill from `type` | `EditText` with the CSS box, input type and autofill hints from `type` and `autocomplete` |
+| `<input>` | `UITextField` with the CSS box, and the keyboard, return key, autocorrection and autofill from `type`, `inputmode`, `enterkeyhint` and `autocomplete` | `EditText` with the CSS box, input type, IME action and autofill hints from the same attributes |
 | `<textarea>` | A `UITextView` that grows with its text | A multi-line `EditText` that grows with its text |
 | `<select>` | A button showing the value; a tap opens a `UIMenu` of the options | A view showing the value and a chevron; a tap opens a `PopupMenu` with radio items |
 | `<input type="checkbox" switch>` | `UISwitch` | `Switch`, at its own size, centered in its box |
@@ -50,8 +50,9 @@ The root font size follows the phone's text size (iOS Dynamic Type, Android's fo
 
 ## Screen edges, bars and the keyboard
 
-- **iOS.** The page runs under the translucent navigation bar and tab bar, as UIKit apps do. A focused field is scrolled above the keyboard.
-- **Android.** The app is edge to edge. The host pads its bars by the status bar's and navigation bar's insets, and the page by the keyboard's (the IME inset), so a focused field scrolls above the keyboard without the layout changing size.
+- **iOS.** The page runs under the translucent navigation bar and tab bar, as UIKit apps do.
+- **Android.** The app is edge to edge. The host pads its bars by the status bar's and navigation bar's insets, and the page by the keyboard's (the IME inset).
+- **The keyboard, on both.** The host tells Go how much of the page the keyboard covers. Go lays the page out in what is left, as a phone's browser does, so a layout as tall as the viewport (a chat with its composer at the bottom) ends above the keyboard, and scrolls the focused field into view, through its scroll views and the page. Focusing another field while the keyboard is up scrolls that one into view.
 
 Dark mode follows the phone on both: Go lays out again with `prefers-color-scheme: dark`, and the bars and controls take the scheme's colors. On Android a change of `uiMode` doesn't restart the activity. See [Styling and layout](styling.md).
 

@@ -64,7 +64,19 @@ The same `.svelte` files build for the browser and for the native renderer. The 
 
 What differs in looks is usually CSS: `@media (display-mode: native)` matches only in the app, so a stylesheet can hide a web header or a back link there and leave the web unchanged.
 
-The app has no DOM to reach into. The renderer implements the parts of the DOM that components commonly use (`querySelector`, `closest`, `classList`, `dataset`, `focus()`, `addEventListener`, dialogs and popovers, constraint validation), and web APIs such as `fetch`, timers, `localStorage`, `navigator.geolocation` and `Notification` are implemented natively. Code that measures elements doesn't get real sizes: `getBoundingClientRect()` returns zeros, `scrollTo` and `scrollIntoView` do nothing, and measuring bindings such as `bind:clientWidth` are dropped. See [Styling and layout](styling.md) for what the layout supports.
+The app has no DOM to reach into. The renderer implements the parts of the DOM that components commonly use (`querySelector`, `closest`, `classList`, `dataset`, `focus()`, `addEventListener`, dialogs and popovers, constraint validation), and web APIs such as `fetch`, timers, `localStorage`, `navigator.geolocation` and `Notification` are implemented natively. Measuring bindings such as `bind:clientWidth` are dropped; the next section says what measuring from script does instead. See [Styling and layout](styling.md) for what the layout supports.
+
+### Measuring and scrolling
+
+Go lays every element out, so measuring asks Go. A call such as `getBoundingClientRect()` is a synchronous call into Go: Go applies the operations the script has made so far, lays out what changed and answers from the layout.
+
+- `getBoundingClientRect()` is in viewport coordinates, with the page's and the scroll views' offsets taken off, as in a browser. `clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `offsetTop`, `offsetLeft`, `scrollWidth`, `scrollHeight`, `scrollTop` and `scrollLeft` read the same layout.
+- `scrollTo()`, `scrollBy()`, `scrollIntoView()` and setting `scrollTop` move the page or a scroll view, smoothly with `behavior: 'smooth'`, and fire `scroll`.
+- `ResizeObserver` calls back after a layout that changed an observed element's size, and once when it starts observing.
+- `IntersectionObserver` calls back when an observed element crosses one of its thresholds within its root (the viewport or a scroll view), with `rootMargin`, after layout and after scrolling. Elements a scroll view hasn't made views for still count: Go knows where they are.
+
+A screen's elements are laid out before its components mount, so an effect can measure on the first run.
+
 
 ## Apps with pages
 

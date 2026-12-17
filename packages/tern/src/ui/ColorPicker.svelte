@@ -85,6 +85,12 @@
 
 	// A drag over the area or the hue slider: where the pointer is in a
 	// browser; natively, by how far it moved from where it started.
+	// A press on the area or the slider focuses its thumb, not the popover.
+	function holdFocus(node: HTMLElement) {
+		const down = (e: Event) => e.preventDefault();
+		node.addEventListener('pointerdown', down);
+		return { destroy: () => node.removeEventListener('pointerdown', down) };
+	}
 	let areaEl = $state<HTMLDivElement>();
 	let hueEl = $state<HTMLDivElement>();
 	let start = { s: 0, v: 0, h: 0, x: 0, y: 0, w: 0, h2: 0, rel: false };
@@ -165,7 +171,7 @@
 	{/snippet}
 	<div class="tern-colorpicker-panel">
 		{#if area}
-			<div class="area" style:background-color={hueHex} bind:this={areaEl} use:pan={dragArea}>
+			<div class="area" style:background-color={hueHex} bind:this={areaEl} use:pan={dragArea} use:holdFocus>
 				<div class="shade" aria-hidden="true"></div>
 				<div class="cells" aria-hidden="true">
 					{#each cells as c, i (i)}<span style:background-color={c}></span>{/each}
@@ -185,7 +191,7 @@
 					onkeydown={areaKey}
 				></span>
 			</div>
-			<div class="hue" bind:this={hueEl} use:pan={dragHue}>
+			<div class="hue" bind:this={hueEl} use:pan={dragHue} use:holdFocus>
 				<div class="spectrum" aria-hidden="true"></div>
 				<div class="segments" aria-hidden="true">
 					{#each hues as c (c)}<span style:background-color={c}></span>{/each}

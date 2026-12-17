@@ -49,7 +49,15 @@
 	function pulling(node: HTMLElement) {
 		if (native) return {};
 		let y0: number | null = null;
-		const atTop = () => node.scrollTop <= 0 && (node.scrollHeight > node.clientHeight || (document.scrollingElement?.scrollTop ?? 0) <= 0);
+		// At the top of its list. A list without a height of its own grows with
+		// the page, and then the page has to be at its top too, so a drag down
+		// still scrolls the page back up.
+		const atTop = () => {
+			if (node.scrollTop > 0) return false;
+			const content = [...node.children].reduce((h, c) => h + (c as HTMLElement).offsetHeight, 0);
+			const own = node.scrollHeight > node.clientHeight || node.clientHeight > content + 1;
+			return own || (document.scrollingElement?.scrollTop ?? 0) <= 0;
+		};
 		const start = (e: TouchEvent) => {
 			y0 = !refreshing && e.touches.length === 1 && atTop() ? e.touches[0]!.clientY : null;
 		};

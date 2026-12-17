@@ -112,8 +112,7 @@
 						<div class="stack">
 							{#if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
 							<div class="bubble" class:failed={m.status === 'failed'}>
-								<span class="tern-sr-only">{it.own ? tb('tern.ui.chat.you') : m.author.name}, {timeOf(m)}:</span>
-								{#if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}
+								<span class="tern-sr-only">{it.own ? tb('tern.ui.chat.you') : m.author.name}, {timeOf(m)}: </span>{#if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}
 							</div>
 							{#if it.last || m.status === 'sending' || m.status === 'failed'}
 								<span class="meta" aria-hidden={m.status === 'sending' || m.status === 'failed' ? undefined : 'true'}>
@@ -251,10 +250,10 @@
 		color: var(--tern-muted);
 	}
 	.bubble {
+		position: relative;
 		padding: 0.4375rem 0.75rem;
 		font-size: 0.875rem;
 		line-height: 1.4;
-		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		color: var(--tern-fg);
 		background: var(--tern-surface-2);
@@ -275,6 +274,9 @@
 	}
 	.own:not(.last) .bubble {
 		border-bottom-right-radius: 0.375rem;
+	}
+	.text {
+		white-space: pre-wrap;
 	}
 	.bubble.failed {
 		opacity: 0.6;

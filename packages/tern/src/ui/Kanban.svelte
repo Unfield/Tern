@@ -248,7 +248,9 @@
 {/snippet}
 
 <style>
+	/* Positioned, so the screen reader texts inside scroll with it rather than widen the page. */
 	.tern-kanban {
+		position: relative;
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: 272px;
@@ -259,6 +261,7 @@
 		color: var(--tern-fg);
 	}
 	.column {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
@@ -366,6 +369,10 @@
 	.description {
 		color: var(--tern-muted);
 		font-size: 0.8125rem;
+	}
+	/* The dots say it's a menu; no chevron after them. */
+	.card :global(.more button > svg:last-child:not(:first-child)) {
+		display: none;
 	}
 	.card :global(.more) {
 		flex: none;

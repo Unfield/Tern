@@ -180,7 +180,7 @@
 
 	// Open week and day view at the morning, where a browser can scroll.
 	$effect(() => {
-		if ((view === 'week' || view === 'day') && body) body.scrollTop = Math.max(0, (scrollToHour - lo) * 4 * ROW);
+		if ((view === 'week' || view === 'day') && body) body.scrollTop = Math.max(0, (scrollToHour - lo) * 4 * ROW - 8);
 	});
 
 	// Where "now" is, redrawn each minute.
@@ -328,6 +328,7 @@
 								<button
 									type="button"
 									class="event block"
+									class:short={s.to - s.from < 30}
 									style:grid-row="{Math.floor((s.from - lo * 60) / 15) + 1} / {Math.max(Math.floor((s.from - lo * 60) / 15) + 2, Math.ceil((s.to - lo * 60) / 15) + 1)}"
 									style:grid-column="{s.col * span + 1} / span {span}"
 									style:--event={color(s.placed)}
@@ -563,6 +564,12 @@
 	.hours {
 		display: grid;
 	}
+	/* The same columns as the body's, whose scrollbar takes room. */
+	.dayheads,
+	.allday {
+		overflow-y: hidden;
+		scrollbar-gutter: stable;
+	}
 	.dayheads {
 		border-bottom: 1px solid var(--tern-border);
 	}
@@ -608,6 +615,7 @@
 	.body {
 		max-height: 36rem;
 		overflow-y: auto;
+		scrollbar-gutter: stable;
 	}
 	.hour {
 		grid-column: 1;
@@ -654,10 +662,25 @@
 	.block:hover {
 		background: color-mix(in oklch, var(--event) 28%, var(--tern-surface));
 	}
+	.block .name,
+	.block .time {
+		flex: none;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
 	.block .time {
 		font-size: 0.6875rem;
 		color: var(--tern-muted);
 		font-variant-numeric: tabular-nums;
+	}
+	/* Under half an hour: one small line. */
+	.block.short {
+		justify-content: center;
+		margin-block: 0;
+		padding-block: 0;
+		font-size: 0.6875rem;
+		line-height: 1;
 	}
 	.now {
 		grid-column: 1 / -1;

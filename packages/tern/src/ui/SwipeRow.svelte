@@ -28,8 +28,10 @@
 	};
 	let { leading = [], trailing = [], label, menu = true, children, class: klass = '' }: Props = $props();
 
-	// Each revealed action's width, in CSS pixels.
+	// Each revealed action's width, in CSS pixels, and how far of the row's
+	// width a full swipe goes.
 	const ACTION = 72;
+	const FULL = 0.6;
 	const colors: Record<NonNullable<SwipeAction['tone']>, string> = {
 		neutral: '#64748b',
 		accent: '#0f766e',
@@ -157,19 +159,20 @@
 			return;
 		}
 		if (e.phase === 'cancel') return settle(start);
-		// A full swipe runs the first action; past half the actions, they stay open.
+		// A full swipe, past FULL of the row, runs the first action. Past
+		// half the actions, or flung open, they stay open; flung back, they close.
 		const x = offset;
-		const fling = Math.abs(e.vx) > 900 ? Math.sign(e.vx) : 0;
+		const fling = Math.abs(e.vx) > 600 ? Math.sign(e.vx) : 0;
 		if (x > 0) {
-			if (x > width * 0.55 || (fling > 0 && x > leadW)) {
+			if (x > width * FULL) {
 				settle(width);
 				setTimeout(() => run(leading[0]!), 180);
-			} else settle(x > leadW / 2 || fling > 0 ? leadW : 0);
+			} else settle(fling < 0 ? 0 : x > leadW / 2 || fling > 0 ? leadW : 0);
 		} else if (x < 0) {
-			if (-x > width * 0.55 || (fling < 0 && -x > trailW)) {
+			if (-x > width * FULL) {
 				settle(-width);
 				setTimeout(() => run(trailing[0]!), 180);
-			} else settle(-x > trailW / 2 || fling < 0 ? -trailW : 0);
+			} else settle(fling > 0 ? 0 : -x > trailW / 2 || fling < 0 ? -trailW : 0);
 		} else settle(0);
 	};
 
@@ -197,9 +200,9 @@
 >
 	{#each sides as { side, list } (side)}
 		{#if list.length}
-			<div class="actions {side}" aria-hidden={open !== side} style:width="{Math.max(list.length * ACTION, open === side ? Math.abs(offset) : 0)}px">
+			<div class="actions {side}" class:armed={open === side && Math.abs(offset) > (row?.clientWidth ?? 360) * FULL} aria-hidden={open !== side} style:width="{Math.max(list.length * ACTION, open === side ? Math.abs(offset) : 0)}px">
 				{#each list as a, i (i)}
-					<button type="button" class="action {a.tone ?? 'neutral'}" class:full={i === 0 && Math.abs(offset) > list.length * ACTION + 24} tabindex={open === side ? 0 : -1} onclick={() => run(a)}>
+					<button type="button" class="action {a.tone ?? 'neutral'}" class:first={i === 0} tabindex={open === side ? 0 : -1} onclick={() => run(a)}>
 						{a.label}
 					</button>
 				{/each}
@@ -285,9 +288,8 @@
 		background: #dc2626;
 	}
 	/* While a full swipe is armed, its action takes the whole revealed width. */
-	.action.full {
-		flex: none;
-		width: 100%;
+	.armed .action:not(.first) {
+		display: none;
 	}
 	.content {
 		position: relative;
@@ -303,6 +305,10 @@
 	.main {
 		flex: 1;
 		min-width: 0;
+	}
+	/* The dots say it's a menu; no chevron after them. */
+	.content :global(.more button > svg:last-child:not(:first-child)) {
+		display: none;
 	}
 	.content :global(.more) {
 		flex: none;

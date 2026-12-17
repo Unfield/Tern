@@ -197,6 +197,7 @@
 	section :global(.mailbox) {
 		max-width: 36rem;
 		height: 22rem;
+		background: var(--tern-surface);
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		overflow: hidden;

@@ -138,7 +138,7 @@ export interface PendingNotification {
 /**
  * What a service worker would get, delivered to the app, and what the web
  * has no standard for. In a browser, on hears what the app's service
- * worker forwards (postMessage({ tern: type, ... }), see docs/native.md),
+ * worker forwards (postMessage({ tern: type, ... }), see docs/native/notifications.md),
  * and schedule rejects with NotSupportedError.
  */
 export interface Notifications {

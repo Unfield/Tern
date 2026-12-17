@@ -1,6 +1,6 @@
 // Package nativeapp is what tern native runs (experimental): it builds a
 // Tern Native app for iOS or Android (tern native build) and runs it in
-// the dev host with hot reload (tern native dev). See docs/native.md.
+// the dev host with hot reload (tern native dev). See docs/native/.
 //
 // A release build bundles the app's native entry with Vite, compiles the
 // bundle to Go, generates a Go module with the app's gomobile package
@@ -30,7 +30,7 @@ import (
 )
 
 // Config is the "mobile" section of tern.json: the app's native settings
-// (docs/native.md, "App config"). LoadConfig fills in the defaults and
+// (docs/native/app-config.md). LoadConfig fills in the defaults and
 // checks it; ResolvePermissions checks the permissions against the
 // built-in ones and the app's modules'.
 type Config struct {

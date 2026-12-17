@@ -1,6 +1,6 @@
 # {{.Name}}
 
-A [Tern](https://github.com/Unfield/Tern) app for the web, iOS and Android: Svelte pages with their data and form actions in Go, styled with Tern UI. With [Tern Native](https://github.com/Unfield/Tern/blob/main/docs/native.md) the same pages run as a native app, with native views, a tab bar and a navigation stack. It has a list of notes, a page for each note, a form that writes one, and an About page.
+A [Tern](https://github.com/Unfield/Tern) app for the web, iOS and Android: Svelte pages with their data and form actions in Go, styled with Tern UI. With [Tern Native](https://tern.land/docs/native) the same pages run as a native app, with native views, a tab bar and a navigation stack. It has a list of notes, a page for each note, a form that writes one, and an About page.
 
 ## Develop for the web
 
@@ -20,7 +20,7 @@ go tool tern native dev              # the iOS Simulator (needs Xcode and XcodeG
 go tool tern native dev -android     # a running Android emulator (needs the Android SDK, an NDK and a JDK 17)
 ```
 
-A change to a Svelte file shows in the app in a fraction of a second, without a native build. `tern.json` names the app (`mobile.name`, `mobile.bundleId`) and its tabs; change `bundleId` to your own before you ship. `go tool tern native build` makes a release build. See [docs/native.md](https://github.com/Unfield/Tern/blob/main/docs/native.md) for devices, icons, permissions and store builds.
+A change to a Svelte file shows in the app in a fraction of a second, without a native build. `tern.json` names the app (`mobile.name`, `mobile.bundleId`) and its tabs; change `bundleId` to your own before you ship. `go tool tern native build` makes a release build. See [the Tern Native docs](https://tern.land/docs/native) for devices, icons, permissions and store builds.
 
 What differs in the app is in CSS and markup, not in separate code:
 

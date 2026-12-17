@@ -4,7 +4,7 @@ run-android.sh (results/<platform>/*.jsonl) and writes:
 
   results/<platform>-samples.csv   every sample: app, metric, value
   results/<platform>-summary.json  per app and metric: n, median, p90, p95, min, max
-  results/<platform>-tables.md     the tables for docs/native-vs-react-native.md
+  results/<platform>-tables.md     the tables for docs/native/react-native.md
 """
 import csv
 import glob

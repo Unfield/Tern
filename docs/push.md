@@ -1,6 +1,6 @@
 # Push notifications (server)
 
-Package `push` sends push notifications from a Tern server. One API covers browsers (Web Push) and Tern Native apps (APNs on iOS, Web Push through UnifiedPush on Android): the app subscribes with `pushManager.subscribe`, posts the subscription to the server, and the server sends to it. The client side is in [Tern Native: notifications and push](native.md#notifications-and-push) and, for browsers, in [Service workers](guide.md#service-workers).
+Package `push` sends push notifications from a Tern server. One API covers browsers (Web Push) and Tern Native apps (APNs on iOS, Web Push through UnifiedPush on Android): the app subscribes with `pushManager.subscribe`, posts the subscription to the server, and the server sends to it. The client side is in [Tern Native: notifications and push](native/notifications.md) and, for browsers, in [Service workers](guide.md#service-workers).
 
 ```go
 sender, err := push.FromSettings(s.Push)

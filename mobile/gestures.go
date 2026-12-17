@@ -10,7 +10,7 @@ import (
 )
 
 // Gestures beyond a tap, which the host recognizes with its platform's
-// recognizers (see docs/native.md, Gestures, and ADR 0035). Each is
+// recognizers (see docs/native/gestures.md and ADR 0035). Each is
 // plain markup or a DOM event, so the same component works in a browser:
 //
 //	data-native-swipe        an element whose links and buttons are the

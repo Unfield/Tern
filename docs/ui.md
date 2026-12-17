@@ -310,9 +310,9 @@ Every color, radius and shadow is a CSS custom property, so a theme is a few ove
 
 ## Native
 
-The components run in [Tern Native](native.md) apps unchanged, as native iOS and Android views: the same Svelte code, the same props, the same Go actions. [examples/ui](../examples/ui) is the gallery for both; its `tern.json` has a `mobile` section, so `go tool tern native dev` runs it on the iOS Simulator and `-android` in the emulator, with five tabs and the other pages under More. Screenshots, light and dark, are in [examples/ui/screenshots](../examples/ui/screenshots) (`native-*.png`).
+The components run in [Tern Native](native/README.md) apps unchanged, as native iOS and Android views: the same Svelte code, the same props, the same Go actions. [examples/ui](../examples/ui) is the gallery for both; its `tern.json` has a `mobile` section, so `go tool tern native dev` runs it on the iOS Simulator and `-android` in the emulator, with five tabs and the other pages under More. Screenshots, light and dark, are in [examples/ui/screenshots](../examples/ui/screenshots) (`native-*.png`).
 
-Where a platform has its own control, the component becomes it (see [Tern UI in docs/native.md](native.md#tern-ui) for how):
+Where a platform has its own control, the component becomes it (see [Tern UI on native](native/ui.md) for how):
 
 | On the web | Natively |
 |---|---|
@@ -326,7 +326,7 @@ Where a platform has its own control, the component becomes it (see [Tern UI in 
 
 The theme's custom properties and dark mode resolve natively: an app follows the phone's appearance, as `prefers-color-scheme` does in a browser.
 
-VoiceOver and TalkBack read the components from the same ARIA as on the web: roles, names, checked, selected, expanded and pressed states, slider values (adjustable with the screen reader's gestures), descriptions and errors as hints, a checkbox or radio button as its label, buttons and rows as one element. Dialogs and popovers take the focus and give it back when they close, toasts and `announce()` are spoken, and text follows the phone's text size (`rem` and `em` scale; screenshots at the largest size are `native-a11y-*.png`). See [Accessibility in docs/native.md](native.md#accessibility).
+VoiceOver and TalkBack read the components from the same ARIA as on the web: roles, names, checked, selected, expanded and pressed states, slider values (adjustable with the screen reader's gestures), descriptions and errors as hints, a checkbox or radio button as its label, buttons and rows as one element. Dialogs and popovers take the focus and give it back when they close, toasts and `announce()` are spoken, and text follows the phone's text size (`rem` and `em` scale; screenshots at the largest size are `native-a11y-*.png`). See [Tern Native: accessibility](native/accessibility.md).
 
 ### What works natively
 
@@ -365,4 +365,4 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
 
-Native layout has CSS grid (see [Tern Native](native.md#styles)): `Timeline` and `TraceWaterfall`, which need grid columns, work since it does. Screenshots: `examples/ui/screenshots/native-grid-*.png`.
+Native layout has CSS grid (see [Tern Native: styling and layout](native/styling.md)): `Timeline` and `TraceWaterfall`, which need grid columns, work since it does. Screenshots: `examples/ui/screenshots/native-grid-*.png`.

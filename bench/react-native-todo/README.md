@@ -1,7 +1,7 @@
 # react-native-todo
 
 The React Native twin of `examples/native-todo` (Tern Native), for the
-comparison in [docs/native-vs-react-native.md](../../docs/native-vs-react-native.md).
+comparison in [docs/native/react-native.md](../../docs/native/react-native.md).
 Same three screens, same data, same behaviour.
 
 - React Native 0.89.1, made with `@react-native-community/cli init` (the

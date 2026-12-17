@@ -39,7 +39,7 @@ Commands:
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
 
-Run tern native <command> -h for its options. See docs/native.md.
+Run tern native <command> -h for its options. See https://tern.land/docs/native/cli.
 `
 
 // cmdNative runs tern native.

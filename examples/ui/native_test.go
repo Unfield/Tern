@@ -206,6 +206,27 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.rec(n.bridge.Back(pages))
 	n.settle()
 
+	// Layout: the carousel's Next slide scrolls its track sideways.
+	n.selectTab(4)
+	n.tap("Layout")
+	n.settle()
+	next := 0
+	for _, v := range n.allViews() {
+		if v.Label == "Next slide" {
+			next = v.Node
+		}
+	}
+	if next == 0 {
+		t.Fatal("no Next slide button")
+	}
+	n.event(next, "click", "")
+	n.settle()
+	if x := n.offsetX(func(v mobile.View) bool { return v.Kind == "scroll" && v.Label == "Slides" }); x <= 0 {
+		t.Fatalf("the carousel is at %v", x)
+	}
+	n.rec(n.bridge.Back(pages))
+	n.settle()
+
 	// More: every other page of the gallery opens on its own screen,
 	// without an error, and back goes back.
 	n.selectTab(4)
@@ -514,6 +535,32 @@ func (n *nativeRun) offset(is func(mobile.View) bool) float64 {
 		}
 	}
 	return y
+}
+
+// offsetX returns the horizontal offset the app last gave the top
+// screen's scroll view that is, or -1.
+func (n *nativeRun) offsetX(is func(mobile.View) bool) float64 {
+	n.t.Helper()
+	var key string
+	for _, v := range n.allViews() {
+		if v.Node != 0 && is(v) {
+			key = fmt.Sprintf("e%d", v.Node)
+		}
+	}
+	if key == "" {
+		n.t.Fatal("no such scroll view")
+	}
+	x := -1.0
+	for _, batch := range n.log {
+		var ps []mobile.Patch
+		_ = json.Unmarshal([]byte(batch), &ps)
+		for _, p := range ps {
+			if p.Op == "offset" && p.Key == key {
+				x = p.DX
+			}
+		}
+	}
+	return x
 }
 
 // tap taps the tappable view (a button or a link) around text.

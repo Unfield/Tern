@@ -304,19 +304,44 @@ public final class TernImage: UIImageView, TernView {
 
 /// TernImages loads images for <img>: data: URLs and http(s) URLs through
 /// URLSession (with its URL cache on disk), decoded off the main thread,
-/// and kept in memory while memory allows.
-public final class TernImages {
+/// and kept in memory while memory allows. An image on the app's server
+/// is loaded with the app's cookies, which Go holds (ImageCookies); no
+/// other host gets them, a redirect included.
+public final class TernImages: NSObject, URLSessionTaskDelegate {
     public static let shared = TernImages()
     private let cache = NSCache<NSString, UIImage>()
     private var waiting: [String: [(UIImage?) -> Void]] = [:]
-    private let session: URLSession = {
+    private lazy var session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 100 << 20)
         c.requestCachePolicy = .useProtocolCachePolicy
-        return URLSession(configuration: c)
+        // The cookies are Go's: URLSession's own store stays out of it.
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        return URLSession(configuration: c, delegate: self, delegateQueue: nil)
     }()
 
-    init() { cache.totalCostLimit = 64 << 20 }
+    /// request is a GET of u with the app's cookies, if u is on its server.
+    private static func request(_ u: URL) -> URLRequest {
+        var r = URLRequest(url: u)
+        let cookies = TernnativeImageCookies(u.absoluteString)
+        if !cookies.isEmpty { r.setValue(cookies, forHTTPHeaderField: "Cookie") }
+        return r
+    }
+
+    /// A redirect gets the cookies of where it goes: none on another host.
+    public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                           newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let u = newRequest.url else { return completionHandler(nil) }
+        var r = Self.request(u)
+        r.cachePolicy = newRequest.cachePolicy
+        completionHandler(r)
+    }
+
+    override init() {
+        super.init()
+        cache.totalCostLimit = 64 << 20
+    }
 
     func cached(_ url: String) -> UIImage? { cache.object(forKey: url as NSString) }
 
@@ -362,7 +387,7 @@ public final class TernImages {
             return
         }
         guard let u = URL(string: url) else { return finish(nil) }
-        session.dataTask(with: u) { data, _, _ in
+        session.dataTask(with: Self.request(u)) { data, _, _ in
             finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
         }.resume()
     }

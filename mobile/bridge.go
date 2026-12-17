@@ -31,6 +31,9 @@ type Bridge struct {
 	// notices are notifications' events that came before the app started
 	// (notify.go).
 	notices [][2]string
+	// images is the server and cookie jar ImageCookies answers from,
+	// which the host may ask from any thread.
+	images imageCookies
 }
 
 // NewBridge returns a bridge that starts apps with opts. It sets the Go
@@ -95,8 +98,16 @@ func (b *Bridge) SetServer(baseURL, dataDir string) error {
 	b.opts.BaseURL = baseURL
 	b.opts.HTTP = &http.Client{Jar: jar, Timeout: 60 * time.Second}
 	b.opts.DataDir = dataDir
+	b.images.set(baseURL, jar)
 	return nil
 }
+
+// ImageCookies returns the Cookie header for an image the host loads
+// from rawURL: the app's cookies for that URL when it is on the app's
+// server (the same scheme, host and port), and "" for any other URL, so
+// that the session never goes to another host. The host asks again for
+// each redirect. It is safe to call from any thread.
+func (b *Bridge) ImageCookies(rawURL string) string { return b.images.header(rawURL) }
 
 // SetLanguages sets the phone's preferred languages (navigator.languages),
 // as BCP 47 tags separated by commas, such as "de-DE,en-US". Call it

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -187,4 +188,62 @@ func (j *CookieJar) save() error {
 		return err
 	}
 	return os.Rename(tmp, j.path)
+}
+
+// imageCookies answers which cookies an image request gets: the app's,
+// for its own server only.
+type imageCookies struct {
+	mu   sync.Mutex
+	base *url.URL
+	jar  http.CookieJar
+}
+
+func (ic *imageCookies) set(base string, jar http.CookieJar) {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		u = nil
+	}
+	ic.mu.Lock()
+	ic.base, ic.jar = u, jar
+	ic.mu.Unlock()
+}
+
+// header is the Cookie header for rawURL, "" unless it is on the app's
+// server.
+func (ic *imageCookies) header(rawURL string) string {
+	ic.mu.Lock()
+	base, jar := ic.base, ic.jar
+	ic.mu.Unlock()
+	u, err := url.Parse(rawURL)
+	if err != nil || base == nil || jar == nil || !sameOrigin(u, base) {
+		return ""
+	}
+	var parts []string
+	for _, c := range jar.Cookies(u) {
+		if c.Name != "" && c.Valid() == nil {
+			parts = append(parts, c.Name+"="+c.Value)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+// sameOrigin reports whether u and v have the same scheme, host and port
+// (an absent port is the scheme's).
+func sameOrigin(u, v *url.URL) bool {
+	if !strings.EqualFold(u.Scheme, v.Scheme) || !strings.EqualFold(u.Hostname(), v.Hostname()) {
+		return false
+	}
+	port := func(x *url.URL) string {
+		if p := x.Port(); p != "" {
+			return p
+		}
+		switch strings.ToLower(x.Scheme) {
+		case "https":
+			return "443"
+		case "http":
+			return "80"
+		}
+		return ""
+	}
+	return port(u) == port(v)
 }

@@ -199,3 +199,32 @@ func TestCookiesLoopbackAlias(t *testing.T) {
 		t.Fatalf("cookies for another host: %v", got)
 	}
 }
+
+// TestImageCookies: an image on the app's server is loaded with the
+// app's session; one on any other host, port or scheme gets no cookies.
+func TestImageCookies(t *testing.T) {
+	b := NewBridge(Options{})
+	if err := b.SetServer("http://127.0.0.1:5173", ""); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse("http://127.0.0.1:5173/login")
+	b.opts.HTTP.Jar.SetCookies(u, []*http.Cookie{
+		{Name: "session", Value: "s1", Path: "/", HttpOnly: true},
+		{Name: "theme", Value: "dark", Path: "/settings"},
+	})
+	for url, want := range map[string]string{
+		"http://127.0.0.1:5173/avatars/1.png":     "session=s1",
+		"http://127.0.0.1:5173/settings/a.png":    "theme=dark; session=s1", // longer paths first
+		"http://127.0.0.1:5174/avatars/1.png":     "",
+		"https://127.0.0.1:5173/avatars/1.png":    "",
+		"http://cdn.example.com/avatars/1.png":    "",
+		"http://127.0.0.1.example.com:5173/a.png": "",
+		"data:image/png;base64,AAAA":              "",
+		"file:///tmp/a.png":                       "",
+		"::bad":                                   "",
+	} {
+		if got := b.ImageCookies(url); got != want {
+			t.Errorf("%s: %q, want %q", url, got, want)
+		}
+	}
+}

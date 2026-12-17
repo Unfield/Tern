@@ -19,6 +19,20 @@ import (
 // handles it, and JavaScript never sees it.
 const activeEvent = "tern:active"
 
+// pressEvent is what JavaScript hears when a press starts on a link: the
+// router loads the link's data (preloadData) while the tap finishes.
+const pressEvent = "tern:press"
+
+// inLink reports whether node id is a link or inside one.
+func (a *App) inLink(id int) bool {
+	for n := a.nodes[id]; n != nil; n = n.Parent {
+		if n.Type == html.ElementNode && n.Data == "a" {
+			return hasAttr(n, "href")
+		}
+	}
+	return false
+}
+
 // focusWithinDepth is how many of the focused element's ancestors
 // restyle for :focus-within: a field's wrappers are close to it.
 const focusWithinDepth = 3

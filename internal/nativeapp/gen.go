@@ -238,6 +238,14 @@ var dataDir string
 // before Start.
 func SetDataDir(dir string) { dataDir = dir }
 
+// SetCacheDir sets the directory the app keeps its pages' last data in,
+// for when the server can't be reached. Call it before Start.
+func SetCacheDir(dir string) { bridge.SetCacheDir(dir) }
+
+// SetTimeZone sets the phone's time zone (its IANA name and its offset
+// from UTC in seconds), which the app's local dates use.
+func SetTimeZone(name string, offset int) { mobile.SetTimeZone(name, offset) }
+
 // SetServer sets the app's server, instead of tern.json's. Call it
 // before Start.
 func SetServer(url string) { server = url }
@@ -311,6 +319,14 @@ func SetDataDir(dir string) {
 		host.SetDataDir(dir)
 	}
 }
+
+// SetCacheDir sets the directory the app keeps its pages' last data in,
+// for when the server can't be reached.
+func SetCacheDir(dir string) { bridge.SetCacheDir(dir) }
+
+// SetTimeZone sets the phone's time zone (its IANA name and its offset
+// from UTC in seconds), which the app's local dates use.
+func SetTimeZone(name string, offset int) { mobile.SetTimeZone(name, offset) }
 
 // SetServer does nothing in the dev host: tern native dev says which
 // server the app uses.

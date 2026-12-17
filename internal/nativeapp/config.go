@@ -73,6 +73,11 @@ type Config struct {
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
 	Tabs []Tab `json:"tabs"`
+	// OfflineBanner, false, leaves out the banner a screen shows when
+	// its data came from the page cache because the server couldn't be
+	// reached (docs/native/data.md). The native build passes it to the
+	// router. Default: true.
+	OfflineBanner *bool `json:"offlineBanner"`
 	// Permissions are the reasons the app gives when it asks the user
 	// for access, which iOS shows in its prompt (the Info.plist's usage
 	// descriptions), by permission: the built-in location and camera,

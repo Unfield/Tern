@@ -438,6 +438,9 @@ public final class TernHost {
             log.log("system font: " + e.getMessage());
         }
         Ternnative.setDataDir(new File(activity.getFilesDir(), "tern").getPath());
+        Ternnative.setCacheDir(new File(activity.getCacheDir(), "tern-pages").getPath());
+        java.util.TimeZone zone = java.util.TimeZone.getDefault();
+        Ternnative.setTimeZone(zone.getID(), zone.getOffset(System.currentTimeMillis()) / 1000);
         String s = server != null ? server : Ternnative.server();
         if (s != null && !s.isEmpty()) {
             String local = emulatorLocal(s);

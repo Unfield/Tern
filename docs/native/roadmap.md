@@ -86,7 +86,7 @@ The last step, once the work above is in:
 
 ## Not in 1.0
 
-- **Over-the-air updates.** A release build has no JavaScript to swap: the app is compiled Go. Updates go through the stores.
+- **Over-the-air updates.** A release build has no JavaScript to swap: the app is compiled Go, and both stores forbid downloading native code. Planned after 1.0, in two steps: stylesheets and assets first, which are data; then signed JavaScript bundles that run in QuickJS, the engine of development builds, as a hotfix until the next store release, with a check that the update fits the installed version and a rollback after a crash. Until then, changes to `load` functions and actions on the server reach every installed app at once; changes to components go through the stores.
 - **Build servers.** Builds run on your Mac or your CI runner with credentials you hold. No hosted Mac for iOS builds.
 - **Store metadata and review.** Screenshots, descriptions and submitting for review stay in App Store Connect and the Play Console.
 - **Tablet layouts.** No layouts or navigation made for iPad and Android tablets.

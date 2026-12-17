@@ -12,7 +12,7 @@ Most CSS written for a phone-sized web page works as it is. The rules of thumb:
 - Give images a size (see [Images](images.md)).
 - Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
 - Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
-- Don't rely on `:hover`, transitions or animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)).
+- Don't rely on `:hover` or on `@keyframes` animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
 
 ## A screen with a fixed header
 
@@ -185,7 +185,7 @@ Limits: an absolute element whose containing block is a further ancestor of unkn
 
 ### Transforms
 
-`translate` and `transform` with `translate()`, `translateX()`, `translateY()` and `translate3d()` move the element's view, as `position: relative` does. Every other transform function (`scale`, `rotate`, `skew`, `matrix`) is ignored.
+`transform` (`translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their X/Y forms; the 3D functions' 2D part) and the `translate`, `rotate` and `scale` properties, about `transform-origin`, as on the web: layout ignores them, the view is moved by the translation and turned and scaled by the host. What a turned view covers counts for scrolling. Android has no skew for views: a skew is left out there.
 
 ### Scrolling
 
@@ -208,9 +208,11 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 
 - `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height.
 - `border-radius` per corner, in lengths or percentages.
-- `background-color`, and `background` for its color. A gradient (`linear-gradient()` and the like) shows its first color; a hairline pattern (a color up to 2px, then `transparent`, as grid lines are drawn) shows none. Background images are not supported.
+- `background-color`, and `background` or `background-image` with one `linear-gradient()` or `radial-gradient()` (angles, `to` sides and corners, color stops with positions, `circle`/`ellipse` with sizes and `at` positions), drawn over the color. A repeating gradient or one with a `background-size` (a pattern, such as hairline grid lines) isn't drawn; with several layers, the first gradient is. Background images (`url()`) are not supported.
+- `outline`, `outline-width`, `outline-style`, `outline-color` and `outline-offset`: a solid line outside the border that follows its corners, whatever the style.
+- `aspect-ratio` sizes boxes and images whose height (or width) is `auto`; flex and grid content aligns in that height. A box grows taller than its ratio when its content needs it and it doesn't clip.
 - `opacity` and `visibility: hidden`.
-- `box-shadow` draws the largest outer shadow of the list. On Android it shows only under an opaque background and without a positive spread; on iOS a view that clips its children shows none.
+- `box-shadow` draws every outer shadow of the list, with blur and spread (`inset` shadows are skipped). A view that clips its children (`overflow: hidden`) shows none.
 - `::before` and `::after` with `content`.
 - `appearance: none` on a `<select>` drops its chevron.
 
@@ -292,21 +294,27 @@ An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, el
 
 Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
 
-## Animations
+## Motion
 
-An infinite animation whose `@keyframes` rotate the element turns its view natively, at the animation's duration: a spinner works. No other animation runs, and transitions are ignored.
+Svelte's transitions and animations, and CSS transitions, run as native animations: Core Animation on iOS, an animator on Android. Go works out each animation's values once, when it starts; while it plays, neither Go nor JavaScript runs.
+
+- **Svelte's `transition:`, `in:` and `out:`** with `fade`, `fly`, `slide`, `scale`, `blur` (as a fade: there is no blur) and custom transitions that return `css`. The native build runs the transition's `css` for a neutral element (opacity 1, no transform, 100 points square) and sends what it writes at each frame; Go turns opacity, `transform` (translation, scale, rotation) and `height`/`width` into the view's animation for its own size. An intro plays when its element is inserted into a screen that is already shown (not as a screen first renders, as Svelte doesn't play intros on mount); like Svelte's own, transitions are local: an element that comes or goes with an ancestor block doesn't animate. An outro keeps its element in layout, and its view without touches, until it ends; an outro that animates `height` or `width` (`slide`) takes the element out of layout at once, and the view shrinks while what is below it moves up along with it, as on the web. `|global` is ignored, transitions that only use `tick` don't animate, and a transition's `css` sees the neutral element's style, not the element's own.
+- **`animate:flip`** (and any `animate:` function, taken as a FLIP with its delay, easing and duration): an element of a keyed `{#each}` that moves when the list changes slides from its old place to its new one.
+- **CSS `transition`** of `opacity`, `transform` (and `translate`, `rotate`, `scale`), `background-color` and `all`, with durations, delays and timing functions (`ease` and its variants, `linear`, `cubic-bezier()`, `steps()`). Other properties change at once.
+- **Reduce Motion** (iOS) and removed animations (Android): only opacity and colors animate; moves, scaling, turns and slides are skipped.
+- `@keyframes` animations: an infinite animation that rotates the element turns its view natively, at the animation's duration (a spinner). No other `@keyframes` animation runs.
 
 ## Not supported
 
 What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
 
 - **Interaction styles:** `:hover` and `:visited` never match.
-- **Motion:** transitions, and animations other than an infinite rotation. Svelte's `transition:`, `in:`, `out:` and `animate:` directives are removed by the native build.
+- **Motion:** `@keyframes` animations other than an infinite rotation; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
 - **Positioning:** sticky positioning (`sticky` doesn't stick).
-- **Transforms** other than translations.
+- **Transforms:** 3D, and skew on Android.
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
-- **Boxes:** background images, gradients (the first color shows), `outline`, `filter`, `backdrop-filter`, `clip-path`, `mask`, `aspect-ratio`, `object-position`, more than one shadow.
+- **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
 - **Text:** `@font-face` web fonts, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
 - **SVG:** `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).

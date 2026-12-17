@@ -326,9 +326,21 @@ public final class TernScreen extends FrameLayout {
             case "del": {
                 View v = p.k == null ? null : views.get(p.k);
                 if (v != null) {
+                    if (p.an != null && !p.an.isEmpty()) {
+                        leaveAfter(v, p.an);
+                        break;
+                    }
                     detach(v);
                     drop(v);
                 }
+                break;
+            }
+            case "anim": {
+                // An outro: the view stays at its last frame until Go removes it.
+                View v = p.k == null ? null : views.get(p.k);
+                if (v == null) return;
+                if (v instanceof AbsLayout) ((AbsLayout) v).noHit = true;
+                Motion.play(v, p.an, true, d, null);
                 break;
             }
             case "add": {
@@ -343,6 +355,7 @@ public final class TernScreen extends FrameLayout {
                 configure(v, p.v);
                 insert(v, p.p == null ? "" : p.p, p.after);
                 views.put(p.k, v);
+                if (p.an != null) Motion.play(v, p.an, false, d, null);
                 break;
             }
             case "set": {
@@ -350,7 +363,13 @@ public final class TernScreen extends FrameLayout {
                 View v = views.get(p.k);
                 if (v == null) return;
                 if (kindOf(v).equals(p.v.t) && axisOk(v, p.v)) {
-                    configure(v, p.v);
+                    if (p.an != null && !p.an.isEmpty()) {
+                        Motion.Before b = Motion.before(v, box(v));
+                        configure(v, p.v);
+                        Motion.change(v, p.an, b, box(v));
+                    } else {
+                        configure(v, p.v);
+                    }
                     return;
                 }
                 // Another kind: a new view in its place, with its children.
@@ -396,7 +415,12 @@ public final class TernScreen extends FrameLayout {
                 int i = parent.indexOfChild(from), j = parent.indexOfChild(to);
                 if (i < 0 || j < i) return;
                 int dx = (int) Math.round(p.dx * d), dy = (int) Math.round(p.dy * d);
-                for (int k = i; k <= j; k++) Frames.offset(parent.getChildAt(k), dx, dy);
+                for (int k = i; k <= j; k++) {
+                    View c = parent.getChildAt(k);
+                    Motion.Before b = p.an == null ? null : Motion.before(c, null);
+                    Frames.offset(c, dx, dy);
+                    if (b != null) Motion.change(c, p.an, b, null);
+                }
                 parent.invalidate();
                 break;
             }
@@ -480,11 +504,32 @@ public final class TernScreen extends FrameLayout {
                     a.setClickable(false);
                     a.noHit = false;
                 }
+                Motion.reset(v);
                 v.setAlpha(1);
                 v.setVisibility(VISIBLE);
                 list.add(v);
             }
         }
+    }
+
+    /** leaveAfter plays a view's outro and removes it when it ends: Go
+     * already forgot it. */
+    private void leaveAfter(View v, String an) {
+        forgetKeys(v);
+        if (v instanceof AbsLayout) ((AbsLayout) v).noHit = true;
+        Motion.play(v, an, true, d, () -> {
+            detach(v);
+            drop(v);
+        });
+    }
+
+    private void forgetKeys(View v) {
+        if (v instanceof TernView) {
+            String key = ((TernView) v).key();
+            if (views.get(key) == v) views.remove(key);
+        }
+        AbsLayout c = container(v);
+        if (c != null) for (int i = 0; i < c.getChildCount(); i++) forgetKeys(c.getChildAt(i));
     }
 
     /** trimPool lets the views kept for reuse go. */

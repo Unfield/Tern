@@ -34,6 +34,14 @@ func innerHeight(st *style, cb float64) (float64, bool) {
 	return math.Max(0, h-st.frameY(cb)), true
 }
 
+// innerHeightOf is innerHeight, or the height aspect-ratio gives b.
+func (l *layouter) innerHeightOf(b *box, cb float64) (float64, bool) {
+	if h, ok := l.ratioH[b]; ok {
+		return math.Max(0, h-b.st.frameY(cb)), true
+	}
+	return innerHeight(b.st, cb)
+}
+
 // innerMinHeight is the content-box height min-height asks for: 0 for
 // none, and for a percentage of an unknown height.
 func innerMinHeight(st *style, cb float64) float64 {
@@ -193,7 +201,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 	gap, rowGap := st.colGap.of(w), st.rowGap.of(w)
 	items := l.flexItems(b, w)
 	if len(items) == 0 {
-		h, _ := innerHeight(st, cb)
+		h, _ := l.innerHeightOf(b, cb)
 		return h
 	}
 	// Break the items into lines.
@@ -213,7 +221,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 		cur = append(cur, it)
 	}
 	lines = append(lines, cur)
-	innerH, definite := innerHeight(st, cb)
+	innerH, definite := l.innerHeightOf(b, cb)
 
 	ly := y
 	for li, ln := range lines {
@@ -359,7 +367,7 @@ func justify(mode string, free float64, n int) (start, between float64) {
 func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 	st := b.st
 	gap := st.rowGap.of(w)
-	innerH, definite := innerHeight(st, cb)
+	innerH, definite := l.innerHeightOf(b, cb)
 	type colItem struct {
 		b     *box
 		m     edges

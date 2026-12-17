@@ -11,6 +11,7 @@ extension TernScreen {
         let n = (spec ?? "").split(separator: " ").compactMap { Double($0) }
         var t = CGAffineTransform.identity
         var anchor = CGPoint(x: 0.5, y: 0.5)
+        v.layer.setValue(n.count == 6 ? n[2] : 0.0, forKey: "tern.turn")
         if n.count == 6 {
             let a = n[2] * .pi / 180, k = n[3]
             t = CGAffineTransform(a: cos(a) * n[0], b: sin(a) * n[0],
@@ -109,6 +110,8 @@ extension TernScreen {
         let g = old ?? CAGradientLayer()
         if old == nil {
             g.name = "tern.gradient"
+            // Under the children, which are inserted at index 0 too.
+            g.zPosition = -0.5
             v.layer.insertSublayer(g, at: 0)
         }
         g.frame = v.bounds

@@ -8,6 +8,8 @@ import { haptics, native } from './device.js';
 import { haptics as webHaptics, native as webNative } from '../device/index.js';
 import { pan, type PanEvent } from '../device/pan.js';
 import './web.js';
+import { fade, fly, slide } from 'svelte/transition';
+import { flip } from 'svelte/animate';
 
 // settle lets promise callbacks run (web.js replaced the timers with the host's).
 async function settle() {
@@ -21,7 +23,7 @@ function element(tag: string): NativeNode {
 }
 
 // Operations as [kind, ...args] lists, from the flat array drain returns.
-const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2];
+const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3];
 function ops(): (string | number)[][] {
 	const flat = drain();
 	const out: (string | number)[][] = [];
@@ -49,6 +51,52 @@ describe('native renderer: attributes', () => {
 		]);
 		expect(b.disabled).toBe(false);
 		expect(b.hasAttribute('hidden')).toBe(false);
+	});
+});
+
+describe('native renderer: transitions', () => {
+	const r = renderer as unknown as { setAttribute(e: NativeNode, k: string, v: unknown): void };
+
+	it("sends a transition's frames once, then by number, and not as attributes", () => {
+		drain();
+		const a = element('p');
+		const b = element('p');
+		r.setAttribute(a, 'tern-transition', [fade, { duration: 100 }]);
+		r.setAttribute(b, 'tern-in', [fade, { duration: 100 }]);
+		const got = ops();
+		expect(got.map((o) => o.slice(0, 3))).toEqual([
+			[24, a.id, 'in'],
+			[24, a.id, 'out'],
+			[24, b.id, 'in'],
+		]);
+		const spec = JSON.parse(got[0]![3] as string) as { d: number; l: number; f: string[] };
+		expect(spec.d).toBe(100);
+		expect(spec.f.length).toBe(7);
+		expect(spec.f[0]).toBe('opacity: 0');
+		expect(spec.f[6]).toBe('opacity: 1');
+		const out = JSON.parse(got[1]![3] as string) as { f: string[] };
+		expect(out.f[0]).toBe('opacity: 1');
+		expect(got[2]![3]).toBe('#0');
+		expect(a.hasAttribute('tern-transition')).toBe(false);
+	});
+
+	it('samples fly and slide against a neutral element, and flip as distances', () => {
+		drain();
+		const a = element('li');
+		r.setAttribute(a, 'tern-in', [fly, { y: 20, duration: 50 }]);
+		r.setAttribute(a, 'tern-out', [slide, { duration: 50 }]);
+		r.setAttribute(a, 'tern-animate', [flip, {}]);
+		const [inOp, outOp, flipOp] = ops();
+		const fl = JSON.parse(inOp![3] as string) as { f: string[] };
+		expect(fl.f[0]).toMatch(/translate\(0px, 20px\)/);
+		expect(fl.f[0]).toMatch(/opacity: 0/);
+		const sl = JSON.parse(outOp![3] as string) as { f: string[] };
+		expect(sl.f[0]).toContain('height: 100px');
+		expect(sl.f[sl.f.length - 1]).toContain('height: 0px');
+		const fp = JSON.parse(flipOp![3] as string) as { e: number[]; ds: [number, number][] };
+		expect(fp.e[0]).toBe(0);
+		expect(fp.e[fp.e.length - 1]).toBe(1);
+		expect(fp.ds).toContainEqual([100, 1200]);
 	});
 });
 

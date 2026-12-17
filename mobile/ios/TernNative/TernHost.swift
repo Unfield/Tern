@@ -131,6 +131,8 @@ public struct Patch: Decodable {
     public let arg: String?
     /// A layer's type (TernLayers.swift).
     public let type: String?
+    /// An animation (TernMotion.swift).
+    public let an: String?
 }
 
 /// TernHostController shows a Tern Native app. Start it with props, the
@@ -1325,6 +1327,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
         case "del":
             if let k = p.k, let v = views[k] {
+                if let an = p.an, !an.isEmpty {
+                    leaveAfter(v, an)
+                    return
+                }
                 v.removeFromSuperview()
                 drop(v)
             }
@@ -1339,10 +1345,22 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             configure(v, spec)
             insert(v, into: p.p ?? "", after: p.after)
             views[k] = v
+            if p.an != nil { play(v, p.an, keep: false) }
+        case "anim":
+            // An outro: the view stays at its last frame until Go removes it.
+            guard let k = p.k, let v = views[k] else { return }
+            v.isUserInteractionEnabled = false
+            play(v, p.an, keep: true)
         case "set":
             guard let k = p.k, let spec = p.v, let v = views[k] else { return }
             if kind(of: v) == spec.t {
-                configure(v, spec)
+                if let an = p.an, !an.isEmpty {
+                    let before = TernBefore(v)
+                    configure(v, spec)
+                    change(v, an, from: before)
+                } else {
+                    configure(v, spec)
+                }
                 return
             }
             // Another kind: a new view in its place, with its children.
@@ -1369,7 +1387,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let dx = CGFloat(p.dx ?? 0), dy = CGFloat(p.dy ?? 0)
             // The center, not the frame: a transformed view's frame is
             // its transformed bounds.
-            for v in subs[i...j] { v.center = CGPoint(x: v.center.x + dx, y: v.center.y + dy) }
+            for v in subs[i...j] {
+                let before = p.an == nil ? nil : TernBefore(v)
+                v.center = CGPoint(x: v.center.x + dx, y: v.center.y + dy)
+                if let before { change(v, p.an, from: before) }
+            }
         default:
             break
         }
@@ -1408,6 +1430,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // label's backing store is its size times the screen's scale
             // squared, and the pool holds hundreds.
             (v as? UILabel)?.text = nil
+            // Nor an outro's last frame.
+            v.layer.removeAllAnimations()
+            v.layer.mask = nil
             pool[k, default: []].append(v)
         }
     }

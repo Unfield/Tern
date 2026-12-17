@@ -179,6 +179,7 @@ type View struct {
 //	layer  show or move layer K of node N, of kind Title (sheet, alert,
 //	       popover), in P ("" is the screen) (see layers.go)
 //	unlayer remove layer K
+//	anim   play An on view K, which keeps its last frame (motion.go)
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -205,6 +206,8 @@ type Patch struct {
 	N     int         `json:"n,omitempty"`
 	Arg   string      `json:"arg,omitempty"`
 	Type  string      `json:"type,omitempty"`
+	// An is the animation of an add, anim, del, set or shift (motion.go).
+	An string `json:"an,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -227,6 +230,8 @@ type shown struct {
 	p     string        // the parent's key
 	// stale marks a view with a scroll view under it that scrolled.
 	stale bool
+	// tr is the frame's translation as last synced (motion.go).
+	tr [2]float64
 }
 
 // views is what the host shows, and the diff from it to the next layout.
@@ -382,10 +387,15 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 			old = append(old, k)
 			continue
 		}
-		if s := vs.shown[k]; s == nil || s.p != pk {
+		s := vs.shown[k]
+		if s == nil || s.p != pk {
 			continue // moved to another parent
 		}
-		vs.out = append(vs.out, Patch{Op: "del", Key: k})
+		del := Patch{Op: "del", Key: k}
+		if sp := vs.a.motion.ghosts[k]; sp != nil {
+			del.An = vs.a.keyframes(sp, s.v.W, s.v.H)
+		}
+		vs.out = append(vs.out, del)
 		vs.forget(k)
 	}
 	// Keep the longest run of children already in order; move the rest.
@@ -432,23 +442,37 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 			s = &shown{v: v, p: pk}
 			vs.shown[w.key] = s
 			vv := v
-			vs.out = append(vs.out, Patch{Op: "add", Key: w.key, P: pk, After: prev, View: &vv})
+			add := Patch{Op: "add", Key: w.key, P: pk, After: prev, View: &vv}
+			if w.frame != nil {
+				s.tr = w.frame.Translate
+				if m := vs.a.motion; m.play[w.frame.Node] {
+					add.An = vs.a.keyframes(m.in[w.frame.Node], v.W, v.H)
+				}
+			}
+			vs.out = append(vs.out, add)
 		case seq[i] < 0 || !stay[i]:
 			vs.out = append(vs.out, Patch{Op: "move", Key: w.key, P: pk, After: prev})
 			s.p = pk
 			fallthrough
 		default:
 			if s.v != v {
+				an := ""
+				if w.frame != nil {
+					an = vs.changes(&s.v, &v, w.frame, s.tr)
+				}
 				moved := s.v
 				moved.X, moved.Y = v.X, v.Y
-				if moved == v && seq[i] >= 0 && stay[i] {
+				if moved == v && seq[i] >= 0 && stay[i] && (an == "" || an == vs.flowAn()) {
 					moves[i] = delta{v.X - s.v.X, v.Y - s.v.Y, true, [2]float64{s.v.X, s.v.Y}}
 				} else {
 					vv := v
-					sets = append(sets, Patch{Op: "set", Key: w.key, View: &vv})
+					sets = append(sets, Patch{Op: "set", Key: w.key, View: &vv, An: an})
 				}
 				s.v = v
 			}
+		}
+		if w.frame != nil {
+			s.tr = w.frame.Translate
 		}
 		prev = w.key
 	}
@@ -468,14 +492,14 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		}
 		if i == j {
 			vv := vs.shown[wants[i].key].v
-			vs.out = append(vs.out, Patch{Op: "set", Key: wants[i].key, View: &vv})
+			vs.out = append(vs.out, Patch{Op: "set", Key: wants[i].key, View: &vv, An: vs.flowAn()})
 		} else {
 			dx, dy := round(m.dx), round(m.dy)
 			for k := i; k <= j; k++ {
 				s := vs.shown[wants[k].key]
 				s.v.X, s.v.Y = round(moves[k].from[0]+dx), round(moves[k].from[1]+dy)
 			}
-			vs.out = append(vs.out, Patch{Op: "shift", P: pk, From: wants[i].key, To: wants[j].key, DX: dx, DY: dy})
+			vs.out = append(vs.out, Patch{Op: "shift", P: pk, From: wants[i].key, To: wants[j].key, DX: dx, DY: dy, An: vs.flowAn()})
 		}
 		i = j + 1
 	}

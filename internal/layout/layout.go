@@ -51,6 +51,9 @@ type canvas struct {
 }
 
 type layouter struct {
+	// ratioH are the heights aspect-ratio gives the flex and grid boxes
+	// being laid out, which their content aligns in.
+	ratioH map[*box]float64
 	d      *Document
 	c      *canvas
 	faces  map[*style]*Face
@@ -223,6 +226,18 @@ func (st *style) ratioWidth(cw float64) float64 {
 	return (sh-st.frameY(cw))*st.aspect + st.frameX(cw)
 }
 
+// ratioHeight is the border-box height aspect-ratio gives a box w wide
+// (0: none).
+func (st *style) ratioHeight(w, cw float64) float64 {
+	if st.aspect <= 0 {
+		return 0
+	}
+	if st.borderBox {
+		return w / st.aspect
+	}
+	return (w-st.frameX(cw))/st.aspect + st.frameY(cw)
+}
+
 // specHeight returns the border-box height set by height, if any. A
 // percentage height has no definite base here, so it counts as auto.
 func (st *style) specHeight(cw float64) (float64, bool) {
@@ -392,6 +407,19 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	mine := l.marker
 	var ch float64
+	if ah := st.ratioHeight(w, cw); ah > 0 && b.kind != kImage && o.height == 0 && (st.isFlex() || st.isGrid()) {
+		if _, ok := st.specHeight(cw); !ok {
+			if st.isGrid() {
+				o.height = ah
+			} else {
+				if l.ratioH == nil {
+					l.ratioH = map[*box]float64{}
+				}
+				l.ratioH[b] = ah
+				defer delete(l.ratioH, b)
+			}
+		}
+	}
 	switch {
 	case b.kind == kImage:
 		iw, ih := l.imageSize(b, cw)
@@ -429,11 +457,7 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	} else if st.aspect > 0 && b.kind != kImage && o.height == 0 {
 		// aspect-ratio: the height from the width, or taller if the
 		// content needs it and isn't clipped.
-		ah := w / st.aspect
-		if !st.borderBox {
-			ah = (w-st.frameX(cw))/st.aspect + st.frameY(cw)
-		}
-		if st.clips() || ah > h {
+		if ah := st.ratioHeight(w, cw); st.clips() || ah > h {
 			h = ah
 		}
 	}

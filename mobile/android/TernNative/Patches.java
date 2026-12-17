@@ -89,6 +89,8 @@ final class Patch {
     String arg;
     /** A layer's type (Layers). */
     String type;
+    /** An animation (Motion). */
+    String an;
     Spec v;
     double dx, dy, w, h;
     double[] bg;
@@ -126,6 +128,7 @@ final class Patch {
                 case "title": p.title = r.nextString(); break;
                 case "arg": p.arg = r.nextString(); break;
                 case "type": p.type = r.nextString(); break;
+                case "an": p.an = r.nextString(); break;
                 case "k": p.k = r.nextString(); break;
                 case "p": p.p = r.nextString(); break;
                 case "after": p.after = r.nextString(); break;

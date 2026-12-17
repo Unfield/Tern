@@ -104,6 +104,10 @@ func (h *host) apply(t *testing.T, ps []Patch) {
 			h.views = map[string]*hostView{"": {}}
 		case "screen", "close", "title", "url", "focus", "open", "scheme", "tabs", "tab", "bar":
 			// One screen in these tests.
+		case "anim":
+			if h.views[p.Key] == nil {
+				t.Fatalf("anim of %q, which doesn't exist", p.Key)
+			}
 		case "offset":
 			if h.views[p.Key] == nil {
 				t.Fatalf("offset of %q, which doesn't exist", p.Key)

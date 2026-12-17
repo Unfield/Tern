@@ -216,17 +216,31 @@ func TestAspectRatio(t *testing.T) {
 .clip { width: 100px; aspect-ratio: 10; overflow: hidden }
 .inner { height: 30px }
 img.pic { width: 200px; aspect-ratio: 4 / 3 }
+.gridc { display: grid; place-items: center; width: 200px; aspect-ratio: 2 }
+.flexc { display: flex; align-items: center; width: 200px; aspect-ratio: 2 }
+.mid { width: 20px; height: 20px }
+.mid2 { width: 20px; height: 20px }
 `
 	fs := layFrames(t, css, `<div class="wide"></div><div class="pad"></div><div class="bb"></div><div class="tall"></div>
-<div class="grow"><div class="inner"></div></div><div class="clip"><div class="inner"></div></div><img class="pic" src="x.png">`)
+<div class="grow"><div class="inner"></div></div><div class="clip"><div class="inner"></div></div><img class="pic" src="x.png">
+<div class="gridc"><div class="mid"></div></div><div class="flexc"><div class="mid2"></div></div>`)
+	// Flex and grid content aligns in the height the ratio gives.
+	if m := fs["mid"]; m == nil || m.Y != 40 {
+		t.Errorf("grid: the content isn't centered in the ratio's height: %+v", m)
+	}
+	if m := fs["mid2"]; m == nil || m.Y != 40 {
+		t.Errorf("flex: the content isn't centered in the ratio's height: %+v", m)
+	}
 	for class, want := range map[string][2]float64{
-		"wide": {160, 90},
-		"pad":  {120, 120},
-		"bb":   {100, 50},
-		"tall": {100, 50},
-		"grow": {100, 30},
-		"clip": {100, 10},
-		"pic":  {200, 150},
+		"wide":  {160, 90},
+		"pad":   {120, 120},
+		"bb":    {100, 50},
+		"tall":  {100, 50},
+		"grow":  {100, 30},
+		"clip":  {100, 10},
+		"pic":   {200, 150},
+		"gridc": {200, 100},
+		"flexc": {200, 100},
 	} {
 		if f := fs[class]; f == nil || f.W != want[0] || f.H != want[1] {
 			if f == nil {

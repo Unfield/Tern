@@ -276,7 +276,13 @@ A link from outside the app opens the matching route, both when it launches the 
 - **Universal links on iOS** (`links`): `https://shelf.example.com/books/3` opens `/books/3` in the app instead of Safari. The release build adds the domains to the Associated Domains entitlement (`applinks:shelf.example.com`); the provisioning profile must allow Associated Domains, which `tern native build` checks. `*.example.com` covers the subdomains.
 - **App Links on Android** (`links`): the same https links, through a verified intent filter (`android:autoVerify="true"`).
 
-The path keeps its query and fragment. A link that comes while the app runs is pushed on the current tab's stack, as `goto()` would. A link that launches the app opens as the first screen of the start tab, in place of the start page.
+The path keeps its query and fragment. With tabs, a link opens in the tab it belongs to:
+
+- A link to a tab's own path (`shelf://search`) shows that tab, popped to its first screen.
+- A link under a tab's path (`shelf://search/saved/3` with a tab at `/search`) shows that tab, popped to its first screen, and pushes the link's page on it, so back goes to the tab's page. The tab with the longest matching path wins, by whole segments (`/searching` isn't under `/search`), and a tab's query must match when it has one.
+- A tab at `/` doesn't count as a prefix, as it would take every link: any other link is pushed on the tab shown, as `goto()` would.
+
+A link that launches the app waits for the first screen, then opens the same way. Without tabs, a link is pushed on the stack. To open a link elsewhere, handle it in `onOpenURL` (below) and call `goto()` yourself.
 
 ### What the server must serve
 
@@ -313,4 +319,4 @@ A link that came before any listener was registered (the one that launched the a
 - The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
 - Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions.
 - Universal links and App Links cover every path of the domain: a link to an endpoint, a download or a sign-in callback opens the app too when it is installed. There is no list of paths to leave to the browser yet.
-- A deep link can't choose its tab or replace the stack: it is pushed on the current tab. A tapped notification can open a page too: see [Notifications and push](notifications.md).
+- A deep link picks its tab by its path only; it can't replace a whole stack with several screens. A tapped notification opens its page as `goto()` does: see [Notifications and push](notifications.md).

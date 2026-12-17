@@ -65,3 +65,28 @@ export function opened(body: string): void {
 	if (navigate) navigate(link.path);
 	else if (!listeners.size) unheard = [...unheard.slice(-4), link];
 }
+
+/**
+ * The tab a deep link opens in: the tab whose path is the link's path, or
+ * else the one whose path is the longest prefix of it by whole segments
+ * (/search for /search/books?q=x), not counting a tab at /, which would
+ * take every link. -1: none, so the link opens on the tab shown. A tab's
+ * query must match too when it has one. Experimental.
+ */
+export function linkTab(tabPaths: string[], url: URL): number {
+	let best = -1;
+	let bestLen = -1;
+	for (const [i, p] of tabPaths.entries()) {
+		const t = new URL(p, url);
+		if (t.search && t.search !== url.search) continue;
+		const tp = t.pathname.replace(/\/+$/, '') || '/';
+		const lp = url.pathname.replace(/\/+$/, '') || '/';
+		if (tp === lp) return i;
+		if (tp === '/' || !lp.startsWith(tp + '/')) continue;
+		if (tp.length > bestLen) {
+			best = i;
+			bestLen = tp.length;
+		}
+	}
+	return best;
+}

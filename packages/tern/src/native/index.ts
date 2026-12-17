@@ -34,7 +34,7 @@ import { settleFetch, type HttpEvent } from './web.js';
 import { settlePage, type PageEvent } from './pages.js';
 import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
 import { moduleEvent } from './modules.js';
-import { back, goto, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
+import { back, goto, open, openLink, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
 export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
@@ -197,7 +197,7 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 	// A tap on a notification opens its url (notificationclick's default).
 	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
 	// A deep link opens its route.
-	setLinkNavigator((path) => void goto(path).catch((err) => console.error(err)));
+	setLinkNavigator((path) => void openLink(path).catch((err) => console.error(err)));
 	const app: NativeApp = {
 		mount(_props, state) {
 			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };

@@ -45,6 +45,9 @@ jobs:
       - name: Tern Native (compiled bundle and QuickJS)
         working-directory: examples/native-todo
         run: go test -count=1 ./core/
+      - name: Docs (pages render, links between them resolve)
+        working-directory: website
+        run: go test -count=1 ./internal/docs/
 
   postgres:
     name: PostgreSQL, Redis and S3

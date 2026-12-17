@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-17
+
 ### Changed
 
 - Compiled JavaScript (`native/js`, server rendering and Tern Native): calls are cheaper. A call no longer defers its return, reads the interrupt flag atomically (it is checked every 1024 calls and loop turns instead) or clears its arguments as it returns. Code that recovers a panic from compiled JavaScript and keeps using the realm calls the new `Realm.Mark` before and `Realm.Unwind` after, as `Try`, `mobile` and `internal/ssr` do. Deleting the first of 500 todos: 1.66 instead of 1.77 ms of JavaScript (M4).
@@ -849,7 +851,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.33.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.34.0...HEAD
+[1.34.0]: https://github.com/Unfield/Tern/releases/tag/v1.34.0
 [1.33.0]: https://github.com/Unfield/Tern/releases/tag/v1.33.0
 [1.32.0]: https://github.com/Unfield/Tern/releases/tag/v1.32.0
 [1.31.0]: https://github.com/Unfield/Tern/releases/tag/v1.31.0

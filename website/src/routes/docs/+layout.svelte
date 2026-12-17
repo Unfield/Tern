@@ -9,7 +9,7 @@
 	// Each tab of the docs (the docs, Tern Native) has its own sidebar;
 	// the page says which tab it is in.
 	const tab = $derived((page.data.tab as string | undefined) || 'docs');
-	const nav = $derived(data.navs[tab] ?? data.navs.docs);
+	const nav = $derived(data.navs?.[tab] ?? data.navs?.docs ?? []);
 	const current = $derived(nav.flatMap((s) => s.links).find((l) => l.url === page.url.pathname));
 
 	$effect(() => {

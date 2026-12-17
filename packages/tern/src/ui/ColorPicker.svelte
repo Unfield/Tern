@@ -147,11 +147,6 @@
 		else draft = color ?? '';
 	}
 
-	// The area's colors as cells, for Tern Native, which draws a gradient as its first color.
-	const COLS = 8;
-	const ROWS = 5;
-	const cells = $derived(Array.from({ length: COLS * ROWS }, (_, i) => hsvToHex({ h: hsv.h, s: (i % COLS) / (COLS - 1), v: 1 - Math.floor(i / COLS) / (ROWS - 1) })));
-	const hues = Array.from({ length: 12 }, (_, i) => hsvToHex({ h: i * 30 + 15, s: 1, v: 1 }));
 </script>
 
 <Popover bind:open label={label ?? tb('tern.ui.colorPicker.label')} align="start" {triggerId}>
@@ -172,10 +167,8 @@
 	<div class="tern-colorpicker-panel">
 		{#if area}
 			<div class="area" style:background-color={hueHex} bind:this={areaEl} use:pan={dragArea} use:holdFocus>
-				<div class="shade" aria-hidden="true"></div>
-				<div class="cells" aria-hidden="true">
-					{#each cells as c, i (i)}<span style:background-color={c}></span>{/each}
-				</div>
+				<div class="shade white" aria-hidden="true"></div>
+				<div class="shade black" aria-hidden="true"></div>
 				<span
 					class="thumb"
 					role="slider"
@@ -193,9 +186,6 @@
 			</div>
 			<div class="hue" bind:this={hueEl} use:pan={dragHue} use:holdFocus>
 				<div class="spectrum" aria-hidden="true"></div>
-				<div class="segments" aria-hidden="true">
-					{#each hues as c (c)}<span style:background-color={c}></span>{/each}
-				</div>
 				<span
 					class="thumb"
 					role="slider"
@@ -318,18 +308,13 @@
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
-		background:
-			linear-gradient(to top, #000, transparent),
-			linear-gradient(to right, #fff, transparent);
 	}
-	.cells {
-		display: none;
-		position: absolute;
-		inset: 0;
-		grid-template-columns: repeat(8, 1fr);
-		grid-template-rows: repeat(5, 1fr);
-		overflow: hidden;
-		border-radius: inherit;
+	/* One gradient each, which Tern Native draws as the web does. */
+	.white {
+		background: linear-gradient(to right, #fff, transparent);
+	}
+	.black {
+		background: linear-gradient(to top, #000, transparent);
 	}
 	.hue {
 		position: relative;
@@ -344,25 +329,6 @@
 		inset: 0;
 		border-radius: inherit;
 		background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
-	}
-	.segments {
-		display: none;
-		position: absolute;
-		inset: 0;
-		grid-template-columns: repeat(12, 1fr);
-		overflow: hidden;
-		border-radius: inherit;
-	}
-	/* Tern Native draws a gradient as its first color: cells of color instead. */
-	@media (display-mode: native) {
-		.shade,
-		.spectrum {
-			display: none;
-		}
-		.cells,
-		.segments {
-			display: grid;
-		}
 	}
 	.thumb {
 		position: absolute;

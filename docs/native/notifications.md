@@ -1,0 +1,225 @@
+# Notifications and push
+
+Notifications in a Tern Native app are the web's Notification API. Push has no service worker natively, so `@ternkit/tern/device` has the closest honest mapping: `pushManager`, shaped like the Push API's `PushManager`, and `notifications`, where the events a service worker would get (`push`, `notificationclick`, `pushsubscriptionchange`) arrive in the app, plus notifications scheduled for later.
+
+The server half is package `push`, which sends to browsers, APNs and UnifiedPush with one API: see [Push notifications](../push.md). The design and where it deviates from the web are recorded in [ADR 0035, milestone 4](../adr/0035-native-gestures-and-device-apis.md#milestone-4-notifications-and-push).
+
+## An example
+
+```svelte
+<script>
+  import { notifications, pushManager } from '@ternkit/tern/device';
+
+  let { data } = $props(); // data.vapidKey from the page's load, see push.md
+  let permission = $state(Notification.permission); // default, granted or denied
+  let last = $state('');
+
+  async function ask() {
+    permission = await Notification.requestPermission();
+  }
+
+  function now() {
+    const n = new Notification('Todos', { body: '2 open', tag: 'todos', data: { url: '/todos' } });
+    n.onclick = () => console.log('tapped while this run of the app still holds n');
+  }
+
+  async function later() {
+    await notifications.schedule({
+      at: Date.now() + 60_000,
+      title: 'Reminder',
+      body: 'A minute has passed',
+      tag: 'later',
+      data: { url: '/todos' },
+    });
+  }
+
+  async function subscribe() {
+    const sub = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: data.vapidKey });
+    await fetch('/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sub),
+    });
+  }
+
+  // A tap on any notification, also one that started the app.
+  $effect(() => notifications.on('notificationclick', (e) => (last = `tapped ${e.notification.title} → ${e.url}`)));
+  // A push while the app runs.
+  $effect(() => notifications.on('push', (e) => (last = `push: ${e.data?.json().title}`)));
+  // A new APNs token or UnifiedPush endpoint: tell the server.
+  $effect(() =>
+    notifications.on('pushsubscriptionchange', (e) =>
+      fetch('/push/subscribe', { method: 'POST', body: JSON.stringify(e.newSubscription) }),
+    ),
+  );
+</script>
+
+<p>Permission: {permission}</p>
+<button onclick={ask}>Allow notifications</button>
+<button onclick={now} disabled={permission !== 'granted'}>Notify now</button>
+<button onclick={later} disabled={permission !== 'granted'}>In a minute</button>
+<button onclick={subscribe}>Subscribe to push</button>
+<p>{last}</p>
+```
+
+`notifications.on` returns the function that stops listening, so returning it from `$effect` removes the listener with the component.
+
+## What maps to what
+
+| API | iOS | Android |
+|---|---|---|
+| `Notification.requestPermission()`, `Notification.permission` | `UNUserNotificationCenter`'s authorization (alert, sound, badge) | The `POST_NOTIFICATIONS` runtime permission on Android 13 and later; granted before |
+| `new Notification(title, { body, tag, data, silent })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
+| `notifications.schedule({ at, title, body, tag, data })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
+| `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
+| `pushManager.subscribe`, `getSubscription`, `permissionState`, a subscription's `unsubscribe` | APNs (`registerForRemoteNotifications`); the endpoint is `https://api.push.apple.com/3/device/<token>`, or `api.sandbox.push.apple.com` in the development environment | [UnifiedPush](https://unifiedpush.org): a distributor app such as ntfy gives a Web Push endpoint, and the app's own keys decrypt its messages |
+| `notifications.on('push')` | The push, in the foreground; in the background iOS shows it | A distributor's message, decrypted in Go; shown when it has a title |
+
+## Showing notifications
+
+`new Notification(title, options)` shows a notification at once, also while the app is in the foreground. Of the options, `body`, `tag`, `data` (anything JSON can hold) and `silent` are used.
+
+- `icon` is ignored: both platforms show the app's icon (Android a monochrome one made from it).
+- `requireInteraction`, `actions`, `image` and `renotify`'s effect aren't supported; `Notification.maxActions` is 0.
+- `close()` takes the notification off the screen and out of the notification center.
+- `onclick` (or a `click` listener) on the `Notification` object fires only while that object still exists, in the same run of the app. For taps in general, listen to `notificationclick` (below).
+
+### Permission
+
+`Notification.permission` is synchronous, as on the web, and follows the system setting when the app comes back to the front. `requestPermission()` asks the first time and afterwards answers at once. `new Notification` without permission fires `error`, as browsers do, rather than throwing.
+
+The build declares the permission (Android's `POST_NOTIFICATIONS`); `"notifications": false` in `mobile.permissions` leaves it out (see [Permissions](app-config.md#permissions)). iOS asks without a reason text.
+
+### Scheduling
+
+`notifications.schedule({ at, title, body, tag, data })` shows a notification later, even if the app isn't running then. `at` is a `Date` or milliseconds since 1970. It needs the permission already granted (else `NotAllowedError`). A scheduled notification with the tag of a pending one replaces it.
+
+```js
+import { notifications } from '@ternkit/tern/device';
+
+await notifications.schedule({ at: new Date(Date.now() + 3600_000), title: 'Stand up', tag: 'standup' });
+console.log(await notifications.scheduled()); // [{ tag: 'standup', title: 'Stand up', body: '', at: … }]
+await notifications.cancel('standup'); // cancel() without a tag cancels all
+```
+
+The web has no API for this, so in a browser `schedule` rejects with `NotSupportedError` and `scheduled()` returns an empty list.
+
+## Taps
+
+A tap on a notification brings the app to the front, or starts it, and fires `notificationclick`. The event has `notification` (`title`, `body`, `tag`, `data`), `action` and `url`: the push's `url`, or `data.url` of a notification the app showed or scheduled. (Put the URL in `data.url`: `schedule` has no `url` field of its own.)
+
+In an app with pages, Tern then navigates to `url` with `goto`, unless a listener called `preventDefault()`:
+
+```js
+notifications.on('notificationclick', (e) => {
+  if (e.notification.tag === 'chat') {
+    e.preventDefault(); // handle it here instead of opening e.url
+    openChat(e.notification.data.room);
+  }
+});
+```
+
+A tap that started the app waits for the first `notificationclick` listener; up to five such taps are kept.
+
+## Push
+
+### Turning push on
+
+Push needs `mobile.push` in tern.json:
+
+```json
+{ "mobile": { "push": true } }
+```
+
+`true` is APNs' development environment (the sandbox); `{ "environment": "production" }` is the one for App Store and TestFlight builds.
+
+- **iOS:** the build adds the `aps-environment` entitlement, `remote-notification` to `UIBackgroundModes` and `TernPushEnvironment` to the Info.plist. The App ID needs the Push Notifications capability, and the provisioning profile must include it (see [Release builds and signing](release-builds.md)).
+- **Android:** the build adds UnifiedPush's receiver and the `<queries>` entry for distributors.
+
+Without `mobile.push`, local notifications still work and `pushManager.subscribe` rejects with `NotSupportedError`.
+
+### Subscribing
+
+`pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` asks for the notification permission first if it was never asked, then subscribes. `userVisibleOnly` must be `true`, as in Chrome (anything else rejects with `NotAllowedError`). `applicationServerKey` is the server's VAPID public key, as a base64url string or bytes: browsers and UnifiedPush need it, APNs ignores it.
+
+The subscription has the Push API's shape: `endpoint`, `expirationTime`, `getKey('p256dh' | 'auth')` and `toJSON()`. Send `toJSON()` (or the subscription itself through `JSON.stringify`) to your server, which stores it and sends with package `push`. `getSubscription()` returns the current one or `null`; `subscription.unsubscribe()` ends it.
+
+When the APNs token or the UnifiedPush endpoint changes, `pushsubscriptionchange` fires with `oldSubscription` and `newSubscription`: send the new one to the server.
+
+### The payload
+
+Tern's push payload is the same JSON on every platform:
+
+```json
+{ "title": "New todo", "body": "Buy milk", "tag": "todos", "url": "/todos", "data": { "id": 42 } }
+```
+
+Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message. The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
+
+- A push with a title is shown by the system, in the foreground too; a tap on it is a `notificationclick`. The `push` event's `shown` says whether the system shows it.
+- A push without a title (data-only) reaches only a running app.
+
+### Android without Firebase
+
+Tern's Android host has no Play services, AndroidX or Gradle, and Firebase Cloud Messaging needs its client library. Push on Android therefore goes through [UnifiedPush](https://unifiedpush.org): the user installs a distributor app (ntfy or NextPush, for example), and the app registers with it by plain broadcasts. The endpoint it gets is a Web Push endpoint, and the subscription has Web Push keys (`p256dh`, `auth`) that live in the app's files. The server encrypts with them, the distributor carries the message, and Go decrypts it. One set of VAPID keys covers browsers and Android.
+
+Without a distributor installed, `subscribe` rejects with `NotSupportedError` and says why.
+
+An app that needs FCM can register with Firebase in a [native module](modules.md) and give its server an FCM endpoint, `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` also sends to.
+
+## In a browser
+
+The same component runs on the web:
+
+- `Notification` is the browser's own.
+- `pushManager` is the service worker registration's `pushManager`, so it needs a service worker that the app registered (`navigator.serviceWorker.register`); without one, `subscribe` rejects with `NotSupportedError`.
+- `notifications.available` is `false`. `notifications.on` hears what the service worker forwards with `postMessage({ tern: type, … })`, and `schedule` rejects with `NotSupportedError`.
+
+A service worker that shows each push and forwards pushes and taps to the page:
+
+```ts
+/// <reference lib="webworker" />
+const sw = self as unknown as ServiceWorkerGlobalScope;
+
+sw.addEventListener('push', (event) => {
+	const msg = event.data?.json() ?? {};
+	event.waitUntil(
+		sw.registration.showNotification(msg.title, { body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url } }).then(async () => {
+			for (const c of await sw.clients.matchAll()) c.postMessage({ tern: 'push', shown: true, data: msg });
+		}),
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	const { title, body, tag, data } = event.notification;
+	event.notification.close();
+	event.waitUntil(
+		sw.clients.matchAll({ type: 'window' }).then((all) => {
+			if (!all.length) return sw.clients.openWindow(data?.url ?? '/');
+			all[0].postMessage({ tern: 'notificationclick', notification: { title, body, tag, data }, url: data?.url });
+			return all[0].focus();
+		}),
+	);
+});
+```
+
+## Testing
+
+**iOS Simulator.** `xcrun simctl push <udid> <bundle id> payload.apns` delivers a push without APNs. A payload in Tern's shape:
+
+```json
+{ "aps": { "alert": { "title": "New todo", "body": "Buy milk" } }, "tern": { "url": "/todos", "data": { "tab": "todos" } } }
+```
+
+In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
+
+**Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator.
+
+Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `local`, `tap`, `foreground`, `background`, `background-tap`, `coldstart`) and `push-android-*.png` (`permission`, `local`, `tap`, `subscribe`).
+
+## Limits
+
+- No notification actions, images or `requireInteraction`; the icon is always the app's.
+- On Android, scheduled notifications are inexact and don't survive a reboot.
+- Android push needs a UnifiedPush distributor on the phone; FCM only through a module of your own.
+- Data-only pushes reach only a running app; there is no background processing of pushes.

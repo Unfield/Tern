@@ -1,0 +1,147 @@
+# Controls and forms
+
+Form fields are written as ordinary HTML and become the platform's own controls: a text field is a `UITextField` on iOS and an `EditText` on Android, a switch is a `UISwitch` or a `Switch`. The page's CSS still sizes and styles each control's box. This page lists the controls, their events and bindings, and what forms do natively.
+
+## The controls
+
+| Element | iOS | Android | Events | Binding |
+|---|---|---|---|---|
+| `<input>` (text and the types below) | `UITextField` | `EditText` | `input` per change, `change` and `blur` when editing ends, `focus`, `keydown` with `key: "Enter"` for the return key | `bind:value` |
+| `<textarea>` | `UITextView` that grows with its text from its `min-height` (about two lines by default), with the placeholder | A multi-line `EditText` that grows with its text | `input`, `change` and `blur` when editing ends, `focus` | `bind:value` |
+| `<select>` | A button that shows the selected option and opens a menu of the options (`UIMenu`) | A view with the value and a chevron; a tap opens a `PopupMenu` with radio items | `input` and `change` | `bind:value` |
+| `<input type="checkbox" switch>` | `UISwitch` | `Switch`, at its own size, centered in its box | `change` | `bind:checked` |
+| `<input type="checkbox">`, `type="radio"` | Drawn by the host as a box or a circle, from the page's CSS | The same | `change` | `bind:checked`, `bind:group` |
+| `<input type="range">` with `min`, `max`, `step` | `UISlider` | `SeekBar`, the width of its box | `input` while sliding, `change` at the end | `bind:value` (a number) |
+| `<input type="date">`, `time`, `datetime-local` with `min`, `max` | A compact `UIDatePicker` | A pill with the value; a tap opens `DatePickerDialog` and `TimePickerDialog` | `input` and `change` | `bind:value` |
+| `<input type="file">` | A button with the chosen file's name or "Choose File"; a tap opens the picker | The same | `input`, `change`, `cancel` | `bind:files` |
+| `<button>` | A view with the button's content | The same | `click` | |
+
+Values are strings, as on the web: dates are `YYYY-MM-DD`, times `HH:MM` and `datetime-local` values `YYYY-MM-DDTHH:MM`. A range without a value starts in the middle of its range, as in browsers; `step="any"` slides freely. `<optgroup>`s are flattened into one list of options.
+
+The file input and the pickers it opens are covered in [Device APIs](device-apis.md).
+
+### Text field types
+
+`type` picks the keyboard and what the system offers to fill in:
+
+| `type` | iOS | Android |
+|---|---|---|
+| `text`, `search` and others | Default keyboard, autocorrection | Text, autocorrection |
+| `number` | Decimal pad | Numbers, signed and decimal |
+| `email` | Email keyboard, no autocapitalization or autocorrection, offered as the user name for password autofill | Email address, autofill hint "username" |
+| `url` | URL keyboard, no autocapitalization or autocorrection | URI |
+| `password` | Secure entry, no autocapitalization or autocorrection, password autofill | Hidden text, autofill hint "password" |
+| `tel` | Default keyboard | Phone keypad |
+
+`placeholder` and `disabled` work on every control. `autocomplete`, `inputmode` and `enterkeyhint` are not read yet: the keyboard follows `type` only. iOS shows "Done" on the return key.
+
+Hidden inputs (`type="hidden"`) take no space and are posted with their form.
+
+## Bindings
+
+`bind:value`, `bind:checked`, `bind:group` and `bind:files` work on `<input>`, `<textarea>` and `<select>`. Svelte doesn't allow `bind:` on elements when it compiles for a custom renderer, so the native build rewrites them before Svelte sees them; the web build keeps Svelte's own bindings, so one component serves both.
+
+| Binding | Native rewrite |
+|---|---|
+| `bind:value={x}` | `value={x}` and an `oninput` that sets `x` (`onchange` on a `<select>`). For `type="number"` and `type="range"`, `x` is a number, or `null` when the field is empty. |
+| `bind:checked={x}` | `checked={x}` and an `onchange` that sets `x`. |
+| `bind:group={g}` | A radio: `checked={g === value}`, set on change. A checkbox: `checked={g.includes(value)}`, and the value added to or removed from `g`. |
+| `bind:files={f}` | An `onchange` that sets `f` to the picked files. |
+
+A handler the element already has (`oninput`, `onchange`) runs after the assignment. `bind:this` works as on the web. The native build fails with the file, line and column for a binding it can't rewrite: `bind:value` on `<select multiple>`, and `bind:group` without a static `type` of radio or checkbox or without a `value`. Bindings that measure elements, such as `bind:clientWidth`, are rejected by Svelte for a custom renderer; [iOS and Android](platforms.md) lists what the native build drops.
+
+## Forms
+
+Forms work as they do with `use:enhance` on the web: a post goes to the page's action in the background, and the result updates `form` (see [Form actions](data.md#form-actions)).
+
+- **Submitting.** A tap on a submit button (`<button>` without a type or with `type="submit"`, `<input type="submit">`), the return key in a single-line field of the form (with the form's first enabled submit button), or `form.requestSubmit()`. The `submit` event fires first, with `event.submitter`; `preventDefault()` stops it. The return key in a `<textarea>` adds a line.
+- **What is posted.** Every named, enabled field of the form, as in a browser: checked checkboxes and radios (`on` without a `value`), the selected option, picked files, and the submit button that was used. Fields inside a disabled `<fieldset>` are left out. Fields outside the `<form>` element (with a `form` attribute) are not collected.
+- **Reset.** `form.reset()`, which a successful action runs, sets text fields, text areas and selects back to their first values. Checkboxes and radio buttons keep their state.
+- **Focus.** `element.focus()` gives a text field the keyboard, and `blur()` takes it away. `autofocus` works in a dialog opened with `showModal()`. A focused field scrolls above the keyboard.
+- **Labels.** A tap on a `<label>` toggles its checkbox or radio button, or opens its file input's picker, as a click on a label does in a browser.
+
+### Validation
+
+The constraint validation API is there for an app's own checks: `setCustomValidity`, `validity` (`valid`, `customError`, `valueMissing`), `validationMessage`, `willValidate`, `checkValidity()` and `reportValidity()`, which fire `invalid` on fields that fail. `required` is the only built-in constraint; `minlength`, `pattern`, `min` and `max` aren't checked.
+
+Unlike a browser, a native form doesn't stop a submit with invalid fields, and there are no validation bubbles. Check on the server (a `kit.FormAction`'s `validate` tags do), and show errors in the page: [Tern UI](ui.md)'s `Form` checks the same rules as the user types and shows its own messages, natively too.
+
+## A complete form
+
+This is the form tab of `examples/native-todo`, reduced to one of each control. It is a component of its own and runs unchanged in a browser.
+
+```svelte
+<script lang="ts">
+	let prio = $state('normal');
+	let text = $state('');
+	let level = $state(40);
+	let alerts = $state(true);
+	let done = $state(false);
+	let due = $state('2026-12-24');
+	let colors = $state<string[]>(['red']);
+	let size = $state('m');
+	let saved = $state('');
+
+	function save(e: SubmitEvent) {
+		e.preventDefault();
+		saved = JSON.stringify({ prio, text, level, alerts, done, due, colors, size });
+	}
+</script>
+
+<form class="form" onsubmit={save}>
+	<label class="line">Priority
+		<select bind:value={prio}>
+			<option value="low">Low</option>
+			<option value="normal">Normal</option>
+			<option value="high">High</option>
+		</select>
+	</label>
+
+	<textarea placeholder="Several lines …" bind:value={text}></textarea>
+
+	<label class="line">Level {level}
+		<input type="range" min="0" max="100" step="5" bind:value={level} />
+	</label>
+
+	<label class="line">Reminders <input type="checkbox" switch bind:checked={alerts} /></label>
+	<label class="line">Done <input type="checkbox" bind:checked={done} /></label>
+	<label class="line">Due <input type="date" bind:value={due} /></label>
+
+	<fieldset>
+		<legend>Colors</legend>
+		<label><input type="checkbox" value="red" bind:group={colors} /> Red</label>
+		<label><input type="checkbox" value="blue" bind:group={colors} /> Blue</label>
+	</fieldset>
+
+	<fieldset>
+		<legend>Size</legend>
+		<label><input type="radio" value="s" bind:group={size} /> Small</label>
+		<label><input type="radio" value="m" bind:group={size} /> Medium</label>
+	</fieldset>
+
+	<button type="submit">Save</button>
+	{#if saved}<p>{saved}</p>{/if}
+</form>
+
+<style>
+	.form { display: flex; flex-direction: column; gap: 12px; padding: 16px; font-family: system-ui; }
+	.line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	select, textarea { padding: 8px; border: 1px solid #ccc; border-radius: 8px; font: inherit; }
+	input[type='range'] { flex: 1; }
+	fieldset { display: flex; gap: 16px; border: 0; padding: 0; }
+	button { padding: 10px; border: 0; border-radius: 8px; background: #3a4ce0; color: white; font: inherit; }
+</style>
+```
+
+Screenshots of the full form tab, light and dark: `examples/native-todo/screenshots/native-p2m2-form*.png` (iOS) and `native-p2m3-android-form*.png` (Android).
+
+## Styling controls
+
+The page's CSS styles the control's box: size, margin, padding, border, `border-radius`, background, font and text color. The native control draws inside it. The user agent's defaults are a browser's (a 2px gray border and a white background for fields; dark fields and buttons when the phone is in dark mode and the app's CSS has a `prefers-color-scheme: dark` rule); `appearance: none` on a `<select>` drops its chevron so a custom one can be drawn. See [Styling and layout](styling.md).
+
+## Not supported yet
+
+- `<select multiple>` (it shows as a single select) and `<input type="color">` (it shows as a text field).
+- `autocomplete`, `inputmode` and `enterkeyhint`; `readonly` doesn't stop editing.
+- Built-in validation beyond `required`, and blocking a submit on invalid fields.
+- `setSelectionRange()` and `select()` do nothing.

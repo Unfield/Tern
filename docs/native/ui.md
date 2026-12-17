@@ -1,0 +1,147 @@
+# Tern UI on native
+
+[Tern UI](../ui.md), Tern's component library, runs in Tern Native apps unchanged: the same Svelte components, props and Go actions, drawn as native iOS and Android views. Where a platform has its own presentation, such as an alert or a bottom sheet, the component becomes it. Nothing in the hosts knows a component: the native renderer implements the DOM the components use, and the layout engine their CSS. [ADR 0036](../adr/0036-tern-ui-on-tern-native.md) has the reasoning.
+
+## Try the gallery
+
+[examples/ui](../../examples/ui), the components' gallery, is also a native app. Its `tern.json` has a `mobile` section with five tabs (Components, Inputs, Overlays, Form and More); the other pages are under More:
+
+```bash
+cd examples/ui
+go tool tern dev                   # the gallery's server, on 127.0.0.1:5173
+go tool tern native dev            # in a second terminal: the iOS Simulator
+go tool tern native dev -android   # or the Android emulator
+```
+
+Screenshots, light and dark, are in [examples/ui/screenshots](../../examples/ui/screenshots) (`native-*.png`). The [native template](getting-started.md) (`tern new -template native`) is styled with Tern UI too.
+
+## What becomes native
+
+| On the web | Natively |
+|---|---|
+| `AlertDialog` without fields | The system alert (`UIAlertController` on iOS, `AlertDialog` on Android) |
+| `Dialog`, `Sheet`, `Drawer`, and `AlertDialog` with a field | A bottom sheet sized to its content, with the system's grabber on iOS; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
+| `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, next to its anchor (flipped and shifted to stay on screen); a tap outside closes it |
+| `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
+| `Select` | The platform's menu of options, as for any `<select>` |
+| `Tabs` | The component's segmented tabs |
+| `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
+
+## The top layer
+
+What a browser shows above the page, the top layer, is where the platforms have presentations of their own. The renderer implements `dialog.showModal()`, `show()`, `close()` and `requestClose()`, the Popover API (`showPopover()`, `hidePopover()`, `togglePopover()`, the `popover` and `popovertarget` attributes) and the anchoring of `@ternkit/tern/ui`'s floating helper (`float()`). After layout, Go turns each open element into a layer:
+
+- **Alert.** A modal dialog with `role="alertdialog"` and no fields is the system alert. Its title is the element `aria-labelledby` names, its message the one `aria-describedby` names, and its actions are its buttons. A button with `data-native-role="cancel"` is the cancel action; one with `data-native-role="destructive"`, or the class `danger` or `destructive`, is destructive; a disabled button is a disabled action. Choosing an action clicks its button, so the component's own handler runs.
+- **Sheet.** Any other modal dialog is a bottom sheet: iOS's page sheet with a detent of the content's height, on Android a dialog at the bottom with rounded corners. The dialog's views are in it, laid out at the screen's width.
+- **Popover.** An open popover with an anchor is placed by Go as `float()` places it in a browser: on its side, aligned, flipped when it doesn't fit and shifted to stay on screen. With `matchWidth` it is at least as wide as its anchor. A popover whose anchor is in a sheet shows in the sheet. One with `pointer-events: none`, or a tooltip (`role="tooltip"`), lets taps through.
+- **Fixed.** An element with `position: fixed`, such as the toaster, stays on screen over the page while it scrolls. On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
+
+Your own components get the same treatment from the same markup. An alert written by hand:
+
+```svelte
+<script>
+	let dialog;
+	let { onconfirm } = $props();
+</script>
+
+<button onclick={() => dialog.showModal()}>Delete list</button>
+
+<dialog bind:this={dialog} role="alertdialog" aria-labelledby="del-title" aria-describedby="del-text">
+	<h2 id="del-title">Delete this list?</h2>
+	<p id="del-text">Its 12 items are removed too.</p>
+	<button data-native-role="cancel" onclick={() => dialog.close()}>Cancel</button>
+	<button data-native-role="destructive" onclick={() => { dialog.close(); onconfirm(); }}>Delete</button>
+</dialog>
+```
+
+In a browser this is an ordinary modal dialog; natively it is `UIAlertController` or `AlertDialog` with a cancel and a destructive action. Add an `<input>` to it and it becomes a sheet instead.
+
+### Closing from the platform
+
+When the user closes a layer the platform's way (swiping a sheet down, tapping outside a popover, the system's back on Android), the host tells the app, and the renderer does what a browser would:
+
+- A modal dialog gets `cancel` and then closes, unless the `cancel` event is canceled (`preventDefault()`), as Escape does on the web.
+- A popover gets a `pointerdown` on the document and an Escape `keydown`, then hides, which is what menus and listboxes listen for.
+
+Closing a dialog or popover gives the focus back to the element whose tap opened it.
+
+## DOM support
+
+What the components use from the DOM works on the native nodes:
+
+- `classList`, `dataset`, `instanceof` with the element classes (`HTMLInputElement`, `HTMLDialogElement`, …), `document.addEventListener`, and `window` and `self` as the global object.
+- `querySelector()`, `querySelectorAll()`, `closest()`, `matches()`, `contains()`, `getAttribute()` and friends, `focus()`, `click()`, `requestSubmit()` and `reset()`.
+- The constraint validation API: `setCustomValidity()`, `validity`, `validationMessage`, `checkValidity()` and `reportValidity()`. The native controls show no browser bubbles; Tern UI shows its own errors.
+
+What does nothing yet: `scrollTo()`, `scrollBy()` and `scrollIntoView()`; `getBoundingClientRect()` returns zeros; `ResizeObserver` and `MutationObserver` never call back, and `IntersectionObserver` reports its targets as visible once.
+
+## The theme
+
+`@ternkit/tern/ui/theme.css`'s custom properties, `color-mix()` and `oklch()` resolve natively, and its `prefers-color-scheme: dark` rules follow the phone's appearance (see [Styling and layout](styling.md#dark-mode)). `data-theme="dark"` or `"light"` on `<html>` picks one, as on the web.
+
+## Native-only adjustments
+
+Two components have native-only code, in markup and CSS that browsers ignore:
+
+- `Dialog` drops its card frame in a sheet with `@media (display-mode: native)`: the sheet is the panel, with the system's grabber instead of the drawer's handle.
+- `CodeEditor` keeps its plain `<textarea>` natively, as it does in a browser when CodeMirror can't load.
+
+## What isn't mapped
+
+- Menus (`Menu`, `DropdownMenu`, `ContextMenu`) stay the component's popover rather than `UIMenu` or `PopupMenu`: their items are markup, with checkboxes, radios, separators, shortcuts and submenus, which the platform menus can't hold. For a menu in the navigation bar, use `data-native-bar="menu"` (see [Pages and navigation](navigation.md)); for a long-press menu on a row, `data-native-contextmenu` (see [Gestures and haptics](gestures.md)).
+- `Tabs` stay the component's segmented tabs rather than `UISegmentedControl`: the panels and keyboard handling are the component's.
+- `Tooltip` and `HoverCard` open on hover, so they never open on a phone.
+- Toasts are the component's own, as neither platform has an in-app banner.
+
+## Accessibility
+
+VoiceOver and TalkBack read the components from the same ARIA as on the web: roles, names, checked, selected, expanded and pressed states, slider values (adjustable with the screen reader's gestures), descriptions and errors as hints, a checkbox or radio button as its label, buttons and rows as one element. Dialogs and popovers take the focus and give it back when they close, and toasts and `announce()` are spoken. Text follows the phone's text size. See [Accessibility](accessibility.md).
+
+## Support matrix
+
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. Works: 107. Works with gaps: 11. Broken: 0. Web-only: 2. Not checked: 1.
+
+| Component | Natively | Notes |
+|---|---|---|
+| `Accordion`, `Collapsible` | Works | |
+| `Alert`, `Banner`, `Badge`, `StatusDot`, `Kbd`, `Label`, `Separator`, `Skeleton`, `Spinner`, `Empty` | Works | the spinner turns |
+| `AlertDialog` | Works | the system alert without fields, a sheet with them |
+| `AspectRatio`, `ScrollArea`, `Header`, `Sidebar`, `NavigationMenu`, `Breadcrumb`, `Pagination`, `Item`, `Page`, `Section` | Works | |
+| `Avatar` | Works | the initials when the image fails |
+| `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
+| `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
+| `Card`, `Stat`, `UsageMeter`, `Stepper`, `Checklist`, `KeyValueList`, `KeyValueItem` | Works | |
+| `Checkbox`, `RadioGroup`, `Switch`, `Slider` | Works | |
+| `CodeBlock`, `Diff`, `Snippet`, `JsonViewer`, `Tree`, `LogViewer`, `VirtualList`, `Terminal`, `Highlight` | Works | |
+| `Combobox`, `SelectMenu`, `Command`, `SearchBox`, `TagsInput`, `FilterBar` | Works | lists as popovers at least as wide as their field |
+| `ContextMenu`, `Menu`, `MenuList`, `Menubar`, `Popover`, `TeamSwitcher` | Works | popovers; a long press opens a context menu |
+| `DataTable`, `Table` | Works | sorting, selection and row menus |
+| `Dialog`, `Drawer`, `Sheet` | Works | bottom sheets |
+| `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |
+| `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | |
+| `AccountSection`, `Devices`, `TwoStep`, `BillingSettings`, `PricingTable`, `TeamMembers`, `TeamInvitations`, `TeamSettings`, `NewTeam`, `AcceptInvitation`, `ActivityLog` | Works | |
+| `Tabs`, `Toaster` | Works | |
+| `ChartFrame`, `Sparkline` | Works | |
+| `Timeline` | Works | vertical and `horizontal` |
+| `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
+| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with "Show data"; the values on hover are web-only |
+| `Progress` | Works with gaps | the indeterminate bar stands still (only rotating animations run) |
+| `Carousel` | Works with gaps | the track scrolls sideways without snapping; Previous and Next do nothing, as scripts can't scroll yet |
+| `Resizable` | Works with gaps | the panes show; dragging the handle isn't checked |
+| `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
+| `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
+| `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
+| `Tooltip`, `HoverCard` | Web-only | open on hover |
+| `Admin` | Not checked | not in the gallery |
+
+`Timeline` and `TraceWaterfall` need grid columns, which native layout has (see [Styling and layout](styling.md#grid)). Screenshots: `examples/ui/screenshots/native-grid-*.png`.
+
+## Testing
+
+`TestNative` in examples/ui drives the gallery headless in QuickJS against its server: sheets, the system alert and its toast, a sheet with a field, a menu with its shadow, the combobox list as wide as its field, the calendar, the sign-up form's Go action, and every page under More. With the bundle compiled to Go, the compiled bundle and QuickJS are checked to make the same patches over the whole flow:
+
+```bash
+cd examples/ui
+go tool tern native bundle -o internal/nativebundle
+go test -tags nativebundle -run TestEnginesMatch .
+```

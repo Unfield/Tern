@@ -1,0 +1,270 @@
+# App config
+
+Everything about the app as an app (its name, version, icon, launch screen, permissions, tabs and native modules) is in the `mobile` section of `tern.json`. The build turns it into the Info.plist, the asset catalog, `AndroidManifest.xml` and Android's resources; there are no native project files to edit or commit.
+
+## A complete example
+
+```json
+{
+  "mobile": {
+    "name": "Todos",
+    "bundleId": "com.example.todos",
+    "server": "https://todos.example.com",
+    "version": "1.2.0",
+    "build": "7",
+    "icon": { "image": "assets/icon.png", "background": "#3a4ce0" },
+    "splash": { "background": "#3a4ce0", "darkBackground": "#101114", "image": "assets/splash.png", "imageWidth": 160 },
+    "orientation": "portrait",
+    "tabs": [
+      { "path": "/", "title": "Todos", "icon": "checklist" },
+      { "path": "/settings", "title": "Settings", "icon": "gearshape" }
+    ],
+    "permissions": {
+      "location": "Shows the shops near you.",
+      "camera": false,
+      "bluetooth": "Finds your scanner."
+    },
+    "modules": ["example.com/todos/native/scanner"],
+    "push": { "environment": "production" },
+    "ios": {
+      "team": "ABCDE12345",
+      "deploymentTarget": "17.0",
+      "sources": ["ios/Extra"],
+      "info": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "applicationId": "com.example.todos",
+      "versionCode": 10207,
+      "sources": ["android/Extra"],
+      "permissions": ["android.permission.RECORD_AUDIO"],
+      "manifest": ["<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"],
+      "application": ["<meta-data android:name=\"com.example.key\" android:value=\"1\" />"]
+    }
+  }
+}
+```
+
+Most apps need far less. The `tern new -template native` starter has only a name, a bundle ID, the dev server and three tabs:
+
+```json
+{
+  "mobile": {
+    "name": "Notes",
+    "bundleId": "com.example.notes",
+    "server": "http://127.0.0.1:5173",
+    "tabs": [
+      { "path": "/", "title": "Notes", "icon": "list.bullet" },
+      { "path": "/new", "title": "New", "icon": "square.and.pencil" },
+      { "path": "/about", "title": "About", "icon": "doc.text" }
+    ]
+  }
+}
+```
+
+A project without a `mobile` section (or without `tern.json`) gets the defaults below, so `tern native dev` works on any Tern app; `tern native build` needs at least `bundleId`.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `name` | The name on the home screen. Default: the directory's name. The Xcode project and executable are named after it, keeping only ASCII letters and digits (`App` if nothing is left). |
+| `bundleId` | The bundle identifier, such as `com.example.todos`: letters, digits, hyphens and dots, at least two parts. `tern native build` needs it. |
+| `entry` | The native entry, a JS file that calls `createNativeApp`. Default: `src/native.js` if it exists; otherwise, for an app with pages, a generated entry (`.tern/native/entry.js`) that starts the [native router](navigation.md). |
+| `props` | The root component's props, as JSON. Only used by an app of one component (an `entry` that calls `createNativeApp`). |
+| `server` | The app's server, an `http` or `https` URL. Pages load their data and post their forms there, and `fetch` resolves relative URLs against it. See [The app's server](#the-apps-server). |
+| `version` | The version users see: `CFBundleShortVersionString` on iOS, `versionName` on Android. One to three numbers with dots, such as `1.2.0`. Default: `1.0`. |
+| `build` | The build number: `CFBundleVersion`, and Android's `versionCode` unless `android.versionCode` is set. One to three numbers with dots. A dotted build number needs `android.versionCode`, since `versionCode` is one integer. Default: `1`. `tern native build -build-number` replaces it for one build. |
+| `icon` | The app icon: a path, or `{ "image", "background" }`. See [Icon](#icon). |
+| `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth`. See [Launch screen](#launch-screen). |
+| `orientation` | `portrait` (the default), `landscape` or `all`. |
+| `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
+| `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
+| `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage (`github.com/Unfield/Tern/mobile/modules/securestorage`) is always included. |
+| `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. See [Notifications and push](notifications.md). Local notifications need no setting. |
+| `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
+| `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
+| `ios.sources` | Swift files or folders of the app's own, relative to the app. See [Setting up the host](#setting-up-the-host). |
+| `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). See [The escape hatch](#the-escape-hatch). |
+| `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](app-stores.md#the-privacy-manifest). |
+| `android.applicationId` | The application ID, if not `bundleId`. Parts of letters, digits and underscores, each starting with a letter. |
+| `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |
+| `android.sources` | Java files or folders of the app's own. |
+| `android.permissions` | Manifest permissions of the app's own, by full name, such as `android.permission.RECORD_AUDIO`. |
+| `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
+| `android.application` | XML elements for `<application>`, such as `<meta-data>`, services and receivers. |
+
+Android's application ID is `bundleId` with `-` replaced by `_`, since Java package names don't allow hyphens. A bundle ID whose parts start with a digit, such as `com.example.2do`, isn't a valid application ID; the build then asks for `android.applicationId`.
+
+## The app's server
+
+`mobile.server` is where an app with pages gets its data and where `fetch('/api/…')` goes. Which server an app talks to depends on how it runs:
+
+| Run | Server |
+|---|---|
+| `tern native dev` | The `-server` flag, else `mobile.server`, else `tern dev`'s address on this Mac: `http://127.0.0.1:5173`, or the Mac's LAN address with `-device`. |
+| A built app | The launch argument `-TernServer URL` (iOS) or the `TernServer` extra (Android), else `mobile.server`. |
+
+On Android, a server on `127.0.0.1` or `localhost` means the Mac: in the emulator the host uses `10.0.2.2`, which is the Mac's loopback as the emulator sees it.
+
+A release build whose server is plain `http://` allows it: iOS gets `NSAllowsLocalNetworking` (local network addresses only) and a local network usage description, Android `usesCleartextTraffic`. Use `https` for a server on the internet; `tern native doctor` warns about a plain-HTTP server (see [App stores](app-stores.md)).
+
+## Icon
+
+The icon is one square PNG or JPEG of at least 1024×1024 pixels. The build scales it in Go, with no other tools, to every size the platforms ask for:
+
+- **iOS.** An `AppIcon` set in the asset catalog: 20, 29, 40 and 60 points at 2x and 3x, and the 1024-pixel App Store icon. iOS shows no transparency, so transparent parts are filled with `icon.background` (default white).
+- **Android.** A launcher icon at every density (48 dp, from mdpi to xxxhdpi), and an adaptive icon for Android 8 and newer: the image in the 72 dp the launcher's mask shows, on a 108 dp background layer. The background is `icon.background`; without one, an opaque, square icon (an iOS-style icon) gets the color of its corners, so a round or squircle mask shows no seam, and an icon with transparency gets white.
+
+```json
+{ "mobile": { "icon": "assets/icon.png" } }
+```
+
+```json
+{ "mobile": { "icon": { "image": "assets/icon.png", "background": "#3a4ce0" } } }
+```
+
+Without an icon the app gets the platform's default; `tern native doctor` reports that as an error for the App Store and a warning for Google Play.
+
+## Launch screen
+
+The launch screen is `splash.background` with `splash.image` in its middle, `imageWidth` points (dp) wide. `darkBackground` is its color in dark mode.
+
+| Key | Meaning |
+|---|---|
+| `background` | A color, `#rgb`, `#rrggbb` or `#rrggbbaa`. Default: white. |
+| `darkBackground` | The color in dark mode. Default: `background`. |
+| `image` | A PNG or JPEG, relative to the app. |
+| `imageWidth` | The image's width on screen, in points, 1 to 1000. Default: 200. |
+
+On iOS the launch screen is the Info.plist's `UILaunchScreen` with a color set and an image set in the asset catalog. On Android before 12 it is the launch theme's window background, a layer list of the color and the image; from Android 12 on it is the system's splash screen with the same color and the image as its icon. Without `splash.image`, iOS shows the color only and Android 12 and newer show the app's icon, as the system draws it.
+
+Screenshots: [`examples/native-todo/screenshots/`](../../examples/native-todo/screenshots) (`modules-ios-home.png`, `modules-ios-splash.png`, `modules-android-icon.png`, `modules-android-splash.png`).
+
+## Permissions
+
+iOS shows the app's reason in its permission prompt (the Info.plist's usage descriptions); Android asks without one. The build declares what the app's APIs and modules need, each with a plain default reason. In `mobile.permissions`, a string replaces the reason, and `false` leaves the permission out: the API then fails with a permission error, as it does when the user says no.
+
+```json
+{
+  "mobile": {
+    "permissions": {
+      "location": "Shows the shops near you.",
+      "camera": false
+    }
+  }
+}
+```
+
+The built-in permissions, used by the [device APIs](device-apis.md) and [notifications](notifications.md):
+
+| Permission | Default reason | iOS | Android |
+|---|---|---|---|
+| `location` | "The app shows your location when you ask for it." | `NSLocationWhenInUseUsageDescription` | `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION`, asked for at first use; the user may give only the approximate location |
+| `camera` | "The app takes photos when you ask for it." | `NSCameraUsageDescription` | none: the system camera app takes the photo |
+| `notifications` | "The app shows notifications you allow." | none: iOS asks without a reason | `POST_NOTIFICATIONS`, asked for by `Notification.requestPermission()` (Android 13 and later) |
+
+Every Android app also gets `INTERNET`, `VIBRATE` and `ACCESS_NETWORK_STATE`, which are granted at install. Picking photos needs no permission on either platform: the system's picker runs outside the app.
+
+A [native module](modules.md) declares its own permissions (`module.Permission`, with a name, a default reason, an Info.plist key and manifest permissions), and they work the same way: `mobile.permissions.bluetooth` replaces a module's `bluetooth` reason or turns it off. Two modules that declare the same name share one entry.
+
+A name that is neither built in nor a module's is an error that lists the known ones:
+
+```
+tern.json: mobile.permissions: no permission bluetoth; the app's are bluetooth, camera, location, notifications (a module adds its own)
+```
+
+The dev host declares every permission, whatever `mobile.permissions` says, since it runs every app.
+
+## The escape hatch
+
+What the config has no key for goes in `ios.info` (Info.plist values), `android.manifest` (elements of `<manifest>`) and `android.application` (elements of `<application>`):
+
+```json
+{
+  "mobile": {
+    "ios": {
+      "info": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSApplicationQueriesSchemes": ["maps"],
+        "UIBackgroundModes": ["audio"]
+      }
+    },
+    "android": {
+      "permissions": ["android.permission.RECORD_AUDIO"],
+      "manifest": ["<queries><package android:name=\"com.google.android.apps.maps\" /></queries>"],
+      "application": ["<meta-data android:name=\"com.example.key\" android:value=\"1\" />"]
+    }
+  }
+}
+```
+
+`ios.info` values are written as given, except `UIBackgroundModes`, whose entries are added to the modes Tern sets (`remote-notification` with `push`). The XML must be well-formed elements; the `android:` and `tools:` namespaces are declared for you.
+
+Tern writes some Info.plist keys itself and refuses them in `ios.info`, naming the key to use instead:
+
+| Key | Instead |
+|---|---|
+| `CFBundleIdentifier` | `mobile.bundleId` |
+| `CFBundleDisplayName` | `mobile.name` |
+| `CFBundleShortVersionString` | `mobile.version` |
+| `CFBundleVersion` | `mobile.build` |
+| `CFBundleExecutable` | the build names the executable |
+| `UILaunchScreen` | `mobile.splash` |
+| `UISupportedInterfaceOrientations` | `mobile.orientation` |
+| `UIApplicationSceneManifest` | the host is the app's one scene |
+| `TernSetup`, `TernModules`, `TernDevURL`, `TernPushEnvironment` | Tern's own (`mobile.modules`, `mobile.push`) |
+
+The usage descriptions are set from `mobile.permissions`, and an `ios.info` entry with the same key replaces them (`tern native doctor` reports an empty one as an error).
+
+`ios.info`, `ios.sources`, `android.sources`, `android.permissions`, `android.manifest` and `android.application` apply to `tern native build`. The dev host is one app for every project, so it has none of them; it has your native modules, which `tern native dev` builds into it.
+
+## Setting up the host
+
+An app needs no Swift or Java. Every app is Tern's host (`mobile/ios/TernNative` on iOS, `mobile/android/TernNative` on Android) plus a small app entry. To set the host up before it starts, for example to choose props from launch arguments or to log, add a class named `TernSetup` to the app's own sources.
+
+On iOS, in a folder listed in `ios.sources`:
+
+```swift
+import Foundation
+
+final class TernSetup: NSObject, TernAppSetup {
+    static func setUp(_ host: TernHostController) {
+        host.verbose = ProcessInfo.processInfo.arguments.contains("-verbose")
+        host.onStart = { host.log("first screen is up") }
+    }
+}
+```
+
+On Android, in a folder listed in `android.sources`, in no package:
+
+```java
+import land.tern.host.TernAppSetup;
+import land.tern.host.TernHost;
+
+public final class TernSetup implements TernAppSetup {
+    @Override
+    public void setUp(TernHost host) {
+        host.verbose = host.arguments().contains("-verbose");
+    }
+}
+```
+
+The host has `props` (the root component's props as JSON, `""` for tern.json's), `verbose` (timings in the log), `server` (the app's server), `onStart` (called when the first screen is on screen) and `log`. On Android, `host.arguments()` and `host.argument(name)` read the `args` launch extra (`adb shell am start … --es args "-verbose"`). `examples/native-todo` has a `TernSetup` for each platform ([iOS](../../examples/native-todo/ios/NativeTodo/TernSetup.swift), [Android](../../examples/native-todo/android/TernSetup.java)) that picks its props for measurements.
+
+## Checks
+
+`tern native build`, `tern native dev` and `tern native doctor` check the config before they build, and each error names the key and says what it takes. A value of the wrong type is reported with its key, not as a JSON decoding error. Some of the messages:
+
+```
+tern.json: mobile.version "1.2.3.4": use up to three numbers with dots, such as 1.2.3 (stores take no letters)
+tern.json: mobile.build "1.2": Android's versionCode is one number; use one, or set mobile.android.versionCode
+tern.json: mobile.icon "assets/icon.png": 512×512 pixels: an icon must be at least 1024×1024 (the App Store's size)
+tern.json: mobile.server "example.com": use an http or https URL, such as https://example.com
+tern.json: mobile.tabs[1]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}
+tern.json: mobile.orientation "up": use portrait, landscape or all
+tern.json: mobile.splash.background "blue": use a color such as #ffffff
+tern.json: mobile.ios.info.CFBundleVersion: Tern sets it; use mobile.build
+tern.json: mobile.android.manifest[0]: "uses-feature": give an XML element, such as <uses-feature android:name="android.hardware.camera" />
+```
+
+Image paths are relative to the app's directory, and must be PNG or JPEG; an icon must be square. Colors are `#rgb`, `#rrggbb` or `#rrggbbaa`. Module paths are Go import paths (not `./native/x`). `tern native doctor` goes further, with the checks the stores apply: see [App stores](app-stores.md).

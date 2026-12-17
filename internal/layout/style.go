@@ -39,7 +39,9 @@ var displays = map[string]display{
 	"table-cell": dTableCell, "table-caption": dTableCaption, "none": dNone,
 	"grid": dGrid, "inline-grid": dInlineGrid, "contents": dContents,
 	// Not laid out as such; their children flow as blocks.
-	"flow-root":    dBlock,
+	"flow-root": dBlock,
+	// The old flexbox, which line clamping asks for: its lines stack.
+	"-webkit-box": dBlock, "-webkit-inline-box": dInlineBlock,
 	"table-column": dNone, "table-column-group": dNone,
 }
 
@@ -70,14 +72,18 @@ type lineHeight struct {
 // style is an element's computed style, in points.
 type style struct {
 	// Inherited.
-	families      []string
-	fontSize      float64
-	weight        int
-	italic        bool
-	color         Rgba
-	lineHeight    lineHeight
-	textAlign     string // left, right, center, justify
-	whiteSpace    string // normal, nowrap, pre, pre-wrap, pre-line
+	families   []string
+	fontSize   float64
+	weight     int
+	italic     bool
+	color      Rgba
+	lineHeight lineHeight
+	textAlign  string // left, right, center, justify
+	whiteSpace string // normal, nowrap, pre, pre-wrap, pre-line
+	// ellipsis is text-overflow: ellipsis; lineClamp is line-clamp
+	// (-webkit-line-clamp), 0 for none. Neither is inherited.
+	ellipsis      bool
+	lineClamp     int
 	transform     string // uppercase, lowercase, capitalize
 	listType      string
 	listInside    bool
@@ -905,6 +911,14 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 			s.transform = ""
 		} else {
 			s.transform = lower
+		}
+	case "text-overflow":
+		s.ellipsis = lower == "ellipsis"
+	case "-webkit-line-clamp", "line-clamp":
+		if n, err := strconv.Atoi(lower); err == nil && n > 0 {
+			s.lineClamp = n
+		} else {
+			s.lineClamp = 0
 		}
 	case "white-space":
 		switch lower {

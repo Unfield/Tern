@@ -339,3 +339,60 @@ func TestImages(t *testing.T) {
 		t.Errorf("an image without a loader: %v", err)
 	}
 }
+
+// TestTruncation: text-overflow: ellipsis shortens a line that overflows
+// a box that clips; line-clamp keeps its lines and ends the last with an
+// ellipsis.
+func TestTruncation(t *testing.T) {
+	opts := func() Options {
+		m := Margins{}
+		return Options{PageSize: Size{400, 400}, Margins: &m}
+	}
+	long := "The quick brown fox jumps over the lazy dog and keeps on running far away"
+	run := func(css string) []Item {
+		t.Helper()
+		ps := lay(t, `<html><head><style>body{margin:0;font-size:10px;line-height:12px} p{margin:0;width:120px;`+css+`}</style></head><body><p>`+long+`</p></body></html>`, opts())
+		return texts(ps[0].Body)
+	}
+	join := func(ts []Item) string {
+		var b strings.Builder
+		for _, it := range ts {
+			b.WriteString(it.Text)
+		}
+		return b.String()
+	}
+
+	ts := run("white-space: nowrap; overflow: hidden; text-overflow: ellipsis")
+	s := join(ts)
+	if !strings.HasSuffix(s, "…") || strings.Contains(s, "lazy") || !strings.HasPrefix(s, "The quick") {
+		t.Fatalf("ellipsis: %q", s)
+	}
+	end := ts[len(ts)-1]
+	if right := end.X + end.W; right > 120+0.01 {
+		t.Errorf("ellipsis line ends at %v", right)
+	}
+	// Without overflow hidden it overflows, whole.
+	if s := join(run("white-space: nowrap; text-overflow: ellipsis")); s != long {
+		t.Errorf("visible overflow: %q", s)
+	}
+	// Short text stays as it is.
+	ps := lay(t, `<html><body style="margin:0"><p style="width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Short</p></body></html>`, opts())
+	if s := join(texts(ps[0].Body)); s != "Short" {
+		t.Errorf("short: %q", s)
+	}
+
+	// Two lines, the second with an ellipsis.
+	ts = run("display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden")
+	ys := map[float64]bool{}
+	for _, it := range ts {
+		ys[it.Y] = true
+	}
+	if len(ys) != 2 || !strings.HasSuffix(join(ts), "…") || strings.Contains(join(ts), "away") {
+		t.Fatalf("clamp: %d lines, %q", len(ys), join(ts))
+	}
+	for _, it := range ts {
+		if it.X+it.W > 120+0.01 {
+			t.Errorf("clamped run %q ends at %v", it.Text, it.X+it.W)
+		}
+	}
+}

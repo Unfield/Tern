@@ -431,6 +431,18 @@ func (l *layouter) inline(b *box, x, y, w float64) float64 {
 	st := b.st
 	indent := st.textIndent.of(w)
 	lines := l.lines(c.out, w, indent)
+	// line-clamp: the lines after the last shown are gone, and the last
+	// ends with an ellipsis. text-overflow: ellipsis shortens each line
+	// that overflows a box that clips.
+	if n := st.lineClamp; n > 0 && len(lines) > n {
+		lines = lines[:n]
+		l.ellipsize(&lines[n-1], w-lineIndent(n-1, indent), true)
+	}
+	if st.ellipsis && st.overflowX != "visible" {
+		for i := range lines {
+			l.ellipsize(&lines[i], w-lineIndent(i, indent), false)
+		}
+	}
 	sa, sb := l.strut(st)
 	for i := range lines {
 		ln := &lines[i]
@@ -465,6 +477,111 @@ func (l *layouter) inline(b *box, x, y, w float64) float64 {
 		cy += h
 	}
 	return cy - y
+}
+
+func lineIndent(i int, indent float64) float64 {
+	if i == 0 {
+		return indent
+	}
+	return 0
+}
+
+// ellipsis is what ends a shortened line.
+const ellipsis = "…"
+
+// textWidth is the width of t in st's font.
+func (l *layouter) textWidth(st *style, t string) float64 {
+	return l.d.Fonts.width(l.face(st), st.fontSize, t) + st.letterSpacing*float64(utf8.RuneCountInString(t))
+}
+
+// ellipsize ends ln with an ellipsis where it fits in avail: when the
+// line is wider, or, with more, always (the text goes on after it).
+func (l *layouter) ellipsize(ln *line, avail float64, more bool) {
+	if !more && ln.width <= avail+eps {
+		return
+	}
+	var est *style
+	for _, p := range ln.pieces {
+		if p.kind == pText && !p.hide {
+			est = p.st
+		}
+	}
+	if est == nil {
+		return // no text: an image or an inline block overflows
+	}
+	room := avail - l.textWidth(est, ellipsis)
+	var out []piece
+	used := 0.0
+	cut := false
+	for _, p := range ln.pieces {
+		if cut {
+			// Inline elements still close, for their backgrounds.
+			if p.kind == pClose {
+				out = append(out, p)
+			}
+			continue
+		}
+		if p.hide || p.kind == pBreak {
+			continue
+		}
+		if used+p.w <= room+eps {
+			out = append(out, p)
+			used += p.w
+			continue
+		}
+		cut = true
+		if p.kind != pText {
+			continue
+		}
+		// The longest start of the word that fits.
+		keep, kw := "", 0.0
+		for i := range p.text {
+			if i == 0 {
+				continue
+			}
+			t := p.text[:i]
+			w := l.textWidth(p.st, t)
+			if used+w > room+eps {
+				break
+			}
+			keep, kw = t, w
+		}
+		if keep != "" {
+			q := p
+			q.text, q.w, q.shy, q.brk = keep, kw, false, false
+			out = append(out, q)
+			used += kw
+		}
+	}
+	// No space before the ellipsis.
+	for i := len(out) - 1; i >= 0; i-- {
+		if out[i].kind == pClose {
+			continue
+		}
+		if out[i].kind == pSpace {
+			out = append(out[:i], out[i+1:]...)
+			continue
+		}
+		break
+	}
+	// The ellipsis takes the style of the text before it, which it joins.
+	at := len(out)
+	for at > 0 && out[at-1].kind == pClose {
+		at--
+	}
+	if at > 0 && out[at-1].kind == pText {
+		est = out[at-1].st
+	}
+	e := piece{kind: pText, text: ellipsis, st: est, w: l.textWidth(est, ellipsis)}
+	if at > 0 {
+		e.href = out[at-1].href
+	}
+	out = append(out[:at], append([]piece{e}, out[at:]...)...)
+	ln.pieces = out
+	ln.width = 0
+	for _, p := range out {
+		ln.width += p.w
+	}
 }
 
 // drawLine draws a line whose top is at y.

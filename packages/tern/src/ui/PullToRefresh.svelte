@@ -201,9 +201,16 @@
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 1px;
 	}
+	/* Room for the focus ring: the list is often in a box that clips, for its rounded corners. */
+	.bar:has(.refresh:focus-visible),
+	.bar:has(.refresh[aria-busy='true']) {
+		padding: 0.25rem 0.25rem 0.5rem;
+	}
 	@media (hover: hover) and (pointer: fine) {
-		.bar {
-			padding: 0 0 0.5rem;
+		.bar,
+		.bar:has(.refresh:focus-visible),
+		.bar:has(.refresh[aria-busy='true']) {
+			padding: 0.25rem 0.25rem 0.5rem;
 		}
 		.refresh {
 			position: static;
@@ -230,6 +237,9 @@
 	@media (display-mode: native) {
 		.indicator {
 			display: none;
+		}
+		.bar:has(.refresh[aria-busy='true']) {
+			padding: 0;
 		}
 		.refresh[aria-busy='true'] {
 			position: absolute;

@@ -118,12 +118,13 @@ export type Slot = { placed: Placed; col: number; cols: number; from: number; to
  * Places a day's timed events side by side where they overlap: events
  * that overlap each other, directly or through others, share the width,
  * each in the first column free at its start. from and to are its minutes
- * within the day (clipped to it).
+ * within the day (clipped to it). An event shorter than min minutes takes
+ * min, so that it can be drawn tall enough to tap.
  */
-export function columns(events: Placed[], day: ISODate): Slot[] {
+export function columns(events: Placed[], day: ISODate, min = 30): Slot[] {
 	const list = events
 		.filter((p) => !p.spans && p.startDay === day)
-		.map((p) => ({ placed: p, from: p.startMin, to: Math.max(p.endMin, p.startMin + 15) }))
+		.map((p) => ({ placed: p, from: p.startMin, to: Math.max(p.endMin, p.startMin + min) }))
 		.sort((a, b) => a.from - b.from || b.to - a.to);
 	const out: Slot[] = [];
 	let cluster: Slot[] = [];

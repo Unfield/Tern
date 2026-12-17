@@ -6,11 +6,11 @@ A Tern app with pages (`src/routes`) runs natively as it is: each page becomes a
 
 Without `src/native.js`, the native build generates an entry (`.tern/native/entry.js`) that starts the **native router** on the app's route tree, the client manifest that `tern gen` writes (`tern native dev` and `build` run it first). The native router has the same exports as the web router, and the native build swaps it in wherever `@ternkit/tern` is imported: in the app, in Tern UI and in Tern itself.
 
-The app is a stack of screens: a `UINavigationController` on iOS, the host's own stack on Android. Each screen is one page with its layouts, mounted on a root of its own, with its own views, layout and scroll offset. Its data comes from the server the same way client-side navigation gets it on the web (see [Data, forms and sign-in](data.md)).
+The app is a stack of screens: a `UINavigationController` on iOS, the host's own stack on Android. Each screen is one page with its layouts, mounted on a root of its own, with its own views, layout and scroll offset. Its data comes from the server the same way client-side navigation gets it on the web, or from the page cache when the server can't be reached (see [Data, forms and sign-in](data.md)).
 
 | What happens | Native |
 |---|---|
-| The app starts | It opens `/` (with tabs, the first tab's path) and follows the server's redirects: a signed-out user sent to `/login?next=%2F` starts on the sign-in page. |
+| The app starts | It opens `/` (with tabs, the first tab's path) and follows the server's redirects: a signed-out user sent to `/login?next=%2F` starts on the sign-in page. Without the server, it opens with the data it had last (see [When the server can't be reached](data.md#when-the-server-cant-be-reached)). |
 | A tap on `<a href>` to another path, or `goto(path)` | Pushes a screen. The back button and the back swipe (iOS) or the system back gesture (Android) pop it. |
 | A link or `goto` to the same path with another query (`?show=read`) | Renders the page in place, on the same screen. |
 | `goto(url, { replaceState: true })`, or a link inside an element with `data-tern-replacestate` | Renders the page in place. |
@@ -26,7 +26,7 @@ The app is a stack of screens: a `UINavigationController` on iOS, the host's own
 `goto`, `invalidate`, `invalidateAll`, `preloadData`, `applyAction`, `page`, `navigating`, `beforeNavigate`, `afterNavigate` and `onNavigate` come from `@ternkit/tern` as on the web, with these differences:
 
 - `invalidate(key)` reloads every load of the page on top, not only those that depend on `key`. `invalidateAll()` reloads the page on top and marks the screens below stale, so they load again when they are shown.
-- `preloadData` fetches the data, but a later navigation doesn't use it yet.
+- `preloadData` fetches the data, and a navigation to the same path and query in the next 10 seconds uses it instead of asking again, as on the web. A finger down on a link preloads its page while the tap finishes, as a press does in a mobile browser; `data-tern-preload="off"` on the link or an ancestor stops it. A form action or `invalidateAll()` drops what was preloaded.
 - Going back with the back button or gesture runs `afterNavigate` (type `popstate`) but not `beforeNavigate`, so it can't be canceled.
 - `location.href = '/x'` and `location.assign` navigate with `goto`, `location.replace` with `replaceState`, and `location.reload()` is `invalidateAll()`.
 

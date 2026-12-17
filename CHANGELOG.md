@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-17
+
 ### Added
 
 - Tern UI: `TimePicker`, `DatePicker`'s sibling for a time of day: columns of hours, minutes and AM/PM in a popover, ARIA listboxes with arrow keys, `step`, `min` and `max`, a 12- or 24-hour clock from the locale or `hour12`. It posts an ISO time (`14:30`) that Go parses with `time.Parse("15:04", …)`.
@@ -874,7 +876,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.34.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.35.0...HEAD
+[1.35.0]: https://github.com/Unfield/Tern/releases/tag/v1.35.0
 [1.34.0]: https://github.com/Unfield/Tern/releases/tag/v1.34.0
 [1.33.0]: https://github.com/Unfield/Tern/releases/tag/v1.33.0
 [1.32.0]: https://github.com/Unfield/Tern/releases/tag/v1.32.0

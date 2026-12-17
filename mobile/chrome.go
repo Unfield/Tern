@@ -33,7 +33,7 @@ import (
 // submits its form.
 //
 // Tabs: tern.json's mobile.tabs, which the router gets from the native
-// build (see docs/native.md).
+// build (see docs/native/navigation.md).
 
 const barAttr = "data-native-bar"
 

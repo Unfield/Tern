@@ -6,7 +6,11 @@
 	let { data, children }: LayoutProps = $props();
 	let open = $state(false);
 
-	const current = $derived(data.nav.flatMap((s) => s.links).find((l) => l.url === page.url.pathname));
+	// Each tab of the docs (the docs, Tern Native) has its own sidebar;
+	// the page says which tab it is in.
+	const tab = $derived((page.data.tab as string | undefined) || 'docs');
+	const nav = $derived(data.navs?.[tab] ?? data.navs?.docs ?? []);
+	const current = $derived(nav.flatMap((s) => s.links).find((l) => l.url === page.url.pathname));
 
 	$effect(() => {
 		void page.url.pathname;
@@ -19,9 +23,12 @@
 		<Icon name={open ? 'x' : 'menu'} />
 		<span>{current?.title ?? 'Documentation'}</span>
 	</button>
-	<aside id="docs-nav" class="sidebar" class:open aria-label="Documentation">
+	<aside id="docs-nav" class="sidebar" class:open aria-label={tab === 'native' ? 'Tern Native documentation' : 'Documentation'}>
 		<nav>
-			{#each data.nav as section (section.name)}
+			{#if tab !== 'docs'}
+				<a class="back" href="/docs"><Icon name="chevron-left" size={14} /> Tern docs</a>
+			{/if}
+			{#each nav as section (section.name)}
 				<div class="group">
 					<h2>{section.name}</h2>
 					<ul>
@@ -55,6 +62,20 @@
 	}
 	.sidebar:hover {
 		scrollbar-color: var(--border-strong) transparent;
+	}
+	.back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-2);
+		margin: 0 0 var(--s-6) var(--s-3);
+		color: var(--text-3);
+		font-size: 13px;
+		line-height: 16px;
+		font-weight: 550;
+		transition: color 140ms;
+	}
+	.back:hover {
+		color: var(--text);
 	}
 	.group + .group {
 		margin-top: var(--s-8);

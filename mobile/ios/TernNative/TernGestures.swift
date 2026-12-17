@@ -2,7 +2,7 @@ import CoreHaptics
 import UIKit
 
 // Gestures beyond a tap, with UIKit's recognizers (experimental; see
-// docs/native.md, Gestures, and mobile/gestures.go):
+// docs/native/gestures.md and mobile/gestures.go):
 //
 //   - swipe actions on a row (View.sw): a pan recognizer reveals the
 //     actions behind the row, as UITableView's UIContextualActions do

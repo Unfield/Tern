@@ -1,4 +1,4 @@
-# Tern Native and React Native, measured side by side
+# Compared with React Native
 
 This compares Tern Native with React Native on the same app: `examples/native-todo` and a React Native app written to match it screen for screen, `bench/react-native-todo`. Both run as Release builds on the same iOS Simulator and the same Android emulator, are driven by the same input, and are measured by the same code. Where Tern loses, the tables say so.
 
@@ -38,7 +38,7 @@ The first comparison showed Tern losing at opening the 1000-row tab, starting on
 
 What changed:
 
-- **Long lists render progressively.** An `{#each}` over more than 40 items renders its first 20 in the update that creates it and the rest 40 at a time on later ticks, as `FlatList` renders its first rows and then batches. Later changes to the array render at once, as before. Only the screen's visible rows get views in the first frame; the margin of a screen above and below follows on the next tick. (See [Long lists](native.md#long-lists).)
+- **Long lists render progressively.** An `{#each}` over more than 40 items renders its first 20 in the update that creates it and the rest 40 at a time on later ticks, as `FlatList` renders its first rows and then batches. Later changes to the array render at once, as before. Only the screen's visible rows get views in the first frame; the margin of a screen above and below follows on the next tick. (See [Long lists](lists.md).)
 - **Ticks run after the frame.** The iOS host runs queued work when the main run loop is about to sleep, after Core Animation's commit, so a timer set in an update never delays that update's frame.
 - **Work moved off the start path.** The bundle's modules run on a background thread while UIKit sets up, and the system font is measured on a background queue.
 - **Tern's JavaScript engine.** `Array.isArray` sees through proxies; array methods on a proxy follow the specification's steps instead of copying the array; `includes` and `indexOf` compare objects directly; `Map` and `Set` keys don't allocate. A delete allocates 33 000 objects instead of 53 000.
@@ -359,7 +359,7 @@ Tern has no JavaScript engine to start, but that isn't an advantage at cold star
 
 - **Android phones.** Only the emulator.
 - **Builds and the development loop on the iPhone.** Build times are the Mac's and don't depend on the target; the development loop was measured on the Simulator only.
-- **The development loop on Android.** The emulator's clock isn't the Mac's, so the save-to-screen time would need a clock offset; Tern's own figure for it is in [native.md](native.md#development) (160–200 ms).
+- **The development loop on Android.** The emulator's clock isn't the Mac's, so the save-to-screen time would need a clock offset; Tern's own figure for it is in [Development](development.md#android-emulator-and-phone) (160–200 ms).
 - **Blank areas under very fast flings**, accessibility, battery, and JavaScript-heavy work such as large JSON parsing.
 - **React Native with Expo**: this used the plain CLI template. Expo's prebuild produces a similar native project with more modules.
 

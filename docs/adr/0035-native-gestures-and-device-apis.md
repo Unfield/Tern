@@ -67,7 +67,7 @@ We considered Svelte components (`<SwipeRow>`, `<Refreshable>`) and actions (`us
 
 ## Milestone 2: web-standard device APIs
 
-Implemented in December 2026: geolocation, the clipboard, sharing, file inputs (photos, the camera, files), `localStorage` and `sessionStorage`, and the cheap ones: `navigator.onLine` with the `online` and `offline` events, `navigator.language(s)` and `matchMedia` with `prefers-reduced-motion`. All are the web's APIs; nothing new went into `@ternkit/tern/device`. See [Device APIs](../native.md#device-apis).
+Implemented in December 2026: geolocation, the clipboard, sharing, file inputs (photos, the camera, files), `localStorage` and `sessionStorage`, and the cheap ones: `navigator.onLine` with the `online` and `offline` events, `navigator.language(s)` and `matchMedia` with `prefers-reduced-motion`. All are the web's APIs; nothing new went into `@ternkit/tern/device`. See [Device APIs](../native/device-apis.md).
 
 - **Protocol.** Asynchronous APIs are a renderer operation (`[21, id, api, args]`) that Go turns into a `device` patch; the host answers once (or, for a watch, until stopped) through `Bridge.Answer(id, json)`, which Go delivers at the next tick. Synchronous ones (storage, file reads, `navigator`, `matchMedia`) are calls of the host function, answered by Go. The host drops answers to an app a reload replaced.
 - **Files stay on disk.** The host copies a picked file into the app's cache and Go hands JavaScript a description; the bytes are read only on request, and uploads stream from the file. Only paths the host answered with can be read. `URL.createObjectURL` of a picked file is a `file://` URL that the hosts decode at screen size.
@@ -77,7 +77,7 @@ Implemented in December 2026: geolocation, the clipboard, sharing, file inputs (
 
 ## Milestone 3: app config, permissions and native modules
 
-Implemented in December 2026: the app config in tern.json's `mobile` section, generated icons and launch screens, permissions that modules extend, and native modules, with secure storage as the first. See [App config](../native.md#app-config) and [Native modules](../native.md#native-modules).
+Implemented in December 2026: the app config in tern.json's `mobile` section, generated icons and launch screens, permissions that modules extend, and native modules, with secure storage as the first. See [App config](../native/app-config.md) and [Native modules](../native/modules.md).
 
 ### App config
 
@@ -113,7 +113,7 @@ A module is a Go package that exports a `module.Module`. Its logic is Go, regist
 
 ## Milestone 4: notifications and push
 
-Implemented in December 2026: local notifications through the web's Notification API, scheduled notifications, push on iOS (APNs) and Android (UnifiedPush), and package `push`, which sends to browsers and both apps with one API. See [Notifications and push](../native.md#notifications-and-push) and [Push notifications](../push.md).
+Implemented in December 2026: local notifications through the web's Notification API, scheduled notifications, push on iOS (APNs) and Android (UnifiedPush), and package `push`, which sends to browsers and both apps with one API. See [Notifications and push](../native/notifications.md) and [Push notifications](../push.md).
 
 ### Decisions
 
@@ -157,7 +157,7 @@ Implemented in December 2026: local notifications through the web's Notification
 
 ## Milestone 5: release builds and store signing
 
-Implemented in December 2026: store builds for both platforms, the store checklist, the privacy manifest and uploads, all run locally. Tern's answer to `eas build` and `eas submit`, without a build service. See [Releasing to the stores](../native.md#releasing-to-the-stores).
+Implemented in December 2026: store builds for both platforms, the store checklist, the privacy manifest and uploads, all run locally. Tern's answer to `eas build` and `eas submit`, without a build service. See [Releasing to the stores](../native/app-stores.md).
 
 ### Decisions
 

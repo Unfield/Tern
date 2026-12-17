@@ -7,7 +7,7 @@
 // The Go side checks keys and values, so both platforms take the same
 // ones, and tells the app's listeners about changes (the change event);
 // the glue only stores. It is written as any app's module is, and is the
-// reference for writing one (docs/native.md, "Native modules").
+// reference for writing one (docs/native/modules.md).
 package securestorage
 
 import (

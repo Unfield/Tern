@@ -17,7 +17,7 @@ import java.util.Map;
  * (tern.json's mobile.tabs, data-native-icon) to Material icons, drawn
  * from their 24 by 24 path data (Material Design Icons, Apache License
  * 2.0). A name without a Material icon has none: its tab or bar item shows
- * its title. docs/native.md lists the names.
+ * its title. docs/native/platforms.md lists the names.
  */
 public final class Icons {
     private Icons() {}

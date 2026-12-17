@@ -35,14 +35,12 @@ func GET(ctx *kit.Ctx) error {
 	for _, slug := range uikit.Slugs() {
 		set.URLs = append(set.URLs, loc{Origin + "/ui/" + slug})
 	}
-	nav, err := docs.Nav()
+	urls, err := docs.URLs()
 	if err != nil {
 		return err
 	}
-	for _, s := range nav {
-		for _, l := range s.Links {
-			set.URLs = append(set.URLs, loc{Origin + l.URL})
-		}
+	for _, u := range urls {
+		set.URLs = append(set.URLs, loc{Origin + u})
 	}
 	b, err := xml.MarshalIndent(set, "", "\t")
 	if err != nil {

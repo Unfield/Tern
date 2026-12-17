@@ -19,7 +19,7 @@ import UIKit
 //
 // An app's Xcode project compiles these files with the app's own gomobile
 // framework, which must be named Ternnative: tern native build and tern
-// native dev generate it (see docs/native.md). In the dev host, the
+// native dev generate it (see docs/native/how-it-works.md). In the dev host, the
 // bundle runs in QuickJS and comes from tern native dev, which tells the
 // app when it changed; the host then reloads it.
 

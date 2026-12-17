@@ -1,0 +1,263 @@
+# Pages and navigation
+
+A Tern app with pages (`src/routes`) runs natively as it is: each page becomes a native screen on a navigation stack, links push and pop screens, and `tern.json` can add a tab bar. This page covers how routes map to screens, what decides the titles, and how to put links into the navigation bar.
+
+## Routes become screens
+
+Without `src/native.js`, the native build generates an entry (`.tern/native/entry.js`) that starts the **native router** on the app's route tree, the client manifest that `tern gen` writes (`tern native dev` and `build` run it first). The native router has the same exports as the web router, and the native build swaps it in wherever `@ternkit/tern` is imported: in the app, in Tern UI and in Tern itself.
+
+The app is a stack of screens: a `UINavigationController` on iOS, the host's own stack on Android. Each screen is one page with its layouts, mounted on a root of its own, with its own views, layout and scroll offset. Its data comes from the server the same way client-side navigation gets it on the web (see [Data, forms and sign-in](data.md)).
+
+| What happens | Native |
+|---|---|
+| The app starts | It opens `/` (with tabs, the first tab's path) and follows the server's redirects: a signed-out user sent to `/login?next=%2F` starts on the sign-in page. |
+| A tap on `<a href>` to another path, or `goto(path)` | Pushes a screen. The back button and the back swipe (iOS) or the system back gesture (Android) pop it. |
+| A link or `goto` to the same path with another query (`?show=read`) | Renders the page in place, on the same screen. |
+| `goto(url, { replaceState: true })`, or a link inside an element with `data-tern-replacestate` | Renders the page in place. |
+| A link to a path that is lower in the stack | Pops back to that screen and renders it. |
+| A redirect from `load` | Takes the place of the page it came from (up to 20 redirects). |
+| A redirect after a form action (`303` to `/`) | Pops back to that page if it is lower in the stack, else replaces the screen that posted. With tabs, a redirect to a tab's page shows that tab. |
+| Back (button or gesture) | Pops the screen. A screen that a form action made stale loads its data again when it is shown. |
+| A link to another site, or with `target="_blank"`, `download` or `rel="external"`, or `goto` to another origin | Opens in the system browser. |
+| A link to `#fragment` | Does nothing. |
+
+"The same path" compares the path and the query; the fragment is ignored. A redirect to another site from `load` opens the system browser too.
+
+`goto`, `invalidate`, `invalidateAll`, `preloadData`, `applyAction`, `page`, `navigating`, `beforeNavigate`, `afterNavigate` and `onNavigate` come from `@ternkit/tern` as on the web, with these differences:
+
+- `invalidate(key)` reloads every load of the page on top, not only those that depend on `key`. `invalidateAll()` reloads the page on top and marks the screens below stale, so they load again when they are shown.
+- `preloadData` fetches the data, but a later navigation doesn't use it yet.
+- Going back with the back button or gesture runs `afterNavigate` (type `popstate`) but not `beforeNavigate`, so it can't be canceled.
+- `location.href = '/x'` and `location.assign` navigate with `goto`, `location.replace` with `replaceState`, and `location.reload()` is `invalidateAll()`.
+
+## Titles
+
+The first screen of a stack has a large title; pushed screens have a small one. Where the title comes from:
+
+- **A stack's first screen uses the page's first `<h1>` as its large title**, and the page doesn't draw that `<h1>` natively: the bar shows it, as an iOS app would. Nothing in the page needs to change; the web keeps its heading where it is.
+- **Other screens, and a first screen without an `<h1>`, use the page's `<svelte:head><title>`**, without the app's name: with `mobile.name` set to `Shelf`, `Your shelf · Shelf` shows as `Your shelf`. A ` · `, ` | `, ` - `, ` – ` or ` — ` before the name is dropped. If a layout and its page both have a `<title>`, the page's wins.
+
+A pushed page's `<h1>` stays in the page, where it is usually more than a title (Shelf's link page shows the link's title and its address under it). A first screen with neither an `<h1>` nor a `<title>` shows no title.
+
+Why the `<h1>`: it is what the page calls its heading, and it needs nothing extra in the markup. The `<title>` is usually written for a browser tab, but it is the right short name for a pushed screen.
+
+## Tabs
+
+An app with pages gets a tab bar from `tern.json`:
+
+```json
+{
+  "mobile": {
+    "tabs": [
+      { "path": "/", "title": "Shelf", "icon": "books.vertical" },
+      { "path": "/search", "title": "Search", "icon": "magnifyingglass" }
+    ]
+  }
+}
+```
+
+Each tab has a navigation stack of its own (a `UITabBarController` tab on iOS, the host's bottom bar on Android). `icon` is an SF Symbol's name; on Android the host draws the matching Material icon (see [iOS and Android](platforms.md)). `path` must start with `/`, and `title` is required.
+
+- The first tab opens at the start; another tab opens its page the first time it is shown.
+- Navigation stays in the tab it happens in, with two exceptions: a link or `goto` to another tab's page (its path, and its query if the tab's path has one) that isn't in the current stack shows that tab, popped to its first screen; and a form action's redirect to a tab's page (after signing in, say) does the same, also in the tab the form is in.
+- A tab whose stack a form action made stale loads again when it is shown.
+- In `tern native dev`, a reload keeps every tab's stack and the tab shown.
+
+The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
+
+## Navigation bar items
+
+An element with `data-native-bar` puts its links and buttons into the screen's navigation bar and isn't drawn in the page natively. Browsers ignore the attribute.
+
+| Attribute | Native |
+|---|---|
+| `data-native-bar` | Each link or button is a bar button, on the trailing side, in document order. |
+| `data-native-bar="leading"` | The same, on the leading side. On Android leading items show at the end of the bar, before the others, since the bar's start holds the back arrow and the title. |
+| `data-native-bar="menu"` | One bar button with a menu of the links and buttons. The element's other text is the menu's title, and `data-native-icon` the button's SF Symbol (default `ellipsis.circle`). A menu with one item and no other text is a plain bar button. |
+
+What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead. A disabled button is a disabled item. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
+
+The element can sit anywhere in a layout or a page; its items belong to the screen that renders it, and they follow it when it changes (signed in, signed out). Shelf's account links are a `<nav>` in the layout's header:
+
+```svelte
+<nav aria-label="Account" data-native-bar="menu" data-native-icon="person.crop.circle">
+	{#if data.user}
+		<span class="who">{data.user.name}</span>
+		<form method="POST" action="/logout"><Button type="submit">Sign out</Button></form>
+	{:else}
+		<a href="/login">Sign in</a>
+	{/if}
+</nav>
+```
+
+Natively this is one button with the person icon in the bar; its menu has the user's name as its title and "Sign out" as its item, which posts the form.
+
+## The web header in the app
+
+The navigation bar shows the screen's title, the tab bar the app's sections, and the bar items the account links, so an app's own top bar would repeat them. Hide or slim it natively with `@media (display-mode: native)`. Tern Native matches that query and browsers never do (`native` isn't a display mode they know), so the web output doesn't change:
+
+```css
+@media (display-mode: native) {
+	header { display: none; }
+	main { margin-top: 1rem; }
+}
+```
+
+Links back to a list, such as "← Notes" on a detail page, go the same way: the bar has a back button. Elements inside a hidden header still count for `data-native-bar`. A component that differs a lot natively can have a `.native.svelte` variant instead (see [iOS and Android](platforms.md)).
+
+## A complete example
+
+A list and a detail page with tabs, a bar button and a web header that the app hides. This is the shape of the `tern new -template native` starter, trimmed.
+
+`tern.json`:
+
+```json
+{
+  "mobile": {
+    "name": "Notes",
+    "bundleId": "com.example.notes",
+    "server": "http://127.0.0.1:5173",
+    "tabs": [
+      { "path": "/", "title": "Notes", "icon": "list.bullet" },
+      { "path": "/about", "title": "About", "icon": "doc.text" }
+    ]
+  }
+}
+```
+
+`src/routes/+layout.svelte`:
+
+```svelte
+<script lang="ts">
+	import { page } from '@ternkit/tern';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+</script>
+
+<header>
+	<nav aria-label="Main">
+		<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>Notes</a>
+		<a href="/about" aria-current={page.url.pathname === '/about' ? 'page' : undefined}>About</a>
+	</nav>
+</header>
+
+<main>
+	{@render children()}
+</main>
+
+<style>
+	header { display: flex; gap: 1rem; padding: 1rem; border-bottom: 1px solid #ddd; }
+	main { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+	/* The tab bar and the navigation bar replace the header in the app. */
+	@media (display-mode: native) {
+		header { display: none; }
+		main { margin-top: 1rem; }
+	}
+</style>
+```
+
+`src/routes/page.server.go`:
+
+```go
+package routes
+
+import "github.com/Unfield/Tern/kit"
+
+var Access = kit.Public
+
+type Note struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+}
+
+type Data struct {
+	Notes []Note `json:"notes"`
+}
+
+func Load(ctx *kit.Ctx) (Data, error) {
+	return Data{Notes: []Note{{1, "Groceries"}, {2, "Ideas"}}}, nil
+}
+```
+
+`src/routes/+page.svelte`, the Notes tab's first screen. Its `<h1>` is the large title, and the "New" link is a bar button with an icon:
+
+```svelte
+<script lang="ts">
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
+<svelte:head>
+	<title>Notes</title>
+</svelte:head>
+
+<h1>Notes</h1>
+
+<div data-native-bar>
+	<a href="/new" aria-label="New note" data-native-icon="square.and.pencil">New</a>
+</div>
+
+<ul>
+	{#each data.notes as note (note.id)}
+		<li><a href="/notes/{note.id}">{note.title}</a></li>
+	{/each}
+</ul>
+```
+
+`src/routes/notes/id.param.integer/page.server.go` and `+page.svelte`, a pushed screen titled by its `<title>`:
+
+```go
+package note
+
+import (
+	"strconv"
+
+	"github.com/Unfield/Tern/kit"
+)
+
+var Access = kit.Public
+
+type Data struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+}
+
+func Load(ctx *kit.Ctx) (Data, error) {
+	id, _ := strconv.Atoi(ctx.Param("id"))
+	if id < 1 || id > 2 {
+		return Data{}, kit.NotFound()
+	}
+	return Data{ID: id, Title: []string{"", "Groceries", "Ideas"}[id]}, nil
+}
+```
+
+```svelte
+<script lang="ts">
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
+<svelte:head>
+	<title>{data.title} · Notes</title>
+</svelte:head>
+
+<p class="back"><a href="/">← Notes</a></p>
+<h1>{data.title}</h1>
+
+<style>
+	@media (display-mode: native) {
+		.back { display: none; }
+	}
+</style>
+```
+
+In a browser this is an ordinary two-page site. In the app, the Notes tab opens with "Notes" as its large title and a pencil button in the bar; a tap on a note pushes a screen titled "Groceries" (the app's name is dropped from the `<title>`), with the note's `<h1>` in the page and a back button in the bar.
+
+## Limits
+
+- The router has no fragment navigation: `#id` links do nothing, and `scrollTo` and `scrollIntoView` do nothing yet.
+- Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions.
+- A deep link from outside the app (a URL scheme or universal link) isn't supported yet. A tapped notification can open a page: see [Notifications and push](notifications.md).

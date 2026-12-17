@@ -1709,7 +1709,7 @@ sw.addEventListener('install', (event) => {
 
 The service worker is built after prerendering, so its lists are complete. It is not registered in development, where a caching worker would serve stale modules; test it with `tern build`. To register it yourself, set `"serviceWorker": { "register": false }` in `tern.json`.
 
-For push notifications, the service worker shows each push and forwards it and taps to the page: see the worker in [Tern Native: notifications and push](native.md#notifications-and-push), which works the same in a browser, and package `push` ([Push notifications](push.md)) for the server.
+For push notifications, the service worker shows each push and forwards it and taps to the page: see the worker in [Tern Native: notifications and push](native/notifications.md#in-a-browser), which works the same in a browser, and package `push` ([Push notifications](push.md)) for the server.
 
 ## Logging
 
@@ -1752,7 +1752,7 @@ Write links with `route()` from `$routes` and `href="%tern.assets%/favicon.svg"`
 
 `tern new` starts a project. Without a directory, it asks its questions, starting with a bare app, a full one or a native one; with one, it uses flags:
 
-- **`-template`:** `minimal` (the default), `blog` for Markdown posts with an RSS feed, `api` for typed JSON endpoints with OpenAPI, `saas` for a full app: accounts with passkeys, two-step sign-in and sign-in with GitHub or Google, teams with invitations and roles, a dashboard, settings, and per-team data in SQLite with a migration, styled with Tern UI (its README lists the settings it reads from the environment), or `native` for an app that runs on the web and, with [Tern Native](native.md), on iOS and Android: a list, a detail page, a form and tabs, styled with Tern UI, with a `mobile` section in `tern.json`.
+- **`-template`:** `minimal` (the default), `blog` for Markdown posts with an RSS feed, `api` for typed JSON endpoints with OpenAPI, `saas` for a full app: accounts with passkeys, two-step sign-in and sign-in with GitHub or Google, teams with invitations and roles, a dashboard, settings, and per-team data in SQLite with a migration, styled with Tern UI (its README lists the settings it reads from the environment), or `native` for an app that runs on the web and, with [Tern Native](native/README.md), on iOS and Android: a list, a detail page, a form and tabs, styled with Tern UI, with a `mobile` section in `tern.json`.
 - **`-ui`:** styles the starter with [Tern UI](ui.md).
 - **`-git`:** creates a git repository with a first commit.
 - **`-install`:** runs `npm install`.

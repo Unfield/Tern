@@ -7,14 +7,18 @@
 
 	let { version, repo }: { version: string; repo: string } = $props();
 
+	// A docs page names its tab (Tern Native's pages "native"), so the
+	// Native link is current on them and Docs isn't.
 	const links = [
-		{ href: '/docs', label: 'Docs', match: (p: string) => p.startsWith('/docs') && !p.startsWith('/docs/benchmarks') && !p.startsWith('/docs/changelog') },
+		{ href: '/docs', label: 'Docs', match: (p: string, tab: string) => p.startsWith('/docs') && !tab && !p.startsWith('/docs/benchmarks') && !p.startsWith('/docs/changelog') },
 		{ href: '/ui', label: 'UI', match: (p: string) => p === '/ui' || p.startsWith('/ui/') },
+		{ href: '/docs/native', label: 'Native', match: (p: string, tab: string) => p.startsWith('/docs') && tab === 'native' },
 		{ href: '/examples', label: 'Examples', match: (p: string) => p.startsWith('/examples') },
 		{ href: '/plugins', label: 'Plugins', match: (p: string) => p.startsWith('/plugins') },
 		{ href: '/docs/benchmarks', label: 'Benchmarks', match: (p: string) => p.startsWith('/docs/benchmarks') },
 		{ href: '/docs/changelog', label: 'Changelog', match: (p: string) => p.startsWith('/docs/changelog') }
 	];
+	const tab = $derived((page.data.tab as string | undefined) ?? '');
 
 	let menu = $state(false);
 	let search = $state<Search>();
@@ -46,7 +50,7 @@
 
 		<nav class="links" aria-label="Main">
 			{#each links as l (l.href)}
-				<a href={l.href} aria-current={l.match(page.url.pathname) ? 'page' : undefined}>{l.label}</a>
+				<a href={l.href} aria-current={l.match(page.url.pathname, tab) ? 'page' : undefined}>{l.label}</a>
 			{/each}
 		</nav>
 
@@ -74,7 +78,7 @@
 		<nav id="mobile-menu" class="mobile" aria-label="Main">
 			<div class="container">
 				{#each links as l (l.href)}
-					<a href={l.href} aria-current={l.match(page.url.pathname) ? 'page' : undefined}>{l.label}</a>
+					<a href={l.href} aria-current={l.match(page.url.pathname, tab) ? 'page' : undefined}>{l.label}</a>
 				{/each}
 				<a href={repo}>GitHub</a>
 			</div>
@@ -277,7 +281,8 @@
 			white-space: nowrap;
 		}
 	}
-	@media (max-width: 760px) {
+	/* Below this the seven links and the tools don't fit in one row. */
+	@media (max-width: 940px) {
 		.links {
 			display: none;
 		}

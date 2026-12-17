@@ -1,0 +1,173 @@
+# Device APIs
+
+A Tern Native app reaches the device through the web's own APIs: `navigator.geolocation`, `navigator.clipboard`, `navigator.share`, `<input type="file">`, `localStorage` and the rest. The hosts implement them with each platform's system APIs, so the same component runs unchanged in a browser.
+
+The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, secure storage, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
+
+## An example
+
+This component uses most of the APIs on this page. It runs in a browser and in the app:
+
+```svelte
+<script>
+  let where = $state('');
+  let photo = $state(null);
+  let count = $state(Number(localStorage.getItem('count') ?? 0));
+  let online = $state(navigator.onLine);
+
+  $effect(() => {
+    const on = () => (online = true);
+    const off = () => (online = false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  });
+
+  function locate() {
+    navigator.geolocation.getCurrentPosition(
+      (p) => (where = `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`),
+      (e) => (where = e.code === e.PERMISSION_DENIED ? 'No access' : e.message),
+      { enableHighAccuracy: true, timeout: 15000 },
+    );
+  }
+
+  async function share() {
+    try {
+      await navigator.share({ title: 'Tern', url: 'https://tern.land' });
+    } catch (e) {
+      if (e.name !== 'AbortError') throw e; // AbortError: the sheet was dismissed
+    }
+  }
+
+  function picked(e) {
+    const file = e.currentTarget.files[0];
+    if (file) photo = URL.createObjectURL(file);
+  }
+
+  async function upload(e) {
+    const file = e.currentTarget.files[0];
+    if (!file) return;
+    const body = new FormData();
+    body.append('photo', file);
+    await fetch('/upload', { method: 'POST', body });
+  }
+
+  function bump() {
+    count += 1;
+    localStorage.setItem('count', String(count));
+  }
+</script>
+
+<p>{online ? 'Online' : 'Offline'} · {navigator.language}</p>
+
+<button onclick={locate}>Where am I?</button> {where}
+<button onclick={() => navigator.clipboard.writeText(where)} disabled={!where}>Copy</button>
+<button onclick={share}>Share</button>
+
+<label>Choose a photo <input type="file" accept="image/*" onchange={picked} /></label>
+<label>Take a photo <input type="file" accept="image/*" capture="environment" onchange={picked} /></label>
+{#if photo}<img src={photo} alt="" width="240" height="180" style="object-fit: cover" />{/if}
+
+<label>Upload a photo <input type="file" accept="image/*" onchange={upload} /></label>
+
+<button onclick={bump}>Pressed {count} times</button>
+```
+
+The relative `/upload` URL resolves against the app's server (`mobile.server`, see [Data, forms and sign-in](data.md)). `examples/native-todo`'s "Gerät" tab has a card for each API.
+
+## What maps to what
+
+| API | iOS | Android |
+|---|---|---|
+| `navigator.geolocation`: `getCurrentPosition`, `watchPosition`, `clearWatch`; `enableHighAccuracy`, `timeout`, `maximumAge` | Core Location, When In Use; `kCLLocationAccuracyBest` for high accuracy, else a hundred meters | `LocationManager`, without Play services: every provider that is on (GPS, fused, network); the first fix answers |
+| `navigator.clipboard.writeText`, `readText` | `UIPasteboard`; iOS asks before the app reads what another app copied, and a refusal is `NotAllowedError` | `ClipboardManager` |
+| `navigator.share({ title, text, url })`, `navigator.canShare` | `UIActivityViewController`; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` chooser); without a chosen target, `AbortError` |
+| `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
+| `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
+| `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
+| `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
+| `matchMedia(query)` with `matches` and `change` | Go's media queries; `prefers-reduced-motion` from Reduce Motion, `prefers-contrast` from Increase Contrast | `prefers-reduced-motion` when animations are off, `prefers-contrast` from the contrast setting |
+
+## Geolocation
+
+The first request asks for the permission, as a browser does. A refusal fails every waiting request with code 1 (`PERMISSION_DENIED`), and ends a watch. A position has the web's shape: `coords.latitude`, `longitude`, `accuracy`, `altitude`, `altitudeAccuracy`, `heading`, `speed` (the last four `null` when the platform doesn't know them) and `timestamp`.
+
+- `timeout` runs in JavaScript, as the specification has it: when it expires the callback gets code 3 (`TIMEOUT`) and the request is stopped. Without `timeout` a request waits as long as it takes.
+- `maximumAge` answers from the last position the app got, or else from the platform's last fix, if it is recent enough.
+- A watch reports each fix until `clearWatch`, and stops with the app.
+
+```js
+const id = navigator.geolocation.watchPosition(
+  (p) => console.log(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
+  (e) => console.warn(e.code, e.message),
+  { enableHighAccuracy: true },
+);
+// later
+navigator.geolocation.clearWatch(id);
+```
+
+The build declares the `location` permission with a default reason; see [Permissions](app-config.md#permissions) to give your own reason or leave it out.
+
+## Clipboard
+
+`writeText` and `readText` handle text, which is what most apps need. Other clipboard types (`read`, `write` with `ClipboardItem`) aren't implemented. On iOS, reading what another app copied shows the system's paste prompt; if the user refuses, `readText` rejects with `NotAllowedError`.
+
+## Sharing
+
+`navigator.share` opens the share sheet with a `title`, `text` and `url` (a relative URL resolves against the app's server). It resolves when the user shared and rejects with `AbortError` when they dismissed the sheet. A second call while a share is open rejects with `InvalidStateError`, and a call without any of the three fields throws a `TypeError`.
+
+Files aren't shared yet: `canShare({ files })` is false, and `share` with files rejects with `NotAllowedError`.
+
+## Files and the camera
+
+A tap on a file input, on its `<label>`, or `input.click()` opens the picker. The chosen files become the input's `files`, then `input` and `change` fire, as in a browser. Canceling fires `cancel`. `bind:files` works.
+
+- **Which picker.** `accept` (MIME types such as `image/png`, wildcards such as `image/*`, extensions such as `.pdf`) chooses it: images and videos open the photo picker, other types the document picker or `ACTION_GET_CONTENT`. `capture` (`environment` or `user`) opens the camera. `multiple` allows more than one file.
+- **The files.** Each is a `File` with `name`, `type`, `size`, `lastModified`, `arrayBuffer()`, `text()` and `slice()`; `FileReader` works too. On iOS a photo keeps its format if it is JPEG, PNG, GIF or WebP, and anything else (HEIC) is converted to JPEG, as Safari does; a camera photo is JPEG on both platforms.
+- **Where they live.** The host copies picked files into the app's cache directory, which is emptied at the next launch. JavaScript reads a file's bytes only when it asks (`arrayBuffer()`, `text()`, `FileReader`), up to 64 MB per file; a larger file fails to read.
+- **Showing a photo.** `URL.createObjectURL(file)` returns a `file://` URL that `<img>` decodes at about the screen's size, so a 48-megapixel photo doesn't take hundreds of megabytes. `URL.revokeObjectURL` does nothing.
+- **Uploading.** `FormData` with files posts as `multipart/form-data`, through `fetch` or a `<form enctype="multipart/form-data">`. Go streams the file from disk, so an upload doesn't load it into memory.
+- Only files the user picked can be read or posted.
+
+A hidden file input (`hidden`) behind a styled button is the usual way to put the picker behind your own design. A file input styled `opacity: 0` over a drop zone (Tern UI's `FileUpload`) stays invisible and opens the picker when the zone is tapped, as in a browser.
+
+The build declares the `camera` permission on iOS (the photo picker itself needs no permission); see [Permissions](app-config.md#permissions).
+
+## Storage
+
+`localStorage` keeps its strings in `localStorage.json` in the app's data directory. It is written after each turn of the app's JavaScript, not on each `setItem` (a loop of `setItem` calls is one write), and off the main thread. Its quota is 5 million UTF-16 code units of keys and values, as in browsers; past it, `setItem` throws `QuotaExceededError`. Keys are readable as properties (`localStorage.count`).
+
+`sessionStorage` lasts as long as the process. It survives a reload in `tern native dev`, as a browser tab's does across reloads.
+
+An app has one window, so the `storage` event, which reports changes made in other windows, never fires.
+
+For secrets such as tokens, use [secure storage](modules.md#secure-storage) instead: `localStorage` is a plain file in the app's container.
+
+## Network and language
+
+`navigator.onLine` follows the phone's network, and `online` and `offline` fire on `window` when it changes. `navigator.language` and `navigator.languages` are the phone's preferred languages, as BCP 47 tags.
+
+## Media queries from script
+
+`matchMedia(query)` evaluates the query with Go's media queries, against the same screen and settings the CSS sees: width and height, `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-contrast` and `display-mode: native` (see [Styling and layout](styling.md)). A list with a `change` listener (or `onchange`) hears changes, such as the phone switching to dark mode:
+
+```js
+const dark = matchMedia('(prefers-color-scheme: dark)');
+dark.addEventListener('change', (e) => console.log('dark now:', e.matches));
+```
+
+## Permissions
+
+The build declares what these APIs need, `location` and `camera`, with default reasons that tern.json's `mobile.permissions` can replace or turn off. Turned off, the API fails with a permission error. See [Permissions](app-config.md#permissions).
+
+## Limits
+
+- `navigator.share` doesn't share files.
+- The clipboard is text only.
+- No Web Bluetooth, NFC, USB, sensors (`DeviceOrientationEvent`, `DeviceMotionEvent`), `getUserMedia` or wake lock. A [native module](modules.md) covers what you need.
+- Picked files can be read into memory up to 64 MB each.
+
+Screenshots: `examples/native-todo/screenshots/webapis-ios-*.png` (`geolocation`, `watch`, `clipboard`, `share`, `picker`, `photo`, `storage`) and `webapis-android-*.png` (the same, plus `permission`, `camera`, `camera-photo` and `offline`).

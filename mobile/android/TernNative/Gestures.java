@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Gestures beyond a tap (experimental; see docs/native.md, Gestures, and
+ * Gestures beyond a tap (experimental; see docs/native/gestures.md and
  * mobile/gestures.go). Android has no swipe actions or pull to refresh
  * outside AndroidX, which Tern's host does without, so they are drawn
  * here in the platform's manner:

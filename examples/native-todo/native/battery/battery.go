@@ -1,5 +1,5 @@
 // Package battery is native-todo's own native module, an example of
-// writing one (docs/native.md, "Native modules"): the battery's level and
+// writing one (docs/native/modules.md): the battery's level and
 // whether it charges, and an event when either changes.
 //
 // The glue only reads the platform: UIDevice's battery monitoring on iOS

@@ -1,0 +1,305 @@
+# Styling and layout
+
+A Tern Native app is styled with ordinary CSS. Go applies the stylesheet and lays the page out with Tern's CSS layout engine (`internal/layout`, which [PDF documents](../pdf.md) use too), and the host draws the result as native views. This page lists what the engine supports in an app, and what it doesn't.
+
+## Styles
+
+The CSS is the components' scoped CSS that Svelte writes, plus global styles imported by the app. On top of it come the app's user agent styles: what a browser's defaults add for form controls, and the system font as the default font (`html { font-family: system-ui, -apple-system, sans-serif }`).
+
+Most CSS written for a phone-sized web page works as it is. The rules of thumb:
+
+- Lay screens out with flexbox or grid. Give the app's outer element `height: 100vh` and let a `flex: 1; overflow-y: auto` child scroll (see [A screen with a fixed header](#a-screen-with-a-fixed-header)).
+- Give images a size (see [Images](images.md)).
+- Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
+- Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
+- Don't rely on `:hover`, `:focus`, transitions or animations other than a spinner (see [Not supported](#not-supported)).
+
+## A screen with a fixed header
+
+A header that stays put and a list that scrolls under it. Copy it into a component with a native entry (`createNativeApp(App)`) or into a page:
+
+```svelte
+<script>
+	let rows = $state(Array.from({ length: 200 }, (_, i) => ({ id: i + 1, title: `Item ${i + 1}`, done: false })));
+	let query = $state('');
+	const shown = $derived(rows.filter((r) => r.title.toLowerCase().includes(query.toLowerCase())));
+	const done = $derived(rows.filter((r) => r.done).length);
+</script>
+
+<div class="screen">
+	<header>
+		<input placeholder="Filter" bind:value={query} />
+		<span class="count">{done} of {rows.length} done</span>
+	</header>
+	<main class="list">
+		{#each shown as row (row.id)}
+			<label class="row" class:done={row.done}>
+				<input type="checkbox" bind:checked={row.done} />
+				<span class="title">{row.title}</span>
+				<span class="id">#{row.id}</span>
+			</label>
+		{:else}
+			<p class="empty">Nothing matches.</p>
+		{/each}
+	</main>
+</div>
+
+<style>
+	.screen {
+		display: flex;
+		flex-direction: column;
+		height: 100vh;
+		background-color: #f4f5f7;
+		color: #1d2330;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 8px 16px;
+		border-bottom: 1px solid #e5e7eb;
+	}
+	input:not([type]) {
+		flex: 1;
+		padding: 8px 12px;
+		border: 1px solid #d1d5db;
+		border-radius: 10px;
+		background-color: #fff;
+		font-size: 16px;
+	}
+	.count {
+		color: #6b7280;
+		font-size: 14px;
+	}
+	.list {
+		flex: 1;
+		overflow-y: auto;
+		padding: 8px 16px 32px;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 0;
+		border-bottom: 1px solid #e5e7eb;
+	}
+	.title {
+		flex: 1;
+	}
+	.done .title {
+		color: #9ca3af;
+		text-decoration: line-through;
+	}
+	.id {
+		color: #9ca3af;
+		font-variant-numeric: tabular-nums;
+	}
+	.empty {
+		color: #6b7280;
+		text-align: center;
+	}
+	@media (prefers-color-scheme: dark) {
+		.screen {
+			background-color: #101114;
+			color: #e5e7eb;
+		}
+		header,
+		.row {
+			border-color: #2a2d35;
+		}
+		input:not([type]) {
+			background-color: #1c1e24;
+			border-color: #3a3d46;
+			color: #e5e7eb;
+		}
+	}
+</style>
+```
+
+`height: 100vh` makes the screen exactly as tall as the area between the system's bars. In the flex column, the list shrinks to the space the header leaves, and `overflow-y: auto` makes it a native scroll view (a `UIScrollView` or Android `ScrollView`) that only makes views for the rows near the visible area (see [Long lists](lists.md)). `font-variant-numeric` is ignored, which is harmless: unsupported properties are skipped, not errors.
+
+## Elements
+
+| Element | Natively |
+|---|---|
+| `<div>`, `<p>`, `<section>`, headings, lists and other block or inline elements | Laid out by their `display`, as in a browser; elements Tern has no special case for lay out like `<div>` or `<span>` |
+| `<a href>` | An inline block and a tap target; a tap navigates (see [Pages and navigation](navigation.md)) |
+| `<button>` | A tap target with the button's CSS box |
+| `<input>`, `<textarea>`, `<select>` | Native controls with the page's CSS for their box: see [Controls and forms](controls.md). Hidden inputs take no space |
+| `<input type="file">` | Opens the platform's picker: see [Device APIs](device-apis.md) |
+| `<img>` | An image view the host loads: see [Images](images.md) |
+| `<svg>` | Native shapes: see [Inline SVG](#inline-svg) |
+| `<table>` and friends | Table layout |
+| `<dialog>`, `[popover]` | The top layer: sheets, alerts and popovers (see [Tern UI on native](ui.md#the-top-layer)) |
+| `<svelte:head>` | Not drawn; its `<title>` names the screen (see [Pages and navigation](navigation.md)) |
+
+Every element that is laid out as a box (a block, a flex or grid item, a table cell, a button, an input) gets a native view. Inline elements such as `<span>` don't: their text, underlines and backgrounds are drawn inside the view of the box that contains them.
+
+## Layout
+
+### Block, inline and tables
+
+Block and inline layout, line breaking, `text-align` (including `justify`), `text-indent`, `vertical-align`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `letter-spacing`, `text-transform`, `text-decoration`, lists (`list-style-type`, `list-style-position`, `<ol>` numbering), and table layout with `border-collapse` and `border-spacing`.
+
+`display` takes `block`, `inline`, `inline-block`, `flow-root` (as `block`), `list-item`, `flex`, `inline-flex`, `grid`, `inline-grid`, the `table-*` values, `contents` and `none`. Other values starting with `inline` are `inline`.
+
+`display: contents` gives an element no box: its children are laid out as its parent's. A `<dl>` grid with a `<div>` around each term and description works this way.
+
+### Flexbox
+
+`flex-direction`, `flex-wrap`, `flex-flow`, `flex` (with `none`, `auto` and `initial`), `flex-grow`, `flex-shrink`, `flex-basis`, `justify-content`, `align-items`, `align-self`, `align-content`, `gap`, `row-gap` and `column-gap`. `order` is not supported: items are laid out in document order.
+
+`align-items: baseline` (and `align-self: baseline`) in a row lines up the items' first baselines, so text of different sizes side by side shares a baseline. An item without text uses its bottom margin edge.
+
+### Grid
+
+`display: grid` and `inline-grid`, the same grid as [PDF documents](../pdf.md#grid):
+
+- Track lists with lengths, percentages, `fr`, `auto`, `min-content`, `max-content`, `minmax()`, `fit-content()`, and `repeat()` with a count, `auto-fill` or `auto-fit`.
+- Implicit tracks (`grid-auto-rows`, `grid-auto-columns`) and auto-placement (`grid-auto-flow` with `row`, `column` and `dense`).
+- Placement by line numbers, `span` and negative lines (`grid-row`, `grid-column`, their `-start` and `-end` longhands, `grid-area`), and `grid-template-areas` with `grid-area: name`. The `grid` and `grid-template` shorthands.
+- Gaps, and the `justify-*`, `align-*` and `place-*` alignment of items and tracks.
+
+Not supported: subgrid, masonry and named lines (a `[name]` in a track list is skipped, and a line named in placement is `auto`).
+
+```css
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 12px;
+}
+```
+
+### Positioning
+
+- **`relative`** lays the element out in the flow, then moves its view by `top`/`left` (or `bottom`/`right`). The flow stays as it was.
+- **`absolute`** takes the element out of the flow and places it against the padding box of its nearest positioned ancestor, or the screen. `top`, `right`, `bottom`, `left` and `inset` take lengths, percentages and `calc()` sums such as `calc(100% + 6px)`. Without a width the element shrinks to its content; with both `left` and `right` it stretches. Without offsets on an axis it stays where it would have been in the flow; in a flex container, that is aligned as the container's only item would be (an icon inside a search field).
+- **`fixed`** is laid out against the screen and stays on screen while the page scrolls, as a layer above it (a toaster, a floating button). On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
+- **`sticky`** stays in the flow, like `relative` without offsets: it doesn't stick.
+- **`z-index`** orders siblings: negative values, then the flow, then positioned elements, then positive values. A positive `z-index` lifts its ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field, and gets its taps.
+- **`pointer-events: none`** lets taps through to what is below.
+
+Limits: an absolute element whose containing block is a further ancestor of unknown height can't use that height (`bottom`, a percentage `top`), and such subtrees are laid out again on every change. Inline elements have no view of their own, so an absolute element inside one belongs to the nearest block.
+
+### Transforms
+
+`translate` and `transform` with `translate()`, `translateX()`, `translateY()` and `translate3d()` move the element's view, as `position: relative` does. Every other transform function (`scale`, `rotate`, `skew`, `matrix`) is ignored.
+
+### Scrolling
+
+An element with `overflow: auto` or `scroll` (or `overflow-x`, `overflow-y`) becomes a native scroll view. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a list that scrolls under a fixed header. `overflow: hidden` clips the children. The page itself scrolls when it is taller than the screen.
+
+Scroll views make views only for what is on screen and a screen's height around it: see [Long lists](lists.md). Scrolling from script (`scrollTo`, `scrollBy`, `scrollIntoView`) does nothing yet.
+
+## Units and values
+
+- Lengths: `px`, `pt`, `pc`, `in`, `cm`, `mm`, `q`, `em`, `rem`, `ex`, `ch` and percentages. A CSS pixel is a point on iOS and a dp on Android.
+- `vw`, `vh`, `vmin` and `vmax` are percentages of the area between the system's bars (the safe area), not of the whole display. `height: 100vh` fills it.
+- `rem`, `em` and percentage font sizes follow the phone's text size setting, between 0.8 and 2 times the default; `px` sizes don't. A change while the app runs lays every screen out again (see [Accessibility](accessibility.md#text-size)).
+- `calc()` adds or subtracts two lengths that resolve to points (`calc(2rem + 4px)`), or is a single value; in `top`, `right`, `bottom` and `left` it adds or subtracts any number of terms, percentages included. Multiplication and division are not supported.
+- `min()`, `max()` and `clamp()`; `var()` with fallbacks, also holding a shorthand's value; `inherit`, `initial` and `unset`.
+- `width: fit-content`, `min-content` and `max-content` are treated as `auto`.
+
+## Boxes
+
+- `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height.
+- `border-radius` per corner, in lengths or percentages.
+- `background-color`, and `background` for its color. A gradient (`linear-gradient()` and the like) shows its first color; a hairline pattern (a color up to 2px, then `transparent`, as grid lines are drawn) shows none. Background images are not supported.
+- `opacity` and `visibility: hidden`.
+- `box-shadow` draws the largest outer shadow of the list. On Android it shows only under an opaque background and without a positive spread; on iOS a view that clips its children shows none.
+- `::before` and `::after` with `content`.
+- `appearance: none` on a `<select>` drops its chevron.
+
+## Colors
+
+Hex (3, 4, 6 and 8 digits), `rgb()`, `rgba()`, `hsl()`, `hsla()`, color names, `transparent`, `currentColor`, `oklch()`, `oklab()` and `color-mix()`. Tern UI's theme uses all of them, and they resolve natively.
+
+## Selectors
+
+Type, class, ID and attribute selectors (`=`, `~=`, `|=`, `^=`, `$=`, `*=`), the descendant, child, `+` and `~` combinators, `:is()`, `:where()`, `:not()`, and the structural pseudo-classes `:first-child`, `:last-child`, `:only-child`, `:nth-child()`, `:nth-last-child()`, the `-of-type` variants, `:root` and `:empty`.
+
+State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`) and `:popover-open`. `:link` and `:any-link` match links.
+
+The interactive pseudo-classes `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active` and `:visited` parse but never match. Style the focused field with its native control's own look, or with a class your code sets.
+
+`@supports`, `@layer` and `@container` blocks are read without checking their condition: their rules always apply.
+
+## Media queries
+
+`@media` matches the phone's screen as a phone's browser would:
+
+| Query | Matches |
+|---|---|
+| `screen`, `all` | Always (`print` never) |
+| `min-width`, `max-width`, `width`, and the same for `height` | The area between the bars, in CSS pixels; `em` and `rem` here are 16px |
+| `orientation` | `portrait` or `landscape` |
+| `pointer: coarse`, `hover: none` | Always: a touch screen without hover |
+| `prefers-color-scheme` | The phone's appearance (see [Dark mode](#dark-mode)) |
+| `prefers-reduced-motion` | Reduce Motion on iOS, animations turned off on Android |
+| `prefers-contrast: more` | Increase Contrast on iOS, Android 14's contrast setting |
+| `display-mode: standalone` | Always |
+| `display-mode: native` | Only in a Tern Native app |
+
+Other media features never match. `matchMedia(query)` answers the same queries, with `change` events.
+
+### display-mode: native
+
+Browsers never match `display-mode: native`, since `native` isn't a display mode they know, so rules in it change only the app. Use it for what the native app shows differently: an app with pages has a navigation bar, a tab bar and bar items, so the site's own header would repeat them.
+
+```css
+@media (display-mode: native) {
+	header.site {
+		display: none;
+	}
+	main {
+		margin-top: 1rem;
+	}
+}
+```
+
+A component that differs a lot natively can have a `.native.svelte` variant instead (see [iOS and Android](platforms.md)).
+
+## Dark mode
+
+The app follows the phone's appearance. When the phone switches, the host tells Go, `prefers-color-scheme: dark` matches, every screen is styled and laid out again, and the navigation bar, tab bar, status bar and native controls switch with it.
+
+An app whose CSS has no `prefers-color-scheme: dark` rule stays light, bars included, as such a page does in a browser: a dark bar over a page that stays light would show white titles on a light background. With a dark rule, the user agent's styles turn dark too: light text, and dark fields and buttons.
+
+Tern UI's theme has dark rules, so an app styled with it follows the phone without more work. Set `data-theme` on `<html>` if the app has its own switch, as on the web.
+
+## Fonts
+
+- `font-family: system-ui` (also `-apple-system`, `BlinkMacSystemFont`, `SF Pro`, `ui-sans-serif`) is the system font: SF Pro on iOS, Roboto on Android, at every weight, in normal and italic. Go measures its text through the host's text engine (CoreText, Android's `Paint`), so lines break where the platform draws them. It is the default.
+- `monospace` and the usual monospaced names (`ui-monospace`, `Menlo`, `SF Mono`, `Consolas`, …) use Go Mono.
+- Any other family uses the Go fonts, which the host registers. Web fonts (`@font-face`) are not loaded.
+- `font`, `font-size` (with `smaller` and `larger`), `font-weight` (with `bolder` and `lighter`), `font-style` and `line-height`.
+
+## Inline SVG
+
+An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from its `viewBox`), and each shape is a native shape layer: `path` (every command, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`. `viewBox` with `preserveAspectRatio` of `xMidYMid meet` (the default) or `none`, `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity`, as attributes or CSS, with `currentColor`. Stroked and filled icons drawn with these shapes, such as Tern UI's, show as on the web.
+
+Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+
+## Animations
+
+An infinite animation whose `@keyframes` rotate the element turns its view natively, at the animation's duration: a spinner works. No other animation runs, and transitions are ignored.
+
+## Not supported
+
+What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
+
+- **Interaction styles:** `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active` and `:visited` never match.
+- **Motion:** transitions, and animations other than an infinite rotation. Svelte's `transition:`, `in:`, `out:` and `animate:` directives are removed by the native build.
+- **Positioning:** sticky positioning (`sticky` doesn't stick).
+- **Transforms** other than translations.
+- **Grid:** subgrid, masonry and named lines.
+- **Flexbox:** `order`.
+- **Boxes:** background images, gradients (the first color shows), `outline`, `filter`, `backdrop-filter`, `clip-path`, `mask`, `aspect-ratio`, `object-position`, more than one shadow.
+- **Text:** `@font-face` web fonts, `text-overflow: ellipsis`, `-webkit-line-clamp`, `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
+- **SVG:** `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
+- **Measuring from script:** `getBoundingClientRect()` returns zeros, `getComputedStyle()` returns the element's inline style, and `ResizeObserver` never calls back. `IntersectionObserver` reports everything it observes as visible once, so lazy content loads.
+- **Scrolling from script:** `scrollTo`, `scrollBy` and `scrollIntoView` do nothing.
+- **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).
+
+Android has a few differences of its own in how it draws, such as shadows: see [iOS and Android](platforms.md).

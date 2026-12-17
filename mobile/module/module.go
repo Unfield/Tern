@@ -1,6 +1,6 @@
 // Package module is how a Tern Native app gets code of its own for what
 // neither the web nor @ternkit/tern/device covers (experimental; see
-// docs/native.md, "Native modules", and ADR 0035, milestone 3).
+// docs/native/modules.md, and ADR 0035, milestone 3).
 //
 // A native module is a Go package, like a kit plugin: its logic is Go,
 // written once, and a thin layer of Swift and Java (the glue) calls the

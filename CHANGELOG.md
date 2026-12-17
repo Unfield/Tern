@@ -6,12 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern UI: `TimePicker`, `DatePicker`'s sibling for a time of day: columns of hours, minutes and AM/PM in a popover, ARIA listboxes with arrow keys, `step`, `min` and `max`, a 12- or 24-hour clock from the locale or `hour12`. It posts an ISO time (`14:30`) that Go parses with `time.Parse("15:04", …)`.
+- Tern UI: `ColorPicker`: swatches, a hex field and an optional saturation and brightness area with a hue slider, both `role="slider"` with arrow keys. It posts `#rrggbb`.
+- Tern UI: `Rating`, a star rating with radio-group semantics, half stars (`half`) and a read-only mode. It posts the number of stars.
+- Tern UI: `Kanban`, a board of columns and cards. Cards move by dragging their handle (Pointer Events, so also in Tern Native), by the keyboard (Space, arrow keys, Space; Escape cancels; each step announced) and by their menu; `onmove` gets the card, the columns and the new index. Columns can have a `limit`.
+- Tern UI: `ChatThread`, a message list with your own and others' bubbles, times, day separators and grouped messages, kept at the newest message unless the reader scrolled up, `aria-live` for new messages, and a composer where Enter sends and Shift+Enter adds a line. It takes plain props and `onsend`, to be fed from `socket()` or `stream()`.
+- Tern UI: `NotificationInbox`, notifications grouped by day with read and unread, "Mark as read" and "Mark all as read", and `Empty` when there are none; as a bell with the unread count opening a popover, or inline.
+- Tern UI: `EventCalendar`, events in month, week and day views on CSS grid: previous, next and Today, events over several days as bars in the month view, overlapping events side by side in the week view, a line at the time now, and `onevent` and `onslot` for clicks on an event or an empty day or half hour.
+- Tern UI: `SwipeRow`, a list row with leading and trailing actions revealed by swiping; a full swipe runs the first. The row's menu has every action, so they don't need a swipe. In Tern Native they are the platform's swipe actions.
+- Tern UI: `PullToRefresh`, around a scrolling list: a pull past the threshold runs the async `onrefresh` and shows a `Spinner` until it settles; a Refresh button does the same without a pull. In Tern Native it is the platform's refresh control.
+- Tern UI: helpers for these components' logic, exported with them: `parseTime`, `formatTime` and `readTime`; `normalizeHex`, `hexToHsv` and `hsvToHex`; `moveCard`.
+- The gallery (examples/ui) shows the new components on its Inputs and Time pages and a new Apps page.
+
 ### Changed
 
 - Tern Native's documentation is a section of its own on tern.land, with a Native tab in the header and its own sidebar: 23 pages under [docs/native](docs/native/README.md) in place of the single docs/native.md, from getting started to store builds and a CLI reference, each checked against the code. The comparison with React Native moved to [docs/native/react-native.md](docs/native/react-native.md); its old URL, /docs/native-vs-react-native, sends readers on.
 
 ### Fixed
 
+- Tern Native on Android: pull to refresh on a scroll view inside the page works. The page's scroll view took the drag down first, so the pull scrolled the page instead.
 - Inline scripts in `src/app.html` get the request's nonce, like those in `<svelte:head>`, so they run under the default Content-Security-Policy without `%tern.nonce%`. Before, a theme script there was blocked in every page Tern rendered on request, `tern dev` included; prerendered pages were not affected, as their scripts are allowed by their hashes.
 
 ## [1.34.0] - 2026-12-17

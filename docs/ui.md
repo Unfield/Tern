@@ -42,8 +42,11 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `SelectMenu` | the ARIA select-only combobox, for options with descriptions and groups: type-ahead open or closed, Home, End and Page keys |
 | `Command` | a filtered list of commands with groups, keywords and shortcuts. With `dialog` and `hotkey="k"`, a modal palette opened with ⌘K or Ctrl+K |
 | `Calendar`, `DatePicker` | the ARIA date grid: arrow keys by day and week, Home and End for the week, Page keys by month and Shift+Page by year. Days are labelled in full and today is `aria-current`. Values are ISO dates (`2026-11-10`) that Go parses with `time.Parse(time.DateOnly, …)`; ranges take a start and an end |
+| `TimePicker` | `DatePicker`'s sibling for a time of day: a button that says the time and opens columns of hours, minutes and, on a 12-hour clock, AM and PM. Each column is an ARIA listbox with a roving tabindex: Up and Down choose, Left and Right move between columns, Home and End jump, Enter closes. `step` (minutes, 5 by default), `min` and `max` limit the options; `hour12` or the locale picks the clock. It posts an ISO time (`14:30`) that Go parses with `time.Parse("15:04", …)` |
 | `DateRangePicker` | a button that says the range ("Last 7 days", or "Mar 3 – Mar 9, 2026") and opens a dialog with presets beside a range `Calendar`. Arrow keys, Home and End move through the presets, the chosen one is `aria-pressed`, and the value changes only once a whole range is picked. It posts `name` (the start) and `name_end` as ISO dates, like `DatePicker`'s range mode. `presets` replaces the defaults with `{ label, days }` or `{ label, range }` |
 | `Slider` | `role="slider"` thumbs with values, text and limits. A range has two thumbs that never cross. Arrow, Page, Home and End keys, and the pointer |
+| `ColorPicker` | a button with a swatch and the hex value, opening a saturation and brightness area (`role="slider"`, arrow keys, Shift for bigger steps), a hue slider, swatch buttons (`aria-pressed`, named by `label` or their hex) and a hex field. `area={false}` keeps swatches and the field only. It posts `#rrggbb` |
+| `Rating` | a radio group of stars over native radio buttons, so arrow keys and screen readers work as in any radio group ("4 stars"). `half` adds half stars, `readonly` turns it into an image named "Rated 4.3 out of 5". It posts the number of stars: an integer, or with `half` a number such as `3.5` |
 | `ToggleGroup`, `Toggle` | a single-choice group is a radio group with arrow keys; a multiple-choice group and `Toggle` are buttons with `aria-pressed` |
 | `PasswordInput` | a native password input with a "Show password" button (`aria-pressed`) inside it. Password managers and `autocomplete` keep working |
 | `InputOTP` | one real input with `autocomplete="one-time-code"`, drawn as boxes, so pasting and filling the code from a text message work. `oncomplete` runs once it's full |
@@ -75,11 +78,34 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `LineChart`, `AreaChart`, `BarChart`, `DonutChart` | a figure with a heading, a legend for two or more series, a hover readout, arrow keys that read values aloud, and a "Show data" table. Colors are checked for color blindness in both modes |
 | `Stat`, `Sparkline` | a headline number with a signed change (whose color knows whether up is good) and a trend |
 | `Heatmap` | an activity calendar as an ARIA grid: a column per week, a row per weekday, a roving tabindex, and arrow keys by day and week (Home and End along the row, Ctrl+Home and Ctrl+End to the first and last day). Each day is named, such as "12 deploys on March 3, 2026", a tooltip shows it on hover and focus, Escape hides it, and "Show data" lists every day with activity. Five steps of one hue; each filled step is at least 3:1 against the surface in light and dark mode |
+| `Kanban` | columns of cards in labelled regions. A card moves by dragging its handle (Pointer Events, so it works natively too), by the keyboard (focus the handle, Space picks it up, arrow keys move it between positions and columns, Space drops it, Escape puts it back, each step announced) and by its menu ("Move up", "Move to Done"). `onmove` gets the card's id, the columns it left and entered, and its new index. A column's `limit` shows "3/4" and warns when exceeded |
+| `ChatThread` | a message list (`role="log"`, polite) with day separators, consecutive messages of an author grouped under one name and time, your own on the other side, and sending and failed states. It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. With `onsend`, a composer: Enter sends, Shift+Enter adds a line, and a rejected promise puts the text back. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
+| `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
+| `EventCalendar` | events in a month, week or day view (`views`), with Today and previous and next buttons and the period as a heading that is announced as it changes. In the month view, events over several days span them as bars and "+3 more" opens the day; the days are buttons with arrow keys, Home, End and Page keys. The week and day views place events on a grid of 15 minutes, overlapping ones side by side, with an all-day lane and a line at the time now; their half hours are buttons with a roving tabindex. `onevent` gets a clicked event, `onslot` an empty day or half hour |
+| `SwipeRow` | a list row with actions behind it: swiping toward the end reveals `leading`, toward the start `trailing`; a full swipe runs the first one. It isn't gesture-only: the row's menu has every action, and Escape closes revealed actions. Natively the platform's swipe actions draw them, with icons |
+| `PullToRefresh` | pull a list down past `threshold` and `onrefresh` runs; a `Spinner` and a status ("Refreshing…", "Updated") show until its promise settles. A Refresh button does the same for the keyboard, screen readers and the pointer; it's visible with a mouse and kept for screen readers on touch screens. Natively the platform's refresh control (`UIRefreshControl`, Android's indicator) does it |
 | `Resizable` | two panes with a focusable splitter (`role="separator"`) moved by pointer or arrow keys |
 | `Carousel` | `aria-roledescription` carousel and slides, previous and next buttons, slides out of view made inert, and a stop button when it plays by itself. It pauses on hover and focus |
 | `Collapsible`, `ScrollArea`, `AspectRatio`, `Empty`, `Item` | a disclosure; a focusable, labelled scroll region; a fixed ratio box; an empty state; a list row whose whole area is its link |
 | `Card`, `Badge`, `Avatar`, `Skeleton`, `Separator`, `Kbd` | semantic elements. `Card` takes a heading `level` and `as` (section, article). `Avatar` falls back to initials labelled with the name |
 | `Page`, `Section`, `KeyValueList` | the frame of an app's pages, so pages don't each repeat their own spacing. `Page` has the h1, a `lead`, `crumbs` (the pages above; the title follows as the current one), `actions` that wrap under the title on narrow screens, and a `width`: `narrow` (48rem) for settings and forms, `default` (72rem) or `full`. Its children stack with one gap. `Section` is a named region (`aria-labelledby` its heading, `level` 2 by default) with a `description`, `actions` beside the heading that wrap under it when there's no room, a `footer` aligned to the end for Save, `tone="danger"` for destructive actions, and `flush` for a table edge to edge. `KeyValueList` is a `<dl>`: labels beside values, or above them on phones and with `layout="stacked"`. Pass `items`, or `KeyValueItem`s with `value` or any content; `mono` for IDs and URLs, which wrap anywhere, and `copy` adds a copy button named "Copy Project ID" |
+
+`ChatThread` takes messages and calls `onsend`; where they come from is up to the app. Over a WebSocket ([Realtime](guide.md#realtime)), a page keeps the list and sends what the composer gives it:
+
+```svelte
+<script lang="ts">
+	import { socket } from '@ternkit/tern';
+	import { ChatThread, type ChatMessage } from '@ternkit/tern/ui';
+
+	let { data } = $props();
+	let messages = $state<ChatMessage[]>(data.messages);
+	const chat = socket<ChatMessage, { text: string }>('/api/chat', {
+		onMessage: (m) => messages.push(m)
+	});
+</script>
+
+<ChatThread {messages} me={data.user.id} label="Support" onsend={(text) => chat.send({ text })} />
+```
 
 Tables use `<table class="tern-table">`, and `.tern-sr-only` hides text visually while keeping it for screen readers.
 
@@ -244,7 +270,7 @@ func Load(ctx *kit.Ctx) (oidc.Consent, error) { return provider.ConsentRequest(c
 
 ## Sizes
 
-Controls come in three sizes: `sm` (28px), `md` (36px, the default) and `lg` (44px). That covers Button, Menu, Toggle, ToggleGroup, ButtonGroup, Input, Select, SelectMenu, Combobox, DatePicker, DateRangePicker, NumberInput, PasswordInput, InputGroup, TagsInput, SearchBox, FilterBar and Pagination. A size sets the height, the text and the padding, so controls of one size line up in a row.
+Controls come in three sizes: `sm` (28px), `md` (36px, the default) and `lg` (44px). That covers Button, Menu, Toggle, ToggleGroup, ButtonGroup, Input, Select, SelectMenu, Combobox, DatePicker, TimePicker, ColorPicker, DateRangePicker, NumberInput, PasswordInput, InputGroup, TagsInput, SearchBox, FilterBar and Pagination. A size sets the height, the text and the padding, so controls of one size line up in a row.
 
 Set the size once on the row, not on each control:
 
@@ -320,6 +346,8 @@ Where a platform has its own control, the component becomes it (see [Tern UI on 
 | `Dialog`, `Sheet`, `Drawer`, `AlertDialog` with a field | A bottom sheet with a grabber, sized to its content; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
 | `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
 | `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
+| `SwipeRow` | The platform's swipe actions (with icons and a haptic when a full swipe arms), from the row's `data-native-swipe` markup ([gestures](native/gestures.md)) |
+| `PullToRefresh` | `UIRefreshControl` on iOS, Android's circular indicator, on the list's scroll view (`onrefresh`) |
 | `Select` | The platform's menu of options, as for any `<select>` |
 | `Tabs` | The component's segmented tabs, not `UISegmentedControl`: the panels and keyboard handling are the component's |
 | `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
@@ -330,7 +358,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. **Works**: 107. **Works with gaps**: 11. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 16. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -341,6 +369,13 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Avatar` | Works | the initials when the image fails |
 | `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
 | `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
+| `TimePicker` | Works with gaps | a popover of columns; the chosen hour isn't scrolled into view when it opens, as scripts can't scroll yet |
+| `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments, as native gradients show one color; dragging moves from where the thumb is rather than jumping to the finger |
+| `Rating` | Works | |
+| `Kanban` | Works with gaps | cards drag by their handle and move through their menu; the drop place is worked out from the board's sizes (no element measurements natively), the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
+| `ChatThread` | Works with gaps | it doesn't keep to the newest message, as scripts can't scroll yet; Return adds a line, so the send button sends |
+| `NotificationInbox`, `SwipeRow`, `PullToRefresh` | Works | the bell's list is a popover; swipe actions and pull to refresh are the platform's |
+| `EventCalendar` | Works with gaps | month, week and day views on CSS grid; the week view doesn't scroll to `scrollToHour` |
 | `Card`, `Stat`, `UsageMeter`, `Stepper`, `Checklist`, `KeyValueList`, `KeyValueItem` | Works | |
 | `Checkbox`, `RadioGroup`, `Switch`, `Slider` | Works | |
 | `CodeBlock`, `Diff`, `Snippet`, `JsonViewer`, `Tree`, `LogViewer`, `VirtualList`, `Terminal`, `Highlight` | Works | |

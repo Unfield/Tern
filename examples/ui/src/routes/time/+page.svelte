@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Card, CronInput, DateRangePicker, Duration, Field, RelativeTime, type DateRange } from '@ternkit/tern/ui';
+	import { Card, CronInput, DateRangePicker, Duration, EventCalendar, Field, RelativeTime, toast, type CalendarEvent, type CalendarView, type DateRange } from '@ternkit/tern/ui';
 
 	// A fixed "now", so the relative times read the same on every run.
 	const now = '2026-11-10T12:00:00Z';
@@ -8,6 +8,31 @@
 	let period = $state<DateRange>({ start: null, end: null });
 	let schedule = $state('0 9 * * 1');
 	const loaded = Date.now() - 3 * 60_000;
+
+	// A calendar around today, so the demo always has a busy week.
+	const day = (n: number) => {
+		const d = new Date();
+		d.setDate(d.getDate() + n);
+		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+	};
+	let events = $state<CalendarEvent[]>([
+		...[-2, -1, 0, 1, 2].map((n) => ({ id: `standup${n}`, title: 'Standup', start: `${day(n)}T09:30`, end: `${day(n)}T09:45`, color: 'var(--tern-chart-2)' })),
+		{ id: 'review', title: 'Design review', start: `${day(0)}T10:00`, end: `${day(0)}T11:30`, color: 'var(--tern-chart-1)' },
+		{ id: 'one', title: '1:1 with Ada', start: `${day(0)}T11:00`, end: `${day(0)}T11:30`, color: 'var(--tern-chart-3)' },
+		{ id: 'interview', title: 'Interview', start: `${day(0)}T11:00`, end: `${day(0)}T12:00`, color: 'var(--tern-chart-4)' },
+		{ id: 'lunch', title: 'Lunch with the platform team', start: `${day(0)}T12:30`, end: `${day(0)}T13:30`, color: 'var(--tern-chart-5)' },
+		{ id: 'deploy', title: 'Deploy window', start: `${day(1)}T14:00`, end: `${day(1)}T16:00`, color: 'var(--tern-chart-6)' },
+		{ id: 'freeze', title: 'Release freeze', start: day(-3), end: day(1), allDay: true, color: 'var(--tern-chart-4)' },
+		{ id: 'offsite', title: 'Offsite in Lisbon', start: day(3), end: day(5), color: 'var(--tern-chart-1)' },
+		{ id: 'oncall', title: 'On call', start: `${day(-1)}T18:00`, end: `${day(0)}T08:00`, color: 'var(--tern-chart-7)' },
+		{ id: 'invoices', title: 'Invoice run', start: `${day(-9)}T08:00`, color: 'var(--tern-chart-2)' },
+		{ id: 'board', title: 'Board meeting', start: `${day(8)}T15:00`, end: `${day(8)}T17:00`, color: 'var(--tern-chart-3)' },
+		{ id: 'retro', title: 'Retro', start: `${day(-1)}T16:00`, end: `${day(-1)}T17:00`, color: 'var(--tern-chart-5)' },
+		{ id: 'pairing', title: 'Pairing', start: `${day(-1)}T13:00`, end: `${day(-1)}T15:00`, color: 'var(--tern-chart-6)' },
+		{ id: 'demo', title: 'Demo day', start: `${day(-1)}T15:30`, end: `${day(-1)}T16:30`, color: 'var(--tern-chart-8)' }
+	]);
+	let view = $state<CalendarView>('week');
+	let added = 0;
 </script>
 
 <svelte:head><title>Time · Tern UI</title></svelte:head>
@@ -35,6 +60,25 @@
 		</Field>
 	</form>
 	<p class="muted">Chosen: <strong data-testid="period">{period.start ?? 'nothing'} – {period.end ?? 'nothing'}</strong></p>
+</section>
+
+<section aria-labelledby="calendar">
+	<h2 id="calendar">Event calendar</h2>
+	<p class="muted">Click an empty half hour or day to add an event.</p>
+	<EventCalendar
+		{events}
+		bind:view
+		startHour={7}
+		endHour={21}
+		onevent={(e) => toast(e.title)}
+		onslot={(s) => {
+			added++;
+			const start = s.time ? `${s.date}T${s.time}` : s.date;
+			events.push({ id: `new${added}`, title: `New event ${added}`, start, color: 'var(--tern-chart-1)' });
+			toast.success(`Added New event ${added}`);
+		}}
+	/>
+	<p class="muted" data-testid="calendar">{events.length} events · {view} view</p>
 </section>
 
 <section aria-labelledby="relative">

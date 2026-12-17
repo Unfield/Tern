@@ -1412,6 +1412,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case "button":
             let b = TernButton()
             b.addTarget(self, action: #selector(pressed(_:)), for: .touchUpInside)
+            b.onPress = { [weak self, weak b] on in
+                guard let self, let b, b.node != 0 else { return }
+                _ = self.host?.send(b.node, "tern:active", ["on": on])
+            }
             return b
         case "input":
             let f = TernField()

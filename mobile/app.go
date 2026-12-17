@@ -227,6 +227,12 @@ type App struct {
 	// scrollOut are offset patches a measurement resolved, for the next
 	// update.
 	scrollOut []Patch
+	// styleActive and styleFocus say the CSS styles :active and :focus
+	// (states.go); pressed and focused are the elements marked so.
+	styleActive, styleFocus bool
+	pressed, focused        int
+	// scriptFocus is the element script focused last, until it blurs.
+	scriptFocus int
 	// observed are the elements ResizeObserver and IntersectionObserver
 	// observe, by the app's key (observe.go).
 	observed map[int]*observation
@@ -319,6 +325,7 @@ func build(o Options) (*App, error) {
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
+	a.stateStyles(o.CSS)
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
 	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
@@ -437,9 +444,21 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 		}
 	}
 	switch typ {
+	case activeEvent:
+		// A finger went down on a tappable element, or up: only the
+		// styles change.
+		if !a.styleActive {
+			return nil, nil
+		}
+		var d struct{ On bool }
+		_ = json.Unmarshal([]byte(detail), &d)
+		a.setActive(id, d.On)
+		return a.update(), nil
 	case "click":
 		a.lastTap = id
+		a.setActive(id, false)
 	case "focus":
+		a.setFocus(id, a.scriptFocus == id)
 		a.focus = id
 		if a.keyboard > 0 {
 			// Another field while the keyboard is up: it shows above it.
@@ -448,6 +467,12 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	case "blur", "focusout":
 		if a.focus == id {
 			a.focus = 0
+		}
+		if a.focused == id {
+			a.setFocus(0, false)
+		}
+		if a.scriptFocus == id {
+			a.scriptFocus = 0
 		}
 	}
 	if typ == "dismiss" {
@@ -1029,6 +1054,9 @@ func (a *App) apply(ops []op) error {
 			}
 		case 14:
 			if n := a.nodes[id]; n != nil {
+				// Focus from script shows (:focus-visible).
+				a.scriptFocus = id
+				a.setFocus(id, true)
 				if sc := a.screenOf(n); sc != nil {
 					a.out = append(a.out, Patch{Op: "focus", S: sc.id, Key: elemKey(id)})
 				}
@@ -1091,6 +1119,12 @@ func (a *App) forget(n *html.Node) {
 	delete(a.keptOpen, id)
 	if a.focus == id {
 		a.focus = 0
+	}
+	if a.focused == id {
+		a.focused = 0
+	}
+	if a.pressed == id {
+		a.pressed = 0
 	}
 	delete(a.inputs, n)
 	delete(a.titles, n)

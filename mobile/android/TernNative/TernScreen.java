@@ -535,6 +535,7 @@ public final class TernScreen extends FrameLayout {
             case "button": {
                 TernButton b = new TernButton(c);
                 b.setOnClickListener(v -> send(b.node, "click"));
+                b.onPress = on -> { if (b.node != 0) send(b.node, "tern:active", "on", on); };
                 return b;
             }
             case "input": {

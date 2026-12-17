@@ -631,7 +631,20 @@ var knownPseudo = map[string]bool{
 var livePseudo = map[string]bool{
 	"checked": true, "disabled": true, "enabled": true,
 	"popover-open": true, "modal": true, "open": true,
+	// Interaction, from attributes package mobile sets (states.go): the
+	// pressed element, and the focused one and its ancestors. :hover
+	// never matches on a touch screen.
+	"active": true, "focus": true, "focus-visible": true, "focus-within": true,
 }
+
+// State attributes the live pseudo-classes match: package mobile sets
+// them on its tree.
+const (
+	ActiveAttr       = "tern-active"
+	FocusAttr        = "tern-focus"
+	FocusVisibleAttr = "tern-focus-visible"
+	FocusWithinAttr  = "tern-focus-within"
+)
 
 func matchParen(s string, open int) int {
 	depth := 0
@@ -859,11 +872,24 @@ func (p pseudo) matches(n *html.Node) bool {
 	case "live:modal":
 		_, ok := attrOK(n, "tern-modal")
 		return ok
+	case "live:active":
+		return hasAttrKey(n, ActiveAttr)
+	case "live:focus":
+		return hasAttrKey(n, FocusAttr)
+	case "live:focus-visible":
+		return hasAttrKey(n, FocusVisibleAttr)
+	case "live:focus-within":
+		return hasAttrKey(n, FocusWithinAttr)
 	case "live:open":
 		_, ok := attrOK(n, "open")
 		return ok && (n.Data == "details" || n.Data == "dialog")
 	}
 	return false
+}
+
+func hasAttrKey(n *html.Node, k string) bool {
+	_, ok := attrOK(n, k)
+	return ok
 }
 
 // formControl reports whether n can be disabled.

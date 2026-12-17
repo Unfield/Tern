@@ -102,8 +102,13 @@ public final class TernButton: UIControl, TernView {
     required init?(coder: NSCoder) { fatalError() }
     /// The alpha the CSS gives it (opacity); a press dims it from there.
     var base: CGFloat = 1 { didSet { alpha = isHighlighted ? base * 0.6 : base } }
+    /// Told when a finger goes down on it or up, for CSS's :active.
+    var onPress: ((Bool) -> Void)?
     public override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? base * 0.6 : base }
+        didSet {
+            alpha = isHighlighted ? base * 0.6 : base
+            if isHighlighted != oldValue { onPress?(isHighlighted) }
+        }
     }
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         super.hitTest(point, with: event) ?? transparentHit(self, point, event)

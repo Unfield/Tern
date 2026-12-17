@@ -54,12 +54,16 @@ final class TernButton extends AbsLayout {
 
     @Override
     public void setPressed(boolean pressed) {
+        boolean was = isPressed();
         super.setPressed(pressed);
         setAlpha(pressed ? base * 0.6f : base);
+        if (pressed != was && onPress != null) onPress.accept(pressed);
     }
 
     /** The alpha the CSS gives it (opacity). */
     float base = 1;
+    /** Told when a finger goes down on it or up, for CSS's :active. */
+    java.util.function.Consumer<Boolean> onPress;
 }
 
 /** A run of text on a baseline. */

@@ -151,7 +151,8 @@ Svelte rejects some markup when it compiles for a custom renderer such as Tern N
 | `bind:value`, `bind:checked`, `bind:group`, `bind:files` | An attribute and an event handler, so the binding works both ways (see [Controls and forms](controls.md)) |
 | `bind:this` | Kept: it works as on the web |
 | Other element bindings, such as `bind:open` | A one-way attribute |
-| Bindings that measure: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect`, the box-size bindings, `scrollX`, `scrollY`, `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`, `online`, `focused`, the media bindings, `naturalWidth`, `naturalHeight` | Removed |
+| Size bindings: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect`, the box-size bindings | Measured with Go's layout after each layout that changes the size |
+| Bindings of the window and media: `scrollX`, `scrollY`, `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`, `online`, `focused`, the media bindings, `naturalWidth`, `naturalHeight` | Removed |
 
 The rewrites live in [`packages/tern/src/native/compat.ts`](../../packages/tern/src/native/compat.ts) and [`bind.ts`](../../packages/tern/src/native/bind.ts). Code that depends on what was removed (a measured width, a transition's `introend`/`outroend` events) needs a native variant or a fallback.
 

@@ -64,7 +64,7 @@ The same `.svelte` files build for the browser and for the native renderer. The 
 
 What differs in looks is usually CSS: `@media (display-mode: native)` matches only in the app, so a stylesheet can hide a web header or a back link there and leave the web unchanged.
 
-The app has no DOM to reach into. The renderer implements the parts of the DOM that components commonly use (`querySelector`, `closest`, `classList`, `dataset`, `focus()`, `addEventListener`, dialogs and popovers, constraint validation), and web APIs such as `fetch`, timers, `localStorage`, `navigator.geolocation` and `Notification` are implemented natively. Measuring bindings such as `bind:clientWidth` are dropped; the next section says what measuring from script does instead. See [Styling and layout](styling.md) for what the layout supports.
+The app has no DOM to reach into. The renderer implements the parts of the DOM that components commonly use (`querySelector`, `closest`, `classList`, `dataset`, `focus()`, `addEventListener`, dialogs and popovers, constraint validation), and web APIs such as `fetch`, timers, `localStorage`, `navigator.geolocation` and `Notification` are implemented natively. Size bindings (`bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect` and the box-size bindings) are measured with Go's layout: after each layout that changes the element's size, the bound value updates, as a browser's `ResizeObserver` does; the next section says what measuring from script does. See [Styling and layout](styling.md) for what the layout supports.
 
 ### Measuring and scrolling
 

@@ -59,7 +59,7 @@ Hidden inputs (`type="hidden"`) take no space and are posted with their form.
 | `bind:group={g}` | A radio: `checked={g === value}`, set on change. A checkbox: `checked={g.includes(value)}`, and the value added to or removed from `g`. |
 | `bind:files={f}` | An `onchange` that sets `f` to the picked files. |
 
-A handler the element already has (`oninput`, `onchange`) runs after the assignment. `bind:this` works as on the web. The native build fails with the file, line and column for a binding it can't rewrite: `bind:group` without a static `type` of radio or checkbox or without a `value`. Bindings that measure elements, such as `bind:clientWidth`, are rejected by Svelte for a custom renderer; [iOS and Android](platforms.md) lists what the native build drops.
+A handler the element already has (`oninput`, `onchange`) runs after the assignment. `bind:this` works as on the web. The native build fails with the file, line and column for a binding it can't rewrite: `bind:group` without a static `type` of radio or checkbox or without a `value`. Size bindings (`bind:clientWidth`, `bind:contentRect` and the like) become a `tern-measure` attribute that the renderer fills from Go's layout after each layout that changes the size. Bindings that read the window or media (`bind:scrollY`, `bind:currentTime`, …) are dropped; [iOS and Android](platforms.md) lists them.
 
 ## Forms
 

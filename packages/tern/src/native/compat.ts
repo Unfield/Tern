@@ -19,8 +19,14 @@
 //                                  dropped
 //   {@html x}                      x's text, without tags
 //   on:click={f}                   onclick={f} (modifiers are dropped)
-//   bind:x={v} on an element       x={v}, one way; bindings that measure
-//                                  (bind:clientWidth, …) are removed
+//   bind:x={v} on an element       x={v}, one way
+//   bind:clientWidth={w}, …        tern-measure={{ clientWidth: (v) => { w = v }, … }}:
+//                                  the renderer measures the element
+//                                  with Go's layout (the sizes, and
+//                                  contentRect and the box sizes);
+//                                  other bindings that read the page or
+//                                  media (scrollX, online, currentTime,
+//                                  …) are removed
 //
 // It runs after nativeBind, which rewrites bind:value, bind:checked and
 // bind:group into handlers.
@@ -32,9 +38,9 @@ interface Edit {
 	text: string;
 }
 
-// Bindings that read the element's size or scroll position: they have no
-// one-way attribute to fall back to.
-const MEASURES = new Set([
+// Bindings of an element's size, which the renderer measures
+// (tern-measure).
+const SIZES = new Set([
 	'clientWidth',
 	'clientHeight',
 	'offsetWidth',
@@ -43,6 +49,11 @@ const MEASURES = new Set([
 	'contentBoxSize',
 	'borderBoxSize',
 	'devicePixelContentBoxSize',
+]);
+
+// Bindings that read the page, the window or media: they have no one-way
+// attribute to fall back to, and are removed.
+const MEASURES = new Set([
 	'scrollX',
 	'scrollY',
 	'innerWidth',
@@ -110,8 +121,17 @@ export function rewriteCompat(source: string): string | null {
 				return;
 			}
 			case 'RegularElement':
-			case 'SvelteElement':
+			case 'SvelteElement': {
+				const sizes: string[] = [];
+				let first: Node | null = null;
 				for (const a of (n.attributes as Node[]) ?? []) {
+					if (a.type === 'BindDirective' && SIZES.has(a.name!)) {
+						const expr = a.expression as Node;
+						sizes.push(`${a.name}: (__tern_v) => { ${source.slice(expr.start, expr.end)} = __tern_v; }`);
+						if (!first) first = a;
+						else edits.push({ start: a.start, end: a.end, text: '' });
+						continue;
+					}
 					if (a.type === 'OnDirective') {
 						const expr = a.expression as Node | null;
 						edits.push({ start: a.start, end: a.end, text: expr ? `on${a.name}={${source.slice(expr.start, expr.end)}}` : '' });
@@ -121,7 +141,9 @@ export function rewriteCompat(source: string): string | null {
 						else edits.push({ start: a.start, end: a.end, text: `${a.name}={${source.slice(expr.start, expr.end)}}` });
 					}
 				}
+				if (first) edits.push({ start: first.start, end: first.end, text: `tern-measure={{ ${sizes.join(', ')} }}` });
 				break;
+			}
 		}
 		for (const [k, v] of Object.entries(n)) {
 			if (k === 'metadata' || k === 'expression') continue;

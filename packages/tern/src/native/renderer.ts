@@ -174,6 +174,9 @@ export class NativeNode {
 	declare gone: boolean;
 	/** @internal The specs of its transitions sent to Go, by kind (motion.ts). */
 	declare motion: Record<string, string> | null;
+	/** @internal What bind:clientWidth and the like set (compat.ts's tern-measure), and the observer that measures. */
+	declare measure: Record<string, (v: unknown) => void> | null;
+	declare measuring: { disconnect(): void } | null;
 	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
 	get style(): NativeStyle {
 		return (this._style ??= Object.create(styleProto) as NativeStyle);
@@ -710,6 +713,8 @@ Object.assign(NativeNode.prototype, {
 	_style: null,
 	gone: false,
 	motion: null,
+	measure: null,
+	measuring: null,
 });
 
 // listening reports whether n has a handler for type, Svelte's or added.
@@ -795,7 +800,42 @@ function setMotion(e: NativeNode, kinds: ('in' | 'out' | 'flip')[], v: unknown):
 	}
 }
 
+// setMeasure keeps the setters of tern-measure, the attribute compat.ts
+// makes of bind:clientWidth, bind:contentRect and the like, and observes
+// the element's size with the ResizeObserver Go's layout drives
+// (observers.ts): after each layout that changes it, the setters get the
+// new values, as Svelte's bindings do in a browser.
+function setMeasure(e: NativeNode, v: unknown): void {
+	e.measure = v && typeof v === 'object' ? (v as Record<string, (v: unknown) => void>) : null;
+	if (!e.measure) {
+		e.measuring?.disconnect();
+		e.measuring = null;
+		return;
+	}
+	if (e.measuring) return;
+	const RO = (globalThis as unknown as { ResizeObserver?: new (cb: (entries: Record<string, unknown>[]) => void) => { observe(t: unknown): void; disconnect(): void } })
+		.ResizeObserver;
+	if (typeof RO !== 'function') return;
+	const ro = new RO((entries) => {
+		const m = e.measure;
+		if (!m) return;
+		for (const entry of entries) {
+			for (const [name, set] of Object.entries(m)) {
+				if (typeof set !== 'function') continue;
+				const value = name in entry ? entry[name] : (e as unknown as Record<string, unknown>)[name];
+				set(value);
+			}
+		}
+	});
+	e.measuring = ro;
+	ro.observe(e);
+}
+
 function setProp(e: NativeNode, k: string, v: unknown): void {
+	if (k === 'tern-measure') {
+		setMeasure(e, v);
+		return;
+	}
 	const motion = motionAttrs[k];
 	if (motion) {
 		setMotion(e, motion, v);

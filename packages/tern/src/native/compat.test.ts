@@ -27,6 +27,7 @@ describe('rewriteCompat', () => {
 		expect(out).toContain('value={v}');
 		expect(out).toContain('<style>p { color: red }</style>');
 		expect(out).toContain('<p tern-transition={[fade]}>');
+		expect(out).toContain('<div tern-measure={{ clientWidth: (__tern_v) => { w = __tern_v; } }}></div>');
 		// The custom renderer rejects the source and compiles the result.
 		const options = { filename: 'Fixture.svelte', experimental: { customRenderer: rendererPath() } };
 		expect(() => compile(src, options)).toThrow();
@@ -40,6 +41,20 @@ describe('rewriteCompat', () => {
 		].join('\n');
 		const out = rewriteCompat(src)!;
 		expect(out).toContain('<li tern-in={[fly, { y: 20 }]} tern-out={[fade]} tern-animate={[flip, { duration: 200 }]}>');
+		const options = { filename: 'Fixture.svelte', experimental: { customRenderer: rendererPath() } };
+		expect(() => compile(out, options)).not.toThrow();
+	});
+
+	it('makes size bindings one tern-measure the renderer fills', () => {
+		const src = [
+			'<script>let w = $state(0); let h = $state(0); let r = $state(); let y = $state(0);</script>',
+			'<div class="chart" bind:clientWidth={w} bind:clientHeight={h} bind:contentRect={r}></div>',
+			'<svelte:window bind:scrollY={y} />',
+		].join('\n');
+		const out = rewriteCompat(src)!;
+		expect(out).toContain(
+			'<div class="chart" tern-measure={{ clientWidth: (__tern_v) => { w = __tern_v; }, clientHeight: (__tern_v) => { h = __tern_v; }, contentRect: (__tern_v) => { r = __tern_v; } }}  ></div>',
+		);
 		const options = { filename: 'Fixture.svelte', experimental: { customRenderer: rendererPath() } };
 		expect(() => compile(out, options)).not.toThrow();
 	});

@@ -1,6 +1,6 @@
 # Admin screens
 
-The `admin` package gives an app screens to manage its own data, generated from Go structs: for each kind of record, a list with search, filters, sorting and pages, and a form to create, edit and delete one. The forms check the same `validate` rules as [form actions](guide.md#forms): in Go, and in the browser as the admin types.
+The `admin` package gives an app screens to manage its own data, generated from Go structs: for each kind of record, a list with search, filters, sorting and pages, and a form to create, edit and delete one. The forms check the same `validate` rules as [form actions](guide.md#form-actions): in Go, and in the browser as the admin types.
 
 ## A resource
 

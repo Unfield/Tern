@@ -245,10 +245,12 @@ public final class TernHost {
         int kb = Math.max(0, imeInset - below);
         for (TernScreen s : screens.values()) s.keyboard(s == shownScreen ? kb : 0);
         // Go lays the page out above the keyboard and scrolls the focused
-        // field into view.
-        if (kb != keyboardTold && running && !loading) {
-            keyboardTold = kb;
-            apply(Ternnative.keyboard(kb / d));
+        // field into view. A large title that shows pushes the page down
+        // by its height, which Go's page doesn't count: it covers as much.
+        int told = kb > 0 && shownScreen != null ? kb + shownScreen.headerShown() : kb;
+        if (told != keyboardTold && running && !loading) {
+            keyboardTold = told;
+            apply(Ternnative.keyboard(told / d));
         }
     }
 

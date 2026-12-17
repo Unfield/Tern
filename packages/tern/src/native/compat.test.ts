@@ -26,9 +26,21 @@ describe('rewriteCompat', () => {
 		expect(out).toContain('onclick=');
 		expect(out).toContain('value={v}');
 		expect(out).toContain('<style>p { color: red }</style>');
+		expect(out).toContain('<p tern-transition={[fade]}>');
 		// The custom renderer rejects the source and compiles the result.
 		const options = { filename: 'Fixture.svelte', experimental: { customRenderer: rendererPath() } };
 		expect(() => compile(src, options)).toThrow();
+		expect(() => compile(out, options)).not.toThrow();
+	});
+
+	it('rewrites in:, out: and animate: with their parameters', () => {
+		const src = [
+			'<script>import { fly, fade } from "svelte/transition"; import { flip } from "svelte/animate"; let xs = $state([1]);</script>',
+			'{#each xs as x (x)}<li in:fly={{ y: 20 }} out:fade|global animate:flip={{ duration: 200 }}>{x}</li>{/each}',
+		].join('\n');
+		const out = rewriteCompat(src)!;
+		expect(out).toContain('<li tern-in={[fly, { y: 20 }]} tern-out={[fade]} tern-animate={[flip, { duration: 200 }]}>');
+		const options = { filename: 'Fixture.svelte', experimental: { customRenderer: rendererPath() } };
 		expect(() => compile(out, options)).not.toThrow();
 	});
 });

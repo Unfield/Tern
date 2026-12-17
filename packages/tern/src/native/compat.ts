@@ -12,8 +12,11 @@
 //                                  screen's title
 //   <svelte:window …/>, <svelte:document …/>, <svelte:body …/>
 //                                  removed: there is no window
-//   transition:, in:, out:, animate:
-//                                  removed: no animations yet
+//   transition:fn={p}, in:, out:   tern-transition={[fn, p]}, tern-in,
+//   animate:fn={p}                 tern-out, tern-animate: the renderer
+//                                  runs them as native animations
+//                                  (motion.ts); |local and |global are
+//                                  dropped
 //   {@html x}                      x's text, without tags
 //   on:click={f}                   onclick={f} (modifiers are dropped)
 //   bind:x={v} on an element       x={v}, one way; bindings that measure
@@ -92,9 +95,14 @@ export function rewriteCompat(source: string): string | null {
 				edits.push({ start: n.start, end: n.end, text: '' });
 				return;
 			case 'TransitionDirective':
-			case 'AnimateDirective':
-				edits.push({ start: n.start, end: n.end, text: '' });
+			case 'AnimateDirective': {
+				const expr = n.expression as Node | null;
+				const attr =
+					n.type === 'AnimateDirective' ? 'tern-animate' : n.intro && n.outro ? 'tern-transition' : n.intro ? 'tern-in' : 'tern-out';
+				const args = expr ? `${n.name}, ${source.slice(expr.start, expr.end)}` : n.name;
+				edits.push({ start: n.start, end: n.end, text: `${attr}={[${args}]}` });
 				return;
+			}
 			case 'HtmlTag': {
 				const expr = n.expression as Node;
 				const code = source.slice(expr.start, expr.end);

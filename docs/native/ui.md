@@ -87,7 +87,7 @@ Some components have native-only code, in markup and CSS that browsers ignore:
 
 - `Dialog` drops its card frame in a sheet with `@media (display-mode: native)`: the sheet is the panel, with the system's grabber instead of the drawer's handle.
 - `CodeEditor` keeps its plain `<textarea>` natively, as it does in a browser when CodeMirror can't load.
-- `ColorPicker` draws its area as a grid of cells and its hue bar as segments (native gradients show only their first color), and works out a drag from the thumb's place and the area's size (it was written before `getBoundingClientRect()` answered natively).
+- `ColorPicker` draws its area as two stacked gradients, one each, which native views draw as the web does, and works out a drag from the thumb's place and the area's size (it was written before `getBoundingClientRect()` answered natively).
 - `Kanban`'s handle is a box rather than a button natively, because a native button takes no drag; the card's menu moves it for VoiceOver and TalkBack. The drop place comes from the board's column and card sizes.
 - `SwipeRow` and `PullToRefresh` hand their gestures to the host (see above) and hide their own.
 
@@ -132,15 +132,15 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ChartFrame`, `Sparkline` | Works | |
 | `Timeline` | Works | vertical and `horizontal` |
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
-| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with "Show data"; the values on hover are web-only |
-| `Progress` | Works with gaps | the indeterminate bar stands still (only rotating animations run) |
+| `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with their axis and value labels as native text (SVG `<text>`) and "Show data"; a chart is laid out at its default width and scaled to fit, as `bind:clientWidth` isn't measured natively, which leaves space above and below it; the values on hover are web-only |
+| `Progress` | Works with gaps | the indeterminate bar stands still (only rotating `@keyframes` animations run) |
 | `Carousel` | Works with gaps | the track scrolls sideways without snapping; Previous and Next scroll it |
 | `Resizable` | Works with gaps | the panes show; dragging the handle isn't checked |
 | `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
 | `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
 | `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
 | `TimePicker` | Works with gaps | it scrolls the chosen time into view with `scrollIntoView()`, which works natively now, but that hasn't been checked on a device yet |
-| `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments; a drag moves the thumb from where it is, so a tap alone doesn't jump to the finger |
+| `ColorPicker` | Works with gaps | a drag moves the thumb from where it is, so a tap alone doesn't jump to the finger |
 | `Kanban` | Works with gaps | cards drag by the handle (checked on both) and move by their menu; the drop place is estimated from the board's sizes, the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
 | `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, also when the keyboard opens; Return adds a line: the send button sends |
 | `EventCalendar` | Works | the three views on CSS grid, taps on events and empty half hours, the week view opens at `scrollToHour`, and long titles end with "…" |

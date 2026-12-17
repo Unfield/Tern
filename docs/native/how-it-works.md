@@ -58,7 +58,7 @@ The dev host is one generic app per machine ("Tern Dev"), not a build of your ap
 The same `.svelte` files build for the browser and for the native renderer. The native build adjusts what a custom renderer can't take, so that pages written for the web compile:
 
 - **`bind:`.** Svelte refuses element bindings when it compiles for a custom renderer. The native build rewrites `bind:value`, `bind:checked`, `bind:group` and `bind:files` into an attribute and an event handler before Svelte sees them; the web build keeps real bindings. `bind:this` works as on the web.
-- **Compatibility rewrites.** `<svelte:head>` becomes an element the layout hides (its `<title>` names the screen), `<svelte:window>`, `<svelte:document>` and `<svelte:body>` are dropped, as are transitions and animations, and `{@html}` shows its text. [iOS and Android](platforms.md) lists them.
+- **Compatibility rewrites.** `<svelte:head>` becomes an element the layout hides (its `<title>` names the screen), `<svelte:window>`, `<svelte:document>` and `<svelte:body>` are dropped, transitions and animations become attributes the renderer sends to Go as their frames' CSS (see [Motion](styling.md#motion)), and `{@html}` shows its text. [iOS and Android](platforms.md) lists them.
 - **Swapped modules.** Wherever `@ternkit/tern`'s router, forms or `@ternkit/tern/device` are imported, in your code, in Tern UI or in Tern itself, the native build uses their native versions. `goto`, `page`, `enhance` and the rest have the same API.
 - **Native variants.** A component that has to differ can have a sibling: `Card.native.svelte` replaces `Card.svelte`, and `+page.native.svelte` a page, in the native build only.
 

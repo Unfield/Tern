@@ -186,6 +186,7 @@ public final class TernScreen extends FrameLayout {
     }
 
     void scrolled(int node, View sv) {
+        restick(sv);
         if (applying) return;
         if (openSwipe != null) closeSwipes(null);
         float x = sv.getScrollX() / d, y = (sv == pageScroll ? pageY(sv.getScrollY()) : sv.getScrollY()) / d;
@@ -326,9 +327,21 @@ public final class TernScreen extends FrameLayout {
             case "del": {
                 View v = p.k == null ? null : views.get(p.k);
                 if (v != null) {
+                    if (p.an != null && !p.an.isEmpty()) {
+                        leaveAfter(v, p.an);
+                        break;
+                    }
                     detach(v);
                     drop(v);
                 }
+                break;
+            }
+            case "anim": {
+                // An outro: the view stays at its last frame until Go removes it.
+                View v = p.k == null ? null : views.get(p.k);
+                if (v == null) return;
+                if (v instanceof AbsLayout) ((AbsLayout) v).noHit = true;
+                Motion.play(v, p.an, true, d, null);
                 break;
             }
             case "add": {
@@ -343,6 +356,7 @@ public final class TernScreen extends FrameLayout {
                 configure(v, p.v);
                 insert(v, p.p == null ? "" : p.p, p.after);
                 views.put(p.k, v);
+                if (p.an != null) Motion.play(v, p.an, false, d, null);
                 break;
             }
             case "set": {
@@ -350,7 +364,13 @@ public final class TernScreen extends FrameLayout {
                 View v = views.get(p.k);
                 if (v == null) return;
                 if (kindOf(v).equals(p.v.t) && axisOk(v, p.v)) {
-                    configure(v, p.v);
+                    if (p.an != null && !p.an.isEmpty()) {
+                        Motion.Before b = Motion.before(v, box(v));
+                        configure(v, p.v);
+                        Motion.change(v, p.an, b, box(v));
+                    } else {
+                        configure(v, p.v);
+                    }
                     return;
                 }
                 // Another kind: a new view in its place, with its children.
@@ -396,7 +416,13 @@ public final class TernScreen extends FrameLayout {
                 int i = parent.indexOfChild(from), j = parent.indexOfChild(to);
                 if (i < 0 || j < i) return;
                 int dx = (int) Math.round(p.dx * d), dy = (int) Math.round(p.dy * d);
-                for (int k = i; k <= j; k++) Frames.offset(parent.getChildAt(k), dx, dy);
+                for (int k = i; k <= j; k++) {
+                    View c = parent.getChildAt(k);
+                    Motion.Before b = p.an == null ? null : Motion.before(c, null);
+                    Frames.offset(c, dx, dy);
+                    if (stickies.contains(c)) moveSticky(c);
+                    if (b != null) Motion.change(c, p.an, b, null);
+                }
                 parent.invalidate();
                 break;
             }
@@ -464,6 +490,7 @@ public final class TernScreen extends FrameLayout {
             String key = ((TernView) v).key();
             if (views.get(key) == v) views.remove(key);
         }
+        if (stickies.remove(v)) v.setTranslationY(0);
         String k = kindOf(v);
         // A view TalkBack has its focus on isn't reused for another
         // element: TalkBack's next action on it, often right after a
@@ -480,11 +507,87 @@ public final class TernScreen extends FrameLayout {
                     a.setClickable(false);
                     a.noHit = false;
                 }
+                Motion.reset(v);
                 v.setAlpha(1);
                 v.setVisibility(VISIBLE);
                 list.add(v);
             }
         }
+    }
+
+    /** leaveAfter plays a view's outro and removes it when it ends: Go
+     * already forgot it. */
+    private void leaveAfter(View v, String an) {
+        forgetKeys(v);
+        if (v instanceof AbsLayout) ((AbsLayout) v).noHit = true;
+        Motion.play(v, an, true, d, () -> {
+            detach(v);
+            drop(v);
+        });
+    }
+
+    private void forgetKeys(View v) {
+        if (v instanceof TernView) {
+            String key = ((TernView) v).key();
+            if (views.get(key) == v) views.remove(key);
+        }
+        AbsLayout c = container(v);
+        if (c != null) for (int i = 0; i < c.getChildCount(); i++) forgetKeys(c.getChildAt(i));
+    }
+
+    // position: sticky. Go places a sticky view where the flow puts it;
+    // as its scroll view (or the page) scrolls, it moves down (by its
+    // translation) to stay its top below the visible area's top, at most
+    // max points.
+
+    /** The sticky views. */
+    final java.util.Set<View> stickies = new java.util.HashSet<>();
+    private static final int R_STICK = 0x7e7e0003;
+
+    /** stick notes v's sticky spec ("top max", null for none). */
+    void stick(View v, String sk) {
+        String[] n = sk == null ? new String[0] : sk.trim().split(" ");
+        if (n.length != 2) {
+            if (stickies.remove(v)) {
+                v.setTag(R_STICK, null);
+                v.setTranslationY(0);
+            }
+            return;
+        }
+        v.setTag(R_STICK, new float[] {Float.parseFloat(n[0]) * d, Float.parseFloat(n[1]) * d});
+        stickies.add(v);
+        moveSticky(v);
+    }
+
+    /** restick moves the sticky views in scroll view sv as it scrolled. */
+    void restick(View sv) {
+        for (View v : stickies) if (scroller(v) == sv) moveSticky(v);
+    }
+
+    private View scroller(View v) {
+        for (android.view.ViewParent p = v.getParent(); p instanceof View; p = p.getParent()) {
+            if (p == page) return pageScroll;
+            if (p instanceof AbsLayout && ((View) p).getParent() instanceof Scroller && ((Scroller) ((View) p).getParent()).content() == p) {
+                return (View) ((View) p).getParent();
+            }
+        }
+        return null;
+    }
+
+    void moveSticky(View v) {
+        Object t = v.getTag(R_STICK);
+        View sv = scroller(v);
+        if (!(t instanceof float[]) || sv == null) return;
+        float[] s = (float[]) t;
+        View content = sv == pageScroll ? page : ((Scroller) sv).content();
+        // Where the view's top is in the flow, in the content's coordinates.
+        float at = Frames.frame(v).t;
+        for (android.view.ViewParent p = v.getParent(); p instanceof View && p != content; p = p.getParent()) {
+            at += ((View) p).getTop() + ((View) p).getTranslationY();
+        }
+        float top = sv.getScrollY() - (sv == pageScroll ? pageScroll.getPaddingTop() : 0);
+        float shift = Math.min(Math.max(0, top + s[0] - at), s[1]);
+        if (v.getTranslationY() != shift) v.setTranslationY(shift);
     }
 
     /** trimPool lets the views kept for reuse go. */
@@ -769,6 +872,8 @@ public final class TernScreen extends FrameLayout {
             A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.
             Frames.set(v, s.x, s.y, s.w + 2, Math.max(s.h, base + size * 0.35), d);
+            // SVG text may be turned about its baseline's start.
+            if (s.tf != null || v.getRotation() != 0 || v.getScaleX() != 1) Motion.transform(v, s.tf, d);
             return;
         }
         if (v instanceof TernSwitch) {
@@ -800,9 +905,11 @@ public final class TernScreen extends FrameLayout {
             return;
         }
         Frames.set(v, s.x, s.y, s.w, s.h, d);
+        stick(v, s.sk);
         if (v instanceof TernShape) {
             ((TernShape) v).set(s.s, s.c[3] > 0 ? Frames.color(s.c) : 0, s.fg[3] > 0 ? Frames.color(s.fg) : 0,
                     (float) s.bw, s.it, d);
+            ((TernShape) v).setGradient(s.gr);
             fade(v, s);
             A11y.apply(this, v, s);
             return;
@@ -817,6 +924,7 @@ public final class TernScreen extends FrameLayout {
         }
         fade(v, s);
         Layers.spin(v, s.sp);
+        Motion.transform(v, s.tf, d);
         if (v instanceof AbsLayout) {
             AbsLayout a = (AbsLayout) v;
             if (a.clip != s.cl) a.setClip(s.cl);

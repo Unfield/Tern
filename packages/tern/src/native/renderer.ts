@@ -43,11 +43,16 @@
 //                           smooth} to scroll an element into view
 //   [23, id, start, end]    select a text field's text from start to end
 //                           (UTF-16 offsets; end -1: to its end)
+//   [24, id, kind, spec]    an element's transition or animation (motion.ts):
+//                           kind "in", "out" or "flip"; spec is JSON the
+//                           first time, then "#n", the nth spec sent ("":
+//                           none)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
 // @ternkit/tern/native/build).
 import { createRenderer } from 'svelte/renderer';
+import { flipSpec, specRef, transitionSpec } from './motion.js';
 
 /** The kind of a node, as Svelte's renderer API names it. */
 export type NativeNodeType = 'fragment' | 'element' | 'text' | 'comment';
@@ -75,7 +80,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3];
 
 let ops: (string | number)[] = [];
 
@@ -167,6 +172,8 @@ export class NativeNode {
 	declare _style: NativeStyle | null;
 	/** @internal Removed: the host forgot it and its subtree (see forget). */
 	declare gone: boolean;
+	/** @internal The specs of its transitions sent to Go, by kind (motion.ts). */
+	declare motion: Record<string, string> | null;
 	/** What CSS would set: kept, not applied (native views follow the stylesheet). */
 	get style(): NativeStyle {
 		return (this._style ??= Object.create(styleProto) as NativeStyle);
@@ -643,6 +650,7 @@ Object.assign(NativeNode.prototype, {
 	files: null,
 	_style: null,
 	gone: false,
+	motion: null,
 });
 
 // listening reports whether n has a handler for type, Svelte's or added.
@@ -677,7 +685,36 @@ function setAttr(e: NativeNode, k: string, v: unknown): void {
 // the checked property read it as a boolean.)
 const booleanAttrs = new Set(['disabled', 'hidden', 'readonly', 'required', 'multiple', 'open', 'autofocus', 'novalidate', 'inert']);
 
+// The attributes compat.ts makes of transition:, in:, out: and animate:,
+// [fn, params]: their specs go to Go (op 24), not the attributes.
+const motionAttrs: Record<string, ('in' | 'out' | 'flip')[]> = {
+	'tern-transition': ['in', 'out'],
+	'tern-in': ['in'],
+	'tern-out': ['out'],
+	'tern-animate': ['flip']
+};
+
+function setMotion(e: NativeNode, kinds: ('in' | 'out' | 'flip')[], v: unknown): void {
+	const [fn, params] = Array.isArray(v) ? v : [];
+	for (const kind of kinds) {
+		let spec: string | null = null;
+		if (typeof fn === 'function') {
+			spec = kind === 'flip' ? flipSpec(e, fn, params) : transitionSpec(e, fn, params, kind);
+		}
+		const ref = spec == null ? '' : specRef(spec);
+		const m = (e.motion ??= {});
+		if (m[kind] === ref) continue;
+		m[kind] = ref;
+		ops.push(24, e.id, kind, ref);
+	}
+}
+
 function setProp(e: NativeNode, k: string, v: unknown): void {
+	const motion = motionAttrs[k];
+	if (motion) {
+		setMotion(e, motion, v);
+		return;
+	}
 	if (typeof v === 'boolean' && booleanAttrs.has(k.toLowerCase())) {
 		if (v) setAttr(e, k, '');
 		else if (k in e.attrs) removeAttr(e, k);
@@ -843,6 +880,8 @@ function revive(n: NativeNode): void {
 			ops.push(0, n.id, n.tag ?? '');
 			for (const k in n.attrs) ops.push(7, n.id, k, n.attrs[k] == null ? '' : String(n.attrs[k]));
 			for (const type in n.listeners ?? {}) ops.push(9, n.id, type);
+			// The specs Go knows by number still: it numbers every one.
+			for (const kind in n.motion ?? {}) if (n.motion![kind]) ops.push(24, n.id, kind, n.motion![kind]!);
 			break;
 		case 'text':
 			ops.push(1, n.id, n.text);

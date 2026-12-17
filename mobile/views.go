@@ -116,9 +116,26 @@ type View struct {
 	// Plain is appearance: none: a select shows no arrow of its own
 	// (the page draws one).
 	Plain bool `json:"pl,omitempty"`
-	// Shadow is box-shadow's largest outer shadow, "x y blur spread r g
-	// b a": offset, blur and spread in points, the color from 0 to 1.
+	// Shadow is box-shadow's outer shadows, first on top, separated by
+	// ";": "x y blur spread r g b a" each, offset, blur and spread in
+	// points, the color from 0 to 1.
 	Shadow string `json:"sh,omitempty"`
+	// Transform is the view's transform other than its translation
+	// (which X and Y include): "sx sy rotate skew ox oy", scale, rotation
+	// in degrees, the tangent of skewX's angle, and the point it turns
+	// about from the view's top left (layout.Transform).
+	Transform string `json:"tf,omitempty"`
+	// Gradient is the background's gradient, drawn over Fill: "L x0 y0
+	// x1 y1" or "R cx cy rx ry" in fractions of the view, then
+	// "position r g b a" for each stop.
+	Gradient string `json:"gr,omitempty"`
+	// Outline is "width offset r g b a": a line drawn outside the
+	// border, offset from it, following its corners.
+	Outline string `json:"ol,omitempty"`
+	// Stick is position: sticky: "top max", the view stays top points
+	// below the top of its scroll view's (or the page's) visible area,
+	// moving down at most max points from where it is.
+	Stick string `json:"sk,omitempty"`
 	// Accessibility (a11y.go): the role, the accessible name, flags
 	// (ax*), a heading's level, the value, the hint, a range's "min max
 	// now" and an item's "pos size".
@@ -166,6 +183,7 @@ type View struct {
 //	layer  show or move layer K of node N, of kind Title (sheet, alert,
 //	       popover), in P ("" is the screen) (see layers.go)
 //	unlayer remove layer K
+//	anim   play An on view K, which keeps its last frame (motion.go)
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -192,6 +210,8 @@ type Patch struct {
 	N     int         `json:"n,omitempty"`
 	Arg   string      `json:"arg,omitempty"`
 	Type  string      `json:"type,omitempty"`
+	// An is the animation of an add, anim, del, set or shift (motion.go).
+	An string `json:"an,omitempty"`
 }
 
 // rect is left, top, right, bottom.
@@ -214,6 +234,8 @@ type shown struct {
 	p     string        // the parent's key
 	// stale marks a view with a scroll view under it that scrolled.
 	stale bool
+	// tr is the frame's translation as last synced (motion.go).
+	tr [2]float64
 }
 
 // views is what the host shows, and the diff from it to the next layout.
@@ -308,6 +330,8 @@ type want struct {
 	frame *layout.Frame
 	draw  *layout.Draw
 	vis   rect // a frame's visible area in its own coordinates
+	// stick is a sticky frame's View.Stick: it depends on its parent.
+	stick string
 }
 
 // kids syncs the children of view pk: the frames and drawing in kids
@@ -330,6 +354,13 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		k := &kids[i]
 		if f := k.Frame; f != nil {
 			ext := rect{f.X + f.Extent[0], f.Y + f.Extent[1], f.X + f.Extent[2], f.Y + f.Extent[3]}
+			stick := ""
+			if f.Sticky && owner != nil {
+				// Shown while its parent is: it moves down that far.
+				room := layout.StickyRoom(owner, f)
+				ext[3] += room
+				stick = fnum(f.StickyTop) + " " + fnum(room)
+			}
 			if (f.Fixed || len(vs.a.layered) > 0 && vs.a.layered[f.Node]) && pk != layerKey(vs.a.ids[f.Node]) {
 				// In its layer (layers.go).
 				if f.Fixed {
@@ -342,7 +373,7 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 				continue
 			}
 			key := elemKey(vs.a.ids[f.Node])
-			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil)})
+			wants = append(wants, want{key: key, frame: f, vis: vs.inner(f, vis.move(-f.X, -f.Y), vs.shown[key] == nil), stick: stick})
 			continue
 		}
 		d := k.Draw
@@ -369,10 +400,15 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 			old = append(old, k)
 			continue
 		}
-		if s := vs.shown[k]; s == nil || s.p != pk {
+		s := vs.shown[k]
+		if s == nil || s.p != pk {
 			continue // moved to another parent
 		}
-		vs.out = append(vs.out, Patch{Op: "del", Key: k})
+		del := Patch{Op: "del", Key: k}
+		if sp := vs.a.motion.ghosts[k]; sp != nil {
+			del.An = vs.a.keyframes(sp, s.v.W, s.v.H)
+		}
+		vs.out = append(vs.out, del)
 		vs.forget(k)
 	}
 	// Keep the longest run of children already in order; move the rest.
@@ -414,28 +450,45 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		default:
 			v = vs.frameView(w.frame)
 		}
+		if w.frame != nil {
+			v.Stick = w.stick
+		}
 		switch {
 		case s == nil:
 			s = &shown{v: v, p: pk}
 			vs.shown[w.key] = s
 			vv := v
-			vs.out = append(vs.out, Patch{Op: "add", Key: w.key, P: pk, After: prev, View: &vv})
+			add := Patch{Op: "add", Key: w.key, P: pk, After: prev, View: &vv}
+			if w.frame != nil {
+				s.tr = w.frame.Translate
+				if m := vs.a.motion; m.play[w.frame.Node] {
+					add.An = vs.a.keyframes(m.in[w.frame.Node], v.W, v.H)
+				}
+			}
+			vs.out = append(vs.out, add)
 		case seq[i] < 0 || !stay[i]:
 			vs.out = append(vs.out, Patch{Op: "move", Key: w.key, P: pk, After: prev})
 			s.p = pk
 			fallthrough
 		default:
 			if s.v != v {
+				an := ""
+				if w.frame != nil {
+					an = vs.changes(&s.v, &v, w.frame, s.tr)
+				}
 				moved := s.v
 				moved.X, moved.Y = v.X, v.Y
-				if moved == v && seq[i] >= 0 && stay[i] {
+				if moved == v && seq[i] >= 0 && stay[i] && (an == "" || an == vs.flowAn()) {
 					moves[i] = delta{v.X - s.v.X, v.Y - s.v.Y, true, [2]float64{s.v.X, s.v.Y}}
 				} else {
 					vv := v
-					sets = append(sets, Patch{Op: "set", Key: w.key, View: &vv})
+					sets = append(sets, Patch{Op: "set", Key: w.key, View: &vv, An: an})
 				}
 				s.v = v
 			}
+		}
+		if w.frame != nil {
+			s.tr = w.frame.Translate
 		}
 		prev = w.key
 	}
@@ -455,14 +508,14 @@ func (vs *views) kids(pk string, kids []layout.Kid, owner *layout.Frame, vis rec
 		}
 		if i == j {
 			vv := vs.shown[wants[i].key].v
-			vs.out = append(vs.out, Patch{Op: "set", Key: wants[i].key, View: &vv})
+			vs.out = append(vs.out, Patch{Op: "set", Key: wants[i].key, View: &vv, An: vs.flowAn()})
 		} else {
 			dx, dy := round(m.dx), round(m.dy)
 			for k := i; k <= j; k++ {
 				s := vs.shown[wants[k].key]
 				s.v.X, s.v.Y = round(moves[k].from[0]+dx), round(moves[k].from[1]+dy)
 			}
-			vs.out = append(vs.out, Patch{Op: "shift", P: pk, From: wants[i].key, To: wants[j].key, DX: dx, DY: dy})
+			vs.out = append(vs.out, Patch{Op: "shift", P: pk, From: wants[i].key, To: wants[j].key, DX: dx, DY: dy, An: vs.flowAn()})
 		}
 		i = j + 1
 	}
@@ -592,13 +645,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Fade = round(1 - f.Opacity)
 	}
 	v.Spin = f.Spin
-	if f.ShadowColor[3] > 0 {
-		var sh []string
-		for _, x := range append(f.Shadow[:], f.ShadowColor[:]...) {
-			sh = append(sh, strconv.FormatFloat(round(x), 'f', -1, 64))
-		}
-		v.Shadow = strings.Join(sh, " ")
-	}
+	v.Shadow, v.Transform, v.Gradient, v.Outline = f.Shadows, f.Transform, f.Gradient, f.Outline
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
 	}
@@ -674,7 +721,7 @@ func drawView(d *layout.Draw) View {
 	switch d.Kind {
 	case layout.DText:
 		return View{Kind: "text", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Base: round(d.Baseline - d.Y),
-			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size)}
+			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size), Transform: d.Transform}
 	case layout.DBox:
 		v := View{Kind: "rect", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Fill: col(d.Color)}
 		v.Radius, v.Corners = radius(d.Radius)
@@ -687,7 +734,7 @@ func drawView(d *layout.Draw) View {
 	case layout.DShape:
 		s := d.Shape
 		v := View{Kind: "shape", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Text: s.Path,
-			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth)}
+			Fill: col(s.Fill), Fg: col(s.Stroke), BorderW: round(s.StrokeWidth), Gradient: s.Gradient}
 		if s.Cap != "" || s.Join != "" || s.EvenOdd {
 			rule := ""
 			if s.EvenOdd {

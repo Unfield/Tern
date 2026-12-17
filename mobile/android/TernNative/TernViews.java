@@ -656,6 +656,9 @@ final class TernShape extends View implements TernView {
     private final Path path = new Path();
     final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** An SVG gradient fill (Frames.gradientShader), or null. */
+    private String gradient;
+    private int shaderW = -1, shaderH = -1;
 
     TernShape(Context c) {
         super(c);
@@ -683,6 +686,16 @@ final class TernShape extends View implements TernView {
         stroke.setStrokeCap(cap.equals("round") ? Paint.Cap.ROUND : cap.equals("square") ? Paint.Cap.SQUARE : Paint.Cap.BUTT);
         stroke.setStrokeJoin(join.equals("round") ? Paint.Join.ROUND : join.equals("bevel") ? Paint.Join.BEVEL : Paint.Join.MITER);
         path.setFillType(rule.equals("evenodd") ? Path.FillType.EVEN_ODD : Path.FillType.WINDING);
+        invalidate();
+    }
+
+    /** setGradient fills the shape with an SVG gradient (null: its color). */
+    void setGradient(String g) {
+        if (g != null && g.isEmpty()) g = null;
+        if (java.util.Objects.equals(g, gradient)) return;
+        gradient = g;
+        shaderW = -1;
+        if (g == null) fill.setShader(null);
         invalidate();
     }
 
@@ -720,6 +733,11 @@ final class TernShape extends View implements TernView {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (gradient != null && (shaderW != getWidth() || shaderH != getHeight())) {
+            shaderW = getWidth();
+            shaderH = getHeight();
+            fill.setShader(Frames.gradientShader(gradient, shaderW, shaderH));
+        }
         if (fill.getColor() != 0) c.drawPath(path, fill);
         if (stroke.getColor() != 0 && stroke.getStrokeWidth() > 0) c.drawPath(path, stroke);
     }

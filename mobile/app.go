@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/html"
@@ -154,6 +155,9 @@ type Timing struct {
 // router app (@ternkit/tern/native's createNativeRouter) opens a screen
 // for each page it pushes, which the host shows in a navigation stack.
 type App struct {
+	// motion is the elements' transitions (motion.go).
+	motion *motion
+
 	js      Engine
 	rt      *runtime
 	fonts   *layout.FontSet
@@ -301,7 +305,7 @@ func build(o Options) (*App, error) {
 	if o.Width <= 0 || o.Height <= 0 {
 		return nil, errors.New("mobile: the viewport has no size")
 	}
-	fonts, err := layout.NewFontSet(nil)
+	fonts, err := layout.NewFontSet(cssFonts(o.CSS))
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +331,7 @@ func build(o Options) (*App, error) {
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
-		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
+		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake), motion: newMotion(),
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
 	a.stateStyles(o.CSS)
@@ -349,6 +353,25 @@ func (a *App) FontFiles() []FontFile {
 		out = append(out, FontFile{Key: f.Key(), Data: f.Data})
 	}
 	return out
+}
+
+// cssFonts are the fonts of the CSS's @font-face rules with data: URLs
+// (the native build inlines the app's own font files), kept for the
+// next app with the same CSS: a reload doesn't decode them again.
+func cssFonts(css string) []layout.Font {
+	fontCache.Lock()
+	defer fontCache.Unlock()
+	if fontCache.css != css || fontCache.fonts == nil {
+		fontCache.fonts, _ = layout.FontFaces(css)
+		fontCache.css = css
+	}
+	return fontCache.fonts
+}
+
+var fontCache struct {
+	sync.Mutex
+	css   string
+	fonts []layout.Font
 }
 
 // FontFile is a font for the host to register.
@@ -579,6 +602,9 @@ func (a *App) Tick() ([]Patch, error) {
 	for _, e := range a.rt.drain() {
 		switch e.Kind {
 		case viewsEvent:
+			views = true
+		case leaveEvent:
+			a.leave(e.ID)
 			views = true
 		case nativeEvent, listenEvent:
 			native = append(native, nativePatch(e))
@@ -929,6 +955,10 @@ func (a *App) apply(ops []op) error {
 		id := num(1)
 		switch num(0) {
 		case 0:
+			if old := a.nodes[id]; old != nil && a.motion.leavingOf[old] != 0 {
+				// Made again (revived) while its outro played.
+				a.endLeave(old, true)
+			}
 			n := &html.Node{Type: html.ElementNode, Data: a.intern(str(2)), DataAtom: atom.Lookup([]byte(str(2)))}
 			a.add(id, n)
 			switch n.Data {
@@ -979,12 +1009,13 @@ func (a *App) apply(ops []op) error {
 					delete(a.loose, c)
 					a.changed(c)
 				}
+				a.inserting(c)
 			}
 			delete(a.loose, n)
 			a.childrenChanged(parent)
 			a.dropEmptyFragment(n)
 		case 5:
-			if n := a.nodes[id]; n != nil && n.Parent != nil {
+			if n := a.nodes[id]; n != nil && n.Parent != nil && a.removing(n) {
 				if sc := a.screenOf(n); sc != nil {
 					sc.live.ChildrenChanged(n.Parent)
 					sc.live.Removed(n)
@@ -1107,6 +1138,9 @@ func (a *App) apply(ops []op) error {
 					a.out = append(a.out, Patch{Op: "select", S: sc.id, Key: elemKey(id), Arg: strconv.Itoa(num(2)) + " " + strconv.Itoa(num(3))})
 				}
 			}
+		case 24:
+			// A transition or animation (motion.go).
+			a.setMotion(a.nodes[id], str(2), str(3))
 		}
 	}
 	return nil
@@ -1134,6 +1168,7 @@ func (a *App) forget(n *html.Node) {
 		a.forget(c)
 	}
 	delete(a.loose, n)
+	a.motion.forget(n)
 	id, ok := a.ids[n]
 	if !ok {
 		return
@@ -1271,6 +1306,7 @@ func (a *App) update() []Patch {
 			}
 		}
 	}
+	a.motion.synced()
 	a.checkObservers(false)
 	out = append(out, offs...)
 	out = append(out, focus...)
@@ -1306,7 +1342,7 @@ func (a *App) layoutScreens() {
 
 // sync returns the patches from what the host shows of sc to its layout.
 func (a *App) sync(sc *screen) []Patch {
-	p := a.tag(sc, sc.views.sync(sc.frame))
+	p := a.tag(sc, append(sc.views.sync(sc.frame), a.outros(sc)...))
 	if sc.views.more {
 		sc.views.more = false
 		a.rt.push(hostEvent{Kind: viewsEvent})

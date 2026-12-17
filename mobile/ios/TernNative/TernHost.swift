@@ -68,8 +68,13 @@ public struct ViewSpec: Decodable, Equatable {
     public let pan: Bool?
     /// Seconds a turn takes: the view spins (a CSS spinner).
     public let sp: Double?
-    /// box-shadow: "x y blur spread r g b a".
+    /// box-shadow: "x y blur spread r g b a", several separated by ";".
     public let sh: String?
+    /// The look beyond fill and border (TernLook.swift): transform
+    /// "sx sy rotate skew ox oy", gradient, outline "width offset r g b a".
+    public let tf, gr, ol: String?
+    /// position: sticky: "top max" (TernLook.swift).
+    public let sk: String?
     /// appearance: none: a select without its own chevron.
     public let pl: Bool?
     // Accessibility (TernAccessibility.swift): role, name, flags, a
@@ -128,6 +133,8 @@ public struct Patch: Decodable {
     public let arg: String?
     /// A layer's type (TernLayers.swift).
     public let type: String?
+    /// An animation (TernMotion.swift).
+    public let an: String?
 }
 
 /// TernHostController shows a Tern Native app. Start it with props, the
@@ -1034,6 +1041,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     weak var host: TernHostController?
 
     private var pool: [String: [UIView]] = [:]
+    /// The sticky views (TernLook.swift).
+    var stickies = Set<UIView>()
     private var reported: [Int: CGPoint] = [:]
     private var applying = false
     // Gestures (TernGestures.swift): the row whose swipe actions are
@@ -1227,6 +1236,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// other rows come into view.
     public func scrollViewDidScroll(_ sv: UIScrollView) {
         guard !applying else { return }
+        restick(sv)
         let node = (sv as? TernScroll)?.node ?? 0
         let o = offset(sv)
         let last = reported[node] ?? .zero
@@ -1322,6 +1332,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
         case "del":
             if let k = p.k, let v = views[k] {
+                if let an = p.an, !an.isEmpty {
+                    leaveAfter(v, an)
+                    return
+                }
                 v.removeFromSuperview()
                 drop(v)
             }
@@ -1336,10 +1350,22 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             configure(v, spec)
             insert(v, into: p.p ?? "", after: p.after)
             views[k] = v
+            if p.an != nil { play(v, p.an, keep: false) }
+        case "anim":
+            // An outro: the view stays at its last frame until Go removes it.
+            guard let k = p.k, let v = views[k] else { return }
+            v.isUserInteractionEnabled = false
+            play(v, p.an, keep: true)
         case "set":
             guard let k = p.k, let spec = p.v, let v = views[k] else { return }
             if kind(of: v) == spec.t {
-                configure(v, spec)
+                if let an = p.an, !an.isEmpty {
+                    let before = TernBefore(v)
+                    configure(v, spec)
+                    change(v, an, from: before)
+                } else {
+                    configure(v, spec)
+                }
                 return
             }
             // Another kind: a new view in its place, with its children.
@@ -1364,7 +1390,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let subs = parent.subviews
             guard let i = subs.firstIndex(of: from), let j = subs.firstIndex(of: to), i <= j else { return }
             let dx = CGFloat(p.dx ?? 0), dy = CGFloat(p.dy ?? 0)
-            for v in subs[i...j] { v.frame = v.frame.offsetBy(dx: dx, dy: dy) }
+            // The center, not the frame: a transformed view's frame is
+            // its transformed bounds.
+            for v in subs[i...j] {
+                let before = p.an == nil ? nil : TernBefore(v)
+                v.center = CGPoint(x: v.center.x + dx, y: v.center.y + dy)
+                shiftSticky(v, dy)
+                if let before { change(v, p.an, from: before) }
+            }
         default:
             break
         }
@@ -1395,6 +1428,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if let tv = v as? TernView {
             if views[tv.key] === v { views[tv.key] = nil }
         }
+        stickies.remove(v)
         (v as? TernBox)?.dropGestures()
         let k = kind(of: v)
         if k == "text" || k == "box" || k == "rect", pool[k, default: []].count < 300 {
@@ -1403,6 +1437,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // label's backing store is its size times the screen's scale
             // squared, and the pool holds hundreds.
             (v as? UILabel)?.text = nil
+            // Nor an outro's last frame.
+            v.layer.removeAllAnimations()
+            v.layer.mask = nil
             pool[k, default: []].append(v)
         }
     }
@@ -1512,15 +1549,31 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             l.textColor = color(s.c)
             // UIKit puts a label's baseline at ascender below its top.
             let base = s.y + (s.b ?? s.h)
-            l.frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            let frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)
+            if let tf = s.tf {
+                // SVG text, turned about its baseline's start: Go's origin
+                // is from its box's top, the label's top is at its ascender.
+                var n = tf.split(separator: " ").map(String.init)
+                if n.count == 6, let oy = Double(n[5]) {
+                    n[5] = String(oy - (frame.minY - s.y))
+                }
+                place(l, frame, n.joined(separator: " "))
+            } else if !l.transform.isIdentity {
+                place(l, frame, nil)
+            } else {
+                l.frame = frame
+            }
             accessibility(l, s)
             return
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
-        if v.frame != frame { v.frame = frame }
+        place(v, frame, s.tf)
+        stick(v, s.sk)
         if let sh = v as? TernShape {
             sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
                    width: s.bw ?? 0, style: s.it)
+            gradient(sh, s.gr)
+            sh.maskGradient()
             return
         }
         v.backgroundColor = s.c[3] > 0 ? color(s.c) : nil
@@ -1551,6 +1604,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.clipsToBounds = s.cl ?? false
         spin(v, s.sp ?? 0)
         shadow(v, s.sh, v.layer.cornerRadius)
+        gradient(v, s.gr)
+        outline(v, s.ol)
         switch v {
         case let f as TernField:
             f.font = host.font(s.f, s.z ?? 16)

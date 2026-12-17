@@ -121,3 +121,86 @@ func TestTransform(t *testing.T) {
 		t.Errorf("rotate about 5,5: %v,%v", x, y)
 	}
 }
+
+func textsOf(f *Frame) []*Draw {
+	var out []*Draw
+	for _, k := range f.Kids {
+		if k.Draw != nil && k.Draw.Kind == DText {
+			out = append(out, k.Draw)
+		}
+	}
+	return out
+}
+
+// TestSVGText: <text> and <tspan> runs become text, placed on their
+// baseline, anchored, scaled by the viewBox and turned by a rotation.
+func TestSVGText(t *testing.T) {
+	_, f := layPos(t, ``,
+		`<div><svg id="s" viewBox="0 0 100 50" width="200" height="100" font-family="Go">`+
+			`<text x="10" y="20" font-size="10" fill="red">Hi <tspan fill="blue">there</tspan></text>`+
+			`<text x="50" y="40" font-size="10" text-anchor="middle" dy="0.5em">mid</text>`+
+			`<text x="0" y="0" font-size="10" transform="rotate(90)">up</text>`+
+			`</svg></div>`)
+	s := f["s"]
+	ts := textsOf(s)
+	if len(ts) != 4 {
+		t.Fatalf("%d texts: %+v", len(ts), ts)
+	}
+	hi, there, mid, up := ts[0], ts[1], ts[2], ts[3]
+	// Scale 2: the font is 20 px, the baseline at y 40, x 20.
+	if hi.Text != "Hi " || hi.Size != 20 || !close2(hi.X, 20) || !close2(hi.Baseline, 40) || hi.Color != [4]float64{1, 0, 0, 1} || hi.Transform != "" {
+		t.Errorf("first run %+v", hi)
+	}
+	if there.Text != "there" || !close2(there.X, hi.X+hi.W) || !close2(there.Baseline, 40) || there.Color != [4]float64{0, 0, 1, 1} {
+		t.Errorf("tspan run %+v after %+v", there, hi)
+	}
+	if !close2(mid.X+mid.W/2, 100) || !close2(mid.Baseline, 90) {
+		t.Errorf("middle anchor: %v + %v/2, want 100; baseline %v (0.5em down), want 90", mid.X, mid.W, mid.Baseline)
+	}
+	// Turned a quarter: unscaled text, turned by the transform about its
+	// baseline's start, which lands at the origin.
+	if !strings.HasPrefix(up.Transform, "2 2 90 0 0 ") || !close2(up.X, 0) || !close2(up.Baseline, 0) || up.Size != 10 {
+		t.Errorf("turned run %+v", up)
+	}
+}
+
+// TestSVGUse: <use> draws a <symbol> from a sprite elsewhere on the page,
+// scaled from its viewBox, with the use's color.
+func TestSVGUse(t *testing.T) {
+	_, f := layPos(t, `.icon{color:#ff0000}`,
+		`<div><svg style="display:none"><defs><symbol id="sq" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></symbol><path id="dot" d="M0 0L1 1"/></defs></svg>`+
+			`<svg id="s" class="icon" width="20" height="20"><use href="#sq"/><use xlink:href="#dot" x="5" y="5" stroke="black"/><use href="#missing"/></svg></div>`)
+	sh := shapesOf(f["s"])
+	if len(sh) != 2 {
+		t.Fatalf("%d shapes", len(sh))
+	}
+	if sh[0].Path != "M 0 0 L 20 0 L 20 20 L 0 20 Z" || sh[0].Fill != [4]float64{1, 0, 0, 1} {
+		t.Errorf("symbol %+v", sh[0])
+	}
+	if sh[1].Path != "M 5 5 L 6 6" {
+		t.Errorf("used path %q", sh[1].Path)
+	}
+}
+
+// TestSVGGradient: a fill of url(#id) is the gradient's spec, in
+// fractions of the drawing, over the shape's box.
+func TestSVGGradient(t *testing.T) {
+	_, f := layPos(t, ``,
+		`<div><svg id="s" viewBox="0 0 100 100" width="100" height="100"><defs>`+
+			`<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="100%" stop-color="blue" stop-opacity="0.5"/></linearGradient>`+
+			`<radialGradient id="r"><stop offset="0" style="stop-color: white"/><stop offset="1" stop-color="black"/></radialGradient></defs>`+
+			`<rect x="50" y="0" width="50" height="50" fill="url(#g)"/><circle cx="25" cy="75" r="25" fill="url(#r)"/><rect width="1" height="1" fill="url(#none) green"/></svg></div>`)
+	sh := shapesOf(f["s"])
+	if len(sh) != 3 {
+		t.Fatalf("%d shapes", len(sh))
+	}
+	if sh[0].Gradient != "L 0.5 0 0.5 0.5 0 1 0 0 1 1 0 0 1 0.5" {
+		t.Errorf("linear %q", sh[0].Gradient)
+	}
+	if sh[1].Gradient != "R 0.25 0.75 0.25 0.25 0 1 1 1 1 1 0 0 0 1" {
+		t.Errorf("radial %q", sh[1].Gradient)
+	}
+	if sh[2].Gradient != "" || sh[2].Fill != [4]float64{0, 128 / 255.0, 0, 1} {
+		t.Errorf("fallback %+v", sh[2])
+	}
+}

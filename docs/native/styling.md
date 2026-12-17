@@ -12,7 +12,7 @@ Most CSS written for a phone-sized web page works as it is. The rules of thumb:
 - Give images a size (see [Images](images.md)).
 - Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
 - Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
-- Don't rely on `:hover`, transitions or animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)).
+- Don't rely on `:hover` or on `@keyframes` animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
 
 ## A screen with a fixed header
 
@@ -177,7 +177,7 @@ Not supported: subgrid, masonry and named lines (a `[name]` in a track list is s
 - **`relative`** lays the element out in the flow, then moves its view by `top`/`left` (or `bottom`/`right`). The flow stays as it was.
 - **`absolute`** takes the element out of the flow and places it against the padding box of its nearest positioned ancestor, or the screen. `top`, `right`, `bottom`, `left` and `inset` take lengths, percentages and `calc()` sums such as `calc(100% + 6px)`. Without a width the element shrinks to its content; with both `left` and `right` it stretches. Without offsets on an axis it stays where it would have been in the flow; in a flex container, that is aligned as the container's only item would be (an icon inside a search field).
 - **`fixed`** is laid out against the screen and stays on screen while the page scrolls, as a layer above it (a toaster, a floating button). On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
-- **`sticky`** stays in the flow, like `relative` without offsets: it doesn't stick.
+- **`sticky`** with `top` stays in the flow and sticks: as its scroll view (or the page) scrolls, the host moves its view down to stay `top` below the visible area's top, until its parent's content box ends, which pushes a section's header out as the next section's arrives. The host moves it as it scrolls, without a round trip to Go. `bottom`, `left` and `right` don't stick.
 - **`z-index`** orders siblings: negative values, then the flow, then positioned elements, then positive values. A positive `z-index` lifts its ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field, and gets its taps.
 - **`pointer-events: none`** lets taps through to what is below.
 
@@ -185,7 +185,7 @@ Limits: an absolute element whose containing block is a further ancestor of unkn
 
 ### Transforms
 
-`translate` and `transform` with `translate()`, `translateX()`, `translateY()` and `translate3d()` move the element's view, as `position: relative` does. Every other transform function (`scale`, `rotate`, `skew`, `matrix`) is ignored.
+`transform` (`translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their X/Y forms; the 3D functions' 2D part) and the `translate`, `rotate` and `scale` properties, about `transform-origin`, as on the web: layout ignores them, the view is moved by the translation and turned and scaled by the host. What a turned view covers counts for scrolling. Android has no skew for views: a skew is left out there.
 
 ### Scrolling
 
@@ -208,9 +208,11 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 
 - `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height.
 - `border-radius` per corner, in lengths or percentages.
-- `background-color`, and `background` for its color. A gradient (`linear-gradient()` and the like) shows its first color; a hairline pattern (a color up to 2px, then `transparent`, as grid lines are drawn) shows none. Background images are not supported.
+- `background-color`, and `background` or `background-image` with one `linear-gradient()` or `radial-gradient()` (angles, `to` sides and corners, color stops with positions, `circle`/`ellipse` with sizes and `at` positions), drawn over the color. A repeating gradient or one with a `background-size` (a pattern, such as hairline grid lines) isn't drawn; with several layers, the first gradient is. Background images (`url()`) are not supported.
+- `outline`, `outline-width`, `outline-style`, `outline-color` and `outline-offset`: a solid line outside the border that follows its corners, whatever the style.
+- `aspect-ratio` sizes boxes and images whose height (or width) is `auto`; flex and grid content aligns in that height. A box grows taller than its ratio when its content needs it and it doesn't clip.
 - `opacity` and `visibility: hidden`.
-- `box-shadow` draws the largest outer shadow of the list. On Android it shows only under an opaque background and without a positive spread; on iOS a view that clips its children shows none.
+- `box-shadow` draws every outer shadow of the list, with blur and spread (`inset` shadows are skipped). A view that clips its children (`overflow: hidden`) shows none.
 - `::before` and `::after` with `content`.
 - `appearance: none` on a `<select>` drops its chevron.
 
@@ -283,32 +285,55 @@ Tern UI's theme has dark rules, so an app styled with it follows the phone witho
 
 - `font-family: system-ui` (also `-apple-system`, `BlinkMacSystemFont`, `SF Pro`, `ui-sans-serif`) is the system font: SF Pro on iOS, Roboto on Android, at every weight, in normal and italic. Go measures its text through the host's text engine (CoreText, Android's `Paint`), so lines break where the platform draws them. It is the default.
 - `monospace` and the usual monospaced names (`ui-monospace`, `Menlo`, `SF Mono`, `Consolas`, …) use Go Mono.
-- Any other family uses the Go fonts, which the host registers. Web fonts (`@font-face`) are not loaded.
+- `@font-face` fonts the app bundles: a TrueType file (`.ttf`, or `.otf` with TrueType outlines) in the app's `static` directory named by a root-relative URL, or one the CSS imports with a relative URL. The native build puts the file into the app; Go measures text with the font's own metrics and the host registers it to draw with, so lines break the same on both. A rule's `font-family`, `font-weight` and `font-style` choose the face, as on the web; a weight range (a variable font) counts as its first weight, and the font's other instances aren't used. A font on another server, and WOFF, WOFF2 or CFF-outline fonts, aren't loaded: the build warns, and the text falls back to the next family. The file adds its size to the app.
+- Any other family uses the Go fonts, which the host registers.
+
+```css
+@font-face {
+	font-family: 'Inter';
+	src: url('/fonts/Inter-Regular.ttf') format('truetype');
+}
+@font-face {
+	font-family: 'Inter';
+	font-weight: 700;
+	src: url('/fonts/Inter-Bold.ttf') format('truetype');
+}
+```
 - `font`, `font-size` (with `smaller` and `larger`), `font-weight` (with `bolder` and `lighter`), `font-style` and `line-height`.
 
 ## Inline SVG
 
-An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from its `viewBox`), and each shape is a native shape layer: `path` (every command, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`. `viewBox` with `preserveAspectRatio` of `xMidYMid meet` (the default) or `none`, `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity`, as attributes or CSS, with `currentColor`. Stroked and filled icons drawn with these shapes, such as Tern UI's, show as on the web.
+An `<svg>` is a view the size of its `width` and `height` (attributes or CSS, else from its `viewBox`), and each shape is a native shape layer: `path` (every command, arcs included), `circle`, `ellipse`, `rect` (with `rx`/`ry`), `line`, `polyline`, `polygon` and `g`, plus text, `<use>` and gradients (below). `viewBox` with `preserveAspectRatio` of `xMidYMid meet` (the default) or `none`, `transform`, and `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `fill-rule`, `fill-opacity`, `stroke-opacity` and `opacity`, as attributes or CSS, with `currentColor`. Stroked and filled icons drawn with these shapes, such as Tern UI's, show as on the web.
 
-Not supported: `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **`<text>` and `<tspan>`** are native text views that Go places: `x`, `y`, `dx` and `dy` (the first value of a list), `text-anchor`, `dominant-baseline` (`middle`/`central`, `hanging`, `text-bottom`), `fill`, and the font properties as attributes or CSS (a number `font-size` is in user units). Text is measured as HTML text is, in the same fonts, and scaled with the drawing; a rotated, skewed or unevenly scaled `transform` turns the text view about the start of its baseline. A `<tspan>` with `x` or `y` starts a new chunk, which `text-anchor` aligns. Per-character positions and rotations, `textPath`, `textLength`, `letter-spacing` and stroked text aren't drawn.
+- **`<use>`** draws what its `href` (or `xlink:href`) names: a `<symbol>` scaled from its `viewBox` into the use's `width` and `height` (the drawing's size if not set), or any shape or group, moved by `x` and `y`. The referenced element is found in the same `<svg>` first, then anywhere in the document, so an icon sprite in a hidden `<svg>` works. The use's style is inherited, so `currentColor` and `fill` on it color the symbol. A change to a symbol doesn't redraw the drawings that use it until they change themselves.
+- **Gradients:** a `fill` of `url(#id)` naming a `<linearGradient>` or `<radialGradient>`, with `x1`/`y1`/`x2`/`y2` or `cx`/`cy`/`r`, `gradientUnits`, and stops with `offset`, `stop-color` and `stop-opacity` (attributes or `style`), also taken through the gradient's `href`. A fallback color after the URL is used if the id isn't found. `gradientTransform`, `fx`/`fy` and `spreadMethod` are ignored, and a gradient `stroke` draws its fallback color.
 
-## Animations
+Not supported: patterns, clip paths, masks, markers, dashes and filters.
 
-An infinite animation whose `@keyframes` rotate the element turns its view natively, at the animation's duration: a spinner works. No other animation runs, and transitions are ignored.
+## Motion
+
+Svelte's transitions and animations, and CSS transitions, run as native animations: Core Animation on iOS, an animator on Android. Go works out each animation's values once, when it starts; while it plays, neither Go nor JavaScript runs.
+
+- **Svelte's `transition:`, `in:` and `out:`** with `fade`, `fly`, `slide`, `scale`, `blur` (as a fade: there is no blur) and custom transitions that return `css`. The native build runs the transition's `css` for a neutral element (opacity 1, no transform, 100 points square) and sends what it writes at each frame; Go turns opacity, `transform` (translation, scale, rotation) and `height`/`width` into the view's animation for its own size. An intro plays when its element is inserted into a screen that is already shown (not as a screen first renders, as Svelte doesn't play intros on mount); like Svelte's own, transitions are local: an element that comes or goes with an ancestor block doesn't animate. An outro keeps its element in layout, and its view without touches, until it ends; an outro that animates `height` or `width` (`slide`) takes the element out of layout at once, and the view shrinks while what is below it moves up along with it, as on the web. `|global` is ignored, transitions that only use `tick` don't animate, and a transition's `css` sees the neutral element's style, not the element's own.
+- **`animate:flip`** (and any `animate:` function, taken as a FLIP with its delay, easing and duration): an element of a keyed `{#each}` that moves when the list changes slides from its old place to its new one.
+- **CSS `transition`** of `opacity`, `transform` (and `translate`, `rotate`, `scale`), `background-color` and `all`, with durations, delays and timing functions (`ease` and its variants, `linear`, `cubic-bezier()`, `steps()`). Other properties change at once.
+- **Reduce Motion** (iOS) and removed animations (Android): only opacity and colors animate; moves, scaling, turns and slides are skipped.
+- `@keyframes` animations: an infinite animation that rotates the element turns its view natively, at the animation's duration (a spinner). No other `@keyframes` animation runs.
 
 ## Not supported
 
 What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
 
 - **Interaction styles:** `:hover` and `:visited` never match.
-- **Motion:** transitions, and animations other than an infinite rotation. Svelte's `transition:`, `in:`, `out:` and `animate:` directives are removed by the native build.
-- **Positioning:** sticky positioning (`sticky` doesn't stick).
-- **Transforms** other than translations.
+- **Motion:** `@keyframes` animations other than an infinite rotation; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
+- **Positioning:** sticky `bottom`, `left` and `right`.
+- **Transforms:** 3D, and skew on Android.
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
-- **Boxes:** background images, gradients (the first color shows), `outline`, `filter`, `backdrop-filter`, `clip-path`, `mask`, `aspect-ratio`, `object-position`, more than one shadow.
-- **Text:** `@font-face` web fonts, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
-- **SVG:** `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
+- **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
+- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
+- **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
 - **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
 - **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).

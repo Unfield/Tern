@@ -104,6 +104,8 @@ Only the names listed match; a `.fill` variant that isn't in the table has no ic
 - **Push** goes through UnifiedPush rather than Firebase, and scheduled notifications are inexact. See [Notifications and push](notifications.md).
 - **Secure storage** doesn't survive a reinstall on Android; the iOS Keychain does. See [Secure storage](modules.md#secure-storage).
 - **Architectures.** Only arm64 is built: current phones and emulators on Apple silicon. x86_64 emulators aren't supported.
+- **Transforms** have no skew on Android: a `skew()` (or a skewed `matrix()`) is left out, while scale and rotation apply.
+- **Animations** run in a `ValueAnimator` on the main thread; a `slide` resizes its view's clip each frame rather than animating a mask as Core Animation does.
 - **Memory** is reported as the process's PSS, which counts the app's share of the Android runtime and the zygote, so it doesn't compare one to one with iOS's footprint. See [Performance](performance.md).
 - **The dev host** can't be opened from the launcher before `tern native dev` has started it once, since that passes it the dev server's URL (it keeps the last one). See [Development](development.md).
 
@@ -141,7 +143,7 @@ Svelte rejects some markup when it compiles for a custom renderer such as Tern N
 |---|---|
 | `<svelte:head>…</svelte:head>` | An element the host doesn't show; its `<title>` names the screen (see [Pages and navigation](navigation.md)) |
 | `<svelte:window>`, `<svelte:document>`, `<svelte:body>` | Removed. To listen on `window` or `document`, call `addEventListener` in an `$effect` |
-| `transition:`, `in:`, `out:`, `animate:` | Removed: there are no transitions or animations yet |
+| `transition:`, `in:`, `out:`, `animate:` | Attributes the renderer runs as native animations (see [Motion](styling.md#motion)); `|global` and `|local` are dropped |
 | `{@html x}` | `x`'s text without its tags |
 | `on:click={f}` | `onclick={f}`; modifiers are dropped, and an `on:` without a handler (event forwarding) is removed |
 | `bind:value`, `bind:checked`, `bind:group`, `bind:files` | An attribute and an event handler, so the binding works both ways (see [Controls and forms](controls.md)) |
@@ -149,6 +151,6 @@ Svelte rejects some markup when it compiles for a custom renderer such as Tern N
 | Other element bindings, such as `bind:open` | A one-way attribute |
 | Bindings that measure: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect`, the box-size bindings, `scrollX`, `scrollY`, `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`, `online`, `focused`, the media bindings, `naturalWidth`, `naturalHeight` | Removed |
 
-The rewrites live in [`packages/tern/src/native/compat.ts`](../../packages/tern/src/native/compat.ts) and [`bind.ts`](../../packages/tern/src/native/bind.ts). Code that depends on what was removed (a measured width, a transition's end) needs a native variant or a fallback.
+The rewrites live in [`packages/tern/src/native/compat.ts`](../../packages/tern/src/native/compat.ts) and [`bind.ts`](../../packages/tern/src/native/bind.ts). Code that depends on what was removed (a measured width, a transition's `introend`/`outroend` events) needs a native variant or a fallback.
 
 The native build also swaps Tern's web router, forms and `@ternkit/tern/device` for their native versions wherever they are imported, in the app, in Tern UI and in Tern itself, so `goto`, `page`, `use:enhance` and the device APIs need no change.

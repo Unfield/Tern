@@ -51,6 +51,7 @@ The renderer records what Svelte does as operations, each a kind and a fixed num
 | 21 | id, api, args | ask the host for something only it can do (a position, the clipboard, the share sheet, a file) |
 | 22 | id, spec | scroll: `{k: "to"\|"by", x, y, smooth}` on an element's own scroll view (id 0: the page), or `{k: "into", block, inline, smooth}` to scroll an element into view |
 | 23 | id, start, end | select a text field's text (end −1: to its end) |
+| 24 | id, kind, spec | an element's transition (`in`, `out`) or animation (`flip`): JSON the first time a spec is sent, then `#n`, the nth spec sent; `""` removes it (see [Motion](#motion)) |
 
 Measuring doesn't wait for the next update: `getBoundingClientRect()` and the size getters call the host function (`measure`), and Go applies the operations recorded so far, lays out and answers. `ResizeObserver` and `IntersectionObserver` register with the host function's `observe`; Go checks the observed elements after each layout and scroll and sends `resize` and `intersect` events with the host's tick. A link that opened the app comes the same way, as `open`.
 
@@ -115,7 +116,11 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `sw`, `cm`, `lp`, `rf`, `pan` | Swipe actions and context menu items (lines of tab-separated fields, see `mobile/gestures.go`), a `contextmenu` listener for long presses, the node a pull to refresh fires on, pointer listeners for drags. |
 | `sp` | Seconds per turn of a spinning view (a CSS animation that rotates it). |
 | `pl` | A `<select>` with `appearance: none`. |
-| `sh` | `box-shadow`'s largest outer shadow: `x y blur spread r g b a`. |
+| `sh` | `box-shadow`'s outer shadows, the first on top, separated by `;`: `x y blur spread r g b a` each. |
+| `tf` | On a `text` view, SVG text's turn about its baseline's start. Otherwise, the transform other than its translation (which `x` and `y` include): `sx sy rotate skew ox oy`, rotation in degrees, skew the tangent of `skewX`'s angle, about the origin `ox`, `oy` from the view's top left. |
+| `gr` | The background's gradient, over `c`: `L x0 y0 x1 y1` or `R cx cy rx ry` in fractions of the view, then `position r g b a` per stop. On a `shape`, its fill. |
+| `ol` | The outline: `width offset r g b a`. |
+| `sk` | `position: sticky`: `top max`, the view stays `top` points below its scroll view's visible top, moving at most `max` points down from where it is. |
 | `role`, `a11y`, `ax`, `lv`, `av`, `ad`, `ar`, `as` | Accessibility: the role, the name, flags, a heading's level, the value, the hint, a range's `min max now`, an item's `position size`. |
 
 `ax` is a sum of flags: element 1, hidden 2, modal 4, checked 8, mixed 16, selected 32, expanded 64, collapsed 128, pressed 256, toggle 512, disabled 1024, invalid 2048, required 4096, current 8192, adjustable 16384, vertical 32768. [Accessibility](accessibility.md) explains them.
@@ -128,7 +133,8 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 |---|---|
 | `add` | Creates view `k` with `v` under parent `p` (`""` is the page), above sibling `after`. |
 | `set` | Changes view `k` to `v`. |
-| `del` | Removes view `k` and its subtree. |
+| `del` | Removes view `k` and its subtree; with `an`, after playing it. |
+| `anim` | Plays `an` on view `k`, which takes no touches and keeps the last frame until a `del`: an outro. |
 | `move` | Puts view `k` above sibling `after` in `p`. |
 | `shift` | Moves `p`'s children `from` through `to` by `dx`, `dy`: a deleted row moves the rows below it in one patch. |
 | `page` | The page's content size and background, and `n`, the node a pull to refresh of the page fires on. |
@@ -149,6 +155,12 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `refreshed` | Ends the pull to refresh that fired on node `n`. |
 | `device` | Request `n` to a platform API (`title`), with `arg` as JSON; the host answers with `Bridge.Answer`. Native module calls travel this way too. |
 | `layer`, `unlayer` | Shows, moves or removes a top-layer element: a sheet, an alert, a popover or a fixed element (see [Tern UI on native](ui.md)). |
+
+### Motion
+
+`add`, `anim`, `del`, `set` and `shift` may carry `an`, an animation the host runs by itself: entries separated by `;`, each `channel duration delay values`, in seconds, the values sampled evenly over the duration (comma-separated). On `add` (an intro), `anim` and `del` (outros) the channels are keyframes: `o` a factor of the view's opacity, `x` and `y` a translation in points, `sx` and `sy` scale, `r` rotation in degrees, `h` and `w` the part of the height or width that shows. On `set` and `shift` they are progress from the old value (0) to the new (1): `po` opacity, `pc` the background color, `pt` the transform, `pf` the frame.
+
+The renderer sends a Svelte transition (op 24) as the CSS its `css` function writes for each frame, run against a neutral element (`packages/tern/src/native/motion.ts`); Go (`mobile/motion.go`, `layout.MotionChannels`) reads the frames for the element's size when the transition plays. An outro without `height` or `width` keeps the element in Go's tree until a timer ends it; one with them (`slide`) takes it out of layout at once, and every view that moves in that update moves with the outro's height as its progress (`pf`). `animate:` is sent as its easing and its durations at a few distances; CSS transitions come from the frame's `Look.Transition`. With reduced motion only `o`, `po` and `pc` are sent.
 
 Run `go run ./cmd/headless -v` in `examples/native-todo` to print the patches of a scripted session.
 

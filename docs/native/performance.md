@@ -71,6 +71,10 @@ Almost all of a Tern Native app's memory is Go's heap: the element tree, compute
 
 `TestMemory` in `examples/native-todo/core` fails if the 1000-row screen keeps more than 30 MB of Go heap; it keeps about 22 MB.
 
+## Animations
+
+Transitions and animations cost one update when they start, not one per frame. The renderer runs a Svelte transition's `css` once per distinct transition and parameters (up to 61 frames of CSS, sent once and then by number); Go reads the frames for the element's size as its view is added or removed. The host then animates by itself (Core Animation on iOS, a `ValueAnimator` on Android), so a 400 ms slide runs no Go and no JavaScript while it plays. An outro that keeps its element in layout ends with one more update, when its timer fires. On Android the animator runs on the main thread and a `slide` that resizes a view lays that view out each frame; on iOS everything runs in the render server.
+
 ## Known slow spots
 
 - **Deleting from a long `$state` array.** Deleting the first of 500 todos is Svelte's own work: the `splice` through the array's `$state` proxy runs a `has`, `get` and `set` trap for each of the 499 todos after it and reruns their effects. It is about 1.4 ms on an M4, more on a phone, and a phone whose cores are clocked down after a pause takes several times longer for the same code. A list that doesn't need deep reactivity (`$state.raw`) avoids most of it.

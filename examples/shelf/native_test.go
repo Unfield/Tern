@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +25,11 @@ import (
 // link (a form action), opens it (a pushed screen), marks it read (an
 // action on that screen), goes back (the list loads again), reloads the
 // bundle (the screens stay), and starts again with the cookies the app
-// kept ("Keep me signed in").
+// kept ("Keep me signed in"). Then the page cache: a press on a link
+// loads its data before the tap (preloading), a streamed value shows
+// after the page, the server goes down and a new run shows the pages it
+// had, marked as offline, they load again when the phone is back online,
+// and signing out leaves nothing of the user's for the next run.
 //
 // It builds the native bundle with go tool tern native bundle, which
 // needs Node; TERN_NATIVE_BUNDLE names a bundle's directory to use
@@ -53,7 +61,8 @@ func TestNative(t *testing.T) {
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(app)
+	gate := &serverGate{hits: map[string]int{}}
+	srv := httptest.NewServer(gate.handler(app))
 	defer srv.Close()
 	defer func() { _ = app.Close() }()
 	data := t.TempDir()
@@ -174,6 +183,160 @@ func TestNative(t *testing.T) {
 	again.screen(1, "Your shelf", "/")
 	again.tap("Read")
 	again.shows("The Go Blog")
+
+	// Streamed data: the page shows as soon as its data is in, and the
+	// "More from" list (a kit.Deferred) when its line comes, while the
+	// response is still open.
+	release := gate.hold("/links/1/__data.json")
+	again.tap("The Go Blog")
+	again.screen(2, "The Go Blog", "/links/1")
+	again.shows("Looking for more from go.dev…")
+	release()
+	again.settle()
+	again.shows("More from go.dev")
+	again.shows("Go docs")
+
+	// A press on a link loads its page's data; the tap that follows uses it.
+	before := gate.count("/links/2/__data.json")
+	again.event(again.tappable("Go docs"), "tern:active", `{"on":true}`)
+	if got := gate.count("/links/2/__data.json"); got != before+1 {
+		t.Fatalf("a press loaded the data %d times", got-before)
+	}
+	again.tap("Go docs")
+	again.screen(3, "Go docs", "/links/2")
+	if got := gate.count("/links/2/__data.json"); got != before+1 {
+		t.Fatalf("the tap after a press loaded the data again (%d)", got-before)
+	}
+	again.back()
+	again.back()
+	again.bridge.App().Close()
+
+	// The server goes down: a new run opens with the pages the last one
+	// showed, from the cache, and says so.
+	gate.down.Store(true)
+	off := newNativeRun(t, srv.URL, data, opts)
+	off.screen(1, "Your shelf", "/")
+	off.shows("Offline. Showing data from")
+	off.tap("Read")
+	off.shows("The Go Blog")
+	off.tap("The Go Blog")
+	off.screen(2, "The Go Blog", "/links/1")
+	off.shows("Offline. Showing data from")
+	off.shows("More from go.dev")
+	// A page it never showed has nothing to show.
+	off.back()
+	off.selectTab(1)
+	off.shows("Can't reach the server")
+
+	// Shown again while the server is still down: still the cached page.
+	off.selectTab(0)
+	off.shows("Offline. Showing data from")
+	// Back online: the screen on top loads again, and the banner goes.
+	gate.down.Store(false)
+	off.bridge.SetOnline(false)
+	off.bridge.SetOnline(true)
+	off.settle()
+	if off.has("Offline.") {
+		t.Fatalf("online again, the banner stays: %s", off.texts())
+	}
+	off.shows("The Go Blog")
+
+	// Signing out empties the cache: the next run, with the server down,
+	// has nothing of Ada's to show.
+	off.barTap("Sign out")
+	off.screen(0, "Sign in", "/login")
+	off.bridge.App().Close()
+	gate.down.Store(true)
+	out := newNativeRun(t, srv.URL, data, opts)
+	out.screen(1, "503", "/")
+	if out.has("The Go Blog") || out.has("Your shelf") {
+		t.Fatalf("signed out, the cache shows Ada's shelf: %s", out.texts())
+	}
+	out.shows("Can't reach the server")
+}
+
+// serverGate stands in front of the app's server: it counts requests by
+// path, holds back a response after its first line (the page, before
+// its streamed values), and plays a server that's down.
+type serverGate struct {
+	down atomic.Bool
+
+	mu   sync.Mutex
+	hits map[string]int
+	held map[string]chan struct{}
+}
+
+func (g *serverGate) handler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if g.down.Load() {
+			// Down: the connection closes without an answer.
+			if c, _, err := http.NewResponseController(w).Hijack(); err == nil {
+				_ = c.Close()
+			}
+			return
+		}
+		g.mu.Lock()
+		g.hits[r.URL.Path]++
+		wait := g.held[r.URL.Path]
+		delete(g.held, r.URL.Path)
+		g.mu.Unlock()
+		if wait != nil {
+			w = &holdWriter{ResponseWriter: w, wait: wait}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (g *serverGate) count(path string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.hits[path]
+}
+
+// hold holds back the next response for path after its first line,
+// until release is called.
+func (g *serverGate) hold(path string) (release func()) {
+	ch := make(chan struct{})
+	g.mu.Lock()
+	if g.held == nil {
+		g.held = map[string]chan struct{}{}
+	}
+	g.held[path] = ch
+	g.mu.Unlock()
+	var once sync.Once
+	return func() { once.Do(func() { close(ch) }) }
+}
+
+// holdWriter writes through the first line, then waits.
+type holdWriter struct {
+	http.ResponseWriter
+	wait chan struct{}
+	past bool
+}
+
+func (h *holdWriter) Write(b []byte) (int, error) {
+	if h.past {
+		<-h.wait
+		return h.ResponseWriter.Write(b)
+	}
+	if i := bytes.IndexByte(b, '\n'); i >= 0 {
+		h.past = true
+		n, err := h.ResponseWriter.Write(b[:i+1])
+		h.Flush()
+		if err != nil || i+1 == len(b) {
+			return n, err
+		}
+		<-h.wait
+		m, err := h.ResponseWriter.Write(b[i+1:])
+		return n + m, err
+	}
+	return h.ResponseWriter.Write(b)
+}
+
+func (h *holdWriter) Flush() {
+	if f, ok := h.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // nativeRun drives a Bridge as the iOS host does.
@@ -191,6 +354,7 @@ func newNativeRun(t *testing.T, base, data string, o mobile.Options) *nativeRun 
 	if err := n.bridge.SetServer(base, data); err != nil {
 		t.Fatal(err)
 	}
+	n.bridge.SetCacheDir(filepath.Join(data, "cache"))
 	n.bridge.SetAppName("Shelf")
 	n.bridge.SetWake(func() {
 		select {
@@ -369,6 +533,12 @@ func (n *nativeRun) event(id int, typ, detail string) {
 // innermost element that both shows it and is tappable.
 func (n *nativeRun) tap(text string) {
 	n.t.Helper()
+	n.event(n.tappable(text), "click", "")
+}
+
+// tappable is the node of the tappable view around text.
+func (n *nativeRun) tappable(text string) int {
+	n.t.Helper()
 	a := n.bridge.App()
 	vs := a.ScreenViews(n.top())
 	for _, k := range n.keys() {
@@ -377,12 +547,12 @@ func (n *nativeRun) tap(text string) {
 		}
 		for p := a.Parent(k); p != ""; p = a.Parent(p) {
 			if v, ok := vs[p]; ok && v.Tap {
-				n.event(v.Node, "click", "")
-				return
+				return v.Node
 			}
 		}
 	}
 	n.t.Fatalf("nothing tappable shows %q: %s", text, n.texts())
+	return 0
 }
 
 func (n *nativeRun) field(i int) int {

@@ -67,7 +67,7 @@ func Load(c *kit.Ctx) (Page, error) {
 
 ## Cache headers
 
-`const CacheControl = "public, max-age=60, stale-while-revalidate=600"` sets the `Cache-Control` header of the route's successful responses, the page and its data, for a CDN or the browser. Without it, pages are `private, no-cache` and their data `private, no-store`. Use `public` only for pages that are the same for everyone.
+`const CacheControl = "public, max-age=60, stale-while-revalidate=600"` sets the `Cache-Control` header of the route's successful responses, the page and its data, for a CDN or the browser. Without it, pages are `private, no-cache` and their data `private, no-store`. Use `public` only for pages that are the same for everyone. A `no-store` that the route sets itself, here or with `ctx.SetHeader("Cache-Control", …)` in a load, also keeps its data out of Tern Native's page cache (kit marks the data response `Tern-Native-Cache: no-store`; see [When the server can't be reached](native/data.md#when-the-server-cant-be-reached)).
 
 ## Pages without JavaScript
 

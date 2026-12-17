@@ -1034,6 +1034,8 @@ export interface DefaultActions {
 	link?(a: NativeNode): void;
 	/** A form submitted with submitter (a button, or null for the return key). */
 	submit?(form: NativeNode, submitter: NativeNode | null): void;
+	/** A finger went down on a link, a, before the tap: its data can load (tern:press). */
+	press?(a: NativeNode): void;
 }
 
 let defaults: DefaultActions = {};
@@ -1185,6 +1187,12 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 	if (type === 'focus') focused = target;
 	if (type === 'refresh') {
 		refresh(target, detail);
+		return true;
+	}
+	if (type === 'tern:press') {
+		// Go's, not the DOM's: no listener hears it.
+		const a = target.closest('a');
+		if (a && a.attrs.href != null && a.attrs.href !== false) defaults.press?.(a);
 		return true;
 	}
 	if (type === 'click' && documentListeners.get('pointerdown')?.length) {

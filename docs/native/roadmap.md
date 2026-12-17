@@ -38,16 +38,24 @@ Left from this step:
 - On Android, a page with a large title shown is laid out as if the keyboard were taller by the title's height, so the focused field can scroll a little further than needed.
 - `:hover` never matches (there is no pointer), and measuring bindings such as `bind:clientWidth` are still dropped by the native build.
 
-## 2. Data that survives a bad connection
+## 2. Data that survives a bad connection (done)
 
-Today every screen asks the server for its data, and a screen that can't reach it shows a 503 page. A store app needs to start and show its last data without a network.
+A store app needs to start and show its last data without a network. Done in the release after step 1:
 
-| Work | Why | Size |
-|---|---|---|
-| Cached page data | Keep the last data of visited pages and show it when the server can't be reached, marked as stale, then refresh. | L |
-| Starting offline | The app's first screen opens from the cache instead of an error page. | M |
-| `preloadData` that pays off | It fetches today, but the navigation after it doesn't use what it fetched. | S |
-| Streamed data | Promises in `Data` resolve when the whole response is in; resolving each as it arrives, as on the web. | M |
+| Work | What was done |
+|---|---|
+| Cached page data | The app keeps the last `__data.json` response of each page it showed (per URL, query included), on disk in its cache directory, up to 20 MB. When the server can't be reached, the page gets that copy, `page.stale` and `page.cachedAt` say so, and a banner too (`mobile.offlineBanner: false` turns it off). It loads again when the phone is back online, every 30 seconds while it is shown, and when it is shown again. The cache is one user's: any change of the cookies sent to the server (signing in or out) empties it. A route that says `no-store` itself is never kept. |
+| Starting offline | The first screen opens from the cache, following cached redirects, instead of the 503 page. |
+| `preloadData` that pays off | A navigation in the next 10 seconds uses what it fetched, as on the web, and a finger down on a link preloads its page. |
+| Streamed data | Go hands the router each line of `__data.json` as it arrives, so `kit.Deferred` values resolve one by one. |
+
+Left from this step:
+
+- The cache only answers when the request fails: a server that is slow but up still makes the page wait up to the request's 60-second timeout. There is no "show the copy now, then refresh" mode.
+- Only page data is cached. `fetch` from components, images (they have the hosts' own HTTP caches) and form actions need the network; a post while offline gets an error result.
+- The cache is plain files in the app's sandbox, not encrypted beyond the phone's own data protection; routes with secrets must opt out with `no-store`.
+- A session cookie (no "Keep me signed in") ends with the app's process, so a relaunch without the network finds the cache of a user who is no longer signed in and empties it: such an app starts on the error page.
+- The banner's text is English only.
 
 Queuing form posts while offline and syncing them later stays out of 1.0: it needs a conflict story an app has to choose, and a native module can do it today.
 
@@ -100,4 +108,4 @@ The last step, once the work above is in:
 - **Store metadata and review.** Screenshots, descriptions and submitting for review stay in App Store Connect and the Play Console.
 - **Tablet layouts.** No layouts or navigation made for iPad and Android tablets.
 - **Widgets, watch apps, CarPlay and Android Auto.**
-- **Offline form queues** (see [Data that survives a bad connection](#2-data-that-survives-a-bad-connection)).
+- **Offline form queues** (see [Data that survives a bad connection](#2-data-that-survives-a-bad-connection-done)).

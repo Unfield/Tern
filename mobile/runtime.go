@@ -62,6 +62,10 @@ type runtime struct {
 	waiting    map[int]chan string
 	nextNative int
 	dataDir    string
+
+	// cache keeps the last data of the pages the app showed, for when
+	// the server can't be reached (pagedata.go).
+	cache *pageCache
 }
 
 // hostEvent is something that happened outside JavaScript, for
@@ -74,6 +78,11 @@ type hostEvent struct {
 	Headers [][2]string `json:"headers,omitempty"`
 	Body    string      `json:"body,omitempty"`
 	Error   string      `json:"error,omitempty"`
+	// Cached is when a page's data that came from the page cache was
+	// fetched (Unix milliseconds); Done ends a page's response
+	// (pagedata.go).
+	Cached int64 `json:"cached,omitempty"`
+	Done   bool  `json:"done,omitempty"`
 }
 
 func newRuntime(client *http.Client, base string, wake func()) *runtime {
@@ -99,6 +108,9 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 //	"http", request   send request (JSON: id, method, url, headers,
 //	                  body, redirect), deliver {k: "http", id, status,
 //	                  url, headers, body} or {k: "http", id, error}
+//	"page", request   load a page's data (JSON: id, url), from the server
+//	                  or, when it can't be reached, the page cache
+//	                  (pagedata.go)
 //	"base"            the backend's URL ("" if none)
 //	"measure", id, ops an element's place and size in the layout, after
 //	                  the operations ops (JSON) the app recorded so far
@@ -134,6 +146,13 @@ func (r *runtime) call(args []any) (any, error) {
 			return nil, fmt.Errorf("__tern_host http: %w", err)
 		}
 		return nil, r.request(req)
+	case "page":
+		s, _ := arg(args, 1).(string)
+		var req pageRequest
+		if err := json.Unmarshal([]byte(s), &req); err != nil {
+			return nil, fmt.Errorf("__tern_host page: %w", err)
+		}
+		return nil, r.page(req)
 	case "measure":
 		if r.measure == nil {
 			return "", nil
@@ -378,6 +397,7 @@ func (r *runtime) request(in httpRequest) error {
 			return
 		}
 		defer func() { _ = res.Body.Close() }()
+		r.syncCache()
 		b, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
 		if err != nil {
 			r.push(hostEvent{Kind: "http", ID: in.ID, Error: err.Error()})

@@ -47,6 +47,14 @@ func SetDataDir(dir string) {
 	}
 }
 
+// SetCacheDir sets the directory the app keeps its pages' last data in,
+// for when the server can't be reached.
+func SetCacheDir(dir string) { bridge.SetCacheDir(dir) }
+
+// SetTimeZone sets the phone's time zone (its IANA name and its offset
+// from UTC in seconds), which the app's local dates use.
+func SetTimeZone(name string, offset int) { mobile.SetTimeZone(name, offset) }
+
 // SetServer does nothing in the dev host: tern native dev says which
 // server the app uses.
 func SetServer(url string) {}

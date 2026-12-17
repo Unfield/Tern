@@ -31,6 +31,7 @@ import { flushSync, mount, unmount, type Component } from 'svelte';
 import renderer, { dispatch, drain, record, screenRoot, scrolled } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
+import { settlePage, type PageEvent } from './pages.js';
 import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
 import { moduleEvent } from './modules.js';
 import { back, goto, open, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
@@ -81,6 +82,7 @@ export interface NativeAppOptions {
 type HostEvent =
 	| { k: 'timer'; id: number }
 	| HttpEvent
+	| PageEvent
 	| { k: 'device'; id: number; body: string }
 	| { k: 'online'; body: string }
 	| { k: 'media' }
@@ -96,6 +98,7 @@ function deliver(events: string): void {
 		try {
 			if (e.k === 'timer') fireTimer(e.id);
 			else if (e.k === 'http') settleFetch(e);
+			else if (e.k === 'page') settlePage(e);
 			else if (e.k === 'device') settleDevice(e.id, e.body);
 			else if (e.k === 'online') setOnline(e.body === 'true');
 			else if (e.k === 'media') mediaChanged();
@@ -174,6 +177,12 @@ export interface NativeRouterOptions extends NativeAppOptions {
 	 * mobile.tabs.
 	 */
 	tabs?: NativeTab[];
+	/**
+	 * Whether a screen whose data came from the cache, because the server
+	 * couldn't be reached, shows a banner that says so. Default: true; the
+	 * native build passes tern.json's mobile.offlineBanner.
+	 */
+	offlineBanner?: boolean;
 }
 
 /**
@@ -184,7 +193,7 @@ export interface NativeRouterOptions extends NativeAppOptions {
  * server and post their forms to its actions, as on the web. Experimental.
  */
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
-	startRouter(manifest, options.tabs);
+	startRouter(manifest, options.tabs, { offlineBanner: options.offlineBanner });
 	// A tap on a notification opens its url (notificationclick's default).
 	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
 	// A deep link opens its route.

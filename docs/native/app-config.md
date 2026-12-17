@@ -78,6 +78,7 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 | `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth`. See [Launch screen](#launch-screen). |
 | `orientation` | `portrait` (the default), `landscape` or `all`. |
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
+| `offlineBanner` | An app with pages only: `false` leaves out the banner a screen shows when its data came from the cache because the server couldn't be reached. Default: `true`. See [When the server can't be reached](data.md#when-the-server-cant-be-reached). |
 | `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
 | `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage (`github.com/Unfield/Tern/mobile/modules/securestorage`) is always included. |
 | `scheme` | The app's own URL scheme, such as `shelf`: `shelf://books/3` opens the route `/books/3`. Lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not one the system has (`http`, `mailto`, …). See [Deep links](navigation.md#deep-links). |

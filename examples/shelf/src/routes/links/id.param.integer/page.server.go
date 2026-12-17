@@ -12,6 +12,9 @@ import (
 
 type Data struct {
 	Link shelf.Link `json:"link"`
+	// More is the user's other links on the same site. It doesn't hold
+	// up the page: it streams in after it.
+	More kit.Deferred[[]shelf.Link] `json:"more"`
 }
 
 func Load(ctx *kit.Ctx) (Data, error) {
@@ -26,7 +29,10 @@ func Load(ctx *kit.Ctx) (Data, error) {
 	if err != nil {
 		return Data{}, err
 	}
-	return Data{Link: link}, nil
+	more := kit.Defer(ctx, func() ([]shelf.Link, error) {
+		return shelf.FromSite(ctx, user.ID, link)
+	})
+	return Data{Link: link, More: more}, nil
 }
 
 // id is the link's ID from the URL. The integer matcher only lets

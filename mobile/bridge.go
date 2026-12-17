@@ -104,6 +104,12 @@ func (b *Bridge) SetServer(baseURL, dataDir string) error {
 	return nil
 }
 
+// SetCacheDir sets the app's cache directory, where it keeps the last
+// data of the pages it showed, for when the server can't be reached (see
+// docs/native/data.md): Caches on iOS, the cache directory on Android.
+// "" keeps it in memory, for the run. Call it before Start.
+func (b *Bridge) SetCacheDir(dir string) { b.opts.CacheDir = dir }
+
 // ImageCookies returns the Cookie header for an image the host loads
 // from rawURL: the app's cookies for that URL when it is on the app's
 // server (the same scheme, host and port), and "" for any other URL, so

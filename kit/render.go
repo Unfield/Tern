@@ -84,10 +84,19 @@ func (a *App) writeDataJSON(c *Ctx, status int, p payload) {
 	c.applyHeaders()
 	h := c.writer.Header()
 	h.Set("Content-Type", "application/json")
+	// A route that says no-store itself, with const CacheControl or a
+	// load's SetHeader, gets Tern-Native-Cache: no-store too: the default below
+	// says no-store to every page's data, so that alone can't tell Tern
+	// Native's page cache to leave this data alone (docs/native/data.md).
+	explicit := h.Get("Cache-Control")
 	if def := c.rootCtx().def; def != nil && def.CacheControl != "" && status == http.StatusOK {
 		h.Set("Cache-Control", def.CacheControl)
+		explicit += "," + def.CacheControl
 	} else {
 		h.Set("Cache-Control", "private, no-store")
+	}
+	if strings.Contains(strings.ToLower(explicit), "no-store") {
+		h.Set("Tern-Native-Cache", "no-store")
 	}
 	c.writer.WriteHeader(status)
 	_, _ = c.writer.Write(b)

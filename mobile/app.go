@@ -83,6 +83,10 @@ type Options struct {
 	// DataDir is a directory only the app reads, where localStorage is
 	// kept ("": in memory, for the process).
 	DataDir string
+	// CacheDir is the app's cache directory, where the last data of the
+	// pages it showed is kept for when the server can't be reached ("":
+	// in memory, for the app's run).
+	CacheDir string
 	// Languages are the phone's preferred languages, as BCP 47 tags
 	// (navigator.languages); none is en-US.
 	Languages []string
@@ -329,6 +333,7 @@ func build(o Options) (*App, error) {
 	a.stateStyles(o.CSS)
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
+	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
@@ -446,13 +451,24 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	}
 	switch typ {
 	case activeEvent:
-		// A finger went down on a tappable element, or up: only the
-		// styles change.
+		// A finger went down on a tappable element, or up: the styles
+		// change, and a link's page starts loading its data (the router's
+		// preloading, as a press does on the web).
+		var d struct{ On bool }
+		_ = json.Unmarshal([]byte(detail), &d)
+		if d.On && a.inLink(id) {
+			out, err := a.call("event", id, pressEvent)
+			if err != nil {
+				return nil, err
+			}
+			if a.styleActive {
+				a.setActive(id, true)
+			}
+			return a.after(t, out)
+		}
 		if !a.styleActive {
 			return nil, nil
 		}
-		var d struct{ On bool }
-		_ = json.Unmarshal([]byte(detail), &d)
 		a.setActive(id, d.On)
 		return a.update(), nil
 	case "click":

@@ -1,6 +1,6 @@
 # Data, forms and sign-in
 
-A native screen gets its data and posts its forms the way client-side navigation does on the web: from the same Tern server, through the same endpoints, with the same `load` functions and actions in Go. This page covers page data, actions and `use:enhance`, cookies and sign-in, and the web APIs the app's JavaScript has for its own requests and timers.
+A native screen gets its data and posts its forms the way client-side navigation does on the web: from the same Tern server, through the same endpoints, with the same `load` functions and actions in Go. This page covers page data and the page cache that keeps it for when the server can't be reached, actions and `use:enhance`, cookies and sign-in, and the web APIs the app's JavaScript has for its own requests and timers.
 
 ## Page data
 
@@ -11,13 +11,55 @@ A screen loads its page's data with `GET <path>/__data.json<query>` and `Accept:
 | Data | The page renders with it. |
 | A redirect (`kit.Redirect` in `load`) | The router follows it; the target takes the place of the page it came from. Up to 20 redirects; a redirect to another site opens the system browser. |
 | An error (`kit.NotFound()`, `kit.Error(…)`, a failed `load`) | The app's `+error.svelte` for that route, or Tern's default error page, with the status and message. |
-| Streamed data (promises in `Data`) | The page gets the promises, which resolve when the whole response has arrived. The app reads a response in one piece, so a slow value delays the others rather than streaming in. |
+| Streamed data (`kit.Deferred` values in `Data`) | The page renders as soon as its data is in, and each promise resolves when its value arrives, as on the web. |
 | Something that isn't JSON (a proxy's error page) | The error page, with the response's status. |
-| Nothing: the server can't be reached | The error page with status 503 and "Can't reach the server: …". |
+| Nothing: the server can't be reached | The data the page had last, from the [page cache](#when-the-server-cant-be-reached), marked as stale. Without a copy, the error page with status 503 and "Can't reach the server: …". |
 
 A page that the route tree has but that has no `+page.svelte` (an endpoint) shows a 404 "Not a page".
 
 `invalidateAll()` (and `invalidate(key)`, which natively reloads every load of the page) runs the page on top's loads again. Screens lower in the stack are marked stale and load again when they are shown, so a list that a detail page changed is fresh when the user goes back.
+
+## When the server can't be reached
+
+The app keeps the last data of every page it showed, and shows it when the server can't be reached, so an app opens with its last data on a train or in a basement instead of an error page. This includes the first screen when the app starts without a network.
+
+- **What counts as unreachable.** The connection fails (no network, the server is down, DNS), or a proxy in front of it answers `502`, `503` or `504` with something that isn't page data. When the phone says it has no network (`navigator.onLine` is false), the app doesn't wait for a connection that can't succeed and shows the copy at once.
+- **Stale data is marked.** `page.stale` is `true` and `page.cachedAt` is when the data was fetched; on the web they are always `false` and `null`. A banner at the top of the screen says "Offline. Showing data from 10:42." `"offlineBanner": false` in tern.json's `mobile` section leaves it out, for an app that shows its own:
+
+  ```svelte
+  <script lang="ts">
+  	import { page } from '@ternkit/tern';
+  </script>
+
+  {#if page.stale}
+  	<p class="offline">Offline · last updated {page.cachedAt?.toLocaleTimeString()}</p>
+  {/if}
+  ```
+
+- **It loads again** when the phone is back online (the `online` event), every 30 seconds while the screen on top shows stale data, when a stale screen is shown again (back, or its tab), and on the next navigation. A screen whose data came from the cache never shows it after fresh data has arrived.
+- **Streamed values** are kept with the page: from the cache, they resolve at once with the values they had.
+- **Form actions** always go to the server. A post while it can't be reached gets an `error` result (status 500, with the connection's error as its message), which shows the error page unless a `use:enhance` callback handles it. There is no queue of posts to send later.
+
+### What is kept, and for whom
+
+The cache keeps the last successful (`200`) `__data.json` response of each URL, the query included, in the app's cache directory (`Caches` on iOS, the cache directory on Android), up to 20 MB in all and 4 MB per page; the pages used least recently go first. The system may empty that directory when the phone is short of space; the app then starts as without a cache.
+
+It belongs to one user at a time. It is tied to the cookies the app sends to its server, and is emptied as soon as they change: when a user signs in or out, when the server ends a session, when "Keep me signed in" wasn't checked and the app starts again without the session. One user's data is never shown to the next, and nothing of a user's is left after signing out.
+
+Kit sends `Cache-Control: private, no-store` on all page data by default, for browsers and shared caches. The app's cache doesn't follow that default, or there would be nothing to show; it follows a route that asks itself:
+
+```go
+// The route's data is never kept on the phone.
+const CacheControl = "private, no-store"
+```
+
+or, for some requests only, in a load:
+
+```go
+ctx.SetHeader("Cache-Control", "no-store")
+```
+
+Either way kit adds `Tern-Native-Cache: no-store` to the data response, and the app neither keeps it nor shows an older copy. Use it for pages whose data shouldn't be on the phone's disk, such as a recovery code or an account's secrets. `const CacheControl` also sets the header of the route's HTML page (see [Caching](../caching.md#cache-headers)).
 
 ## Form actions
 

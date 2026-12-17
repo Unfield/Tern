@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -144,6 +145,31 @@ func List(ctx context.Context, userID int64, show string) ([]Link, error) {
 		links = append(links, l)
 	}
 	return links, rows.Err()
+}
+
+// FromSite returns a user's other links on l's site (the same host),
+// the newest first.
+func FromSite(ctx context.Context, userID int64, l Link) ([]Link, error) {
+	all, err := List(ctx, userID, "")
+	if err != nil {
+		return nil, err
+	}
+	host := hostOf(l.URL)
+	more := []Link{}
+	for _, o := range all {
+		if o.ID != l.ID && host != "" && hostOf(o.URL) == host {
+			more = append(more, o)
+		}
+	}
+	return more, nil
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 
 // Add saves a link for a user. Without a title, the address is the title.

@@ -17,7 +17,7 @@ React Native runs your JavaScript in an engine (Hermes) on the phone and draws w
 - One Svelte component, or a whole Tern app with pages, on iOS 17+ and Android 11+ (arm64), from the same source as the web app.
 - Block, inline, flex, grid and table layout, `position`, inline SVG, system fonts, dark mode and the phone's text size.
 - A navigation stack per tab, a tab bar, large titles, navigation bar items, links, `goto` and the rest of `@ternkit/tern`'s navigation API, and deep links (a URL scheme, universal links, App Links).
-- Page data, form actions with `use:enhance`, session cookies and sign-in, `fetch`, timers and `localStorage`.
+- Page data, with streamed values, preloading and a cache that shows each page's last data when the server can't be reached (also at start); form actions with `use:enhance`, session cookies and sign-in, `fetch`, timers and `localStorage`.
 - Native controls for `<select>`, `<textarea>`, date and time inputs, range sliders and switches, and file inputs with the photo picker and camera; fields stay above the keyboard.
 - Scrolling and measuring from script (`scrollIntoView`, `getBoundingClientRect`, `ResizeObserver`, `IntersectionObserver`) from Go's layout.
 - Long lists of thousands of rows: only what is on screen gets views.

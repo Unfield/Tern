@@ -329,6 +329,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
             TernnativeSetDataDir(dir.path)
         }
+        if let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("tern-pages") {
+            TernnativeSetCacheDir(dir.path)
+        }
+        TernnativeSetTimeZone(TimeZone.current.identifier, TimeZone.current.secondsFromGMT())
         if let server { TernnativeSetServer(server) }
         TernnativeSetWaker(Waker { [weak self] in self?.wake() })
         device.start()

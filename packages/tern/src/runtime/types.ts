@@ -60,6 +60,12 @@ export interface Payload {
 	env?: Record<string, string>;
 	/** The request's locale, when the app has src/locales. */
 	locale?: string;
+	/**
+	 * Tern Native: the data came from the app's page cache because the
+	 * server couldn't be reached; when it was fetched (ms since 1970).
+	 * Set by the client, never by the server.
+	 */
+	cached?: number;
 	/** Under tern dev: the request's ID and the route's files, for the dev overlay. */
 	dev?: { requestId: string; components: string[]; flags?: Record<string, boolean> };
 }

@@ -295,6 +295,11 @@ func (vs *views) layerPatch(n *html.Node, pl placed, found map[*html.Node]placed
 		}
 		if r, _ := attr(n, "role"); r != "tooltip" {
 			p.Type = "dismiss"
+			if a.keptOpen[id] {
+				// A tap outside didn't close it: later taps go to what
+				// they land on, as in a browser, not to closing it.
+				p.Type = ""
+			}
 		} else {
 			p.Type = "pass"
 		}
@@ -471,9 +476,17 @@ func findID(n *html.Node, id string) *html.Node {
 
 // dropLayer forgets layer id, which the host closed itself: if its
 // element is still open after the event, the next sync shows it again.
+//
+// Only sheets and alerts: the host closes those itself. A popover stays
+// until the app closes it (an unlayer patch); one the app keeps open
+// after a tap outside stops taking such taps (keptOpen).
 func (vs *views) dropLayer(id int) {
 	l := vs.layers[id]
 	if l == nil {
+		return
+	}
+	if l.p.Title != "sheet" && l.p.Title != "alert" {
+		vs.a.dismissing[id] = true
 		return
 	}
 	vs.layered = nil

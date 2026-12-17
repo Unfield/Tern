@@ -118,3 +118,80 @@ func TestDocumentElement(t *testing.T) {
 		t.Errorf("data-theme on the screen's <html>: %q %v", v, ok)
 	}
 }
+
+// scriptEngine is a bundle whose calls answer with fn's operations.
+type scriptEngine struct {
+	fn func(name string, args []any) []any
+}
+
+func (e *scriptEngine) Call(name string, args ...any) (string, error) {
+	var ops []any
+	if e.fn != nil {
+		ops = e.fn(name, args)
+	}
+	if ops == nil {
+		ops = []any{}
+	}
+	b, _ := json.Marshal(ops)
+	return string(b), nil
+}
+
+func (e *scriptEngine) Close() {}
+
+// TestPopoverDismiss: a tap outside a popover sends dismiss; when the
+// app closes it, the host gets unlayer (and drops the popover's views
+// and its catching of taps outside). One the app keeps open stops
+// catching taps outside, so that later taps reach what they land on.
+func TestPopoverDismiss(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	open := tr.el("button", "style", "margin: 40px 0 0 20px; width: 120px; height: 30px")
+	tr.insert(open, tr.text("Pick"), 0)
+	tr.insert(body, open, 0)
+	pop := tr.el("div", "popover", "", popoverAttr, "", anchorAttr, fmt.Sprintf("%d bottom start 4 0", open))
+	tr.insert(pop, tr.text("A calendar"), 0)
+	tr.insert(body, pop, 0)
+	a, p := buildApp(t, tr, body, false, 0)
+	if ls := patchesOf(p, "layer"); len(ls) != 1 || ls[0].Type != "dismiss" {
+		t.Fatalf("layers %+v", ls)
+	}
+	closes := true
+	a.js = &scriptEngine{fn: func(name string, args []any) []any {
+		if name == "event" && args[1] == "dismiss" && closes {
+			return []any{8, pop, popoverAttr}
+		}
+		return nil
+	}}
+	p, err := a.Event(pop, "dismiss", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if us := patchesOf(p, "unlayer"); len(us) != 1 || us[0].N != pop {
+		t.Fatalf("closing it on a tap outside: %+v", p)
+	}
+
+	// Open again; this time the app keeps it open.
+	if err := a.apply(parsed(t, opsOf([]any{7, pop, popoverAttr, ""}))); err != nil {
+		t.Fatal(err)
+	}
+	if ls := patchesOf(a.update(), "layer"); len(ls) != 1 || ls[0].Type != "dismiss" {
+		t.Fatalf("opened again: %+v", ls)
+	}
+	closes = false
+	p, err = a.Event(pop, "dismiss", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ls := patchesOf(p, "layer"); len(ls) != 1 || ls[0].Type != "" || len(patchesOf(p, "unlayer")) != 0 {
+		t.Fatalf("kept open: %+v", p)
+	}
+}
+
+func opsOf(ops ...[]any) []json.RawMessage {
+	var out []json.RawMessage
+	for _, o := range ops {
+		b, _ := json.Marshal(o)
+		out = append(out, b)
+	}
+	return out
+}

@@ -179,6 +179,10 @@ type App struct {
 	// layerOrder them in the order they opened.
 	layered    map[*html.Node]bool
 	layerOrder []*html.Node
+	// dismissing are the popovers the host asked to close in this
+	// event (a tap outside), and keptOpen those the app kept open.
+	dismissing map[int]bool
+	keptOpen   map[int]bool
 	// byID and labels index elements by id and <label>s by for (a11y.go),
 	// live the live regions and what they last said (live.go), and
 	// lastTap the node the user last clicked.
@@ -304,6 +308,7 @@ func build(o Options) (*App, error) {
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
+		dismissing: map[int]bool{}, keptOpen: map[int]bool{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
@@ -456,6 +461,20 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	return a.after(t, out)
 }
 
+// keepOpen notes the popovers the host asked to close that the app's
+// handlers kept open.
+func (a *App) keepOpen() {
+	for id := range a.dismissing {
+		delete(a.dismissing, id)
+		if n := a.nodes[id]; n != nil && hasAttr(n, popoverAttr) {
+			a.keptOpen[id] = true
+			for _, sc := range a.screens {
+				sc.views.layered = nil // sync the layer again
+			}
+		}
+	}
+}
+
 // after applies the operations a call into the app returned, and those
 // of the promise callbacks that ran after it (flush), and lays out what
 // changed.
@@ -473,6 +492,9 @@ func (a *App) after(t time.Time, out string) ([]Patch, error) {
 	a.out = a.out[:0]
 	if err := a.apply(ops); err != nil {
 		return nil, err
+	}
+	if len(a.dismissing) > 0 {
+		a.keepOpen()
 	}
 	return a.update(), nil
 }
@@ -1053,6 +1075,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.ids, n)
 	delete(a.nodes, id)
 	delete(a.listens, id)
+	delete(a.keptOpen, id)
 	if a.focus == id {
 		a.focus = 0
 	}
@@ -1372,6 +1395,7 @@ func (a *App) layer(n *html.Node) {
 		return
 	}
 	delete(a.layered, n)
+	delete(a.keptOpen, a.ids[n])
 	if i := slices.Index(a.layerOrder, n); i >= 0 {
 		a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
 	}

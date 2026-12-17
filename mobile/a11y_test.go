@@ -149,6 +149,95 @@ func TestAccessibilityUpdates(t *testing.T) {
 	}
 }
 
+// TestLabelledByFollows: a name or hint from another element
+// (aria-labelledby, aria-describedby) changes when only that element's
+// text does.
+func TestLabelledByFollows(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	h := tr.el("h2", "id", "title")
+	words := tr.text("Inbox")
+	tr.insert(h, words, 0)
+	tr.insert(body, h, 0)
+	hint := tr.el("p", "id", "help")
+	help := tr.el("span")
+	tr.insert(help, tr.text("3 unread"), 0)
+	tr.insert(hint, help, 0)
+	tr.insert(body, hint, 0)
+	list := tr.el("div", "role", "region", "aria-labelledby", "title", "aria-describedby", "help", "style", "height: 20px")
+	tr.insert(body, list, 0)
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	if v := a.Views()[elemKey(list)]; v.Label != "Inbox" || v.Desc != "3 unread" {
+		t.Fatalf("at first: %q %q", v.Label, v.Desc)
+	}
+	mark := len(tr.ops)
+	step := func(ops ...[]any) View {
+		t.Helper()
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		mark = len(tr.ops)
+		a.update()
+		return a.Views()[elemKey(list)]
+	}
+	if v := step([]any{6, words, "Archive"}); v.Label != "Archive" {
+		t.Errorf("name after the heading's text changed: %q", v.Label)
+	}
+	// Deeper: a child of the hint gets new text.
+	more := tr.text("5 unread")
+	if v := step([]any{5, help}, []any{1, more, "5 unread"}, []any{4, hint, more, 0}); v.Desc != "5 unread" {
+		t.Errorf("hint after its children changed: %q", v.Desc)
+	}
+	// A new reference counts too.
+	if v := step([]any{7, list, "aria-labelledby", "help"}, []any{6, more, "7 unread"}); v.Label != "7 unread" {
+		t.Errorf("after aria-labelledby changed: %q", v.Label)
+	}
+}
+
+// TestLandmarks: landmarks carry axLandmark for the rotor: the page's
+// header and footer, nav, main, aside, search, and a section or form
+// only when named.
+func TestLandmarks(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	add := func(parent int, tag string, attrs ...string) int {
+		id := tr.el(tag, append([]string{"style", "display: block; height: 20px"}, attrs...)...)
+		tr.insert(id, tr.el("button"), 0) // something inside, so it is a container
+		tr.insert(parent, id, 0)
+		return id
+	}
+	header := add(body, "header")
+	nav := add(body, "nav", "aria-label", "Sections")
+	main := add(body, "main")
+	art := add(main, "article")
+	artHeader := add(art, "header")
+	named := add(main, "section", "aria-label", "Recent")
+	plain := add(main, "section")
+	form := add(main, "form")
+	aside := add(body, "aside")
+	footer := add(body, "footer")
+	custom := add(body, "div", "role", "search")
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	vs := a.Views()
+	for id, want := range map[int]string{header: "banner", nav: "navigation", main: "main", named: "region", aside: "complementary", footer: "contentinfo", custom: "search"} {
+		v := vs[elemKey(id)]
+		if v.Role != want || v.AX&axLandmark == 0 {
+			t.Errorf("%s: role %q, ax %b", want, v.Role, v.AX)
+		}
+	}
+	if v := vs[elemKey(nav)]; v.Label != "Sections" {
+		t.Errorf("nav's name %q", v.Label)
+	}
+	for _, id := range []int{art, artHeader, plain, form} {
+		if v := vs[elemKey(id)]; v.AX&axLandmark != 0 {
+			t.Errorf("not a landmark: %+v", v)
+		}
+	}
+}
+
 // TestLiveRegions: what changes in a live region is announced; what was
 // there when the screen opened is not.
 func TestLiveRegions(t *testing.T) {

@@ -196,7 +196,10 @@ type App struct {
 	// byID and labels index elements by id and <label>s by for (a11y.go),
 	// live the live regions and what they last said (live.go), and
 	// lastTap the node the user last clicked.
-	byID    map[string]*html.Node
+	byID map[string]*html.Node
+	// refs are the elements that name others by id, by that id
+	// (aria-labelledby, aria-describedby; a11y.go's followRefs).
+	refs    map[string][]*html.Node
 	labels  map[string]*html.Node
 	live    map[*html.Node]*liveRegion
 	lastTap int
@@ -936,6 +939,9 @@ func (a *App) changed(n *html.Node) {
 	if n.Type == html.TextNode && n.Parent != nil {
 		n = n.Parent
 	}
+	if len(a.refs) > 0 {
+		a.followRefs(n)
+	}
 	t := topOf(n)
 	if sc := a.byRoot[t]; sc != nil {
 		sc.live.Changed(n)
@@ -947,6 +953,9 @@ func (a *App) changed(n *html.Node) {
 
 // childrenChanged marks an element that gained or lost children.
 func (a *App) childrenChanged(n *html.Node) {
+	if len(a.refs) > 0 {
+		a.followRefs(n)
+	}
 	t := topOf(n)
 	if sc := a.byRoot[t]; sc != nil {
 		sc.live.ChildrenChanged(n)
@@ -1051,6 +1060,8 @@ func (a *App) apply(ops []op) error {
 					delete(a.selections, id)
 				case "id", "for":
 					a.indexID(n, k, str(3))
+				case "aria-labelledby", "aria-describedby", "aria-errormessage":
+					a.indexRefs(n, str(3))
 				case "role", "aria-live":
 					a.noteLive(n)
 				case barAttr:

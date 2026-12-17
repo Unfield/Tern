@@ -25,6 +25,7 @@ struct AXFlags: OptionSet {
     static let current = AXFlags(rawValue: 8192)
     static let adjustable = AXFlags(rawValue: 16384)
     static let vertical = AXFlags(rawValue: 32768)
+    static let landmark = AXFlags(rawValue: 65536)
 }
 
 extension TernScreen {
@@ -61,10 +62,12 @@ extension TernScreen {
             b.accessibilityTraits = element ? traits(role, ax) : (role == "tablist" ? .tabBar : [])
             heading(b, element && role == "heading" ? s.lv ?? 0 : 0, label)
             b.accessibilityContainerType = element ? .none : container(role, label != nil)
+            if !element { landmark(b, ax, role, label) }
             expanded(b, ax)
         case let sc as TernScroll:
             sc.accessibilityLabel = label
             sc.accessibilityContainerType = container(role, label != nil)
+            landmark(sc, ax, role, label)
         case let b as TernButton:
             b.accessibilityLabel = label
             b.accessibilityHint = hint
@@ -142,6 +145,18 @@ extension TernScreen {
         if ax.contains(.toggle) { return ax.contains(.pressed) ? "1" : "0" }
         return nil
     }
+
+    /// landmark makes a landmark a landmark container, which VoiceOver's
+    /// rotor (Landmarks) moves between; without a name it is read by its
+    /// role, as Safari's VoiceOver does.
+    private func landmark(_ v: UIView, _ ax: AXFlags, _ role: String, _ label: String?) {
+        guard ax.contains(.landmark) else { return }
+        v.accessibilityContainerType = .landmark
+        if label == nil { v.accessibilityLabel = Self.landmarkNames[role] }
+    }
+
+    private static let landmarkNames = ["banner": "banner", "navigation": "navigation", "main": "main", "complementary": "complementary",
+                                        "contentinfo": "content information", "search": "search", "region": "region", "form": "form"]
 
     /// container is how VoiceOver groups a container's elements: a list
     /// (it says where the list starts and ends), or a named group.
@@ -312,7 +327,20 @@ extension TernHostController {
             }
             line += " <\(type(of: e))>"
             return line
-        }.joined(separator: "\n")
+        }.joined(separator: "\n") + landmarkDump(v)
+    }
+
+    /// landmarkDump lists the landmarks under v, as VoiceOver's rotor
+    /// offers them, in order.
+    static func landmarkDump(_ v: UIView) -> String {
+        var out: [String] = []
+        func walk(_ v: UIView) {
+            if v.isHidden || v.accessibilityElementsHidden { return }
+            if v.accessibilityContainerType == .landmark { out.append(v.accessibilityLabel ?? "") }
+            for c in v.subviews { walk(c) }
+        }
+        walk(v)
+        return out.isEmpty ? "" : "\nlandmarks: " + out.joined(separator: " | ")
     }
 
     /// axElement finds the element read as label under v.

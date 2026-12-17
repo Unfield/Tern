@@ -104,7 +104,7 @@ Only the names listed match; a `.fill` variant that isn't in the table has no ic
 - **Swipe actions and pull to refresh** are drawn by the host, since Android has them only in AndroidX. See [Gestures and haptics](gestures.md).
 - **Selects** use a `PopupMenu` with radio items rather than iOS's `UIMenu`.
 - **Push** goes through UnifiedPush rather than Firebase, and scheduled notifications are inexact. See [Notifications and push](notifications.md).
-- **Secure storage** doesn't survive a reinstall on Android; the iOS Keychain does. See [Secure storage](modules.md#secure-storage).
+- **Secure storage** doesn't survive a reinstall on Android, by design: its Keystore key is deleted with the app. The iOS Keychain keeps it. See [Secure storage](modules.md#secure-storage).
 - **Architectures.** Only arm64 is built: current phones and emulators on Apple silicon. x86_64 emulators aren't supported.
 - **Transforms** have no skew on Android: a `skew()` (or a skewed `matrix()`) is left out, while scale and rotation apply.
 - **Animations** run in a `ValueAnimator` on the main thread; a `slide` resizes its view's clip each frame rather than animating a mask as Core Animation does.

@@ -312,4 +312,5 @@ A link that came before any listener was registered (the one that launched the a
 
 - The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
 - Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions.
+- Universal links and App Links cover every path of the domain: a link to an endpoint, a download or a sign-in callback opens the app too when it is installed. There is no list of paths to leave to the browser yet.
 - A deep link can't choose its tab or replace the stack: it is pushed on the current tab. A tapped notification can open a page too: see [Notifications and push](notifications.md).

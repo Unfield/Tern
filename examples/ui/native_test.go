@@ -188,7 +188,7 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.selectTab(4)
 	n.title("More")
 	more := n.top()
-	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Sizes", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "Sizes", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
 		n.tap(link)
 		top := n.top()
 		if top == more {

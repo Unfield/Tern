@@ -4,6 +4,7 @@
 		Button,
 		ButtonGroup,
 		Calendar,
+		ColorPicker,
 		Combobox,
 		Command,
 		DatePicker,
@@ -15,8 +16,10 @@
 		Label,
 		Menu,
 		PasswordInput,
+		Rating,
 		SelectMenu,
 		Slider,
+		TimePicker,
 		Toggle,
 		ToggleGroup,
 		toast,
@@ -51,6 +54,13 @@
 	let due = $state<string | null>(null);
 	let trip = $state<DateRange>({ start: null, end: null });
 	let day = $state<string | null>('2026-11-10');
+	let meeting = $state<string | null>('09:30');
+	let alarm = $state<string | null>(null);
+
+	let brand = $state<string | null>('#0f766e');
+	let label = $state<string | null>(null);
+	let stars = $state(0);
+	let halves = $state(3.5);
 
 	let volume = $state(40);
 	let price = $state<[number, number]>([20, 80]);
@@ -106,6 +116,52 @@
 		<Calendar bind:value={day} label="Pick a day" isDisabled={(d) => [0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay())} weekStart={1} locale="en-GB" />
 	</div>
 	<p data-testid="dates">Due: {due ?? 'none'} · trip: {trip.start ?? '…'} to {trip.end ?? '…'} · day: {day}</p>
+	<div class="grid">
+		<Field label="Meeting" description="Office hours, every 15 minutes.">
+			<TimePicker bind:value={meeting} name="meeting" step={15} min="08:00" max="18:00" />
+		</Field>
+		<Field label="Alarm" description="On a 12-hour clock.">
+			<TimePicker bind:value={alarm} name="alarm" hour12 />
+		</Field>
+	</div>
+	<p data-testid="times">Meeting: {meeting ?? 'none'} · alarm: {alarm ?? 'none'}</p>
+</section>
+
+<section aria-labelledby="colors">
+	<h2 id="colors">Colors and ratings</h2>
+	<div class="grid">
+		<Field label="Brand color" description="Any color, or one of the swatches.">
+			<ColorPicker bind:value={brand} name="brand" />
+		</Field>
+		<Field label="Label color" description="Swatches and a hex field only.">
+			<ColorPicker
+				bind:value={label}
+				area={false}
+				swatches={[
+					{ value: '#dc2626', label: 'Red' },
+					{ value: '#d97706', label: 'Amber' },
+					{ value: '#16a34a', label: 'Green' },
+					{ value: '#2563eb', label: 'Blue' },
+					{ value: '#7c3aed', label: 'Violet' },
+					{ value: '#475569', label: 'Slate' }
+				]}
+			/>
+		</Field>
+	</div>
+	<div class="grid ratings">
+		<Field label="Your rating" description="Arrow keys change it.">
+			<Rating bind:value={stars} name="stars" />
+		</Field>
+		<Field label="With half stars">
+			<Rating bind:value={halves} half size="lg" />
+		</Field>
+		<div class="readonly">
+			<span>Average of 128 reviews</span>
+			<Rating value={4.3} readonly size="sm" />
+			<span class="muted">4.3</span>
+		</div>
+	</div>
+	<p data-testid="colors">Brand: {brand ?? 'none'} · label: {label ?? 'none'} · rating: {stars} · half: {halves}</p>
 </section>
 
 <section aria-labelledby="ranges">
@@ -215,5 +271,18 @@
 	}
 	.command {
 		max-width: 28rem;
+	}
+	.ratings {
+		margin-top: 1.25rem;
+		align-items: end;
+	}
+	.readonly {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+	}
+	.muted {
+		color: var(--tern-muted);
 	}
 </style>

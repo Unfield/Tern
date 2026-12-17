@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
-	import { pan, type PanEvent } from '../device/index.js';
+	import { native, pan, type PanEvent } from '../device/index.js';
 	import Menu from './Menu.svelte';
 	import type { MenuItem } from './menu.js';
 	import { dropIndex, estimateDrop, keyTarget, locate, moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type KanbanMove, type Place } from './kanban.js';
@@ -219,20 +219,27 @@
 {#snippet item(c: KanbanCard)}
 	{@const dragging = drag?.id === c.id}
 	<li class="card" class:dragging class:picked={picked?.id === c.id} data-card={c.id} style:translate={dragging ? `${drag!.dx}px ${drag!.dy}px` : undefined}>
-		<button
-			type="button"
-			class="grab"
-			aria-label={tb('tern.ui.kanban.grab', { card: c.title })}
-			aria-describedby="{id}-help"
-			aria-pressed={picked?.id === c.id}
-			use:pan={(e) => dragged(e, c.id)}
-			onkeydown={(e) => onkeydown(e, c.id)}
-			onblur={() => {
-				if (picked?.id === c.id && !refocusing) drop();
-			}}
-		>
-			<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
-		</button>
+		{#if native}
+			<!-- Natively a button takes no drag (a box does), and the card's menu moves it for VoiceOver and TalkBack. -->
+			<div class="grab" aria-hidden="true" use:pan={(e) => dragged(e, c.id)}>
+				<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
+			</div>
+		{:else}
+			<button
+				type="button"
+				class="grab"
+				aria-label={tb('tern.ui.kanban.grab', { card: c.title })}
+				aria-describedby="{id}-help"
+				aria-pressed={picked?.id === c.id}
+				use:pan={(e) => dragged(e, c.id)}
+				onkeydown={(e) => onkeydown(e, c.id)}
+				onblur={() => {
+					if (picked?.id === c.id && !refocusing) drop();
+				}}
+			>
+				<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
+			</button>
+		{/if}
 		<div class="body">
 			{#if cardSnippet}
 				{@render cardSnippet(c)}
@@ -321,6 +328,12 @@
 		z-index: 10;
 		opacity: 0.92;
 		box-shadow: var(--tern-shadow-lg);
+	}
+	/* Natively a new z-index moves the view, which ends the drag. */
+	@media (display-mode: native) {
+		.card.dragging {
+			z-index: auto;
+		}
 	}
 	.card.picked {
 		border-color: var(--tern-accent);

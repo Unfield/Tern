@@ -3,6 +3,8 @@ package nativeapp
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html"
@@ -183,8 +185,38 @@ func (s *AndroidSDK) ADB() string {
 // first on PATH (apksigner and d8 are Java programs, and gomobile runs
 // javac).
 func (s *AndroidSDK) env() []string {
-	return append(os.Environ(), "ANDROID_HOME="+s.Home, "ANDROID_NDK_HOME="+s.NDK, "JAVA_HOME="+s.JavaHome,
+	ndk := s.NDK
+	if p, err := spaceFree(ndk, "tern-ndk-"); err == nil {
+		ndk = p
+	}
+	return append(os.Environ(), "ANDROID_HOME="+s.Home, "ANDROID_NDK_HOME="+ndk, "JAVA_HOME="+s.JavaHome,
 		"PATH="+filepath.Join(s.JavaHome, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// spaceFree returns dir, or when its path has white space, a symbolic
+// link to it whose path has none: gomobile passes the NDK's clang to
+// cgo as CC with its flags after it ("CC=/path/clang --target=…"), and
+// the go command splits CC at spaces, so an SDK in a folder such as
+// "/Volumes/Data 1TB/Android/sdk" fails with "exec: /Volumes/Data: no
+// such file". The link is in the system's temporary directory, named by
+// a hash of dir, and made again if it points elsewhere.
+func spaceFree(dir, prefix string) (string, error) {
+	if dir == "" || !strings.ContainsAny(dir, " \t\n") {
+		return dir, nil
+	}
+	sum := sha256.Sum256([]byte(dir))
+	link := filepath.Join(os.TempDir(), prefix+hex.EncodeToString(sum[:6]))
+	if strings.ContainsAny(link, " \t\n") {
+		return "", fmt.Errorf("%s has a space in its path, and so has the temporary directory: move the SDK or set TMPDIR", dir)
+	}
+	if to, err := os.Readlink(link); err == nil && to == dir {
+		return link, nil
+	}
+	_ = os.Remove(link)
+	if err := os.Symlink(dir, link); err != nil {
+		return "", err
+	}
+	return link, nil
 }
 
 func (t *Tools) runEnv(env []string, dir, name string, args ...string) error {

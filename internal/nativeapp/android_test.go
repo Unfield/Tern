@@ -182,3 +182,39 @@ func TestHostOS(t *testing.T) {
 		t.Errorf("ios: %s", goos)
 	}
 }
+
+// TestNDKWithSpace checks that an NDK in a folder with a space reaches
+// gomobile by a path without one: gomobile puts the NDK's clang in CC,
+// which the go command splits at spaces.
+func TestNDKWithSpace(t *testing.T) {
+	if strings.Contains(os.TempDir(), " ") {
+		t.Skip("the temporary directory has a space")
+	}
+	ndk := filepath.Join(t.TempDir(), "Data 1TB", "Android", "sdk", "ndk", "27.1.12297006")
+	if err := os.MkdirAll(filepath.Join(ndk, "toolchains"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sdk := &AndroidSDK{Home: filepath.Dir(filepath.Dir(ndk)), NDK: ndk, JavaHome: "/jdk"}
+	var got string
+	for _, kv := range sdk.env() {
+		if v, ok := strings.CutPrefix(kv, "ANDROID_NDK_HOME="); ok {
+			got = v
+		}
+	}
+	if got == "" || strings.ContainsAny(got, " \t") {
+		t.Fatalf("ANDROID_NDK_HOME = %q, want a path without spaces", got)
+	}
+	t.Cleanup(func() { _ = os.Remove(got) })
+	if _, err := os.Stat(filepath.Join(got, "toolchains")); err != nil {
+		t.Errorf("%s doesn't lead to the NDK: %v", got, err)
+	}
+	// Twice: the link is kept.
+	again, err := spaceFree(ndk, "tern-ndk-")
+	if err != nil || again != got {
+		t.Errorf("spaceFree again = %q, %v; want %q", again, err, got)
+	}
+	// A path without spaces is used as it is.
+	if p, _ := spaceFree("/opt/android/ndk", "tern-ndk-"); p != "/opt/android/ndk" {
+		t.Errorf("spaceFree = %q", p)
+	}
+}

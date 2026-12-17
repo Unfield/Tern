@@ -37,6 +37,12 @@
 //   [21, id, api, args]     ask the host for something only it can do: a
 //                           position, the clipboard, the share sheet, a
 //                           picked file (args is JSON; webapis.ts)
+//   [22, id, spec]          scroll: spec is JSON, {k: "to"|"by", x, y,
+//                           smooth} for an element's own scroll view (id
+//                           0: the page), {k: "into", block, inline,
+//                           smooth} to scroll an element into view
+//   [23, id, start, end]    select a text field's text from start to end
+//                           (UTF-16 offsets; end -1: to its end)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -69,7 +75,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3];
 
 let ops: (string | number)[] = [];
 
@@ -290,16 +296,90 @@ export class NativeNode {
 	click(): void {
 		dispatch(this.id, 'click');
 	}
-	// Scrolling from script isn't supported yet: these do nothing, so
-	// components that call them (a carousel's buttons) don't fail.
-	scrollIntoView(_options?: unknown): void {}
-	scrollTo(_x?: unknown, _y?: number): void {}
-	scrollBy(_x?: unknown, _y?: number): void {}
-	getBoundingClientRect() {
-		return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+	// Scrolling: Go scrolls the element's scroll view (or the page, for
+	// the document's elements) after the next layout.
+	/** Scrolls the element's scroll views and the page so that it shows. */
+	scrollIntoView(options?: boolean | { block?: string; inline?: string; behavior?: string }): void {
+		const o = typeof options === 'object' && options ? options : {};
+		const block = o.block ?? (options === false ? 'end' : 'start');
+		scrollOp(this.id, { k: 'into', block, inline: o.inline ?? 'nearest', smooth: o.behavior === 'smooth' });
 	}
-	setSelectionRange(): void {}
-	select(): void {}
+	scrollTo(x?: number | ScrollToOptions, y?: number): void {
+		scrollOp(this.kind === 'element' && this.tag !== 'html' ? this.id : 0, scrollSpec('to', x, y));
+	}
+	scrollBy(x?: number | ScrollToOptions, y?: number): void {
+		scrollOp(this.kind === 'element' && this.tag !== 'html' ? this.id : 0, scrollSpec('by', x, y));
+	}
+	get scrollTop(): number {
+		return measure(this)?.st ?? 0;
+	}
+	set scrollTop(v: number) {
+		this.scrollTo({ top: Number(v) || 0 });
+	}
+	get scrollLeft(): number {
+		return measure(this)?.sl ?? 0;
+	}
+	set scrollLeft(v: number) {
+		this.scrollTo({ left: Number(v) || 0 });
+	}
+	get scrollHeight(): number {
+		return measure(this)?.sh ?? 0;
+	}
+	get scrollWidth(): number {
+		return measure(this)?.sw ?? 0;
+	}
+	get clientHeight(): number {
+		return measure(this)?.ch ?? 0;
+	}
+	get clientWidth(): number {
+		return measure(this)?.cw ?? 0;
+	}
+	get offsetHeight(): number {
+		return measure(this)?.h ?? 0;
+	}
+	get offsetWidth(): number {
+		return measure(this)?.w ?? 0;
+	}
+	/** From the top of the scroll view (or the page) the element is in. */
+	get offsetTop(): number {
+		return measure(this)?.ot ?? 0;
+	}
+	get offsetLeft(): number {
+		return measure(this)?.ol ?? 0;
+	}
+	/** The element's scroll view or the page, as far as offsetTop goes; null when it isn't laid out. */
+	get offsetParent(): NativeNode | null {
+		return measure(this) ? (this.parent ?? null) : null;
+	}
+	getBoundingClientRect() {
+		const m = measure(this);
+		const x = m?.x ?? 0,
+			y = m?.y ?? 0,
+			width = m?.w ?? 0,
+			height = m?.h ?? 0;
+		return { x, y, top: y, left: x, right: x + width, bottom: y + height, width, height, toJSON: () => ({ x, y, width, height }) };
+	}
+	/** Selects the field's text from start to end (the host shows it while the field has focus). */
+	setSelectionRange(start: number, end: number): void {
+		const s = Math.max(0, Math.trunc(Number(start) || 0));
+		const e = end == null ? s : Math.max(s, Math.trunc(Number(end) || 0));
+		this.selection = [s, e];
+		record([23, this.id, s, e]);
+	}
+	/** Focuses the field and selects all its text. */
+	select(): void {
+		this.focus();
+		this.selection = [0, String(this.value ?? '').length];
+		record([23, this.id, 0, -1]);
+	}
+	get selectionStart(): number {
+		return this.selection?.[0] ?? String(this.value ?? '').length;
+	}
+	get selectionEnd(): number {
+		return this.selection?.[1] ?? String(this.value ?? '').length;
+	}
+	/** The selection script set last. */
+	private selection?: [number, number];
 
 	// Constraint validation, as far as an app's own checks use it: a
 	// custom error, required, and the form's checkValidity. The native
@@ -872,6 +952,77 @@ const renderer = createRenderer<{ fragment: NativeNode; element: NativeNode; tex
 });
 
 export default renderer;
+
+/** scrollTo's and scrollBy's options. */
+export interface ScrollToOptions {
+	left?: number;
+	top?: number;
+	behavior?: string;
+}
+
+function scrollSpec(k: 'to' | 'by', x?: number | ScrollToOptions, y?: number): Record<string, unknown> {
+	if (typeof x === 'object' && x) {
+		const n = (v: unknown) => (v === undefined || !Number.isFinite(Number(v)) ? undefined : Number(v));
+		return { k, x: n(x.left), y: n(x.top), smooth: x.behavior === 'smooth' };
+	}
+	return { k, x: Number(x) || 0, y: Number(y) || 0, smooth: false };
+}
+
+function scrollOp(id: number, spec: Record<string, unknown>): void {
+	ops.push(22, id, JSON.stringify(spec));
+}
+
+/**
+ * An element's place and size from Go's layout, in CSS pixels: its
+ * border box on screen (x, y, w, h), its scroll offset (sl, st), the
+ * size of what scrolls (sw, sh), the inside of its border (cw, ch), and
+ * where it is in the scroll view or the page it is in (ol, ot).
+ * Experimental.
+ */
+export interface Metrics {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	sl: number;
+	st: number;
+	sw: number;
+	sh: number;
+	cw: number;
+	ch: number;
+	ol: number;
+	ot: number;
+}
+
+/**
+ * Measures n (id 0, or the document's element: the page) in Go's
+ * layout. The operations recorded so far go to Go first, so that it lays
+ * out what the app has made; null without a host, or when n isn't laid
+ * out. Experimental.
+ */
+export function measure(n: NativeNode | null): Metrics | null {
+	const h = (globalThis as { __tern_host?: (...a: unknown[]) => unknown }).__tern_host;
+	if (typeof h !== 'function' || (n && n.kind !== 'element')) return null;
+	const pending = drain();
+	try {
+		const out = h('measure', n && n.tag !== 'html' ? n.id : 0, JSON.stringify(pending));
+		return out ? (JSON.parse(String(out)) as Metrics) : null;
+	} catch (err) {
+		// Go has none of them: they go with the next drain.
+		ops = pending.concat(ops);
+		console.error(err);
+		return null;
+	}
+}
+
+/** A scroll view the host scrolled: its own scroll listeners hear it (scroll doesn't bubble). Experimental. */
+export function scrolled(id: number): void {
+	const n = nodes.get(id);
+	if (!n) return;
+	const event = { type: 'scroll', target: n, currentTarget: n, defaultPrevented: false, preventDefault() {}, stopPropagation() {}, waitUntil() {} } as NativeEvent;
+	n.listeners?.scroll?.call(n, event);
+	for (const f of [...(n.extra?.scroll ?? [])]) f.call(n, event);
+}
 
 /**
  * What a tap or a key does when no handler prevents it, as a browser's

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -182,6 +183,49 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.fill("input", 1, "ada@example.com")
 	n.tap("Create account")
 	n.shows("Welcome, Ada.")
+
+	// Apps: the chat starts at its newest message, and a message sent
+	// shows and is scrolled to.
+	n.selectTab(4)
+	pages := n.top()
+	n.tap("Apps")
+	n.chat("Ship it?")
+	n.fill("textarea", 0, "Scrolled to the end")
+	n.event(n.labelled("Send"), "click", "")
+	n.shows("Scrolled to the end")
+	n.chat("Scrolled to the end")
+	n.rec(n.bridge.Back(pages))
+	n.settle()
+
+	// Time: the event calendar's week opens at its scrollToHour, not at
+	// its first hour.
+	n.tap("Time")
+	if y := n.offset(func(v mobile.View) bool { return v.Kind == "scroll" && v.ScrollY && v.CH > v.H && v.H > 500 }); y <= 0 {
+		t.Fatalf("the calendar is at %v", y)
+	}
+	n.rec(n.bridge.Back(pages))
+	n.settle()
+
+	// Layout: the carousel's Next slide scrolls its track sideways.
+	n.selectTab(4)
+	n.tap("Layout")
+	n.settle()
+	next := 0
+	for _, v := range n.allViews() {
+		if v.Label == "Next slide" {
+			next = v.Node
+		}
+	}
+	if next == 0 {
+		t.Fatal("no Next slide button")
+	}
+	n.event(next, "click", "")
+	n.settle()
+	if x := n.offsetX(func(v mobile.View) bool { return v.Kind == "scroll" && v.Label == "Slides" }); x <= 0 {
+		t.Fatalf("the carousel is at %v", x)
+	}
+	n.rec(n.bridge.Back(pages))
+	n.settle()
 
 	// More: every other page of the gallery opens on its own screen,
 	// without an error, and back goes back.
@@ -433,6 +477,90 @@ func (n *nativeRun) event(id int, typ, detail string) {
 	n.t.Helper()
 	n.rec(n.bridge.Event(id, typ, detail))
 	n.settle()
+}
+
+// labelled returns the node of the top screen's view labelled label.
+func (n *nativeRun) labelled(label string) int {
+	n.t.Helper()
+	for _, v := range n.views() {
+		if v.Label == label {
+			return v.Node
+		}
+	}
+	n.t.Fatalf("no view labelled %q", label)
+	return 0
+}
+
+// chat checks that the chat shows text and that its scroller is
+// scrolled to its end.
+func (n *nativeRun) chat(text string) {
+	n.t.Helper()
+	if !n.has(text) {
+		n.t.Fatalf("no %q", text)
+	}
+	var sc mobile.View
+	y := n.offset(func(v mobile.View) bool {
+		if v.Label == "Deploys" && v.Kind == "scroll" {
+			sc = v
+			return true
+		}
+		return false
+	})
+	if sc.CH <= sc.H || y < sc.CH-sc.H-1 {
+		n.t.Fatalf("the chat is at %v of %v (%v high)", y, sc.CH, sc.H)
+	}
+}
+
+// offset returns the vertical offset the app last gave the top screen's
+// scroll view that is, or -1.
+func (n *nativeRun) offset(is func(mobile.View) bool) float64 {
+	n.t.Helper()
+	var key string
+	for _, v := range n.allViews() {
+		if v.Node != 0 && is(v) {
+			key = fmt.Sprintf("e%d", v.Node)
+		}
+	}
+	if key == "" {
+		n.t.Fatal("no such scroll view")
+	}
+	y := -1.0
+	for _, batch := range n.log {
+		var ps []mobile.Patch
+		_ = json.Unmarshal([]byte(batch), &ps)
+		for _, p := range ps {
+			if p.Op == "offset" && p.Key == key {
+				y = p.DY
+			}
+		}
+	}
+	return y
+}
+
+// offsetX returns the horizontal offset the app last gave the top
+// screen's scroll view that is, or -1.
+func (n *nativeRun) offsetX(is func(mobile.View) bool) float64 {
+	n.t.Helper()
+	var key string
+	for _, v := range n.allViews() {
+		if v.Node != 0 && is(v) {
+			key = fmt.Sprintf("e%d", v.Node)
+		}
+	}
+	if key == "" {
+		n.t.Fatal("no such scroll view")
+	}
+	x := -1.0
+	for _, batch := range n.log {
+		var ps []mobile.Patch
+		_ = json.Unmarshal([]byte(batch), &ps)
+		for _, p := range ps {
+			if p.Op == "offset" && p.Key == key {
+				x = p.DX
+			}
+		}
+	}
+	return x
 }
 
 // tap taps the tappable view (a button or a link) around text.

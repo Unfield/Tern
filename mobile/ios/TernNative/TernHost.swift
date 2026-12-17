@@ -55,6 +55,10 @@ public struct ViewSpec: Decodable, Equatable {
     public let o: String?
     public let rg: String?
     public let off: Bool?
+    // Text fields (mobile/keyboard.go): keyboard, return key, autofill,
+    // read only.
+    public let kb, ek, ac: String?
+    public let ro: Bool?
     // Gestures (TernGestures.swift): swipe actions, context menu, long
     // press, pull to refresh, drag.
     public let sw: String?
@@ -635,6 +639,20 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         apply(TernnativeScrollScreen(screen, node, Double(o.x), Double(o.y)))
     }
 
+    /// The keyboard's height over the top screen's page, as Go was told.
+    private var keyboardShown: CGFloat = 0
+
+    /// keyboardChanged tells Go how much of the top screen's page the
+    /// keyboard covers: Go lays the page out above it and scrolls the
+    /// focused field into view.
+    func keyboardChanged(_ s: TernScreen, _ overlap: CGFloat) {
+        guard started, !loading, s === topScreen, abs(overlap - keyboardShown) > 0.5 else { return }
+        keyboardShown = overlap
+        let t0 = CACurrentMediaTime()
+        let n = apply(TernnativeKeyboard(Double(overlap)))
+        if verbose { log(String(format: "keyboard %.0f: %.2f ms, %d patches", overlap, (CACurrentMediaTime() - t0) * 1000, n)) }
+    }
+
     // MARK: Navigation
 
     public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
@@ -798,6 +816,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                     _ = v.becomeFirstResponder()
                 } else {
                     s.accessibilityFocus(v)
+                }
+            case "select":
+                // setSelectionRange or select() on a text field.
+                guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k], let arg = p.arg else { continue }
+                if let f = v as? UITextField {
+                    TernKeys.select(f, arg, length: (f.text ?? "").utf16.count)
+                } else if let t = v as? UITextView {
+                    TernKeys.select(t, arg, length: t.text.utf16.count)
                 }
             case "announce":
                 announce(p.title ?? "", assertive: p.type == "assertive")
@@ -1082,6 +1108,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         host?.send(sender.node, "input", ["value": sender.text ?? ""])
     }
 
+    /// readonly: no keyboard, no editing.
+    public func textFieldShouldBeginEditing(_ field: UITextField) -> Bool {
+        !((field as? TernField)?.readOnly ?? false)
+    }
+
     public func textFieldDidBeginEditing(_ field: UITextField) {
         if let f = field as? TernField { host?.send(f.node, "focus") }
     }
@@ -1205,6 +1236,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv))
     }
 
+    public func scrollViewDidEndScrollingAnimation(_ sv: UIScrollView) {
+        reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv))
+    }
+
     public func scrollViewDidEndDragging(_ sv: UIScrollView, willDecelerate: Bool) {
         if !willDecelerate { reportScroll((sv as? TernScroll)?.node ?? 0, offset(sv)) }
     }
@@ -1220,6 +1255,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         let overlap = max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
         scroll.contentInset.bottom = overlap
         scroll.verticalScrollIndicatorInsets.bottom = overlap
+        host?.keyboardChanged(self, overlap)
     }
 
     /// ordered returns the screen's views of a kind, top to bottom.
@@ -1267,14 +1303,17 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
             refreshPage(p.n ?? 0)
         case "offset":
+            // A reload's offsets, and scrolls from script and for the
+            // keyboard ("smooth" ones animate).
+            let smooth = p.type == "smooth" && !UIAccessibility.isReduceMotionEnabled
             if let k = p.k, !k.isEmpty {
                 if let sv = views[k] as? TernScroll {
-                    sv.contentOffset = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
-                    reported[sv.node] = sv.contentOffset
+                    sv.setContentOffset(CGPoint(x: p.dx ?? 0, y: p.dy ?? 0), animated: smooth)
+                    reported[sv.node] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
                 }
             } else {
                 let inset = scroll.adjustedContentInset
-                scroll.contentOffset = CGPoint(x: (p.dx ?? 0) - inset.left, y: (p.dy ?? 0) - inset.top)
+                scroll.setContentOffset(CGPoint(x: (p.dx ?? 0) - inset.left, y: (p.dy ?? 0) - inset.top), animated: smooth)
                 reported[0] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
             }
         case "del":
@@ -1390,6 +1429,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case "button":
             let b = TernButton()
             b.addTarget(self, action: #selector(pressed(_:)), for: .touchUpInside)
+            b.onPress = { [weak self, weak b] on in
+                guard let self, let b, b.node != 0 else { return }
+                _ = self.host?.send(b.node, "tern:active", ["on": on])
+            }
             return b
         case "input":
             let f = TernField()
@@ -1510,23 +1553,24 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             f.textColor = color(s.fg)
             f.placeholder = s.ph
             f.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            f.keyboardType = TernKeys.keyboard(s.kb)
             switch s.it {
-            case "number": f.keyboardType = .decimalPad
-            case "email":
-                f.keyboardType = .emailAddress
+            case "email", "url", "password":
                 f.autocapitalizationType = .none
                 f.autocorrectionType = .no
-                f.textContentType = .username
-            case "url":
-                f.keyboardType = .URL
-                f.autocapitalizationType = .none
-                f.autocorrectionType = .no
-            case "password":
-                f.autocapitalizationType = .none
-                f.autocorrectionType = .no
-                f.textContentType = .password
-            default: f.keyboardType = .default
+            default:
+                let plain = s.kb == "numeric" || s.kb == "decimal" || s.kb == "tel"
+                f.autocapitalizationType = plain ? .none : .sentences
+                f.autocorrectionType = plain || s.ac == "off" ? .no : .default
             }
+            // autocomplete first; the type's guess without one.
+            if s.ac != nil {
+                f.textContentType = TernKeys.content(s.ac)
+            } else {
+                f.textContentType = s.it == "email" ? .username : s.it == "password" ? .password : nil
+            }
+            f.returnKeyType = TernKeys.returnKey(s.ek, .done)
+            f.readOnly = s.ro == true
             f.isSecureTextEntry = s.it == "password"
             // Only a value Go changed: what the user types is already
             // there, and setting it again would move the caret.
@@ -1542,7 +1586,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // As for a text field: only a value Go changed.
             let value = s.s ?? ""
             if a.text != value && a.markedTextRange == nil { a.text = value }
-            a.isEditable = s.off != true
+            a.isEditable = s.off != true && s.ro != true
+            a.keyboardType = TernKeys.keyboard(s.kb)
+            a.returnKeyType = TernKeys.returnKey(s.ek, .default)
+            if s.ac != nil { a.textContentType = TernKeys.content(s.ac) }
             a.updateHint()
         case let sel as TernSelect:
             sel.label.font = host.font(s.f, s.z ?? 16)

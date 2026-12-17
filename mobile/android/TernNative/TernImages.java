@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import ternnative.Ternnative;
+
 /**
  * TernImages loads images for <img>: data: URLs, and http(s) URLs through
  * HttpURLConnection with an HTTP cache on disk (100 MB), decoded off the
@@ -119,9 +121,25 @@ final class TernImages {
             if (meta.endsWith(";base64")) return Base64.decode(payload, Base64.DEFAULT);
             return URLDecoder.decode(payload, "UTF-8").getBytes("UTF-8");
         }
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(30000);
-        c.setReadTimeout(60000);
+        // Redirects are followed here, so that each hop gets the cookies
+        // of where it goes: the app's session only on the app's server.
+        HttpURLConnection c = null;
+        URL u = new URL(url);
+        for (int hops = 0; ; hops++) {
+            c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(30000);
+            c.setReadTimeout(60000);
+            String cookies = Ternnative.imageCookies(u.toString());
+            if (cookies != null && !cookies.isEmpty()) c.setRequestProperty("Cookie", cookies);
+            int code = c.getResponseCode();
+            String to = c.getHeaderField("Location");
+            if (code < 300 || code > 399 || code == 304 || to == null || hops >= 10) break;
+            URL next = new URL(u, to);
+            c.disconnect();
+            if (!"http".equals(next.getProtocol()) && !"https".equals(next.getProtocol())) return null;
+            u = next;
+        }
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];

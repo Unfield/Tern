@@ -19,7 +19,7 @@
 // that URL, TextEncoder and DOMException's stand-ins exist.
 import { Blob, File, FileReader, createObjectURL, fileList, pickedFile, type PickedFile } from './blob.js';
 import { host } from './timers.js';
-import { dispatch, record, setFilePicker, type NativeNode } from './renderer.js';
+import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
 
 const g = globalThis as Record<string, unknown>;
@@ -70,6 +70,8 @@ g.addEventListener = (type: string, fn: Listener | { handleEvent: Listener } | n
 	const list = windowListeners.get(type) ?? [];
 	list.push(f);
 	windowListeners.set(type, list);
+	// Go tells about the page's scrolling only to an app that listens.
+	if (type === 'scroll' && list.length === 1) record([9, documentNode().id, 'scroll']);
 };
 g.removeEventListener = (type: string, fn: Listener) => {
 	const list = windowListeners.get(type);
@@ -79,6 +81,28 @@ g.dispatchEvent = (e: { type: string } & Record<string, unknown>) => {
 	fireWindow(e.type, e);
 	return true;
 };
+
+// The page's scrolling and size, from Go's layout (renderer.ts's measure).
+const page = () => measure(null);
+g.scrollTo = (x?: number | ScrollToOptions, y?: number) => documentNode().scrollTo(x, y);
+g.scroll = g.scrollTo;
+g.scrollBy = (x?: number | ScrollToOptions, y?: number) => documentNode().scrollBy(x, y);
+for (const [name, get] of [
+	['scrollX', () => page()?.sl ?? 0],
+	['scrollY', () => page()?.st ?? 0],
+	['pageXOffset', () => page()?.sl ?? 0],
+	['pageYOffset', () => page()?.st ?? 0],
+	['innerWidth', () => page()?.cw ?? 0],
+	['innerHeight', () => page()?.ch ?? 0],
+] as const) {
+	Object.defineProperty(g, name, { get, configurable: true });
+}
+
+/** The page scrolled (the host told Go): window's scroll listeners hear it. Experimental. */
+export function windowScrolled(): void {
+	fireWindow('scroll');
+	for (const l of [...(documentListeners.get('scroll') ?? [])]) l.fn({ type: 'scroll', target: documentNode(), currentTarget: documentNode(), defaultPrevented: false, preventDefault() {}, stopPropagation() {}, waitUntil() {} } as NativeEvent);
+}
 
 // navigator: languages and the network, from the host.
 

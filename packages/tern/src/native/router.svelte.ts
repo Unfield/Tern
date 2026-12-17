@@ -347,11 +347,14 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 		const state = opts.state ?? {};
 		if (opts.fromAction) markStale(screen);
 		if (!screen) {
-			screen = newScreen(url);
-			await show(screen, payload!, url, state);
-			stack.push(screen);
-			if (tabs.length) record([17, screen.id, stacks.indexOf(stack)]);
-			record([11, screen.id, screen.root.id, url.href]);
+			const s = (screen = newScreen(url));
+			// The screen opens as its page mounts, so that the page's
+			// effects can measure and scroll it.
+			await show(s, payload!, url, state, () => {
+				stack.push(s);
+				if (tabs.length) record([17, s.id, stacks.indexOf(stack)]);
+				record([11, s.id, s.root.id, url.href]);
+			});
 		} else {
 			await show(screen, payload!, url, state);
 		}
@@ -414,7 +417,7 @@ async function loadLayout(i: number): Promise<Component<any>> {
 }
 
 /** Renders a payload on screen s. */
-async function show(s: Screen, p: Payload, url: URL, state: Record<string, unknown>): Promise<void> {
+async function show(s: Screen, p: Payload, url: URL, state: Record<string, unknown>, opening?: () => void): Promise<void> {
 	const m = manifest!;
 	const what = plan(m, p);
 	const ready = useLocale(p.locale);
@@ -450,7 +453,11 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 	s.props.components = components;
 	s.props.data = data;
 	s.props.form = page.form;
-	if (!s.inst) s.inst = mount(Root, { target: s.root as never, renderer, props: s.props } as never);
+	if (!s.inst) {
+		opening?.();
+		s.inst = mount(Root, { target: s.root as never, renderer, props: s.props } as never);
+		if (opening) return;
+	}
 	if (stackOf(s)) record([13, s.id, url.href]);
 }
 

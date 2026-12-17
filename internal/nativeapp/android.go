@@ -651,9 +651,38 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if o == "" {
 		o = "portrait"
 	}
+	// Deep links (mobile.scheme, mobile.links) come to the running
+	// activity (onNewIntent) rather than a new one on another app's task.
+	launch := ""
+	var filters strings.Builder
+	if c.Scheme != "" {
+		fmt.Fprintf(&filters, `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="%s" />
+            </intent-filter>
+`, x(c.Scheme))
+	}
+	if len(c.Links) > 0 && !p.Dev {
+		// App Links: Android checks each domain's assetlinks.json.
+		filters.WriteString(`            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+`)
+		for _, d := range c.Links {
+			fmt.Fprintf(&filters, "                <data android:host=\"%s\" />\n", x(d))
+		}
+		filters.WriteString("            </intent-filter>\n")
+	}
+	if filters.Len() > 0 {
+		launch = "\n            android:launchMode=\"singleTask\""
+	}
 	fmt.Fprintf(&b, `        <activity
             android:name="land.tern.host.TernActivity"
-            android:exported="true"
+            android:exported="true"%s
             android:screenOrientation="%s"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale">
@@ -661,10 +690,10 @@ func (p *Project) androidManifest(icon bool) (string, error) {
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+%s        </activity>
     </application>
 </manifest>
-`, androidOrientations[o])
+`, launch, androidOrientations[o], filters.String())
 	return b.String(), nil
 }
 

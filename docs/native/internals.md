@@ -10,7 +10,7 @@ This page is for working on Tern Native itself, or for debugging an app at the l
 | `packages/tern/src/device/` | `@ternkit/tern/device` as the browser sees it: `haptics`, `pan`, `notifications`, `pushManager`, `nativeModule`, `secureStorage`, and the types of the native-only events. |
 | `internal/native/`, `native/js/` | Tern's JS→Go compiler and the runtime its output runs on; the same pair renders Tern's web pages on the server. Conformance tests against Node are in `internal/native/testdata/conformance/`. |
 | `internal/layout/` | The CSS layout engine: cascade, box tree, block, inline, flex, grid and table layout, positioning, SVG shapes, and the incremental layout (`live.go`) that `mobile` uses. `pdf` uses the same package for pages. |
-| `mobile/` | The Go side of an app: `App` (operations, element tree, layout, views, screens, events, `app.go`, `views.go`), the navigation chrome (`chrome.go`), controls (`controls.go`), gestures (`gestures.go`), the top layer (`layers.go`), accessibility and live regions (`a11y.go`, `live.go`), the host function behind `fetch` and timers (`runtime.go`), device requests and storage (`device.go`), native modules' calls (`modules.go`), notifications and Android's Web Push keys (`notify.go`), the cookie jar (`cookies.go`), memory tuning (`memory.go`), and `Bridge` (`bridge.go`), the string-and-number API gomobile binds. |
+| `mobile/` | The Go side of an app: `App` (operations, element tree, layout, views, screens, events, `app.go`, `views.go`), the navigation chrome (`chrome.go`), controls (`controls.go`), gestures (`gestures.go`), the top layer (`layers.go`), accessibility and live regions (`a11y.go`, `live.go`), the host function behind `fetch` and timers (`runtime.go`), device requests and storage (`device.go`), native modules' calls (`modules.go`), notifications and Android's Web Push keys (`notify.go`), the cookie jar and image cookies (`cookies.go`), the keyboard and scrolling and measuring from script (`scroll.go`), resize and intersection observers (`observe.go`), `:active` and `:focus` (`states.go`), text fields' keyboard hints (`keyboard.go`), deep links (`links.go`), memory tuning (`memory.go`), and `Bridge` (`bridge.go`), the string-and-number API gomobile binds. |
 | `mobile/module/` | The native module API: `Module`, `Setup`, `Ctx` and the registry. Standard library only. |
 | `mobile/modules/` | Tern's own native modules: `securestorage` (Go, `ios/` Swift, `android/` Java). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
@@ -49,6 +49,10 @@ The renderer records what Svelte does as operations, each a kind and a fixed num
 | 19 | 0, what | haptic feedback, or `vibrate:200,100,200` |
 | 20 | id | the refresh that fired on id is done |
 | 21 | id, api, args | ask the host for something only it can do (a position, the clipboard, the share sheet, a file) |
+| 22 | id, spec | scroll: `{k: "to"\|"by", x, y, smooth}` on an element's own scroll view (id 0: the page), or `{k: "into", block, inline, smooth}` to scroll an element into view |
+| 23 | id, start, end | select a text field's text (end −1: to its end) |
+
+Measuring doesn't wait for the next update: `getBoundingClientRect()` and the size getters call the host function (`measure`), and Go applies the operations recorded so far, lays out and answers. `ResizeObserver` and `IntersectionObserver` register with the host function's `observe`; Go checks the observed elements after each layout and scroll and sends `resize` and `intersect` events with the host's tick. A link that opened the app comes the same way, as `open`.
 
 `renderer.ts` has the list as the source of truth; `OP_ARGS` gives each kind's argument count.
 
@@ -61,11 +65,14 @@ The host holds a `Bridge` (`mobile/bridge.go`), whose methods take and return st
 | `Prepare` | As early as possible: runs the bundle's modules on another goroutine while the host sets up its window. |
 | `SetFonts`, `SetServer`, `SetLanguages`, `SetPreferences`, `SetOnline` | Before or during the run: the system fonts and a text-measuring callback, the app's server and data directory, the user's languages, text size, Reduce Motion and contrast, the network. |
 | `Start(width, height, props)` | Mounts the app; returns the first patches. |
-| `Event(id, type, detail)` | A tap, input, change, key, focus or gesture on an element. |
+| `Event(id, type, detail)` | A tap, input, change, key, focus or gesture on an element. `tern:active` with `{"on": true}` or `false` is a finger going down on a tappable view or up (for `:active`). |
 | `Scroll`, `ScrollScreen` | A scroll view's (or a screen's page's) offset changed: views for rows that come into view. |
 | `Tick` | The host's waker fired: timers, responses, device answers and the rest of a long list are delivered. |
 | `Back(id)`, `SelectTab(i)` | The user went back to a screen, or chose a tab. |
 | `SetDark`, `Resize` | The appearance or the viewport changed. |
+| `Keyboard(h)` | The keyboard covers the bottom `h` points of the page (0: it closed): Go lays the page out above it and scrolls the focused field into view. |
+| `OpenURL(url)` | A link opened the app (its scheme, a universal link or an App Link); before `Start`, it is kept until the app mounts. |
+| `ImageCookies(url)` | The `Cookie` header for an image request: the jar's cookies for the URL if it is on the app's server, else empty. The hosts ask on every request and every redirect hop. |
 | `Answer(id, json)`, `Emit(module, event, json)` | A device API or module glue answered a request, or a module's glue sent an event. |
 | `Reload` | The dev host has a new bundle: the app starts over with its screens and scroll offsets kept. |
 | `Stats`, `Memory`, `TrimMemory` | Measurements, and giving memory back when the system asks. |
@@ -101,6 +108,7 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `sx`, `sy`, `cw`, `ch` | A scroll view's axes and its content's size. |
 | `s`, `b`, `f`, `z` | Text and its baseline, font and size; an input's value. |
 | `fg`, `p`, `ph`, `it`, `on` | An input's text color, padding, placeholder, type, and whether a checkbox is checked. |
+| `kb`, `ek`, `ac`, `ro` | A text field's keyboard (from `inputmode` or the type), return key (`enterkeyhint`), autofill field name (`autocomplete`), and `readonly`. |
 | `tap` | The element listens for `click`. |
 | `u`, `fit` | An image's URL and `object-fit`. |
 | `o`, `rg`, `off` | A select's options and selected index, a range's `min max step`, a date's `min max`; a disabled control. |
@@ -125,7 +133,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `shift` | Moves `p`'s children `from` through `to` by `dx`, `dy`: a deleted row moves the rows below it in one patch. |
 | `page` | The page's content size and background, and `n`, the node a pull to refresh of the page fires on. |
 | `reset` | Removes every screen and view: a reload in the dev host, after which the app opens its screens again. |
-| `offset` | Scrolls a scroll view, or the page, to `dx`, `dy` (after a reload). |
+| `offset` | Scrolls a scroll view, or the page, to `dx`, `dy`: after a reload, from script, or for the keyboard. Type `smooth` animates. |
 | `screen` | Opens screen `s` for `url`, pushed on tab `tab`'s stack. |
 | `close` | Closes a screen. |
 | `title` | Sets a screen's title. |
@@ -134,6 +142,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `tabs`, `tab` | Shows the tab bar; shows a tab. |
 | `scheme` | The app is laid out light or dark now; the bars and controls follow. |
 | `focus` | Gives a text field the keyboard, or with type `a11y` moves only the screen reader's focus. |
+| `select` | Selects text field `k`'s text: `arg` is `start end` in UTF-16 offsets, end −1 for its end. |
 | `announce` | A live region's text to announce, `polite` or `assertive`. |
 | `open` | Opens a URL in the system browser. |
 | `haptic`, `vibrate` | Haptic feedback (`light`, `medium`, `heavy`, `selection`, `success`, `warning`, `error`); a vibration pattern. |
@@ -197,7 +206,7 @@ Script steps:
 
 Everything below runs headless with `go test` or Vitest; no simulator is needed.
 
-- **`mobile`.** Incremental layout against full layout; deleting from long lists (a bounded number of patches); windowing a 1000-row list while scrolling; the operation parser; the host function's HTTP and timers against an `httptest` server; cookies kept across runs; images, screens, titles, tabs, bar items, dark mode and controls; gestures, pull to refresh and haptics; the top layer; accessibility, live regions and focus; `Bridge.Reload` keeping scroll offsets and surviving a failing bundle.
+- **`mobile`.** Incremental layout against full layout; deleting from long lists (a bounded number of patches); windowing a 1000-row list while scrolling; the operation parser; the host function's HTTP and timers against an `httptest` server; cookies kept across runs and the cookies image requests get; keyboard avoidance, scrolling and measuring from script, observers; `:active` and `:focus` styles; keyboard hints; deep link paths; images, screens, titles, tabs, bar items, dark mode and controls; gestures, pull to refresh and haptics; the top layer; accessibility, live regions and focus; `Bridge.Reload` keeping scroll offsets and surviving a failing bundle.
 - **`internal/layout`.** Positioning, grid, baselines, inline SVG, `display: contents`, `display-mode: native`, `prefers-color-scheme`, `box-shadow`; `pdf`'s tests check that pages don't change.
 - **`internal/native`.** The compiler against Node on conformance programs, including the fast paths for calls, property caches, `Map` and `Set`.
 - **`mobile/dev`.** The QuickJS engine, errors through source maps, and the dev protocol end to end.

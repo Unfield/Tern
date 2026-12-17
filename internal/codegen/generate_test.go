@@ -415,3 +415,25 @@ func TestGenerateAccess(t *testing.T) {
 		t.Errorf("a prerendered signed-in route: %v", err)
 	}
 }
+
+// TestGenerateAppLinks puts tern.json's mobile.links in the manifest,
+// for kit to serve the files that prove the apps are the site's.
+func TestGenerateAppLinks(t *testing.T) {
+	files := map[string]string{}
+	for k, v := range fixture {
+		files[k] = v
+	}
+	files["tern.json"] = `{"mobile": {"bundleId": "com.example.shelf-app", "links": ["example.com"], "ios": {"team": "ABCDE12345"}, "android": {"certFingerprints": ["14:6D:E9"]}}}`
+	dir := writeFixture(t, files)
+	if _, err := Generate(dir); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "tern.gen.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `&kit.AppLinks{AppleAppIDs: []string{"ABCDE12345.com.example.shelf-app"}, AndroidPackage: "com.example.shelf_app", AndroidFingerprints: []string{"14:6D:E9"}},`
+	if !strings.Contains(string(b), want) {
+		t.Fatalf("no %s in\n%s", want, b)
+	}
+}

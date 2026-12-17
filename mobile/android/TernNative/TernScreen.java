@@ -162,18 +162,12 @@ public final class TernScreen extends FrameLayout {
     /** The views of the screen. */
     public Map<String, View> views() { return views; }
 
-    /** keyboard makes room under the page for the keyboard, px high. */
+    /** keyboard makes room under the page for the keyboard, px high. Go
+     * scrolls the focused field into view (TernHost.keyboard). */
     void keyboard(int px) {
         if (keyboardPx == px) return;
         keyboardPx = px;
         pagePadding();
-        if (px > 0) {
-            View f = findFocus();
-            if (f != null) post(() -> {
-                android.graphics.Rect r = new android.graphics.Rect(0, 0, f.getWidth(), f.getHeight());
-                f.requestRectangleOnScreen(r, false);
-            });
-        }
     }
 
     // Scrolling tells Go when a scroll view has moved far enough that other
@@ -310,15 +304,21 @@ public final class TernScreen extends FrameLayout {
                 break;
             }
             case "offset": {
+                // A reload's offsets, and scrolls from script and for the
+                // keyboard ("smooth" ones animate).
                 int x = (int) Math.round(p.dx * d), y = (int) Math.round(p.dy * d);
+                boolean smooth = "smooth".equals(p.type) && android.animation.ValueAnimator.areAnimatorsEnabled();
                 if (p.k != null && !p.k.isEmpty()) {
                     View v = views.get(p.k);
                     if (v instanceof Scroller) {
-                        v.scrollTo(x, y);
+                        if (smooth && v instanceof ScrollView) ((ScrollView) v).smoothScrollTo(x, y);
+                        else if (smooth && v instanceof android.widget.HorizontalScrollView) ((android.widget.HorizontalScrollView) v).smoothScrollTo(x, y);
+                        else v.scrollTo(x, y);
                         reported.put(((Scroller) v).node(), new float[] {(float) p.dx, (float) p.dy});
                     }
                 } else {
-                    pageScroll.scrollTo(x, scrollY(y));
+                    if (smooth) pageScroll.smoothScrollTo(x, scrollY(y));
+                    else pageScroll.scrollTo(x, scrollY(y));
                     reported.put(0, new float[] {(float) p.dx, (float) p.dy});
                 }
                 break;
@@ -535,6 +535,7 @@ public final class TernScreen extends FrameLayout {
             case "button": {
                 TernButton b = new TernButton(c);
                 b.setOnClickListener(v -> send(b.node, "click"));
+                b.onPress = on -> { if (b.node != 0) send(b.node, "tern:active", "on", on); };
                 return b;
             }
             case "input": {
@@ -836,14 +837,19 @@ public final class TernScreen extends FrameLayout {
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(f.label())) f.setHint(hint);
             pad(f, s);
-            f.setType(s.it);
+            f.setType(s.it, s.kb, s.ac);
+            f.setImeOptions(TernKeys.imeAction(s.ek, EditorInfo.IME_ACTION_DONE));
             f.setEnabled(!s.off);
+            // readonly: it shows its text, takes no focus and no typing.
+            f.setFocusable(!s.ro);
+            f.setFocusableInTouchMode(!s.ro);
             // Only a value Go changed: what the user types is already there,
-            // and setting it again would move the caret.
+            // and setting it again would move the caret. A field not being
+            // edited shows the start of its text, as a browser's does.
             String value = s.s == null ? "" : s.s;
             if (!value.equals(f.getText().toString()) && !composing(f)) {
                 f.setText(value);
-                f.setSelection(value.length());
+                f.setSelection(f.hasFocus() ? value.length() : 0);
             }
             f.sent = f.getText().toString();
             f.applying = false;
@@ -865,6 +871,13 @@ public final class TernScreen extends FrameLayout {
             a.sent = a.getText().toString();
             a.applying = false;
             a.setEnabled(!s.off);
+            a.setFocusable(!s.ro);
+            a.setFocusableInTouchMode(!s.ro);
+            a.setImeOptions(TernKeys.imeAction(s.ek, EditorInfo.IME_ACTION_UNSPECIFIED));
+            if (s.ac != null) {
+                String fill = TernKeys.autofill(s.ac);
+                if (fill != null) a.setAutofillHints(fill);
+            }
         } else if (v instanceof TernSelect) {
             TernSelect sel = (TernSelect) v;
             sel.paint.setTypeface(host.font(s.f, s.size()));

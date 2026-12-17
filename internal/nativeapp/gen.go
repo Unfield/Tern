@@ -419,6 +419,14 @@ func ScrollScreen(screen, id int, x, y float64) string { return bridge.ScrollScr
 // Resize lays the app out for a new viewport.
 func Resize(width, height float64) string { return bridge.Resize(width, height) }
 
+// Keyboard says that the keyboard covers the bottom h points of the
+// page (0: it closed). It returns the patches.
+func Keyboard(h float64) string { return bridge.Keyboard(h) }
+
+// ImageCookies returns the Cookie header for an image at url: the app's
+// cookies when url is on the app's server, else "". Any thread may call it.
+func ImageCookies(url string) string { return bridge.ImageCookies(url) }
+
 // SetDark says whether the phone is in dark mode: before Start, and
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }
@@ -460,6 +468,11 @@ func SetNotificationPermission(state string) { bridge.SetNotificationPermission(
 // pushsubscriptionchange, body JSON (package mobile's notify.go). Before
 // Start, the app gets it when it starts.
 func Notice(kind, body string) error { return bridge.Notify(kind, body) }
+
+// OpenURL delivers a link that opened the app: its URL scheme, a
+// universal link or an App Link. Before Start, the app gets it when it
+// starts.
+func OpenURL(url string) error { return bridge.OpenURL(url) }
 
 // PushKeys returns the app's Web Push keys ({"p256dh", "auth"}), kept
 // in dir, making them the first time.
@@ -618,6 +631,10 @@ func (p *Project) info(launch bool) (*plist, error) {
 	if len(glue) > 0 {
 		l.set("TernModules", glue)
 	}
+	if c.Scheme != "" {
+		// The app's URL scheme (mobile.scheme): its links open the app.
+		l.set("CFBundleURLTypes", []map[string]any{{"CFBundleURLName": c.BundleID, "CFBundleURLSchemes": []string{c.Scheme}}})
+	}
 	if c.Push.Enabled {
 		// Push (mobile.push): background pushes wake the app, and the host
 		// builds the subscription's endpoint for APNs' environment.
@@ -708,11 +725,22 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	} else {
 		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: \"\"\n")
 	}
-	if p.Config.Push.Enabled {
+	push, links := p.Config.Push.Enabled, len(p.Config.Links) > 0 && !p.Dev
+	if push || links {
+		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
+	}
+	if push {
 		// APNs: the provisioning profile must have the Push Notifications
 		// capability (automatic signing adds it).
-		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
 		fmt.Fprintf(&b, "        aps-environment: %s\n", q(p.Config.Push.Environment))
+	}
+	if links {
+		// Universal links (mobile.links): the profile must have the
+		// Associated Domains capability.
+		b.WriteString("        com.apple.developer.associated-domains:\n")
+		for _, d := range p.Config.Links {
+			fmt.Fprintf(&b, "          - %s\n", q("applinks:"+d))
+		}
 	}
 	b.WriteString("    info:\n      path: Info.plist\n      properties:\n")
 	for _, k := range info.keys {

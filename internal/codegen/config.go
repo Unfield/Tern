@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // ConfigFile is the optional project configuration, shared by the code
@@ -30,10 +31,48 @@ type Config struct {
 		// defaults to true; set it to false to register it yourself.
 		Register *bool `json:"register"`
 	} `json:"serviceWorker"`
+	// Mobile is what the server needs of the Tern Native app's settings
+	// (the rest is package nativeapp's): with mobile.links, kit serves
+	// the files that let the app open the site's links.
+	Mobile MobileLinks `json:"mobile"`
 	// Native is whether tern build compiles the server renderer to Go, so
 	// pages render without the JavaScript engine (ADR 0011). It defaults
 	// to true.
 	Native *bool `json:"native"`
+}
+
+// MobileLinks is the part of tern.json's mobile section that says which
+// apps may open the site's links (docs/native/navigation.md).
+type MobileLinks struct {
+	BundleID string   `json:"bundleId"`
+	Links    []string `json:"links"`
+	IOS      struct {
+		Team string `json:"team"`
+	} `json:"ios"`
+	Android struct {
+		ApplicationID    string   `json:"applicationId"`
+		CertFingerprints []string `json:"certFingerprints"`
+	} `json:"android"`
+}
+
+// AppleAppID is the iOS app's ID (TEAMID.bundleid), or "".
+func (m MobileLinks) AppleAppID() string {
+	if len(m.Links) == 0 || m.IOS.Team == "" || m.BundleID == "" {
+		return ""
+	}
+	return m.IOS.Team + "." + m.BundleID
+}
+
+// AndroidPackage is the Android app's application ID, or "" without
+// fingerprints to prove it.
+func (m MobileLinks) AndroidPackage() string {
+	if len(m.Links) == 0 || len(m.Android.CertFingerprints) == 0 {
+		return ""
+	}
+	if m.Android.ApplicationID != "" {
+		return m.Android.ApplicationID
+	}
+	return strings.ReplaceAll(m.BundleID, "-", "_")
 }
 
 // NativeEnabled reports whether tern build compiles the server renderer

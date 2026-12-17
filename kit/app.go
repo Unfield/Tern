@@ -317,6 +317,11 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 		a.dev.proxy.ServeHTTP(w, r)
 		return
 	}
+	// At the domain's root, whatever the base path: iOS and Android look
+	// there.
+	if a.m.AppLinks != nil && a.m.AppLinks.serve(w, r) {
+		return
+	}
 	if base := a.m.BasePath; base != "" {
 		switch p := r.URL.Path; {
 		case p == base || strings.HasPrefix(p, base+"/"):

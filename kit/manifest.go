@@ -97,6 +97,9 @@ type Manifest struct {
 	OpenAPI []byte
 	// DefaultLocale is the fallback locale; "" picks "en" or the first.
 	DefaultLocale string
+	// AppLinks, from tern.json's mobile.links, are the native apps that
+	// may open the site's links; nil serves no such files.
+	AppLinks *AppLinks
 }
 
 // LayoutDef is a layout directory.

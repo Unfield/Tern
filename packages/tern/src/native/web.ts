@@ -425,6 +425,10 @@ g.document ??= {
 	get documentElement() {
 		return documentNode();
 	},
+	/** The page's scrolling element: scrollTop and scrollTo are the page's. */
+	get scrollingElement() {
+		return documentNode();
+	},
 	get body() {
 		return (body ??= new NativeNode('element', 'body'));
 	},
@@ -498,10 +502,8 @@ for (const [name, tag] of [
 	domClass(name, (n) => n.tag === tag);
 }
 
-// Observers have nothing to observe natively: layout is Go's, and the
-// host shows what is on screen. ResizeObserver and MutationObserver
-// never call back; IntersectionObserver says once that what it observes
-// is visible, so lazy content loads.
+// MutationObserver never calls back: the app's own changes are all
+// there is. ResizeObserver and IntersectionObserver are observers.ts's.
 class NoObserver {
 	observe(): void {}
 	unobserve(): void {}
@@ -510,20 +512,7 @@ class NoObserver {
 		return [];
 	}
 }
-class IntersectionObserver extends NoObserver {
-	#cb: (entries: unknown[], o: IntersectionObserver) => void;
-	constructor(cb: (entries: unknown[], o: IntersectionObserver) => void) {
-		super();
-		this.#cb = cb;
-	}
-	override observe(target?: unknown): void {
-		const entry = { target, isIntersecting: true, intersectionRatio: 1, time: 0 };
-		void Promise.resolve().then(() => this.#cb([entry], this));
-	}
-}
-g.ResizeObserver ??= NoObserver;
 g.MutationObserver ??= NoObserver;
-g.IntersectionObserver ??= IntersectionObserver;
 g.getComputedStyle ??= (el: NativeNode) => el.style;
 // navigator's languages, network and device APIs: webapis.ts.
 g.navigator ??= { userAgent: 'TernNative' };

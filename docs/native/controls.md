@@ -33,7 +33,16 @@ The file input and the pickers it opens are covered in [Device APIs](device-apis
 | `password` | Secure entry, no autocapitalization or autocorrection, password autofill | Hidden text, autofill hint "password" |
 | `tel` | Default keyboard | Phone keypad |
 
-`placeholder` and `disabled` work on every control. `autocomplete`, `inputmode` and `enterkeyhint` are not read yet: the keyboard follows `type` only. iOS shows "Done" on the return key.
+`placeholder` and `disabled` work on every control. These attributes refine what `type` picks:
+
+| Attribute | What it does |
+|---|---|
+| `inputmode` | The keyboard, over the one `type` picks: `numeric` (a number pad), `decimal`, `tel`, `email`, `url`, `search`, `text`, or `none`. On iOS, `numeric`, `decimal` and `tel` also turn off autocapitalization and autocorrection. |
+| `enterkeyhint` | The return key's label: `enter`, `done`, `go`, `next`, `previous` (Android only; iOS shows its default), `search` or `send`. Without it a single-line field shows "Done" (`search` fields show "Search"). |
+| `autocomplete` | What autofill offers: the field name (the last token, such as `current-password` in `section-login current-password`) becomes iOS's text content type and Android's autofill hint, for the common names (`username`, `current-password`, `new-password`, `one-time-code`, `email`, `name` and its parts, addresses, `postal-code`, `tel`, `url`, card fields, `bday`). `off` turns autocorrection off and, on Android, autofill. Names a platform has no type for are ignored. |
+| `readonly` | The field shows its text and doesn't edit: no keyboard comes up. Its value is still posted. |
+
+Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field, and `selectionStart` and `selectionEnd` read back what script set last. A field Go fills shows the start of its text when it isn't being edited.
 
 Hidden inputs (`type="hidden"`) take no space and are posted with their form.
 
@@ -142,6 +151,5 @@ The page's CSS styles the control's box: size, margin, padding, border, `border-
 ## Not supported yet
 
 - `<select multiple>` (it shows as a single select) and `<input type="color">` (it shows as a text field).
-- `autocomplete`, `inputmode` and `enterkeyhint`; `readonly` doesn't stop editing.
 - Built-in validation beyond `required`, and blocking a submit on invalid fields.
-- `setSelectionRange()` and `select()` do nothing.
+- `selectionStart` and `selectionEnd` don't follow what the user selects, only what script set; `setSelectionRange()`'s `direction` is ignored.

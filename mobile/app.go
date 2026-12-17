@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -179,6 +180,10 @@ type App struct {
 	// layerOrder them in the order they opened.
 	layered    map[*html.Node]bool
 	layerOrder []*html.Node
+	// dismissing are the popovers the host asked to close in this
+	// event (a tap outside), and keptOpen those the app kept open.
+	dismissing map[int]bool
+	keptOpen   map[int]bool
 	// byID and labels index elements by id and <label>s by for (a11y.go),
 	// live the live regions and what they last said (live.go), and
 	// lastTap the node the user last clicked.
@@ -214,6 +219,24 @@ type App struct {
 	darkCSS bool
 	// scheme is the scheme the host was last told ("light", "dark").
 	scheme string
+	// keyboard is how much of the page the keyboard covers (Keyboard),
+	// focus the element the host last said has focus, and scrollReqs
+	// the scrolls the next update resolves (scroll.go).
+	keyboard   float64
+	focus      int
+	scrollReqs []scrollReq
+	// scrollOut are offset patches a measurement resolved, for the next
+	// update.
+	scrollOut []Patch
+	// styleActive and styleFocus say the CSS styles :active and :focus
+	// (states.go); pressed and focused are the elements marked so.
+	styleActive, styleFocus bool
+	pressed, focused        int
+	// scriptFocus is the element script focused last, until it blurs.
+	scriptFocus int
+	// observed are the elements ResizeObserver and IntersectionObserver
+	// observe, by the app's key (observe.go).
+	observed map[int]*observation
 
 	Last Timing
 }
@@ -298,14 +321,18 @@ func build(o Options) (*App, error) {
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
+		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake),
 	}
 	a.darkCSS = hasDarkQuery(o.CSS)
+	a.stateStyles(o.CSS)
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
 	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
 	a.rt.media = a.matchMedia
+	a.rt.measure = a.measure
+	a.rt.observe = a.observeCall
 	return a, nil
 }
 
@@ -379,7 +406,6 @@ func (a *App) MountState(props, state string) ([]Patch, error) {
 // whose operations open no screen (an older bundle, tests) gets one
 // screen, with root.
 func (a *App) mount(root int, ops []op) ([]Patch, error) {
-	a.out = a.out[:0]
 	if err := a.apply(ops); err != nil {
 		return nil, err
 	}
@@ -418,8 +444,37 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			}
 		}
 	}
-	if typ == "click" {
+	switch typ {
+	case activeEvent:
+		// A finger went down on a tappable element, or up: only the
+		// styles change.
+		if !a.styleActive {
+			return nil, nil
+		}
+		var d struct{ On bool }
+		_ = json.Unmarshal([]byte(detail), &d)
+		a.setActive(id, d.On)
+		return a.update(), nil
+	case "click":
 		a.lastTap = id
+		a.setActive(id, false)
+	case "focus":
+		a.setFocus(id, a.scriptFocus == id)
+		a.focus = id
+		if a.keyboard > 0 {
+			// Another field while the keyboard is up: it shows above it.
+			a.revealFocus()
+		}
+	case "blur", "focusout":
+		if a.focus == id {
+			a.focus = 0
+		}
+		if a.focused == id {
+			a.setFocus(0, false)
+		}
+		if a.scriptFocus == id {
+			a.scriptFocus = 0
+		}
 	}
 	if typ == "dismiss" {
 		// The host closed the layer: the next sync shows it again if it
@@ -439,6 +494,20 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	return a.after(t, out)
 }
 
+// keepOpen notes the popovers the host asked to close that the app's
+// handlers kept open.
+func (a *App) keepOpen() {
+	for id := range a.dismissing {
+		delete(a.dismissing, id)
+		if n := a.nodes[id]; n != nil && hasAttr(n, popoverAttr) {
+			a.keptOpen[id] = true
+			for _, sc := range a.screens {
+				sc.views.layered = nil // sync the layer again
+			}
+		}
+	}
+}
+
 // after applies the operations a call into the app returned, and those
 // of the promise callbacks that ran after it (flush), and lays out what
 // changed.
@@ -453,9 +522,12 @@ func (a *App) after(t time.Time, out string) ([]Patch, error) {
 	}
 	ops = append(ops, more...)
 	a.Last = Timing{JS: time.Since(t)}
-	a.out = a.out[:0]
+	// a.out keeps what a measurement in the call applied (scroll.go).
 	if err := a.apply(ops); err != nil {
 		return nil, err
+	}
+	if len(a.dismissing) > 0 {
+		a.keepOpen()
 	}
 	return a.update(), nil
 }
@@ -589,8 +661,12 @@ func (a *App) ScrollScreen(screenID, id int, x, y float64) []Patch {
 	if sc == nil {
 		return nil
 	}
+	if old := sc.views.scrolls[id]; old != [2]float64{x, y} {
+		a.scrollEvent(id)
+	}
 	sc.views.scrolled(id, x, y)
 	p := a.sync(sc)
+	a.checkObservers(true)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(p)
 	return p
 }
@@ -979,6 +1055,9 @@ func (a *App) apply(ops []op) error {
 			}
 		case 14:
 			if n := a.nodes[id]; n != nil {
+				// Focus from script shows (:focus-visible).
+				a.scriptFocus = id
+				a.setFocus(id, true)
 				if sc := a.screenOf(n); sc != nil {
 					a.out = append(a.out, Patch{Op: "focus", S: sc.id, Key: elemKey(id)})
 				}
@@ -1002,6 +1081,16 @@ func (a *App) apply(ops []op) error {
 			a.out = append(a.out, a.refreshed(id))
 		case 21:
 			a.out = append(a.out, Patch{Op: "device", N: id, Title: str(2), Arg: str(3)})
+		case 22:
+			a.scrollOp(id, str(2))
+		case 23:
+			// A text field's selection, which the host shows (end -1: to
+			// the end of its text).
+			if n := a.nodes[id]; n != nil {
+				if sc := a.screenOf(n); sc != nil {
+					a.out = append(a.out, Patch{Op: "select", S: sc.id, Key: elemKey(id), Arg: strconv.Itoa(num(2)) + " " + strconv.Itoa(num(3))})
+				}
+			}
 		}
 	}
 	return nil
@@ -1036,6 +1125,16 @@ func (a *App) forget(n *html.Node) {
 	delete(a.ids, n)
 	delete(a.nodes, id)
 	delete(a.listens, id)
+	delete(a.keptOpen, id)
+	if a.focus == id {
+		a.focus = 0
+	}
+	if a.focused == id {
+		a.focused = 0
+	}
+	if a.pressed == id {
+		a.pressed = 0
+	}
 	delete(a.inputs, n)
 	delete(a.titles, n)
 	delete(a.heads, n)
@@ -1114,17 +1213,7 @@ func attr(n *html.Node, k string) (string, bool) {
 // navigation patches of this call (a.out), then each screen's.
 func (a *App) update() []Patch {
 	t := time.Now()
-	// A text field's content is its value or placeholder, so that it is
-	// as tall as a line of its font (a text area as its lines); the
-	// native field draws it.
-	for in := range a.inputs {
-		if c := in.FirstChild; c != nil && c.Type == html.TextNode {
-			if s := fieldText(in); c.Data != s {
-				c.Data = s
-				a.changed(in)
-			}
-		}
-	}
+	a.fieldTexts()
 	var out []Patch
 	if s := a.Scheme(); s != a.scheme && len(a.screens) > 0 {
 		a.scheme = s
@@ -1142,16 +1231,15 @@ func (a *App) update() []Patch {
 	a.focusing = len(focus) > 0
 	a.out = a.out[:0]
 	out = append(out, a.chromePatches()...)
-	for _, id := range a.order {
-		sc := a.screens[id]
-		if sc.dirty {
-			sc.dirty = false
-			sc.frame = sc.live.Lay(sc.root, a.width, a.height)
-		}
-	}
+	a.layoutScreens()
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
 	a.findRefreshers()
+	// Scrolls from script and for the keyboard: the views sync at the
+	// new offsets, which the host gets after the views.
+	a.scrollOut = append(a.scrollOut, a.resolveScrolls()...)
+	offs := a.scrollOut
+	a.scrollOut = nil
 	// Live regions speak after this update's other patches.
 	said := a.announcements()
 	// Every screen syncs: one whose layout didn't change may have
@@ -1167,10 +1255,37 @@ func (a *App) update() []Patch {
 			}
 		}
 	}
+	a.checkObservers(false)
+	out = append(out, offs...)
 	out = append(out, focus...)
 	out = append(out, said...)
 	a.Last.Diff, a.Last.Patches = time.Since(t), len(out)
 	return out
+}
+
+// fieldTexts makes a text field's content its value or placeholder, so
+// that it is as tall as a line of its font (a text area as its lines);
+// the native field draws it.
+func (a *App) fieldTexts() {
+	for in := range a.inputs {
+		if c := in.FirstChild; c != nil && c.Type == html.TextNode {
+			if s := fieldText(in); c.Data != s {
+				c.Data = s
+				a.changed(in)
+			}
+		}
+	}
+}
+
+// layoutScreens lays out the screens that changed.
+func (a *App) layoutScreens() {
+	for _, id := range a.order {
+		sc := a.screens[id]
+		if sc.dirty {
+			sc.dirty = false
+			sc.frame = sc.live.Lay(sc.root, a.width, a.viewH())
+		}
+	}
 }
 
 // sync returns the patches from what the host shows of sc to its layout.
@@ -1348,6 +1463,7 @@ func (a *App) layer(n *html.Node) {
 		return
 	}
 	delete(a.layered, n)
+	delete(a.keptOpen, a.ids[n])
 	if i := slices.Index(a.layerOrder, n); i >= 0 {
 		a.layerOrder = slices.Delete(a.layerOrder, i, i+1)
 	}

@@ -80,6 +80,8 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
 | `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
 | `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage (`github.com/Unfield/Tern/mobile/modules/securestorage`) is always included. |
+| `scheme` | The app's own URL scheme, such as `shelf`: `shelf://books/3` opens the route `/books/3`. Lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not one the system has (`http`, `mailto`, …). See [Deep links](navigation.md#deep-links). |
+| `links` | Web domains whose `https` links open the app at the same path, such as `["example.com", "*.example.com"]`: universal links on iOS (the Associated Domains entitlement) and App Links on Android. The server serves the files that allow it. See [Deep links](navigation.md#deep-links). |
 | `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. See [Notifications and push](notifications.md). Local notifications need no setting. |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
@@ -87,6 +89,7 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 | `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). See [The escape hatch](#the-escape-hatch). |
 | `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](app-stores.md#the-privacy-manifest). |
 | `android.applicationId` | The application ID, if not `bundleId`. Parts of letters, digits and underscores, each starting with a letter. |
+| `android.certFingerprints` | The SHA-256 fingerprints of the certificates that sign the app, such as `14:6D:…:E5`, for App Links: the server lists them in `/.well-known/assetlinks.json`. |
 | `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |
 | `android.sources` | Java files or folders of the app's own. |
 | `android.permissions` | Manifest permissions of the app's own, by full name, such as `android.permission.RECORD_AUDIO`. |

@@ -470,6 +470,11 @@ func checkProfile(p *Profile, c Config, method string, id *Identity, now time.Ti
 			return fmt.Errorf("profile %s has no push entitlement (aps-environment), which mobile.push needs: turn on Push Notifications for the App ID and make the profile again", p.Name)
 		}
 	}
+	if len(c.Links) > 0 {
+		if _, ok := p.Entitlements[associatedDomains]; !ok {
+			return fmt.Errorf("profile %s has no Associated Domains entitlement, which mobile.links needs: turn on Associated Domains for the App ID and make the profile again", p.Name)
+		}
+	}
 	return nil
 }
 
@@ -484,6 +489,11 @@ func checkAutoProfiles(c Config, team, method string, env signingEnv) error {
 		}
 		if c.Push.Enabled {
 			if _, ok := p.Entitlements["aps-environment"]; !ok {
+				continue
+			}
+		}
+		if len(c.Links) > 0 {
+			if _, ok := p.Entitlements[associatedDomains]; !ok {
 				continue
 			}
 		}
@@ -677,3 +687,6 @@ func archiveInfo(archive string) (id, version, build string, err error) {
 	app, _ := m["ApplicationProperties"].(map[string]any)
 	return plistString(app, "CFBundleIdentifier"), plistString(app, "CFBundleShortVersionString"), plistString(app, "CFBundleVersion"), nil
 }
+
+// associatedDomains is the entitlement universal links need.
+const associatedDomains = "com.apple.developer.associated-domains"

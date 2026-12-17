@@ -244,7 +244,18 @@ public final class TernHost {
         int below = navInset + (tabBar.getVisibility() == View.VISIBLE ? tabBar.getHeight() + tabLine.getHeight() : 0);
         int kb = Math.max(0, imeInset - below);
         for (TernScreen s : screens.values()) s.keyboard(s == shownScreen ? kb : 0);
+        // Go lays the page out above the keyboard and scrolls the focused
+        // field into view. A large title that shows pushes the page down
+        // by its height, which Go's page doesn't count: it covers as much.
+        int told = kb > 0 && shownScreen != null ? kb + shownScreen.headerShown() : kb;
+        if (told != keyboardTold && running && !loading) {
+            keyboardTold = told;
+            apply(Ternnative.keyboard(told / d));
+        }
     }
+
+    /** The keyboard's height as Go was last told, in pixels. */
+    private int keyboardTold;
 
     /** The launch arguments: the "args" extra, split at spaces (as -bench). */
     public List<String> arguments() {
@@ -1292,6 +1303,13 @@ public final class TernHost {
                         s.showBar(p.bar, p.barKey);
                         stack = true;
                     }
+                    break;
+                }
+                case "select": {
+                    // setSelectionRange or select() on a text field.
+                    TernScreen s = screens.get(p.s);
+                    View v = s == null || p.k == null ? null : s.views.get(p.k);
+                    if (v instanceof EditText) TernKeys.select((EditText) v, p.arg);
                     break;
                 }
                 case "focus": {

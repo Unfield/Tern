@@ -256,8 +256,60 @@ func Load(ctx *kit.Ctx) (Data, error) {
 
 In a browser this is an ordinary two-page site. In the app, the Notes tab opens with "Notes" as its large title and a pencil button in the bar; a tap on a note pushes a screen titled "Groceries" (the app's name is dropped from the `<title>`), with the note's `<h1>` in the page and a back button in the bar.
 
+## Deep links
+
+A link from outside the app opens the matching route, both when it launches the app and when the app is already running. Three kinds of link are supported, set in `tern.json`'s `mobile` section:
+
+```json
+{
+  "mobile": {
+    "bundleId": "com.example.shelf",
+    "scheme": "shelf",
+    "links": ["shelf.example.com"],
+    "ios": { "team": "ABCDE12345" },
+    "android": { "certFingerprints": ["14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5"] }
+  }
+}
+```
+
+- **The app's URL scheme** (`scheme`): `shelf://books/3` opens `/books/3`. The build registers it in `Info.plist` (`CFBundleURLTypes`) and as an Android intent filter. Any app or web page can open such a link, so treat what it carries as untrusted input.
+- **Universal links on iOS** (`links`): `https://shelf.example.com/books/3` opens `/books/3` in the app instead of Safari. The release build adds the domains to the Associated Domains entitlement (`applinks:shelf.example.com`); the provisioning profile must allow Associated Domains, which `tern native build` checks. `*.example.com` covers the subdomains.
+- **App Links on Android** (`links`): the same https links, through a verified intent filter (`android:autoVerify="true"`).
+
+The path keeps its query and fragment. A link that comes while the app runs is pushed on the current tab's stack, as `goto()` would. A link that launches the app opens as the first screen of the start tab, in place of the start page.
+
+### What the server must serve
+
+iOS and Android open a domain's links in the app only after the domain says the app may: iOS reads `https://<domain>/.well-known/apple-app-site-association`, Android `https://<domain>/.well-known/assetlinks.json`. A Tern server serves both from the same `tern.json`, at the domain's root, with `Content-Type: application/json` and no redirect:
+
+- `apple-app-site-association` lists the app ID (`mobile.ios.team` and `mobile.bundleId`, as `ABCDE12345.com.example.shelf`) for every path. It is served only when `mobile.ios.team` is set.
+- `assetlinks.json` lists the Android application ID with `mobile.android.certFingerprints`, the SHA-256 fingerprints of the certificates that sign the app. With Play App Signing that is Play's app signing key (Play Console shows it) and, for builds you install yourself, your upload key. It is served only when the fingerprints are set.
+
+If another server answers for the domain (a CDN or a separate marketing site), serve the two files from there with the same content; `curl https://<domain>/.well-known/assetlinks.json` on a running Tern server shows it.
+
+### Handling a link in script
+
+`onOpenURL` from `@ternkit/tern/native` hears a link before the router does. Return `true` to handle it yourself, and the router doesn't navigate:
+
+```ts
+import { onOpenURL } from '@ternkit/tern/native';
+
+onOpenURL(({ url, path }) => {
+	if (path.startsWith('/invite/')) {
+		acceptInvite(path.slice('/invite/'.length));
+		return true;
+	}
+});
+```
+
+A link that came before any listener was registered (the one that launched the app) is delivered to the first listener too.
+
+### In development
+
+`tern native dev` registers the app's scheme on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.
+
 ## Limits
 
-- The router has no fragment navigation: `#id` links do nothing, and `scrollTo` and `scrollIntoView` do nothing yet.
+- The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
 - Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions.
-- A deep link from outside the app (a URL scheme or universal link) isn't supported yet. A tapped notification can open a page: see [Notifications and push](notifications.md).
+- A deep link can't choose its tab or replace the stack: it is pushed on the current tab. A tapped notification can open a page too: see [Notifications and push](notifications.md).

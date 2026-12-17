@@ -12,7 +12,7 @@ Most CSS written for a phone-sized web page works as it is. The rules of thumb:
 - Give images a size (see [Images](images.md)).
 - Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
 - Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
-- Don't rely on `:hover`, `:focus`, transitions or animations other than a spinner (see [Not supported](#not-supported)).
+- Don't rely on `:hover`, transitions or animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)).
 
 ## A screen with a fixed header
 
@@ -141,6 +141,8 @@ Every element that is laid out as a box (a block, a flex or grid item, a table c
 
 Block and inline layout, line breaking, `text-align` (including `justify`), `text-indent`, `vertical-align`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `letter-spacing`, `text-transform`, `text-decoration`, lists (`list-style-type`, `list-style-position`, `<ol>` numbering), and table layout with `border-collapse` and `border-spacing`.
 
+Truncating text: `text-overflow: ellipsis` on a block whose `overflow` isn't `visible` ends a line that doesn't fit with "…" (with `white-space: nowrap`, the one line). `-webkit-line-clamp` (or `line-clamp`) with `display: -webkit-box` keeps that many lines and ends the last with "…". Go does this in layout, so both platforms truncate at the same character.
+
 `display` takes `block`, `inline`, `inline-block`, `flow-root` (as `block`), `list-item`, `flex`, `inline-flex`, `grid`, `inline-grid`, the `table-*` values, `contents` and `none`. Other values starting with `inline` are `inline`.
 
 `display: contents` gives an element no box: its children are laid out as its parent's. A `<dl>` grid with a `<div>` around each term and description works this way.
@@ -189,7 +191,9 @@ Limits: an absolute element whose containing block is a further ancestor of unkn
 
 An element with `overflow: auto` or `scroll` (or `overflow-x`, `overflow-y`) becomes a native scroll view. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a list that scrolls under a fixed header. `overflow: hidden` clips the children. The page itself scrolls when it is taller than the screen.
 
-Scroll views make views only for what is on screen and a screen's height around it: see [Long lists](lists.md). Scrolling from script (`scrollTo`, `scrollBy`, `scrollIntoView`) does nothing yet.
+Scroll views make views only for what is on screen and a screen's height around it: see [Long lists](lists.md).
+
+Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTop` or `scrollLeft` on a scroll view, `window.scrollTo()` and `scrollBy()` for the page, and `element.scrollIntoView()` with `block` and `inline` (`start`, `center`, `end`, `nearest`). `behavior: 'smooth'` animates. `scrollTop`, `scrollHeight` and `clientHeight` read Go's layout, and a scroll from script fires `scroll` as a user's does. The page is laid out above the keyboard, and the focused field scrolls into view when the keyboard opens.
 
 ## Units and values
 
@@ -220,7 +224,15 @@ Type, class, ID and attribute selectors (`=`, `~=`, `|=`, `^=`, `$=`, `*=`), the
 
 State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`) and `:popover-open`. `:link` and `:any-link` match links.
 
-The interactive pseudo-classes `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active` and `:visited` parse but never match. Style the focused field with its native control's own look, or with a class your code sets.
+Interactive pseudo-classes:
+
+- `:active` matches a tappable element (a link, a button, an element with a click listener) while a finger is down on it. Only that element matches, not its ancestors.
+- `:focus` matches the focused element: a text field being edited, or an element script focused.
+- `:focus-visible` matches a focused text field, and an element focused from script. A tapped button doesn't match, as in a browser.
+- `:focus-within` matches the focused element and its ancestors.
+- `:hover` and `:visited` parse but never match.
+
+Go restyles only when the app's CSS uses these, so an app without them pays nothing for them.
 
 `@supports`, `@layer` and `@container` blocks are read without checking their condition: their rules always apply.
 
@@ -288,18 +300,17 @@ An infinite animation whose `@keyframes` rotate the element turns its view nativ
 
 What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
 
-- **Interaction styles:** `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active` and `:visited` never match.
+- **Interaction styles:** `:hover` and `:visited` never match.
 - **Motion:** transitions, and animations other than an infinite rotation. Svelte's `transition:`, `in:`, `out:` and `animate:` directives are removed by the native build.
 - **Positioning:** sticky positioning (`sticky` doesn't stick).
 - **Transforms** other than translations.
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
 - **Boxes:** background images, gradients (the first color shows), `outline`, `filter`, `backdrop-filter`, `clip-path`, `mask`, `aspect-ratio`, `object-position`, more than one shadow.
-- **Text:** `@font-face` web fonts, `text-overflow: ellipsis`, `-webkit-line-clamp`, `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
+- **Text:** `@font-face` web fonts, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
 - **SVG:** `<text>`, `<use>`, gradients, patterns, clip paths, masks, markers and dashes.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
-- **Measuring from script:** `getBoundingClientRect()` returns zeros, `getComputedStyle()` returns the element's inline style, and `ResizeObserver` never calls back. `IntersectionObserver` reports everything it observes as visible once, so lazy content loads.
-- **Scrolling from script:** `scrollTo`, `scrollBy` and `scrollIntoView` do nothing.
+- **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
 - **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).
 
 Android has a few differences of its own in how it draws, such as shadows: see [iOS and Android](platforms.md).

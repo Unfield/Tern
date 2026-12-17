@@ -21,7 +21,7 @@ function element(tag: string): NativeNode {
 }
 
 // Operations as [kind, ...args] lists, from the flat array drain returns.
-const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3];
+const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2];
 function ops(): (string | number)[][] {
 	const flat = drain();
 	const out: (string | number)[][] = [];
@@ -307,13 +307,43 @@ describe('native renderer: top layer and DOM helpers', () => {
 		expect(d instanceof HTMLInputElement).toBe(false);
 	});
 
-	it('accepts scrolling calls without scrolling', () => {
+	it('records scrolls for Go to resolve', () => {
 		const e = element('div');
-		expect(() => {
-			e.scrollTo({ left: 10, behavior: 'smooth' });
-			e.scrollBy(0, 10);
-			e.scrollIntoView();
-		}).not.toThrow();
+		drain();
+		e.scrollTo({ left: 10, behavior: 'smooth' });
+		e.scrollBy(0, 10);
+		e.scrollIntoView();
+		e.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		e.scrollTop = 40;
+		expect(ops()).toEqual([
+			[22, e.id, '{"k":"to","x":10,"smooth":true}'],
+			[22, e.id, '{"k":"by","x":0,"y":10,"smooth":false}'],
+			[22, e.id, '{"k":"into","block":"start","inline":"nearest","smooth":false}'],
+			[22, e.id, '{"k":"into","block":"nearest","inline":"nearest","smooth":true}'],
+			[22, e.id, '{"k":"to","y":40,"smooth":false}'],
+		]);
+	});
+
+	it('measures in Go, after giving it the operations so far', () => {
+		const g = globalThis as Record<string, unknown>;
+		const old = g.__tern_host;
+		const calls: unknown[][] = [];
+		g.__tern_host = (...args: unknown[]) => {
+			calls.push(args);
+			return args[0] === 'measure' ? JSON.stringify({ x: 10, y: 20, w: 100, h: 50, sl: 0, st: 30, sw: 100, sh: 400, cw: 98, ch: 48, ol: 10, ot: 120 }) : undefined;
+		};
+		try {
+			const e = element('div');
+			drain();
+			e.setAttribute('class', 'big');
+			const r = e.getBoundingClientRect();
+			expect(r).toMatchObject({ x: 10, y: 20, top: 20, left: 10, right: 110, bottom: 70, width: 100, height: 50 });
+			expect(calls[0]).toEqual(['measure', e.id, JSON.stringify([7, e.id, 'class', 'big'])]);
+			expect(drain()).toEqual([]);
+			expect([e.scrollTop, e.scrollHeight, e.clientHeight, e.offsetTop]).toEqual([30, 400, 48, 120]);
+		} finally {
+			g.__tern_host = old;
+		}
 	});
 
 	it('validates as the DOM does: a custom error, required, a form', () => {

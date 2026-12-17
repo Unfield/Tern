@@ -224,6 +224,36 @@ func TestConfig(t *testing.T) {
 	if _, err := LoadConfig(dir); err == nil {
 		t.Error("permissions.location 3: no error")
 	}
+	// Deep links: the URL scheme on both, universal links' entitlement,
+	// App Links' verified filter; the dev host takes the scheme only.
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"bundleId": "com.example.shelf", "scheme": "shelf", "links": ["example.com", "*.example.org"]}}`), 0o644)
+	c, err = LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Config = c
+	yml, manifest = genBoth(t, p)
+	for _, want := range []string{`CFBundleURLTypes: [{"CFBundleURLName":"com.example.shelf","CFBundleURLSchemes":["shelf"]}]`, "com.apple.developer.associated-domains:\n          - \"applinks:example.com\"\n          - \"applinks:*.example.org\""} {
+		if !strings.Contains(yml, want) {
+			t.Errorf("project.yml lacks %s:\n%s", want, yml)
+		}
+	}
+	for _, want := range []string{`android:launchMode="singleTask"`, `<data android:scheme="shelf" />`, `<intent-filter android:autoVerify="true">`, `<data android:host="example.com" />`, `<data android:host="*.example.org" />`} {
+		if !strings.Contains(manifest, want) {
+			t.Errorf("manifest lacks %s:\n%s", want, manifest)
+		}
+	}
+	p.Dev = true
+	if yml, manifest := genBoth(t, p); strings.Contains(yml, "associated-domains") || strings.Contains(manifest, "autoVerify") || !strings.Contains(manifest, `android:scheme="shelf"`) {
+		t.Errorf("dev host:\n%s\n%s", yml, manifest)
+	}
+	p.Dev = false
+	for _, bad := range []string{`{"mobile": {"scheme": "https"}}`, `{"mobile": {"scheme": "My App"}}`, `{"mobile": {"links": ["https://example.com"]}}`, `{"mobile": {"links": ["example.com/books"]}}`} {
+		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
+		if _, err := LoadConfig(dir); err == nil {
+			t.Errorf("%s: no error", bad)
+		}
+	}
 	for name, want := range map[string]string{"My Todos": "MyTodos", "2do": "App2do", "äöü": "App", "Todo-App": "TodoApp"} {
 		if got := (Config{Name: name}).ProjectName(); got != want {
 			t.Errorf("ProjectName(%q) = %q, want %q", name, got, want)

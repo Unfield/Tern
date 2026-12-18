@@ -145,6 +145,11 @@ type Options struct {
 	// bar cover, in CSS pixels. Other screens' pages are inside the safe
 	// area: 0 there.
 	SafeArea [4]float64
+	// StatusBar is env(safe-area-inset-top) on a screen without a
+	// navigation bar (data-native-navbar="hidden"), whose page runs
+	// under the status bar from the top of the display: the status bar's
+	// height (with the Dynamic Island's area), in CSS pixels.
+	StatusBar float64
 	// Notifications is the notification permission
 	// (Notification.permission): granted, denied or default ("").
 	Notifications string
@@ -979,10 +984,10 @@ func (a *App) newLive(sc *screen) *layout.Live {
 		ua += nativeUADark
 	}
 	m := a.media(a.dark())
-	if sc != nil && sc.navbar == "transparent" {
-		// The page runs under the bar: env(safe-area-inset-*) says how
-		// much of it the status bar and the bar cover.
-		m.SafeArea = a.opts.SafeArea
+	if sc != nil {
+		// The page runs under the bar or the status bar:
+		// env(safe-area-inset-*) says how much of it they cover.
+		m.SafeArea = a.safeArea(sc.navbar)
 	}
 	lv := layout.NewLiveMedia(a.css, ua, a.fonts, m)
 	lv.Full = a.full

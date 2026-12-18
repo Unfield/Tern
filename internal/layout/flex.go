@@ -18,9 +18,13 @@ type flexItem struct {
 // flex lays out a flex container's items in a content box w wide and
 // returns the content height. cb is the container's containing block
 // width, for its own height.
-func (l *layouter) flex(b *box, x, y, w, cb float64) float64 {
+//
+// minH is the least content height its parent gives it (a flex item's
+// flexed size, a stretched item's cross size): in a column, its items
+// grow and justify within it, as within a min-height.
+func (l *layouter) flex(b *box, x, y, w, cb, minH float64) float64 {
 	if b.st.direction == "column" {
-		return l.flexColumn(b, x, y, w, cb)
+		return l.flexColumn(b, x, y, w, cb, minH)
 	}
 	return l.flexRow(b, x, y, w, cb)
 }
@@ -374,10 +378,21 @@ func justify(mode string, free float64, n int) (start, between float64) {
 	return 0, 0
 }
 
-func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
+func (l *layouter) flexColumn(b *box, x, y, w, cb, minH float64) float64 {
 	st := b.st
 	gap := st.rowGap.of(w)
 	innerH, definite := l.innerHeightOf(b, cb)
+	// Without a height, the container is as tall as its items, but at
+	// least its min-height (or what its parent gives it): the space its
+	// items leave goes to flex-grow and justify-content (CSS Flexbox
+	// 9.2, 9.5), as in a container that height. Its items don't shrink
+	// below their content: the container grows instead.
+	atLeast := false
+	if !definite {
+		if mh := math.Max(innerMinHeight(st, cb), minH); mh > 0 {
+			innerH, atLeast = mh, true
+		}
+	}
 	type colItem struct {
 		b     *box
 		m     edges
@@ -415,7 +430,7 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 		items = append(items, colItem{b: c, m: m, width: bw, off: off})
 	}
 	start, between := 0.0, 0.0
-	if definite {
+	if definite || atLeast {
 		// Grow, shrink and justify within the container's height.
 		used := gap * float64(max(0, len(items)-1))
 		grow := 0.0
@@ -427,7 +442,7 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 			if bs := it.b.st.basis; bs.fixed() {
 				it.h = math.Max(it.h, bs.v)
 			}
-			if _, sized := it.b.st.specHeight(w); l.live != nil && it.b.st.clips() && !sized {
+			if _, sized := it.b.st.specHeight(w); l.live != nil && definite && it.b.st.clips() && !sized {
 				// A scroll container's minimum height is 0, not its
 				// content's.
 				it.fixed = true

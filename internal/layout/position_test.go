@@ -286,3 +286,33 @@ func TestInlineFlexFirstItemBaseline(t *testing.T) {
 		t.Errorf("thumb: %+v, want x %v", th, 36-2-15)
 	}
 }
+
+// TestFlexColumnMinHeight: a column flex container with a min-height
+// and no height is at least that tall, and the room its items leave goes
+// to justify-content and flex-grow, as in browsers; also in a flex:1
+// item that a min-height column grew, and in a stretched row item. The
+// container still grows with content taller than its min-height.
+func TestFlexColumnMinHeight(t *testing.T) {
+	_, f := layPos(t, `
+		.c { display: flex; flex-direction: column }
+		#welcome { justify-content: center; min-height: 200px }
+		#page { min-height: 100vh }
+		#head { height: 20px }
+		#main { flex: 1; justify-content: center }
+		.box { height: 20px }
+		#tall { min-height: 30px; justify-content: flex-end }
+		#row { display: flex; height: 100px }
+		#col { justify-content: center; width: 100px }`,
+		`<div id="welcome" class="c"><div id="w1" class="box"></div></div>
+		<div id="page" class="c"><div id="head"></div><div id="main" class="c"><div id="m1" class="box"></div></div></div>
+		<div id="tall" class="c"><div class="box"></div><div class="box"></div></div>
+		<div id="row"><div id="col" class="c"><div id="r1" class="box"></div></div></div>`)
+	wantBox(t, "welcome", f["welcome"], 0, 0, 400, 200)
+	wantBox(t, "w1", f["w1"], 0, 90, 400, 20)
+	wantBox(t, "page", f["page"], 0, 200, 400, 800)
+	wantBox(t, "main", f["main"], 0, 20, 400, 780)
+	wantBox(t, "m1", f["m1"], 0, 380, 400, 20)
+	wantBox(t, "tall", f["tall"], 0, 1000, 400, 40)
+	wantBox(t, "col", f["col"], 0, 0, 100, 100)
+	wantBox(t, "r1", f["r1"], 0, 40, 100, 20)
+}

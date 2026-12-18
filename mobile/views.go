@@ -72,6 +72,9 @@ type View struct {
 	ScrollY bool    `json:"sy,omitempty"`
 	CW      float64 `json:"cw,omitempty"`
 	CH      float64 `json:"ch,omitempty"`
+	// Overscroll is overscroll-behavior on the block axis: "" (bounce
+	// when the content is larger), contain or none (no bounce).
+	Overscroll string `json:"os,omitempty"`
 	// Text: the text and its baseline; input: the value.
 	Text string  `json:"s,omitempty"`
 	Base float64 `json:"b,omitempty"`
@@ -169,7 +172,10 @@ type View struct {
 //	move   put view K above sibling After in P
 //	shift  move P's children From through To (in their order) by DX, DY
 //	page   the page's content size W by H and background BG; N is the
-//	       node a pull to refresh of the page fires refresh on (0: none)
+//	       node a pull to refresh of the page fires refresh on (0: none);
+//	       Type is how it scrolls: "" when it is taller than the screen,
+//	       bouncing; none without bouncing; contain as ""; hidden not
+//	       at all (overflow-y: hidden on <html> or <body>)
 //	reset  remove every screen and view (a reload)
 //	offset scroll scroll view K (or the page, K "") to DX, DY
 //	screen open screen S, for URL, on top of the others
@@ -276,6 +282,7 @@ type views struct {
 	// refresh is the node a pull to refresh of the page fires on, as
 	// the App found it, and pageRefresh what the host was told.
 	refresh, pageRefresh int
+	pageMode             string
 	out                  []Patch
 	// layers are the top layer's elements the host shows, by node, and
 	// fixed the elements with position: fixed, which are layers too.
@@ -311,6 +318,23 @@ func elemKey(id int) string {
 	return string(strconv.AppendInt(b, int64(id), 10))
 }
 
+// pageScrolls is how the page scrolls, from <html> and <body>: "hidden"
+// (overflow-y: hidden or clip: not at all), "none" (overscroll-behavior:
+// none: no bounce or glow past its ends), "contain", or "" (it scrolls
+// and bounces when it is taller than the screen).
+func pageScrolls(root, body *layout.Frame) string {
+	if root.Look != nil && root.ClipY || body != nil && body.Look != nil && body.ClipY {
+		return "hidden"
+	}
+	if root.Look != nil && root.Overscroll != "" {
+		return root.Overscroll
+	}
+	if body != nil && body.Look != nil {
+		return body.Overscroll
+	}
+	return ""
+}
+
 // sync returns the patches from what the host shows to root.
 func (vs *views) sync(root *layout.Frame) []Patch {
 	vs.out = vs.out[:0]
@@ -319,14 +343,19 @@ func (vs *views) sync(root *layout.Frame) []Patch {
 	}
 	w, h := math.Max(vs.a.width, root.X+root.Extent[2]), root.Y+root.Extent[3]
 	bg := root.Background
-	if bg[3] == 0 && len(root.Kids) > 0 && root.Kids[0].Frame != nil {
+	var body *layout.Frame
+	if len(root.Kids) > 0 && root.Kids[0].Frame != nil {
 		if b := root.Kids[0].Frame; b.Node != nil && b.Node.Data == "body" {
-			bg = b.Background
+			body = b
 		}
 	}
-	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG || vs.refresh != vs.pageRefresh {
-		vs.pageW, vs.pageH, vs.pageBG, vs.pageRefresh = w, h, bg, vs.refresh
-		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg, N: vs.refresh})
+	if bg[3] == 0 && body != nil {
+		bg = body.Background
+	}
+	mode := pageScrolls(root, body)
+	if w != vs.pageW || h != vs.pageH || bg != vs.pageBG || vs.refresh != vs.pageRefresh || mode != vs.pageMode {
+		vs.pageW, vs.pageH, vs.pageBG, vs.pageRefresh, vs.pageMode = w, h, bg, vs.refresh, mode
+		vs.out = append(vs.out, Patch{Op: "page", W: round(w), H: round(h), BG: &bg, N: vs.refresh, Type: mode})
 	}
 	off := vs.scrolls[0]
 	m := vs.margin
@@ -735,6 +764,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 	if f.ScrollX || f.ScrollY {
 		v.Kind = "scroll"
 		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
+		v.Overscroll = f.Overscroll
 		v.CW, v.CH = round(f.ContentW), round(f.ContentH)
 		v.Refresh = vs.a.refreshOf[id]
 	}

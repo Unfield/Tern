@@ -444,7 +444,7 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		}
 		ch = ih
 	case st.isFlex():
-		ch = l.flex(b, cx, cy, cw2, cw)
+		ch = l.flex(b, cx, cy, cw2, cw, math.Max(0, o.minH-bd[Top]-bd[Bottom]-pd[Top]-pd[Bottom]-o.shift))
 	case st.isGrid():
 		ch = l.gridLayout(b, cx, cy, cw2, cw, o)
 	case st.display == dTable:

@@ -26,6 +26,8 @@ final class Spec {
     String be;
     double fd;
     boolean hd, cl, nh, sx, sy;
+    /** overscroll-behavior on the block axis: null, contain or none. */
+    String os;
     /** letter-spacing in points, which the text's width includes. */
     double ls;
     double cw = -1, ch = -1;
@@ -202,6 +204,7 @@ final class Patch {
                 case "ls": s.ls = r.nextDouble(); break;
                 case "sx": s.sx = r.nextBoolean(); break;
                 case "sy": s.sy = r.nextBoolean(); break;
+                case "os": s.os = r.nextString(); break;
                 case "cw": s.cw = r.nextDouble(); break;
                 case "ch": s.ch = r.nextDouble(); break;
                 case "s": s.s = r.nextString(); break;

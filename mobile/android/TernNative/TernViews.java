@@ -943,18 +943,25 @@ final class TernScroll extends ScrollView implements Scroller {
 /** The page's scroll view, with pull to refresh. */
 final class PageScroll extends ScrollView {
     final Gestures.Refresher refresher = new Gestures.Refresher(this);
+    /** overflow-y: hidden on <html> or <body>: the page doesn't scroll. */
+    boolean locked;
 
-    PageScroll(Context c) { super(c); }
+    PageScroll(Context c) {
+        super(c);
+        setOverScrollMode(OVER_SCROLL_IF_CONTENT_SCROLLS);
+    }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
         if (Touches.slider(this, ev)) return false;
-        return refresher.handle(ev) || super.onInterceptTouchEvent(ev);
+        if (refresher.handle(ev)) return true;
+        return !locked && super.onInterceptTouchEvent(ev);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
-        return refresher.handle(ev) || super.onTouchEvent(ev);
+        if (refresher.handle(ev)) return true;
+        return !locked && super.onTouchEvent(ev);
     }
 
     @Override

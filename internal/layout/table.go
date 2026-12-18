@@ -117,7 +117,9 @@ func (l *layouter) colSizes(g *tgrid) colSizes {
 			}
 			mn, mx := l.intrinsic(c.b)
 			st := c.b.st
-			if st.width.u == uPct {
+			if st.width.u == uPct && st.width.add != 0 {
+				// calc() of a percentage and a length: auto.
+			} else if st.width.u == uPct {
 				cs.pct[c.col] = math.Max(cs.pct[c.col], st.width.v)
 			} else if w, ok := st.specWidth(0); ok {
 				cs.fixed[c.col] = math.Max(cs.fixed[c.col], w)

@@ -161,7 +161,7 @@ Styles come from `<style>` elements (Svelte's scoped styles included) and `style
 
 **At-rules:** `@media print` and `@media all` apply, `@media screen` doesn't. `@page` sets the size and margins. `@supports`, `@layer` and `@container` blocks apply as if they weren't there.
 
-**Values:** lengths in `px` (1px = 0.75pt), `pt`, `pc`, `mm`, `cm`, `in`, `em`, `rem`, `%`, and simple `calc()` of absolute lengths; colors as hex, `rgb()`, `hsl()`, names and `transparent`; custom properties with `var()`; `inherit`, `initial` and `unset`.
+**Values:** lengths in `px` (1px = 0.75pt), `pt`, `pc`, `mm`, `cm`, `in`, `em`, `rem`, `%`, and `calc()`, `min()`, `max()` and `clamp()` (any number of terms, `*` and `/` by numbers, nested, percentages mixed with lengths in `calc()`); colors as hex, `rgb()`, `hsl()`, names and `transparent`; custom properties with `var()`; `inherit`, `initial` and `unset`.
 
 | Properties | Notes |
 |---|---|

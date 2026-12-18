@@ -114,7 +114,7 @@ A page that needs the whole screen, such as an editor or a chat, hides the tab b
 </div>
 ```
 
-The bar slides away while such a screen is on top of its stack, together with the push, and comes back when the user goes back to a screen without it (on iOS once the pop has finished). The page gets the bar's room: `vh` and elements fixed at the bottom move down to the screen's bottom edge. Removing the attribute, or any other value, shows the bar again. Browsers ignore it, and an app without tabs has nothing to hide.
+The bar leaves with the screen it was under, as UIKit's `hidesBottomBarWhenPushed` does: on a push it slides away to the side together with the screen that is covered, and on Back it comes back with that screen, following the finger during the edge swipe on iOS (a swipe that is cancelled leaves it hidden). Screens pushed above a screen without the bar don't have it either, until the user goes back below that screen. The new screen is laid out for the room the bar leaves from its first frame: `vh` and elements fixed at the bottom reach down to the screen's bottom edge. Removing the attribute, or any other value, shows the bar again. Browsers ignore it, and an app without tabs has nothing to hide.
 
 The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
 
@@ -125,7 +125,7 @@ A screen has a navigation bar with its title, its back button and its [bar items
 | Value | The screen |
 |---|---|
 | `visible` | Has the bar, as by default. |
-| `hidden` | Has no bar. The page starts under the status bar, and its first `<h1>` stays in the page. Going back still works: the edge swipe on iOS, the Back gesture and button on Android, and `history.back()`. |
+| `hidden` | Has no bar. The page runs up to the top of the display, under the status bar (and the Dynamic Island), as in an app without a bar, and its first `<h1>` stays in the page. Going back still works: the edge swipe on iOS, the Back gesture and button on Android, and `history.back()`. |
 | `transparent` | Has a bar without a background or a title: only the back button and the bar items, over the page, which runs underneath it up to the top of the display. The bar stays transparent when the page scrolls. The page's first `<h1>` stays in the page. |
 
 ```svelte
@@ -142,7 +142,7 @@ A screen has a navigation bar with its title, its back button and its [bar items
 </style>
 ```
 
-`env(safe-area-inset-top)` is how far a transparent bar and the status bar reach into the page; it is `0` on other screens, whose page starts below them. `env(safe-area-inset-right)`, `-bottom` and `-left` are `0`: the page is laid out between the system's bars at the sides and the bottom. In a browser, `env()` takes the browser's own values.
+`env(safe-area-inset-top)` is how far the system's bars reach into the page: on a transparent screen the status bar and the transparent bar, on a hidden one the status bar alone (with the Dynamic Island's area), and `0` on other screens, whose page starts below the bar. A hidden screen's header keeps its text clear of the status bar with `padding-top: env(safe-area-inset-top)`, and its background runs up behind it. The status bar's icons follow the app's appearance (dark icons in light mode). `env(safe-area-inset-right)`, `-bottom` and `-left` are `0`: the page is laid out between the system's bars at the sides and the bottom. In a browser, `env()` takes the browser's own values.
 
 `mobile.navbar` in `tern.json` sets the default for every screen (`visible`, `hidden` or `transparent`; see [App config](app-config.md#keys)), and a screen's attribute overrides it. If a screen has several, the last one in the page wins.
 

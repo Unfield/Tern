@@ -392,8 +392,8 @@ func TestHiddenTabs(t *testing.T) {
 
 // TestNavbar: data-native-navbar="hidden" or "transparent" sends a
 // navbar patch for its screen, keeps the first <h1> in the page (no large
-// title), and a transparent screen's env(safe-area-inset-top) is
-// SetSafeArea's.
+// title), and env(safe-area-inset-top) is SetSafeArea's on a transparent
+// screen and SetStatusBar's on a hidden one.
 func TestNavbar(t *testing.T) {
 	css := testCSS + ` .hero { height: calc(env(safe-area-inset-top) + 100px) }`
 	a, err := build(Options{CSS: css, Width: 390, Height: 600})
@@ -433,7 +433,13 @@ func TestNavbar(t *testing.T) {
 	}
 	a.SetSafeArea(91, 0, 0, 0)
 	if h := heroH(); h != 100 {
-		t.Fatalf("hidden bar: env(safe-area-inset-top) is %v, want 0", h-100)
+		t.Fatalf("hidden bar: env(safe-area-inset-top) is %v, want 0 (no status bar yet)", h-100)
+	}
+	// Without a bar, the page starts at the display's top: the status
+	// bar's height.
+	a.SetStatusBar(54)
+	if h := heroH(); h != 154 {
+		t.Fatalf("hidden bar: env(safe-area-inset-top) is %v, want the status bar's 54", h-100)
 	}
 	step := func(op ...any) []Patch {
 		t.Helper()
@@ -556,5 +562,40 @@ func TestPresented(t *testing.T) {
 	}
 	if a.TopScreen() != 1 {
 		t.Fatalf("top after dismiss: %d", a.TopScreen())
+	}
+}
+
+// TestPageScrolls: the page patch says how the page scrolls, from <html>
+// and <body>: overscroll-behavior none or contain, and overflow-y: hidden
+// (not at all); a scroll view carries its own overscroll-behavior.
+func TestPageScrolls(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body", "style", "overscroll-behavior: none")
+	list := tr.el("div", "class", "list", "style", "overscroll-behavior-y: contain")
+	tr.insert(body, list, 0)
+	tr.op(11, 1, body, "")
+	a, p := buildApp(t, tr, 0, false, 0)
+	mode := func(p []Patch) string {
+		t.Helper()
+		ps := patchesOf(p, "page")
+		if len(ps) == 0 {
+			t.Fatal("no page patch")
+		}
+		return ps[len(ps)-1].Type
+	}
+	if m := mode(p); m != "none" {
+		t.Fatalf("overscroll-behavior: none: page %q", m)
+	}
+	if v := a.Views()[elemKey(list)]; v.Overscroll != "contain" {
+		t.Fatalf("list overscroll %q", v.Overscroll)
+	}
+	from := len(tr.ops)
+	tr.op(7, body, "style", "overflow: hidden")
+	if m := mode(steps(t, a, tr, &from)); m != "hidden" {
+		t.Fatalf("overflow: hidden: page %q", m)
+	}
+	tr.op(7, body, "style", "overflow-x: hidden")
+	if m := mode(steps(t, a, tr, &from)); m != "" {
+		t.Fatalf("overflow-x: hidden: page %q, want it to scroll", m)
 	}
 }

@@ -304,6 +304,11 @@ public final class TernScreen extends FrameLayout {
                 pageBg = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
                 setBackgroundColor(pageBg != 0 ? pageBg : host.background());
                 pageScroll.refresher.node = p.n;
+                // How the page scrolls (overflow-y and overscroll-behavior
+                // of <html> and <body>): not at all when hidden, without
+                // the stretch past its ends with none.
+                pageScroll.locked = "hidden".equals(p.type);
+                pageScroll.setOverScrollMode("none".equals(p.type) || pageScroll.locked ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
                 break;
             }
             case "refreshed": {
@@ -1098,6 +1103,9 @@ public final class TernScreen extends FrameLayout {
                 }
                 r.node = s.rf;
             }
+            // Past its ends only when the content scrolls, and never with
+            // overscroll-behavior: none.
+            v.setOverScrollMode("none".equals(s.os) ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             if (!(v.getTag() instanceof Boolean)) {
                 v.setTag(Boolean.TRUE);
                 v.setOnScrollChangeListener((sv, x, y, ox, oy) -> scrolled(sc.node(), sv));

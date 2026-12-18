@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: pages without a server. A page whose route has no `Load`, actions, layout load or restricting Access rule renders on the device, with `page.params`, `page.route` and `page.url` filled in and no request: offline, on the first start, and in an app with no server at all. `tern gen` writes the route table to `.tern/generated/native-routes.js`, which the native build passes to the router (`createNativeRouter(manifest, { routes })`). Pages that need the server ask it as before. See [Pages without a server](docs/native/navigation.md#pages-without-a-server).
@@ -1032,7 +1034,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.41.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.42.0...HEAD
+[1.42.0]: https://github.com/Unfield/Tern/releases/tag/v1.42.0
 [1.41.0]: https://github.com/Unfield/Tern/releases/tag/v1.41.0
 [1.40.0]: https://github.com/Unfield/Tern/releases/tag/v1.40.0
 [1.39.0]: https://github.com/Unfield/Tern/releases/tag/v1.39.0

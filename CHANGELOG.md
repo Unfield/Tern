@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: a page cache. The app keeps the last data of each page it showed (per URL, query included) in its cache directory, up to 20 MB, and shows it when the server can't be reached, also for the first screen at start, instead of the 503 page. `page.stale` and `page.cachedAt` (from `@ternkit/tern`; always `false` and `null` on the web) say the data is a copy, and a banner says so unless tern.json's `mobile.offlineBanner` is `false`. The page loads again when the phone is back online, every 30 seconds while it shows stale data, and when it is shown again. The cache belongs to one user: it is emptied whenever the cookies the app sends to its server change (signing in or out). See [When the server can't be reached](docs/native/data.md#when-the-server-cant-be-reached).
@@ -927,7 +929,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.36.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/Unfield/Tern/releases/tag/v1.37.0
 [1.36.0]: https://github.com/Unfield/Tern/releases/tag/v1.36.0
 [1.35.0]: https://github.com/Unfield/Tern/releases/tag/v1.35.0
 [1.34.0]: https://github.com/Unfield/Tern/releases/tag/v1.34.0

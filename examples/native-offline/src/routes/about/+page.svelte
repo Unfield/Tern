@@ -58,6 +58,7 @@
 <p>Offline Notes is a Tern app with pages and no Go code: Tern Native renders each page on the device, without asking a server, so it works without a network and on its first start.</p>
 <p class="meta">{page.url.pathname} · route {page.route.id} · {online ? 'online' : 'offline'}</p>
 <p><a href="/notes/nowhere">A note that doesn't exist</a></p>
+<p><a href="/controls">Controls</a></p>
 <p><a href="/missing">A page that doesn't exist</a></p>
 <p><a href="/formats">Numbers and dates in your locale</a></p>
 <p><a href="/compose" data-native-presentation="fullscreen">Write a note, full screen</a></p>

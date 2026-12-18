@@ -1660,8 +1660,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// showBar puts the page's bar items (data-native-bar) into the
     /// navigation bar: buttons, and menus of them.
-    /// retint shows the bar items again in the app's tint.
-    func retint() { showBar(barSpec, force: true) }
+    /// retint shows the bar items again in the app's tint, and the
+    /// switches (the rest follow the window's tint).
+    func retint() {
+        showBar(barSpec, force: true)
+        for case let sw as TernSwitch in views.values { sw.accent = host?.tint }
+    }
 
     func showBar(_ items: [BarSpec], force: Bool = false) {
         guard force || items != barSpec else { return }
@@ -2195,6 +2199,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sel.isEnabled = s.off != true
             sel.setNeedsLayout()
         case let sw as TernSwitch:
+            sw.accent = host.tint
             if sw.isOn != (s.on ?? false) { sw.setOn(s.on ?? false, animated: sw.window != nil) }
             sw.isEnabled = s.off != true
             sw.backgroundColor = nil

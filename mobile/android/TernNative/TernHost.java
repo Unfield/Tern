@@ -324,14 +324,74 @@ public final class TernHost {
     /** The color of the bar's icons and back arrow: the tint, else the text's. */
     private int barTint() { return tint != 0 ? tint : textColor(); }
 
-    /** A context in the app's scheme, for platform controls and menus. */
+    /** A context in the app's scheme, for platform controls and menus:
+     * with the app's tint as its accent where the build has the style
+     * (TernThemed, from mobile.tint), the platform's otherwise. */
     Context themed() {
-        return new ContextThemeWrapper(activity, appDark
+        int t = style(appDark ? "TernThemedDark" : "TernThemed");
+        return new ContextThemeWrapper(activity, t != 0 ? t : appDark
                 ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light);
     }
 
+    /** The theme of dialogs and pickers in the app's scheme, with the
+     * app's tint as their accent (TernDialog, from mobile.tint). */
     int dialogTheme() {
+        int t = style(appDark ? "TernDialogDark" : "TernDialog");
+        if (t != 0) return t;
         return appDark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
+
+    /** tintText gives a text field the app's tint: its cursor, selection
+     * and handles, where the theme (the dev host's) doesn't. */
+    void tintText(android.widget.EditText e) {
+        Object done = e.getTag(TINTED);
+        if (tint == 0 || (done instanceof Integer && (Integer) done == tint)) return;
+        e.setTag(TINTED, tint);
+        android.graphics.drawable.GradientDrawable caret = new android.graphics.drawable.GradientDrawable();
+        caret.setColor(tint);
+        caret.setSize(px(2), px(20));
+        e.setTextCursorDrawable(caret);
+        e.setHighlightColor((tint & 0x00ffffff) | 0x66000000);
+        Drawable l = e.getTextSelectHandleLeft(), r = e.getTextSelectHandleRight(), m = e.getTextSelectHandle();
+        if (l != null) { l = l.mutate(); l.setTint(tint); e.setTextSelectHandleLeft(l); }
+        if (r != null) { r = r.mutate(); r.setTint(tint); e.setTextSelectHandleRight(r); }
+        if (m != null) { m = m.mutate(); m.setTint(tint); e.setTextSelectHandle(m); }
+    }
+
+    /** The tag key of the tint a text field has (tintText). */
+    private static final int TINTED = 0x7e000001;
+
+    /** tintButtons shows a dialog's buttons in the app's tint, after
+     * show(): where the build has no tinted theme (the dev host, which
+     * serves every app), the buttons still take it. */
+    void tintButtons(android.app.AlertDialog d) {
+        if (tint == 0) return;
+        for (int which : new int[] {android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL}) {
+            android.widget.Button b = d.getButton(which);
+            if (b != null) b.setTextColor(tint);
+        }
+    }
+
+    /** tintHeader colors a date picker's header (the date in large) in
+     * the app's tint where the theme doesn't (the dev host). The calendar's
+     * selected day keeps the theme's accent there. */
+    void tintHeader(android.app.Dialog d) {
+        if (tint == 0 || style(appDark ? "TernDialogDark" : "TernDialog") != 0) return;
+        int id = activity.getResources().getIdentifier("date_picker_header", "id", "android");
+        View h = id == 0 ? null : d.findViewById(id);
+        if (h != null) h.setBackgroundColor(tint);
+    }
+
+    private final Map<String, Integer> styles = new HashMap<>();
+
+    /** The build's style name, 0 if it has none. */
+    private int style(String name) {
+        Integer id = styles.get(name);
+        if (id == null) {
+            id = activity.getResources().getIdentifier(name, "style", activity.getPackageName());
+            styles.put(name, id);
+        }
+        return id;
     }
 
     private void colors() {

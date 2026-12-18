@@ -817,7 +817,7 @@ public final class TernScreen extends FrameLayout {
     private void pick(TernSelect sel) {
         if (sel.multiple) {
             boolean[] on = sel.chosen.clone();
-            new android.app.AlertDialog.Builder(getContext(), host.dialogTheme())
+            android.app.AlertDialog multi = new android.app.AlertDialog.Builder(getContext(), host.dialogTheme())
                     .setMultiChoiceItems(sel.labels, on, (dlg, i, checked) -> {
                         on[i] = checked;
                         org.json.JSONArray vs = new org.json.JSONArray();
@@ -827,6 +827,7 @@ public final class TernScreen extends FrameLayout {
                     })
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
+            host.tintButtons(multi);
             return;
         }
         PopupMenu m = new PopupMenu(host.themed(), sel);
@@ -859,11 +860,15 @@ public final class TernScreen extends FrameLayout {
             send(dt.node, "input", "value", v);
             send(dt.node, "change", "value", v);
         };
-        final Runnable time = () -> new TimePickerDialog(getContext(), theme, (tp, h, min) -> {
-            cal.set(Calendar.HOUR_OF_DAY, h);
-            cal.set(Calendar.MINUTE, min);
-            done.run();
-        }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(getContext())).show();
+        final Runnable time = () -> {
+            TimePickerDialog t = new TimePickerDialog(getContext(), theme, (tp, h, min) -> {
+                cal.set(Calendar.HOUR_OF_DAY, h);
+                cal.set(Calendar.MINUTE, min);
+                done.run();
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(getContext()));
+            t.show();
+            host.tintButtons(t);
+        };
         if (dt.type.equals("time")) {
             time.run();
             return;
@@ -879,6 +884,8 @@ public final class TernScreen extends FrameLayout {
         if (lo != null) dlg.getDatePicker().setMinDate(lo.getTime());
         if (hi != null) dlg.getDatePicker().setMaxDate(hi.getTime());
         dlg.show();
+        host.tintButtons(dlg);
+        host.tintHeader(dlg);
     }
 
     /**
@@ -983,6 +990,7 @@ public final class TernScreen extends FrameLayout {
             Px.text(f, host.font(s.f, s.size()), (float) (s.size() * d));
             f.setTextColor(Frames.color(s.fg));
             f.setHintTextColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.45));
+            host.tintText(f);
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(f.label())) f.setHint(hint);
             pad(f, s);
@@ -1007,6 +1015,7 @@ public final class TernScreen extends FrameLayout {
             a.applying = true;
             Px.text(a, host.font(s.f, s.size()), (float) (s.size() * d));
             a.setTextColor(Frames.color(s.fg));
+            host.tintText(a);
             a.setHintTextColor(Frames.color(s.fg[0], s.fg[1], s.fg[2], s.fg[3] * 0.45));
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(a.label())) a.setHint(hint);

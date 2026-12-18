@@ -348,6 +348,7 @@ final class Layers {
         final String[] dest = ok != null && ok[2].equals("destructive") ? ok : null;
         final String[] okA = ok, cancelA = cancel;
         dlg.setOnShowListener(di -> {
+            screen.host.tintButtons(dlg);
             if (dest != null) dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFD32F2F);
             if (okA != null && okA[3].equals("1")) dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             if (cancelA != null && cancelA[3].equals("1")) dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);

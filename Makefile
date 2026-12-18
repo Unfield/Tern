@@ -42,9 +42,21 @@ tidy: ## Tidy go.mod and the examples' go.mod files
 	for d in examples/*/ benchmarks/vs-sveltekit/tern/ website/; do (cd $$d && go mod tidy); done
 
 .PHONY: check
-check: vet lint test ## Run everything CI runs
+check: vet lint test ## Run what CI runs, except the examples' tests (check-examples)
 	go mod tidy -diff
 	for d in examples/*/ benchmarks/vs-sveltekit/tern/ website/; do (cd $$d && go mod tidy -diff) || exit 1; done
+
+.PHONY: check-examples
+check-examples: ## Run the examples' Go tests that CI runs (Tern Native's headless runs; ~3 min)
+	# The examples build with packages/tern's dist: build it from the sources.
+	cd packages/tern && pnpm build >/dev/null
+	# Shelf and the UI gallery: the web app's tests and TestNative, which
+	# runs the app's pages in the native router headless (and, for the
+	# gallery, in both engines). Their tests need the built app.
+	cd examples/shelf && go tool tern build && go test -count=1 ./...
+	cd examples/ui && go tool tern build && go test -count=1 ./...
+	# native-todo: its module and the compiled bundle against QuickJS.
+	cd examples/native-todo && go test -count=1 ./...
 
 .PHONY: ui-snapshots
 ui-snapshots: ## Retake examples/ui's screenshot baselines (Linux only)

@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native, iOS: a tap on a view inside a button, such as the `<span>` of a `display: flex` button or an icon next to its label, clicks the button, as in a browser. The box inside took the touch, and the button never heard it.
+- Tern Native, iOS: a view that turned `pointer-events: none` back on, or one the host reused after an outro, takes touches again; it stayed deaf with every view inside it.
+
 - Tern Native: in `tern native dev`, an app whose module had a top-level `app` (such as `export const app = $state({…})`) failed on its first tick with "the bundle has no global app with tick", on every start. The dev host ran the bundle as a global script, so every top-level name of the app's modules became a global, and the app's `app` replaced the one the host calls. The bundle now runs with a module's scope, as the compiled bundle always did, and the host's global is `__tern_app`.
 - Tern Native: in `tern native dev`, the bundle ran in sloppy mode; it now runs in strict mode, as a module does in a browser and in a release build.
 - Tern Native: in `tern native dev`, `BigInt.asUintN` of a negative BigInt was wrong for 32 bits and more (`BigInt.asUintN(64, -1n)` was `-1n`, a QuickJS bug), which 64-bit arithmetic with BigInts depends on. The dev host replaces it.

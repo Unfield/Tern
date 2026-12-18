@@ -184,7 +184,7 @@ absent:Host-Test im CI
 
 | Step | Does |
 |---|---|
-| `tap:Text`, `tap:Text@N` | Taps the button or link that shows Text (the Nth, from 0). |
+| `tap:Text`, `tap:Text@N` | Taps the button or link that shows Text (the Nth, from 0). On iOS the step fails when a finger on the text would not reach it, such as a view inside the button taking the touch. |
 | `fill:N=text` | Types text into the Nth text field of the screen. |
 | `expect:Text` | Waits until something on the screen reads Text: an element's label, value or hint, as VoiceOver or TalkBack read it, contains it. |
 | `absent:Text` | Waits until nothing reads Text. |

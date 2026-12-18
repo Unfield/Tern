@@ -1119,7 +1119,12 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 nth = n
             }
             if let v = topScreen?.tappable(showing: text, nth) {
-                if let b = v as? TernButton {
+                // Where a finger lands: the text's middle, hit-tested as
+                // UIKit does, so that a view that would take the touch
+                // from the button (a box inside a flex button) fails.
+                if let miss = topScreen?.reaches(text, nth, v) {
+                    missing = miss
+                } else if let b = v as? TernButton {
                     b.sendActions(for: .touchUpInside)
                 } else if let t = v as? TernView {
                     send(t.node, "click")
@@ -1559,6 +1564,30 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
     }
 
+    /// reaches checks that a tap on the middle of the nth text that reads
+    /// text gets to target, the button or box tappable found: nil if it
+    /// does, else what goes wrong. A button (a UIControl) only hears a
+    /// touch that hit-tests to it; a gesture of an ancestor box hears the
+    /// touches of its descendants.
+    func reaches(_ text: String, _ nth: Int, _ target: UIView) -> String? {
+        var seen = 0
+        for l in ordered(TernLabel.self) where l.text?.trimmingCharacters(in: .whitespaces) == text {
+            guard l.isDescendant(of: target) else { continue }
+            if seen < nth {
+                seen += 1
+                continue
+            }
+            guard let window = l.window else { return nil }
+            let p = l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: window)
+            guard let hit = window.hitTest(p, with: nil) else { return "a tap on \(text) hits nothing" }
+            if target is TernButton {
+                return hit === target ? nil : "a tap on \(text) lands on a \(type(of: hit)) in the button, which doesn't get it"
+            }
+            return hit.isDescendant(of: target) ? nil : "a tap on \(text) lands on a \(type(of: hit)) outside it"
+        }
+        return nil
+    }
+
     /// tappable returns the button or tappable box around the text.
     func tappable(showing text: String, _ nth: Int = 0) -> UIView? {
         var seen = 0
@@ -1990,7 +2019,6 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             tappable(img, &img.tap, s.tap ?? false)
         case let b as TernBox:
             tappable(b, &b.tap, s.tap ?? false)
-            b.isUserInteractionEnabled = !b.isRect
         default:
             break
         }
@@ -2000,7 +2028,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let size = sw.intrinsicContentSize
             sw.frame = CGRect(x: s.x + (s.w - size.width) / 2, y: s.y + (s.h - size.height) / 2, width: size.width, height: size.height)
         }
-        if s.nh == true { v.isUserInteractionEnabled = false }
+        // pointer-events: none, and back: a view from the pool, or one
+        // that played an outro, may come with touches off; a label or a
+        // shape never takes them.
+        if let b = v as? TernBox {
+            b.isUserInteractionEnabled = !b.isRect && s.nh != true
+        } else if !(v is TernLabel || v is TernShape) {
+            v.isUserInteractionEnabled = s.nh != true
+        }
         accessibility(v, s)
         gestures(v, s)
     }

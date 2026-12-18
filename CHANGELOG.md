@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: [Stable API](docs/native/api.md), the result of the review before 1.0: every public surface (tern.json's `mobile` section, the `tern native` commands and flags, the module API in Go, Swift and Java, the JavaScript exports, the data attributes, what the server serves) marked stable or internal, and what counts as a breaking change. [Upgrading](docs/native/upgrading.md) takes an app from v1.31.0 to the current API. [Supported versions](docs/native/platforms.md#supported-versions) states the floors (iOS 17, Android 11) and when and how they rise. The roadmap ends with the checklist for dropping "experimental".
@@ -994,7 +996,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.39.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.40.0...HEAD
+[1.40.0]: https://github.com/Unfield/Tern/releases/tag/v1.40.0
 [1.39.0]: https://github.com/Unfield/Tern/releases/tag/v1.39.0
 [1.38.0]: https://github.com/Unfield/Tern/releases/tag/v1.38.0
 [1.37.0]: https://github.com/Unfield/Tern/releases/tag/v1.37.0

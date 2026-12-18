@@ -18,10 +18,11 @@
 //     gives. Sent over HTTP/2 with token authentication (a .p8 key, its key
 //     id and the team id; JWTs signed with ES256).
 //   - FCM: https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>,
-//     the FCM HTTP v1 API with the registration token in the fragment, for
-//     Android apps that register with Firebase themselves (Tern's Android
-//     host doesn't; it uses UnifiedPush, whose endpoints are Web Push).
-//     Sent with a service account's OAuth token.
+//     the FCM HTTP v1 API with the registration token in the fragment,
+//     which Tern Native's Android host gives when the app is built with
+//     mobile.android.fcm and Google Play services is on the phone (else
+//     it uses UnifiedPush, whose endpoints are Web Push). Sent with a
+//     service account's OAuth token.
 //   - Web Push, any other https endpoint: browsers' push services and
 //     UnifiedPush distributors (RFC 8030), with VAPID (RFC 8292) and the
 //     message encrypted for the subscription's keys (RFC 8291).
@@ -46,8 +47,8 @@
 // apns-push-type background and priority 5, and the app's push listeners
 // run, also when the app isn't running; the system shows nothing.
 // Background does the same for a message that shows. FCM gets the payload
-// as data (the app's own Firebase code shows it), and the title, body,
-// image and badge as its notification.
+// as a data message, data {"tern": payload}, with no FCM notification:
+// Tern's Android host shows it, as it shows a UnifiedPush message.
 //
 // Endpoints come from browsers, so they are untrusted: Web Push requests go
 // through safehttp, which connects only to public addresses.

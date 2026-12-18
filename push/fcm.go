@@ -118,10 +118,15 @@ func (f *fcmClient) accessToken(ctx context.Context) (string, error) {
 }
 
 // fcmMessage is the FCM HTTP v1 request body for m to the registration
-// token. The payload goes in data, as "tern", for the app's own code; a
-// message with a title is also a notification, which Android shows when
-// the app isn't running. FCM has no actions: the app's code shows those
-// from the payload.
+// token: a data message whose data field "tern" is Tern's payload, with
+// no FCM notification. FCM hands a data message to the app's code
+// whether or not the app is running, and Tern's Android host shows it,
+// with its actions, image, tag and badge, as it shows a UnifiedPush
+// message (a notification message would be shown by FCM itself while the
+// app is in the background, without them). A message with a title goes
+// with high priority, which Android delivers at once, also in Doze; a
+// data-only one (or Urgency Low) with normal priority, which Android may
+// hold back while the phone is idle.
 func fcmMessage(token string, m Message) ([]byte, error) {
 	payload, err := json.Marshal(m.Payload())
 	if err != nil {
@@ -138,23 +143,6 @@ func fcmMessage(token string, m Message) ([]byte, error) {
 		"token":   token,
 		"data":    map[string]string{"tern": string(payload)},
 		"android": android,
-	}
-	if m.Title != "" {
-		n := map[string]string{"title": m.Title, "body": m.Body}
-		if m.Image != "" {
-			n["image"] = m.Image
-		}
-		msg["notification"] = n
-		an := map[string]any{}
-		if m.Tag != "" {
-			an["tag"] = m.Tag
-		}
-		if m.Badge != nil {
-			an["notification_count"] = *m.Badge
-		}
-		if len(an) > 0 {
-			android["notification"] = an
-		}
 	}
 	body, err := json.Marshal(map[string]any{"message": msg})
 	if err != nil {

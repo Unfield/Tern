@@ -85,19 +85,21 @@ func TestFCMMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := got.Message
-	if m.Token != "tok" || m.Notification["image"] != "https://example.com/a.jpg" || m.Notification["title"] != "Neue Nachricht" {
+	// A data message: Tern's host shows it, so FCM gets no notification.
+	if m.Token != "tok" || m.Notification != nil || m.Android.Notification != nil {
 		t.Fatalf("message %s", b)
 	}
-	if m.Android.Priority != "high" || m.Android.CollapseKey != "chat" || m.Android.Notification["tag"] != "chat" || m.Android.Notification["notification_count"] != 4.0 {
+	if m.Android.Priority != "high" || m.Android.CollapseKey != "chat" {
 		t.Fatalf("android %s", b)
 	}
 	var p Payload
-	if err := json.Unmarshal([]byte(m.Data["tern"]), &p); err != nil || len(p.Actions) != 2 || p.Actions[1].Type != "text" || !p.Background {
+	if err := json.Unmarshal([]byte(m.Data["tern"]), &p); err != nil || p.Title != "Neue Nachricht" || p.Image != "https://example.com/a.jpg" ||
+		p.Badge == nil || *p.Badge != 4 || len(p.Actions) != 2 || p.Actions[1].Type != "text" || !p.Background {
 		t.Fatalf("data %q (%v)", m.Data["tern"], err)
 	}
-	// Data-only: no notification, so the app's code gets it.
+	// Data-only: normal priority.
 	b, _ = fcmMessage("tok", Message{Data: "sync"})
-	if strings.Contains(string(b), `"notification"`) || !strings.Contains(string(b), `"tern":"{\"data\":\"sync\"}"`) {
+	if strings.Contains(string(b), `"notification"`) || !strings.Contains(string(b), `"priority":"normal"`) || !strings.Contains(string(b), `"tern":"{\"data\":\"sync\"}"`) {
 		t.Fatalf("data-only %s", b)
 	}
 }

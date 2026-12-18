@@ -449,12 +449,12 @@ func TestFCM(t *testing.T) {
 		t.Fatalf("%d tokens for %d sends", tokens.Load(), sends.Load())
 	}
 	m := got["message"].(map[string]any)
-	if m["token"] != "dev-token-1" || m["notification"].(map[string]any)["title"] != "Hi" {
+	if m["token"] != "dev-token-1" || m["notification"] != nil {
 		t.Fatalf("message %v", m)
 	}
 	var p Payload
 	_ = json.Unmarshal([]byte(m["data"].(map[string]any)["tern"].(string)), &p)
-	if p.URL != "/x" || p.Body != "There" {
+	if p.Title != "Hi" || p.URL != "/x" || p.Body != "There" {
 		t.Fatalf("data %v", m["data"])
 	}
 	status.Store(404)

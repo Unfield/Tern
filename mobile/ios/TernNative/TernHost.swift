@@ -368,6 +368,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if let err { log("system font: \(err.localizedDescription)") }
         if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
             TernnativeSetDataDir(dir.path)
+            TernCrashes.start()
         }
         if let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("tern-pages") {
             TernnativeSetCacheDir(dir.path)
@@ -932,8 +933,12 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     // MARK: Scripts
 
-    /// run runs steps, one a second, as a user would: for screenshots and
-    /// smoke tests (launch argument -TernScript "step;step"). Steps:
+    /// The steps of a script that failed so far (scripts run one at a time).
+    private var scriptFailures = 0
+
+    /// run runs steps, one a second, as a user would: for screenshots,
+    /// smoke tests and tern native test (launch argument -TernScript
+    /// "step;step"). Steps:
     /// fill:N=text types text into the Nth text field of the top screen,
     /// tap:Text taps the button or link that shows Text (tap:Text@1 the
     /// second one), back goes back, tab:N shows tab N, bar:Text taps a
@@ -941,13 +946,34 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// or leading swipe actions of the row that shows Text, refresh pulls
     /// to refresh, scroll:Y scrolls the page to Y (scroll:end to its end),
     /// wait:S waits S seconds more, log:what logs what, ax logs what
-    /// VoiceOver reads on screen, and activate:Label, increment:Label and
+    /// VoiceOver reads on screen, activate:Label, increment:Label and
     /// decrement:Label do what VoiceOver's actions do to the element read
-    /// as Label.
+    /// as Label, expect:Text waits until something on screen reads Text,
+    /// absent:Text until nothing does, and crash:go and crash:host crash
+    /// the app (in Go, in Swift), for crash reports.
+    ///
+    /// A step that finds nothing to act on tries again for up to 10
+    /// seconds, then fails: it logs "script: FAIL …" and the script goes
+    /// on. The last line is "script: done, N failed". Store builds
+    /// (tern native build -release) run no scripts.
     public func run(_ steps: [String]) {
-        guard let step = steps.first else { return }
+        guard TernnativeScripts() else {
+            log("script: ignored in a store build")
+            return
+        }
+        scriptFailures = 0
+        step(steps, since: Date())
+    }
+
+    private func step(_ steps: [String], since: Date) {
+        guard let step = steps.first else {
+            log("script: done, \(scriptFailures) failed")
+            return
+        }
         var delay = 1.0
         let (verb, arg) = step.firstIndex(of: ":").map { (String(step[..<$0]), String(step[step.index(after: $0)...])) } ?? (step, "")
+        // missing is what the step didn't find; it tries again.
+        var missing: String?
         switch verb {
         case "fill":
             let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
@@ -956,7 +982,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 fields[i].text = parts[1]
                 send(fields[i].node, "input", ["value": parts[1]])
             } else {
-                log("script: no field for \(step)")
+                missing = "no field for \(step)"
             }
         case "tap":
             // tap:Text@N: the Nth (from 0) of several.
@@ -972,7 +998,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                     send(t.node, "click")
                 }
             } else {
-                log("script: nothing shows \(arg)")
+                missing = "nothing shows \(arg)"
             }
         case "back":
             currentNav.popViewController(animated: true)
@@ -981,13 +1007,15 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if let tb = tabBar, let i = Int(arg), i < (tb.viewControllers?.count ?? 0) {
                 tb.selectedIndex = i
                 tabBarController(tb, didSelect: tb.viewControllers![i])
+            } else {
+                missing = "no tab \(arg)"
             }
         case "bar":
             // bar:Text taps the bar item, or menu item, that shows Text.
             if let node = topScreen?.barNodes[arg] {
                 send(node, "click")
             } else {
-                log("script: no bar item \(arg)")
+                missing = "no bar item \(arg)"
             }
         case "swipe", "lead":
             // swipe:Text opens the trailing swipe actions of the row that
@@ -995,11 +1023,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if let sw = topScreen?.swipeRow(showing: arg) {
                 sw.open(verb == "swipe" ? -1 : 1)
             } else {
-                log("script: no swipe actions for \(arg)")
+                missing = "no swipe actions for \(arg)"
             }
         case "refresh":
             // refresh pulls the first scroll view (or page) that refreshes.
-            if topScreen?.pullToRefresh() != true { log("script: nothing to refresh") }
+            if topScreen?.pullToRefresh() != true { missing = "nothing to refresh" }
         case "ax":
             // ax logs what VoiceOver reads on screen, in order (TernAccessibility.swift).
             if let w = axRoot { log("ax:\n" + TernHostController.axDump(w)) }
@@ -1017,7 +1045,23 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 default: e.accessibilityDecrement()
                 }
             } else {
-                log("script: nothing reads \(arg)")
+                missing = "nothing reads \(arg)"
+            }
+        case "expect", "absent":
+            // expect:Text waits until an element VoiceOver reads (its
+            // label or value) contains Text; absent:Text until none does.
+            let found = axRoot.map { TernHostController.axReads($0, arg) } ?? false
+            if found != (verb == "expect") {
+                missing = verb == "expect" ? "nothing reads \(arg)" : "still reads \(arg)"
+            }
+        case "crash":
+            // crash:go panics in Go, crash:host stops on a Swift runtime
+            // error: what the crash reports are for.
+            log("script: crashing (\(arg))")
+            if arg == "go" {
+                TernnativeCrash("crash:go from a script")
+            } else {
+                fatalError("crash:host from a script")
             }
         case "wait":
             delay += Double(arg) ?? 1
@@ -1034,8 +1078,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         default:
             log("script: \(arg)")
         }
+        if let missing {
+            if Date().timeIntervalSince(since) < 10 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    self?.step(steps, since: since)
+                }
+                return
+            }
+            scriptFailures += 1
+            log("script: FAIL \(step): \(missing)")
+            if let w = axRoot { log("ax:\n" + TernHostController.axDump(w)) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.run(Array(steps.dropFirst()))
+            self?.step(Array(steps.dropFirst()), since: Date())
         }
     }
 

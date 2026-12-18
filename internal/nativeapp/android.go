@@ -36,6 +36,22 @@ const (
 // which phones and the emulator on Apple silicon run.
 const androidArch = "arm64"
 
+// androidABIs are the ABIs a build may have (-abi), by name, with their
+// GOARCH: x86_64 is for the emulator on Intel and AMD machines, as on CI.
+var androidABIs = map[string]string{"arm64-v8a": "arm64", "x86_64": "amd64"}
+
+// gomobileAndroidTargets is gomobile's -target for p's ABIs.
+func (p *Project) gomobileAndroidTargets() string {
+	if len(p.ABIs) == 0 {
+		return "android/" + androidArch
+	}
+	var ts []string
+	for _, a := range p.ABIs {
+		ts = append(ts, "android/"+androidABIs[a])
+	}
+	return strings.Join(ts, ",")
+}
+
 // AndroidSDK is where the Android tools are.
 type AndroidSDK struct {
 	// Home is the SDK (ANDROID_HOME).
@@ -222,7 +238,7 @@ func spaceFree(dir, prefix string) (string, error) {
 func (t *Tools) runEnv(env []string, dir, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = env
+	cmd.Env = append(append([]string{}, env...), t.path())
 	var out bytes.Buffer
 	if t.Verbose {
 		cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, t.Log), io.MultiWriter(&out, t.Log)
@@ -242,6 +258,9 @@ func (t *Tools) BindAndroid(p *Project, sdk *AndroidSDK) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(aar), 0o755); err != nil {
 		return "", err
 	}
+	if err := t.buildGobind(p); err != nil {
+		return "", err
+	}
 	// 16 KB pages: Google Play requires them of apps for Android 15 and
 	// newer, and phones with 16 KB pages don't load a library aligned to
 	// 4 KB, which the NDK's linker makes by default.
@@ -253,7 +272,7 @@ func (t *Tools) BindAndroid(p *Project, sdk *AndroidSDK) (string, error) {
 	// so the trims after a long list (mobile's memory.go) showed no
 	// effect. The variable is read before any Go code runs, so it is the
 	// binary's default GODEBUG (gobind's own default is empty).
-	err := t.runEnv(sdk.env(), p.Dir, "go", "tool", "gomobile", "bind", "-target", "android/"+androidArch,
+	err := t.runEnv(sdk.env(), p.Dir, "go", "tool", "gomobile", "bind", "-target", p.gomobileAndroidTargets(),
 		"-androidapi", strconv.Itoa(androidMinSDK),
 		"-ldflags", "-extldflags=-Wl,-z,max-page-size=16384 -X=runtime.godebugDefault=madvdontneed=1",
 		"-o", aar, "./"+bindPkg)

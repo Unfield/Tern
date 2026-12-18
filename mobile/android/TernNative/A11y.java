@@ -156,6 +156,27 @@ final class A11y {
         }
     }
 
+    /** reads reports whether TalkBack reads text under v: a node's text,
+     * content description, state or hint contains it (script steps expect and
+     * absent). */
+    static boolean reads(View v, String text) {
+        if (v.getVisibility() != View.VISIBLE) return false;
+        if (v.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
+        if (v.isShown()) {
+            AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+            for (CharSequence c : new CharSequence[] {info.getContentDescription(), info.getText(), info.getStateDescription(), info.getHintText()}) {
+                if (c != null && c.toString().contains(text)) return true;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (reads(g.getChildAt(i), text)) return true;
+            }
+        }
+        return false;
+    }
+
     /** find returns the view under v TalkBack reads as label. */
     static View find(View v, String label) {
         if (v.getVisibility() != View.VISIBLE) return null;

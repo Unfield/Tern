@@ -204,6 +204,19 @@ final class Layers {
         screen.views.remove(key);
     }
 
+    /** windows returns the root views of the sheets and alerts shown,
+     * which are windows of their own (script steps expect and absent). */
+    List<View> windows() {
+        List<View> out = new ArrayList<>();
+        for (Sheet sh : sheets.values()) {
+            if (sh.dialog.isShowing() && sh.dialog.getWindow() != null) out.add(sh.dialog.getWindow().getDecorView());
+        }
+        for (AlertDialog a : alerts.values()) {
+            if (a.isShowing() && a.getWindow() != null) out.add(a.getWindow().getDecorView());
+        }
+        return out;
+    }
+
     /** trapModal hides what is behind the screen's topmost modal dialog
      * from TalkBack, or shows it all again when there is none; it reports
      * whether there is one. */

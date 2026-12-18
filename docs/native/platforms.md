@@ -105,7 +105,7 @@ Only the names listed match; a `.fill` variant that isn't in the table has no ic
 - **Selects** use a `PopupMenu` with radio items rather than iOS's `UIMenu`.
 - **Push** goes through UnifiedPush rather than Firebase, and scheduled notifications are inexact. See [Notifications and push](notifications.md).
 - **Secure storage** doesn't survive a reinstall on Android, by design: its Keystore key is deleted with the app. The iOS Keychain keeps it. See [Secure storage](modules.md#secure-storage).
-- **Architectures.** Only arm64 is built: current phones and emulators on Apple silicon. x86_64 emulators aren't supported.
+- **Architectures.** arm64 is built: current phones and emulators on Apple silicon. `tern native build -abi x86_64` builds for x86_64 emulators (Intel and AMD machines), as `tern native test` does on them; the dev host is arm64 only.
 - **Transforms** have no skew on Android: a `skew()` (or a skewed `matrix()`) is left out, while scale and rotation apply.
 - **Animations** run in a `ValueAnimator` on the main thread; a `slide` resizes its view's clip each frame rather than animating a mask as Core Animation does.
 - **Memory** is reported as the process's PSS, which counts the app's share of the Android runtime and the zygote, so it doesn't compare one to one with iOS's footprint. See [Performance](performance.md).

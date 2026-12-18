@@ -121,7 +121,7 @@ go tool tern native build -android
 adb install -r dist/android/Todos.apk
 ```
 
-The APK is for arm64 (current phones and emulators on Apple silicon; x86_64 emulators aren't supported), with minSdk 30 (Android 11) and targetSdk 36. It is signed with a debug key that Tern makes once with `keytool`, in the user cache: `~/Library/Caches/tern/native/android/debug.keystore` on macOS.
+The APK is for arm64 (current phones and emulators on Apple silicon; `-abi x86_64` adds or picks the x86_64 emulators of Intel and AMD machines), with minSdk 30 (Android 11) and targetSdk 36. It is signed with a debug key that Tern makes once with `keytool`, in the user cache: `~/Library/Caches/tern/native/android/debug.keystore` on macOS.
 
 The application ID is `mobile.bundleId` with `-` as `_` (Android doesn't allow `-`), or `mobile.android.applicationId`. An app on an `http://` server gets `usesCleartextTraffic`.
 

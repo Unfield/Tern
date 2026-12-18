@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
@@ -218,6 +219,9 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 	}
 	b.total = time.Since(t)
 	b.trim.after()
+	if b.opts.CrashReports != "" {
+		go sendCrashes(context.Background(), b.opts.HTTP, b.opts.BaseURL, b.opts.CrashReports, CrashDir(b.opts.DataDir))
+	}
 	return encode(p)
 }
 

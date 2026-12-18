@@ -1,0 +1,5 @@
+# Both reports reach the app (crashes.pending): the Go panic's and the
+# host crash's.
+tap:Gerät
+expect:2 gespeichert
+expect:go: panic: mobile: crash:go from a script

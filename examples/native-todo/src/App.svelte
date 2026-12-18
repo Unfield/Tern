@@ -1,7 +1,7 @@
 <script>
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
-	import { haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
+	import { crashes, haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
@@ -284,6 +284,20 @@
 		if (tab === 'device' && hasNotifications) permission = Notification.permission;
 	});
 
+	// Crash reports of earlier runs (a Go panic, a crash in the host): an
+	// app would send them to its own server and remove them.
+	let crashReports = $state([]);
+	async function loadCrashes() {
+		crashReports = await crashes.pending();
+	}
+	async function clearCrashes() {
+		for (const r of crashReports) await crashes.remove(r.id);
+		await loadCrashes();
+	}
+	$effect(() => {
+		if (tab === 'device') loadCrashes();
+	});
+
 	// A card to drag around (Pointer Events, through pan): it follows the
 	// finger and springs back when let go.
 	let drag = $state({ x: 0, y: 0, v: 0, moving: false });
@@ -373,6 +387,16 @@
 		</main>
 	{:else if tab === 'device'}
 		<main class="scroll device">
+			<section class="card">
+				<h2>Absturzberichte</h2>
+				<p class="value">{crashReports.length} gespeichert</p>
+				{#each crashReports as r (r.id)}
+					<p class="sub">{r.kind}: {r.message}</p>
+				{/each}
+				{#if crashReports.length}
+					<div class="buttons"><button class="action quiet" onclick={clearCrashes}>Berichte löschen</button></div>
+				{/if}
+			</section>
 			<section class="card">
 				<h2>Standort</h2>
 				<p class="value">{where || '–'}</p>

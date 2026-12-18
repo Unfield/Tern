@@ -1,0 +1,21 @@
+# Tern UI's components on the app's server: a form the server checks, a
+# sheet, the tabs.
+expect:Buttons
+tab:3
+tap:Create account
+expect:Name is required.
+fill:0=Ada
+fill:1=ada@example.com
+fill:2=a long enough password
+fill:3=a long enough password
+activate:I accept the terms
+tap:Create account
+absent:Name is required.
+expect:Choose a role.
+tab:2
+tap:Open filters
+expect:Narrow down what the list shows.
+tap:Apply
+absent:Narrow down what the list shows.
+tab:4
+expect:Layout

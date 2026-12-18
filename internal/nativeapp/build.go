@@ -35,6 +35,9 @@ type BuildOptions struct {
 	// BuildNumber, if set, replaces mobile.build (and Android's
 	// versionCode), for CI that numbers its builds.
 	BuildNumber string
+	// ABIs are the Android ABIs the APK has: arm64-v8a (the default) and
+	// x86_64, for the emulator on an Intel or AMD machine, such as CI's.
+	ABIs []string
 }
 
 // BuildResult is what Build made.
@@ -86,6 +89,11 @@ func Build(o BuildOptions) (*BuildResult, error) {
 			return nil, err
 		}
 	}
+	for _, a := range o.ABIs {
+		if _, ok := androidABIs[a]; !ok {
+			return nil, fmt.Errorf("-abi %s: use arm64-v8a or x86_64", a)
+		}
+	}
 	var signing *iosSigning
 	if o.Release {
 		o.Target.Release = true
@@ -132,7 +140,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		fmt.Fprintf(o.Log, " %s\n", ui.Duration(d))
 		return err
 	}
-	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android}
+	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android, Store: o.Release, ABIs: o.ABIs}
 	if o.Target.Android {
 		p.Dir = filepath.Join(o.AppDir, AndroidWorkDir)
 	}
@@ -197,7 +205,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	}
 	if o.Target.Android && o.Release {
 		var aar string
-		if err := step("gomobile bind (android/"+androidArch+")", func() error {
+		if err := step("gomobile bind ("+p.gomobileAndroidTargets()+")", func() error {
 			var err error
 			aar, err = tools.BindAndroid(p, sdk)
 			return err
@@ -215,7 +223,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	}
 	if o.Target.Android {
 		var aar, apk string
-		if err := step("gomobile bind (android/"+androidArch+")", func() error {
+		if err := step("gomobile bind ("+p.gomobileAndroidTargets()+")", func() error {
 			var err error
 			aar, err = tools.BindAndroid(p, sdk)
 			return err

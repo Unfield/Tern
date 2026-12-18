@@ -1,0 +1,16 @@
+# Add a todo, switch tabs, check it is still there.
+expect:Release v1.30 schreiben
+expect:2 offen
+fill:0=Host-Test im CI
+tap:Hinzufügen
+expect:Host-Test im CI
+expect:3 offen
+tap:Formular
+expect:Erinnerungen
+absent:Host-Test im CI
+tap:Todos
+expect:Host-Test im CI
+tap:Erledigt
+absent:Tern Native: Phase 1
+tap:Alle
+expect:Tern Native: Phase 1

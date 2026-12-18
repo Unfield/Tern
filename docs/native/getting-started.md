@@ -32,7 +32,7 @@ Tern builds the APK with the Android SDK's command-line tools, without Gradle or
 | A JDK 17 or newer | `JAVA_HOME`, else what `/usr/libexec/java_home` names | install one (Android Studio's works) and set `JAVA_HOME` |
 | `adb` | the SDK's platform tools | `sdkmanager "platform-tools"` |
 
-Apps run on **arm64** emulators and phones with **Android 11 (API 30)** or newer. x86_64 emulators aren't supported: on Apple silicon, the emulator's system images are arm64 anyway.
+Apps run on **arm64** emulators and phones with **Android 11 (API 30)** or newer. On Apple silicon, the emulator's system images are arm64 too; for an x86_64 emulator (an Intel or AMD machine, such as CI), build with `-abi x86_64`.
 
 `tern native dev -android` doesn't start an emulator. Start one first, from Android Studio's Device Manager or with `emulator -avd NAME`.
 

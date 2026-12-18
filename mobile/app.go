@@ -121,6 +121,11 @@ type Options struct {
 	// Notifications is the notification permission
 	// (Notification.permission): granted, denied or default ("").
 	Notifications string
+	// CrashReports is a path on the app's server, such as
+	// /native/crashes, that Bridge.Start posts the reports of earlier
+	// crashes to (tern.json's mobile.crashReports; crash.go). "" sends
+	// none: the app reads them with crashes.pending().
+	CrashReports string
 }
 
 // HostFonts is a host's text engine: the faces of its system font and a

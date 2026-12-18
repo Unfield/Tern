@@ -51,6 +51,19 @@ When a change to a component is meant to change how it looks, retake the baselin
 
 On Linux, `make ui-snapshots` does the same locally. When a test fails in CI, the `playwright-report-ui` artifact has the expected, actual and diff images.
 
+### Native host tests
+
+The **Native hosts** workflow builds `examples/native-todo`, `examples/shelf` and `examples/ui` for the iOS Simulator (on a macOS runner) and an Android emulator (on Linux, x86_64 with KVM), and drives them through the Swift and Java hosts with `tern native test` and the scripts in each example's `tests/native`. It runs on pull requests, on `main`, and on pushes to branches named `native-*`. It is a workflow of its own because GitHub's macOS runners are scarce: the iOS job can wait in the queue for a long time, and that doesn't hold up CI.
+
+When you change a host (`mobile/ios`, `mobile/android`) or what it shows, run the same tests on your Mac before you push, with a Simulator booted or an emulator running:
+
+```sh
+scripts/native-host-tests.sh ios            # or: ios -sim "iPhone 17"
+scripts/native-host-tests.sh android        # or: android -serial emulator-5554
+```
+
+A failed step logs `script: FAIL` with what VoiceOver or TalkBack read on the screen at that moment; the workflow's `native-hosts-ios` and `native-hosts-android` artifacts have each script's log and a screenshot of where it ended. If a change to an example's screens moves text a script looks for, update the script in the same change. See [Host tests](docs/native/development.md#host-tests).
+
 ## Repository layout
 
 ```

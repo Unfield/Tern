@@ -14,6 +14,7 @@ tern native <command> [options]
 | [`submit`](#tern-native-submit) | Uploads a store build to App Store Connect or Google Play. |
 | [`keystore`](#tern-native-keystore) | Makes an Android upload keystore. |
 | [`bundle`](#tern-native-bundle) | Compiles the native bundle to a Go package, for tests and headless runs. |
+| [`test`](#tern-native-test) | Runs the app's host test scripts on the Simulator or an Android emulator or phone. |
 
 Use `go tool tern`, which runs the Tern version the app's go.mod requires. `npx tern` runs an unrelated npm package.
 
@@ -59,6 +60,7 @@ Builds the app. Without flags: a Release `.app` for the Simulator. See [Release 
 | `-o dir` | see below | Where the output goes. |
 | `-release` | off | A store build: an `.xcarchive` and an exported `.ipa`, or with `-android` a signed `.aab` and `.apk`. |
 | `-build-number n` | `mobile.build` | Replace `mobile.build` (and Android's `versionCode`), such as CI's run number. |
+| `-abi list` | `arm64-v8a` | With `-android`: the ABIs, comma-separated: `arm64-v8a` and `x86_64` (the emulator on an Intel or AMD machine). |
 | `-v` | off | Show the tools' output. |
 
 iOS store builds (`-release`):
@@ -144,6 +146,27 @@ Builds the native bundle with Vite and compiles it to a Go package in `dir`, who
 | Flag | Default | Meaning |
 |---|---|---|
 | `-o dir` | (required) | The Go package's directory. |
+
+## tern native test
+
+```bash
+go tool tern native test [flags] [script.txt ...]
+```
+
+Builds the app as `tern native build` does, installs it fresh on the Simulator (or an Android emulator or phone) and runs each script, `tests/native/*.txt` unless files are named, through the host. See [Host tests](development.md#host-tests).
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-sim name` | the booted iPhone | The Simulator's name or UDID; booted if it isn't. |
+| `-android` | off | Run on an Android emulator or phone (adb) instead. |
+| `-serial s` | the only device | With `-android`: the device's adb serial. |
+| `-app path` | build one | A built `.app` or `.apk` to test. Not a store build: those run no scripts. |
+| `-server url` | `mobile.server` | The app's server. On Android, a server on this machine's loopback is reached from the emulator at `10.0.2.2`, from a phone through `adb reverse`. |
+| `-o dir` | `.tern/native/test` | Where each script's log and screenshot go. |
+| `-timeout d` | `3m` | How long one script may take. |
+| `-v` | off | Show the tools' output and the app's log. |
+
+Exits with 1 when a script fails.
 
 ## Environment variables
 

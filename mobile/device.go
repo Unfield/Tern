@@ -162,8 +162,23 @@ func (e *env) json() string {
 //	"env"                             {"languages": [...], "online": bool, "passkeys": bool}
 //	"media", query                    whether a media query matches
 //	"notify", "permission"            Notification.permission (notify.go)
+//	"crash", "list"                   the pending crash reports, as JSON (crash.go)
+//	"crash", "remove", id             deletes a crash report
 func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
 	switch kind {
+	case "crash":
+		dir := CrashDir(r.dataDir)
+		op, _ := arg(args, 1).(string)
+		if op == "remove" {
+			id, _ := arg(args, 2).(string)
+			return nil, true, RemoveCrash(dir, id)
+		}
+		rs, err := PendingCrashes(dir)
+		if rs == nil {
+			rs = []CrashReport{}
+		}
+		b, _ := json.Marshal(rs)
+		return string(b), true, err
 	case "storage":
 		area, _ := arg(args, 1).(string)
 		op, _ := arg(args, 2).(string)

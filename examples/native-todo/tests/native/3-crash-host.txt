@@ -1,0 +1,6 @@
+# A crash in the host (Swift, Java): the next start turns the Go report
+# into one the app reads; this crash leaves a second.
+tap:Gerät
+expect:1 gespeichert
+expect:go: panic: mobile: crash:go from a script
+crash:host

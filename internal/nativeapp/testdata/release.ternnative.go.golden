@@ -29,7 +29,7 @@ const props = "{\"a\":[1,2]}"
 // -TernServer launch argument overrides (SetServer).
 var server = ""
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: "My Todos", Dir: ""})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: "My Todos", Dir: "", CrashReports: ""})
 
 var dataDir string
 
@@ -94,6 +94,21 @@ func Tick() (string, error) { return bridge.Tick() }
 
 // Back tells the app that the user went back to screen id.
 func Back(id int) (string, error) { return bridge.Back(id) }
+
+// Scripts reports whether the host runs the steps of a -TernScript
+// launch argument (tern native test): not in a store build.
+func Scripts() bool { return true }
+
+// CrashReports turns the crash files of earlier runs into reports and
+// makes a Go panic or fatal error in this run leave one. Call it once,
+// after SetDataDir, with the app's version and build number and the
+// phone's system and model.
+func CrashReports(version, build, osName, device string) error {
+	return mobile.StartCrashReports(mobile.CrashDir(dataDir), mobile.CrashInfo{App: "My Todos", Version: version, Build: build, OS: osName, Device: device})
+}
+
+// Crash panics with message: the crash:go script step.
+func Crash(message string) { mobile.Crash(message) }
 
 // Listener hears that the dev host's bundle changed.
 type Listener interface {

@@ -38,6 +38,9 @@ Commands:
   keystore make an Android upload keystore (-o file)
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
+  test     build the app, install it on the Simulator (or an Android
+           emulator or phone with -android) and run tests/native/*.txt:
+           scripts of taps, typing and checks the host runs
 
 Run tern native <command> -h for its options. See https://tern.land/docs/native/cli.
 `
@@ -61,6 +64,8 @@ func cmdNative(args []string, stdout, stderr io.Writer) int {
 		return cmdNativeSubmit(args[1:], stdout, stderr)
 	case "keystore":
 		return cmdNativeKeystore(args[1:], stdout, stderr)
+	case "test":
+		return cmdNativeTest(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, nativeUsage)
 		return 0
@@ -117,6 +122,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	keystore := fl.String("keystore", "", "-release -android: the upload keystore (default: $TERN_ANDROID_KEYSTORE)")
 	alias := fl.String("key-alias", "", "-release -android: the key's alias (default: $TERN_ANDROID_KEY_ALIAS, else upload)")
 	buildNumber := fl.String("build-number", "", "replace mobile.build (and Android's versionCode), such as CI's run number")
+	abi := fl.String("abi", "", "-android: the ABIs, comma-separated: arm64-v8a (default), x86_64 (the emulator on Intel and AMD machines)")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
@@ -125,6 +131,9 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose, Release: *release, BuildNumber: *buildNumber,
 		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android},
 		IOS:    nativeapp.IOSRelease{Method: *method, Identity: *identity, Profile: *profile, Unsigned: *unsigned, ProvisioningUpdates: *updates},
+	}
+	if *abi != "" {
+		opts.ABIs = strings.Split(*abi, ",")
 	}
 	if *release && *debug {
 		fmt.Fprintln(stderr, "-release builds the Release configuration; leave out -debug")
@@ -344,5 +353,44 @@ func cmdNativeBundle(args []string, stdout, stderr io.Writer) int {
 	for _, pr := range res.Problems {
 		p.Warn("not supported: %s", pr)
 	}
+	return 0
+}
+
+func cmdNativeTest(args []string, stdout, stderr io.Writer) int {
+	fl := flag.NewFlagSet("native test", flag.ContinueOnError)
+	fl.SetOutput(stderr)
+	var o nativeapp.TestOptions
+	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead of the Simulator")
+	fl.StringVar(&o.Simulator, "sim", "", "the Simulator's name or UDID (default: the booted iPhone)")
+	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
+	fl.StringVar(&o.App, "app", "", "a built .app or .apk to test (default: build one, as tern native build does)")
+	fl.StringVar(&o.Server, "server", "", "the app's server, instead of mobile.server")
+	fl.StringVar(&o.Out, "o", "", "where each script's log and screenshot go (default: .tern/native/test)")
+	fl.DurationVar(&o.Timeout, "timeout", 3*time.Minute, "how long one script may take")
+	fl.BoolVar(&o.Verbose, "v", false, "show the tools' output and the app's log")
+	if err := fl.Parse(args); err != nil {
+		return 2
+	}
+	o.AppDir, o.Scripts, o.Log = ".", fl.Args(), stdout
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	t := time.Now()
+	res, err := nativeapp.Test(ctx, o)
+	if err != nil {
+		ui.New(stderr).Error(err)
+		return 1
+	}
+	failed := 0
+	for _, r := range res {
+		if !r.OK() {
+			failed++
+		}
+	}
+	p := ui.New(stdout)
+	if failed > 0 {
+		p.Printf("  %s %d of %d scripts failed in %s\n", p.Red("✗"), failed, len(res), ui.Duration(time.Since(t)))
+		return 1
+	}
+	p.Success("%d scripts passed in %s", len(res), ui.Duration(time.Since(t)))
 	return 0
 }

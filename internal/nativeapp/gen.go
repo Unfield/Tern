@@ -49,6 +49,12 @@ type Project struct {
 	// Modules are the app's native modules (secure storage and
 	// mobile.modules), as ResolveModules and DescribeModules found them.
 	Modules []NativeModule
+	// ABIs are the Android ABIs to build (androidABIs); none is
+	// arm64-v8a.
+	ABIs []string
+	// Store makes a store build (tern native build -release): the host
+	// runs no -TernScript steps.
+	Store bool
 }
 
 // Module is a Go module as go list -m reports it.
@@ -230,7 +236,7 @@ const props = {{.Props}}
 // -TernServer launch argument overrides (SetServer).
 var server = {{.Server}}
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}, CrashReports: {{.CrashReports}}})
 
 var dataDir string
 
@@ -399,6 +405,21 @@ func Back(id int) (string, error) {
 	return host.Back(id)
 }
 {{end}}
+// Scripts reports whether the host runs the steps of a -TernScript
+// launch argument (tern native test): not in a store build.
+func Scripts() bool { return {{.Scripts}} }
+
+// CrashReports turns the crash files of earlier runs into reports and
+// makes a Go panic or fatal error in this run leave one. Call it once,
+// after SetDataDir, with the app's version and build number and the
+// phone's system and model.
+func CrashReports(version, build, osName, device string) error {
+	return mobile.StartCrashReports(mobile.CrashDir(dataDir), mobile.CrashInfo{App: {{.Name}}, Version: version, Build: build, OS: osName, Device: device})
+}
+
+// Crash panics with message: the crash:go script step.
+func Crash(message string) { mobile.Crash(message) }
+
 // Listener hears that the dev host's bundle changed.
 type Listener interface {
 	Changed()
@@ -541,7 +562,7 @@ func (p *Project) bindSource() ([]byte, error) {
 	err := bindTmpl.Execute(&buf, map[string]any{
 		"Dev": p.Dev, "Module": p.ModulePath(), "Props": strconv.Quote(props),
 		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name), "Modules": p.Modules,
-		"Dir": strconv.Quote(p.Config.Dir),
+		"Dir": strconv.Quote(p.Config.Dir), "Scripts": !p.Store, "CrashReports": strconv.Quote(p.Config.CrashReports),
 	})
 	if err != nil {
 		return nil, err

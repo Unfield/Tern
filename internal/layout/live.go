@@ -395,7 +395,7 @@ func (lv *Live) pctHeight(st, parent *style) *style {
 		lv.pcts = map[pctKey]*style{}
 	}
 	d := *st
-	d.height = pt(math.Max(0, st.height.v/100*h))
+	d.height = pt(math.Max(0, st.height.of(h)))
 	lv.pcts[key] = &d
 	return &d
 }

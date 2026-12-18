@@ -32,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `console.log`, `console.warn` and `console.error` went nowhere in a release build, and errors of event handlers only to standard output: see Added.
 - Tern Native: the red error screen of the dev host didn't close on a tap on its text (iOS), or on the space below it (Android).
 - Tern Native's runtime: `Object.freeze` of a typed array with elements throws a `TypeError`, as in browsers, instead of freezing nothing silently.
+- Tern Native and PDFs: `calc()` with more than two terms was dropped in every length property but `top`, `right`, `bottom` and `left`, so `height: calc(100vh - env(safe-area-inset-top, 0px) - 80px)` did nothing while `padding: calc(env(safe-area-inset-top) + 12px)` worked. `calc()` now takes any number of terms, `*` and `/` by numbers, parentheses, nested `calc()`, `min()`, `max()` and `clamp()`, and percentages mixed with lengths (`width: calc(100% - 2rem)`), with `env()` and `var()` anywhere in it.
+- Tern Native and PDFs: a flex column with a `min-height` and no `height` stayed as tall as its content, with its items at the top: `justify-content: center` didn't center, and a `flex: 1` item in a `min-height: 100vh` column didn't grow. The column is now at least its `min-height` and gives the room its items leave to `flex-grow` and `justify-content`, as browsers do; so does a column that is a growing or stretched flex item. PDFs change only where a document has such a column or such a `calc()`.
 
 ## [1.44.0] - 2026-12-18
 

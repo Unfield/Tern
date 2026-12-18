@@ -148,13 +148,14 @@ func TestValues(t *testing.T) {
 	for in, want := range map[string]length{
 		"10px": pt(7.5), "12pt": pt(12), "1in": pt(72), "25.4mm": pt(72), "2em": pt(24), "1.5rem": pt(15),
 		"50%": {v: 50, u: uPct}, "auto": auto, "0": pt(0), "calc(10px + 2pt)": pt(9.5),
+		"calc(50% - 10px)": {v: 50, u: uPct, add: -7.5},
 	} {
 		got, ok := parseLength(in, 12, 10)
-		if !ok || abs(int((got.v-want.v)*1000)) > 1 || got.u != want.u {
+		if !ok || abs(int((got.v-want.v)*1000)) > 1 || got.u != want.u || got.add != want.add {
 			t.Errorf("%s: got %+v, want %+v", in, got, want)
 		}
 	}
-	for _, bad := range []string{"10", "px", "1e999px", "calc(50% - 10px)"} {
+	for _, bad := range []string{"10", "px", "1e999px", "calc(10px - 2)", "calc(10px -2px)", "calc(10px * 2px)", "calc(1px / 0)", "min(10%, 2px)", "calc((1px)"} {
 		if _, ok := parseLength(bad, 12, 12); ok {
 			t.Errorf("%q parsed", bad)
 		}

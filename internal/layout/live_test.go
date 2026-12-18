@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"unsafe"
@@ -96,6 +97,48 @@ func TestEnvSafeArea(t *testing.T) {
 			h0 = a.H
 		} else if a.H != h0+top {
 			t.Errorf("top %v: padded box %v high, %v without", top, a.H, h0)
+		}
+	}
+}
+
+// TestEnvInCalc: env() with a fallback works inside calc() of any number
+// of terms, nested calc(), min(), max() and clamp(), and with vh and
+// percentages, in every length property (a real app's
+// height: calc(100vh - env(safe-area-inset-top, 0px) - 80px) was dropped).
+func TestEnvInCalc(t *testing.T) {
+	css := `body { margin: 0 }
+		.h { height: calc(100vh - env(safe-area-inset-top, 0px) - 80px) }
+		.mn { min-height: calc(50vh - env(safe-area-inset-top, 0px) - 10px) }
+		.mx { height: 900px; max-height: calc(100vh - (env(safe-area-inset-top) + 20px) * 2) }
+		.w { width: calc(100% - env(safe-area-inset-left, 0px) - 2 * 10px); margin-top: calc(env(safe-area-inset-top) / 2 + 1px); height: 1px }
+		.n { height: calc(calc(env(safe-area-inset-top) + 4px) * 2) }
+		.m { height: max(calc(env(safe-area-inset-top) - 100px), min(30px, 2rem + 4px)) }
+		.c { height: clamp(10px, env(safe-area-inset-top) - 1px, 40px) }
+		.f { height: calc(env(unknown, 12px) + env(safe-area-inset-bottom, 9px) - 2px) }
+		.rel { position: relative; height: 100px } .abs { position: absolute; top: calc(env(safe-area-inset-top) - 20px - 1px); left: 0; width: 10px; height: 10px }`
+	src := `<html><body><div class="h"></div><div class="mn"></div><div class="mx"></div><div class="w"></div><div class="n"></div><div class="m"></div><div class="c"></div><div class="f"></div><div class="rel"><div class="abs"></div></div></body></html>`
+	lv := NewLiveMedia(css, "", mustFonts(t), Media{Width: 390, Height: 800, SafeArea: [4]float64{47, 0, 0, 5}})
+	f := lv.Lay(liveDoc(t, src), 390, 800)
+	k := f.Kids[0].Frame.Kids
+	want := []struct {
+		name string
+		got  float64
+		v    float64
+	}{
+		{"height", k[0].Frame.H, 800 - 47 - 80},
+		{"min-height", k[1].Frame.H, 400 - 47 - 10},
+		{"max-height", k[2].Frame.H, 800 - (47+20)*2},
+		{"width", k[3].Frame.W, 390 - 5 - 20},
+		{"margin-top", k[3].Frame.Y - (k[2].Frame.Y + k[2].Frame.H), 47.0/2 + 1},
+		{"nested calc", k[4].Frame.H, (47 + 4) * 2},
+		{"max(min())", k[5].Frame.H, 30},
+		{"clamp", k[6].Frame.H, 40},
+		{"fallbacks", k[7].Frame.H, 12 - 2},
+		{"top", k[8].Frame.Kids[0].Frame.Y, 47 - 21},
+	}
+	for _, w := range want {
+		if math.Abs(w.got-w.v) > 0.01 {
+			t.Errorf("%s: %v, want %v", w.name, w.got, w.v)
 		}
 	}
 }

@@ -1388,49 +1388,18 @@ func (s *style) applySVG(name, v string) {
 }
 
 // parseOffset parses top, right, bottom or left: auto, a length, a
-// percentage, or calc() of a percentage and a length.
+// percentage, or calc() of percentages and lengths.
 func parseOffset(v string, em, rem float64) (offset, bool) {
-	lower := strings.ToLower(strings.TrimSpace(v))
-	if lower == "auto" {
-		return offset{}, true
-	}
-	if l, ok := parseLength(v, em, rem); ok {
-		switch l.u {
-		case uPt:
-			return offset{set: true, abs: l.v}, true
-		case uPct:
-			return offset{set: true, pct: l.v}, true
-		}
-		return offset{}, true
-	}
-	if !strings.HasPrefix(lower, "calc(") || !strings.HasSuffix(lower, ")") {
+	l, ok := parseLength(v, em, rem)
+	switch {
+	case !ok:
 		return offset{}, false
+	case l.u == uPt:
+		return offset{set: true, abs: l.v}, true
+	case l.u == uPct:
+		return offset{set: true, pct: l.v, abs: l.add}, true
 	}
-	// Terms added and subtracted, as calc(100% - 0.14rem - 0.95rem).
-	f := fields(strings.TrimSuffix(strings.TrimPrefix(lower, "calc("), ")"))
-	if len(f)%2 == 0 {
-		return offset{}, false
-	}
-	sum := offset{set: true}
-	for i := 0; i < len(f); i += 2 {
-		t, ok := parseOffset(f[i], em, rem)
-		if !ok || !t.set {
-			return offset{}, false
-		}
-		sign := 1.0
-		if i > 0 {
-			switch f[i-1] {
-			case "+":
-			case "-":
-				sign = -1
-			default:
-				return offset{}, false
-			}
-		}
-		sum.pct += sign * t.pct
-		sum.abs += sign * t.abs
-	}
-	return sum, true
+	return offset{}, true
 }
 
 // positioned reports whether a box is a containing block for absolutely

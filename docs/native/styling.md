@@ -153,6 +153,8 @@ Truncating text: `text-overflow: ellipsis` on a block whose `overflow` isn't `vi
 
 `align-items: baseline` (and `align-self: baseline`) in a row lines up the items' first baselines, so text of different sizes side by side shares a baseline. An item without text uses its bottom margin edge.
 
+A column with a `min-height` and no `height` is as tall as its items, but at least its `min-height`, and the room its items leave goes to `flex-grow` and `justify-content`, as in a browser: `min-height: 100vh; justify-content: center` centers a short page's content on the screen, and a `flex: 1` item takes the rest of a `min-height: 100vh` column. The same holds for a column that is itself a growing flex item or a stretched one. Content taller than the `min-height` makes the column taller.
+
 ### Grid
 
 `display: grid` and `inline-grid`, the same grid as [PDF documents](../pdf.md#grid):
@@ -208,8 +210,8 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 - Lengths: `px`, `pt`, `pc`, `in`, `cm`, `mm`, `q`, `em`, `rem`, `ex`, `ch` and percentages. A CSS pixel is a point on iOS and a dp on Android.
 - `vw`, `vh`, `vmin` and `vmax` are percentages of the area between the system's bars (the safe area), not of the whole display. `height: 100vh` fills it.
 - `rem`, `em` and percentage font sizes follow the phone's text size setting, between 0.8 and 2 times the default; `px` sizes don't. A change while the app runs lays every screen out again (see [Accessibility](accessibility.md#text-size)).
-- `calc()` adds or subtracts two lengths that resolve to points (`calc(2rem + 4px)`), or is a single value; in `top`, `right`, `bottom` and `left` it adds or subtracts any number of terms, percentages included. Multiplication and division are not supported.
-- `min()`, `max()` and `clamp()`; `var()` with fallbacks, also holding a shorthand's value; `inherit`, `initial` and `unset`.
+- `calc()` in every length property: any number of terms added and subtracted, multiplied or divided by numbers, with parentheses and nested `calc()`, `min()`, `max()` and `clamp()`, `vh` and `env()` included, as `calc(100vh - env(safe-area-inset-top, 0px) - 80px)`. Percentages can be mixed with lengths (`calc(100% - 2rem)`).
+- `min()`, `max()` and `clamp()` of lengths, or of percentages (`min(16rem, 100%)` in grid tracks); `var()` with fallbacks, also holding a shorthand's value; `inherit`, `initial` and `unset`.
 - `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`, also inside `calc()`: how far the status bar and a transparent navigation bar reach into the page (see [The navigation bar](navigation.md#the-navigation-bar)). Other `env()` names take their fallback.
 - `width: fit-content`, `min-content` and `max-content` are treated as `auto`.
 

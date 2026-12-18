@@ -1,0 +1,3 @@
+# A panic in Go: the app stops, and leaves a crash report.
+expect:Todos
+crash:go

@@ -1,0 +1,5 @@
+# The app removes the reports it sent (crashes.remove).
+tap:Gerät
+expect:2 gespeichert
+tap:Berichte löschen
+expect:0 gespeichert

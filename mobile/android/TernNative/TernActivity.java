@@ -19,6 +19,8 @@ public class TernActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // First: a crash from here on leaves a report (TernCrashes).
+        TernCrashes.install(this);
         // Edge to edge: the host lays its bars out under the system's.
         getWindow().getDecorView();
         getWindow().setDecorFitsSystemWindows(false);

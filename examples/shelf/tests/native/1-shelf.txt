@@ -1,0 +1,23 @@
+# Against the app's server on an empty database: sign up, save a link,
+# open it, mark it read, go back, search.
+expect:Create an account
+tap:Create an account
+expect:Create account
+fill:0=Ada
+fill:1=ada@example.com
+fill:2=a long enough password
+tap:Create account
+expect:To read
+fill:1=https://go.dev/blog
+fill:2=The Go Blog
+tap:Save
+expect:The Go Blog
+tap:The Go Blog
+expect:Mark as read
+tap:Mark as read
+expect:Mark as unread
+back
+absent:Mark as unread
+tab:1
+fill:0=go
+expect:All results for

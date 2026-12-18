@@ -461,6 +461,7 @@ public final class TernHost {
             log.log("system font: " + e.getMessage());
         }
         Ternnative.setDataDir(new File(activity.getFilesDir(), "tern").getPath());
+        TernCrashes.start(activity);
         Ternnative.setCacheDir(new File(activity.getCacheDir(), "tern-pages").getPath());
         java.util.TimeZone zone = java.util.TimeZone.getDefault();
         Ternnative.setTimeZone(zone.getID(), zone.getOffset(System.currentTimeMillis()) / 1000);
@@ -1487,25 +1488,51 @@ public final class TernHost {
 
     // Scripts.
 
+    /** The steps of the running script that failed so far. */
+    private int scriptFailures;
+
     /**
-     * run runs steps, one a second, as a user would: for screenshots and
-     * smoke tests (the TernScript extra, "step;step"). Steps: fill:N=text
-     * types text into the Nth text field of the top screen, tap:Text taps
-     * the button or link that shows Text (tap:Text@1 the second one), back
-     * goes back, tab:N shows tab N, bar:Text taps a bar item or menu item,
-     * swipe:Text and lead:Text show the trailing or leading swipe actions
-     * of the row that shows Text, refresh pulls to refresh, wait:S waits S
-     * seconds more, log:what logs what, and activate:Label, increment:Label
-     * and decrement:Label do what TalkBack does to the element read as
-     * Label.
+     * run runs steps, one a second, as a user would: for screenshots,
+     * smoke tests and tern native test (the TernScript extra, "step;step").
+     * Steps: fill:N=text types text into the Nth text field of the top
+     * screen, tap:Text taps the button or link that shows Text (tap:Text@1
+     * the second one), back goes back, tab:N shows tab N, bar:Text taps a
+     * bar item or menu item, swipe:Text and lead:Text show the trailing or
+     * leading swipe actions of the row that shows Text, refresh pulls to
+     * refresh, scroll:Y scrolls the page to Y (scroll:end to its end),
+     * wait:S waits S seconds more, log:what logs what, ax logs what
+     * TalkBack reads, activate:Label, increment:Label and decrement:Label
+     * do what TalkBack does to the element read as Label, expect:Text
+     * waits until something on screen reads Text, absent:Text until
+     * nothing does, and crash:go and crash:host crash the app (in Go, in
+     * Java), for crash reports.
+     *
+     * A step that finds nothing to act on tries again for up to 10
+     * seconds, then fails: it logs "script: FAIL ..." and the script goes
+     * on. The last line is "script: done, N failed". Store builds (tern
+     * native build -release) run no scripts.
      */
     public void run(List<String> steps) {
-        if (steps.isEmpty()) return;
+        if (!Ternnative.scripts()) {
+            log.log("script: ignored in a store build");
+            return;
+        }
+        scriptFailures = 0;
+        step(steps, SystemClock.uptimeMillis());
+    }
+
+    private void step(List<String> steps, long since) {
+        if (steps.isEmpty()) {
+            log.log("script: done, " + scriptFailures + " failed");
+            return;
+        }
         String step = steps.get(0);
         double delay = 1.0;
         int colon = step.indexOf(':');
         String verb = colon < 0 ? step : step.substring(0, colon), arg = colon < 0 ? "" : step.substring(colon + 1);
         TernScreen top = topScreen();
+        // missing is what the step didn't find; it tries again.
+        String missing = null;
         switch (verb) {
             case "fill": {
                 String[] parts = arg.split("=", 2);
@@ -1516,7 +1543,7 @@ public final class TernHost {
                 } catch (NumberFormatException ignored) {
                 }
                 if (parts.length == 2 && i >= 0 && i < fields.size()) ((TernField) fields.get(i)).setText(parts[1]);
-                else log.log("script: no field for " + step);
+                else missing = "no field for " + step;
                 break;
             }
             case "tap": {
@@ -1532,7 +1559,7 @@ public final class TernHost {
                 }
                 View v = top == null ? null : top.tappable(text, nth);
                 if (v != null) v.performClick();
-                else log.log("script: nothing shows " + arg);
+                else missing = "nothing shows " + arg;
                 break;
             }
             case "back":
@@ -1541,24 +1568,25 @@ public final class TernHost {
             case "tab":
                 try {
                     selectTab(Integer.parseInt(arg));
-                } catch (NumberFormatException ignored) {
+                } catch (NumberFormatException e) {
+                    missing = "no tab " + arg;
                 }
                 break;
             case "bar": {
                 Integer node = top == null ? null : top.barNodes.get(arg);
                 if (node != null) send(node, "click", null);
-                else log.log("script: no bar item " + arg);
+                else missing = "no bar item " + arg;
                 break;
             }
             case "swipe":
             case "lead": {
                 Gestures.Row r = top == null ? null : top.swipeRow(arg);
                 if (r != null) r.open(verb.equals("swipe") ? -1 : 1);
-                else log.log("script: no swipe actions on " + arg);
+                else missing = "no swipe actions on " + arg;
                 break;
             }
             case "refresh":
-                if (top == null || !top.pullToRefresh()) log.log("script: nothing to refresh");
+                if (top == null || !top.pullToRefresh()) missing = "nothing to refresh";
                 break;
             case "activate":
             case "increment":
@@ -1568,12 +1596,28 @@ public final class TernHost {
                 View v = A11y.find(activity.getWindow().getDecorView(), arg);
                 int action = verb.equals("activate") ? AccessibilityNodeInfo.ACTION_CLICK
                         : verb.equals("increment") ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-                if (v == null || !v.performAccessibilityAction(action, null)) log.log("script: nothing reads " + arg);
+                if (v == null || !v.performAccessibilityAction(action, null)) missing = "nothing reads " + arg;
                 break;
             }
             case "ax":
                 // ax logs what TalkBack reads on screen, in order.
                 log.log("ax:\n" + A11y.dump(activity.getWindow().getDecorView()));
+                break;
+            case "expect":
+            case "absent": {
+                // expect:Text waits until a node TalkBack reads contains
+                // Text; absent:Text until none does.
+                boolean found = A11y.reads(activity.getWindow().getDecorView(), arg);
+                if (top != null) for (View w : top.layers.windows()) found = found || A11y.reads(w, arg);
+                if (found != verb.equals("expect")) missing = verb.equals("expect") ? "nothing reads " + arg : "still reads " + arg;
+                break;
+            }
+            case "crash":
+                // crash:go panics in Go, crash:host throws in Java: what
+                // the crash reports are for.
+                log.log("script: crashing (" + arg + ")");
+                if (arg.equals("go")) Ternnative.crash("crash:go from a script");
+                else throw new IllegalStateException("crash:host from a script");
                 break;
             case "scroll":
                 // scroll:Y scrolls the top screen's page to Y (dp), scroll:end to its end.
@@ -1601,7 +1645,16 @@ public final class TernHost {
             default:
                 log.log("script: " + arg);
         }
+        if (missing != null) {
+            if (SystemClock.uptimeMillis() - since < 10_000) {
+                main.postDelayed(() -> step(steps, since), 250);
+                return;
+            }
+            scriptFailures++;
+            log.log("script: FAIL " + step + ": " + missing);
+            log.log("ax:\n" + A11y.dump(activity.getWindow().getDecorView()));
+        }
         List<String> rest = new ArrayList<>(steps.subList(1, steps.size()));
-        main.postDelayed(() -> run(rest), (long) (delay * 1000));
+        main.postDelayed(() -> step(rest, SystemClock.uptimeMillis()), (long) (delay * 1000));
     }
 }

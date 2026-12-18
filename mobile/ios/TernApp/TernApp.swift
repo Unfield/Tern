@@ -19,6 +19,8 @@ import UIKit
 @main
 final class TernAppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // First: a crash from here on leaves a report (TernCrashes.swift).
+        TernCrashes.install()
         // Before launch ends, so that a tap on a notification that
         // launched the app reaches it (TernNotifications.swift).
         TernNotifications.shared.install()

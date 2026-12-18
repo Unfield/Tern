@@ -343,6 +343,14 @@ extension TernHostController {
         return out.isEmpty ? "" : "\nlandmarks: " + out.joined(separator: " | ")
     }
 
+    /// axReads reports whether an element under v reads text: its label
+    /// or value contains it (script steps expect and absent).
+    static func axReads(_ v: UIView, _ text: String) -> Bool {
+        axElements(v).contains { e in
+            (e.accessibilityLabel ?? "").contains(text) || (e.accessibilityValue ?? "").contains(text)
+        }
+    }
+
     /// axElement finds the element read as label under v.
     static func axElement(_ v: UIView, _ label: String) -> UIView? {
         axElements(v).first { $0.accessibilityLabel == label }

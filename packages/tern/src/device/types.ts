@@ -28,3 +28,38 @@ declare module 'svelte/elements' {
 		onrefresh?: ((event: Event & { currentTarget: EventTarget & T; waitUntil(promise: PromiseLike<unknown>): void }) => unknown) | null;
 	}
 }
+
+/**
+ * A crash of an earlier run of the app (Tern Native): a Go panic, in the
+ * app's compiled code or in Tern, or a crash in the Swift or Java host.
+ * Nothing in it identifies the user or the phone beyond its model; the
+ * message is what the code that crashed put there.
+ */
+export interface CrashReport {
+	/** Names the report, for crashes.remove. */
+	id: string;
+	/** When the app crashed, as an ISO 8601 time in UTC. */
+	time: string;
+	/** Where: Go (which includes the app's compiled code), the Swift host or the Java host. */
+	kind: 'go' | 'swift' | 'java';
+	/** The panic's or exception's message, or the signal, such as "panic: runtime error: index out of range [3] with length 2". */
+	message: string;
+	/** The stack trace: every goroutine's for Go, the crashing thread's for a host. */
+	stack: string;
+	/** The app's name, version and build number when it crashed. */
+	app: string;
+	version: string;
+	build: string;
+	/** The system and its version, such as "iOS 18.2" or "Android 15 (API 35)". */
+	os: string;
+	/** The phone's model, such as "iPhone16,1" or "Google Pixel 8". */
+	device: string;
+}
+
+/** The crash reports of earlier runs (see @ternkit/tern/device). */
+export interface Crashes {
+	/** The reports not yet removed, oldest first: at most the last 20. In a browser, none. */
+	pending(): Promise<CrashReport[]>;
+	/** Deletes a report, such as after sending it to the app's server. */
+	remove(id: string): Promise<void>;
+}

@@ -83,6 +83,11 @@ type Config struct {
 	// reached (docs/native/data.md). The native build passes it to the
 	// router. Default: true.
 	OfflineBanner *bool `json:"offlineBanner"`
+	// CrashReports is a path on the app's server, such as
+	// /native/crashes, that the app posts the reports of earlier crashes
+	// to when it starts, as JSON (docs/native/crash-reports.md). Default:
+	// none; the app can read them with crashes.pending().
+	CrashReports string `json:"crashReports"`
 	// Permissions are the reasons the app gives when it asks the user
 	// for access, which iOS shows in its prompt (the Info.plist's usage
 	// descriptions), by permission: the built-in location and camera,
@@ -307,6 +312,9 @@ func (c *Config) check(dir string) error {
 		if !strings.HasPrefix(t.Path, "/") || t.Title == "" {
 			return fmt.Errorf(`tern.json: mobile.tabs[%d]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}`, i)
 		}
+	}
+	if c.CrashReports != "" && (!strings.HasPrefix(c.CrashReports, "/") || strings.HasPrefix(c.CrashReports, "//") || strings.ContainsAny(c.CrashReports, "?# ")) {
+		return fmt.Errorf("tern.json: mobile.crashReports %q: give a path on the app's server, such as \"/native/crashes\" (reports never go to another host)", c.CrashReports)
 	}
 	if c.Scheme != "" {
 		if !schemeRe.MatchString(c.Scheme) || reservedSchemes[c.Scheme] {

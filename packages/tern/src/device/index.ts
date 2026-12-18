@@ -26,7 +26,7 @@
  */
 export { pan } from './pan.js';
 export type { PanEvent, PanHandler } from './pan.js';
-export type { Haptics, ImpactStyle, NotificationType } from './types.js';
+export type { Crashes, CrashReport, Haptics, ImpactStyle, NotificationType } from './types.js';
 export { call, nativeModule } from './modules.js';
 export { notifications, pushManager } from './notifications.js';
 export type {
@@ -53,7 +53,7 @@ export type {
 	Unlisten,
 	UntypedModule,
 } from './modules.js';
-import type { Haptics } from './types.js';
+import type { Crashes, Haptics } from './types.js';
 import { nativeModule } from './modules.js';
 import type { SecureStorage } from './modules.js';
 
@@ -78,3 +78,23 @@ export const haptics: Haptics = {
  * a page has nowhere to keep a secret its scripts can't read.
  */
 export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');
+
+/**
+ * Crash reports of earlier runs of a native app: a Go panic or a crash in
+ * the Swift or Java host leaves one, which the next start can send to the
+ * app's own server (or tern.json's mobile.crashReports posts them by
+ * itself). A browser has none.
+ *
+ * ```js
+ * for (const r of await crashes.pending()) {
+ *   const res = await fetch('/native/crashes', { method: 'POST', body: JSON.stringify(r) });
+ *   if (res.ok) await crashes.remove(r.id);
+ * }
+ * ```
+ */
+export const crashes: Crashes = {
+	async pending() {
+		return [];
+	},
+	async remove() {},
+};

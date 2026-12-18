@@ -126,6 +126,21 @@ func Back(id int) (string, error) {
 	return host.Back(id)
 }
 
+// Scripts reports whether the host runs the steps of a -TernScript
+// launch argument (tern native test): not in a store build.
+func Scripts() bool { return true }
+
+// CrashReports turns the crash files of earlier runs into reports and
+// makes a Go panic or fatal error in this run leave one. Call it once,
+// after SetDataDir, with the app's version and build number and the
+// phone's system and model.
+func CrashReports(version, build, osName, device string) error {
+	return mobile.StartCrashReports(mobile.CrashDir(dataDir), mobile.CrashInfo{App: "Tern Dev", Version: version, Build: build, OS: osName, Device: device})
+}
+
+// Crash panics with message: the crash:go script step.
+func Crash(message string) { mobile.Crash(message) }
+
 // Listener hears that the dev host's bundle changed.
 type Listener interface {
 	Changed()

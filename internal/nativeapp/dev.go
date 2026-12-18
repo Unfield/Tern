@@ -511,16 +511,16 @@ type simDevice struct {
 	IsAvailable       bool
 }
 
-// runOnSimulator installs the dev host on the Simulator and launches it
-// with the server's URL.
-func runOnSimulator(want, app, id, url string, p *ui.Printer) error {
+// findSimulator finds the Simulator want (a name or UDID), or the booted
+// iPhone, and boots it if it isn't.
+func findSimulator(want string, p *ui.Printer) (*simDevice, error) {
 	out, err := exec.Command("xcrun", "simctl", "list", "devices", "available", "-j").Output()
 	if err != nil {
-		return fmt.Errorf("xcrun simctl list: %w", err)
+		return nil, fmt.Errorf("xcrun simctl list: %w", err)
 	}
 	var list struct{ Devices map[string][]simDevice }
 	if err := json.Unmarshal(out, &list); err != nil {
-		return err
+		return nil, err
 	}
 	var all []simDevice
 	runtimes := make([]string, 0, len(list.Devices))
@@ -540,16 +540,26 @@ func runOnSimulator(want, app, id, url string, p *ui.Printer) error {
 	}
 	if sim == nil {
 		if want != "" {
-			return fmt.Errorf("no Simulator %q (xcrun simctl list devices)", want)
+			return nil, fmt.Errorf("no Simulator %q (xcrun simctl list devices)", want)
 		}
-		return errors.New("no iPhone Simulator is booted: boot one, or pass -sim NAME")
+		return nil, errors.New("no iPhone Simulator is booted: boot one, or pass -sim NAME")
 	}
 	if sim.State != "Booted" {
 		p.Printf("  booting %s\n", sim.Name)
 		if out, err := exec.Command("xcrun", "simctl", "boot", sim.UDID).CombinedOutput(); err != nil {
-			return fmt.Errorf("xcrun simctl boot: %w: %s", err, out)
+			return nil, fmt.Errorf("xcrun simctl boot: %w: %s", err, out)
 		}
 		_ = exec.Command("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", sim.UDID).Run()
+	}
+	return sim, nil
+}
+
+// runOnSimulator installs the dev host on the Simulator and launches it
+// with the server's URL.
+func runOnSimulator(want, app, id, url string, p *ui.Printer) error {
+	sim, err := findSimulator(want, p)
+	if err != nil {
+		return err
 	}
 	if out, err := exec.Command("xcrun", "simctl", "install", sim.UDID, app).CombinedOutput(); err != nil {
 		return fmt.Errorf("xcrun simctl install: %w: %s", err, out)

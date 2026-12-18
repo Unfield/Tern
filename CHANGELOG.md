@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: `overscroll-behavior: none` (or `overscroll-behavior-y`) on `<html>` or `<body>` stops the page's bounce (iOS) and stretch (Android) at its ends, and on a scroll view's element that view's; `overflow: hidden` (or `overflow-y`) on `<html>` or `<body>` keeps the page from scrolling, as in a browser. See [Scrolling](docs/native/styling.md#scrolling).
@@ -1132,7 +1134,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.45.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.46.0...HEAD
+[1.46.0]: https://github.com/Unfield/Tern/releases/tag/v1.46.0
 [1.45.0]: https://github.com/Unfield/Tern/releases/tag/v1.45.0
 [1.44.0]: https://github.com/Unfield/Tern/releases/tag/v1.44.0
 [1.43.0]: https://github.com/Unfield/Tern/releases/tag/v1.43.0

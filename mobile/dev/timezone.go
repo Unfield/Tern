@@ -34,6 +34,31 @@ func posixTZ(loc *time.Location, now time.Time) string {
 		dst, stdName, stdOff, dstName, dstOff = jan, julName, julOff, janName, janOff
 	}
 	start, end := dst.ZoneBounds()
+	// With zone data whose rules after its last transition come from the
+	// TZif footer (Go's own zoneinfo.zip, as on Windows), a period that
+	// spans New Year, as the southern half's does, is cut at it: follow
+	// it back and forward while the offset stays the same.
+	for i := 0; i < 4 && !start.IsZero(); i++ {
+		prev := start.Add(-time.Second)
+		if _, off := prev.Zone(); off != dstOff {
+			break
+		}
+		s, _ := prev.ZoneBounds()
+		if s.IsZero() || !s.Before(start) {
+			break
+		}
+		start = s
+	}
+	for i := 0; i < 4 && !end.IsZero(); i++ {
+		if _, off := end.Zone(); off != dstOff {
+			break
+		}
+		_, e := end.ZoneBounds()
+		if e.IsZero() || !e.After(end) {
+			break
+		}
+		end = e
+	}
 	if start.IsZero() || end.IsZero() {
 		return tzName(stdName, stdOff) + tzOffset(-stdOff)
 	}

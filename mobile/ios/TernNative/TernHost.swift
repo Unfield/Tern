@@ -1854,6 +1854,15 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 continue
             }
             guard let window = l.window else { return nil }
+            // A finger can only tap what is on screen: scroll the text
+            // into view first, as a user would, so that a button below
+            // the fold of a small phone doesn't hit-test outside the window.
+            var sv = l.superview
+            while let c = sv, !(c is UIScrollView) { sv = c.superview }
+            if let scroll = sv as? UIScrollView {
+                scroll.scrollRectToVisible(l.convert(l.bounds, to: scroll).insetBy(dx: 0, dy: -24), animated: false)
+                scroll.layoutIfNeeded()
+            }
             let p = l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: window)
             guard let hit = window.hitTest(p, with: nil) else { return "a tap on \(text) hits nothing" }
             if target is TernButton {

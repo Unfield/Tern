@@ -8,8 +8,46 @@ permissions:
   contents: read
 
 jobs:
+  gate:
+    name: CI and host tests are green on this commit
+    # A release only goes out from a commit on which CI and the native
+    # host tests both passed: it waits for their runs to finish and stops
+    # here if either one didn't succeed. To release after a rerun of a
+    # failed (or runner-starved) job, rerun this workflow.
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 300
+    steps:
+      - name: Wait for CI and Native hosts on ${{ github.sha }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for wf in ci.yml native-hosts.yml; do
+            while :; do
+              run=$(gh run list --workflow "$wf" --commit "$SHA" --event push --limit 1 \
+                --json databaseId,status,conclusion,url \
+                -q '.[0] | "\(.databaseId) \(.status) \(.conclusion) \(.url)"')
+              set -- $run
+              if [ -z "${1:-}" ]; then
+                echo "$wf: no run on $SHA yet"
+              elif [ "$2" = completed ]; then
+                if [ "${3:-}" = success ]; then echo "$wf: success ($4)"; break; fi
+                echo "::error::$wf on $SHA ended with ${3:-nothing}: $4. Fix or rerun it, then rerun this release."
+                exit 1
+              else
+                echo "$wf: $2 ($4)"
+              fi
+              sleep 60
+            done
+          done
+
   cli:
     name: CLI binaries and GitHub release
+    needs: gate
     runs-on: ubuntu-latest
     permissions:
       contents: write

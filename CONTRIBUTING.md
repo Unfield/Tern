@@ -56,14 +56,16 @@ On Linux, `make ui-snapshots` does the same locally. When a test fails in CI, th
 
 ### Native host tests
 
-The **Native hosts** workflow builds `examples/native-todo`, `examples/shelf` and `examples/ui` for the iOS Simulator (on a macOS runner) and an Android emulator (on Linux, x86_64 with KVM), and drives them through the Swift and Java hosts with `tern native test` and the scripts in each example's `tests/native`. It runs on pull requests, on `main`, and on pushes to branches named `native-*`. It is a workflow of its own because GitHub's macOS runners are scarce: the iOS job can wait in the queue for a long time, and that doesn't hold up CI.
+The **Native hosts** workflow builds `examples/native-todo`, `examples/shelf` and `examples/ui` for the iOS Simulator (on a macOS runner) and an Android emulator (on Linux, x86_64 with KVM), and drives them through the Swift and Java hosts with `tern native test` and the scripts in each example's `tests/native`. It runs on pull requests and on pushes to any branch, `main` included. It is a workflow of its own because GitHub's macOS runners are scarce: the iOS job can wait in the queue for a long time, and that doesn't hold up CI.
 
 When you change a host (`mobile/ios`, `mobile/android`) or what it shows, run the same tests on your Mac before you push, with a Simulator booted or an emulator running:
 
 ```sh
-scripts/native-host-tests.sh ios            # or: ios -sim "iPhone 17"
+scripts/native-host-tests-sim.sh            # iOS, on the iPhone 17e simulator CI uses
 scripts/native-host-tests.sh android        # or: android -serial emulator-5554
 ```
+
+`native-host-tests-sim.sh` creates a simulator named "Tern Host Tests" of the model CI boots, the smallest current iPhone, once and reuses it, so a step that passes on your Mac doesn't fail in CI because a button is below the fold of a smaller screen. `scripts/native-host-tests.sh ios -sim <name>` runs on any other simulator.
 
 A failed step logs `script: FAIL` with what VoiceOver or TalkBack read on the screen at that moment; the workflow's `native-hosts-ios` and `native-hosts-android` artifacts have each script's log and a screenshot of where it ended. If a change to an example's screens moves text a script looks for, update the script in the same change. See [Host tests](docs/native/development.md#host-tests).
 
@@ -114,12 +116,16 @@ Significant design decisions are recorded as ADRs in [docs/adr](docs/adr). If yo
 
 Maintainers cut releases from `main` using semantic versioning. Changes to anything covered by the [stability promise](docs/stability.md) must be backward compatible, except in a major release.
 
+Work lands on `main` only after it passed on its branch: push the branch, wait until **CI** and **Native hosts** are green on it, then merge. CI runs on every branch for this.
+
 To release:
 
 1. Move the `Unreleased` entries in [CHANGELOG.md](CHANGELOG.md) under a new version heading and commit.
 2. Tag and push: `git tag v0.4.0 && git push origin v0.4.0`.
 
-The [release workflow](.github/workflows/release.yml) then tests, builds `tern` binaries for Linux, macOS and Windows with GoReleaser, and publishes a GitHub release. The Go module is available from the module proxy as soon as the tag exists.
+The release workflow's first job waits for the **CI** and **Native hosts** runs on the tagged commit and stops the release if either didn't succeed. When a job failed for want of a runner, rerun it, then rerun the release workflow.
+
+Then the [release workflow](.github/workflows/release.yml) tests, builds `tern` binaries for Linux, macOS and Windows with GoReleaser, and publishes a GitHub release. The Go module is available from the module proxy as soon as the tag exists.
 
 Publishing `@ternkit/tern` to npm is part of the same workflow and is enabled by the repository variable `NPM_PUBLISH=true`. It uses npm [trusted publishing](https://docs.npmjs.com/trusted-publishers): npmjs.com trusts the `release.yml` workflow of `Unfield/Tern`, so no npm token is stored in the repository.
 

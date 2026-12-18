@@ -5,7 +5,7 @@ import { drain } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleDevice } from './requests.js';
 import './webapis.js';
-import { imageURL, notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
+import { badgeCount, imageURL, notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
 import { notifications as webNotifications, pushManager as webPush } from '../device/notifications.js';
 
 // A fake host: Notification.permission comes from Go.
@@ -123,6 +123,26 @@ describe('native notifications', () => {
 		notifications.on('notificationclick', (e) => got.push(e.notification.title + ' ' + e.url));
 		tick();
 		expect(got).toEqual(['Launch /launch']);
+	});
+
+	it('sets the app badge, as the Badging API does', async () => {
+		const nav = globalThis.navigator as unknown as { setAppBadge(n?: number): Promise<void>; clearAppBadge(): Promise<void> };
+		perm = 'denied';
+		await expect(nav.setAppBadge(3)).rejects.toMatchObject({ name: 'NotAllowedError' });
+		perm = 'granted';
+		const set = nav.setAppBadge(3.7);
+		const [[id, api, arg]] = requests() as [Req];
+		expect(api).toBe('notify.badge');
+		expect(JSON.parse(arg)).toEqual({ count: 3 });
+		settleDevice(id, '{"value":null}');
+		await set;
+		void nav.clearAppBadge();
+		void nav.setAppBadge();
+		expect(requests().map((r) => JSON.parse(r[2]).count)).toEqual([0, -1]);
+		expect(() => badgeCount(-1)).toThrow(TypeError);
+		expect(() => badgeCount(NaN)).toThrow(TypeError);
+		expect(() => badgeCount(Infinity)).toThrow(TypeError);
+		expect(badgeCount(undefined)).toBe(-1);
 	});
 
 	it('sends image and icon as absolute URLs', async () => {

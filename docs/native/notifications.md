@@ -73,6 +73,7 @@ The server half is package `push`, which sends to browsers, APNs and UnifiedPush
 | `notifications.schedule({ at, title, body, tag, data, actions, image, icon })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
 | `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
 | `image`, `icon` | `image` is a `UNNotificationAttachment`; `icon` is ignored | `image` is a `BigPictureStyle` picture; `icon` the large icon |
+| `navigator.setAppBadge(n)`, `clearAppBadge()` | The app icon's badge (`setBadgeCount`) | The number of notifications shown afterwards; launchers show a dot or that number |
 | `actions` (buttons, a text field) | A `UNNotificationCategory` with `UNNotificationAction`s and `UNTextInputNotificationAction`s | `Notification.Action`s, with `RemoteInput` for a text field |
 | `pushManager.subscribe`, `getSubscription`, `permissionState`, a subscription's `unsubscribe` | APNs (`registerForRemoteNotifications`); the endpoint is `https://api.push.apple.com/3/device/<token>`, or `api.sandbox.push.apple.com` in the development environment | [UnifiedPush](https://unifiedpush.org): a distributor app such as ntfy gives a Web Push endpoint, and the app's own keys decrypt its messages |
 | `notifications.on('push')` | The push, in the foreground; in the background iOS shows it | A distributor's message, decrypted in Go; shown when it has a title |
@@ -121,6 +122,21 @@ The host downloads the picture before it shows the notification, so the notifica
 Pictures in pushes are the payload's `image` and `icon` (see [The payload](#the-payload)). On iOS the service extension downloads them.
 
 In a browser, `image` and `icon` are the browser's: Chrome shows both, Safari and Firefox only `icon`.
+
+## The badge
+
+`navigator.setAppBadge(count)` and `navigator.clearAppBadge()` are the web's Badging API: the number on the app's icon.
+
+```js
+await navigator.setAppBadge(unread); // 0 clears it, as clearAppBadge() does
+```
+
+The count is a whole number from 0; a fraction is cut off, and a negative number or `NaN` is a `TypeError`. Both need the notification permission, and reject with `NotAllowedError` without it, as Safari does. A push sets the badge with its payload's `badge`.
+
+- **iOS** shows the number on the icon until the app changes it: it doesn't go down when the user reads notifications. `setAppBadge()` without a number, which browsers show as a dot, is 1, as iOS shows only numbers.
+- **Android** has no badge an app sets. Launchers show a dot on the icon while the app has notifications (unless the user turned dots off), and some (Samsung's, for example) show a number, which they take from the notifications. Tern sets the badge's count as the number of the notifications the app shows after `setAppBadge`, and on those a push shows. A notification shown before keeps its number; `clearAppBadge()` takes the number off the next ones but doesn't remove the dot, which goes away with the notifications. Pixel's launcher shows only the dot.
+
+In a browser, `setAppBadge` is the browser's: installed web apps in Chrome, Edge and Safari.
 
 ## Actions
 
@@ -287,6 +303,7 @@ Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `l
 ## Limits
 
 - No `requireInteraction`. On iOS the icon is always the app's; on Android the small icon is.
+- On Android the badge is the launcher's: a dot while there are notifications, a number only where the launcher shows the notifications' number.
 - Pictures are downloaded before the notification shows: at most 20 seconds (in a push on iOS, the extension's 30) and 10 MB.
 - At most three actions; action icons aren't shown. Background runs have no native modules or secure storage, and last at most 25 seconds.
 - On Android, scheduled notifications are inexact and don't survive a reboot.

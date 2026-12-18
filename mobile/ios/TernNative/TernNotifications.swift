@@ -12,6 +12,7 @@ import UserNotifications
 //   notify.show, notify.close   a notification request (with a calendar
 //                               trigger for notifications.schedule)
 //   notify.pending, notify.cancel
+//   notify.badge                the app icon's badge (setBadgeCount)
 //   push.subscribe, push.get, push.unsubscribe
 //                               APNs: registerForRemoteNotifications; the
 //                               subscription's endpoint is APNs' URL for
@@ -92,6 +93,14 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
                 center.removePendingNotificationRequests(withIdentifiers: [ident])
             }
         case "notify.pending": pending(answer)
+        case "notify.badge":
+            // A flag (-1) is 1: iOS shows only numbers.
+            let n = args["count"] as? Int ?? 0
+            center.setBadgeCount(n < 0 ? 1 : n) { err in
+                DispatchQueue.main.async {
+                    answer(err.map { ["error": "NotAllowedError", "message": $0.localizedDescription] } ?? ["value": NSNull()])
+                }
+            }
         case "notify.cancel":
             let tag = args["tag"] as? String ?? ""
             center.getPendingNotificationRequests { [weak self] reqs in

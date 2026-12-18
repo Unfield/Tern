@@ -75,7 +75,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 
 **`@ternkit/tern`**: `page.stale` and `page.cachedAt` (the page cache) are stable, as is the rest of `@ternkit/tern` under Tern's policy.
 
-**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
+**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `navigator.setAppBadge`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
 
 **Internal:** `@ternkit/tern/native/build` (`buildNative`, `watchNative`, the rewrites and plugins: `tern native` drives it) and `@ternkit/tern/native/renderer` (the custom renderer and its operations).
 

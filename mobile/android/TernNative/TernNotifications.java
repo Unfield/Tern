@@ -53,6 +53,7 @@ import ternnative.Ternnative;
  *                               an alarm (TernNotificationReceiver) for
  *                               notifications.schedule
  *   notify.pending, notify.cancel
+ *   notify.badge                the badge count, as notifications' number
  *   push.subscribe, push.get, push.unsubscribe
  *                               UnifiedPush: a distributor app (such as
  *                               ntfy) gives the endpoint, a Web Push
@@ -223,6 +224,10 @@ public final class TernNotifications {
             case "notify.pending":
                 answer.answer(TernDevice.value(pending(context)));
                 break;
+            case "notify.badge":
+                setBadge(context, a.optInt("count"));
+                answer.answer(TernDevice.value(JSONObject.NULL));
+                break;
             case "notify.cancel":
                 cancel(context, a.optString("tag"));
                 answer.answer(TernDevice.value(JSONObject.NULL));
@@ -293,6 +298,17 @@ public final class TernNotifications {
     }
 
     private static final Handler mainThread = new Handler(Looper.getMainLooper());
+
+    /**
+     * setBadge keeps the app badge's count (navigator.setAppBadge, a push's
+     * badge). Android has no badge of its own: launchers show a dot while
+     * the app has notifications, and those that show a count take it from
+     * the notifications' number, which post sets to this. A flag (-1) is
+     * no number: the dot.
+     */
+    static void setBadge(Context c, int count) {
+        prefs(c).edit().putInt("badge", Math.max(0, count)).apply();
+    }
 
     /**
      * post shows a notification under key (a tag replaces the one before),
@@ -401,6 +417,8 @@ public final class TernNotifications {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(n.optBoolean("silent"));
+        int badge = prefs(c).getInt("badge", 0);
+        if (badge > 0) b.setNumber(badge);
         if (big != null) {
             // Collapsed: the picture as the large icon (unless there is one);
             // expanded: the picture, and the body as its summary.

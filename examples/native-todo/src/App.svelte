@@ -271,6 +271,19 @@
 	function notifyImage() {
 		new Notification('Ausflug', { body: 'Die Fotos vom Wochenende sind da', tag: 'photo', image: landscape, icon: landscape, data: { tab: 'device' } });
 	}
+	// The app icon's badge (the Badging API). On Android the count goes on
+	// the notifications shown after it; launchers show a dot or the count.
+	let badge = $state(0);
+	async function setBadge(n) {
+		try {
+			if (n > 0) await navigator.setAppBadge(n);
+			else await navigator.clearAppBadge();
+			badge = n;
+			notifyNote = n > 0 ? `Badge ${n}` : 'Badge gelöscht';
+		} catch (e) {
+			notifyNote = `${e.name}: ${e.message}`;
+		}
+	}
 	async function notifyLater() {
 		try {
 			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
@@ -497,6 +510,10 @@
 				<div class="buttons">
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyActions}>Mit Knöpfen</button>
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyImage}>Mit Bild</button>
+				</div>
+				<div class="buttons">
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={() => setBadge(badge + 1)}>Badge +1</button>
+					<button class="action quiet" disabled={permission !== 'granted' || badge === 0} onclick={() => setBadge(0)}>Badge löschen</button>
 				</div>
 				<div class="buttons">
 					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>

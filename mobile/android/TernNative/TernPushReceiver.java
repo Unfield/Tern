@@ -85,6 +85,7 @@ public final class TernPushReceiver extends BroadcastReceiver {
             JSONObject p = new JSONObject(json);
             String title = p.optString("title");
             boolean shown = !title.isEmpty();
+            if (p.has("badge")) TernNotifications.setBadge(c, p.optInt("badge"));
             if (TernNotifications.running != null) {
                 JSONObject b = new JSONObject();
                 b.put("payload", p);

@@ -28,6 +28,7 @@ import (
 //	notify.close {id, tag}            take it away (no answer)
 //	notify.pending                    the scheduled ones: {"value": [{tag, title, body, at}]}
 //	notify.cancel {tag}               cancel a scheduled one ("" all); {"value": null}
+//	notify.badge {count}              the app icon's badge (-1: a flag); {"value": null}
 //	notify.done {wait}                the listeners of a notice the host
 //	                                  waits for are done (no answer)
 //	push.subscribe {applicationServerKey, userVisibleOnly}

@@ -12,6 +12,8 @@
 //   notifications       the service worker's notificationclick, push and
 //                       pushsubscriptionchange events, delivered to the
 //                       app, and notifications scheduled for later
+//   navigator.setAppBadge, clearAppBadge
+//                       the Badging API: the app icon's badge
 //
 // Requests are device patches (requests.ts); what happens to notifications
 // comes with the host's tick ({k: "notify", body}), from package mobile's
@@ -310,6 +312,37 @@ export class TernNotification {
 }
 
 g.Notification = TernNotification;
+
+// The app icon's badge: the Badging API's navigator.setAppBadge and
+// clearAppBadge.
+
+/**
+ * badgeCount checks setAppBadge's contents as the Badging API does
+ * ([EnforceRange] unsigned long long): undefined is a flag (-1), a
+ * fraction is cut off, and NaN, infinities and negative numbers are a
+ * TypeError. 0 clears the badge. Experimental.
+ */
+export function badgeCount(contents: unknown): number {
+	if (contents === undefined) return -1;
+	const n = Number(contents);
+	if (!Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) {
+		throw new TypeError(`setAppBadge: ${String(contents)} is not a count (a whole number from 0)`);
+	}
+	return Math.trunc(n);
+}
+
+async function setAppBadge(contents?: number): Promise<void> {
+	const count = badgeCount(contents);
+	if (permission() !== 'granted') throw domError('NotAllowedError', 'The badge needs the notification permission: ask with Notification.requestPermission()');
+	const a = await ask('notify.badge', { count });
+	if (a.error) throw failure(a);
+}
+
+{
+	const nav = (g.navigator ??= {}) as Record<string, unknown>;
+	nav.setAppBadge = setAppBadge;
+	nav.clearAppBadge = () => setAppBadge(0);
+}
 
 // The service worker's events, delivered to the app.
 

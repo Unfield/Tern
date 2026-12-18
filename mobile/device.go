@@ -110,6 +110,7 @@ func (a *App) SetOnline(online bool) {
 type env struct {
 	mu        sync.Mutex
 	languages []string
+	locale    string
 	offline   bool
 	reduced   bool
 	// notifications is Notification.permission (notify.go).
@@ -136,15 +137,23 @@ func (e *env) setOnline(on bool) {
 func (e *env) json() string {
 	langs := []string{"en-US"}
 	online, passkeys := true, false
+	locale := ""
 	if e != nil {
 		e.mu.Lock()
 		if len(e.languages) > 0 {
 			langs = e.languages
 		}
-		online, passkeys = !e.offline, e.passkeys
+		online, passkeys, locale = !e.offline, e.passkeys, e.locale
 		e.mu.Unlock()
 	}
-	b, _ := json.Marshal(map[string]any{"languages": langs, "online": online, "passkeys": passkeys})
+	m := map[string]any{"languages": langs, "online": online, "passkeys": passkeys}
+	if locale != "" {
+		m["locale"] = locale
+	}
+	if tz := timeZoneName(); tz != "" {
+		m["timeZone"] = tz
+	}
+	b, _ := json.Marshal(m)
 	return string(b)
 }
 
@@ -159,7 +168,8 @@ func (e *env) json() string {
 //	"file", "share", name, src, data  a file for navigator.share: a picked
 //	                                  file (src) copied, or base64 data
 //	                                  written, under name; returns its path
-//	"env"                             {"languages": [...], "online": bool, "passkeys": bool}
+//	"env"                             {"languages": [...], "online": bool, "passkeys": bool,
+//	                                  "locale": tag, "timeZone": IANA name}
 //	"media", query                    whether a media query matches
 //	"notify", "permission"            Notification.permission (notify.go)
 //	"crash", "list"                   the pending crash reports, as JSON (crash.go)

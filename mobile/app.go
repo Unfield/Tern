@@ -93,6 +93,9 @@ type Options struct {
 	// Languages are the phone's preferred languages, as BCP 47 tags
 	// (navigator.languages); none is en-US.
 	Languages []string
+	// Locale is the phone's region format, as a BCP 47 tag: the default
+	// locale of Intl, toLocaleString and the like ("": Languages[0]).
+	Locale string
 	// Passkeys says that the host can make and use passkeys
 	// (navigator.credentials): iOS 16, Android 14 and later.
 	Passkeys bool
@@ -426,7 +429,7 @@ func build(o Options) (*App, error) {
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.cacheDir = o.CacheDir
-	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
+	a.rt.env = &env{languages: o.Languages, locale: o.Locale, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall

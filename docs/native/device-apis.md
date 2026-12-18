@@ -94,6 +94,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
 | `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
+| `Intl`, `toLocaleString`, `localeCompare`: the default locale and time zone | The region format (`AppleLocale`) and `TimeZone.current` | The format locale (`Locale.Category.FORMAT`) and `TimeZone.getDefault()` |
 | `matchMedia(query)` with `matches` and `change` | Go's media queries; `prefers-reduced-motion` from Reduce Motion, `prefers-contrast` from Increase Contrast | `prefers-reduced-motion` when animations are off, `prefers-contrast` from the contrast setting |
 
 ## Geolocation
@@ -297,6 +298,42 @@ For secrets such as tokens, use [secure storage](modules.md#secure-storage) inst
 ## Network and language
 
 `navigator.onLine` follows the phone's network, and `online` and `offline` fire on `window` when it changes. `navigator.language` and `navigator.languages` are the phone's preferred languages, as BCP 47 tags.
+
+## Numbers and dates: Intl
+
+`Intl` and the methods that use it format as a browser does, with the phone's region format and time zone as the defaults:
+
+```js
+(2762.09).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }); // "2.762,09 €"
+(2762.09).toLocaleString(undefined, { style: 'currency', currency: 'EUR' }); // the phone's format
+new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+new Intl.DateTimeFormat().resolvedOptions(); // { locale: 'de-DE', timeZone: 'Europe/Berlin', … }
+```
+
+The default locale is the phone's region format, which can differ from its language: English with the region Germany formats numbers and dates the German way, as Safari and Chrome on the phone do. iOS takes it from the Language & Region setting (`AppleLocale`), Android from the format locale. The time zone is the phone's, with its daylight saving rules.
+
+Neither engine has the platform's `Intl` (QuickJS has none, and a release build has no JavaScript engine), so Tern brings its own, the one Tern's server renderer uses: CLDR 47's data for these locales, taken from Node's ICU when Tern was built, and checked against Node in Tern's tests.
+
+| Locales | |
+|---|---|
+| `en-US`, `en-GB`, `de-DE`, `de-AT`, `de-CH`, `fr-FR`, `es-ES`, `it-IT`, `nl-NL`, `pt-BR`, `ja-JP` | As Node prints them, character for character (no-break spaces included), for the options below |
+| Other regions of these languages | The language's data: `fr-CA` formats as `fr-FR`, `es-MX` as `es-ES`, `pt-PT` as `pt-BR`. English outside the Americas and the Philippines formats as `en-GB`, `de-LI` as `de-CH` |
+| Other languages | The default locale's format, as a browser falls back to its own |
+
+What is there:
+
+- `Intl.NumberFormat`, also through `Number.prototype.toLocaleString` and `BigInt.prototype.toLocaleString`: decimal, `percent` and `currency` (symbol, narrow symbol or code; 19 currencies have a symbol, others show their code), digits options, `signDisplay`, `useGrouping`, `notation: 'compact' | 'scientific' | 'engineering'`, `formatToParts`, `resolvedOptions`.
+- `Intl.DateTimeFormat`, also through `Date.prototype.toLocaleString`, `toLocaleDateString` and `toLocaleTimeString`: every combination of `weekday`, `year`, `month`, `day`, `hour`, `minute` and `second`, `hour12` and `hourCycle`, `dateStyle` and `timeStyle`, `timeZoneName: 'short'`, `formatToParts`, `resolvedOptions`; `timeZone` `UTC`, `Etc/GMT±n` or an offset such as `+01:00`.
+- `Intl.PluralRules` (cardinal, and ordinal for English, French and Italian), `Intl.RelativeTimeFormat`, `Intl.ListFormat`, `Intl.Collator` and `String.prototype.localeCompare`, `Intl.Locale`, `Intl.getCanonicalLocales`, `supportedLocalesOf`. `Intl.Segmenter` splits into code points only.
+
+What isn't, or is approximate:
+
+- A `timeZone` other than UTC, a fixed offset or the phone's own is formatted in the phone's zone: there is no time zone database in JavaScript. Long zone names are `GMT+01:00` rather than `Mitteleuropäische Normalzeit`.
+- `style: 'unit'`, `currencyDisplay: 'name'` (the code instead), `era`, `dayPeriod`, `fractionalSecondDigits`; `formatRange` joins the two dates instead of sharing their common fields.
+- `Collator` sorts Latin letters, accents, case and digits as ICU does (ä after a, ß as ss); other scripts and the order among punctuation are approximate.
+- In `tern native dev` on Android, QuickJS's local time may be UTC whatever the phone's zone (a release build uses the phone's).
+
+The data adds about 150 KB to the JavaScript bundle and about 0.4 MB to the app's binary. A locale's data is read when the app first formats with it. To format in a locale outside the list exactly, format on your server and send the string.
 
 ## Media queries from script
 

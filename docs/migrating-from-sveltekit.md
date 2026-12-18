@@ -110,7 +110,7 @@ Pages render on the server in a JavaScript engine embedded in the Go binary (Qui
 
 - **Web APIs:** `URL`, `TextEncoder`, `crypto.randomUUID`, `structuredClone`, `AbortController` and the other APIs libraries commonly use are there. Popular libraries are [checked in CI](../tests/ssr-compat). Node built-ins (`fs`, `Buffer`) are not.
 - **Data fetching:** `fetch` is not available while rendering, because data comes from Go loads.
-- **`Intl`:** formats like `en-US` on the server. The browser re-renders with the user's locale.
+- **`Intl`:** formats as Node does for English, German, French, Spanish, Italian, Dutch, Portuguese and Japanese; other languages format like `en-US`. Without a locale it formats as `en-US` on the server, and the browser re-renders with the user's locale.
 
 ## What Tern adds
 

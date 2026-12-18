@@ -46,17 +46,24 @@ export type {
 	TernPushSubscription,
 } from './notifications.js';
 export type {
+	AuthSessionOptions,
+	AuthenticateOptions,
+	BiometricAvailability,
+	BiometricKind,
+	Biometrics,
 	NativeModuleBase,
 	NativeModuleError,
 	NativeModules,
 	SecureStorage,
 	SecureStorageChange,
+	SecureStorageGetOptions,
+	SecureStorageSetOptions,
 	Unlisten,
 	UntypedModule,
 } from './modules.js';
 import type { Crashes, Haptics } from './types.js';
 import { nativeModule } from './modules.js';
-import type { SecureStorage } from './modules.js';
+import type { AuthSession, AuthSessionOptions, Biometrics, SecureStorage } from './modules.js';
 
 /** Whether the app runs natively (Tern Native): false in a browser. */
 export const native: boolean = false;
@@ -79,6 +86,28 @@ export const haptics: Haptics = {
  * a page has nowhere to keep a secret its scripts can't read.
  */
 export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');
+
+/**
+ * Biometric authentication: Face ID, Touch ID, a fingerprint. In a
+ * browser every call rejects with NotSupportedError (available is false);
+ * WebAuthn's passkeys are the web's way to ask for them.
+ */
+export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
+
+/**
+ * Opens url, a sign-in page such as an OAuth authorization URL, in the
+ * system's browser and resolves to the URL it redirected to with
+ * callbackScheme (such as "shelf://auth?code=..."), or null when the user
+ * closed it without signing in. The browser shares the browser's cookies
+ * unless options.ephemeral. callbackScheme is one of tern.json's
+ * mobile.scheme and mobile.schemes. iOS: ASWebAuthenticationSession;
+ * Android: a Custom Tab, or the default browser. It rejects with
+ * InvalidStateError while another is open, NotSupportedError in a browser
+ * (a web app redirects to the sign-in page instead).
+ */
+export function openAuthSession(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null> {
+	return nativeModule<AuthSession>('authsession').open(url, callbackScheme, options);
+}
 
 /**
  * Crash reports of earlier runs of a native app: a Go panic or a crash in

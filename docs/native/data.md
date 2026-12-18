@@ -189,6 +189,8 @@ The app talks to the server with Go's `net/http` and a cookie jar, so session co
 - **Persistent cookies** ("Keep me signed in", which sets `Max-Age`) are kept in `cookies.json` in the app's data directory (Application Support on iOS), which only the app can read, and read again at the next start. A broken file starts the app signed out. A cookie the server clears is removed from the file.
 - In the Android emulator, cookies for the Mac's `127.0.0.1` and for `10.0.2.2` are the same cookies.
 
+To sign in with another service (OAuth, OpenID Connect), use [`openAuthSession`](device-apis.md#signing-in-with-a-browser): the sign-in page runs in the system's browser, not in the app, and the app gets the callback URL.
+
 Tern's CSRF protection (Go's `http.CrossOriginProtection`) rejects cross-origin browser requests: those with a `Sec-Fetch-Site` of `cross-site`, or an `Origin` that isn't the server's. The native app sends neither header, like `curl` or any other non-browser client, so its posts pass without any change on the server and without an allowance for native apps. Nothing about the web's defaults changes, and a server with `WithTrustedOrigins` or origin checks of its own needs nothing extra for the app.
 
 ## fetch

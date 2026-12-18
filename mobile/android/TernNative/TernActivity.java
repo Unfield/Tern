@@ -48,6 +48,7 @@ public class TernActivity extends Activity {
         if (i == null || !android.content.Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return;
         String url = i.getData().toString();
         i.setData(null);
+        if (TernModules.claimed(url)) return;
         try {
             ternnative.Ternnative.openURL(url);
         } catch (Exception e) {

@@ -19,6 +19,12 @@
 // A tab's first page opens when the tab is first shown. A link to
 // another tab's page that isn't in the current stack shows that tab.
 //
+// A link with data-native-presentation="sheet" or "fullscreen" (or goto
+// with { presentation }) presents its page over the one shown, in a stack
+// of its own: navigation inside it pushes there. Going back from its first
+// screen, swiping a sheet down, or navigating to a page of a stack below
+// closes it and returns there.
+//
 // A page that needs no server (no load, actions or Access rule of its
 // own or its layouts', as tern gen's native-routes.js says) renders on
 // the device, with no request: offline, and in an app without a server.
@@ -76,9 +82,16 @@ let manifest: ClientManifest | null = null;
 /** Every route in matching order (native-routes.js), or null: then every page asks the server. */
 let routeTable: NativeRoute[] | null = null;
 let tabs: NativeTab[] = [];
-/** The stacks of screens, one for each tab (one without tabs), and the tab shown. */
+/**
+ * The stacks of screens, one for each tab (one without tabs), then the
+ * presented ones; and the tab shown.
+ */
 let stacks: Screen[][] = [[]];
 let active = 0;
+/** A presented stack's style. */
+type Presentation = 'sheet' | 'fullscreen';
+/** The stacks presented over the tab shown, bottom first. */
+let modals: { stack: Screen[]; style: Presentation }[] = [];
 let nextScreen = 1;
 let token = 0;
 /** Whether a screen with cached data says so (tern.json's mobile.offlineBanner). */
@@ -87,9 +100,37 @@ let banner = true;
 const preloads = new Map<string, { at: number; promise: Promise<Payload> }>();
 let retry: ReturnType<typeof setTimeout> | null = null;
 
-/** The stack shown. */
+/** The stack shown: the top presented one, else the tab's. */
 function cur(): Screen[] {
-	return stacks[active]!;
+	return modals.length ? modals[modals.length - 1]!.stack : stacks[active]!;
+}
+
+/** A presentation style, or undefined for anything else. */
+function presentation(v: unknown): Presentation | undefined {
+	return v === 'sheet' || v === 'fullscreen' ? v : undefined;
+}
+
+/** Presents a new, empty stack over the one shown. */
+function present(style: Presentation): void {
+	const stack: Screen[] = [];
+	stacks.push(stack);
+	modals.push({ stack, style });
+	record([25, stacks.length - 1, style]);
+}
+
+/** Closes the presented stacks above the first depth, top first, with their screens. */
+function dismissTo(depth: number): void {
+	if (modals.length <= depth) return;
+	while (modals.length > depth) {
+		const m = modals.pop()!;
+		for (const s of [...m.stack].reverse()) close(s);
+		m.stack.length = 0;
+		const i = stacks.indexOf(m.stack);
+		stacks.splice(i, 1);
+		record([26, i]);
+	}
+	const t = top();
+	if (t) reflect(t);
 }
 
 /** The screen on top of the stack shown, or undefined. */
@@ -130,6 +171,7 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: 
 	});
 	tabs = tabList.filter((t) => t && typeof t.path === 'string');
 	stacks = tabs.length ? tabs.map(() => []) : [[]];
+	modals = [];
 	active = 0;
 	setBase(m.base ?? '');
 	configureI18n(m.i18n ?? null);
@@ -144,7 +186,8 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: 
 				return;
 			}
 			const replace = a.closest('[data-tern-replacestate]') !== null;
-			void navigate(url, { replaceState: replace }, 'link', 0);
+			const pres = presentation(a.attrs['data-native-presentation']);
+			void navigate(url, { replaceState: replace, presentation: pres }, 'link', 0);
 		},
 		press(a) {
 			// A finger is down on a link: its data loads while the tap
@@ -206,6 +249,8 @@ let opening: Promise<void> | null = null;
 export async function openLink(path: string): Promise<void> {
 	if (opening) await opening.catch(() => {});
 	const url = new URL(path, origin());
+	// A link opens in the app's stacks: what was presented closes.
+	if (inApp(url)) dismissTo(0);
 	const i = tabs.length ? linkTab(tabs.map((t) => t.path), url) : -1;
 	if (i < 0 || !inApp(url)) return goto(url);
 	if (i !== active) {
@@ -243,6 +288,7 @@ function isTab(t: NativeTab, url: URL): boolean {
  */
 export async function selectTab(i: number): Promise<void> {
 	if (i < 0 || i >= tabs.length) return;
+	dismissTo(0);
 	active = i;
 	const t = top();
 	if (!t) {
@@ -456,11 +502,30 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 		let t = top();
 		let screen: Screen | undefined;
 		const same = (s: Screen) => s.url.pathname === url.pathname && s.url.search === url.search;
+		const pres = presentation(opts.presentation);
+		if (pres && t && !opts.reload && type !== 'enter') {
+			// A sheet or full-screen modal: a stack of its own, over the
+			// one shown, whose first screen is the page.
+			present(pres);
+			t = undefined;
+		} else if (modals.length && t && !opts.push && !opts.reload && !cur().some(same)) {
+			// A page of a stack below: what was presented over it closes,
+			// and the navigation goes on there.
+			for (let level = modals.length - 1; level >= 0; level--) {
+				const below = level === 0 ? stacks[active]! : modals[level - 1]!.stack;
+				if (below.some(same)) {
+					dismissTo(level);
+					t = top();
+					break;
+				}
+			}
+		}
 		// A link to another tab's page shows that tab, popped to its
 		// first screen; so does an action's redirect to a tab's page (after
 		// signing in), to its own tab too.
-		const other = tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
+		const other = pres ? -1 : tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
 		if (other >= 0 && t && !opts.push && !opts.reload && type !== 'enter' && (opts.fromAction || !cur().some(same))) {
+			if (modals.length) dismissTo(0);
 			if (other !== active) {
 				active = other;
 				record([18, active]);
@@ -492,7 +557,7 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 			// effects can measure and scroll it.
 			await show(s, payload!, url, state, () => {
 				stack.push(s);
-				if (tabs.length) record([17, s.id, stacks.indexOf(stack)]);
+				if (tabs.length || stacks.indexOf(stack) > 0) record([17, s.id, stacks.indexOf(stack)]);
 				record([11, s.id, s.root.id, url.href]);
 			});
 		} else {
@@ -611,8 +676,13 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 export function back(id: number): void {
 	const s = stacks.flat().find((x) => x.id === id);
 	const stack = s && stackOf(s);
-	if (!s || !stack || s === stack[stack.length - 1]) return;
+	if (!s || !stack) return;
+	// Back to a stack below a presented one (its first screen's back, a
+	// sheet swiped down): the presented stacks above it close.
+	const keep = modals.findIndex((m) => m.stack === stack) + 1;
+	if (s === stack[stack.length - 1] && modals.length <= keep) return;
 	const nav: Navigation = { from: current(), to: target(s.url, s.payload), type: 'popstate' };
+	dismissTo(keep);
 	popTo(s);
 	runAfter(nav);
 	if (s.stale) void invalidateAll();

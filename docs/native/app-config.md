@@ -85,8 +85,9 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `offlineBanner` | An app with pages only: `false` leaves out the banner a screen shows when its data came from the cache because the server couldn't be reached. Default: `true`. See [When the server can't be reached](data.md#when-the-server-cant-be-reached). |
 | `crashReports` | A path on the app's server, such as `/native/crashes`: every start posts the reports of earlier crashes there as JSON, and removes those the server took. Default: none; the app reads them with `crashes.pending()`. See [Crash reports](device-apis.md#crash-reports). |
 | `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |
-| `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage (`github.com/Unfield/Tern/mobile/modules/securestorage`) is always included. |
+| `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage, biometrics and the browser sign-in (`github.com/Unfield/Tern/mobile/modules/securestorage`, `.../biometrics`, `.../authsession`) are always included. |
 | `scheme` | The app's own URL scheme, such as `shelf`: `shelf://books/3` opens the route `/books/3`. Lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not one the system has (`http`, `mailto`, …). See [Deep links](navigation.md#deep-links). |
+| `schemes` | More URL schemes the app opens, such as an OAuth client's callback scheme `com.example.shelf`: their links open the app as `scheme`'s do, and [`openAuthSession`](device-apis.md#signing-in-with-a-browser) takes them as callback schemes. The same rules as `scheme`, each once. |
 | `links` | Web domains whose `https` links open the app at the same path, such as `["example.com", "*.example.com"]`: universal links on iOS (the Associated Domains entitlement) and App Links on Android. The server serves the files that allow it. See [Deep links](navigation.md#deep-links). |
 | `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. `"serviceExtension": false` in the object leaves out the iOS notification service extension that the build adds for push (needed for actions and images in pushes). See [Notifications and push](notifications.md). Local notifications need no setting. |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
@@ -172,13 +173,14 @@ iOS shows the app's reason in its permission prompt (the Info.plist's usage desc
 }
 ```
 
-The built-in permissions, used by the [device APIs](device-apis.md) and [notifications](notifications.md):
+The built-in permissions, used by the [device APIs](device-apis.md), [biometrics](device-apis.md#biometrics) and [notifications](notifications.md):
 
 | Permission | Default reason | iOS | Android |
 |---|---|---|---|
 | `location` | "The app shows your location when you ask for it." | `NSLocationWhenInUseUsageDescription` | `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION`, asked for at first use; the user may give only the approximate location |
 | `camera` | "The app takes photos when you ask for it." | `NSCameraUsageDescription` | none: the system camera app takes the photo |
 | `notifications` | "The app shows notifications you allow." | none: iOS asks without a reason | `POST_NOTIFICATIONS`, asked for by `Notification.requestPermission()` (Android 13 and later) |
+| `biometrics` | "The app uses Face ID to confirm it's you." | `NSFaceIDUsageDescription`, shown the first time the app asks for Face ID | `USE_BIOMETRIC`, granted at install |
 
 Every Android app also gets `INTERNET`, `VIBRATE` and `ACCESS_NETWORK_STATE`, which are granted at install. Picking photos needs no permission on either platform: the system's picker runs outside the app.
 

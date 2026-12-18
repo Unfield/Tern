@@ -118,14 +118,115 @@ export interface SecureStorageChange {
  * to keep a secret that its scripts can't read; keep it on the server.
  */
 export interface SecureStorage extends NativeModuleBase<{ change: SecureStorageChange }> {
-	/** The value of key, or null. */
-	get(key: string): Promise<string | null>;
-	/** Stores value under key. */
-	set(key: string, value: string): Promise<void>;
+	/**
+	 * The value of key, or null. An item set with biometrics asks for them
+	 * first, with options' texts; it rejects as biometrics.authenticate
+	 * does (AbortError when the user cancels). A biometrics-only item that a
+	 * newly enrolled face or finger made unreadable is removed: null.
+	 */
+	get(key: string, options?: SecureStorageGetOptions): Promise<string | null>;
+	/**
+	 * Stores value under key. With { biometrics: true }, reading it asks
+	 * for Face ID, Touch ID or a fingerprint (also the device passcode,
+	 * with passcode: true); setting doesn't ask. It rejects with
+	 * NotEnrolledError when the device has none set up.
+	 */
+	set(key: string, value: string, options?: SecureStorageSetOptions): Promise<void>;
 	/** Removes key. */
 	remove(key: string): Promise<void>;
 	/** The keys, in no particular order. */
 	keys(): Promise<string[]>;
 	/** Removes every key. */
 	clear(): Promise<void>;
+}
+
+/** secureStorage.set's options. */
+export interface SecureStorageSetOptions {
+	/**
+	 * Reading the item asks for biometrics: on iOS a Keychain item with an
+	 * access control (the enrolled faces or fingers, .biometryCurrentSet),
+	 * on Android a value whose key a Keystore key that needs strong
+	 * biometrics unlocks. A face or finger enrolled later makes it
+	 * unreadable, unless passcode is set.
+	 */
+	biometrics?: boolean;
+	/** The device passcode can stand in for biometrics (iOS: .userPresence). Needs biometrics. */
+	passcode?: boolean;
+}
+
+/** secureStorage.get's options: the prompt's texts, for an item set with biometrics. */
+export interface SecureStorageGetOptions {
+	/** Why the app asks: iOS shows it with Touch ID and the passcode (Face ID shows the usage description), Android under the title. */
+	reason?: string;
+	/** Android's prompt title. Default: the app's name. */
+	title?: string;
+	/** The cancel button's label. Default: the system's. */
+	cancel?: string;
+}
+
+/** The kind of biometrics a device has: Face ID, Touch ID, Optic ID on iOS; a fingerprint, face or iris on Android (the first it has, in that order); none. */
+export type BiometricKind = 'faceId' | 'touchId' | 'opticId' | 'fingerprint' | 'face' | 'iris' | 'none';
+
+/** What biometrics.availability says. */
+export interface BiometricAvailability {
+	/** The kind of biometrics the device has, enrolled or not. */
+	kind: BiometricKind;
+	/** Whether authenticate can ask for them now. */
+	available: boolean;
+	/**
+	 * Why not, when available is false: no biometrics on the device,
+	 * none enrolled, locked out after failed tries (iOS; Android says so
+	 * when authenticate rejects), or the app may not use them
+	 * (mobile.permissions.biometrics is false, or the user turned the
+	 * app's Face ID off in Settings).
+	 */
+	reason?: 'notSupported' | 'notEnrolled' | 'lockedOut' | 'notAllowed';
+	/** Whether the device has a passcode, which { passcode: true } falls back to. */
+	passcode: boolean;
+}
+
+/** biometrics.authenticate's options. */
+export interface AuthenticateOptions extends SecureStorageGetOptions {
+	/** Why the app asks (required). */
+	reason: string;
+	/** The device passcode can stand in for biometrics, and is offered after failed tries or when locked out. */
+	passcode?: boolean;
+}
+
+/**
+ * Biometric authentication: Face ID, Touch ID or Optic ID on iOS
+ * (LocalAuthentication), a fingerprint, face or iris on Android
+ * (BiometricPrompt, strong biometrics). It is a native module
+ * (mobile/modules/biometrics). In a browser every call rejects with
+ * NotSupportedError and available is false.
+ */
+export interface Biometrics extends NativeModuleBase {
+	/** What the device has and whether authenticate can ask now. */
+	availability(): Promise<BiometricAvailability>;
+	/**
+	 * Asks for biometrics (or the passcode, with passcode: true); resolves
+	 * when the user is recognized. It rejects with an error whose name says
+	 * why: AbortError (the user canceled, or the system did),
+	 * NotEnrolledError (none set up), LockedOutError (too many failed
+	 * tries), AuthenticationError (not recognized, and the prompt gave
+	 * up), NotAllowedError (the app may not use them), NotSupportedError
+	 * (no biometrics), OperationError (anything else).
+	 */
+	authenticate(options: AuthenticateOptions): Promise<void>;
+}
+
+/** openAuthSession's options. */
+export interface AuthSessionOptions {
+	/**
+	 * A browser session that shares no cookies with the browser and keeps
+	 * none, so the user signs in afresh: iOS's
+	 * prefersEphemeralWebBrowserSession; on Android, Custom Tabs'
+	 * ephemeral browsing where the browser has it (others ignore it).
+	 */
+	ephemeral?: boolean;
+}
+
+/** The browser sign-in module (mobile/modules/authsession), behind openAuthSession. */
+export interface AuthSession extends NativeModuleBase {
+	open(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null>;
 }

@@ -348,11 +348,11 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 		Modules:   mods,
 	}
 	proj.Config.IOS.DeploymentTarget = MinIOS
-	// The app's URL scheme, so that its links open the dev host
+	// The app's URL schemes, so that their links open the dev host
 	// (universal links and App Links need the app's own signing).
-	proj.Config.Scheme = c.Scheme
-	if c.Scheme != "" {
-		modKey = append(modKey, "scheme:"+c.Scheme)
+	proj.Config.Scheme, proj.Config.Schemes = c.Scheme, c.Schemes
+	for _, s := range c.URLSchemes() {
+		modKey = append(modKey, "scheme:"+s)
 	}
 	key := sha256.Sum256([]byte(strings.Join(append([]string{tern.Dir, tern.Version, mobile, target.sdk(), target.Team, hostID, host}, modKey...), "\x00")))
 	proj.Dir = filepath.Join(base, hex.EncodeToString(key[:6]))

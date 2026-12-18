@@ -4,6 +4,12 @@
 // and, on Android, in the app's preferences encrypted with AES-GCM under a
 // key in the Android Keystore (android/SecureStorage.java).
 //
+// An item set with { biometrics: true } can only be read after Face ID,
+// Touch ID or a fingerprint (or the device passcode, with passcode: true):
+// on iOS a Keychain item with an access control, on Android a value
+// whose key is wrapped with a Keystore key that needs the user's
+// authentication, which BiometricPrompt unlocks (package biometrics).
+//
 // The Go side checks keys and values, so both platforms take the same
 // ones, and tells the app's listeners about changes (the change event);
 // the glue only stores. It is written as any app's module is, and is the
@@ -15,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Unfield/Tern/mobile/module"
+	"github.com/Unfield/Tern/mobile/modules/biometrics"
 )
 
 // Limits: a Keychain item and an encrypted preference hold more, but
@@ -31,6 +38,20 @@ type Change struct {
 	// Op is set, remove or clear.
 	Op string `json:"op"`
 }
+
+// SetOptions are set's options.
+type SetOptions struct {
+	// Biometrics makes reading the item ask for Face ID, Touch ID or a
+	// fingerprint. A face or finger enrolled later makes the item
+	// unreadable (get returns null), unless Passcode is set.
+	Biometrics bool `json:"biometrics,omitempty"`
+	// Passcode lets the device passcode stand in for biometrics.
+	Passcode bool `json:"passcode,omitempty"`
+}
+
+// GetOptions are get's options: the prompt's texts, for an item that
+// needs biometrics (biometrics.Options' Reason, Title and Cancel).
+type GetOptions = biometrics.Options
 
 // Module is the module tern native compiles into every app.
 var Module = &module.Module{
@@ -63,16 +84,23 @@ func CheckKey(key string) error {
 	return nil
 }
 
-func get(c *module.Ctx, key string) (*string, error) {
+func get(c *module.Ctx, key string, o *GetOptions) (*string, error) {
 	if err := CheckKey(key); err != nil {
 		return nil, err
 	}
+	if o == nil {
+		o = &GetOptions{}
+	}
+	if err := o.Check("secureStorage.get", false); err != nil {
+		return nil, err
+	}
+	o.Passcode = false // the item says whether the passcode may stand in
 	var v *string
-	err := c.NativeInto(&v, "get", key)
-	return v, err
+	err := c.NativeInto(&v, "get", key, o)
+	return v, biometrics.NameError(err)
 }
 
-func set(c *module.Ctx, key, value string) error {
+func set(c *module.Ctx, key, value string, o *SetOptions) error {
 	if err := CheckKey(key); err != nil {
 		return err
 	}
@@ -82,8 +110,14 @@ func set(c *module.Ctx, key, value string) error {
 	if !utf8.ValidString(value) {
 		return module.Errorf("TypeError", "secureStorage: a value must be UTF-8 text")
 	}
-	if _, err := c.Native("set", key, value); err != nil {
-		return err
+	if o == nil {
+		o = &SetOptions{}
+	}
+	if o.Passcode && !o.Biometrics {
+		return module.Errorf("TypeError", "secureStorage: passcode is a fallback for biometrics: set biometrics too")
+	}
+	if _, err := c.Native("set", key, value, o); err != nil {
+		return biometrics.NameError(err)
 	}
 	c.Emit("change", Change{Key: key, Op: "set"})
 	return nil

@@ -33,9 +33,14 @@ import (
 // submits its form.
 //
 // Tabs: tern.json's mobile.tabs, which the router gets from the native
-// build (see docs/native/navigation.md).
+// build (see docs/native/navigation.md). A screen with an element
+// data-native-tabs="hidden" (a layout's root, say) hides the tab bar
+// while it is on top: a "tabbar" patch with type "hidden" or "".
 
-const barAttr = "data-native-bar"
+const (
+	barAttr  = "data-native-bar"
+	tabsAttr = "data-native-tabs"
+)
 
 // Tab is one tab of the tab bar: the path of its first page, its title
 // and its SF Symbol.
@@ -91,6 +96,13 @@ func (a *App) ScreenBar(id int) []BarItem {
 	return nil
 }
 
+// ScreenHidesTabs reports whether a screen hides the tab bar while it is
+// on top (data-native-tabs="hidden").
+func (a *App) ScreenHidesTabs(id int) bool {
+	sc := a.screens[id]
+	return sc != nil && sc.noTabs
+}
+
 // ScreenTab returns the tab whose stack a screen is in.
 func (a *App) ScreenTab(id int) int {
 	if sc := a.screens[id]; sc != nil {
@@ -127,7 +139,7 @@ func (a *App) isRoot(sc *screen) bool {
 // chromePatches finds each screen's title and bar items, and returns a
 // patch for each that changed.
 func (a *App) chromePatches() []Patch {
-	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 {
+	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 && len(a.tabHiders) == 0 && !a.noTabs {
 		return nil
 	}
 	titles := map[*screen]*html.Node{}
@@ -153,9 +165,26 @@ func (a *App) chromePatches() []Patch {
 			bars[sc] = append(bars[sc], n)
 		}
 	}
+	noTabs := map[*screen]bool{}
+	for n := range a.tabHiders {
+		if v, _ := attr(n, tabsAttr); v == "hidden" {
+			if sc := a.screenOf(n); sc != nil {
+				noTabs[sc] = true
+			}
+		}
+	}
+	a.noTabs = len(noTabs) > 0
 	var out []Patch
 	for _, id := range a.order {
 		sc := a.screens[id]
+		if noTabs[sc] != sc.noTabs {
+			sc.noTabs = noTabs[sc]
+			p := Patch{Op: "tabbar", S: sc.id}
+			if sc.noTabs {
+				p.Type = "hidden"
+			}
+			out = append(out, p)
+		}
 		h1 := heads[sc]
 		if !a.isRoot(sc) {
 			h1 = nil

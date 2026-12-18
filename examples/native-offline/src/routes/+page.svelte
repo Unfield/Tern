@@ -20,6 +20,10 @@
 
 <h1>Notes</h1>
 
+<div data-native-bar>
+	<a href="/compose" aria-label="New note" data-native-icon="square.and.pencil" data-native-presentation="sheet">New</a>
+</div>
+
 <form onsubmit={add}>
 	<input name="title" placeholder="A new note" aria-label="Title" bind:value={title} />
 	<button type="submit">Add</button>

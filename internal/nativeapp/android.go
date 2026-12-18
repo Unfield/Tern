@@ -847,14 +847,16 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	// activity (onNewIntent) rather than a new one on another app's task.
 	launch := ""
 	var filters strings.Builder
-	if c.Scheme != "" {
-		fmt.Fprintf(&filters, `            <intent-filter>
+	if schemes := c.URLSchemes(); len(schemes) > 0 {
+		filters.WriteString(`            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="%s" />
-            </intent-filter>
-`, x(c.Scheme))
+`)
+		for _, s := range schemes {
+			fmt.Fprintf(&filters, "                <data android:scheme=\"%s\" />\n", x(s))
+		}
+		filters.WriteString("            </intent-filter>\n")
 	}
 	if len(c.Links) > 0 && !p.Dev {
 		// App Links: Android checks each domain's assetlinks.json.

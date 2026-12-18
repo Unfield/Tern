@@ -98,7 +98,53 @@ Each tab has a navigation stack of its own (a `UITabBarController` tab on iOS, t
 - A tab whose stack a form action made stale loads again when it is shown.
 - In `tern native dev`, a reload keeps every tab's stack and the tab shown.
 
+### Hiding the tab bar
+
+A page that needs the whole screen, such as an editor or a chat, hides the tab bar with `data-native-tabs="hidden"` on any element of its screen, usually the root of a layout, so that every page under it does:
+
+```svelte
+<!-- src/routes/notes/+layout.svelte -->
+<script>
+  let { children } = $props();
+</script>
+
+<div data-native-tabs="hidden">
+  {@render children()}
+</div>
+```
+
+The bar slides away while such a screen is on top of its stack, together with the push, and comes back when the user goes back to a screen without it (on iOS once the pop has finished). The page gets the bar's room: `vh` and elements fixed at the bottom move down to the screen's bottom edge. Removing the attribute, or any other value, shows the bar again. Browsers ignore it, and an app without tabs has nothing to hide.
+
 The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
+
+## Sheets and full-screen pages
+
+A link with `data-native-presentation="sheet"` or `"fullscreen"` opens its page over the one shown instead of pushing it, with a navigation stack of its own:
+
+```svelte
+<div data-native-bar>
+  <a href="/compose" aria-label="New note" data-native-icon="square.and.pencil" data-native-presentation="sheet">New</a>
+</div>
+```
+
+`goto` does the same with its `presentation` option:
+
+```ts
+import { goto } from '@ternkit/tern';
+
+await goto('/compose', { presentation: 'fullscreen' });
+```
+
+The attribute works on the link or any element around it. In the presented stack:
+
+- Links push onto it, as in a tab; a link with the attribute presents another one over it.
+- Back from its first screen closes it. A sheet also closes when the user swipes it down; a full-screen page's first screen has a close button in the navigation bar.
+- Navigating to a page that is in a stack below (`goto('/')` after saving, a Cancel link to the page under it) closes what was presented over that page and returns to it, without a new screen. A page of another tab closes it and shows that tab, as from any page.
+- The tab bar isn't shown.
+
+On iOS a sheet is a page sheet (`.pageSheet`) and a full-screen page covers the screen (`.fullScreen`); neither has a large title. Android has no sheet of this kind in the platform without AndroidX: both slide up over the whole screen, and the system back gesture closes them as it goes back anywhere else.
+
+Browsers ignore the attribute and the option: the link navigates as any link, so the page should work as a page of its own too, as `/compose` in `examples/native-offline` does.
 
 ## Navigation bar items
 
@@ -307,7 +353,7 @@ A link from outside the app opens the matching route, both when it launches the 
 }
 ```
 
-- **The app's URL scheme** (`scheme`): `shelf://books/3` opens `/books/3`. The build registers it in `Info.plist` (`CFBundleURLTypes`) and as an Android intent filter. Any app or web page can open such a link, so treat what it carries as untrusted input.
+- **The app's URL scheme** (`scheme`): `shelf://books/3` opens `/books/3`. The build registers it in `Info.plist` (`CFBundleURLTypes`) and as an Android intent filter. Any app or web page can open such a link, so treat what it carries as untrusted input. `schemes` adds more, such as an OAuth callback scheme; their links open routes the same way, except a sign-in's callback while [`openAuthSession`](device-apis.md#signing-in-with-a-browser) waits for it.
 - **Universal links on iOS** (`links`): `https://shelf.example.com/books/3` opens `/books/3` in the app instead of Safari. The release build adds the domains to the Associated Domains entitlement (`applinks:shelf.example.com`); the provisioning profile must allow Associated Domains, which `tern native build` checks. `*.example.com` covers the subdomains.
 - **App Links on Android** (`links`): the same https links, through a verified intent filter (`android:autoVerify="true"`).
 
@@ -349,11 +395,11 @@ A link that came before any listener was registered (the one that launched the a
 
 ### In development
 
-`tern native dev` registers the app's scheme on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.
+`tern native dev` registers the app's schemes on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.
 
 ## Limits
 
 - The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
-- Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions. In a right-to-left app (see [Right to left](styling.md#right-to-left)) the bars are mirrored and screens come in from the left.
+- Screens are pushed and popped with the platform's standard animation; there are no custom transitions. A presented page (see [Sheets and full-screen pages](#sheets-and-full-screen-pages)) isn't restored by a reload in `tern native dev`: the app's stacks are. In a right-to-left app (see [Right to left](styling.md#right-to-left)) the bars are mirrored and screens come in from the left.
 - Universal links and App Links cover every path of the domain: a link to an endpoint, a download or a sign-in callback opens the app too when it is installed. There is no list of paths to leave to the browser yet.
 - A deep link picks its tab by its path only; it can't replace a whole stack with several screens. A tapped notification opens its page as `goto()` does: see [Notifications and push](notifications.md).

@@ -226,19 +226,19 @@ func TestConfig(t *testing.T) {
 	}
 	// Deep links: the URL scheme on both, universal links' entitlement,
 	// App Links' verified filter; the dev host takes the scheme only.
-	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"bundleId": "com.example.shelf", "scheme": "shelf", "links": ["example.com", "*.example.org"]}}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"bundleId": "com.example.shelf", "scheme": "shelf", "schemes": ["com.example.shelf"], "links": ["example.com", "*.example.org"]}}`), 0o644)
 	c, err = LoadConfig(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.Config = c
 	yml, manifest = genBoth(t, p)
-	for _, want := range []string{`CFBundleURLTypes: [{"CFBundleURLName":"com.example.shelf","CFBundleURLSchemes":["shelf"]}]`, "com.apple.developer.associated-domains:\n          - \"applinks:example.com\"\n          - \"applinks:*.example.org\"\n          - \"webcredentials:example.com\"\n          - \"webcredentials:*.example.org\""} {
+	for _, want := range []string{`CFBundleURLTypes: [{"CFBundleURLName":"com.example.shelf","CFBundleURLSchemes":["shelf","com.example.shelf"]}]`, "com.apple.developer.associated-domains:\n          - \"applinks:example.com\"\n          - \"applinks:*.example.org\"\n          - \"webcredentials:example.com\"\n          - \"webcredentials:*.example.org\""} {
 		if !strings.Contains(yml, want) {
 			t.Errorf("project.yml lacks %s:\n%s", want, yml)
 		}
 	}
-	for _, want := range []string{`android:launchMode="singleTask"`, `<data android:scheme="shelf" />`, `<intent-filter android:autoVerify="true">`, `<data android:host="example.com" />`, `<data android:host="*.example.org" />`} {
+	for _, want := range []string{`android:launchMode="singleTask"`, `<data android:scheme="shelf" />`, `<data android:scheme="com.example.shelf" />`, `<intent-filter android:autoVerify="true">`, `<data android:host="example.com" />`, `<data android:host="*.example.org" />`} {
 		if !strings.Contains(manifest, want) {
 			t.Errorf("manifest lacks %s:\n%s", want, manifest)
 		}
@@ -248,7 +248,7 @@ func TestConfig(t *testing.T) {
 		t.Errorf("dev host:\n%s\n%s", yml, manifest)
 	}
 	p.Dev = false
-	for _, bad := range []string{`{"mobile": {"scheme": "https"}}`, `{"mobile": {"scheme": "My App"}}`, `{"mobile": {"links": ["https://example.com"]}}`, `{"mobile": {"links": ["example.com/books"]}}`} {
+	for _, bad := range []string{`{"mobile": {"scheme": "https"}}`, `{"mobile": {"scheme": "My App"}}`, `{"mobile": {"links": ["https://example.com"]}}`, `{"mobile": {"links": ["example.com/books"]}}`, `{"mobile": {"schemes": ["Shelf"]}}`, `{"mobile": {"scheme": "shelf", "schemes": ["shelf"]}}`, `{"mobile": {"schemes": ["a", "a"]}}`, `{"mobile": {"schemes": ["http"]}}`} {
 		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
 		if _, err := LoadConfig(dir); err == nil {
 			t.Errorf("%s: no error", bad)

@@ -114,6 +114,21 @@ public final class TernHost {
     private final LinearLayout actions;
     private final FrameLayout content;
     private final LinearLayout tabBar;
+    /** Screens that hide the tab bar (data-native-tabs="hidden"), and whether it is hidden. */
+    private final java.util.Set<Integer> noTabs = new java.util.HashSet<>();
+    private boolean tabsHidden;
+    /**
+     * The stacks presented over the tab shown (a link's
+     * data-native-presentation), bottom first, by index (their screens'
+     * tabIndex). Android shows sheets and full-screen ones alike: over the
+     * whole screen, sliding up, with a close button on the first screen.
+     */
+    private final List<Integer> modals = new ArrayList<>();
+
+    /** The stack shown: the top presented one, else the tab's. */
+    private int shownStack() {
+        return modals.isEmpty() ? activeTab : modals.get(modals.size() - 1);
+    }
     private final View barLine, tabLine;
 
     /** The screens, by id, and their order in the stacks. */
@@ -312,7 +327,7 @@ public final class TernHost {
         barLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
         tabLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
         titleView.setTextColor(textColor());
-        backButton.setImageDrawable(Icons.back(px(24), textColor()));
+        backButton.setImageDrawable(backCloses ? Icons.close(px(24), textColor()) : Icons.back(px(24), textColor()));
         frame.setBackgroundColor(background());
         edges();
         WindowInsetsController c = activity.getWindow().getInsetsController();
@@ -833,7 +848,7 @@ public final class TernHost {
 
     /** topScreen is the screen shown: the top of the shown tab's stack. */
     public TernScreen topScreen() {
-        List<TernScreen> st = stack(activeTab);
+        List<TernScreen> st = stack(shownStack());
         if (!st.isEmpty()) return st.get(st.size() - 1);
         return order.isEmpty() ? null : screens.get(order.get(order.size() - 1));
     }
@@ -849,8 +864,8 @@ public final class TernHost {
      * returns false at a stack's first screen. */
     public boolean back() {
         if (loading) return true;
-        List<TernScreen> st = stack(activeTab);
-        if (st.size() < 2) return false;
+        List<TernScreen> st = stack(shownStack());
+        if (st.size() < 2) return closeShown();
         TernScreen top = st.get(st.size() - 1);
         screens.remove(top.id);
         order.remove(Integer.valueOf(top.id));
@@ -864,17 +879,74 @@ public final class TernHost {
         return true;
     }
 
+    /**
+     * closeShown closes the presented stack shown (back on its first
+     * screen, its close button): Go goes back to the top screen of the
+     * stack under it. False without one.
+     */
+    private boolean closeShown() {
+        if (modals.isEmpty()) return false;
+        int below = modals.size() > 1 ? modals.get(modals.size() - 2) : activeTab;
+        List<TernScreen> bs = stack(below);
+        if (bs.isEmpty()) return false;
+        try {
+            apply(Ternnative.back(bs.get(bs.size() - 1).id));
+        } catch (Exception e) {
+            report("back", e);
+        }
+        return true;
+    }
+
     /** syncStack shows the shown tab's top screen, its title and bar items. */
+    /** leaveFocus closes the keyboard and clears the focus of the field
+     * being edited, if it is in from (or anywhere, for null). */
+    private void leaveFocus(View from) {
+        View f = activity.getCurrentFocus();
+        if (f == null) return;
+        if (from != null) {
+            View v = f;
+            while (v != null && v != from) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            if (v == null) return;
+        }
+        InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
+        f.clearFocus();
+    }
+
     private void syncStack(boolean animated) {
-        List<TernScreen> st = stack(activeTab);
+        List<TernScreen> st = stack(shownStack());
         TernScreen top = st.isEmpty() ? null : st.get(st.size() - 1);
         TernScreen old = shownScreen;
         if (top != old) {
+            // A field on the screen that leaves keeps no keyboard, as on
+            // iOS, where a push or a pop takes the field out of the window.
+            if (old != null) leaveFocus(old);
             boolean push = old != null && top != null && st.contains(old);
+            // A presented stack opens over the one shown, or closes.
+            boolean presents = old != null && top != null && modals.contains(top.tabIndex) && old.tabIndex != top.tabIndex
+                    && modals.indexOf(top.tabIndex) > modals.indexOf(old.tabIndex);
+            // (A presented stack's index comes after every tab's.)
+            boolean dismisses = old != null && top != null && old.tabIndex != top.tabIndex
+                    && !modals.contains(old.tabIndex) && old.tabIndex >= Math.max(1, tabSpecs.size());
             if (top != null && top.getParent() == null) content.addView(top, new FrameLayout.LayoutParams(-1, -1));
             if (top != null) top.setVisibility(View.VISIBLE);
             shownScreen = top;
-            if (animated && old != null && top != null && old.getParent() != null) {
+            if (animated && old != null && top != null && old.getParent() != null && (presents || dismisses)) {
+                float h = content.getHeight();
+                if (presents) {
+                    top.bringToFront();
+                    top.setTranslationY(h);
+                    top.animate().translationY(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(() -> hide(old)).start();
+                } else {
+                    old.bringToFront();
+                    unshift(top);
+                    top.setTranslationY(0);
+                    old.animate().translationY(h).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(() -> {
+                        old.setTranslationY(0);
+                        hide(old);
+                    }).start();
+                }
+            } else if (animated && old != null && top != null && old.getParent() != null) {
                 float w = content.getWidth();
                 if (push) {
                     // The new screen slides in over the old one, which
@@ -926,9 +998,45 @@ public final class TernHost {
             if (t != null && !t.isEmpty() && (was == null || !t.contentEquals(was))) top.setAccessibilityPaneTitle(t);
             if (old != null && old != top) old.setAccessibilityPaneTitle(null);
         }
-        backCallback(st.size() > 1);
+        backCallback(st.size() > 1 || !modals.isEmpty());
+        List<TernScreen> tabStack = stack(activeTab);
+        TernScreen tabTop = tabStack.isEmpty() ? null : tabStack.get(tabStack.size() - 1);
+        hideTabs(!modals.isEmpty() || (tabTop != null && noTabs.contains(tabTop.id)), animated);
         keyboard();
         edges();
+    }
+
+    /**
+     * hideTabs hides the tab bar while the screen on top says so
+     * (data-native-tabs="hidden"): it slides down with the push and then
+     * leaves its room to the page, or comes back and slides up.
+     */
+    private void hideTabs(boolean hide, boolean animated) {
+        if (hide == tabsHidden || tabSpecs.isEmpty()) return;
+        tabsHidden = hide;
+        tabBar.animate().cancel();
+        float h = tabBar.getHeight() + navInset;
+        if (hide) {
+            Runnable gone = () -> {
+                if (!tabsHidden) return;
+                tabBar.setTranslationY(0);
+                tabBar.setVisibility(View.GONE);
+                tabLine.setVisibility(View.GONE);
+                keyboard();
+                edges();
+            };
+            if (animated && h > 0) tabBar.animate().translationY(h).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(gone).start();
+            else gone.run();
+        } else {
+            tabBar.setVisibility(View.VISIBLE);
+            tabLine.setVisibility(View.VISIBLE);
+            if (animated) {
+                tabBar.setTranslationY(px(68) + navInset);
+                tabBar.animate().translationY(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+            } else {
+                tabBar.setTranslationY(0);
+            }
+        }
     }
 
     private void hide(TernScreen s) {
@@ -945,7 +1053,7 @@ public final class TernHost {
         String title = top != null ? top.title : "";
         if (top == null && activeTab < tabSpecs.size()) title = tabSpecs.get(activeTab).title;
         if (title == null) title = "";
-        boolean bare = depth <= 1 && title.isEmpty() && (top == null || top.bar.isEmpty());
+        boolean bare = depth <= 1 && modals.isEmpty() && title.isEmpty() && (top == null || top.bar.isEmpty());
         int vis = bare ? View.GONE : View.VISIBLE;
         if (bar.getVisibility() != vis) {
             bar.setVisibility(vis);
@@ -959,8 +1067,15 @@ public final class TernHost {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, largeBar ? 22 : 20);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, largeBar ? 600 : 500, false));
         followTitle(top);
-        backButton.setVisibility(depth > 1 ? View.VISIBLE : View.GONE);
-        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMarginStart(depth > 1 ? px(4) : px(12));
+        // A presented stack's first screen closes it: a close button.
+        boolean closes = depth <= 1 && !modals.isEmpty();
+        if (closes != backCloses) {
+            backCloses = closes;
+            backButton.setImageDrawable(closes ? Icons.close(px(24), textColor()) : Icons.back(px(24), textColor()));
+            backButton.setContentDescription(closes ? "Close" : "Back");
+        }
+        backButton.setVisibility(depth > 1 || closes ? View.VISIBLE : View.GONE);
+        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMarginStart(depth > 1 || closes ? px(4) : px(12));
         String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
         if (key.equals(shownBar)) return;
         shownBar = key;
@@ -1016,6 +1131,8 @@ public final class TernHost {
     /** barMenu shows a bar item's menu: its title, then its items. */
     /** Whether the bar shows a large title's screen. */
     private boolean largeBar;
+    /** Whether the back button is a presented stack's close button. */
+    private boolean backCloses;
 
     /** followTitle shows the bar's title once the shown screen's large
      * title has scrolled under the bar, fading it in over the title's last
@@ -1080,7 +1197,7 @@ public final class TernHost {
 
     private void backStarted() {
         if (loading) return;
-        List<TernScreen> st = stack(activeTab);
+        List<TernScreen> st = stack(shownStack());
         if (st.size() < 2) return;
         TernScreen top = st.get(st.size() - 1), below = st.get(st.size() - 2);
         if (top != shownScreen) return;
@@ -1187,7 +1304,7 @@ public final class TernHost {
         tabsKey = k.toString();
         tabSpecs = tabs;
         tabBar.removeAllViews();
-        int vis = tabs.isEmpty() ? View.GONE : View.VISIBLE;
+        int vis = tabs.isEmpty() || tabsHidden ? View.GONE : View.VISIBLE;
         tabBar.setVisibility(vis);
         tabLine.setVisibility(vis);
         for (int i = 0; i < tabs.size(); i++) {
@@ -1241,16 +1358,9 @@ public final class TernHost {
     /** selectTab shows tab i, as a tap on the tab bar does. */
     public void selectTab(int i) {
         if (loading || i < 0 || i >= tabSpecs.size()) return;
-        if (i != activeTab) {
-            // The field being edited belongs to the tab left: close its
-            // keyboard, as UIKit does when the field leaves the window.
-            View f = activity.getCurrentFocus();
-            if (f != null) {
-                InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
-                f.clearFocus();
-            }
-        }
+        // The field being edited belongs to the tab left: close its
+        // keyboard, as UIKit does when the field leaves the window.
+        if (i != activeTab) leaveFocus(null);
         activeTab = i;
         highlightTabs();
         syncStack(false);
@@ -1288,6 +1398,8 @@ public final class TernHost {
                     for (TernScreen s : screens.values()) content.removeView(s);
                     screens.clear();
                     order.clear();
+                    noTabs.clear();
+                    modals.clear();
                     shownScreen = null;
                     reset = true;
                     break;
@@ -1305,6 +1417,7 @@ public final class TernHost {
                 }
                 case "close":
                     if (!p.hasS) continue;
+                    noTabs.remove(p.s);
                     screens.remove(p.s);
                     order.remove(Integer.valueOf(p.s));
                     stack = true;
@@ -1345,6 +1458,20 @@ public final class TernHost {
                     }
                     break;
                 }
+                case "present":
+                    if (!modals.contains(p.tab)) modals.add(p.tab);
+                    stack = true;
+                    break;
+                case "dismiss":
+                    modals.remove(Integer.valueOf(p.tab));
+                    stack = true;
+                    break;
+                case "tabbar":
+                    if (!p.hasS) continue;
+                    if ("hidden".equals(p.type)) noTabs.add(p.s);
+                    else noTabs.remove(p.s);
+                    stack = true;
+                    break;
                 case "select": {
                     // setSelectionRange or select() on a text field.
                     TernScreen s = screens.get(p.s);

@@ -472,7 +472,7 @@ A module in a Go module of its own works the same: publish the package with its 
 </script>
 ```
 
-`keys()` lists the keys (in no particular order) and `clear()` removes them all.
+`keys()` lists the keys (in no particular order) and `clear()` removes them all. An item set with `{ biometrics: true }` asks for Face ID, Touch ID or a fingerprint when it is read: see [Secrets behind biometrics](device-apis.md#secrets-behind-biometrics).
 
 | | iOS | Android |
 |---|---|---|

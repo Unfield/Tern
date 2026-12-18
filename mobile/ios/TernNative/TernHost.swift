@@ -141,7 +141,7 @@ public struct Patch: Decodable {
 
 /// TernHostController shows a Tern Native app. Start it with props, the
 /// JSON its root component gets.
-open class TernHostController: UIViewController, UINavigationControllerDelegate, UITabBarControllerDelegate {
+open class TernHostController: UIViewController, UINavigationControllerDelegate, UITabBarControllerDelegate, UIAdaptivePresentationControllerDelegate {
     /// The navigation stack: the first tab's, with tabs.
     public let nav = UINavigationController()
     /// The tab bar, when the app has tabs, and a navigation stack for each.
@@ -203,6 +203,15 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var tickObserver: CFRunLoopObserver?
     private let placeholder = TernScreen(id: 0)
     private(set) var viewport = CGSize.zero
+    /// Screens that hide the tab bar (data-native-tabs="hidden"), the
+    /// height the bar takes from the viewport, and whether it is hidden.
+    private var noTabs = Set<Int>()
+    private var tabRoom: CGFloat = 0
+    private var tabsHidden = false
+    /// The stacks presented over the tab shown (a link's
+    /// data-native-presentation), bottom first: the stack's index (its
+    /// screens' tabIndex), its navigation controller and its style.
+    private var modals: [(index: Int, nav: UINavigationController, style: String)] = []
     // The dev host loads the bundle off the main thread (see load).
     private var loading = false
     private var loadAgain = false
@@ -346,10 +355,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var activeTab: Int { tabBar?.selectedIndex ?? 0 }
 
     /// The navigation stack shown.
-    public var currentNav: UINavigationController { navs.indices.contains(activeTab) ? navs[activeTab] : nav }
+    public var currentNav: UINavigationController { modals.last?.nav ?? (navs.indices.contains(activeTab) ? navs[activeTab] : nav) }
+
+    /// The stack shown: the top presented one, else the tab's.
+    private var shownStack: Int { modals.last?.index ?? activeTab }
 
     private var topScreen: TernScreen? {
-        order.reversed().lazy.compactMap { self.screens[$0] }.first { $0.tabIndex == self.activeTab }
+        order.reversed().lazy.compactMap { self.screens[$0] }.first { $0.tabIndex == self.shownStack }
             ?? order.last.flatMap { screens[$0] }
     }
 
@@ -706,7 +718,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
         // The user went back (the back button or swipe): tell the app,
         // which closes the screens above.
-        let tab = navs.firstIndex(of: nc) ?? 0
+        let tab = modals.first(where: { $0.nav === nc })?.index ?? navs.firstIndex(of: nc) ?? 0
         let stack = order.filter { screens[$0]?.tabIndex == tab }
         let ids = nc.viewControllers.compactMap { ($0 as? TernScreen)?.id }.filter { $0 != 0 }
         guard !ids.isEmpty, ids.count < stack.count, Array(stack.prefix(ids.count)) == ids else { return }
@@ -727,11 +739,76 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             for (i, vc) in vcs.enumerated() {
                 vc.navigationItem.largeTitleDisplayMode = i == 0 ? .always : .never
             }
-            if differs(nc, vcs) { nc.setViewControllers(vcs, animated: animated && tab == activeTab) }
+            if differs(nc, vcs) { nc.setViewControllers(vcs, animated: animated && tab == activeTab && modals.isEmpty) }
             let top = vcs.last as! TernScreen
             let bare = vcs.count == 1 && (top.navigationItem.title ?? "").isEmpty
             if nc.isNavigationBarHidden != bare { nc.setNavigationBarHidden(bare, animated: false) }
         }
+        // Presented stacks: each is presented from the one under it once
+        // it has a screen. A full-screen one's first screen has a close
+        // button; a sheet closes with a swipe down.
+        var from: UIViewController = self
+        for (i, m) in modals.enumerated() {
+            let vcs: [TernScreen] = order.compactMap { screens[$0] }.filter { $0.tabIndex == m.index }
+            guard !vcs.isEmpty else { continue }
+            for (k, vc) in vcs.enumerated() {
+                vc.navigationItem.largeTitleDisplayMode = .never
+                vc.closes = k == 0 && m.style == "fullscreen"
+            }
+            let shown = m.nav.presentingViewController != nil
+            if differs(m.nav, vcs) { m.nav.setViewControllers(vcs, animated: animated && shown && i == modals.count - 1) }
+            if !shown && m.nav.presentingViewController == nil && from.presentedViewController == nil {
+                from.present(m.nav, animated: animated)
+            }
+            from = m.nav
+        }
+    }
+
+    /// present makes the navigation controller of a presented stack.
+    private func present(_ index: Int, _ style: String) {
+        let nc = UINavigationController()
+        nc.delegate = self
+        nc.modalPresentationStyle = style == "fullscreen" ? .fullScreen : .pageSheet
+        nc.presentationController?.delegate = self
+        if rtl {
+            nc.view.semanticContentAttribute = .forceRightToLeft
+            nc.navigationBar.semanticContentAttribute = .forceRightToLeft
+        }
+        modals.append((index, nc, style))
+    }
+
+    /// dismiss closes a presented stack, unless the user already did.
+    private func dismiss(_ index: Int, animated: Bool) {
+        guard let i = modals.firstIndex(where: { $0.index == index }) else { return }
+        let nc = modals[i].nav
+        modals.remove(at: i)
+        if nc.presentingViewController != nil, !nc.isBeingDismissed { nc.dismiss(animated: animated) }
+    }
+
+    /// A presented stack's first screen asks to close (its close button).
+    func closeShown() {
+        guard let m = modals.last, let s = topScreen, s.tabIndex == m.index else { return }
+        backFrom(m.index)
+    }
+
+    /// The user closed presented stack index (a sheet swiped down, the
+    /// close button): back to the top screen of the stack under it.
+    private func backFrom(_ index: Int) {
+        guard let i = modals.firstIndex(where: { $0.index == index }) else { return }
+        let below = i > 0 ? modals[i - 1].index : activeTab
+        guard let to = order.reversed().first(where: { screens[$0]?.tabIndex == below }) else { return }
+        var err: NSError?
+        let out = TernnativeBack(to, &err)
+        if let err {
+            report("back", err)
+            return
+        }
+        apply(out)
+    }
+
+    public func presentationControllerDidDismiss(_ pc: UIPresentationController) {
+        guard let m = modals.first(where: { $0.nav === pc.presentedViewController }) else { return }
+        backFrom(m.index)
     }
 
     private func differs(_ nc: UINavigationController, _ vcs: [UIViewController]) -> Bool {
@@ -781,9 +858,39 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let bar = max(0, tb.tabBar.frame.height - view.safeAreaInsets.bottom)
         let area = CGSize(width: viewport.width, height: viewport.height - bar)
         if bar > 0, area.height > 0 {
+            tabRoom = bar
             viewport = area
             apply(TernnativeResize(Double(area.width), Double(area.height)))
         }
+    }
+
+    /// hideTabs hides the tab bar while the screen on top says so
+    /// (data-native-tabs="hidden"), sliding it out with the push, and
+    /// gives its room to the page. It comes back once a pop has finished:
+    /// UIKit doesn't show it in the middle of one.
+    private func hideTabs(_ hide: Bool, animated: Bool) {
+        guard let tb = tabBar, hide != tabsHidden else { return }
+        tabsHidden = hide
+        let set = { [weak self] in
+            guard let self, self.tabsHidden == hide else { return }
+            if #available(iOS 18.0, *) {
+                tb.setTabBarHidden(hide, animated: animated)
+            } else {
+                let bar = tb.tabBar
+                if !hide { bar.isHidden = false }
+                UIView.animate(withDuration: animated ? 0.3 : 0, animations: {
+                    bar.transform = hide ? CGAffineTransform(translationX: 0, y: bar.frame.height + 34) : .identity
+                }, completion: { _ in if self.tabsHidden == hide { bar.isHidden = hide } })
+            }
+        }
+        if !hide, let tc = currentNav.transitionCoordinator {
+            tc.animate(alongsideTransition: nil) { _ in set() }
+        } else {
+            set()
+        }
+        guard tabRoom > 0 else { return }
+        viewport.height += hide ? tabRoom : -tabRoom
+        apply(TernnativeResize(Double(viewport.width), Double(viewport.height)))
     }
 
     public func tabBarController(_ tb: UITabBarController, didSelect vc: UIViewController) {
@@ -821,6 +928,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 modules.reset()
                 screens.removeAll()
                 order.removeAll()
+                noTabs.removeAll()
+                for m in modals.reversed() { dismiss(m.index, animated: false) }
                 reset = true
             case "screen":
                 guard let id = p.s, screens[id] == nil else { continue }
@@ -835,6 +944,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 stack = true
             case "close":
                 guard let id = p.s else { continue }
+                noTabs.remove(id)
                 screens.removeValue(forKey: id)
                 order.removeAll { $0 == id }
                 stack = true
@@ -859,6 +969,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 }
             case "bar":
                 if let id = p.s, let s = screens[id] { s.showBar(p.bar ?? []) }
+            case "present":
+                present(p.tab ?? 0, p.type ?? "sheet")
+                stack = true
+            case "dismiss":
+                dismiss(p.tab ?? 0, animated: shown)
+            case "tabbar":
+                guard let id = p.s else { continue }
+                if p.type == "hidden" { noTabs.insert(id) } else { noTabs.remove(id) }
             case "focus":
                 // A text field gets the keyboard (and VoiceOver's focus);
                 // anything else, and type a11y, VoiceOver's focus only.
@@ -903,6 +1021,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if stack || reset {
             syncStack(animated: shown && !reset)
         }
+        let tabTop = order.reversed().first { screens[$0]?.tabIndex == activeTab }
+        hideTabs(tabTop.map { noTabs.contains($0) } ?? false, animated: shown && !reset)
         for s in screens.values { s.trapModal() }
         if !shown, !order.isEmpty {
             shown = true
@@ -1129,6 +1249,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// The nodes of the bar's items and menu items, by their text.
     public private(set) var barNodes: [String: Int] = [:]
     private var barSpec: [BarSpec] = []
+    /// The first screen of a full-screen presented stack: its bar has a
+    /// close button.
+    var closes = false {
+        didSet { if closes != oldValue { showBar(barSpec, force: true) } }
+    }
     public let scroll: UIScrollView = TernPageScroll()
     public let page = UIView()
     public internal(set) var views: [String: UIView] = [:]
@@ -1329,8 +1454,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// showBar puts the page's bar items (data-native-bar) into the
     /// navigation bar: buttons, and menus of them.
-    func showBar(_ items: [BarSpec]) {
-        guard items != barSpec else { return }
+    func showBar(_ items: [BarSpec], force: Bool = false) {
+        guard force || items != barSpec else { return }
         barSpec = items
         barNodes = [:]
         func image(_ name: String?) -> UIImage? { name.flatMap { $0.isEmpty ? nil : UIImage(systemName: $0) } }
@@ -1353,7 +1478,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             b.isEnabled = it.off != true
             return b
         }
-        let lead = items.filter { $0.lead == true }.map(button)
+        var lead = items.filter { $0.lead == true }.map(button)
+        if closes {
+            let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.host?.closeShown() })
+            lead.insert(close, at: 0)
+        }
         // UIKit lays trailing items out from the right edge: reversed,
         // they read in the page's order.
         let trail = items.filter { $0.lead != true }.map(button).reversed()

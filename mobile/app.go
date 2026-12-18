@@ -191,6 +191,11 @@ type App struct {
 	titles    map[*html.Node]bool
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
+	tabHiders map[*html.Node]bool // elements with data-native-tabs
+	noTabs    bool                // a screen hid the tab bar, as last sent
+	// modals are the stacks presented over the tab shown, bottom first:
+	// a sheet or full-screen modal each, by stack index (a screen's tab).
+	modals []int
 	// gestures are elements with data-native-swipe or
 	// data-native-contextmenu, refreshers elements that listen to
 	// refresh, and refreshOf the refresher of each scroll view's node
@@ -286,6 +291,9 @@ type screen struct {
 	h1    *html.Node
 	bar   string // the bar's items as last sent, JSON
 	items []BarItem
+	// noTabs: the screen hides the tab bar (data-native-tabs="hidden"),
+	// as last sent.
+	noTabs bool
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -349,7 +357,7 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
-		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
@@ -758,6 +766,14 @@ func (a *App) Resize(width, height float64) []Patch {
 
 // top is the screen on top of the stack, or nil.
 func (a *App) top() *screen {
+	if len(a.modals) > 0 {
+		m := a.modals[len(a.modals)-1]
+		for i := len(a.order) - 1; i >= 0; i-- {
+			if sc := a.screens[a.order[i]]; sc.tab == m {
+				return sc
+			}
+		}
+	}
 	for i := len(a.order) - 1; i >= 0; i-- {
 		if sc := a.screens[a.order[i]]; sc.tab == a.active || len(a.tabs) == 0 {
 			return sc
@@ -792,8 +808,9 @@ func (a *App) NavState() string {
 	}
 	var urls []string
 	for _, id := range a.order {
-		if u := a.screens[id].url; u != "" {
-			urls = append(urls, u)
+		// Not a presented stack's: a reload opens the app's stack only.
+		if sc := a.screens[id]; sc.url != "" && sc.tab == 0 {
+			urls = append(urls, sc.url)
 		}
 	}
 	if len(urls) == 0 {
@@ -1085,6 +1102,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					a.bars[n] = true
+				case tabsAttr:
+					a.tabHiders[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
 				case modalAttr, popoverAttr:
@@ -1105,6 +1124,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					delete(a.bars, n)
+				case tabsAttr:
+					delete(a.tabHiders, n)
 				case swipeAttr, menuAttr:
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
@@ -1191,6 +1212,17 @@ func (a *App) apply(ops []op) error {
 		case 24:
 			// A transition or animation (motion.go).
 			a.setMotion(a.nodes[id], str(2), str(3))
+		case 25:
+			// A stack presented over the one shown: a sheet or a
+			// full-screen modal, whose screens have id as their tab.
+			a.modals = append(a.modals, id)
+			a.out = append(a.out, Patch{Op: "present", Tab: id, Type: str(2)})
+		case 26:
+			// A presented stack closed (its screens closed before).
+			if i := slices.Index(a.modals, id); i >= 0 {
+				a.modals = slices.Delete(a.modals, i, i+1)
+			}
+			a.out = append(a.out, Patch{Op: "dismiss", Tab: id})
 		}
 	}
 	return nil
@@ -1240,6 +1272,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.tabHiders, n)
 	delete(a.gestures, n)
 	delete(a.refreshers, n)
 	delete(a.live, n)

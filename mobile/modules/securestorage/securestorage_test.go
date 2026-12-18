@@ -14,10 +14,12 @@ type glue struct {
 	items  map[string]string
 	calls  int
 	events []string
+	last   []any
 }
 
 func (g *glue) Native(_ context.Context, _, method string, args []any) (json.RawMessage, error) {
 	g.calls++
+	g.last = args
 	k := ""
 	if len(args) > 0 {
 		k, _ = args[0].(string)
@@ -103,7 +105,23 @@ func TestSecureStorage(t *testing.T) {
 	if _, err := call("set", string(big)); err == nil || !strings.Contains(err.Error(), "QuotaExceededError") {
 		t.Errorf("a large value: %v", err)
 	}
+	if _, err := call("set", `["k", "v", {"passcode": true}]`); err == nil || !strings.Contains(err.Error(), "set biometrics too") {
+		t.Errorf("passcode without biometrics: %v", err)
+	}
 	if g.calls != calls {
 		t.Errorf("the glue got %d calls Go should have refused", g.calls-calls)
+	}
+	// Options reach the glue: what the item needs, the prompt's texts.
+	if _, err := call("set", `["vault", "key", {"biometrics": true, "passcode": true}]`); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := g.last[2].(*SetOptions); !ok || !o.Biometrics || !o.Passcode {
+		t.Errorf("set's options: %#v", g.last)
+	}
+	if _, err := call("get", `["vault", {"reason": "Open the vault", "passcode": true}]`); err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := g.last[1].(*GetOptions); !ok || o.Reason != "Open the vault" || o.Passcode {
+		t.Errorf("get's options: %#v", g.last)
 	}
 }

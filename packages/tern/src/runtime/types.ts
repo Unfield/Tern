@@ -109,4 +109,10 @@ export interface GotoOptions {
 	invalidateAll?: boolean;
 	/** State to store in the history entry, available as page.state. */
 	state?: Record<string, unknown>;
+	/**
+	 * Tern Native: open the page in a sheet or a full-screen modal over
+	 * the page shown, with a navigation stack of its own (as
+	 * data-native-presentation on a link). Browsers ignore it.
+	 */
+	presentation?: 'sheet' | 'fullscreen';
 }

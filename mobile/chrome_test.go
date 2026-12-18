@@ -273,3 +273,99 @@ func TestDark(t *testing.T) {
 		t.Error("hasDarkQuery")
 	}
 }
+
+// TestHiddenTabs: a screen with data-native-tabs="hidden" hides the tab
+// bar, and shows it again when the attribute goes or changes.
+func TestHiddenTabs(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	tr.insert(body, tr.el("p"), 0)
+	tr.op(11, 1, body, "http://x/")
+	body2 := tr.el("body")
+	root := tr.el("div", "data-native-tabs", "hidden")
+	tr.insert(body2, root, 0)
+	tr.op(11, 2, body2, "http://x/chat")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := patchesOf(p, "tabbar"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "hidden" {
+		t.Fatalf("tabbar patches %+v", ps)
+	}
+	step := func(op ...any) []Patch {
+		t.Helper()
+		tr.ops = nil
+		tr.op(op...)
+		if err := a.apply(parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		return patchesOf(a.update(), "tabbar")
+	}
+	if ps := step(7, root, "data-native-tabs", "shown"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "" {
+		t.Fatalf("changed to shown: %+v", ps)
+	}
+	if ps := step(7, root, "data-native-tabs", "hidden"); len(ps) != 1 || ps[0].Type != "hidden" {
+		t.Fatalf("hidden again: %+v", ps)
+	}
+	if ps := step(8, root, "data-native-tabs"); len(ps) != 1 || ps[0].Type != "" {
+		t.Fatalf("attribute removed: %+v", ps)
+	}
+	if ps := step(7, root, "class", "x"); len(ps) != 0 {
+		t.Fatalf("no change: %+v", ps)
+	}
+}
+
+// TestPresented: a presented stack (a sheet) is shown over the app's,
+// its screen on top, until it is dismissed.
+func TestPresented(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	tr.insert(body, tr.el("p"), 0)
+	tr.op(11, 1, body, "http://x/")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	step := func(ops func()) []Patch {
+		t.Helper()
+		tr.ops = nil
+		ops()
+		if err := a.apply(parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	p := step(func() {
+		tr.op(25, 1, "sheet")
+		tr.op(17, 2, 1)
+		b := tr.el("body")
+		tr.insert(b, tr.el("p"), 0)
+		tr.op(11, 2, b, "http://x/compose")
+	})
+	if ps := patchesOf(p, "present"); len(ps) != 1 || ps[0].Tab != 1 || ps[0].Type != "sheet" {
+		t.Fatalf("present patches %+v", ps)
+	}
+	if a.TopScreen() != 2 || a.ScreenTab(2) != 1 {
+		t.Fatalf("top %d, its stack %d", a.TopScreen(), a.ScreenTab(2))
+	}
+	if s := a.NavState(); strings.Contains(s, "compose") {
+		t.Errorf("a reload would open the sheet's page in the app's stack: %s", s)
+	}
+	p = step(func() {
+		tr.op(12, 2)
+		tr.op(26, 1)
+	})
+	if ps := patchesOf(p, "dismiss"); len(ps) != 1 || ps[0].Tab != 1 {
+		t.Fatalf("dismiss patches %+v", ps)
+	}
+	if a.TopScreen() != 1 {
+		t.Fatalf("top after dismiss: %d", a.TopScreen())
+	}
+}

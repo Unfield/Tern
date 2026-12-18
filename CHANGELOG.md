@@ -9,11 +9,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Tern Native: Android push through Firebase Cloud Messaging, so phones with Google Play services get pushes without a UnifiedPush distributor. `mobile.android.fcm` takes the Firebase app's `google-services.json` or its values (`projectId`, `appId`, `apiKey`, `senderId`). The build adds `firebase-messaging` 26.0.3 without Gradle: the first build downloads it and its runtime libraries (about 9 MB) into Tern's cache, every file pinned by SHA-256 in Tern, and R8 shrinks them to what is used (about 0.7 MB in the APK). `pushManager.subscribe` picks FCM where Google Play services is installed, else UnifiedPush; FCM messages show with their image, actions and badge and run the `push` listeners as UnifiedPush messages do, also with the app not running, and a new FCM token fires `pushsubscriptionchange`. Apps without it build as before. See [Android: FCM or UnifiedPush](docs/native/notifications.md#android-fcm-or-unifiedpush).
+- Tern Native: `data-native-tabs="hidden"` on an element of a page or layout hides the tab bar while that screen is on top: it slides away with the push and comes back on the way back, and the page gets its room. `examples/native-offline`'s note pages use it from a layout.
+- Tern Native: a link with `data-native-presentation="sheet"` or `"fullscreen"`, or `goto(url, { presentation: 'sheet' })`, opens its page over the one shown, in a sheet or a full-screen modal with a navigation stack of its own. Back from its first screen, swiping a sheet down, the close button of a full-screen one, or navigating to a page of the stack below closes it and returns there. Browsers ignore the attribute and the option. `examples/native-offline` writes new notes in one.
+- Tern Native: `openAuthSession(url, callbackScheme, { ephemeral })` in `@ternkit/tern/device` signs in with a page in the system's browser (OAuth, OpenID Connect) and resolves to the callback URL, or `null` when the user closes the page: `ASWebAuthenticationSession` on iOS, a Custom Tab or the default browser on Android. A built-in module, `mobile/modules/authsession`. A callback-scheme link while no sign-in waits opens its route as before.
+- Tern Native: `mobile.schemes` in tern.json, more URL schemes the app opens (`CFBundleURLTypes`, Android intent filters), such as an OAuth client's callback scheme.
+- `examples/native-offline`: signing in with a stand-in page (`go run ./signinpage`) on the About tab.
+- Tern Native: biometrics. `biometrics.availability()` (the kind: Face ID, Touch ID, Optic ID, fingerprint, face, iris; whether it can ask now and why not) and `biometrics.authenticate({ reason, passcode, title, cancel })` in `@ternkit/tern/device`, with LocalAuthentication on iOS and the framework's `BiometricPrompt` on Android (strong biometrics). Outcomes are named errors: `AbortError`, `NotEnrolledError`, `LockedOutError`, `AuthenticationError`, `NotAllowedError`, `NotSupportedError`. A built-in module, `mobile/modules/biometrics`, in every app; `mobile.permissions.biometrics` sets Face ID's usage description (`NSFaceIDUsageDescription`) or, with `false`, leaves it and Android's `USE_BIOMETRIC` out.
+- Tern Native: secure storage items that need biometrics. `secureStorage.set(key, value, { biometrics: true, passcode })` keeps an item that `secureStorage.get(key, { reason })` reads only after Face ID, Touch ID or a fingerprint (or the device passcode, with `passcode`): a Keychain access control (`.biometryCurrentSet`, `.userPresence`) on iOS, a value whose key an authentication-bound Keystore key wraps, opened in a `BiometricPrompt` `CryptoObject`, on Android. A face or finger enrolled later makes a biometrics-only item unreadable: `get` removes it and returns `null`.
+- Tern Native on Android: the `lock` SF Symbols (`lock`, `lock.fill`, `lock.shield`, `lock.shield.fill`) have a Material icon for tabs and bar items.
+- `examples/native-offline`: a Vault tab with biometrics and a secret in secure storage that only they open.
 
 ### Changed
 
 - Package `push`: FCM messages are data messages, the payload in the data field `tern` without FCM's `notification`, so the app shows every message itself, with actions, also in the background. Priority is high for a message with a title, normal for a data-only one.
 - Tern Native: `pushsubscriptionchange` that wakes an app in the background waits for the first listener and for its `waitUntil`, as `push` does.
+
+### Fixed
+
+- Tern Native on Android: the keyboard stayed open after a push or a pop from a page whose text field had focus (for example a form that adds an item and goes to its page). The field on the screen that leaves now loses focus and the keyboard closes, as on iOS.
 
 ## [1.42.0] - 2026-12-18
 

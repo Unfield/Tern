@@ -3,9 +3,14 @@
     "name": "Offline Notes",
     "bundleId": "land.tern.spike.offline",
     "scheme": "offlinenotes",
+    "schemes": ["offlinenotes-auth"],
     "tabs": [
       { "path": "/", "title": "Notes", "icon": "list.bullet" },
+      { "path": "/vault", "title": "Vault", "icon": "lock" },
       { "path": "/about", "title": "About", "icon": "doc.text" }
-    ]
+    ],
+    "permissions": {
+      "biometrics": "Offline Notes uses Face ID to open the vault."
+    }
   }
 }

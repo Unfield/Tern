@@ -65,6 +65,32 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 		t.Fatalf("the list after back: %s", n.texts())
 	}
 
+	// A sheet: the bar's New presents /compose over the list, in a
+	// stack of its own; Save goes to /, the page under it, which closes
+	// it.
+	n.barClick("New note")
+	sheet := n.top()
+	if sheet == home || n.bridge.App().ScreenTab(sheet) < 3 {
+		t.Fatalf("the sheet's screen %d is in stack %d", sheet, n.bridge.App().ScreenTab(sheet))
+	}
+	n.title("New note")
+	n.fill("New title", "Bread")
+	n.click("Save")
+	if n.top() != home {
+		t.Fatalf("Save didn't close the sheet: %s", n.texts())
+	}
+	n.shows("Bread")
+	// Swiped down: the host goes back to the list's screen.
+	n.barClick("New note")
+	if n.top() == home {
+		t.Fatal("the sheet didn't open again")
+	}
+	n.rec(n.bridge.Back(home))
+	n.settle()
+	if n.top() != home || n.bridge.App().ScreenURL(sheet) != "" {
+		t.Fatalf("back didn't close the sheet: %s", n.texts())
+	}
+
 	// The vault: biometrics need the platform's glue, which a test has
 	// none of, so availability rejects and the page says so.
 	n.rec(n.bridge.SelectTab(1))
@@ -252,6 +278,19 @@ func (n *nativeRun) click(s string) {
 	n.t.Helper()
 	n.rec(n.bridge.Event(n.node(s), "click", ""))
 	n.settle()
+}
+
+// barClick taps the top screen's navigation bar item labeled s.
+func (n *nativeRun) barClick(s string) {
+	n.t.Helper()
+	for _, it := range n.bridge.App().ScreenBar(n.top()) {
+		if it.Text == s {
+			n.rec(n.bridge.Event(it.Node, "click", ""))
+			n.settle()
+			return
+		}
+	}
+	n.t.Fatalf("no bar item %q", s)
 }
 
 func (n *nativeRun) fill(label, value string) {

@@ -47,6 +47,10 @@
 //                           kind "in", "out" or "flip"; spec is JSON the
 //                           first time, then "#n", the nth spec sent ("":
 //                           none)
+//   [25, stack, style]      present a stack over the one shown: style is
+//                           "sheet" or "fullscreen"; its screens have stack
+//                           as their tab (17)
+//   [26, stack]             dismiss a presented stack, whose screens closed
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -80,7 +84,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1];
 
 let ops: (string | number)[] = [];
 

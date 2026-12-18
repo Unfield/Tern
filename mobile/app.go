@@ -193,6 +193,9 @@ type App struct {
 	bars      map[*html.Node]bool // elements with data-native-bar
 	tabHiders map[*html.Node]bool // elements with data-native-tabs
 	noTabs    bool                // a screen hid the tab bar, as last sent
+	// modals are the stacks presented over the tab shown, bottom first:
+	// a sheet or full-screen modal each, by stack index (a screen's tab).
+	modals []int
 	// gestures are elements with data-native-swipe or
 	// data-native-contextmenu, refreshers elements that listen to
 	// refresh, and refreshOf the refresher of each scroll view's node
@@ -763,6 +766,14 @@ func (a *App) Resize(width, height float64) []Patch {
 
 // top is the screen on top of the stack, or nil.
 func (a *App) top() *screen {
+	if len(a.modals) > 0 {
+		m := a.modals[len(a.modals)-1]
+		for i := len(a.order) - 1; i >= 0; i-- {
+			if sc := a.screens[a.order[i]]; sc.tab == m {
+				return sc
+			}
+		}
+	}
 	for i := len(a.order) - 1; i >= 0; i-- {
 		if sc := a.screens[a.order[i]]; sc.tab == a.active || len(a.tabs) == 0 {
 			return sc
@@ -797,8 +808,9 @@ func (a *App) NavState() string {
 	}
 	var urls []string
 	for _, id := range a.order {
-		if u := a.screens[id].url; u != "" {
-			urls = append(urls, u)
+		// Not a presented stack's: a reload opens the app's stack only.
+		if sc := a.screens[id]; sc.url != "" && sc.tab == 0 {
+			urls = append(urls, sc.url)
 		}
 	}
 	if len(urls) == 0 {
@@ -1200,6 +1212,17 @@ func (a *App) apply(ops []op) error {
 		case 24:
 			// A transition or animation (motion.go).
 			a.setMotion(a.nodes[id], str(2), str(3))
+		case 25:
+			// A stack presented over the one shown: a sheet or a
+			// full-screen modal, whose screens have id as their tab.
+			a.modals = append(a.modals, id)
+			a.out = append(a.out, Patch{Op: "present", Tab: id, Type: str(2)})
+		case 26:
+			// A presented stack closed (its screens closed before).
+			if i := slices.Index(a.modals, id); i >= 0 {
+				a.modals = slices.Delete(a.modals, i, i+1)
+			}
+			a.out = append(a.out, Patch{Op: "dismiss", Tab: id})
 		}
 	}
 	return nil

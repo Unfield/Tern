@@ -47,6 +47,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 |---|---|
 | `data-native-bar`, with `leading` and `menu` | Keep ([Navigation bar items](navigation.md#navigation-bar-items)). |
 | `data-native-tabs="hidden"` | Keep ([Hiding the tab bar](navigation.md#hiding-the-tab-bar)). |
+| `data-native-presentation="sheet"` / `"fullscreen"`, `goto`'s `presentation` option | Keep ([Sheets and full-screen pages](navigation.md#sheets-and-full-screen-pages)). |
 | `data-native-icon` (SF Symbol names; Android maps them to Material icons, and the list of mapped names grows) | Keep. |
 | `data-native-swipe` (with `leading`), `data-native-contextmenu`, `data-native-color` | Keep ([Gestures](gestures.md)). |
 | `data-native-role` with `destructive` and `cancel` | Keep. |

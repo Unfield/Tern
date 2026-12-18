@@ -117,6 +117,35 @@ The bar slides away while such a screen is on top of its stack, together with th
 
 The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
 
+## Sheets and full-screen pages
+
+A link with `data-native-presentation="sheet"` or `"fullscreen"` opens its page over the one shown instead of pushing it, with a navigation stack of its own:
+
+```svelte
+<div data-native-bar>
+  <a href="/compose" aria-label="New note" data-native-icon="square.and.pencil" data-native-presentation="sheet">New</a>
+</div>
+```
+
+`goto` does the same with its `presentation` option:
+
+```ts
+import { goto } from '@ternkit/tern';
+
+await goto('/compose', { presentation: 'fullscreen' });
+```
+
+The attribute works on the link or any element around it. In the presented stack:
+
+- Links push onto it, as in a tab; a link with the attribute presents another one over it.
+- Back from its first screen closes it. A sheet also closes when the user swipes it down; a full-screen page's first screen has a close button in the navigation bar.
+- Navigating to a page that is in a stack below (`goto('/')` after saving, a Cancel link to the page under it) closes what was presented over that page and returns to it, without a new screen. A page of another tab closes it and shows that tab, as from any page.
+- The tab bar isn't shown.
+
+On iOS a sheet is a page sheet (`.pageSheet`) and a full-screen page covers the screen (`.fullScreen`); neither has a large title. Android has no sheet of this kind in the platform without AndroidX: both slide up over the whole screen, and the system back gesture closes them as it goes back anywhere else.
+
+Browsers ignore the attribute and the option: the link navigates as any link, so the page should work as a page of its own too, as `/compose` in `examples/native-offline` does.
+
 ## Navigation bar items
 
 An element with `data-native-bar` puts its links and buttons into the screen's navigation bar and isn't drawn in the page natively. Browsers ignore the attribute.
@@ -371,6 +400,6 @@ A link that came before any listener was registered (the one that launched the a
 ## Limits
 
 - The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
-- Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions. In a right-to-left app (see [Right to left](styling.md#right-to-left)) the bars are mirrored and screens come in from the left.
+- Screens are pushed and popped with the platform's standard animation; there are no custom transitions. A presented page (see [Sheets and full-screen pages](#sheets-and-full-screen-pages)) isn't restored by a reload in `tern native dev`: the app's stacks are. In a right-to-left app (see [Right to left](styling.md#right-to-left)) the bars are mirrored and screens come in from the left.
 - Universal links and App Links cover every path of the domain: a link to an endpoint, a download or a sign-in callback opens the app too when it is installed. There is no list of paths to leave to the browser yet.
 - A deep link picks its tab by its path only; it can't replace a whole stack with several screens. A tapped notification opens its page as `goto()` does: see [Notifications and push](notifications.md).

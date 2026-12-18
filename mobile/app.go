@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border:
 input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
 input[type=file] { padding: 0; border: 0; background-color: transparent }
+input[type=color] { box-sizing: border-box; width: 50px; height: 27px; padding: 4px; border: 1px solid #767676; border-radius: 4px; background-color: #efefef }
 [data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu] { display: none !important }
 `
 
@@ -91,6 +93,14 @@ type Options struct {
 	// Languages are the phone's preferred languages, as BCP 47 tags
 	// (navigator.languages); none is en-US.
 	Languages []string
+	// Passkeys says that the host can make and use passkeys
+	// (navigator.credentials): iOS 16, Android 14 and later.
+	Passkeys bool
+	// Dir is the app's direction (tern.json's mobile.dir): "" or ltr,
+	// rtl, or auto (right to left when Languages[0] is written right to
+	// left). Every screen's <html> gets dir="rtl" unless the app sets
+	// document.documentElement.dir.
+	Dir string
 	// Offline says that the phone has no network (navigator.onLine).
 	Offline bool
 	// ReducedMotion says that the user asked for less motion
@@ -195,7 +205,10 @@ type App struct {
 	// byID and labels index elements by id and <label>s by for (a11y.go),
 	// live the live regions and what they last said (live.go), and
 	// lastTap the node the user last clicked.
-	byID    map[string]*html.Node
+	byID map[string]*html.Node
+	// refs are the elements that name others by id, by that id
+	// (aria-labelledby, aria-describedby; a11y.go's followRefs).
+	refs    map[string][]*html.Node
 	labels  map[string]*html.Node
 	live    map[*html.Node]*liveRegion
 	lastTap int
@@ -227,6 +240,8 @@ type App struct {
 	darkCSS bool
 	// scheme is the scheme the host was last told ("light", "dark").
 	scheme string
+	// dir is the direction the host was last told (a dir patch); "" is ltr.
+	dir string
 	// keyboard is how much of the page the keyboard covers (Keyboard),
 	// focus the element the host last said has focus, and scrollReqs
 	// the scrolls the next update resolves (scroll.go).
@@ -242,6 +257,8 @@ type App struct {
 	pressed, focused        int
 	// scriptFocus is the element script focused last, until it blurs.
 	scriptFocus int
+	// selections are text fields' selections, by element (keyboard.go).
+	selections map[int][2]int
 	// observed are the elements ResizeObserver and IntersectionObserver
 	// observe, by the app's key (observe.go).
 	observed map[int]*observation
@@ -338,10 +355,12 @@ func build(o Options) (*App, error) {
 	a.rt.local = localStore(o.DataDir)
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
-	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
+	a.rt.cacheDir = o.CacheDir
+	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall
+	a.rt.selection = a.selectionOf
 	return a, nil
 }
 
@@ -473,6 +492,14 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 		}
 	}
 	switch typ {
+	case selectionEvent:
+		// The user's selection: kept for selectionStart, the app isn't
+		// called.
+		var d struct{ Start, End int }
+		if json.Unmarshal([]byte(detail), &d) == nil && d.Start >= 0 && d.End >= d.Start {
+			a.setSelection(id, d.Start, d.End)
+		}
+		return nil, nil
 	case activeEvent:
 		// A finger went down on a tappable element, or up: the styles
 		// change, and a link's page starts loading its data (the router's
@@ -808,6 +835,9 @@ func (a *App) open(id, root int, url string) {
 	if a.docEl != nil {
 		html0.Attr = append(html0.Attr, a.docEl.Attr...)
 	}
+	if _, ok := attr(html0, "dir"); !ok && a.opts.rtl() {
+		setAttr(html0, "dir", "rtl")
+	}
 	a.screens[id] = sc
 	a.byRoot[html0] = sc
 	a.order = append(a.order, id)
@@ -923,6 +953,9 @@ func (a *App) changed(n *html.Node) {
 	if n.Type == html.TextNode && n.Parent != nil {
 		n = n.Parent
 	}
+	if len(a.refs) > 0 {
+		a.followRefs(n)
+	}
 	t := topOf(n)
 	if sc := a.byRoot[t]; sc != nil {
 		sc.live.Changed(n)
@@ -934,6 +967,9 @@ func (a *App) changed(n *html.Node) {
 
 // childrenChanged marks an element that gained or lost children.
 func (a *App) childrenChanged(n *html.Node) {
+	if len(a.refs) > 0 {
+		a.followRefs(n)
+	}
 	t := topOf(n)
 	if sc := a.byRoot[t]; sc != nil {
 		sc.live.ChildrenChanged(n)
@@ -1034,8 +1070,12 @@ func (a *App) apply(ops []op) error {
 				k := a.intern(str(2))
 				setAttr(n, k, strings.Clone(str(3)))
 				switch k {
+				case "value":
+					delete(a.selections, id)
 				case "id", "for":
 					a.indexID(n, k, str(3))
+				case "aria-labelledby", "aria-describedby", "aria-errormessage":
+					a.indexRefs(n, str(3))
 				case "role", "aria-live":
 					a.noteLive(n)
 				case barAttr:
@@ -1134,6 +1174,11 @@ func (a *App) apply(ops []op) error {
 			// A text field's selection, which the host shows (end -1: to
 			// the end of its text).
 			if n := a.nodes[id]; n != nil {
+				if s, e := num(2), num(3); e >= s {
+					a.setSelection(id, s, e)
+				} else {
+					delete(a.selections, id) // to its end: the renderer knows the length
+				}
 				if sc := a.screenOf(n); sc != nil {
 					a.out = append(a.out, Patch{Op: "select", S: sc.id, Key: elemKey(id), Arg: strconv.Itoa(num(2)) + " " + strconv.Itoa(num(3))})
 				}
@@ -1269,6 +1314,10 @@ func (a *App) update() []Patch {
 	if s := a.Scheme(); s != a.scheme && len(a.screens) > 0 {
 		a.scheme = s
 		out = append(out, Patch{Op: "scheme", Title: s})
+	}
+	if d := a.direction(); d != cmp.Or(a.dir, "ltr") && len(a.screens) > 0 {
+		a.dir = d
+		out = append(out, Patch{Op: "dir", Title: d})
 	}
 	// Focus goes last, to views this update makes.
 	var focus []Patch
@@ -1525,6 +1574,9 @@ func (a *App) layer(n *html.Node) {
 // screen's <html>.
 func (a *App) docAttr(k string) {
 	v, ok := attr(a.docEl, k)
+	if k == "dir" && !ok && a.opts.rtl() {
+		v, ok = "rtl", true
+	}
 	for _, sc := range a.screens {
 		if ok {
 			setAttr(sc.root, k, v)

@@ -54,6 +54,8 @@ type runtime struct {
 	// observe answers "observe": ResizeObserver and IntersectionObserver
 	// (observe.go).
 	observe func(args []any)
+	// selection answers "selection": a text field's selection (keyboard.go).
+	selection func(id int) string
 
 	// Native modules (modules.go): how many listeners each module's event
 	// has, the Go calls waiting for the glue's answer, by their (negative)
@@ -64,8 +66,9 @@ type runtime struct {
 	dataDir    string
 
 	// cache keeps the last data of the pages the app showed, for when
-	// the server can't be reached (pagedata.go).
-	cache *pageCache
+	// the server can't be reached (pagedata.go), in cacheDir.
+	cache    *pageCache
+	cacheDir string
 }
 
 // hostEvent is something that happened outside JavaScript, for
@@ -115,6 +118,8 @@ func newRuntime(client *http.Client, base string, wake func()) *runtime {
 //	"measure", id, ops an element's place and size in the layout, after
 //	                  the operations ops (JSON) the app recorded so far
 //	                  (App.measure in scroll.go)
+//	"selection", id   a text field's selection, "start end" ("": none
+//	                  the user made)
 //	"observe", key, id, kind, options  observe element id's size
 //	                  ("resize") or visibility ("intersect"); kind ""
 //	                  stops (observe.go)
@@ -159,6 +164,11 @@ func (r *runtime) call(args []any) (any, error) {
 		}
 		ops, _ := arg(args, 2).(string)
 		return r.measure(toInt(arg(args, 1)), ops)
+	case "selection":
+		if r.selection == nil {
+			return "", nil
+		}
+		return r.selection(toInt(arg(args, 1))), nil
 	case "observe":
 		if r.observe != nil {
 			r.observe(args)

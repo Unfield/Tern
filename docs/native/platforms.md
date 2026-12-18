@@ -23,6 +23,8 @@ Go decides what each element is and where it goes; the host only creates and upd
 | `<input>` | `UITextField` with the CSS box, and the keyboard, return key, autocorrection and autofill from `type`, `inputmode`, `enterkeyhint` and `autocomplete` | `EditText` with the CSS box, input type, IME action and autofill hints from the same attributes |
 | `<textarea>` | A `UITextView` that grows with its text | A multi-line `EditText` that grows with its text |
 | `<select>` | A button showing the value; a tap opens a `UIMenu` of the options | A view showing the value and a chevron; a tap opens a `PopupMenu` with radio items |
+| `<select multiple>` | A button; a menu that stays open and toggles options | A view; a dialog with a checkbox per option |
+| `<input type="color">` | A swatch; `UIColorPickerViewController` | A swatch; the host's palette dialog |
 | `<input type="checkbox" switch>` | `UISwitch` | `Switch`, at its own size, centered in its box |
 | `<input type="range">` | `UISlider` | `SeekBar`, the width of its box |
 | `date`, `time`, `datetime-local` | A compact `UIDatePicker` | A pill with the value; a tap opens `DatePickerDialog` and `TimePickerDialog` |
@@ -102,7 +104,7 @@ Only the names listed match; a `.fill` variant that isn't in the table has no ic
 - **Swipe actions and pull to refresh** are drawn by the host, since Android has them only in AndroidX. See [Gestures and haptics](gestures.md).
 - **Selects** use a `PopupMenu` with radio items rather than iOS's `UIMenu`.
 - **Push** goes through UnifiedPush rather than Firebase, and scheduled notifications are inexact. See [Notifications and push](notifications.md).
-- **Secure storage** doesn't survive a reinstall on Android; the iOS Keychain does. See [Secure storage](modules.md#secure-storage).
+- **Secure storage** doesn't survive a reinstall on Android, by design: its Keystore key is deleted with the app. The iOS Keychain keeps it. See [Secure storage](modules.md#secure-storage).
 - **Architectures.** Only arm64 is built: current phones and emulators on Apple silicon. x86_64 emulators aren't supported.
 - **Transforms** have no skew on Android: a `skew()` (or a skewed `matrix()`) is left out, while scale and rotation apply.
 - **Animations** run in a `ValueAnimator` on the main thread; a `slide` resizes its view's clip each frame rather than animating a mask as Core Animation does.
@@ -149,7 +151,8 @@ Svelte rejects some markup when it compiles for a custom renderer such as Tern N
 | `bind:value`, `bind:checked`, `bind:group`, `bind:files` | An attribute and an event handler, so the binding works both ways (see [Controls and forms](controls.md)) |
 | `bind:this` | Kept: it works as on the web |
 | Other element bindings, such as `bind:open` | A one-way attribute |
-| Bindings that measure: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect`, the box-size bindings, `scrollX`, `scrollY`, `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`, `online`, `focused`, the media bindings, `naturalWidth`, `naturalHeight` | Removed |
+| Size bindings: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight`, `contentRect`, the box-size bindings | Measured with Go's layout after each layout that changes the size |
+| Bindings of the window and media: `scrollX`, `scrollY`, `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`, `online`, `focused`, the media bindings, `naturalWidth`, `naturalHeight` | Removed |
 
 The rewrites live in [`packages/tern/src/native/compat.ts`](../../packages/tern/src/native/compat.ts) and [`bind.ts`](../../packages/tern/src/native/bind.ts). Code that depends on what was removed (a measured width, a transition's `introend`/`outroend` events) needs a native variant or a fallback.
 

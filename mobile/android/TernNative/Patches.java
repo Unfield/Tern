@@ -52,6 +52,8 @@ final class Spec {
     String sw, cm;
     boolean lp, pan;
     int rf;
+    /** A CSS animation (@keyframes) the view plays: see Motion.css. */
+    String ca;
     /** Seconds a turn takes: the view spins (a CSS spinner). */
     double sp;
     /** box-shadow: "x y blur spread r g b a", several separated by ";". */
@@ -232,6 +234,7 @@ final class Patch {
                 case "pan": s.pan = r.nextBoolean(); break;
                 case "rf": s.rf = r.nextInt(); break;
                 case "sp": s.sp = r.nextDouble(); break;
+                case "ca": s.ca = r.nextString(); break;
                 case "sh": s.sh = r.nextString(); break;
                 case "tf": s.tf = r.nextString(); break;
                 case "gr": s.gr = r.nextString(); break;

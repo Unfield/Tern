@@ -68,6 +68,8 @@ public struct ViewSpec: Decodable, Equatable {
     public let pan: Bool?
     /// Seconds a turn takes: the view spins (a CSS spinner).
     public let sp: Double?
+    /// A CSS animation (@keyframes) the view plays (TernMotion.swift css).
+    public let ca: String?
     /// box-shadow: "x y blur spread r g b a", several separated by ";".
     public let sh: String?
     /// The look beyond fill and border (TernLook.swift): transform
@@ -287,6 +289,37 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let t0 = CACurrentMediaTime()
         let n = apply(preferences())
         if verbose { log(String(format: "preferences (text %.2f): %.2f ms, %d patches", Self.textScale, (CACurrentMediaTime() - t0) * 1000, n)) }
+    }
+
+    /// rtl: the app is right to left (a dir patch).
+    private var rtl = false
+
+    /// useDir lays the navigation and tab bars out in the app's
+    /// direction, which also turns pushes and the back swipe (from the
+    /// right edge in a right-to-left app). Go lays the screens' content
+    /// out itself.
+    private func useDir(_ dir: String) {
+        let r = dir == "rtl"
+        guard r != rtl else { return }
+        rtl = r
+        mirror()
+    }
+
+    /// mirror applies the direction to the bars, including tabs' new ones.
+    private func mirror() {
+        let a: UISemanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
+        if #available(iOS 17.0, *) {
+            traitOverrides.layoutDirection = rtl ? .rightToLeft : .leftToRight
+        }
+        view.semanticContentAttribute = a
+        for nc in [nav] + navs {
+            nc.view.semanticContentAttribute = a
+            nc.navigationBar.semanticContentAttribute = a
+        }
+        if let tb = tabBar {
+            tb.view.semanticContentAttribute = a
+            tb.tabBar.semanticContentAttribute = a
+        }
     }
 
     /// useScheme shows the bars, the status bar and the controls in the
@@ -737,6 +770,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             tb.didMove(toParent: self)
         }
         tb.setViewControllers(Array(navs.prefix(tabs.count)), animated: false)
+        if rtl { mirror() }
         // The tab bar takes room: lay the app out for what is left (the
         // bar is taller than the home indicator's inset by its own height).
         tb.view.layoutIfNeeded()
@@ -808,6 +842,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 if let id = p.s { screens[id]?.url = p.url ?? "" }
             case "scheme":
                 useScheme(p.title ?? "light")
+            case "dir":
+                useDir(p.title ?? "ltr")
             case "tabs":
                 showTabs(p.tabs ?? [])
             case "tab":
@@ -1027,7 +1063,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 }
 
 /// One screen: a page of the app, with its own views.
-open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate {
+open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate {
     public let id: Int
     public var url = ""
     /// The tab whose stack the screen is in.
@@ -1109,6 +1145,38 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         host?.send(sender.node, "click")
     }
 
+    /// The color input being picked, and the value it had.
+    private weak var picking: TernColor?
+    private var pickedFrom = ""
+
+    @objc private func pressedColor(_ sender: TernColor) {
+        host?.send(sender.node, "click")
+        guard let top = host?.presentedViewController ?? host else { return }
+        let p = UIColorPickerViewController()
+        p.supportsAlpha = false
+        p.selectedColor = TernColor.color(sender.value)
+        p.delegate = self
+        picking = sender
+        pickedFrom = sender.value
+        top.present(p, animated: true)
+    }
+
+    // The color picker: input while it changes, change when it closes
+    // with another color, as a browser's color input fires them.
+    public func colorPickerViewController(_ p: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
+        guard let c = picking else { return }
+        let v = TernColor.hex(color)
+        guard v != c.value else { return }
+        c.set(v)
+        host?.send(c.node, "input", ["value": v])
+    }
+
+    public func colorPickerViewControllerDidFinish(_ p: UIColorPickerViewController) {
+        guard let c = picking else { return }
+        picking = nil
+        if c.value != pickedFrom { host?.send(c.node, "change", ["value": c.value]) }
+    }
+
     @objc private func toggled(_ sender: TernCheck) {
         sender.checked.toggle()
         host?.send(sender.node, "change", ["checked": sender.checked])
@@ -1136,6 +1204,26 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             host?.send(f.node, "blur")
             host?.send(f.node, "focusout")
         }
+    }
+
+    // The user's selection: Go keeps it for selectionStart and
+    // selectionEnd (mobile/keyboard.go), without calling the app.
+    private var sentSelection: (Int, Int, Int) = (0, -1, -1)
+
+    private func selectionChanged(_ node: Int, _ v: UITextInput) {
+        guard node != 0, let r = v.selectedTextRange else { return }
+        let a = v.offset(from: v.beginningOfDocument, to: r.start), b = v.offset(from: v.beginningOfDocument, to: r.end)
+        guard sentSelection != (node, a, b) else { return }
+        sentSelection = (node, a, b)
+        _ = host?.send(node, "tern:selection", ["start": a, "end": b])
+    }
+
+    public func textFieldDidChangeSelection(_ field: UITextField) {
+        if let f = field as? TernField { selectionChanged(f.node, f) }
+    }
+
+    public func textViewDidChangeSelection(_ tv: UITextView) {
+        if let a = tv as? TernTextArea { selectionChanged(a.node, a) }
     }
 
     public func textViewDidBeginEditing(_ tv: UITextView) {
@@ -1460,6 +1548,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case is TernShape: return "shape"
         case is TernImage: return "image"
         case is TernFileButton: return "file"
+        case is TernColor: return "color"
         default: return ""
         }
     }
@@ -1497,7 +1586,18 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 self.host?.send(sel.node, "input", ["value": v])
                 self.host?.send(sel.node, "change", ["value": v])
             }
+            sel.onPickMany = { [weak self, weak sel] vs in
+                guard let self, let sel else { return }
+                // A multiple select's values, as JSON (mobile/controls.go).
+                let json = (try? JSONSerialization.data(withJSONObject: vs)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+                self.host?.send(sel.node, "input", ["value": json])
+                self.host?.send(sel.node, "change", ["value": json])
+            }
             return sel
+        case "color":
+            let c = TernColor(frame: .zero)
+            c.addTarget(self, action: #selector(pressedColor(_:)), for: .touchUpInside)
+            return c
         case "switch":
             let sw = TernSwitch()
             sw.addTarget(self, action: #selector(switched(_:)), for: .valueChanged)
@@ -1603,6 +1703,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         v.isHidden = s.hd ?? false
         v.clipsToBounds = s.cl ?? false
         spin(v, s.sp ?? 0)
+        css(v, s.ca)
         shadow(v, s.sh, v.layer.cornerRadius)
         gradient(v, s.gr)
         outline(v, s.ol)
@@ -1656,7 +1757,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sel.chevron.tintColor = color(s.fg).withAlphaComponent(0.6)
             sel.chevron.isHidden = s.pl == true
             sel.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
-            sel.set(s.o ?? "", selected: Int(s.rg ?? "") ?? -1, text: s.s ?? "")
+            sel.set(s.o ?? "", selected: s.rg ?? "", text: s.s ?? "", multiple: s.it == "multiple")
             sel.isEnabled = s.off != true
             sel.setNeedsLayout()
         case let sw as TernSwitch:
@@ -1680,6 +1781,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sc.contentSize = sc.content.frame.size
             sc.alwaysBounceVertical = s.sy ?? false
             sc.alwaysBounceHorizontal = s.sx ?? false
+        case let cw as TernColor:
+            cw.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            cw.set(s.s ?? "#000000")
+            cw.isEnabled = s.off != true
+            cw.setNeedsLayout()
         case let fb as TernFileButton:
             fb.label.font = host.font(s.f, s.z ?? 16)
             fb.label.text = s.s

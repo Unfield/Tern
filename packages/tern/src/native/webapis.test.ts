@@ -6,7 +6,8 @@ vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
 import { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
 import { FormData as NFormData, fetch as nfetch } from './web.js';
-import { GeolocationPositionError, mediaChanged, setOnline, settleDevice } from './webapis.js';
+import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, mediaChanged, requestJSON, setOnline, settleDevice } from './webapis.js';
+import { passkeysSupported, toBase64url } from '../runtime/passkeys.js';
 
 // A fake host: what package mobile answers through __tern_host.
 const store = new Map<string, string>();
@@ -17,7 +18,7 @@ const calls: unknown[][] = [];
 	calls.push([kind, ...args]);
 	switch (kind) {
 		case 'env':
-			return JSON.stringify({ languages: ['de-DE', 'en-US'], online: true });
+			return JSON.stringify({ languages: ['de-DE', 'en-US'], online: true, passkeys: true });
 		case 'media':
 			return args[0] === '(prefers-color-scheme: dark)' ? dark : args[0] === '(prefers-reduced-motion: reduce)';
 		case 'storage': {
@@ -37,6 +38,7 @@ const calls: unknown[][] = [];
 		}
 		case 'file': {
 			const [op, path] = args as string[];
+			if (op === 'share') return '/shared/' + path;
 			const data = files.get(path!) ?? '';
 			return op === 'text' ? data : toBase64(new TextEncoder().encode(data));
 		}
@@ -148,9 +150,34 @@ describe('native web APIs', () => {
 		const s = g.navigator.share({ title: 'Tern', url: '/docs' });
 		const [[sid, sapi, sargs]] = requests();
 		expect(sapi).toBe('share');
-		expect(JSON.parse(sargs)).toEqual({ title: 'Tern', text: '', url: 'http://localhost/docs' });
+		expect(JSON.parse(sargs)).toEqual({ title: 'Tern', text: '', url: 'http://localhost/docs', files: [] });
 		settleDevice(sid, JSON.stringify({ error: 'AbortError', message: 'Share canceled' }));
 		await expect(s).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('shares files: picked ones from disk, made ones written by Go', async () => {
+		const made = new NFile(['a,b\n1,2\n'], 'table.csv', { type: 'text/csv' });
+		const picked = pickedFile({ path: '/cache/tern-files/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 1234 });
+		const files = [made, picked] as unknown as File[];
+		expect(g.navigator.canShare({ files })).toBe(true);
+		expect(g.navigator.canShare({ files: ['not a file'] as unknown as File[] })).toBe(false);
+		expect(g.navigator.canShare({ files: [] })).toBe(false);
+		calls.length = 0;
+		const s = g.navigator.share({ files, title: 'Export' });
+		const shares = calls.filter((c) => c[0] === 'file' && c[1] === 'share');
+		expect(shares).toEqual([
+			['file', 'share', 'table.csv', '', toBase64(new TextEncoder().encode('a,b\n1,2\n'))],
+			['file', 'share', 'IMG_1.jpg', '/cache/tern-files/IMG_1.jpg', ''],
+		]);
+		const [[sid, sapi, sargs]] = requests();
+		expect(sapi).toBe('share');
+		expect(JSON.parse(sargs).files).toEqual([
+			{ path: '/shared/table.csv', name: 'table.csv', type: 'text/csv' },
+			{ path: '/shared/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg' },
+		]);
+		settleDevice(sid, JSON.stringify({ value: null }));
+		await expect(s).resolves.toBeUndefined();
+		await expect(g.navigator.share({ files: [{ name: 'x' }] as unknown as File[] })).rejects.toMatchObject({ name: 'NotAllowedError' });
 	});
 
 	it('keeps localStorage through the host', () => {
@@ -297,5 +324,72 @@ describe('window', () => {
 		setOnline(true);
 		window.removeEventListener('online', f);
 		expect(heard).toBe(1);
+	});
+
+	it('makes passkeys through the host: options as JSON, the credential with ArrayBuffers', async () => {
+		expect(passkeysSupported()).toBe(true);
+		await expect(NCredential.isUserVerifyingPlatformAuthenticatorAvailable()).resolves.toBe(true);
+		const bytes = (...b: number[]) => new Uint8Array(b);
+		const made = g.navigator.credentials.create({
+			publicKey: {
+				rp: { id: 'example.com', name: 'Example' },
+				user: { id: bytes(49, 50), name: 'a@example.com', displayName: 'Ann' },
+				challenge: bytes(251, 255, 0),
+				pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+				excludeCredentials: [{ type: 'public-key', id: bytes(1, 2, 3) }],
+				authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+				attestation: 'none',
+				timeout: 300000,
+			},
+		});
+		const [[id, api, args]] = requests();
+		expect(api).toBe('passkey.create');
+		expect(JSON.parse(args)).toEqual({
+			rp: { id: 'example.com', name: 'Example' },
+			user: { id: 'MTI', name: 'a@example.com', displayName: 'Ann' },
+			challenge: '-_8A',
+			pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+			excludeCredentials: [{ type: 'public-key', id: 'AQID' }],
+			authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+			attestation: 'none',
+			timeout: 300000,
+		});
+		const clientData = new TextEncoder().encode('{"type":"webauthn.create"}');
+		settleDevice(
+			id,
+			JSON.stringify({
+				value: { id: 'AQID', rawId: 'AQID', type: 'public-key', response: { clientDataJSON: toBase64url(clientData), attestationObject: 'o2NmbXQ', transports: ['internal'] } },
+			}),
+		);
+		const cred = (await made) as unknown as {
+			id: string;
+			rawId: ArrayBuffer;
+			response: { clientDataJSON: ArrayBuffer; attestationObject: ArrayBuffer; getTransports(): string[] };
+		};
+		expect(cred.id).toBe('AQID');
+		expect([...new Uint8Array(cred.rawId)]).toEqual([1, 2, 3]);
+		expect(new TextDecoder().decode(cred.response.clientDataJSON)).toBe('{"type":"webauthn.create"}');
+		expect(toBase64url(cred.response.attestationObject)).toBe('o2NmbXQ');
+		expect(cred.response.getTransports()).toEqual(['internal']);
+
+		// Signing in: rpId defaults to the server's host.
+		const got = g.navigator.credentials.get({ publicKey: { challenge: bytes(9), userVerification: 'required' } });
+		const [[gid, gapi, gargs]] = requests();
+		expect(gapi).toBe('passkey.get');
+		expect(JSON.parse(gargs)).toMatchObject({ challenge: 'CQ', allowCredentials: [], userVerification: 'required' });
+		expect(typeof JSON.parse(gargs).rpId).toBe('string');
+		settleDevice(gid, JSON.stringify({ error: 'NotAllowedError', message: 'The user cancelled the passkey request' }));
+		await expect(got).rejects.toMatchObject({ name: 'NotAllowedError' });
+
+		const asserted = g.navigator.credentials.get({ publicKey: { challenge: bytes(9), rpId: 'example.com' } });
+		const [[aid]] = requests();
+		settleDevice(aid, JSON.stringify({ value: { id: 'AQID', type: 'public-key', response: { clientDataJSON: 'e30', authenticatorData: 'AAAA', signature: 'MEU', userHandle: 'MTI' } } }));
+		const a = (await asserted) as unknown as { response: { userHandle: ArrayBuffer; signature: ArrayBuffer } };
+		expect(new TextDecoder().decode(a.response.userHandle)).toBe('12');
+		expect(toBase64url(a.response.signature)).toBe('MEU');
+
+		await expect(g.navigator.credentials.get({} as CredentialRequestOptions)).rejects.toMatchObject({ name: 'NotSupportedError' });
+		expect(creationJSON({ rp: { name: 'x' }, user: { id: bytes(1) }, challenge: bytes(2) }).rp).toHaveProperty('id');
+		expect(requestJSON({ challenge: bytes(2), allowCredentials: [{ type: 'public-key', id: bytes(7) }] }).allowCredentials).toEqual([{ type: 'public-key', id: 'Bw' }]);
 	});
 });

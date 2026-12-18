@@ -40,6 +40,10 @@ public final class SecureStorageModule extends TernModule {
         io.execute(() -> {
             try {
                 SharedPreferences p = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+                if (!swept) {
+                    sweep(p);
+                    swept = true;
+                }
                 switch (method) {
                     case "get": {
                         String sealed = p.getString(key, null);
@@ -79,6 +83,32 @@ public final class SecureStorageModule extends TernModule {
                 reply.fail("OperationError", e.toString());
             }
         });
+    }
+
+    /** Whether this process dropped the values it can't open. */
+    private static boolean swept;
+
+    /** sweep removes values the Keystore key can't open: ones a backup
+     * restored (Android backs up the preferences, but a Keystore key
+     * never leaves the phone it was made on, and an uninstall deletes
+     * it), so that keys() lists only values get can read. */
+    private static void sweep(SharedPreferences p) {
+        SharedPreferences.Editor e = null;
+        for (java.util.Map.Entry<String, ?> en : p.getAll().entrySet()) {
+            boolean ok = en.getValue() instanceof String;
+            if (ok) {
+                try {
+                    open(en.getKey(), (String) en.getValue());
+                } catch (Exception x) {
+                    ok = false;
+                }
+            }
+            if (!ok) {
+                if (e == null) e = p.edit();
+                e.remove(en.getKey());
+            }
+        }
+        if (e != null) e.commit();
     }
 
     private static SecretKey key() throws Exception {

@@ -43,10 +43,23 @@ import (
 //	geo.stop                          stop watch N (no answer)
 //	clip.write {text}                 put text on the pasteboard
 //	clip.read                         {"value": text}
-//	share      {title, text, url}     the share sheet; AbortError if dismissed
+//	share      {title, text, url, files}
+//	                                  the share sheet; AbortError if dismissed.
+//	                                  files are [{path, name, type}], written
+//	                                  by "file", "share" (below)
 //	file.pick  {accept, multiple, capture}
 //	                                  {"value": [{path, name, type, size, lastModified}]};
 //	                                  [] when the user cancels
+//	passkey.create  PublicKeyCredentialCreationOptionsJSON
+//	passkey.get     PublicKeyCredentialRequestOptionsJSON
+//	                                  the platform's passkey sheet;
+//	                                  {"value": the credential's JSON, as
+//	                                  PublicKeyCredential.toJSON()}, or
+//	                                  NotAllowedError (canceled, or no
+//	                                  passkey), InvalidStateError (one of
+//	                                  excludeCredentials is on the phone),
+//	                                  SecurityError (the app isn't
+//	                                  associated with the domain)
 //
 // A position is {"value": {"coords": {latitude, longitude, accuracy,
 // altitude, altitudeAccuracy, heading, speed}, "timestamp": ms}}; an error
@@ -101,6 +114,8 @@ type env struct {
 	reduced   bool
 	// notifications is Notification.permission (notify.go).
 	notifications string
+	// passkeys: the host can make and use passkeys (navigator.credentials).
+	passkeys bool
 }
 
 func (e *env) online() bool {
@@ -120,16 +135,16 @@ func (e *env) setOnline(on bool) {
 
 func (e *env) json() string {
 	langs := []string{"en-US"}
-	online := true
+	online, passkeys := true, false
 	if e != nil {
 		e.mu.Lock()
 		if len(e.languages) > 0 {
 			langs = e.languages
 		}
-		online = !e.offline
+		online, passkeys = !e.offline, e.passkeys
 		e.mu.Unlock()
 	}
-	b, _ := json.Marshal(map[string]any{"languages": langs, "online": online})
+	b, _ := json.Marshal(map[string]any{"languages": langs, "online": online, "passkeys": passkeys})
 	return string(b)
 }
 
@@ -141,7 +156,10 @@ func (e *env) json() string {
 //	                                  clear, key (by index), length
 //	"file", op, path                  a picked file: "read" (base64) or
 //	                                  "text" (UTF-8)
-//	"env"                             {"languages": [...], "online": bool}
+//	"file", "share", name, src, data  a file for navigator.share: a picked
+//	                                  file (src) copied, or base64 data
+//	                                  written, under name; returns its path
+//	"env"                             {"languages": [...], "online": bool, "passkeys": bool}
 //	"media", query                    whether a media query matches
 //	"notify", "permission"            Notification.permission (notify.go)
 func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
@@ -160,6 +178,13 @@ func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
 		return v, true, err
 	case "file":
 		op, _ := arg(args, 1).(string)
+		if op == "share" {
+			name, _ := arg(args, 2).(string)
+			src, _ := arg(args, 3).(string)
+			data, _ := arg(args, 4).(string)
+			v, err := r.shareFile(name, src, data)
+			return v, true, err
+		}
 		path, _ := arg(args, 2).(string)
 		v, err := r.readFile(op, path)
 		return v, true, err
@@ -207,6 +232,107 @@ func (r *runtime) readFile(op, path string) (string, error) {
 		return string(b), nil
 	}
 	return base64.StdEncoding.EncodeToString(b), nil
+}
+
+// Sharing files. navigator.share hands the share sheet files on disk,
+// each under its own name: a picked file is copied, a file made in
+// memory written, into a directory of its own under the share directory,
+// which the next launch empties (another app may still be reading a file
+// when the share sheet closes). On Android, the host's content provider
+// serves only this directory.
+
+var (
+	shareMu    sync.Mutex
+	shareSeq   int
+	shareClean = map[string]bool{}
+)
+
+// shareDir is where shared files go: tern-share next to the page cache
+// (both hosts give <caches>/tern-pages), else the temporary directory.
+func (r *runtime) shareDir() string {
+	if r.cacheDir != "" {
+		return filepath.Join(filepath.Dir(filepath.Clean(r.cacheDir)), "tern-share")
+	}
+	return filepath.Join(os.TempDir(), "tern-share")
+}
+
+// shareName is a file name that is safe on disk and keeps the name's
+// extension, which the receiving app goes by.
+func shareName(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`/:*?"<>|`, r) {
+			return '_'
+		}
+		return r
+	}, name)
+	if name == "." || name == ".." || strings.Trim(name, ". ") == "" {
+		name = "file"
+	}
+	if len(name) > 200 {
+		ext := filepath.Ext(name)
+		if len(ext) > 20 {
+			ext = ""
+		}
+		name = name[:200-len(ext)] + ext
+	}
+	return name
+}
+
+// shareFile writes a file for the share sheet and returns its path: src,
+// a file the user picked, copied, or data (base64) written.
+func (r *runtime) shareFile(name, src, data string) (string, error) {
+	var in io.Reader
+	if src != "" {
+		src = filepath.Clean(src)
+		r.mu.Lock()
+		ok := r.files[src]
+		r.mu.Unlock()
+		if !ok {
+			return "", fmt.Errorf("file %s: not a file the user picked", filepath.Base(src))
+		}
+		f, err := os.Open(src)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = f.Close() }()
+		in = f
+	} else {
+		b, err := base64.StdEncoding.DecodeString(data)
+		if err != nil {
+			return "", fmt.Errorf("file %s: %w", name, err)
+		}
+		in = strings.NewReader(string(b))
+	}
+	root := r.shareDir()
+	shareMu.Lock()
+	if !shareClean[root] {
+		// What earlier runs shared.
+		shareClean[root] = true
+		_ = os.RemoveAll(root)
+	}
+	shareSeq++
+	dir := filepath.Join(root, fmt.Sprint(shareSeq))
+	shareMu.Unlock()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, shareName(name))
+	out, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return "", err
+	}
+	if err := out.Close(); err != nil {
+		return "", err
+	}
+	r.mu.Lock()
+	r.files[path] = true // the app may read what it shared
+	r.mu.Unlock()
+	return path, nil
 }
 
 // matchMedia is window.matchMedia: the app's screen, the phone's dark mode

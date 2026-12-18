@@ -112,6 +112,11 @@ export class FormData {
 				for (const f of files) this.#list.push([name, f]);
 				continue;
 			}
+			if (tag === 'select' && el.hasAttribute('multiple')) {
+				// Each selected option, as browsers post them.
+				for (const o of el.selectedOptions) this.#list.push([name, o.value]);
+				continue;
+			}
 			this.#list.push([name, tag === 'select' && !el.value ? selectedValue(el) : el.value]);
 		}
 	}

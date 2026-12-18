@@ -8,4 +8,4 @@
 
 <svelte:head><title>Sign in · Shelf</title></svelte:head>
 
-<SignIn rules={forms.default} {form} next={data.next} remember signUpHref="/signup" />
+<SignIn rules={forms.default} {form} next={data.next} remember passkey signUpHref="/signup" />

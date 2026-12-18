@@ -64,7 +64,16 @@ const (
 	// ArrowDown with axVertical, as a browser does for an ARIA slider.
 	axAdjustable
 	axVertical // aria-orientation=vertical
+	// axLandmark: a landmark (banner, navigation, main, complementary,
+	// contentinfo, search, and region and form when named), which
+	// VoiceOver's rotor moves between; Label is its name, if it has one.
+	axLandmark
 )
+
+// landmarkRoles are the landmark roles; region and form are landmarks
+// only with a name, as in browsers.
+var landmarkRoles = map[string]bool{"banner": true, "navigation": true, "main": true, "complementary": true,
+	"contentinfo": true, "search": true, "region": true, "form": true}
 
 // knownRoles are the roles Tern maps, as the hosts name them.
 var knownRoles = map[string]string{
@@ -121,7 +130,7 @@ func roleOf(n *html.Node) string {
 			return "radio"
 		case "range":
 			return "slider"
-		case "button", "submit", "reset", "image", "file":
+		case "button", "submit", "reset", "image", "file", "color":
 			return "button"
 		case "hidden":
 			return "none"
@@ -130,7 +139,7 @@ func roleOf(n *html.Node) string {
 				return "combobox"
 			}
 			return "searchbox"
-		case "date", "time", "datetime-local", "month", "week", "color":
+		case "date", "time", "datetime-local", "month", "week":
 			return ""
 		default:
 			if hasAttr(n, "list") {
@@ -163,6 +172,20 @@ func roleOf(n *html.Node) string {
 		return "main"
 	case "aside":
 		return "complementary"
+	case "header", "footer":
+		// The page's header and footer, not an article's or a section's.
+		for p := n.Parent; p != nil; p = p.Parent {
+			if p.Type == html.ElementNode {
+				switch p.Data {
+				case "article", "aside", "main", "nav", "section":
+					return ""
+				}
+			}
+		}
+		if n.Data == "header" {
+			return "banner"
+		}
+		return "contentinfo"
 	case "article":
 		return "article"
 	case "fieldset", "details", "optgroup":
@@ -431,6 +454,9 @@ func (vs *views) access(v *View, f *layout.Frame) {
 				v.Value = strings.Join(self, " ")
 			}
 		}
+	}
+	if landmarkRoles[role] && v.AX&axElement == 0 && (v.Label != "" || role != "region" && role != "form") {
+		v.AX |= axLandmark
 	}
 	if role == "slider" && v.Kind == "box" && !hasAttr(n, "aria-readonly") {
 		v.AX |= axAdjustable
@@ -976,6 +1002,71 @@ func (a *App) indexID(n *html.Node, k, v string) {
 				a.labels = map[string]*html.Node{}
 			}
 			a.labels[v] = n
+		}
+	}
+}
+
+// indexRefs notes that n names elements by id (aria-labelledby,
+// aria-describedby, aria-errormessage): when one of them, or what is in
+// it, changes, n's view changes too (followRefs). Stale entries are
+// dropped on use.
+func (a *App) indexRefs(n *html.Node, ids string) {
+	for id := range strings.FieldsSeq(ids) {
+		if a.refs == nil {
+			a.refs = map[string][]*html.Node{}
+		}
+		if !slices.Contains(a.refs[id], n) {
+			a.refs[id] = append(a.refs[id], n)
+		}
+	}
+}
+
+// refersTo reports whether n still names id.
+func refersTo(n *html.Node, id string) bool {
+	for _, k := range [...]string{"aria-labelledby", "aria-describedby", "aria-errormessage"} {
+		if v, ok := attr(n, k); ok && slices.Contains(strings.Fields(v), id) {
+			return true
+		}
+	}
+	return false
+}
+
+// followRefs marks the elements that name n or an element around it,
+// whose accessible name or hint is that element's text.
+func (a *App) followRefs(n *html.Node) {
+	for e := n; e != nil; e = e.Parent {
+		if e.Type != html.ElementNode {
+			continue
+		}
+		id, ok := attr(e, "id")
+		if !ok || id == "" {
+			continue
+		}
+		list := a.refs[id]
+		if len(list) == 0 {
+			continue
+		}
+		keep := list[:0]
+		for _, r := range list {
+			if _, live := a.ids[r]; !live || !refersTo(r, id) {
+				continue // removed, or names others now
+			}
+			keep = append(keep, r)
+			if r == n {
+				continue
+			}
+			t := topOf(r)
+			if sc := a.byRoot[t]; sc != nil {
+				sc.live.Changed(r)
+				sc.dirty = true
+			} else {
+				a.loose[t] = true
+			}
+		}
+		if len(keep) == 0 {
+			delete(a.refs, id)
+		} else {
+			a.refs[id] = keep
 		}
 	}
 }

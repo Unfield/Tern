@@ -82,6 +82,12 @@ func (l *layouter) flexItems(b *box, w float64) []*flexItem {
 		it := &buf[i]
 		*it = flexItem{b: c, m: st.marginsOf(w), grow: st.grow, shrink: st.shrink,
 			autoL: st.margin[Left].isAuto(), autoR: st.margin[Right].isAuto()}
+		if b.st.rtl {
+			// Laid out left to right with the sides swapped, then
+			// mirrored (flexRow).
+			it.m[Left], it.m[Right] = it.m[Right], it.m[Left]
+			it.autoL, it.autoR = it.autoR, it.autoL
+		}
 		mn, mx := l.intrinsic(c)
 		outer := it.m[Left] + it.m[Right]
 		switch {
@@ -328,7 +334,11 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 					l.bl.see(ly + off + firstBase)
 				}
 			}
-			h := l.block(it.b, ix+it.m[Left], ly+it.m[Top]+off, w, o)
+			ex := ix + it.m[Left]
+			if st.rtl {
+				ex = 2*x + w - ex - it.main
+			}
+			h := l.block(it.b, ex, ly+it.m[Top]+off, w, o)
 			advance = math.Max(advance, off+h+it.m[Top]+it.m[Bottom])
 			ix += it.m[Left] + it.main + it.m[Right] + gap + between
 		}
@@ -382,6 +392,9 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 	var items []colItem
 	for _, c := range b.children {
 		m := c.st.marginsOf(w)
+		if st.rtl {
+			m[Left], m[Right] = m[Right], m[Left]
+		}
 		var bw float64
 		align := alignOf(c.st, st)
 		if align == "stretch" && c.st.width.isAuto() && c.kind != kImage {
@@ -457,7 +470,11 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb float64) float64 {
 		if it.fixed {
 			o.height, o.minH = math.Max(math.Max(it.h, it.minH), eps/10), 0
 		}
-		h := l.block(it.b, x+it.off+it.m[Left], cur, w, o)
+		ex := x + it.off + it.m[Left]
+		if st.rtl {
+			ex = 2*x + w - ex - it.width
+		}
+		h := l.block(it.b, ex, cur, w, o)
 		cur += h + it.m[Bottom]
 		if i < len(items)-1 {
 			cur += gap + between

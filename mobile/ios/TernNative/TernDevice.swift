@@ -76,12 +76,16 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         self.host = host
     }
 
+    /// Passkeys (navigator.credentials, TernPasskeys.swift).
+    private lazy var passkeys = TernPasskeys(host: host) { [weak self] id, v in self?.answer(id, v) }
+
     // MARK: Start, reset
 
     /// start tells Go what navigator and matchMedia report, before Start,
     /// and watches the network.
     func start() {
         TernnativeSetLanguages(Locale.preferredLanguages.joined(separator: ","))
+        TernnativeSetPasskeys(true)
         network.pathUpdateHandler = { [weak self] path in
             let on = path.status == .satisfied
             DispatchQueue.main.async {
@@ -103,6 +107,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         updateLocation()
         pendingShare = nil
         pendingPick = nil
+        passkeys.reset()
     }
 
     /// handle does what a device patch asks.
@@ -121,6 +126,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             answer(id, ["value": NSNull()])
         case "clip.read": paste(id)
         case "share": share(id, args)
+        case "passkey.create", "passkey.get": passkeys.handle(id, api, args)
         case "file.pick":
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
                  capture: args["capture"] as? String)
@@ -279,6 +285,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         var items: [Any] = []
         if !text.isEmpty { items.append(text) } else if !title.isEmpty { items.append(title) }
         if let s = args["url"] as? String, !s.isEmpty, let u = URL(string: s) { items.append(u) }
+        // Files: Go wrote each under its own name (navigator.share's files).
+        for f in args["files"] as? [[String: Any]] ?? [] {
+            if let path = f["path"] as? String, !path.isEmpty { items.append(URL(fileURLWithPath: path)) }
+        }
         guard let top = presenter(), !items.isEmpty else { return fail(id, "AbortError", "Nothing to share") }
         if !title.isEmpty { items[0] = Subject(title, items[0]) }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)

@@ -22,7 +22,10 @@ import (
 //	range   <input type=range> (UISlider): Text the value, Range
 //	date    <input type=date>, time or datetime-local (UIDatePicker)
 //	select  a <select>: a button with a menu (UIMenu) of Opts, Text the
-//	        selected option's label
+//	        selected option's label; Type multiple for <select multiple>,
+//	        Range then the selected indexes and Text their labels
+//	color   <input type=color>: a swatch of Text (#rrggbb) that opens
+//	        the color picker
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
 //	image   an <img> (UIImageView), which the host loads from Src
@@ -95,7 +98,8 @@ type View struct {
 	Src string `json:"u,omitempty"`
 	Fit string `json:"fit,omitempty"`
 	// Controls: a select's options, one per line, label and value
-	// separated by a tab, and the selected one's index in Range; a
+	// separated by a tab, and the selected one's index in Range (a
+	// multiple select's indexes, separated by spaces); a
 	// range's "min max step" (step 0 is any); a date's "min max".
 	Opts  string `json:"o,omitempty"`
 	Range string `json:"rg,omitempty"`
@@ -110,6 +114,10 @@ type View struct {
 	Press   bool   `json:"lp,omitempty"`
 	Refresh int    `json:"rf,omitempty"`
 	Pan     bool   `json:"pan,omitempty"`
+	// Anim is a CSS animation (@keyframes) the host plays: "@ repeat
+	// fill" then channels, see layout.Animation.Spec; it restarts when
+	// it changes.
+	Anim string `json:"ca,omitempty"`
 	// Spin is the seconds a turn takes: the host spins the view (a CSS
 	// animation whose keyframes rotate it, as a spinner's).
 	Spin float64 `json:"sp,omitempty"`
@@ -169,6 +177,8 @@ type View struct {
 //	open   open URL, which isn't the app's, in the system's browser
 //	scheme the app is laid out in Title's color scheme, light or dark:
 //	       the host's bars follow it
+//	dir    the app is laid out in direction Title, ltr or rtl: the host
+//	       mirrors its bars, tabs and back gesture (see rtl.go)
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
@@ -645,6 +655,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Fade = round(1 - f.Opacity)
 	}
 	v.Spin = f.Spin
+	if f.Animation != nil {
+		v.Anim = f.Animation.Spec(v.W, v.H, vs.a.still())
+	}
 	v.Shadow, v.Transform, v.Gradient, v.Outline = f.Shadows, f.Transform, f.Gradient, f.Outline
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
@@ -690,6 +703,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 				typ = "textarea"
 			}
 			fieldKeys(&v, n, typ)
+		}
+		if n.Data == "select" && hasAttr(n, "multiple") {
+			typ = "multiple"
 		}
 		v.Type = typ
 	case "label":

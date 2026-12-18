@@ -12,7 +12,7 @@ Most CSS written for a phone-sized web page works as it is. The rules of thumb:
 - Give images a size (see [Images](images.md)).
 - Write dark styles in `@media (prefers-color-scheme: dark)`, as on the web (see [Dark mode](#dark-mode)).
 - Hide or slim web-only parts, such as a site header, with `@media (display-mode: native)` (see [Media queries](#media-queries)).
-- Don't rely on `:hover` or on `@keyframes` animations other than a spinner (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
+- Don't rely on `:hover`, or on `@keyframes` that animate anything but opacity and transforms (see [Not supported](#not-supported)). `:active` and `:focus` work (see [Selectors](#selectors)); transitions run natively (see [Motion](#motion)).
 
 ## A screen with a fixed header
 
@@ -187,6 +187,14 @@ Limits: an absolute element whose containing block is a further ancestor of unkn
 
 `transform` (`translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their X/Y forms; the 3D functions' 2D part) and the `translate`, `rotate` and `scale` properties, about `transform-origin`, as on the web: layout ignores them, the view is moved by the translation and turned and scaled by the host. What a turned view covers counts for scrolling. Android has no skew for views: a skew is left out there.
 
+### Right to left
+
+`dir="rtl"` on an element, or `direction: rtl` in CSS, lays it out right to left, as in a browser: its lines start at the right, flex rows and grid columns run from the right, a block narrower than its container sits at the right, and list markers are on the right. `text-align: start` (the default) and `end` follow the direction; `left` and `right` don't. The logical properties follow the direction too: `margin-inline`, `padding-inline`, `inset-inline`, `border-inline` with their `-start` and `-end` forms, the `-block` forms (top and bottom), `inline-size`, `block-size` and the `border-start-start-radius` corners.
+
+Text in one run keeps its order, and the host's text engine lays out each run's characters, so Arabic and Hebrew are shaped and ordered by the platform. A line with several runs (a bold word) has its runs in right-to-left order. Left-to-right words in a right-to-left line (an English phrase or a code span in a Hebrew sentence, numbers) stay in their order: each stretch of them, with the spaces and punctuation between, is placed as one block. This is the part of the Unicode bidirectional algorithm a line of runs needs; a Hebrew phrase inside an English paragraph is ordered by the platform within its run, and nested embeddings (`<bdi>`, `unicode-bidi`) aren't supported.
+
+The whole app is right to left when its `<html>` is: with tern.json's `mobile.dir` (`rtl`, or `auto` from the phone's language, see [App configuration](app-config.md)), or with `document.documentElement.dir = 'rtl'` from script. The host then mirrors its own chrome: on iOS the navigation and tab bars are laid out right to left, screens push from the left and the back swipe starts at the right edge; on Android the toolbar and tab bar are mirrored and screens slide in from the left. A `dir` on `<body>` does the same.
+
 ### Scrolling
 
 An element with `overflow: auto` or `scroll` (or `overflow-x`, `overflow-y`) becomes a native scroll view. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a list that scrolls under a fixed header. `overflow: hidden` clips the children. The page itself scrolls when it is taller than the screen.
@@ -319,23 +327,22 @@ Svelte's transitions and animations, and CSS transitions, run as native animatio
 - **`animate:flip`** (and any `animate:` function, taken as a FLIP with its delay, easing and duration): an element of a keyed `{#each}` that moves when the list changes slides from its old place to its new one.
 - **CSS `transition`** of `opacity`, `transform` (and `translate`, `rotate`, `scale`), `background-color` and `all`, with durations, delays and timing functions (`ease` and its variants, `linear`, `cubic-bezier()`, `steps()`). Other properties change at once.
 - **Reduce Motion** (iOS) and removed animations (Android): only opacity and colors animate; moves, scaling, turns and slides are skipped.
-- `@keyframes` animations: an infinite animation that rotates the element turns its view natively, at the animation's duration (a spinner). No other `@keyframes` animation runs.
+- `@keyframes` animations of `opacity` and transforms (`transform`'s translation, scale and rotation, and the `translate`, `scale` and `rotate` properties), finite or `infinite`, with `animation-duration`, `-delay`, `-timing-function` (also per keyframe), `-iteration-count`, `-direction` and `-fill-mode`. Go samples the keyframes once for the element's size, with the iterations and directions in the values, and the host plays them (Core Animation, an Android `ValueAnimator`); an infinite animation loops on its own. The animation starts when its element gets it and restarts when it changes (another name, duration or size); the same animation in a later patch keeps running. An infinite animation that only rotates its element is a spin, as before. A finite animation with more than 8 iterations plays 8. With Reduce Motion, only the opacity part runs (Tern UI's components also turn their animations off under `prefers-reduced-motion`).
 
 ## Not supported
 
 What the layout engine doesn't do yet in an app. Unsupported properties are skipped without an error.
 
 - **Interaction styles:** `:hover` and `:visited` never match.
-- **Motion:** `@keyframes` animations other than an infinite rotation; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
+- **Motion:** `@keyframes` of properties other than opacity and transforms (colors, sizes, `skew`), `animation-play-state` and the second and later animations in a list; transitions of properties other than opacity, transforms and the background color; `blur` (a fade), and transitions that only use `tick` (see [Motion](#motion)).
 - **Positioning:** sticky `bottom`, `left` and `right`.
 - **Transforms:** 3D, and skew on Android.
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
 - **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
-- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
+- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, and writing modes. Right to left: tables keep their columns left to right, a horizontal scroll view starts at its left, absolutely positioned elements without `left` or `right` are placed from the left, and `float` is physical (see [Right to left](#right-to-left)).
 - **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
-- **Measuring from script:** `getComputedStyle()` returns the element's inline style, measuring bindings such as `bind:clientWidth` are dropped, and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
-- **Controls:** `<select multiple>` and `<input type="color">` (see [Controls and forms](controls.md)).
+- **Measuring from script:** `getComputedStyle()` returns the element's inline style, bindings of the window and media such as `bind:scrollY` are dropped (size bindings such as `bind:clientWidth` work), and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).
 
 Android has a few differences of its own in how it draws, such as shadows: see [iOS and Android](platforms.md).

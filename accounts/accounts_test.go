@@ -80,6 +80,9 @@ func newHarnessDB(t *testing.T, db *sql.DB, opts ...func(*Options)) *harness {
 	formID := func(c *kit.Ctx, k string) int64 { n, _ := strconv.ParseInt(c.Request.FormValue(k), 10, 64); return n }
 	m := &kit.Manifest{
 		AppHTML: `<html><head>%tern.head%</head><body>%tern.body%</body></html>`,
+		// The Android app, whose passkeys sign with its certificate's
+		// origin (TestPasskeys).
+		AppLinks: &kit.AppLinks{AndroidPackage: "com.example.test", AndroidFingerprints: []string{testCertFingerprint}},
 		Routes: []kit.RouteDef{
 			{ID: "/signup", Endpoint: post(func(c *kit.Ctx) (any, error) {
 				return acc.SignUp(c, form(c, "email"), form(c, "name"), form(c, "password"))
@@ -476,6 +479,9 @@ func (au *authenticator) authData(rpID string, attest bool) []byte {
 	return out
 }
 
+// testCertFingerprint is the Android app's signing certificate's SHA-256.
+const testCertFingerprint = "14:6D:E9:83:C5:73:C6:63:B8:AB:F6:4A:4E:8B:D1:31:57:C0:A2:CA:96:45:F0:83:A8:8F:2B:2B:8F:3A:27:E6"
+
 func clientDataJSON(typ, challenge, origin string) []byte {
 	b, _ := json.Marshal(map[string]any{"type": typ, "challenge": challenge, "origin": origin})
 	return b
@@ -559,6 +565,14 @@ func TestPasskeys(t *testing.T) {
 	other := h.client()
 	if code := signIn(other, "https://evil.example", false); code == 200 {
 		t.Fatal("wrong origin signed in")
+	}
+	if code := signIn(other, "android:apk-key-hash:"+b64.EncodeToString(make([]byte, 32)), false); code == 200 {
+		t.Fatal("another Android app's origin signed in")
+	}
+	// The site's Android app (tern.json's mobile.links) signs with its
+	// certificate's hash.
+	if code := signIn(h.client(), "android:apk-key-hash:FG3pg8VzxmO4q_ZKTovRMVfAosqWRfCDqI8rK486J-Y", false); code != 200 {
+		t.Fatalf("passkey sign in from the Android app: %d", code)
 	}
 	if code := signIn(other, h.srv.URL, true); code == 200 {
 		t.Fatal("tampered data signed in")

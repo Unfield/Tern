@@ -478,6 +478,18 @@ A module in a Go module of its own works the same: publish the package with its 
 |---|---|---|
 | Store | The Keychain: generic passwords of the service `<bundle id>.tern.secure`, readable after the first unlock, on this device only (not restored to another phone from a backup) | The app's private preferences (`tern.secure`), each value encrypted with AES-256-GCM by a key in the Android Keystore, which never leaves it |
 | After a reinstall | Kept (Keychain items outlive the app) | Gone |
+| From a backup or a new phone | Not restored | Not readable: the preferences may be restored, but their key isn't, so the values are dropped |
+
+**Why Android doesn't keep secrets across a reinstall.** The Keystore key that encrypts the values never leaves the phone and is deleted with the app; that is what keeps the values safe from a copy of the app's files. Android has no store like the Keychain that outlives the app without Play services (Block Store needs Google's library, which Tern's host doesn't use). Keeping the values across a reinstall would mean a key that leaves the Keystore, or backing up the values in a form a restore can read, and either makes them readable by whoever gets a backup. So Tern keeps the behaviour and drops what it can't read: on its first call in a run, the Android glue removes values the key can't open (ones a backup restored), so `keys()` lists only values `get` can read.
+
+Design sign-in for both: after a reinstall on Android, and on a new phone on both platforms, `get` returns `null` and the app signs in again. On iOS the opposite can surprise: a token survives deleting the app. An app that wants a fresh start after a reinstall can keep a marker in `localStorage` (which a reinstall removes on both platforms) and clear secure storage when it is missing:
+
+```js
+if (!localStorage.getItem('installed')) {
+  await secureStorage.clear();
+  localStorage.setItem('installed', '1');
+}
+```
 
 Go checks keys and values before the glue sees them, so both platforms take the same ones: a key is 1 to 256 characters without control characters (else `TypeError`), a value is UTF-8 text of at most 64 KB (else `QuotaExceededError`). A value the Keystore can no longer decrypt (its key was deleted) reads as `null` and is removed.
 

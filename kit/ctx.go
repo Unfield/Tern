@@ -110,6 +110,10 @@ func (c *Ctx) URL() *url.URL {
 	return c.Request.URL
 }
 
+// NativeOrigins returns the origins the app's Tern Native apps sign
+// passkey requests with, besides the site's own (see AppLinks).
+func (c *Ctx) NativeOrigins() []string { return c.app.m.AppLinks.NativeOrigins() }
+
 // BasePath returns the app's base path from tern.json, such as "/app", or "".
 func (c *Ctx) BasePath() string { return c.app.m.BasePath }
 

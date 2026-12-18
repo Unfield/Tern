@@ -794,6 +794,17 @@ func Samples(dur float64) int {
 // Easing samples a CSS timing function at n evenly spaced times from 0
 // to 1: the progress at each. Unknown functions are ease.
 func Easing(f string, n int) []float64 {
+	curve := easingCurve(f)
+	out := make([]float64, n)
+	for i := range out {
+		out[i] = curve(float64(i) / float64(n-1))
+	}
+	return out
+}
+
+// easingCurve is a CSS timing function: the progress at a time from 0
+// to 1. Unknown functions are ease.
+func easingCurve(f string) func(float64) float64 {
 	f = strings.ToLower(strings.TrimSpace(f))
 	var curve func(float64) float64
 	bez := func(x1, y1, x2, y2 float64) func(float64) float64 {
@@ -839,11 +850,7 @@ func Easing(f string, n int) []float64 {
 			}
 		}
 	}
-	out := make([]float64, n)
-	for i := range out {
-		out[i] = curve(float64(i) / float64(n-1))
-	}
-	return out
+	return curve
 }
 
 // cubicBezier is the progress at time t of a timing function with

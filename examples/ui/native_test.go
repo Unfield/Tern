@@ -227,12 +227,50 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.rec(n.bridge.Back(pages))
 	n.settle()
 
+	// Right to left: a dir="rtl" section runs from the right, its
+	// indeterminate progress bar moves (a CSS animation), and the app
+	// turned right to left tells the host.
+	n.selectTab(4)
+	n.tap("Right to left")
+	n.settle()
+	save, cancel := n.labelled("שמירה"), n.labelled("ביטול")
+	vs := n.allViews()
+	var sx, cx float64
+	anims := 0
+	for _, v := range vs {
+		switch v.Node {
+		case save:
+			sx = v.X
+		case cancel:
+			cx = v.X
+		}
+		if strings.HasPrefix(v.Anim, "@ inf") {
+			anims++
+		}
+	}
+	if save == 0 || cancel == 0 || sx <= cx {
+		t.Fatalf("right to left: save at %v, cancel at %v", sx, cx)
+	}
+	if anims == 0 {
+		t.Fatal("no view runs the progress bar's animation")
+	}
+	n.tap("Make the app right to left")
+	if d := n.lastDir(); d != "rtl" {
+		t.Fatalf("dir patch %q", d)
+	}
+	n.tap("Make the app left to right")
+	if d := n.lastDir(); d != "ltr" {
+		t.Fatalf("dir patch %q", d)
+	}
+	n.rec(n.bridge.Back(pages))
+	n.settle()
+
 	// More: every other page of the gallery opens on its own screen,
 	// without an error, and back goes back.
 	n.selectTab(4)
 	n.title("More")
 	more := n.top()
-	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "Sizes", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
 		n.tap(link)
 		top := n.top()
 		if top == more {
@@ -293,6 +331,23 @@ func (n *nativeRun) rec(out string, err error) {
 		// Without the test server's address, which differs between runs.
 		n.log = append(n.log, strings.ReplaceAll(out, n.base, "SERVER"))
 	}
+}
+
+// lastDir is the direction the last dir patch told the host ("" none).
+func (n *nativeRun) lastDir() string {
+	n.settle()
+	for i := len(n.log) - 1; i >= 0; i-- {
+		var ps []mobile.Patch
+		if json.Unmarshal([]byte(n.log[i]), &ps) != nil {
+			continue
+		}
+		for j := len(ps) - 1; j >= 0; j-- {
+			if ps[j].Op == "dir" {
+				return ps[j].Title
+			}
+		}
+	}
+	return ""
 }
 
 // nativeBundle returns the directory of the gallery's native bundle,

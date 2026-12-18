@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: passkeys. `navigator.credentials.create()` and `get()` with `publicKey` use AuthenticationServices on iOS and the platform's Credential Manager on Android 14 and later, so `registerPasskey()`, `signInWithPasskey()` and Tern UI's `Passkeys` and `SignIn` with `passkey` work in the app. On Android 13 and older `navigator.credentials` is undefined. Making and using a passkey end to end was not tested: it needs a signed build and a domain that lists the app. See [Passkeys](docs/native/device-apis.md#passkeys).
+- kit: `apple-app-site-association` lists the app under `webcredentials`, and `assetlinks.json` adds the `get_login_creds` relation; `Ctx.NativeOrigins()` returns the Android app's `android:apk-key-hash:` origins. The iOS build adds a `webcredentials:` associated domain for each of `mobile.links`.
+- accounts: passkeys made or used by the Android app (origin `android:apk-key-hash:` of a certificate tern.json lists) are accepted.
+- Tern Native: `navigator.share` with `files`, and `navigator.canShare`. Picked files and files the app made (`new File(...)`) are shared under their own names.
+- Tern Native: `<select multiple>` (a menu that stays open on iOS, a dialog with checkboxes on Android) and `<input type="color">` (`UIColorPickerViewController` on iOS, the host's palette dialog on Android) as native controls.
+- Tern Native: right-to-left layout. `dir="rtl"` and `direction: rtl` lay out text, inline flow, flex rows and grids from the right, `text-align: start`/`end` follow, and the logical properties (`margin-inline-start`, `padding-inline`, `inset-inline-start`, `border-inline-*`, `inline-size` and the corner radii) map to physical sides. tern.json's `mobile.dir` makes the whole app right to left (`rtl`), or right to left when the phone's first language is written so (`auto`: Arabic, Hebrew, Persian, Urdu and others); `<html dir>` changes it at run time, and the hosts mirror the navigation bar, tab bar, push and pop and the back gesture. examples/ui has a Right to left page.
+- Tern Native: landmarks. `nav`, `main`, `header`, `footer`, `aside`, named `section` and `form`, and the landmark roles are landmarks for VoiceOver's rotor (and container titles for TalkBack on Android 14 and later).
+- Tern Native: `@keyframes` animations of `opacity` and transforms play natively, finite or infinite, with `alternate`, delays, fill modes and timing functions; `Progress`'s indeterminate bar moves.
+- Tern Native: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight` and `contentRect` are measured after layout, so Tern UI's charts draw at their real width.
+- examples/shelf: an account page with the user's passkeys, and a passkey button on the sign-in page.
+
+### Changed
+
+- Tern Native: a deep link opens in the tab it belongs to: a link to a tab's path shows that tab at its first screen, a link under a tab's path (the longest whole-segment prefix; a tab at `/` doesn't count) shows that tab and pushes the page there. Other links are pushed on the tab shown, as before.
+- Tern Native: names from `aria-labelledby` (and descriptions from `aria-describedby`) follow the named element when its text changes.
+- Tern Native: secure storage on Android removes values a backup restored that the new install's Keystore key can't read, so `keys()` lists only values `get` can read. Values still don't survive a reinstall on Android, by design; see [Secure storage](docs/native/modules.md).
+
+### Fixed
+
+- Tern Native: `selectionStart` and `selectionEnd` of inputs and text areas follow the user's selection; before they only reported what the script set.
+
 ## [1.37.0] - 2026-12-18
 
 ### Added

@@ -9,6 +9,8 @@ Form fields are written as ordinary HTML and become the platform's own controls:
 | `<input>` (text and the types below) | `UITextField` | `EditText` | `input` per change, `change` and `blur` when editing ends, `focus`, `keydown` with `key: "Enter"` for the return key | `bind:value` |
 | `<textarea>` | `UITextView` that grows with its text from its `min-height` (about two lines by default), with the placeholder | A multi-line `EditText` that grows with its text | `input`, `change` and `blur` when editing ends, `focus` | `bind:value` |
 | `<select>` | A button that shows the selected option and opens a menu of the options (`UIMenu`) | A view with the value and a chevron; a tap opens a `PopupMenu` with radio items | `input` and `change` | `bind:value` |
+| `<select multiple>` | A button that shows the selected options' labels; a tap opens a menu that stays open while options are toggled, with a checkmark on each selected one (`UIMenu`) | A view with the labels and a chevron; a tap opens a dialog with a checkbox per option | `input` and `change` after each toggle | `bind:value` (an array of values) |
+| `<input type="color">` | A swatch of the value; a tap opens `UIColorPickerViewController` | A swatch; a tap opens the host's color dialog: a palette of 60 colors and a field for any `#rrggbb` (Android has no color picker of its own) | `input` while the color changes, `change` when the picker closes with another color (iOS); `input` and `change` for the chosen color (Android) | `bind:value` (`#rrggbb`) |
 | `<input type="checkbox" switch>` | `UISwitch` | `Switch`, at its own size, centered in its box | `change` | `bind:checked` |
 | `<input type="checkbox">`, `type="radio"` | Drawn by the host as a box or a circle, from the page's CSS | The same | `change` | `bind:checked`, `bind:group` |
 | `<input type="range">` with `min`, `max`, `step` | `UISlider` | `SeekBar`, the width of its box | `input` while sliding, `change` at the end | `bind:value` (a number) |
@@ -16,7 +18,7 @@ Form fields are written as ordinary HTML and become the platform's own controls:
 | `<input type="file">` | A button with the chosen file's name or "Choose File"; a tap opens the picker | The same | `input`, `change`, `cancel` | `bind:files` |
 | `<button>` | A view with the button's content | The same | `click` | |
 
-Values are strings, as on the web: dates are `YYYY-MM-DD`, times `HH:MM` and `datetime-local` values `YYYY-MM-DDTHH:MM`. A range without a value starts in the middle of its range, as in browsers; `step="any"` slides freely. `<optgroup>`s are flattened into one list of options.
+Values are strings, as on the web: a color is `#rrggbb` in lower case (`#000000` when the value isn't one), dates are `YYYY-MM-DD`, times `HH:MM` and `datetime-local` values `YYYY-MM-DDTHH:MM`. A range without a value starts in the middle of its range, as in browsers; `step="any"` slides freely. `<optgroup>`s are flattened into one list of options. A `<select multiple>`'s selection is its options' `selected` attributes, or the array `bind:value` sets; `selectedOptions`, `options` and `selectedIndex` work on selects.
 
 The file input and the pickers it opens are covered in [Device APIs](device-apis.md).
 
@@ -42,7 +44,7 @@ The file input and the pickers it opens are covered in [Device APIs](device-apis
 | `autocomplete` | What autofill offers: the field name (the last token, such as `current-password` in `section-login current-password`) becomes iOS's text content type and Android's autofill hint, for the common names (`username`, `current-password`, `new-password`, `one-time-code`, `email`, `name` and its parts, addresses, `postal-code`, `tel`, `url`, card fields, `bday`). `off` turns autocorrection off and, on Android, autofill. Names a platform has no type for are ignored. |
 | `readonly` | The field shows its text and doesn't edit: no keyboard comes up. Its value is still posted. |
 
-Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field, and `selectionStart` and `selectionEnd` read back what script set last. A field Go fills shows the start of its text when it isn't being edited.
+Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field. `selectionStart` and `selectionEnd` read the field's selection, or its caret, as the user left it or script set it last, in UTF-16 offsets as in browsers. The hosts tell Go about every move of the selection; Go keeps it and answers when script asks, so moving the caret doesn't run the app's JavaScript. A value set by script puts them at the end of the new text. A field Go fills shows the start of its text when it isn't being edited.
 
 Hidden inputs (`type="hidden"`) take no space and are posted with their form.
 
@@ -52,12 +54,12 @@ Hidden inputs (`type="hidden"`) take no space and are posted with their form.
 
 | Binding | Native rewrite |
 |---|---|
-| `bind:value={x}` | `value={x}` and an `oninput` that sets `x` (`onchange` on a `<select>`). For `type="number"` and `type="range"`, `x` is a number, or `null` when the field is empty. |
+| `bind:value={x}` | `value={x}` and an `oninput` that sets `x` (`onchange` on a `<select>`). For `type="number"` and `type="range"`, `x` is a number, or `null` when the field is empty. On a `<select multiple>`, `x` is an array of the selected options' values. |
 | `bind:checked={x}` | `checked={x}` and an `onchange` that sets `x`. |
 | `bind:group={g}` | A radio: `checked={g === value}`, set on change. A checkbox: `checked={g.includes(value)}`, and the value added to or removed from `g`. |
 | `bind:files={f}` | An `onchange` that sets `f` to the picked files. |
 
-A handler the element already has (`oninput`, `onchange`) runs after the assignment. `bind:this` works as on the web. The native build fails with the file, line and column for a binding it can't rewrite: `bind:value` on `<select multiple>`, and `bind:group` without a static `type` of radio or checkbox or without a `value`. Bindings that measure elements, such as `bind:clientWidth`, are rejected by Svelte for a custom renderer; [iOS and Android](platforms.md) lists what the native build drops.
+A handler the element already has (`oninput`, `onchange`) runs after the assignment. `bind:this` works as on the web. The native build fails with the file, line and column for a binding it can't rewrite: `bind:group` without a static `type` of radio or checkbox or without a `value`. Size bindings (`bind:clientWidth`, `bind:contentRect` and the like) become a `tern-measure` attribute that the renderer fills from Go's layout after each layout that changes the size. Bindings that read the window or media (`bind:scrollY`, `bind:currentTime`, …) are dropped; [iOS and Android](platforms.md) lists them.
 
 ## Forms
 
@@ -150,6 +152,7 @@ The page's CSS styles the control's box: size, margin, padding, border, `border-
 
 ## Not supported yet
 
-- `<select multiple>` (it shows as a single select) and `<input type="color">` (it shows as a text field).
+- `<input type="color">`'s `list` (suggested colors) and `alpha`; Android's color dialog is the host's own palette, not a full color picker.
+- `<select multiple>` with `size` (a list box drawn in the page): it is always a button with a menu.
 - Built-in validation beyond `required`, and blocking a submit on invalid fields.
-- `selectionStart` and `selectionEnd` don't follow what the user selects, only what script set; `setSelectionRange()`'s `direction` is ignored.
+- `setSelectionRange()`'s `direction` is ignored, and `selectionDirection` isn't there; no `selectionchange` event fires.

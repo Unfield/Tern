@@ -115,13 +115,70 @@ func TestDeviceAnswers(t *testing.T) {
 		t.Fatal("read another file")
 	}
 
-	r.env = &env{languages: []string{"de-DE", "en-US"}}
-	if v, _ := r.call([]any{"env"}); v != `{"languages":["de-DE","en-US"],"online":true}` {
+	r.env = &env{languages: []string{"de-DE", "en-US"}, passkeys: true}
+	if v, _ := r.call([]any{"env"}); v != `{"languages":["de-DE","en-US"],"online":true,"passkeys":true}` {
 		t.Fatalf("env: %v", v)
 	}
 	r.env.setOnline(false)
 	if v, _ := r.call([]any{"env"}); !strings.Contains(v.(string), `"online":false`) {
 		t.Fatalf("env offline: %v", v)
+	}
+}
+
+// TestShareFiles: navigator.share's files are written under their own
+// names in a directory of their own, next to the page cache; only picked
+// files are copied.
+func TestShareFiles(t *testing.T) {
+	r, wake := newTestRuntime(t, nil, "")
+	caches := t.TempDir()
+	r.cacheDir = filepath.Join(caches, "tern-pages")
+	if err := os.MkdirAll(filepath.Join(caches, "tern-share", "old"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	share := func(name, src, data string) (string, error) {
+		v, err := r.call([]any{"file", "share", name, src, data})
+		s, _ := v.(string)
+		return s, err
+	}
+	p1, err := share("Report 2026.csv", "", base64.StdEncoding.EncodeToString([]byte("a,b\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(p1) != "Report 2026.csv" || !strings.HasPrefix(p1, filepath.Join(caches, "tern-share")+string(filepath.Separator)) {
+		t.Fatalf("path %s", p1)
+	}
+	if b, _ := os.ReadFile(p1); string(b) != "a,b\n" {
+		t.Fatalf("written %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(caches, "tern-share", "old")); !os.IsNotExist(err) {
+		t.Fatal("what an earlier run shared is still there")
+	}
+	// The same name again: another directory.
+	p2, _ := share("Report 2026.csv", "", "")
+	if p2 == p1 || filepath.Base(p2) != "Report 2026.csv" {
+		t.Fatalf("again: %s", p2)
+	}
+	// A name can't leave the directory.
+	if p, _ := share("../../etc/passwd", "", ""); filepath.Base(p) != "passwd" || !strings.HasPrefix(p, filepath.Join(caches, "tern-share")) {
+		t.Fatalf("escaped: %s", p)
+	}
+	if p, _ := share("..", "", ""); filepath.Base(p) != "file" {
+		t.Fatalf("dots: %s", p)
+	}
+	// A picked file is copied; any other isn't.
+	photo := filepath.Join(t.TempDir(), "IMG_1.jpg")
+	_ = os.WriteFile(photo, []byte("jpeg"), 0o600)
+	if _, err := share("x.jpg", photo, ""); err == nil {
+		t.Fatal("shared a file nobody picked")
+	}
+	r.answer(1, `{"value":[{"path":`+jsonString(photo)+`}]}`)
+	wait(t, r, wake, 1)
+	p3, err := share("Holiday.jpg", photo, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p3); string(b) != "jpeg" || filepath.Base(p3) != "Holiday.jpg" {
+		t.Fatalf("copied %s: %q", p3, b)
 	}
 }
 

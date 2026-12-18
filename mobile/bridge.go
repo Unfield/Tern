@@ -129,6 +129,11 @@ func (b *Bridge) SetLanguages(tags string) {
 	}
 }
 
+// SetPasskeys says that the host can make and use passkeys
+// (navigator.credentials): iOS 16 and Android 14 and later. Call it
+// before Start.
+func (b *Bridge) SetPasskeys(on bool) { b.opts.Passkeys = on }
+
 // SetReducedMotion says that the user asked for less motion
 // (prefers-reduced-motion: reduce). Call it before Start.
 func (b *Bridge) SetReducedMotion(on bool) { b.opts.ReducedMotion = on }

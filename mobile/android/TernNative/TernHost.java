@@ -185,8 +185,10 @@ public final class TernHost {
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setAccessibilityHeading(true);
+        // At the bar's start in either direction, whatever the title's language.
+        titleView.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
-        tp.leftMargin = px(12);
+        tp.setMarginStart(px(12));
         bar.addView(titleView, tp);
         actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -400,6 +402,27 @@ public final class TernHost {
         long t0 = System.nanoTime();
         int n = apply(Ternnative.setDark(dark));
         if (verbose) log.log(String.format(Locale.US, "scheme %s: %.2f ms, %d patches; go %s", dark ? "dark" : "light", ms(t0), n, Ternnative.stats()));
+    }
+
+    /** rtl: the app is right to left (a dir patch). */
+    private boolean rtl;
+
+    /** useDir lays the host's own views (the toolbar, the tab bar)
+     * out in the app's direction, and turns the screen transitions: a
+     * screen comes in from the left in a right-to-left app. Go lays
+     * the screens' content out itself. */
+    private void useDir(String dir) {
+        boolean r = "rtl".equals(dir);
+        if (r == rtl) return;
+        rtl = r;
+        activity.getWindow().getDecorView().setLayoutDirection(r ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        // The back arrow points the way screens go back.
+        backButton.setScaleX(r ? -1 : 1);
+    }
+
+    /** side is 1, or -1 in a right-to-left app: the direction screens move in. */
+    private float side() {
+        return rtl ? -1 : 1;
     }
 
     /** useScheme shows the bars, the status bar and the controls in the
@@ -856,10 +879,10 @@ public final class TernHost {
                     // The new screen slides in over the old one, which
                     // moves a little the same way and dims.
                     top.bringToFront();
-                    top.setTranslationX(w);
+                    top.setTranslationX(w * side());
                     top.animate().translationX(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED)
                             .withEndAction(() -> hide(old)).start();
-                    old.animate().translationX(-w / 4).alpha(0.85f).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+                    old.animate().translationX(-w / 4 * side()).alpha(0.85f).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
                 } else {
                     // Back: the old screen leaves to the side, from where
                     // the back gesture left it, and the one below comes
@@ -868,11 +891,11 @@ public final class TernHost {
                     boolean gesture = backGesture == old;
                     backGesture = null;
                     if (!gesture) {
-                        top.setTranslationX(-w / 4);
+                        top.setTranslationX(-w / 4 * side());
                         top.setAlpha(0.85f);
                     }
                     top.animate().translationX(0).alpha(1).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
-                    old.animate().translationX(w).setDuration(gesture ? POP_GESTURE_MS : PUSH_MS)
+                    old.animate().translationX(w * side()).setDuration(gesture ? POP_GESTURE_MS : PUSH_MS)
                             .setInterpolator(gesture ? DECELERATE : EMPHASIZED).withEndAction(() -> hide(old)).start();
                 }
             } else {
@@ -936,7 +959,7 @@ public final class TernHost {
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, largeBar ? 600 : 500, false));
         followTitle(top);
         backButton.setVisibility(depth > 1 ? View.VISIBLE : View.GONE);
-        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = depth > 1 ? px(4) : px(12);
+        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMarginStart(depth > 1 ? px(4) : px(12));
         String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
         if (key.equals(shownBar)) return;
         shownBar = key;
@@ -1064,7 +1087,7 @@ public final class TernHost {
         below.animate().cancel();
         if (below.getParent() == null) content.addView(below, 0, new FrameLayout.LayoutParams(-1, -1));
         below.setVisibility(View.VISIBLE);
-        below.setTranslationX(-content.getWidth() / 4f);
+        below.setTranslationX(-content.getWidth() / 4f * side());
         below.setAlpha(0.85f);
         top.bringToFront();
         final float r = 28 * d;
@@ -1091,7 +1114,7 @@ public final class TernHost {
         top.setTranslationX((fromLeft ? 1 : -1) * p * w * 0.3f);
         top.invalidateOutline();
         if (backBelow != null) {
-            backBelow.setTranslationX(-w / 4 * (1 - p));
+            backBelow.setTranslationX(-w / 4 * side() * (1 - p));
             backBelow.setAlpha(0.85f + 0.15f * p);
         }
     }
@@ -1104,7 +1127,7 @@ public final class TernHost {
         top.animate().translationX(0).scaleX(1).scaleY(1).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
                 .withEndAction(() -> unshift(top)).start();
         if (below != null && below != shownScreen) {
-            below.animate().translationX(-content.getWidth() / 4f).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
+            below.animate().translationX(-content.getWidth() / 4f * side()).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
                     .withEndAction(() -> hide(below)).start();
         }
     }
@@ -1289,6 +1312,9 @@ public final class TernHost {
                 }
                 case "scheme":
                     useScheme(p.title == null ? "light" : p.title);
+                    break;
+                case "dir":
+                    useDir(p.title);
                     break;
                 case "tabs":
                     showTabs(p.tabs == null ? new ArrayList<>() : p.tabs);

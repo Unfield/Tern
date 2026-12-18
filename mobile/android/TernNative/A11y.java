@@ -21,7 +21,7 @@ final class A11y {
     // mobile.View.AX's bits.
     static final int ELEMENT = 1, HIDDEN = 2, MODAL = 4, CHECKED = 8, MIXED = 16, SELECTED = 32,
             EXPANDED = 64, COLLAPSED = 128, PRESSED = 256, TOGGLE = 512, DISABLED = 1024, INVALID = 2048,
-            REQUIRED = 4096, CURRENT = 8192, ADJUSTABLE = 16384, VERTICAL = 32768;
+            REQUIRED = 4096, CURRENT = 8192, ADJUSTABLE = 16384, VERTICAL = 32768, LANDMARK = 65536;
 
     private A11y() {}
 
@@ -112,7 +112,26 @@ final class A11y {
     static String dump(View v) {
         StringBuilder b = new StringBuilder();
         dump(v, b);
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            List<String> marks = new ArrayList<>();
+            landmarks(v, marks);
+            if (!marks.isEmpty()) b.append("landmarks: ").append(String.join(" | ", marks)).append('\n');
+        }
         return b.toString();
+    }
+
+    /** landmarks lists the container titles under v (Android 14 and later). */
+    private static void landmarks(View v, List<String> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+            CharSequence t = info.getContainerTitle();
+            if (t != null && t.length() > 0) out.add(t.toString());
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) landmarks(g.getChildAt(i), out);
+        }
     }
 
     private static void dump(View v, StringBuilder b) {
@@ -153,6 +172,14 @@ final class A11y {
         return null;
     }
 
+    /** A landmark's name without one of its own: its role, as browsers' screen readers say it. */
+    static String landmarkName(String role) {
+        switch (role) {
+            case "contentinfo": return "content information";
+            default: return role;
+        }
+    }
+
     /** Node fills in a view's AccessibilityNodeInfo from its spec. */
     static final class Node extends View.AccessibilityDelegate {
         TernScreen screen;
@@ -170,6 +197,13 @@ final class A11y {
             // TalkBack reads this extra as the role (AndroidX sets it too).
             if (role.equals("link")) info.getExtras().putCharSequence("AccessibilityNodeInfo.roleDescription", "link");
             if (role.equals("heading")) info.setHeading(true);
+            // TalkBack has no landmark navigation in native views; from
+            // Android 14 a landmark's name is its container title, which
+            // TalkBack says when its focus moves into it.
+            if ((ax & LANDMARK) != 0 && android.os.Build.VERSION.SDK_INT >= 34) {
+                String name = s.a11y != null && !s.a11y.isEmpty() ? s.a11y : landmarkName(role);
+                info.setContainerTitle(name);
+            }
             boolean checkable = (ax & TOGGLE) != 0 || role.equals("checkbox") || role.equals("switch") || role.equals("radio")
                     || role.equals("menuitemcheckbox") || role.equals("menuitemradio");
             if (checkable && !(host instanceof TernSwitch)) {

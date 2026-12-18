@@ -38,6 +38,7 @@ import renderer, { record, screenRoot, setDefaultActions, type NativeNode } from
 import { baseURL, resolve, setHere } from './web.js';
 import { postForm } from './forms.js';
 import { isUnreachable, loadPage } from './pages.js';
+import { linkTab } from './links.js';
 
 const MAX_REDIRECTS = 20;
 /** How long a preloadData result waits for the navigation that uses it, as on the web. */
@@ -157,7 +158,12 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: 
  * Opens the first screen at path, or, after a reload in tern native dev,
  * the screens the app had (stack). Experimental.
  */
-export async function open(start: string, stackURLs?: string[], tabStacks?: (string[] | null)[], tab = 0): Promise<void> {
+export function open(start: string, stackURLs?: string[], tabStacks?: (string[] | null)[], tab = 0): Promise<void> {
+	opening = openFirst(start, stackURLs, tabStacks, tab);
+	return opening;
+}
+
+async function openFirst(start: string, stackURLs?: string[], tabStacks?: (string[] | null)[], tab = 0): Promise<void> {
 	if (!tabs.length) {
 		await openStack(stackURLs?.length ? stackURLs : [start]);
 		return;
@@ -177,6 +183,35 @@ export async function open(start: string, stackURLs?: string[], tabStacks?: (str
 	record([18, active]);
 	if (top()) reflect(top()!);
 	else await openStack([tabs[active]!.path]);
+}
+
+/** The opening of the first screens, which a deep link waits for. */
+let opening: Promise<void> | null = null;
+
+/**
+ * Opens a deep link's path (links.ts's linkTab picks the tab): in its
+ * tab, on that tab's first page, which shows; on the tab shown when no
+ * tab's path is a prefix of it, pushed as goto does. Experimental.
+ */
+export async function openLink(path: string): Promise<void> {
+	if (opening) await opening.catch(() => {});
+	const url = new URL(path, origin());
+	const i = tabs.length ? linkTab(tabs.map((t) => t.path), url) : -1;
+	if (i < 0 || !inApp(url)) return goto(url);
+	if (i !== active) {
+		active = i;
+		record([18, active]);
+	}
+	if (!top()) {
+		await openStack(isTab(tabs[i]!, url) ? [url.href] : [tabs[i]!.path, url.href]);
+		return;
+	}
+	popTo(cur()[0]!);
+	if (isTab(tabs[i]!, url)) {
+		if (top()!.url.href !== url.href) await navigate(url, { replaceState: true }, 'goto', 0);
+		return;
+	}
+	await navigate(url, { push: true }, 'goto', 0);
 }
 
 /** Opens the screens at urls on the stack shown, bottom first. */

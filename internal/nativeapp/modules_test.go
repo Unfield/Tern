@@ -17,6 +17,7 @@ func TestConfigErrors(t *testing.T) {
 		`{"mobile": {"build": "x"}}`:                                 "mobile.build",
 		`{"mobile": {"build": "1.2"}}`:                               "android.versionCode",
 		`{"mobile": {"orientation": "sideways"}}`:                    "mobile.orientation",
+		`{"mobile": {"dir": "right"}}`:                               "mobile.dir",
 		`{"mobile": {"icon": "small.png"}}`:                          "mobile.icon",
 		`{"mobile": {"icon": 3}}`:                                    "give a path",
 		`{"mobile": {"icon": {"image": "", "background": "blue"}}}`:  "mobile.icon.background",

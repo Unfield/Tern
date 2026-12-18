@@ -47,12 +47,15 @@ An element's role is its `role` attribute (the first role Tern knows), or the ro
 - `a[href]`: link. `h1` to `h6`: heading, with its level (or `aria-level`).
 - `img`: image; with `alt=""` and no `aria-label`, decorative and not read.
 - Checkboxes, radio buttons, `<input type="checkbox" switch>` (switch), range inputs (slider), `<progress>`, text fields and search fields, `<select>` (combobox), lists and list items, `<dialog>`.
-- From ARIA: tabs and tab lists, menus and menu items, listboxes and options, `alert`, `status`, `log`, grids and cells, trees, landmarks and the rest of the common roles. `meter` reads as a progress bar, `spinbutton` and `scrollbar` as sliders, `presentation` as none.
+- From ARIA: tabs and tab lists, menus and menu items, listboxes and options, `alert`, `status`, `log`, grids and cells, trees, landmarks and the rest of the common roles.
+- Landmarks: `<header>` and `<footer>` of the page (not of an `<article>`, `<aside>`, `<main>`, `<nav>` or `<section>`) are `banner` and `contentinfo`; `<nav>`, `<main>`, `<aside>` and `<search>` are `navigation`, `main`, `complementary` and `search`; a `<section>` or `<form>` is `region` or `form` when it has a name, as in browsers. See [Landmarks](#landmarks). `meter` reads as a progress bar, `spinbutton` and `scrollbar` as sliders, `presentation` as none.
 - A box with a `click` listener and no role is a button, so a tappable `<div>` is still announced as one. Prefer a `<button>`.
 
 ## Names and hints
 
 A view's name is, in order: `aria-labelledby`, `aria-label`, a field's `<label for>` or wrapping `<label>`, an image's `alt`, a `<legend>`, `<figcaption>` or `<caption>`, the text of a button, link, tab, option, menu item or heading, then `title`.
+
+A name or hint from other elements follows them: when the text of an element that `aria-labelledby`, `aria-describedby` or `aria-errormessage` names changes, or what is inside it, the element it names reads the new text.
 
 A control named by its label and itself (`aria-labelledby="label self"`, as a date picker's button does) reads the label as its name and what it shows as its value.
 
@@ -106,6 +109,18 @@ Tern UI's toasts and its `announce()` are read this way.
 <p aria-live="polite">{saved}</p>
 ```
 
+## Landmarks
+
+On iOS each landmark is a landmark container, so VoiceOver's rotor has a Landmarks entry that moves between them, as it does on a web page in Safari. A landmark is read by its name (`aria-label`, `aria-labelledby`), else by its role ("navigation", "main", "content information"; these role names are English). Name landmarks when a page has more than one of a kind:
+
+```svelte
+<nav aria-label="Sections">…</nav>
+<main>…</main>
+<aside aria-label="Related">…</aside>
+```
+
+TalkBack has no landmark navigation for native views. On Android 14 and later each landmark's name is its container title, which TalkBack says when its focus moves into the landmark; older versions don't say it. Headings are the way to move through a page on both platforms (VoiceOver's headings rotor, TalkBack's heading navigation).
+
 ## Text size
 
 The root font size follows the phone's text size: iOS Dynamic Type and Android's font scale, between 0.8 and 2 times the default. Sizes in `rem` and `em` (and percentages) scale with it, `px` sizes don't. A change while the app runs lays every screen out again.
@@ -137,10 +152,8 @@ In Go, `TestAccessibility` and its neighbours in [mobile/a11y_test.go](../../mob
 
 ## Not done yet
 
-- A name that comes from another element (`aria-labelledby`) doesn't update when only the named element's own view changes.
-- No rotor navigation by landmarks.
-- No WebAuthn, so passkey sign-in isn't available natively (see [Tern UI on native](ui.md#support-matrix)).
+- TalkBack has no landmark navigation for native views (see [Landmarks](#landmarks)).
 
 ## How it is sent
 
-Each view carries its accessibility in the patches: `role`, `a11y` (the name), `ax` (flags for one element, hidden, modal and the states), `lv` (a heading's level), `av` (the value), `ad` (the hint), `ar` (a range: min, max and now) and `as` (a position in a set). `announce` patches carry a live region's text, and `focus` patches with type `a11y` move only the screen reader's focus. iOS maps them to `UIAccessibilityTraits`, `accessibilityValue`, `accessibilityHint` and container types; Android to an `AccessibilityDelegate` with class names, states, `RangeInfo`, `CollectionInfo` and `CollectionItemInfo`. The flag values are in [Internals](internals.md) and [mobile/a11y.go](../../mobile/a11y.go).
+Each view carries its accessibility in the patches: `role`, `a11y` (the name), `ax` (flags for one element, hidden, modal, landmark and the states), `lv` (a heading's level), `av` (the value), `ad` (the hint), `ar` (a range: min, max and now) and `as` (a position in a set). `announce` patches carry a live region's text, and `focus` patches with type `a11y` move only the screen reader's focus. iOS maps them to `UIAccessibilityTraits`, `accessibilityValue`, `accessibilityHint` and container types; Android to an `AccessibilityDelegate` with class names, states, `RangeInfo`, `CollectionInfo` and `CollectionItemInfo`. The flag values are in [Internals](internals.md) and [mobile/a11y.go](../../mobile/a11y.go).

@@ -644,7 +644,7 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	for _, e := range manifest {
 		fmt.Fprintf(&b, "    %s\n", strings.TrimSpace(e))
 	}
-	fmt.Fprintf(&b, "    <application\n        android:label=\"%s\"\n        android:theme=\"@style/TernTheme\"\n", x(c.Name))
+	fmt.Fprintf(&b, "    <application\n        android:label=\"%s\"\n        android:theme=\"@style/TernTheme\"\n        android:supportsRtl=\"true\"\n", x(c.Name))
 	if icon {
 		b.WriteString("        android:icon=\"@mipmap/ic_launcher\"\n")
 	}
@@ -662,6 +662,9 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	// Notifications scheduled for later (notifications.schedule): an
 	// alarm the app's own receiver turns into the notification.
 	b.WriteString("        <receiver android:name=\"land.tern.host.TernNotificationReceiver\" android:exported=\"false\" />\n")
+	// navigator.share's files: served read only to the app the share
+	// sheet's intent grants them to (TernFiles.java).
+	fmt.Fprintf(&b, "        <provider android:name=\"land.tern.host.TernFiles\" android:authorities=\"%s.tern.files\" android:exported=\"false\" android:grantUriPermissions=\"true\" />\n", x(c.ApplicationID()))
 	if c.Push.Enabled {
 		// Push through UnifiedPush (mobile.push): the distributor app
 		// delivers endpoints and messages to this receiver.

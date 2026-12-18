@@ -115,6 +115,7 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `o`, `rg`, `off` | A select's options and selected index, a range's `min max step`, a date's `min max`; a disabled control. |
 | `sw`, `cm`, `lp`, `rf`, `pan` | Swipe actions and context menu items (lines of tab-separated fields, see `mobile/gestures.go`), a `contextmenu` listener for long presses, the node a pull to refresh fires on, pointer listeners for drags. |
 | `sp` | Seconds per turn of a spinning view (a CSS animation that rotates it). |
+| `ca` | A CSS animation (`@keyframes`) the view plays: `@ repeat fill` (repeat `inf` or `1`; fill `none`, `forwards`, `backwards` or `both`), then `;`-separated channels as in `an` (`o`, `x`, `y`, `sx`, `sy`, `r`, with duration, delay and samples). Go has made the iterations and directions into the samples. The host restarts it only when it changes. |
 | `pl` | A `<select>` with `appearance: none`. |
 | `sh` | `box-shadow`'s outer shadows, the first on top, separated by `;`: `x y blur spread r g b a` each. |
 | `tf` | On a `text` view, SVG text's turn about its baseline's start. Otherwise, the transform other than its translation (which `x` and `y` include): `sx sy rotate skew ox oy`, rotation in degrees, skew the tangent of `skewX`'s angle, about the origin `ox`, `oy` from the view's top left. |
@@ -123,7 +124,7 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `sk` | `position: sticky`: `top max`, the view stays `top` points below its scroll view's visible top, moving at most `max` points down from where it is. |
 | `role`, `a11y`, `ax`, `lv`, `av`, `ad`, `ar`, `as` | Accessibility: the role, the name, flags, a heading's level, the value, the hint, a range's `min max now`, an item's `position size`. |
 
-`ax` is a sum of flags: element 1, hidden 2, modal 4, checked 8, mixed 16, selected 32, expanded 64, collapsed 128, pressed 256, toggle 512, disabled 1024, invalid 2048, required 4096, current 8192, adjustable 16384, vertical 32768. [Accessibility](accessibility.md) explains them.
+`ax` is a sum of flags: element 1, hidden 2, modal 4, checked 8, mixed 16, selected 32, expanded 64, collapsed 128, pressed 256, toggle 512, disabled 1024, invalid 2048, required 4096, current 8192, adjustable 16384, vertical 32768, landmark 65536. [Accessibility](accessibility.md) explains them.
 
 ## Patches
 

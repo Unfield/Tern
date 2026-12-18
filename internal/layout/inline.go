@@ -594,8 +594,23 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		l.bl = nil
 		defer func() { l.bl = saved }()
 	}
+	// A right-to-left line is laid out left to right and mirrored in
+	// [x, x+avail]: runs keep their text in logical order, which the
+	// host's text engine orders (rtl.go).
+	rtl := st.rtl
+	x0 := x
+	mir := func(X, W float64) float64 {
+		if !rtl {
+			return X
+		}
+		return 2*x0 + avail - X - W
+	}
 	if marker {
-		l.drawMarker(markerX, baseline)
+		if rtl {
+			l.drawMarkerEnd(x0+avail, baseline)
+		} else {
+			l.drawMarker(markerX, baseline)
+		}
 	}
 	free := avail - ln.width
 	gaps := 0
@@ -610,16 +625,50 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			justify = false
 		}
 	}
+	align := st.textAlign
+	if rtl {
+		// Laid out mirrored: left and right swap, start and end don't.
+		switch align {
+		case "left":
+			align = "end"
+		case "right":
+			align = "start"
+		}
+	}
 	switch {
 	case justify:
-	case st.textAlign == "right":
+	case align == "right" || align == "end":
 		x += math.Max(0, free)
-	case st.textAlign == "center":
+	case align == "center":
 		x += math.Max(0, free/2)
 	}
 	extra := 0.0
 	if justify {
 		extra = free / float64(gaps)
+	}
+	// Left-to-right words in a right-to-left line (a name, code) keep
+	// their order: each stretch of them moves as one block (rtl.go).
+	var segs []ltrSeg
+	var segOf []int
+	if rtl {
+		segs, segOf = ltrSegments(ln.pieces, x, justify, extra)
+	}
+	place := func(X, W float64) float64 {
+		if !rtl {
+			return X
+		}
+		for _, sg := range segs {
+			if X >= sg.x0-0.01 && X+W <= sg.x1+0.01 {
+				return 2*x0 + avail - sg.x1 + (X - sg.x0)
+			}
+		}
+		return mir(X, W)
+	}
+	pieceSeg := func(i int) int {
+		if segOf == nil {
+			return -1
+		}
+		return segOf[i]
 	}
 
 	var deco []Item
@@ -640,6 +689,11 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		bd, pd := bst.borders(), bst.paddingsOf(avail)
 		t := baseline - f.Ascent*bst.fontSize - pd[Top] - bd[Top]
 		bot := baseline + f.Descent*bst.fontSize + pd[Bottom] + bd[Bottom]
+		if rtl {
+			w := x1 - x0
+			x0 = place(x0, w)
+			x1 = x0 + w
+		}
 		if it := boxItem(bst, x0, t, x1-x0, bot-t); it.Kind != INone {
 			deco = append(deco, it)
 		}
@@ -648,17 +702,19 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 	var run Item // the text run being drawn, if hasRun
 	hasRun := false
 	runHref := ""
+	runSeg := -1
 	flush := func() {
 		if !hasRun {
 			return
 		}
+		run.X = place(run.X, run.W)
 		fg = append(fg, run)
 		if runHref != "" {
 			fg = append(fg, Item{Kind: ILink, X: run.X, Y: y, W: run.W, H: ln.above + ln.below, Href: runHref})
 		}
 		hasRun = false
 	}
-	for _, p := range ln.pieces {
+	for i, p := range ln.pieces {
 		switch p.kind {
 		case pOpen:
 			flush()
@@ -690,13 +746,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 				continue
 			}
 			f := l.face(p.st)
-			if hasRun && (run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
+			if hasRun && (pieceSeg(i) != runSeg || run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
 				flush()
 			}
 			if !hasRun {
 				run = Item{Kind: IText, X: px, Y: baseline, Face: f, Size: p.st.fontSize, Color: p.st.color, Spacing: p.st.letterSpacing, Deco: p.st.decoration}
 				hasRun = true
 				runHref = p.href
+				runSeg = pieceSeg(i)
 			}
 			run.Text += p.text
 			run.W += p.w
@@ -714,10 +771,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			ty := baseline - above + m[Top]
 			saved := l.c.band
 			l.c.band = 0
-			l.block(ab, px+m[Left], ty, avail, blockOpts{width: bw, noCollapse: true})
+			ax := px + m[Left]
+			if rtl {
+				ax = place(px+m[Right], bw)
+			}
+			l.block(ab, ax, ty, avail, blockOpts{width: bw, noCollapse: true})
 			l.c.band = saved
 			if p.href != "" {
-				fg = append(fg, Item{Kind: ILink, X: px + m[Left], Y: ty, W: bw, H: p.h - m[Top] - m[Bottom], Href: p.href})
+				fg = append(fg, Item{Kind: ILink, X: ax, Y: ty, W: bw, H: p.h - m[Top] - m[Bottom], Href: p.href})
 			}
 			px += p.w
 		}

@@ -110,6 +110,62 @@ extension TernScreen {
         CATransaction.commit()
     }
 
+    /// css runs a CSS animation (@keyframes, a patch's ca): "@ repeat
+    /// fill", then channels (o, x, y, sx, sy, r) as play has them. Go
+    /// made the iterations and directions into the values, so it loops
+    /// (repeat inf) or plays once; fill forwards or both keeps the last
+    /// frame. The same spec again leaves it running; nil stops it.
+    func css(_ v: UIView, _ spec: String?) {
+        let spec = spec ?? ""
+        if (v.layer.value(forKey: "tern.css") as? String ?? "") == spec { return }
+        v.layer.removeAnimation(forKey: "tern.css.o")
+        v.layer.removeAnimation(forKey: "tern.css.t")
+        v.layer.setValue(spec.isEmpty ? nil : spec, forKey: "tern.css")
+        guard spec.hasPrefix("@ "), let semi = spec.firstIndex(of: ";") else { return }
+        let head = spec[spec.index(spec.startIndex, offsetBy: 2)..<semi].split(separator: " ")
+        let loop = head.first == "inf"
+        let fill = head.count > 1 ? String(head[1]) : "none"
+        let cs = TernChannel.parse(String(spec[spec.index(after: semi)...]))
+        guard !cs.isEmpty else { return }
+        let now = CACurrentMediaTime()
+        func animation(_ path: String, _ values: [Any], _ c: TernChannel) -> CAKeyframeAnimation {
+            let a = CAKeyframeAnimation(keyPath: path)
+            a.values = values
+            a.duration = c.dur
+            a.beginTime = now + c.delay
+            a.calculationMode = .linear
+            a.repeatCount = loop ? .infinity : 1
+            switch fill {
+            case "forwards": a.fillMode = .forwards
+            case "backwards": a.fillMode = .backwards
+            case "both": a.fillMode = .both
+            default: a.fillMode = .removed
+            }
+            a.isRemovedOnCompletion = !(fill == "forwards" || fill == "both")
+            return a
+        }
+        let by = Dictionary(cs.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        if let o = by["o"] {
+            let base = v.alpha
+            v.layer.add(animation("opacity", o.values.map { Float(base * $0) }, o), forKey: "tern.css.o")
+        }
+        if let m = ["x", "y", "sx", "sy", "r"].compactMap({ by[$0] }).first {
+            let base = v.layer.transform
+            var frames: [NSValue] = []
+            for i in 0..<m.values.count {
+                func at(_ k: String, _ rest: Double) -> Double {
+                    guard let c = by[k], i < c.values.count else { return rest }
+                    return c.values[i]
+                }
+                var t = CATransform3DMakeScale(at("sx", 1), at("sy", 1), 1)
+                t = CATransform3DConcat(t, CATransform3DMakeRotation(at("r", 0) * .pi / 180, 0, 0, 1))
+                t = CATransform3DConcat(t, CATransform3DMakeTranslation(at("x", 0), at("y", 0), 0))
+                frames.append(NSValue(caTransform3D: CATransform3DConcat(t, base)))
+            }
+            v.layer.add(animation("transform", frames, m), forKey: "tern.css.t")
+        }
+    }
+
     /// change runs progress channels (po, pc, pt, pf) on v, from what it
     /// was (before) to what it is now.
     func change(_ v: UIView, _ an: String?, from b: TernBefore) {

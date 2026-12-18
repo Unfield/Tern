@@ -832,12 +832,6 @@ func (rt *Realm) setupModernMisc() {
 		return FromUnits(out)
 	})
 
-	// BigInt typed arrays: pages that use them render with the engine.
-	for _, name := range []string{"BigInt64Array", "BigUint64Array"} {
-		f := rt.NewConstructor(name, 3, func(Value, []Value) Value { panic(NotSupported("%s", name)) },
-			func([]Value, *Object) Value { panic(NotSupported("%s", name)) }, NewObject(rt.TypedArrayPrototype))
-		g.DefineHidden(name, f)
-	}
 }
 
 func hex2(n int) string {

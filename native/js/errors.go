@@ -1,6 +1,9 @@
 package js
 
-import "fmt"
+import (
+	"fmt"
+	"runtime/debug"
+)
 
 // Throw is a JavaScript exception in flight: compiled code panics with it,
 // and try/catch recovers it.
@@ -14,6 +17,8 @@ type Throw struct {
 	Value   Value
 	Kind    string // the error constructor's name, for a runtime error
 	Message string
+	// goStack is Go's stack, for an InternalError from a Go runtime error.
+	goStack string
 }
 
 func (t *Throw) Error() string {
@@ -31,6 +36,16 @@ func (t *Throw) In(r *Realm) Value {
 			ctor = r.Error
 		}
 		t.Value = ctor.constructArgs([]Value{t.Message}, ctor)
+		if t.Kind == "InternalError" {
+			// QuickJS's name for an engine's own failure; there is no
+			// such constructor.
+			if o, ok := t.Value.(*Object); ok {
+				o.DefineHidden("name", "InternalError")
+				if t.goStack != "" {
+					o.DefineHidden("stack", t.goStack)
+				}
+			}
+		}
 	}
 	return t.Value
 }
@@ -96,4 +111,35 @@ func ToDisplay(v Value) string {
 		return "Symbol(" + x.Description + ")"
 	}
 	return ToString(v)
+}
+
+// thrown returns the JavaScript exception a recovered panic r is: r
+// itself, or with CatchGoPanics another panic as an InternalError. ok is
+// false for a panic that must go on: Go's, without CatchGoPanics, and
+// the realm's own control flow (a generator's return or abort, an
+// interrupt).
+func (rt *Realm) thrown(r any) (t *Throw, ok bool) {
+	if t, ok := r.(*Throw); ok {
+		return t, true
+	}
+	if !rt.CatchGoPanics || isAbort(r) {
+		return nil, false
+	}
+	if _, ok := r.(genReturn); ok {
+		return nil, false
+	}
+	msg := fmt.Sprint(r)
+	if e, ok := r.(error); ok {
+		msg = e.Error()
+	}
+	t = &Throw{Kind: "InternalError", Message: msg}
+	if _, unsupported := r.(*Unsupported); !unsupported {
+		// A Go runtime error: where in Go, for whoever reads the log.
+		st := string(debug.Stack())
+		if len(st) > 4096 {
+			st = st[:4096]
+		}
+		t.goStack = st
+	}
+	return t, true
 }

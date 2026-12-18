@@ -9,6 +9,16 @@ import (
 // and module state. Realms share nothing that changes, so each can run on
 // its own goroutine; one realm runs one thing at a time.
 type Realm struct {
+	// CatchGoPanics makes a Go panic in the realm's code, other than a
+	// JavaScript exception (something the compiler or a built-in doesn't
+	// support, a Go runtime error in a built-in), an exception that
+	// JavaScript's catch and promise rejections see: an Error named
+	// InternalError, as an engine's own failure would be. A realm with no
+	// engine to fall back to (Tern Native's) sets it, so that the app's
+	// code and Svelte handle the failure as any other error and keep
+	// working; server rendering leaves it off and renders the page with
+	// the engine instead.
+	CatchGoPanics bool
 	// box hands out the boxes of strings and numbers.
 	box Boxer
 	// The intrinsic objects.
@@ -46,10 +56,13 @@ type Realm struct {
 	frame     Mark
 	newTarget *Object // being handed to a function that reads new.target
 
-	argStack    []Value    // see invoke
-	lastConcat  []byte     // see Concat
-	infoCache   stringInfo // see strInfo
-	jobs        []func()   // the Promise job queue
+	argStack   []Value    // see invoke
+	lastConcat []byte     // see Concat
+	infoCache  stringInfo // see strInfo
+	jobs       []func()   // the Promise job queue
+	// rejected are promises that were rejected while nothing handled
+	// them (UnhandledRejections).
+	rejected    []*promise
 	regexpCache map[string]*regexpData
 	templates   map[int]Value
 	trapICs     [numTraps]IC // see proxyData.trap

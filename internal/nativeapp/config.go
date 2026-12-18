@@ -118,7 +118,8 @@ type Config struct {
 	Links []string `json:"links"`
 	// Modules are the app's native modules: Go packages, by import path,
 	// with an exported Module (package mobile/module). Secure storage
-	// (mobile/modules/securestorage) is always there.
+	// and biometrics (mobile/modules/securestorage, .../biometrics) are
+	// always there.
 	Modules []string `json:"modules"`
 	IOS     struct {
 		// DeploymentTarget is the lowest iOS version. Default: 17.0,

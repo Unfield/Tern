@@ -105,8 +105,8 @@ func TestModuleTypes(t *testing.T) {
 	}
 }
 
-// TestResolveModules resolves native-todo's modules: secure storage, in
-// Tern, and its own battery module, in the app's module.
+// TestResolveModules resolves native-todo's modules: secure storage and
+// biometrics, in Tern, and its own battery module, in the app's module.
 func TestResolveModules(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs go list")
@@ -120,11 +120,11 @@ func TestResolveModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 2 || ms[0].Import != SecureStorage || !strings.HasSuffix(ms[0].Dir, filepath.Join("mobile", "modules", "securestorage")) {
+	if len(ms) != 3 || ms[0].Import != SecureStorage || !strings.HasSuffix(ms[0].Dir, filepath.Join("mobile", "modules", "securestorage")) || ms[1].Import != Biometrics {
 		t.Fatalf("modules: %+v", ms)
 	}
-	if ms[1].Import != "nativetodo/native/battery" || !ms[1].Main || ms[1].Module.Dir != app {
-		t.Fatalf("the app's module: %+v", ms[1])
+	if ms[2].Import != "nativetodo/native/battery" || !ms[2].Main || ms[2].Module.Dir != app {
+		t.Fatalf("the app's module: %+v", ms[2])
 	}
 	p := &Project{Tern: Module{Path: "github.com/Unfield/Tern"}, Modules: ms}
 	if r := p.moduleRequires(); len(r) != 1 || r[0].Path != "nativetodo" || r[0].Version != "v0.0.0" || r[0].Dir != app {

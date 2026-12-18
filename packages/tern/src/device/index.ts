@@ -46,17 +46,23 @@ export type {
 	TernPushSubscription,
 } from './notifications.js';
 export type {
+	AuthenticateOptions,
+	BiometricAvailability,
+	BiometricKind,
+	Biometrics,
 	NativeModuleBase,
 	NativeModuleError,
 	NativeModules,
 	SecureStorage,
 	SecureStorageChange,
+	SecureStorageGetOptions,
+	SecureStorageSetOptions,
 	Unlisten,
 	UntypedModule,
 } from './modules.js';
 import type { Crashes, Haptics } from './types.js';
 import { nativeModule } from './modules.js';
-import type { SecureStorage } from './modules.js';
+import type { Biometrics, SecureStorage } from './modules.js';
 
 /** Whether the app runs natively (Tern Native): false in a browser. */
 export const native: boolean = false;
@@ -79,6 +85,13 @@ export const haptics: Haptics = {
  * a page has nowhere to keep a secret its scripts can't read.
  */
 export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');
+
+/**
+ * Biometric authentication: Face ID, Touch ID, a fingerprint. In a
+ * browser every call rejects with NotSupportedError (available is false);
+ * WebAuthn's passkeys are the web's way to ask for them.
+ */
+export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
 
 /**
  * Crash reports of earlier runs of a native app: a Go panic or a crash in

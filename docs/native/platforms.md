@@ -109,6 +109,7 @@ Dark mode follows the phone on both: Go lays out again with `prefers-color-schem
 | `rectangle.stack`, `square.stack` | layers |
 | `gear`, `gearshape`, `gearshape.fill` | settings |
 | `chevron.left`, `arrow.left` | arrow_back |
+| `lock`, `lock.fill`, `lock.shield`, `lock.shield.fill` | lock |
 
 Only the names listed match; a `.fill` variant that isn't in the table has no icon. A bar item or swipe action with an unknown name shows its text instead, and a tab with an unknown name shows only its title. Pick names from this table if the app should look the same on both platforms.
 

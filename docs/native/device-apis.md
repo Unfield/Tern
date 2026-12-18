@@ -2,7 +2,7 @@
 
 A Tern Native app reaches the device through the web's own APIs: `navigator.geolocation`, `navigator.clipboard`, `navigator.share`, `<input type="file">`, `localStorage` and the rest. The hosts implement them with each platform's system APIs, so the same component runs unchanged in a browser.
 
-The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
+The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, biometrics, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Biometrics](#biometrics), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
 
 ## An example
 
@@ -89,6 +89,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
 | `navigator.setAppBadge`, `clearAppBadge` | The app icon's number (see [The badge](notifications.md#the-badge)) | The number of notifications shown afterwards; launchers show a dot or that number |
 | `crypto.getRandomValues`, `crypto.randomUUID` | Go's `crypto/rand` (the system's secure source) | The same |
+| `biometrics.availability`, `authenticate` (`@ternkit/tern/device`) | LocalAuthentication: Face ID, Touch ID, Optic ID, and the passcode with `passcode: true` | The framework's `BiometricPrompt`, strong (class 3) biometrics, and the PIN, pattern or password with `passcode: true` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
 | `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
@@ -168,6 +169,86 @@ The build declares the `camera` permission on iOS (the photo picker itself needs
 - `randomUUID` returns a version 4 UUID in lower case, such as `"3b241101-e2bb-4255-8caf-4136c566a962"`.
 
 `crypto.subtle` (hashing, encryption, signatures) isn't there; a [native module](modules.md) in Go can do that work with Go's `crypto` packages.
+
+## Biometrics
+
+`biometrics` in `@ternkit/tern/device` asks the user to confirm it's them with Face ID, Touch ID or Optic ID on iOS, or a fingerprint, face or iris on Android. It is a native module ([`mobile/modules/biometrics`](../../mobile/modules/biometrics)) that every app has.
+
+```svelte
+<script>
+  import { biometrics } from '@ternkit/tern/device';
+
+  let status = $state(null);
+  $effect(() => {
+    biometrics.availability().then((s) => (status = s)); // { kind, available, reason, passcode }
+  });
+
+  async function unlock() {
+    try {
+      await biometrics.authenticate({ reason: 'Unlock your notes', passcode: true });
+      // recognized
+    } catch (e) {
+      if (e.name === 'AbortError') return; // the user canceled
+      throw e;
+    }
+  }
+</script>
+
+{#if status?.available}
+  <button onclick={unlock}>Unlock with {status.kind === 'faceId' ? 'Face ID' : 'biometrics'}</button>
+{/if}
+```
+
+`availability()` resolves to:
+
+| Field | Values |
+|---|---|
+| `kind` | `faceId`, `touchId`, `opticId` (iOS); `fingerprint`, `face`, `iris` (Android, the first the phone has in that order); `none` |
+| `available` | Whether `authenticate` can ask now |
+| `reason` | When not available: `notSupported` (no biometrics), `notEnrolled` (none set up), `lockedOut` (iOS, after too many failed tries), `notAllowed` (`mobile.permissions.biometrics` is `false`, or the user turned the app's Face ID off in Settings) |
+| `passcode` | Whether the device has a passcode, PIN, pattern or password |
+
+`authenticate({ reason, passcode, title, cancel })` resolves when the user is recognized. `reason` is required: iOS shows it with Touch ID and the passcode (with Face ID it shows the usage description), Android under the title. `title` is Android's title (default: the app's name), `cancel` the cancel button's label. With `passcode: true` the device passcode can stand in, and the system offers it after failed tries or when biometrics are locked out; without it, the prompt has no passcode button. It rejects with an error whose `name` says why:
+
+| Name | When |
+|---|---|
+| `AbortError` | The user canceled, or the system did (the app left the screen) |
+| `NotEnrolledError` | No face or fingerprint is set up (with `passcode`, no passcode either) |
+| `LockedOutError` | Too many failed tries: biometrics are locked until the passcode is entered |
+| `AuthenticationError` | The face or finger wasn't recognized, and the prompt gave up (iOS) |
+| `NotAllowedError` | The app may not use biometrics (see `reason: notAllowed`) |
+| `NotSupportedError` | The device has no biometrics, or the page runs in a browser |
+| `OperationError` | Anything else |
+
+On Android a finger that doesn't match leaves the prompt up for another try; five in a row lock biometrics out for 30 seconds (`LockedOutError`). Android accepts only strong (class 3) biometrics, the kind a Keystore key can require, so a phone whose face unlock is weaker reports `notSupported` for it.
+
+### Secrets behind biometrics
+
+[Secure storage](modules.md#secure-storage) can keep an item that only biometrics open: `set(key, value, { biometrics: true })`. Setting doesn't ask; `get(key, { reason })` asks first and rejects as `authenticate` does (`AbortError` when the user cancels). With `{ biometrics: true, passcode: true }` the passcode can open it too.
+
+```js
+await secureStorage.set('vault-key', key, { biometrics: true });
+const key = await secureStorage.get('vault-key', { reason: 'Open your vault' }); // asks for Face ID
+```
+
+| | iOS | Android |
+|---|---|---|
+| The item | A Keychain item with an access control: `.biometryCurrentSet`, or `.userPresence` with `passcode`; readable only while the device is unlocked, on this device only | The value encrypted with a fresh AES-256-GCM key, which is wrapped with an RSA key pair in the Android Keystore whose private key needs the user's authentication for every use (`setUserAuthenticationParameters(0, …)`); `get` unwraps it in a `BiometricPrompt` `CryptoObject` |
+| A face or finger enrolled later | The item can't be read: `get` removes it and returns `null` (not with `passcode`) | The same: the key pair is invalidated (`setInvalidatedByBiometricEnrollment`), and its items are removed |
+| No biometrics set up | `set` rejects with `NotEnrolledError` | The same |
+
+An app that keeps a vault key this way should keep a way back in, such as the user's password or a recovery key, for when a new fingerprint or face makes the item unreadable.
+
+### Usage description
+
+Face ID needs a usage description, which iOS shows the first time the app asks. It comes from tern.json's `mobile.permissions.biometrics` (default: "The app uses Face ID to confirm it's you."); Android declares `USE_BIOMETRIC`, granted at install. `"biometrics": false` leaves both out: `availability()` then says `notAllowed` and `authenticate` rejects with `NotAllowedError`. See [Permissions](app-config.md#permissions).
+
+### Trying it in a simulator or emulator
+
+`examples/native-offline`'s Vault tab uses every part of it.
+
+- **iOS Simulator.** Features > Face ID > Enrolled, then Matching Face or Non-matching Face while the prompt is up. From a script: `xcrun simctl spawn <device> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1` and `notifyutil -p com.apple.BiometricKit.enrollmentChanged` to enroll (`0` to remove it), `notifyutil -p com.apple.BiometricKit_Sim.pearl.match` (or `.nomatch`) to answer the prompt. The Simulator's Keychain doesn't enforce access controls by itself, so the glue asks LocalAuthentication first and reads with what it evaluated; on a device the Keychain checks it too.
+- **Android emulator.** Set a screen lock (`adb shell locksettings set-pin 1111`), enroll a fingerprint in Settings > Security, touching the sensor with `adb -e emu finger touch 1` (then `adb -e emu finger remove`) until it is added, and answer the prompt the same way; `finger touch 2` is a finger that isn't enrolled. The prompt is a secure window, so screenshots show it black.
 
 ## Storage
 
@@ -276,7 +357,7 @@ In a browser, `crashes.pending()` resolves to an empty list, so the same compone
 
 ## Permissions
 
-The build declares what these APIs need, `location` and `camera`, with default reasons that tern.json's `mobile.permissions` can replace or turn off. Turned off, the API fails with a permission error. See [Permissions](app-config.md#permissions).
+The build declares what these APIs need, `location`, `camera` and `biometrics`, with default reasons that tern.json's `mobile.permissions` can replace or turn off. Turned off, the API fails with a permission error. See [Permissions](app-config.md#permissions).
 
 ## Limits
 

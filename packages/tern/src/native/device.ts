@@ -2,7 +2,7 @@
 // resolves the web's module to this one. The API is the same.
 import { record } from './renderer.js';
 import type { CrashReport, Crashes, Haptics, ImpactStyle, NotificationType } from '../device/types.js';
-import type { SecureStorage } from '../device/modules.js';
+import type { Biometrics, SecureStorage } from '../device/modules.js';
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
 
@@ -28,11 +28,17 @@ export type {
 	TernPushSubscription,
 } from '../device/notifications.js';
 export type {
+	AuthenticateOptions,
+	BiometricAvailability,
+	BiometricKind,
+	Biometrics,
 	NativeModuleBase,
 	NativeModuleError,
 	NativeModules,
 	SecureStorage,
 	SecureStorageChange,
+	SecureStorageGetOptions,
+	SecureStorageSetOptions,
 	Unlisten,
 	UntypedModule,
 } from '../device/modules.js';
@@ -55,6 +61,9 @@ export const haptics: Haptics = {
 
 /** Secure storage: the Keychain, the Android Keystore (see @ternkit/tern/device). */
 export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureStorage');
+
+/** Biometric authentication: LocalAuthentication, BiometricPrompt (see @ternkit/tern/device). */
+export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
 
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */
 export const crashes: Crashes = {

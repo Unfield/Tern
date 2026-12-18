@@ -96,6 +96,7 @@ Done in the release after step 3:
 | Missing controls | `<select multiple>` and `<input type="color">`. |
 | Right-to-left layout | `dir` and `direction` in the layout engine (text, inline flow, flex, grid, logical properties); the direction from the phone's language, `mobile.dir` or `<html dir>`; mirrored navigation and back gestures. |
 | Accessibility | Landmarks for VoiceOver's rotor (container titles on Android 14 and later); `aria-labelledby` and `aria-describedby` follow the named element. |
+| Biometrics | `biometrics.availability()` and `authenticate({ reason, passcode })` in `@ternkit/tern/device`: LocalAuthentication on iOS, the framework's `BiometricPrompt` on Android (strong biometrics, no AndroidX). Secure storage items set with `{ biometrics: true }` open only after the prompt: a Keychain access control on iOS, a Keystore key that needs authentication and a `CryptoObject` on Android; a face or finger enrolled later makes them unreadable. `mobile.permissions.biometrics` gives Face ID's usage description. |
 | Secure storage on Android | Kept as it is: values don't survive a reinstall, because the Keystore key that encrypts them never leaves the phone; values a backup restored are removed. Documented in [Native modules](modules.md). |
 | Leftovers | `@keyframes` of opacity and transforms; measured `bind:clientWidth` and the other size bindings; `selectionStart`/`selectionEnd`; a deep link opens in its tab. |
 
@@ -105,6 +106,7 @@ Left from this step:
 - TalkBack has no landmark navigation; Android 14 and later read the container title.
 - Right to left: tables, `float`, the start position of horizontal scroll views, and the static position of absolutely positioned boxes still lay out from the left. Left-to-right words in a right-to-left line keep their order, but `<bdi>`, `unicode-bidi` and right-to-left phrases in a left-to-right line rely on the platform's ordering within one run.
 - `@keyframes` animate `opacity` and transforms only; other properties (colors, sizes) jump to their end. More than 8 iterations of an `alternate` finite animation are baked as 8.
+- Biometrics were checked on the iOS Simulator (Face ID) and the Android emulator (fingerprint), not on a phone. On the Simulator, enrolling again keeps the enrolled set's state, so an item made unreadable by a new face was only seen on Android. Android reports a fingerprint, face or iris by the phone's features, not which one the user set up.
 - Landmarks, `<select multiple>`, the color picker and the share sheet with files were checked in Go's tests and on the simulator and emulator where noted in the pages, not with VoiceOver or TalkBack turned on.
 
 ## 5. Proof

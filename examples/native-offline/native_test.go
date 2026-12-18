@@ -61,8 +61,15 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 		t.Fatalf("the list after back: %s", n.texts())
 	}
 
-	// The other tab, opened the first time it is shown.
+	// The vault: biometrics need the platform's glue, which a test has
+	// none of, so availability rejects and the page says so.
 	n.rec(n.bridge.SelectTab(1))
+	n.settle()
+	n.shows("Biometrics run only in the app.")
+	n.shows("NotSupportedError")
+
+	// The other tab, opened the first time it is shown.
+	n.rec(n.bridge.SelectTab(2))
 	n.settle()
 	n.shows("route /about")
 	about := n.top()

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -239,7 +240,7 @@ func (p *Project) iosChecks(grants []grant, env doctorEnv) []Finding {
 		dirs = append(dirs, filepath.Join(p.AppDir, s))
 	}
 	for _, m := range p.Modules {
-		if m.Import != SecureStorage {
+		if !slices.Contains(builtinModules, m.Import) {
 			dirs = append(dirs, filepath.Join(m.Dir, "ios"))
 		}
 	}

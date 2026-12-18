@@ -148,7 +148,7 @@ public final class TernHost {
     public String props = "";
     /** Called after the first screen is on screen. */
     public Runnable onStart;
-    public Logger log = line -> Log.i("tern", line);
+    public Logger log = line -> Log.i(TernLog.TAG, line);
     public boolean verbose;
     /** The app's server: the TernServer extra, or the one the build has. */
     public String server;
@@ -171,6 +171,8 @@ public final class TernHost {
         this.device = new TernDevice(this);
         this.notifications = new TernNotifications(this);
         this.modules = new TernModules(this);
+        // The app's console and errors go to Logcat (TernLog).
+        Ternnative.setLogger(TernLog.shared);
         // Start needs the content's size, which comes after the first
         // layout: meanwhile the app's modules run on another thread.
         Ternnative.prepare();
@@ -605,8 +607,8 @@ public final class TernHost {
     }
 
     private void report(String what, Exception e) {
+        // Go has logged it, with the stack (TernLog).
         if (devServer != null) fail("Error in " + what, e.getMessage());
-        else log.log(what + ": " + e.getMessage());
     }
 
     // The dev host.
@@ -778,6 +780,7 @@ public final class TernHost {
         text.setText(b);
         text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         text.setOnClickListener(v -> hideError());
+        box.setOnClickListener(v -> hideError());
         box.addView(text, new ScrollView.LayoutParams(-1, -2));
         frame.addView(box, new FrameLayout.LayoutParams(-1, -1));
         errorView = box;

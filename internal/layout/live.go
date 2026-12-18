@@ -143,7 +143,10 @@ type Draw struct {
 	Text       string
 	Font       string // the face's Key
 	Size       float64
-	Shape      *Shape // DShape
+	// Spacing is DText's letter-spacing, after each character: W
+	// includes it.
+	Spacing float64
+	Shape   *Shape // DShape
 	// Transform turns DText from SVG (see Transform): "" none.
 	Transform string
 }
@@ -649,7 +652,7 @@ func (c *liveCtx) draw(it Item) {
 	case IText:
 		f := it.Face
 		d.Kind = DText
-		d.Text, d.Font, d.Size = it.Text, f.Key(), it.Size*ptToPx
+		d.Text, d.Font, d.Size, d.Spacing = it.Text, f.Key(), it.Size*ptToPx, it.Spacing*ptToPx
 		d.Baseline = d.Y
 		d.Y = (it.Y - f.Ascent*it.Size - o.y) * ptToPx
 		d.H = (f.Ascent + f.Descent) * it.Size * ptToPx

@@ -121,6 +121,7 @@ final class TernBackground {
         Ternnative.setNotificationPermission(TernNotifications.permission(c));
         notifications = new TernNotifications(c, null);
         Ternnative.setWaker(() -> main.post(TernBackground::tick));
+        Ternnative.setLogger(TernLog.shared);
         Ternnative.prepare();
         headless = true;
         generation++;

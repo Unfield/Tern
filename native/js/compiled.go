@@ -38,9 +38,9 @@ func (rt *Realm) Try(body func() (int, Value), catch func(Value) (int, Value), f
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					t, ok := r.(*Throw)
+					t, ok := rt.thrown(r)
 					if !ok {
-						panic(r) // Go errors and Unsupported aren't JavaScript exceptions
+						panic(r) // Go errors and Unsupported aren't JavaScript exceptions, unless CatchGoPanics
 					}
 					thrown = t
 				}

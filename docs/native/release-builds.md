@@ -19,7 +19,7 @@ The file names come from `mobile.name` with everything but ASCII letters and dig
 The steps print with their times. For iOS, in `.tern/native/ios`:
 
 1. **Resolve Tern**: the copy of Tern the app's go.mod requires.
-2. **Bundle**: Vite builds the app's native bundle, and Tern's JS→Go compiler turns it into a Go package (`bundle`). Svelte's runtime, reactivity and the app's code run as Go code. Constructs the compiler doesn't support are listed; the app panics if it runs them.
+2. **Bundle**: Vite builds the app's native bundle, and Tern's JS→Go compiler turns it into a Go package (`bundle`). Svelte's runtime, reactivity and the app's code run as Go code. Constructs the compiler doesn't support are listed; running one throws an `InternalError`, which the [device log](development.md#the-devices-log) shows.
 3. **Native modules**: resolve the packages in `mobile.modules` with `go list`, and check each module's `Setup` (see [Native modules](modules.md)).
 4. **Generate** the Go module (`ternnativeapp`, with Tern replaced by the app's copy), the gomobile package `ternnative`, the Info.plist, the asset catalog with the icons and launch screen, the privacy manifest, and an XcodeGen `project.yml` with the Swift host, the app entry, the modules' Swift and `ios.sources`. Nothing is added to the app's own go.mod.
 5. **gomobile bind** builds `Ternnative.xcframework`: `ios/arm64` for a device, this Mac's architecture for the Simulator. If Xcode's path has a space in it, which gomobile can't handle, the build goes through an `xcrun` that names Xcode by a link without one.

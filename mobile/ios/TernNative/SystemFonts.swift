@@ -4,7 +4,9 @@ import UIKit
 
 /// SystemFonts measures text in the system font (SF Pro) for Go's layout,
 /// with CoreText, as UILabel draws it: font-family: system-ui and
-/// -apple-system name it. Keys are "system-ui/<weight>/<normal|italic>".
+/// -apple-system name it. Keys are "<family>/<weight>/<normal|italic>",
+/// family system-ui, ui-monospace (SF Mono, the monospaced system font:
+/// also monospace and SF Mono) or Menlo.
 public final class SystemFonts: NSObject, TernnativeFontsProtocol {
     public static let shared = SystemFonts()
 
@@ -27,9 +29,22 @@ public final class SystemFonts: NSObject, TernnativeFontsProtocol {
         let parts = key.split(separator: "/")
         let w = parts.count > 1 ? Int(parts[1]) ?? 400 : 400
         let weight = weights.min { abs($0.0 - w) < abs($1.0 - w) }!.1
-        var f = UIFont.systemFont(ofSize: size, weight: weight)
-        if parts.count > 2, parts[2] == "italic", let d = f.fontDescriptor.withSymbolicTraits(.traitItalic) {
-            f = UIFont(descriptor: d, size: size)
+        let italic = parts.count > 2 && parts[2] == "italic"
+        var f: UIFont
+        switch parts.first ?? "" {
+        case "ui-monospace":
+            f = UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+        case "Menlo":
+            f = UIFont(name: w >= 600 ? "Menlo-Bold" : "Menlo-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight)
+        default:
+            f = UIFont.systemFont(ofSize: size, weight: weight)
+        }
+        if italic {
+            if parts.first == "Menlo", let m = UIFont(name: w >= 600 ? "Menlo-BoldItalic" : "Menlo-Italic", size: size) {
+                f = m
+            } else if let d = f.fontDescriptor.withSymbolicTraits(f.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+                f = UIFont(descriptor: d, size: size)
+            }
         }
         cache[k] = f
         return f
@@ -62,18 +77,21 @@ public final class SystemFonts: NSObject, TernnativeFontsProtocol {
 
     private func measureFaces() -> String {
         var out: [[String: Any]] = []
-        for (w, _) in Self.weights {
-            for italic in [false, true] {
-                let key = "system-ui/\(w)/\(italic ? "italic" : "normal")"
-                let f = Self.font(key, 100)
-                let ct = f as CTFont
-                out.append([
-                    "Weight": w, "Italic": italic,
-                    "Ascent": f.ascender / 100, "Descent": -f.descender / 100, "LineGap": f.leading / 100,
-                    "CapHeight": f.capHeight / 100,
-                    "UnderlinePos": -CTFontGetUnderlinePosition(ct) / 100,
-                    "UnderlineThick": CTFontGetUnderlineThickness(ct) / 100,
-                ])
+        // Menlo has a regular and a bold face; the system fonts every weight.
+        let all = Self.weights.map(\.0)
+        for (family, weights) in [("system-ui", all), ("ui-monospace", all), ("Menlo", [400, 700])] {
+            for w in weights {
+                for italic in [false, true] {
+                    let f = Self.font("\(family)/\(w)/\(italic ? "italic" : "normal")", 100)
+                    let ct = f as CTFont
+                    out.append([
+                        "Family": family, "Weight": w, "Italic": italic,
+                        "Ascent": f.ascender / 100, "Descent": -f.descender / 100, "LineGap": f.leading / 100,
+                        "CapHeight": f.capHeight / 100,
+                        "UnderlinePos": -CTFontGetUnderlinePosition(ct) / 100,
+                        "UnderlineThick": CTFontGetUnderlineThickness(ct) / 100,
+                    ])
+                }
             }
         }
         let data = try! JSONSerialization.data(withJSONObject: out)

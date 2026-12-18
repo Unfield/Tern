@@ -8,7 +8,7 @@ import (
 )
 
 // Engine runs an app's bundle: the functions createNativeApp (from
-// @ternkit/tern/native) installs as the global app. A release build runs
+// @ternkit/tern/native) installs as the global __tern_app. A release build runs
 // the bundle compiled to Go (RealmEngine); tern native dev runs it in
 // QuickJS (package mobile/dev), so a change needs no native rebuild. The
 // rest of package mobile, and the host, are the same for both.
@@ -20,15 +20,21 @@ type Engine interface {
 	Close()
 }
 
+// AppGlobal is the global the bundle installs the functions the host
+// calls as (createNativeApp, createNativeRouter): a name no app's own code
+// uses, as an app's module may well have a top-level app.
+const AppGlobal = "__tern_app"
+
 // RealmEngine runs a bundle compiled to Go: r is its realm, as the
 // compiled package's New returns it.
 func RealmEngine(r *js.Realm) (Engine, error) {
 	e := &realmEngine{rt: r}
 	// For a realm made without SetupRealm: crypto works from now on.
 	SetupRealm(r)
+	defer logRejections(r)
 	err := e.catch(func() {
 		r.RunJobs()
-		if obj, ok := r.Global.Get("app").(*js.Object); ok {
+		if obj, ok := r.Global.Get(AppGlobal).(*js.Object); ok {
 			e.app = obj
 		}
 	})
@@ -36,7 +42,7 @@ func RealmEngine(r *js.Realm) (Engine, error) {
 		return nil, err
 	}
 	if e.app == nil {
-		return nil, errors.New("mobile: the bundle has no global app (createNativeApp from @ternkit/tern/native)")
+		return nil, errors.New("mobile: the bundle has no global " + AppGlobal + " (createNativeApp from @ternkit/tern/native)")
 	}
 	return e, nil
 }
@@ -64,6 +70,7 @@ func (e *realmEngine) Call(name string, args ...any) (out string, err error) {
 		out = js.ToString(js.Call(fn, e.app, vals...))
 		e.rt.RunJobs()
 	})
+	logRejections(e.rt)
 	return out, err
 }
 

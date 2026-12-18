@@ -5,26 +5,31 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math"
+	"math/big"
 	"slices"
 	"strings"
 )
 
-// ArrayBuffer, the typed arrays and DataView, as QuickJS has them. The
-// BigInt arrays are missing: there are no BigInts natively, so code that
-// builds one falls back to the JavaScript engine.
+// ArrayBuffer, the typed arrays (BigInt64Array and BigUint64Array too)
+// and DataView, as QuickJS has them.
 
 // arrayBuffer is an ArrayBuffer's data.
 type arrayBuffer struct{ data []byte }
 
 // typedKind is one typed array type, such as Uint8Array.
 type typedKind struct {
-	rt    *Realm
-	name  string
-	size  int
-	get   func(b []byte) float64
-	put   func(b []byte, v float64)
-	proto *Object
-	ctor  *Object
+	rt   *Realm
+	name string
+	size int
+	get  func(b []byte) float64
+	put  func(b []byte, v float64)
+	// big: the elements are BigInts (BigInt64Array, BigUint64Array),
+	// read and written with getBig and putBig instead of get and put.
+	big    bool
+	getBig func(b []byte) *big.Int
+	putBig func(b []byte, v *big.Int)
+	proto  *Object
+	ctor   *Object
 }
 
 // typedArray is the internal state of a typed array: a view of a buffer.
@@ -37,15 +42,73 @@ type typedArray struct {
 
 func (t *typedArray) bytes() []byte { return t.buffer.Internal.(*arrayBuffer).data }
 
-func (t *typedArray) at(i int) float64 {
-	return t.kind.get(t.bytes()[t.offset+i*t.kind.size:])
+func (t *typedArray) at(i int) Value {
+	return t.kind.load(t.bytes()[t.offset+i*t.kind.size:])
 }
 
 func (t *typedArray) put(i int, v Value) {
-	n := ToNumber(v) // converted even when out of range, as the spec says
+	n := t.kind.conv(v) // converted even when out of range, as the spec says
 	if i >= 0 && i < t.length {
-		t.kind.put(t.bytes()[t.offset+i*t.kind.size:], n)
+		t.kind.store(t.bytes()[t.offset+i*t.kind.size:], n)
 	}
+}
+
+// conv converts v to the kind's element type: ToBigInt for the BigInt
+// arrays, ToNumber for the others.
+func (k *typedKind) conv(v Value) Value {
+	if k.big {
+		return ToBigInt(v)
+	}
+	return ToNumber(v)
+}
+
+// load reads an element from b: a float64, or a *big.Int.
+func (k *typedKind) load(b []byte) Value {
+	if k.big {
+		return k.getBig(b)
+	}
+	return k.get(b)
+}
+
+// store writes v, which conv converted, to b.
+func (k *typedKind) store(b []byte, v Value) {
+	if k.big {
+		k.putBig(b, v.(*big.Int))
+		return
+	}
+	k.put(b, v.(float64))
+}
+
+// ToBigInt converts v to a BigInt as the spec's ToBigInt does: numbers
+// are a TypeError (BigInt(n) converts them).
+func ToBigInt(v Value) *big.Int {
+	switch x := ToPrimitive(v, "number").(type) {
+	case *big.Int:
+		return x
+	case bool:
+		return big.NewInt(int64(boolNum(x)))
+	case string:
+		if n, ok := stringToBigInt(x); ok {
+			return n
+		}
+		panic(SyntaxErrorf("Cannot convert %s to a BigInt", x))
+	case undefinedType, nullType, float64:
+		panic(TypeErrorf("Cannot convert %s to a BigInt", ToString(x)))
+	case *Symbol:
+		panic(TypeErrorf("Cannot convert a Symbol value to a BigInt"))
+	}
+	panic(TypeErrorf("Cannot convert to a BigInt"))
+}
+
+// bigMod64 is 2^64.
+var bigMod64 = new(big.Int).Lsh(big.NewInt(1), 64)
+
+// toUint64 is ToBigUint64: v modulo 2^64.
+func toUint64(v *big.Int) uint64 {
+	if v.IsUint64() {
+		return v.Uint64()
+	}
+	return new(big.Int).Mod(v, bigMod64).Uint64()
 }
 
 var le = binary.LittleEndian
@@ -80,6 +143,12 @@ var typedKindTemplates = []*typedKind{
 	{name: "Uint32Array", size: 4, get: func(b []byte) float64 { return float64(le.Uint32(b)) }, put: func(b []byte, v float64) { le.PutUint32(b, uint32(toIntN(v, 32))) }},
 	{name: "Float32Array", size: 4, get: func(b []byte) float64 { return float64(math.Float32frombits(le.Uint32(b))) }, put: func(b []byte, v float64) { le.PutUint32(b, math.Float32bits(float32(v))) }},
 	{name: "Float64Array", size: 8, get: func(b []byte) float64 { return math.Float64frombits(le.Uint64(b)) }, put: func(b []byte, v float64) { le.PutUint64(b, math.Float64bits(v)) }},
+	{name: "BigInt64Array", size: 8, big: true,
+		getBig: func(b []byte) *big.Int { return big.NewInt(int64(le.Uint64(b))) },
+		putBig: func(b []byte, v *big.Int) { le.PutUint64(b, toUint64(v)) }},
+	{name: "BigUint64Array", size: 8, big: true,
+		getBig: func(b []byte) *big.Int { return new(big.Int).SetUint64(le.Uint64(b)) },
+		putBig: func(b []byte, v *big.Int) { le.PutUint64(b, toUint64(v)) }},
 }
 
 // NewArrayBuffer makes an ArrayBuffer holding data.
@@ -201,8 +270,11 @@ func (rt *Realm) constructTyped(k *typedKind, proto *Object, args []Value) *Obje
 		}
 		return newTyped(k, proto, src, off, n)
 	}
-	if src.typedOf() != nil {
-		return rt.typedFrom(k, proto, src.typedOf().values())
+	if st := src.typedOf(); st != nil {
+		if st.kind.big != k.big {
+			panic(TypeErrorf("Cannot mix BigInt and other types, use explicit conversions"))
+		}
+		return rt.typedFrom(k, proto, st.values())
 	}
 	if it, ok := src.Get(SymbolIterator).(*Object); ok && it.call != nil {
 		return rt.typedFrom(k, proto, rt.Spread(src))
@@ -291,7 +363,7 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 	})
 	rt.method(p, "fill", 1, func(this Value, args []Value) Value {
 		t := thisTyped(this)
-		v := ToNumber(Arg(args, 0))
+		v := t.kind.conv(Arg(args, 0))
 		start := relIndex(Arg(args, 1), t.length, 0)
 		end := relIndex(Arg(args, 2), t.length, t.length)
 		for i := start; i < end; i++ {
@@ -307,6 +379,9 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 		}
 		var vals []Value
 		if o, ok := Arg(args, 0).(*Object); ok && o.typedOf() != nil {
+			if o.typedOf().kind.big != t.kind.big {
+				panic(TypeErrorf("Cannot mix BigInt and other types, use explicit conversions"))
+			}
 			vals = o.typedOf().values()
 		} else {
 			vals = ListFromArrayLike(rt.ToObject(Arg(args, 0)))
@@ -367,6 +442,12 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 			rt.sortValues(vals, cmp)
 			return
 		}
+		if len(vals) > 0 {
+			if _, ok := vals[0].(*big.Int); ok {
+				slices.SortStableFunc(vals, func(a, b Value) int { return a.(*big.Int).Cmp(b.(*big.Int)) })
+				return
+			}
+		}
 		slices.SortStableFunc(vals, func(a, b Value) int {
 			x, y := a.(float64), b.(float64)
 			switch {
@@ -412,7 +493,7 @@ func (rt *Realm) setupTypedPrototype(ctor *Object) {
 		if n < 0 {
 			n += float64(t.length)
 		}
-		v := ToNumber(Arg(args, 1))
+		v := t.kind.conv(Arg(args, 1))
 		if n < 0 || n >= float64(t.length) {
 			panic(RangeErrorf("invalid array index"))
 		}
@@ -794,13 +875,13 @@ func (rt *Realm) setupDataView() {
 			if !Truthy(Arg(args, 1)) {
 				slices.Reverse(buf)
 			}
-			return k.get(buf)
+			return k.load(buf)
 		})
 		rt.method(p, "set"+name, 2, func(t Value, args []Value) Value {
-			v := ToNumber(Arg(args, 1))
+			v := k.conv(Arg(args, 1))
 			_, b, _ := at(t, args)
 			buf := make([]byte, k.size)
-			k.put(buf, v)
+			k.store(buf, v)
 			if !Truthy(Arg(args, 2)) {
 				slices.Reverse(buf)
 			}

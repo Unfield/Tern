@@ -20,11 +20,11 @@ type Query struct {
 }
 
 type Stats struct {
-	Domain  string          `json:"domain"`
-	Summary store.Summary   `json:"summary"`
-	Days    []store.Day     `json:"days"`
-	Pages   []store.Count   `json:"pages"`
-	Sources []store.Count   `json:"sources"`
+	Domain  string        `json:"domain"`
+	Summary store.Summary `json:"summary"`
+	Days    []store.Day   `json:"days"`
+	Pages   []store.Count `json:"pages"`
+	Sources []store.Count `json:"sources"`
 }
 
 func GET(ctx *kit.Ctx, in Query) (Stats, error) {

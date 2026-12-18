@@ -1,0 +1,15 @@
+# Taps land where a finger would: the text in a flex button's span
+# clicks the button. The root layout's onboarding, its buttons in a
+# child component, and the JS lab in the compiled bundle.
+tab:2
+tap:Tapped 0 times
+expect:Tapped 1 times
+tap:Tapped 1 times
+expect:Tapped 2 times
+tap:Show the onboarding
+tap:Get started
+expect:Step two: the server
+tap:Done
+expect:Finished 1 times
+tap:The JS lab
+expect:63 of 63 checks passed

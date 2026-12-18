@@ -21,6 +21,8 @@ type promise struct {
 	state     int
 	value     Value
 	reactions []reaction
+	// handled: a reaction was added (then), so a rejection is someone's.
+	handled bool
 }
 
 // RunJobs runs queued jobs, and the jobs they queue, until none are left.
@@ -30,6 +32,23 @@ func (rt *Realm) RunJobs() {
 		rt.jobs = rt.jobs[1:]
 		j()
 	}
+}
+
+// maxRejected bounds the rejections UnhandledRejections reports at once.
+const maxRejected = 64
+
+// UnhandledRejections returns the reasons of the promises that were
+// rejected, since the last call, and that still have no handler: what a
+// browser reports as unhandled rejections. Call it after RunJobs.
+func (rt *Realm) UnhandledRejections() []Value {
+	var out []Value
+	for _, p := range rt.rejected {
+		if !p.handled {
+			out = append(out, p.value)
+		}
+	}
+	rt.rejected = rt.rejected[:0]
+	return out
 }
 
 // DropJobs forgets the queued jobs.
@@ -56,6 +75,11 @@ func (p *promise) settle(state int, v Value) {
 		return
 	}
 	p.state, p.value = state, v
+	// At most maxRejected are kept: a realm whose owner never asks
+	// (server rendering) doesn't grow.
+	if state == rejected && !p.handled && len(p.rt.rejected) < maxRejected {
+		p.rt.rejected = append(p.rt.rejected, p)
+	}
 	rs := p.reactions
 	p.reactions = nil
 	for _, rc := range rs {
@@ -92,7 +116,7 @@ func callCatching(rt *Realm, f *Object, this Value, args ...Value) (out Value, t
 	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
-			t, ok := r.(*Throw)
+			t, ok := rt.thrown(r)
 			if !ok {
 				panic(r)
 			}
@@ -151,7 +175,7 @@ func getCatching(rt *Realm, o *Object, key PropKey) (v Value, thrown *Throw) {
 	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
-			t, ok := r.(*Throw)
+			t, ok := rt.thrown(r)
 			if !ok {
 				panic(r)
 			}
@@ -183,6 +207,7 @@ func (p *promise) then(onF, onR Value) *Object {
 	o, np := p.rt.newPromise(p.rt.PromisePrototype)
 	res, rej := p.rt.resolvers(o, np)
 	rc := reaction{onFulfilled: onF, onRejected: onR, resolve: res, reject: rej}
+	p.handled = true
 	if p.state == pending {
 		p.reactions = append(p.reactions, rc)
 	} else {

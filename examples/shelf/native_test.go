@@ -93,8 +93,9 @@ func TestNative(t *testing.T) {
 	if n.has("Your shelf") {
 		t.Fatalf("the page draws its title: %s", n.texts())
 	}
-	// The account's links are a menu in the bar, titled with the name.
-	if bar := n.bridge.App().ScreenBar(n.top()); len(bar) != 1 || bar[0].Text != "Ada" || len(bar[0].Items) != 1 || bar[0].Items[0].Text != "Sign out" || bar[0].Icon != "person.crop.circle" {
+	// The account's links are a menu in the bar: the name, which links to
+	// the account page, and Sign out.
+	if bar := n.bridge.App().ScreenBar(n.top()); len(bar) != 1 || bar[0].Icon != "person.crop.circle" || len(bar[0].Items) != 2 || bar[0].Items[0].Text != "Ada" || bar[0].Items[1].Text != "Sign out" {
 		t.Fatalf("bar: %+v", bar)
 	}
 	if n.has("Sign out") {

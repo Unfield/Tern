@@ -6,22 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.39.0] - 2026-12-18
-
 ### Added
 
-- Tern Native: crash reports. A Go panic or fatal error (in the app's compiled code or in Tern), an uncaught exception or Swift runtime error in the iOS host and an uncaught exception in the Android host leave a report on the phone: the message, the stack, the app's version and build, the system and the model, and the time. `crashes.pending()` and `crashes.remove()` in `@ternkit/tern/device` read and delete them on the next start (in a browser there are none), and tern.json's `mobile.crashReports` posts them to a path on the app's own server by itself. Reports never go anywhere else. See [Crash reports](docs/native/device-apis.md#crash-reports), which says what a report contains.
-- Tern Native: `tern native test` builds the app, installs it fresh on the Simulator or an Android emulator or phone, and runs the scripts in `tests/native/*.txt` through the host: taps, typing, tabs, going back, and `expect:`/`absent:` checks of what VoiceOver or TalkBack reads. It fails on a failed step, a crash no script asked for, or a timeout, and keeps each script's log and a screenshot. See [Host tests](docs/native/development.md#host-tests).
-- Tern Native: `tern native build -android -abi x86_64` (or `arm64-v8a,x86_64`) builds an APK for the emulator on Intel and AMD machines.
 - Tern Native: [Stable API](docs/native/api.md), the result of the review before 1.0: every public surface (tern.json's `mobile` section, the `tern native` commands and flags, the module API in Go, Swift and Java, the JavaScript exports, the data attributes, what the server serves) marked stable or internal, and what counts as a breaking change. [Upgrading](docs/native/upgrading.md) takes an app from v1.31.0 to the current API. [Supported versions](docs/native/platforms.md#supported-versions) states the floors (iOS 17, Android 11) and when and how they rise. The roadmap ends with the checklist for dropping "experimental".
 - `make check-examples` runs the Go tests CI runs in examples/shelf, examples/ui (with their headless `TestNative`) and examples/native-todo; it is separate from `make check` as it takes about three minutes more.
-- CI: the Native hosts workflow runs examples/native-todo, examples/shelf and examples/ui on the iOS Simulator and an Android emulator with `tern native test` on every pull request.
 
 ### Changed
 
+- Tern Native: a key tern.json's `mobile` section doesn't know (such as `bundleIdentifier` for `bundleId`) is an error that names it, instead of being ignored. Keys match without regard to case, as before.
 - Tern Native: a `mobile.ios.deploymentTarget` below `17.0` is an error that says Tern Native needs iOS 17. Before, the build passed it on to Xcode, though the host is built and tested for iOS 17 and later only.
 - `tern -h` lists `native <command>` as running, building, testing and shipping the app for iOS and Android; it said `native dev | build` for iOS.
-- Tern Native: the hosts' script steps (`-TernScript`) try a step that finds nothing again for up to 10 seconds, then log `script: FAIL …` and go on; the last line is `script: done, N failed`. Store builds (`-release`) ignore `-TernScript`, so another Android app can no longer drive a published app through the launch intent's extras.
 
 ### Deprecated
 
@@ -30,6 +24,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 
 - `@ternkit/tern/native` no longer exports `renderer`, `dispatch`, `drain`, `nodes`, `NativeNode`, the types `NativeEvent`, `NativeHandler`, `NativeNodeType` and `NativeOp`, and `stackURLs`: they are internals of the renderer and the router. The renderer's are in `@ternkit/tern/native/renderer`, which is internal; `stackURLs` was unused.
+
+## [1.39.0] - 2026-12-18
+
+### Added
+
+- Tern Native: crash reports. A Go panic or fatal error (in the app's compiled code or in Tern), an uncaught exception or Swift runtime error in the iOS host and an uncaught exception in the Android host leave a report on the phone: the message, the stack, the app's version and build, the system and the model, and the time. `crashes.pending()` and `crashes.remove()` in `@ternkit/tern/device` read and delete them on the next start (in a browser there are none), and tern.json's `mobile.crashReports` posts them to a path on the app's own server by itself. Reports never go anywhere else. See [Crash reports](docs/native/device-apis.md#crash-reports), which says what a report contains.
+- Tern Native: `tern native test` builds the app, installs it fresh on the Simulator or an Android emulator or phone, and runs the scripts in `tests/native/*.txt` through the host: taps, typing, tabs, going back, and `expect:`/`absent:` checks of what VoiceOver or TalkBack reads. It fails on a failed step, a crash no script asked for, or a timeout, and keeps each script's log and a screenshot. See [Host tests](docs/native/development.md#host-tests).
+- Tern Native: `tern native build -android -abi x86_64` (or `arm64-v8a,x86_64`) builds an APK for the emulator on Intel and AMD machines.
+- CI: the Native hosts workflow runs examples/native-todo, examples/shelf and examples/ui on the iOS Simulator and an Android emulator with `tern native test` on every pull request.
+
+### Changed
+
+- Tern Native: the hosts' script steps (`-TernScript`) try a step that finds nothing again for up to 10 seconds, then log `script: FAIL …` and go on; the last line is `script: done, N failed`. Store builds (`-release`) ignore `-TernScript`, so another Android app can no longer drive a published app through the launch intent's extras.
 
 ### Fixed
 

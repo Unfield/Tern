@@ -65,6 +65,8 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 
 ## Keys
 
+A key the section doesn't know is an error that names it, so a typo doesn't go unnoticed. Keys match without regard to case.
+
 | Key | Meaning |
 |---|---|
 | `name` | The name on the home screen. Default: the directory's name. The Xcode project and executable are named after it, keeping only ASCII letters and digits (`App` if nothing is left). |

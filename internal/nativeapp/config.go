@@ -13,6 +13,7 @@
 package nativeapp
 
 import (
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -250,6 +251,17 @@ func LoadConfig(root string) (Config, error) {
 		}
 		if file.Mobile != nil {
 			c = *file.Mobile
+			// A wrong key (bundleIdentifier for bundleId) would be dropped
+			// without a word, so keys tern.json doesn't know are an error.
+			var raw struct {
+				Mobile json.RawMessage `json:"mobile"`
+			}
+			_ = json.Unmarshal(b, &raw)
+			d := json.NewDecoder(bytes.NewReader(raw.Mobile))
+			d.DisallowUnknownFields()
+			if err := d.Decode(new(Config)); err != nil && strings.HasPrefix(err.Error(), "json: unknown field ") {
+				return c, fmt.Errorf("tern.json: mobile: unknown key %s (docs/native/app-config.md lists the keys)", strings.TrimPrefix(err.Error(), "json: unknown field "))
+			}
 		}
 	}
 	abs, err := filepath.Abs(root)

@@ -7,12 +7,12 @@ name: Native hosts
 #
 # A workflow of its own, apart from CI: macOS runners are scarce on
 # GitHub and a job can wait a long time for one, so a queued iOS job
-# never holds up the rest of CI. Branches named native-* run it on push,
-# for work on the hosts before a pull request.
+# never holds up the rest of CI. Every branch runs it on push: work is
+# merged into main only once it passed on its branch.
 
 on:
   push:
-    branches: [main, 'native-*']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -52,7 +52,16 @@ jobs:
           import json, sys
           d = json.load(sys.stdin)["devices"]
           ios = sorted((r for r in d if "iOS" in r), reverse=True)
-          print(next(x["udid"] for r in ios for x in d[r] if x["name"].startswith("iPhone")))')
+          phones = [x for r in ios for x in d[r] if x["name"].startswith("iPhone")]
+          # The smallest current screen first, the same model as
+          # scripts/native-host-tests-sim.sh boots on a Mac, so a test
+          # that passes there passes here.
+          for want in ("iPhone 17e", "iPhone 16e", "iPhone SE (3rd generation)"):
+              hit = [x for x in phones if x["name"] == want]
+              if hit:
+                  print(hit[0]["udid"]); break
+          else:
+              print(phones[0]["udid"])')
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"

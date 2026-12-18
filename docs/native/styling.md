@@ -286,7 +286,7 @@ A component that differs a lot natively can have a `.native.svelte` variant inst
 
 The app follows the phone's appearance. When the phone switches, the host tells Go, `prefers-color-scheme: dark` matches, every screen is styled and laid out again, and the navigation bar, tab bar, status bar and native controls switch with it.
 
-An app whose CSS has no `prefers-color-scheme: dark` rule stays light, bars included, as such a page does in a browser: a dark bar over a page that stays light would show white titles on a light background. With a dark rule, the user agent's styles turn dark too: light text, and dark fields and buttons.
+An app whose CSS has no `prefers-color-scheme: dark` rule stays light, bars included, as such a page does in a browser: a dark bar over a page that stays light would show white titles on a light background. With a dark rule, the user agent's styles turn dark too: light text, dark fields and buttons, and dialogs and popovers in a browser's dark Canvas color (`#121212`), which a sheet takes as its background.
 
 Tern UI's theme has dark rules, so an app styled with it follows the phone without more work. Set `data-theme` on `<html>` if the app has its own switch, as on the web.
 

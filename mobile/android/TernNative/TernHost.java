@@ -329,8 +329,16 @@ public final class TernHost {
      * (TernThemed, from mobile.tint), the platform's otherwise. */
     Context themed() {
         int t = style(appDark ? "TernThemedDark" : "TernThemed");
-        return new ContextThemeWrapper(activity, t != 0 ? t : appDark
+        ContextThemeWrapper c = new ContextThemeWrapper(activity, t != 0 ? t : appDark
                 ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light);
+        // The platform's menus and pickers take some colors from night
+        // resources, which follow the configuration, not the theme: the
+        // app's scheme (mobile.appearance) may not be the phone's.
+        android.content.res.Configuration cfg = new android.content.res.Configuration();
+        cfg.uiMode = (activity.getResources().getConfiguration().uiMode & ~android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                | (appDark ? android.content.res.Configuration.UI_MODE_NIGHT_YES : android.content.res.Configuration.UI_MODE_NIGHT_NO);
+        c.applyOverrideConfiguration(cfg);
+        return c;
     }
 
     /** The theme of dialogs and pickers in the app's scheme, with the

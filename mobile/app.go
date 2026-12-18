@@ -44,11 +44,14 @@ input[type=color] { box-sizing: border-box; width: 50px; height: 27px; padding: 
 `
 
 // nativeUADark is what a browser's defaults become in dark mode, for a
-// page that declares color-scheme: dark: light text and dark controls.
+// page that declares color-scheme: dark: light text, dark controls, and
+// dialogs and popovers in the dark Canvas color (the sheet, from a modal
+// dialog, takes its background).
 const nativeUADark = `
 html { color: #fff }
 button { background-color: #3b3b3b; border-color: #6b6b6b; color: #fff }
 input, textarea, select { background-color: #3b3b3b; border-color: #858585; color: #fff }
+dialog, [popover] { background-color: #121212; color: #fff }
 `
 
 // Options configure an App.

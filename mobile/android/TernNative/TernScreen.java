@@ -817,7 +817,7 @@ public final class TernScreen extends FrameLayout {
     private void pick(TernSelect sel) {
         if (sel.multiple) {
             boolean[] on = sel.chosen.clone();
-            android.app.AlertDialog multi = new android.app.AlertDialog.Builder(getContext(), host.dialogTheme())
+            android.app.AlertDialog multi = new android.app.AlertDialog.Builder(host.themed(), host.dialogTheme())
                     .setMultiChoiceItems(sel.labels, on, (dlg, i, checked) -> {
                         on[i] = checked;
                         org.json.JSONArray vs = new org.json.JSONArray();
@@ -861,7 +861,7 @@ public final class TernScreen extends FrameLayout {
             send(dt.node, "change", "value", v);
         };
         final Runnable time = () -> {
-            TimePickerDialog t = new TimePickerDialog(getContext(), theme, (tp, h, min) -> {
+            TimePickerDialog t = new TimePickerDialog(host.themed(), theme, (tp, h, min) -> {
                 cal.set(Calendar.HOUR_OF_DAY, h);
                 cal.set(Calendar.MINUTE, min);
                 done.run();
@@ -873,7 +873,7 @@ public final class TernScreen extends FrameLayout {
             time.run();
             return;
         }
-        DatePickerDialog dlg = new DatePickerDialog(getContext(), theme, (dp, y, mo, day) -> {
+        DatePickerDialog dlg = new DatePickerDialog(host.themed(), theme, (dp, y, mo, day) -> {
             cal.set(Calendar.YEAR, y);
             cal.set(Calendar.MONTH, mo);
             cal.set(Calendar.DAY_OF_MONTH, day);

@@ -317,7 +317,7 @@ final class Layers {
         } catch (Exception e) {
             return null;
         }
-        AlertDialog.Builder b = new AlertDialog.Builder(screen.getContext(), screen.host.dialogTheme());
+        AlertDialog.Builder b = new AlertDialog.Builder(screen.host.themed(), screen.host.dialogTheme());
         if (title != null) b.setTitle(title);
         if (message != null) b.setMessage(message);
         b.setCancelable(false);

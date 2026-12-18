@@ -195,3 +195,52 @@ func opsOf(ops ...[]any) []json.RawMessage {
 	}
 	return out
 }
+
+// TestLayerScheme: a dialog without colors of its own takes the
+// scheme's, as Canvas does in a browser: a dark app (mobile.appearance)
+// gets a dark sheet, whatever the phone's mode.
+func TestLayerScheme(t *testing.T) {
+	for _, tc := range []struct {
+		appearance string
+		bg         [4]float64
+	}{
+		{"light", [4]float64{1, 1, 1, 1}},
+		{"dark", [4]float64{0x12 / 255.0, 0x12 / 255.0, 0x12 / 255.0, 1}},
+	} {
+		t.Run(tc.appearance, func(t *testing.T) {
+			tr := newTree()
+			body := tr.el("body")
+			sheet := tr.el("dialog")
+			tr.insert(sheet, tr.el("input"), 0)
+			tr.insert(body, sheet, 0)
+			a, err := build(Options{Width: 390, Height: 600, Margin: 1e6, Appearance: tc.appearance})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.mount(body, parsed(t, tr.ops)); err != nil {
+				t.Fatal(err)
+			}
+			mark := len(tr.ops)
+			tr.op(7, sheet, "open", "")
+			tr.op(7, sheet, modalAttr, "")
+			if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string][4]float64{}
+			for _, p := range a.update() {
+				if p.Op == "layer" && p.BG != nil {
+					got[p.Title] = *p.BG
+				}
+			}
+			bg, ok := got["sheet"]
+			if !ok {
+				t.Fatalf("no sheet with a background: %v", got)
+			}
+			for i := range bg {
+				if d := bg[i] - tc.bg[i]; d > 0.01 || d < -0.01 {
+					t.Fatalf("sheet background %v, want %v", bg, tc.bg)
+				}
+			}
+		})
+	}
+}

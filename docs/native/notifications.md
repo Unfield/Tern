@@ -246,11 +246,22 @@ Tern's push payload is the same JSON on every platform:
 ```json
 {
   "title": "New todo", "body": "Buy milk", "tag": "todos", "url": "/todos", "data": { "id": 42 },
-  "actions": [{ "action": "done", "title": "Done" }], "image": "https://example.com/milk.jpg"
+  "actions": [{ "action": "done", "title": "Done" }], "image": "https://example.com/milk.jpg",
+  "icon": "https://example.com/ada.png", "badge": 3, "background": true
 }
 ```
 
-Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message. The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
+Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message (see [Push notifications (server)](../push.md#messages) for the fields). The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
+
+```go
+badge := 3
+err := sender.Send(ctx, sub, push.Message{
+	Title: "New todo", Body: "Buy milk", URL: "/todos", Data: map[string]int{"id": 42},
+	Image:   "https://example.com/milk.jpg",
+	Actions: []push.Action{{Action: "done", Title: "Done"}, {Action: "reply", Title: "Reply", Type: "text"}},
+	Badge:   &badge,
+})
+```
 
 - A push with a title is shown by the system, in the foreground too; a tap on it is a `notificationclick`. The `push` event's `shown` says whether the system shows it.
 - A push without a title (data-only), or with `"background": true`, also reaches an app that isn't running: see [Background pushes](#background-pushes).
@@ -275,7 +286,7 @@ A background run has no screens: of the device APIs only notifications, push, `l
 - It doesn't wake an app that the user closed from the app switcher, until the user opens it again.
 - The app gets about 30 seconds; Tern ends the run after 25.
 
-For a message the user must see, send a title: a shown push always arrives. With `"background": true`, a push with a title shows and also wakes the app, with the same limits.
+For a message the user must see, send a title: a shown push always arrives. With `"background": true` (`push.Message`'s `Background`), a push with a title shows and also wakes the app, with the same limits.
 
 **Android** with UnifiedPush: the distributor's broadcast starts the app's receiver, which runs the app without its screens. A data-only push or one with `background` does that whenever the app isn't running; while it runs, every push reaches the listeners. Android gives the receiver less than a minute (10 seconds for a broadcast the distributor sends with high priority); Tern ends the run within that. Battery optimization doesn't hold back UnifiedPush messages, but the distributor must be running: ntfy keeps a connection open itself.
 
@@ -291,7 +302,7 @@ Tern's Android host has no Play services, AndroidX or Gradle, and Firebase Cloud
 
 Without a distributor installed, `subscribe` rejects with `NotSupportedError` and says why.
 
-An app that needs FCM can register with Firebase in a [native module](modules.md) and give its server an FCM endpoint, `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` also sends to.
+An app that needs FCM can register with Firebase in a [native module](modules.md) and give its server an FCM endpoint, `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` also sends to. Its messages carry Tern's payload in the data field `tern`; the [roadmap](roadmap.md#7-notifications-for-real-apps-done) says where such a module hands them to the host so that they show and reach the `push` listeners as UnifiedPush messages do.
 
 ## In a browser
 
@@ -310,7 +321,11 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 sw.addEventListener('push', (event) => {
 	const msg = event.data?.json() ?? {};
 	event.waitUntil(
-		sw.registration.showNotification(msg.title, { body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url } }).then(async () => {
+		sw.registration.showNotification(msg.title, {
+			body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url },
+			actions: msg.actions, image: msg.image, icon: msg.icon,
+		}).then(async () => {
+			if (msg.badge !== undefined) await navigator.setAppBadge?.(msg.badge);
 			for (const c of await sw.clients.matchAll()) c.postMessage({ tern: 'push', shown: true, data: msg });
 		}),
 	);

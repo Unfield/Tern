@@ -117,21 +117,39 @@ _, err = sendPush.Enqueue(ctx, push.Delivery{Subscription: sub, Message: msg})
 
 | Field | What |
 |---|---|
-| `Title`, `Body` | What the notification shows. A message without a title is data-only: nothing shows, and only a running app sees it |
+| `Title`, `Body` | What the notification shows. A message without a title is data-only: nothing shows, and the app's `push` listeners run, in a Tern Native app also when it isn't running (see [Background pushes](native/notifications.md#background-pushes)) |
 | `Tag` | A new notification replaces a shown one with the same tag (Web Push's `Topic` header, APNs' `apns-collapse-id` and `thread-id`) |
 | `URL` | Where a tap opens the app, such as `/orders/42` |
 | `Data` | Anything else, as JSON |
 | `TTL` | How long the push service keeps the message for a device that is offline; 24 hours if zero |
 | `Urgency` | `very-low`, `low`, `normal` (the default) or `high`; low ones may wait for the device to wake |
-| `Badge`, `Sound` | iOS: the app icon's badge, and the sound (`"none"` for none) |
+| `Badge` | The app icon's badge, `0` to clear it: the number on iOS, the notifications' number on Android (see [The badge](native/notifications.md#the-badge)) |
+| `Sound` | iOS: the sound, `"none"` for none |
+| `Image` | A picture the notification shows, an `https` URL. On iOS the app's notification service extension downloads it (APNs gets `mutable-content`) |
+| `Icon` | The large icon, on Android and in browsers |
+| `Actions` | Up to three buttons, `push.Action{Action, Title, Type, Placeholder, Foreground, Destructive}`; `Type: "text"` is a text field. A tap is a `notificationclick` with the action's id and the typed `reply` |
+| `Category` | iOS: a notification category the app registered itself, for a message without `Actions` |
+| `Background` | Also run the app's `push` listeners for a message that shows; iOS throttles these |
+
+A message with an image, icon, actions or a category needs a title; `Send` checks this, the number of actions and their types before sending.
 
 The app gets Tern's notification payload, the same JSON on every platform:
 
 ```json
-{ "title": "Versandt", "body": "Lampe ist unterwegs.", "tag": "order-7", "url": "/orders/7", "data": { "id": 7 } }
+{ "title": "Versandt", "body": "Lampe ist unterwegs.", "tag": "order-7", "url": "/orders/7", "data": { "id": 7 },
+  "image": "https://example.com/lampe.jpg", "icon": "…", "badge": 1, "background": true,
+  "actions": [{ "action": "track", "title": "Verfolgen" }] }
 ```
 
-Web Push encrypts exactly this JSON, which a service worker reads with `event.data.json()`. APNs gets `{"aps": {"alert": {"title", "body"}, "thread-id", "sound": "default"}, "tern": {"tag", "url", "data"}}`, which Tern Native's iOS host turns back into the payload above. A data-only message is `content-available` on APNs, sent with `apns-push-type: background` and priority 5, which iOS may delay or drop. Browsers require a service worker to show a notification for every push (`userVisibleOnly`), so data-only messages are for native apps.
+Each platform gets it as follows:
+
+| | What is sent |
+|---|---|
+| Web Push (browsers, UnifiedPush on Android) | Exactly this JSON, encrypted; a service worker reads it with `event.data.json()` and passes `actions`, `image`, `icon` to `showNotification`. Tern Native's Android host shows it itself |
+| APNs | `{"aps": {"alert": {"title", "body"}, "thread-id", "sound": "default", "badge", "category", "mutable-content": 1, "content-available": 1}, "tern": {"tag", "url", "data", "image", "actions"}}`, which Tern Native's iOS host turns back into the payload above. `mutable-content` is set when there are actions or an image, `content-available` for `Background` |
+| FCM | The payload as the data field `tern`, and for a message with a title a `notification` with `title`, `body`, `image` and Android's `tag` and `notification_count` (the badge). FCM has no actions: an app's own Firebase code reads them from `tern` |
+
+A data-only message is `content-available` on APNs, sent with `apns-push-type: background` and priority 5, which iOS may delay or drop. Browsers require a service worker to show a notification for every push (`userVisibleOnly`), so data-only messages are for native apps.
 
 A Web Push payload is at most 3993 bytes once encoded as JSON, an APNs payload 4096 bytes; larger messages fail before sending. Send an id in `Data` and load the rest when the app opens.
 
@@ -165,4 +183,4 @@ An expired APNs provider token is renewed and the message sent again once. Error
 
 - Sending to many subscriptions at once: send them one by one, or enqueue a job each.
 - APNs certificate authentication (`.p12`): token authentication only.
-- Live Activities, VoIP pushes and notification actions.
+- Live Activities and VoIP pushes.

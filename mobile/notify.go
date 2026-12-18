@@ -70,7 +70,7 @@ import (
 const notifyEvent = "notify"
 
 // Payload is a notification as Tern's push messages carry it (package
-// push's Payload): what a push event's data is, as JSON.
+// push's Payload, field for field): what a push event's data is, as JSON.
 type Payload struct {
 	Title string          `json:"title,omitempty"`
 	Body  string          `json:"body,omitempty"`
@@ -81,11 +81,11 @@ type Payload struct {
 	// large icon; URLs.
 	Image string `json:"image,omitempty"`
 	Icon  string `json:"icon,omitempty"`
+	// Badge sets the app icon's badge (0 clears it).
+	Badge *int `json:"badge,omitempty"`
 	// Actions are the notification's buttons, [{action, title, type?,
 	// placeholder?}], as JSON.
 	Actions json.RawMessage `json:"actions,omitempty"`
-	// Badge sets the app icon's badge (0 clears it).
-	Badge *int `json:"badge,omitempty"`
 	// Background runs the app's push listeners even when the app isn't
 	// running, as a push without a title always does.
 	Background bool `json:"background,omitempty"`
@@ -134,6 +134,8 @@ type ternInfo struct {
 	URL      string          `json:"url"`
 	Data     json.RawMessage `json:"data"`
 	DataJSON string          `json:"dataJSON"`
+	Image    string          `json:"image"`
+	Actions  json.RawMessage `json:"actions"`
 }
 
 // makeNotice turns a host's description of what happened into the
@@ -180,8 +182,10 @@ func makeNotice(kind, body string) (notice, error) {
 func fromUserInfo(ui map[string]json.RawMessage) (Payload, int) {
 	var p Payload
 	var aps struct {
-		Alert    json.RawMessage `json:"alert"`
-		ThreadID string          `json:"thread-id"`
+		Alert            json.RawMessage `json:"alert"`
+		ThreadID         string          `json:"thread-id"`
+		Badge            *int            `json:"badge"`
+		ContentAvailable int             `json:"content-available"`
 	}
 	if raw, ok := ui["aps"]; ok {
 		_ = json.Unmarshal(raw, &aps)
@@ -196,6 +200,8 @@ func fromUserInfo(ui map[string]json.RawMessage) (Payload, int) {
 			p.Title, p.Body = alert.Title, alert.Body
 		}
 		p.Tag = aps.ThreadID
+		p.Badge = aps.Badge
+		p.Background = aps.ContentAvailable == 1 && p.Title != ""
 	}
 	var t ternInfo
 	if raw, ok := ui["tern"]; ok {
@@ -205,6 +211,10 @@ func fromUserInfo(ui map[string]json.RawMessage) (Payload, int) {
 		p.Tag = t.Tag
 	}
 	p.URL = t.URL
+	p.Image = t.Image
+	if len(t.Actions) > 0 && string(t.Actions) != "null" {
+		p.Actions = t.Actions
+	}
 	switch {
 	case t.DataJSON != "" && json.Valid([]byte(t.DataJSON)):
 		p.Data = json.RawMessage(t.DataJSON)

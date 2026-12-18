@@ -53,11 +53,33 @@ If the new bundle fails to start, the old app keeps running underneath the error
 Errors show in the terminal and on a red screen in the app:
 
 - **A build error** (Svelte, Vite) with its file, line and column and the lines around it. The app keeps running; the next build that works replaces the error.
-- **An exception in the app's JavaScript**, at mount or in an event handler, with its message, the component's file and line, and the stack, mapped through the source map.
+- **An exception in the app's JavaScript**, while the bundle's modules run, at mount, in an event handler, a timer or a response, with its message, the component's file and line, and the stack, mapped through the source map.
 
 A tap dismisses the red screen; the next reload that works removes it too.
 
-`console.log`, `console.info`, `console.warn` and `console.error` in the app print in the terminal, as `console.log …`, `console.warn …` and `app error …` lines.
+`console.log`, `console.info`, `console.warn` and `console.error` in the app print in the terminal, as `console.log …`, `console.warn …` and `app error …` lines. An `async` event handler whose promise rejects is logged as an `Uncaught (in promise)` error.
+
+### The device's log
+
+The app's log also goes to the system's log, in `tern native dev` and in every build, release and store builds included: the console, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), at the error level and with the stack. A release build has no red screen for an exception in a handler: the app keeps running, as a web page does, and the error is in the log. If the app can't start at all, it shows a plain error screen with the message.
+
+On iOS the subsystem is the app's bundle identifier and the category `tern`:
+
+```bash
+# the Simulator
+xcrun simctl spawn booted log stream --level debug \
+  --predicate 'subsystem == "land.tern.example" AND category == "tern"'
+# or with the app's standard output, which has the same lines
+xcrun simctl launch --console-pty booted land.tern.example
+```
+
+Console.app shows the same for a Simulator or a connected iPhone (filter on the subsystem). On Android the tag is `tern`:
+
+```bash
+adb logcat -s tern
+```
+
+Lines are the console's level (`console.error` and errors are errors, `console.warn` warnings, `console.debug` debug, the rest info). An exception the compiled bundle can't handle natively, such as JavaScript the compiler doesn't support (listed by `tern native build`), is an `InternalError` your code can catch, and it is logged as any other error.
 
 ## The dev host
 
@@ -134,7 +156,7 @@ The host reads these at launch, in the dev host and in release builds. On iOS th
 go tool tern native bundle -o core/bundle
 ```
 
-Tests and benchmarks then run the app through package `mobile` with `go test`, with no simulator: `examples/native-todo/core` does this, and checks that the compiled bundle and QuickJS make the same patches (`TestEnginesMatch`). If the bundle uses a JavaScript construct the compiler doesn't support, `tern native bundle` prints it as a warning ("not supported: …"); the app panics if it runs it.
+Tests and benchmarks then run the app through package `mobile` with `go test`, with no simulator: `examples/native-todo/core` does this, and checks that the compiled bundle and QuickJS make the same patches (`TestEnginesMatch`). If the bundle uses a JavaScript construct the compiler doesn't support, `tern native bundle` prints it as a warning ("not supported: …"); running it throws an `InternalError`, which the app can catch and the [device log](#the-devices-log) shows.
 
 ## Host tests
 

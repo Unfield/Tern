@@ -684,7 +684,9 @@ function setDefaultActions(d) {
 function fire(target, type, detail, waits) {
 	let stopped = false;
 	const wait = (r) => {
-		if (waits && r != null && typeof r.then === "function") waits.push(r);
+		if (r == null || typeof r.then !== "function") return;
+		Promise.resolve(r).then(void 0, (err) => console.error(`Uncaught (in promise) in a ${type} handler:`, err));
+		if (waits) waits.push(r);
 	};
 	const event = {
 		...detail,
@@ -1733,7 +1735,7 @@ function deferred() {
 		reject
 	};
 }
-var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop$1, init_utils$2 = __esmMin((() => {
+var is_array, index_of, includes, array_from, define_property, get_descriptor, get_descriptors, object_prototype, array_prototype, get_prototype_of, has_own_property, noop, init_utils$2 = __esmMin((() => {
 	is_array = Array.isArray;
 	index_of = Array.prototype.indexOf;
 	includes = Array.prototype.includes;
@@ -1745,7 +1747,7 @@ var is_array, index_of, includes, array_from, define_property, get_descriptor, g
 	array_prototype = Array.prototype;
 	get_prototype_of = Object.getPrototypeOf;
 	has_own_property = Object.prototype.hasOwnProperty;
-	noop$1 = () => {};
+	noop = () => {};
 })), CLEAN, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EFFECT_PRESERVED, USER_EFFECT, EFFECT_OFFSCREEN, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, STYLE_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
 var init_constants = __esmMin((() => {
 	CLEAN = 1024;
@@ -2352,7 +2354,7 @@ function freeze_derived_effects(derived) {
 	for (const e of derived.effects) if (e.teardown || (e.f & 0x8000000) !== 0) {
 		e.teardown?.();
 		abort_all(e);
-		if (e.fn !== null) e.teardown = noop$1;
+		if (e.fn !== null) e.teardown = noop;
 		remove_reactions(e);
 		destroy_effect_children(e);
 	}
@@ -8826,7 +8828,7 @@ function Passthrough($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		var fragment = comment();
-		snippet(first_child(fragment), () => validate_snippet_renderer($$props.children) ?? noop$1);
+		snippet(first_child(fragment), () => validate_snippet_renderer($$props.children) ?? noop);
 		append($$anchor, fragment);
 	} finally {
 		pop_renderer($$previous_renderer);
@@ -8844,7 +8846,7 @@ function Root($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		push($$props, true);
-		const level = renderer_snippet(renderer, ($$anchor, i = noop$1) => {
+		const level = renderer_snippet(renderer, ($$anchor, i = noop) => {
 			const Current = /* @__PURE__ */ user_derived(() => $$props.components[i()]);
 			var fragment = comment();
 			var node = first_child(fragment);
@@ -8958,7 +8960,7 @@ var init_Screen = __esmMin((() => {
 	root$1 = /* @__PURE__ */ from_tree([[
 		"p",
 		{
-			class: "tern-offline svelte-xyrvvz",
+			class: "tern-offline svelte-jee8hx",
 			role: "status"
 		},
 		" "
@@ -9006,6 +9008,24 @@ async function useLocale(locale) {
 	state.messages = messages;
 	state.locale = locale;
 	if (typeof document !== "undefined") document.documentElement.lang = locale;
+}
+/**
+* Tern Native, for a page rendered on the device without its server: the
+* locale shown, else the first of the phone's languages the app has (by
+* tag, then by language), else the default. Undefined without src/locales.
+*/
+function deviceLocale(languages) {
+	if (!config) return void 0;
+	if (state.locale) return state.locale;
+	const have = config.locales?.length ? config.locales : [config.defaultLocale];
+	for (const l of languages) {
+		const exact = have.find((h) => h.toLowerCase() === l.toLowerCase());
+		if (exact) return exact;
+		const lang = l.split("-")[0].toLowerCase();
+		const near = have.find((h) => h.split("-")[0].toLowerCase() === lang);
+		if (near) return near;
+	}
+	return config.defaultLocale;
 }
 var I18nState, state, config, loaded;
 var init_i18n_svelte = __esmMin((() => {
@@ -9412,6 +9432,101 @@ var init_links = __esmMin((() => {
 	navigate$1 = null;
 	unheard = [];
 }));
+// ../../packages/tern/dist/native/match.js
+/**
+* normalize decodes each segment of an escaped path and escapes only "%"
+* and "/" again, as the server's router does (internal/routes), without
+* the trailing slash: "/" is "". Null if a segment doesn't decode.
+*/
+function normalize(path) {
+	if (!path.startsWith("/")) return null;
+	const p = path.replace(/\/$/, "");
+	if (!p) return "";
+	const out = [];
+	for (const seg of p.slice(1).split("/")) {
+		let d;
+		try {
+			d = decodeURIComponent(seg);
+		} catch {
+			return null;
+		}
+		out.push(d.replace(/%/g, "%25").replace(/\//g, "%2F"));
+	}
+	return "/" + out.join("/");
+}
+function compile(routes) {
+	let c = compiled.get(routes);
+	if (!c) {
+		c = routes.map((r) => ({
+			...r,
+			regexp: new RegExp(r.re)
+		}));
+		compiled.set(routes, c);
+	}
+	return c;
+}
+/**
+* Matches path, an escaped URL path without the app's base, against
+* routes, in their order. A route whose parameter has one of the app's
+* own matchers can't be decided here: it matches, marked unsure.
+* Null when no route matches. Experimental.
+*/
+function matchRoute(routes, path) {
+	const p = normalize(path);
+	if (p === null) return null;
+	for (const r of compile(routes)) {
+		const m = r.regexp.exec(p);
+		if (!m) continue;
+		const params = {};
+		let ok = true;
+		let unsure = false;
+		for (const [i, [name, kind, matcher]] of r.params.entries()) {
+			const raw = m[i + 1] ?? "";
+			if (raw === "" && kind === "optional") continue;
+			let v;
+			try {
+				v = decodeURIComponent(raw);
+			} catch {
+				ok = false;
+				break;
+			}
+			if (matcher) {
+				const fn = builtin[matcher];
+				if (!fn) unsure = true;
+				else if (!fn(v)) {
+					ok = false;
+					break;
+				}
+			}
+			params[name] = v;
+		}
+		if (ok) return unsure ? {
+			id: r.id,
+			params,
+			server: r.server,
+			unsure
+		} : {
+			id: r.id,
+			params,
+			server: r.server
+		};
+	}
+	return null;
+}
+var builtin, compiled;
+var init_match = __esmMin((() => {
+	builtin = {
+		integer(v) {
+			const m = /^([+-]?)0*(\d{1,19})$/.exec(v);
+			if (!m) return false;
+			const digits = m[2];
+			if (digits.length < 19) return true;
+			return digits <= (m[1] === "-" ? "9223372036854775808" : "9223372036854775807");
+		},
+		uuid: (v) => /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(v)
+	};
+	compiled = /* @__PURE__ */ new WeakMap();
+}));
 // ../../packages/tern/dist/native/router.svelte.js
 var router_svelte_exports = /* @__PURE__ */ __exportAll({
 	applyAction: () => applyAction,
@@ -9428,7 +9543,39 @@ var router_svelte_exports = /* @__PURE__ */ __exportAll({
 	startRouter: () => startRouter
 });
 function cur() {
-	return stacks[active];
+	return modals.length ? modals[modals.length - 1].stack : stacks[active];
+}
+/** A presentation style, or undefined for anything else. */
+function presentation(v) {
+	return v === "sheet" || v === "fullscreen" ? v : void 0;
+}
+/** Presents a new, empty stack over the one shown. */
+function present(style) {
+	const stack = [];
+	stacks.push(stack);
+	modals.push({
+		stack,
+		style
+	});
+	record([
+		25,
+		stacks.length - 1,
+		style
+	]);
+}
+/** Closes the presented stacks above the first depth, top first, with their screens. */
+function dismissTo(depth) {
+	if (modals.length <= depth) return;
+	while (modals.length > depth) {
+		const m = modals.pop();
+		for (const s of [...m.stack].reverse()) close(s);
+		m.stack.length = 0;
+		const i = stacks.indexOf(m.stack);
+		stacks.splice(i, 1);
+		record([26, i]);
+	}
+	const t = top();
+	if (t) reflect(t);
 }
 /** The screen on top of the stack shown, or undefined. */
 function top() {
@@ -9446,12 +9593,14 @@ function stackOf(s) {
 */
 function startRouter(m, tabList = [], opts = {}) {
 	manifest = m;
+	routeTable = Array.isArray(opts.routes) ? opts.routes : null;
 	banner = opts.offlineBanner !== false;
 	globalThis.addEventListener?.("online", () => {
 		if (showsStale()) invalidateAll();
 	});
 	tabs = tabList.filter((t) => t && typeof t.path === "string");
 	stacks = tabs.length ? tabs.map(() => []) : [[]];
+	modals = [];
 	active = 0;
 	setBase(m.base ?? "");
 	configureI18n(m.i18n ?? null);
@@ -9465,7 +9614,10 @@ function startRouter(m, tabList = [], opts = {}) {
 				openExternal(url);
 				return;
 			}
-			navigate(url, { replaceState: a.closest("[data-tern-replacestate]") !== null }, "link", 0);
+			navigate(url, {
+				replaceState: a.closest("[data-tern-replacestate]") !== null,
+				presentation: presentation(a.attrs["data-native-presentation"])
+			}, "link", 0);
 		},
 		press(a) {
 			const href = String(a.attrs.href ?? "");
@@ -9522,6 +9674,7 @@ async function openFirst(start, stackURLs, tabStacks, tab = 0) {
 async function openLink(path) {
 	if (opening) await opening.catch(() => {});
 	const url = new URL(path, origin());
+	if (inApp(url)) dismissTo(0);
 	const i = tabs.length ? linkTab(tabs.map((t) => t.path), url) : -1;
 	if (i < 0 || !inApp(url)) return goto(url);
 	if (i !== active) {
@@ -9554,6 +9707,7 @@ function isTab(t, url) {
 */
 async function selectTab(i) {
 	if (i < 0 || i >= tabs.length) return;
+	dismissTo(0);
 	active = i;
 	const t = top();
 	if (!t) {
@@ -9683,8 +9837,56 @@ async function applyAction(result) {
 async function start() {
 	throw new Error("Tern Native: start() is the web router; native apps start with startRouter");
 }
-/** Fetches a page's data from the server, or from the page cache when it can't be reached. */
+/** Whether the app has a server (mobile.server, or the host's -TernServer). */
+function hasServer() {
+	return baseURL() !== "";
+}
+/**
+* The payload of a page that renders on the device, without its server:
+* its route matched and needs no server. Null when the server has to
+* answer. Without a server, a path no route matches is a 404, and a page
+* that needs the server an error.
+*/
+function localPayload(url) {
+	if (!routeTable || !manifest) return null;
+	const base = manifest.base ?? "";
+	const path = url.pathname.slice(base.length) || "/";
+	const m = matchRoute(routeTable, path);
+	const server = hasServer();
+	if (!m) return server ? null : {
+		type: "error",
+		status: 404,
+		error: { message: "Not Found" }
+	};
+	if (server && (m.server || m.unsure)) return null;
+	if (m.server) return {
+		type: "error",
+		status: 503,
+		error: { message: "This page needs the app's server, and the app has none (mobile.server)" }
+	};
+	const route = manifest.routes[m.id];
+	if (!route) return {
+		type: "error",
+		status: 404,
+		error: { message: "Not a page" }
+	};
+	const langs = globalThis.navigator?.languages ?? [];
+	return {
+		type: "data",
+		status: 200,
+		route: m.id,
+		params: m.params,
+		nodes: [...route.layouts.map(() => null), null],
+		locale: deviceLocale(langs)
+	};
+}
+/**
+* Fetches a page's data from the server, or from the page cache when it
+* can't be reached; a page without a server renders without either.
+*/
 function fetchPayload(url) {
+	const local = localPayload(url);
+	if (local) return Promise.resolve(local);
 	const path = url.pathname.replace(/\/$/, "");
 	return loadPage(`${url.origin}${path}/__data.json${url.search}`);
 }
@@ -9741,8 +9943,20 @@ async function navigate(url, opts, type, redirects) {
 		let t = top();
 		let screen;
 		const same = (s) => s.url.pathname === url.pathname && s.url.search === url.search;
-		const other = tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
+		const pres = presentation(opts.presentation);
+		if (pres && t && !opts.reload && type !== "enter") {
+			present(pres);
+			t = void 0;
+		} else if (modals.length && t && !opts.push && !opts.reload && !cur().some(same)) {
+			for (let level = modals.length - 1; level >= 0; level--) if ((level === 0 ? stacks[active] : modals[level - 1].stack).some(same)) {
+				dismissTo(level);
+				t = top();
+				break;
+			}
+		}
+		const other = pres ? -1 : tabs.findIndex((tab, i) => (i !== active || opts.fromAction) && isTab(tab, url));
 		if (other >= 0 && t && !opts.push && !opts.reload && type !== "enter" && (opts.fromAction || !cur().some(same))) {
+			if (modals.length) dismissTo(0);
 			if (other !== active) {
 				active = other;
 				record([18, active]);
@@ -9770,7 +9984,7 @@ async function navigate(url, opts, type, redirects) {
 			const s = screen = newScreen(url);
 			await show(s, payload, url, state, () => {
 				stack.push(s);
-				if (tabs.length) record([
+				if (tabs.length || stacks.indexOf(stack) > 0) record([
 					17,
 					s.id,
 					stacks.indexOf(stack)
@@ -9905,17 +10119,20 @@ async function show(s, p, url, state, opening) {
 function back(id) {
 	const s = stacks.flat().find((x) => x.id === id);
 	const stack = s && stackOf(s);
-	if (!s || !stack || s === stack[stack.length - 1]) return;
+	if (!s || !stack) return;
+	const keep = modals.findIndex((m) => m.stack === stack) + 1;
+	if (s === stack[stack.length - 1] && modals.length <= keep) return;
 	const nav = {
 		from: current(),
 		to: target(s.url, s.payload),
 		type: "popstate"
 	};
+	dismissTo(keep);
 	popTo(s);
 	runAfter(nav);
 	if (s.stale) invalidateAll();
 }
-var MAX_REDIRECTS, PRELOAD_TTL, RETRY_STALE, manifest, tabs, stacks, active, nextScreen, token, banner, preloads, retry, opening;
+var MAX_REDIRECTS, PRELOAD_TTL, RETRY_STALE, manifest, routeTable, tabs, stacks, active, modals, nextScreen, token, banner, preloads, retry, opening;
 var init_router_svelte = __esmMin((() => {
 	init_each();
 	init_index_client();
@@ -9931,13 +10148,16 @@ var init_router_svelte = __esmMin((() => {
 	init_forms();
 	init_pages();
 	init_links();
+	init_match();
 	MAX_REDIRECTS = 20;
 	PRELOAD_TTL = 1e4;
 	RETRY_STALE = 3e4;
 	manifest = null;
+	routeTable = null;
 	tabs = [];
 	stacks = [[]];
 	active = 0;
+	modals = [];
 	nextScreen = 1;
 	token = 0;
 	banner = true;
@@ -11707,7 +11927,10 @@ if (typeof g$3.queueMicrotask !== "function") g$3.queueMicrotask = (fn) => void 
 if (typeof g$3.console === "undefined") {
 	const format = (args) => args.map((a) => {
 		if (typeof a === "string") return a;
-		if (a instanceof Error) return a.stack ?? a.message;
+		if (a instanceof Error) {
+			const head = `${a.name}: ${a.message}`;
+			return a.stack ? a.stack.startsWith(head) ? a.stack : `${head}\n${a.stack}` : head;
+		}
 		try {
 			return JSON.stringify(a);
 		} catch {
@@ -12823,7 +13046,6 @@ function messageData(text) {
 		}
 	};
 }
-function noop() {}
 /** A waitUntil that collects the promises the host waits for. */
 function waiter() {
 	const waits = [];
@@ -12845,6 +13067,7 @@ function done(wait, w) {
 	]));
 }
 var unclaimedPushes = [];
+var unclaimedChanges = [];
 /** Delivers what happened to a notification (JSON, from the host's tick). Experimental. */
 function notify(body) {
 	const n = JSON.parse(body);
@@ -12868,12 +13091,22 @@ function notify(body) {
 		return;
 	}
 	if (n.kind === "pushsubscriptionchange") {
-		emit("pushsubscriptionchange", {
+		const w = waiter();
+		const e = {
 			type: "pushsubscriptionchange",
 			oldSubscription: n.oldSubscription ?? null,
 			newSubscription: n.newSubscription ?? null,
-			waitUntil: noop
-		});
+			waitUntil: w.waitUntil
+		};
+		if (!emit("pushsubscriptionchange", e) && n.wait) {
+			unclaimedChanges = [...unclaimedChanges.slice(-4), {
+				e,
+				wait: n.wait,
+				w
+			}];
+			return;
+		}
+		done(n.wait, w);
 		return;
 	}
 	if (n.kind !== "click") return;
@@ -12937,6 +13170,20 @@ function on(type, listener) {
 					console.error(err);
 				}
 				done(t.wait, t.w);
+			}
+		}, 0);
+	}
+	if (type === "pushsubscriptionchange" && unclaimedChanges.length) {
+		const changes = unclaimedChanges;
+		unclaimedChanges = [];
+		setTimeout(() => {
+			for (const c of changes) {
+				try {
+					wrapped(c.e);
+				} catch (err) {
+					console.error(err);
+				}
+				done(c.wait, c.w);
 			}
 		}, 0);
 	}
@@ -13190,11 +13437,11 @@ function flush() {
 	return JSON.stringify(drain());
 }
 function install(app, options) {
-	globalThis[options.global ?? "app"] = app;
+	globalThis[options.global ?? "__tern_app"] = app;
 	return app;
 }
 /**
-* Installs the functions the native host calls (globalThis.app by default)
+* Installs the functions the native host calls (globalThis.__tern_app by default)
 * for the component and returns them. The component is the app's one
 * screen. Experimental.
 */
@@ -13356,6 +13603,7 @@ var haptics = {
 };
 /** Secure storage: the Keychain, the Android Keystore (see @ternkit/tern/device). */
 var secureStorage = nativeModule("secureStorage");
+nativeModule("biometrics");
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */
 var crashes = {
 	async pending() {

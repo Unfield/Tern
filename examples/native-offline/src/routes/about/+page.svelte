@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
 	import { openAuthSession } from '@ternkit/tern/device';
+	import { app } from '$lib/welcome.svelte';
 
 	let online = $state(true);
 	$effect(() => {
@@ -40,6 +41,8 @@
 <p><a href="/notes/nowhere">A note that doesn't exist</a></p>
 <p><a href="/missing">A page that doesn't exist</a></p>
 <p><a href="/compose" data-native-presentation="fullscreen">Write a note, full screen</a></p>
+<p><a href="/lab">The JS lab</a></p>
+<p><button onclick={() => (app.phase = 'onboarding')}>Show the onboarding</button> Finished {app.done} times</p>
 
 <h2>Sign in</h2>
 <p class="meta">With the test page, go run ./signinpage.</p>

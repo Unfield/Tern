@@ -10,12 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/Unfield/Tern/content"
 	"github.com/Unfield/Tern/jobs"
 	"github.com/Unfield/Tern/kit"
 	"github.com/Unfield/Tern/plugins/sessions"
 	"github.com/Unfield/Tern/realtime"
-	"golang.org/x/crypto/bcrypt"
 
 	"status/internal/monitor"
 	"status/internal/store"

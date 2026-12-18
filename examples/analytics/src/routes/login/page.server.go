@@ -6,8 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Unfield/Tern/kit"
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Unfield/Tern/kit"
 
 	"analytics/internal/app"
 	"analytics/internal/store"

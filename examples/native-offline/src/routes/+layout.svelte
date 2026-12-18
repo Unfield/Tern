@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
 	import { notes } from '../lib/notes.svelte';
+	import { app } from '../lib/welcome.svelte';
+	import Onboarding from '../lib/Onboarding.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -16,7 +18,11 @@
 </header>
 
 <main>
-	{@render children()}
+	{#if app.phase === 'onboarding'}
+		<Onboarding />
+	{:else}
+		{@render children()}
+	{/if}
 </main>
 
 <style>

@@ -105,6 +105,7 @@ func (h *Host) propsFor(b *Bundle) string {
 func (h *Host) options(b *Bundle) mobile.Options {
 	return mobile.Options{CSS: b.CSS, Engine: func() (mobile.Engine, error) {
 		e, err := NewEngine(b.JS, b.Map, func(level, msg string) {
+			mobile.Log(level, msg) // the device's log, as in a release build
 			h.client.Log(LogEntry{Level: level, Message: msg})
 		})
 		if err != nil {

@@ -483,3 +483,17 @@ describe('native renderer: top layer and DOM helpers', () => {
 		expect(invalid).toBe(2);
 	});
 });
+
+describe('handler errors', () => {
+	it('logs an async handler that rejects', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const b = element('button');
+		renderer.addEventListener(b, 'click', (async () => {
+			throw new TypeError('async nope');
+		}) as never);
+		dispatch(b.id, 'click');
+		await settle();
+		expect(err).toHaveBeenCalledWith('Uncaught (in promise) in a click handler:', expect.objectContaining({ message: 'async nope' }));
+		err.mockRestore();
+	});
+});

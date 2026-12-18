@@ -44,5 +44,10 @@ func Random(args []any) (any, error) {
 // pass it to the bundle package's New, as the generated host does
 // (bundle.New(mobile.SetupRealm)).
 func SetupRealm(r *js.Realm) {
+	// An app has no engine to fall back to: what the compiled bundle
+	// can't do is an exception its code and Svelte handle (and log).
+	r.CatchGoPanics = true
 	r.HostFunc(randomName, Random)
+	// console, which the bundle's modules may use as they run.
+	r.HostFunc(logName, logHost)
 }

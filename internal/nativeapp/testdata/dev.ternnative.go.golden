@@ -155,6 +155,17 @@ type Waker interface {
 // SetWaker sets the Waker. Call it before Start.
 func SetWaker(w Waker) { bridge.SetWake(w.Wake) }
 
+// Logger writes the app's log to the system's: console output from its
+// JavaScript and the errors calls return, with their stack. level is
+// debug, info, warn or error.
+type Logger interface {
+	Log(level, msg string)
+}
+
+// SetLogger sends the app's log to l. Call it first: until then it goes
+// to standard error.
+func SetLogger(l Logger) { mobile.SetLog(l.Log) }
+
 // Fonts is the host's text engine (CoreText): the system font's faces as
 // JSON (mobile.FontFace) and the width of text in one of them.
 type Fonts interface {

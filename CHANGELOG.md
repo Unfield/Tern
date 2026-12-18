@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: the app's log goes to the system's in every build, release and store builds included: `console.log`, `console.warn` and `console.error`, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), with its stack, at the error level. iOS: os_log with the app's bundle identifier as subsystem and category `tern` (and standard output, which `simctl launch --console-pty` shows); Android: Logcat, tag `tern`. The generated binding package has `SetLogger`, which the hosts call. See [The device's log](docs/native/development.md#the-devices-log).
+- Tern Native: a promise of the compiled bundle that is rejected and that nothing handles is logged as `Uncaught (in promise)`, and so is an `async` event handler that rejects, in both engines.
+- Tern Native's runtime: `BigInt64Array` and `BigUint64Array`, and `DataView`'s `getBigInt64`, `getBigUint64`, `setBigInt64` and `setBigUint64`, in the compiled bundle (and server rendering), as crypto libraries such as `@noble/hashes` and `@noble/ciphers` use them. They used to fail natively.
+- `examples/native-offline`: a JS lab page (BigInt, BigInt typed arrays, `DataView`, private class members, `TextEncoder`, X25519, ChaCha20 and Poly1305 against their RFC vectors) and an onboarding the root layout shows instead of the page, which `TestNative` runs in QuickJS and, with `-tags nativebundle`, compiled.
+
+### Changed
+
+- Tern Native: the global the host calls is `__tern_app` instead of `app` (`createNativeApp`'s and `createNativeRouter`'s default `global`). Rebuild the native bundle with this release; a hand-written entry that set `globalThis.app` sets `globalThis.__tern_app`.
+- Tern Native: something the compiled bundle can't do natively (a construct `tern native build` lists, a Go runtime error in a built-in) is an `InternalError` that the app's `catch`, promise rejections and Svelte see, and that is logged, instead of a Go panic that went past every `catch` and left the app's promises unsettled. Server rendering still falls back to the engine there.
+
+### Fixed
+
+- Tern Native: in `tern native dev`, an app whose module had a top-level `app` (such as `export const app = $state({…})`) failed on its first tick with "the bundle has no global app with tick", on every start. The dev host ran the bundle as a global script, so every top-level name of the app's modules became a global, and the app's `app` replaced the one the host calls. The bundle now runs with a module's scope, as the compiled bundle always did, and the host's global is `__tern_app`.
+- Tern Native: in `tern native dev`, the bundle ran in sloppy mode; it now runs in strict mode, as a module does in a browser and in a release build.
+- Tern Native: in `tern native dev`, `BigInt.asUintN` of a negative BigInt was wrong for 32 bits and more (`BigInt.asUintN(64, -1n)` was `-1n`, a QuickJS bug), which 64-bit arithmetic with BigInts depends on. The dev host replaces it.
+- Tern Native: `console.log`, `console.warn` and `console.error` went nowhere in a release build, and errors of event handlers only to standard output: see Added.
+- Tern Native: the red error screen of the dev host didn't close on a tap on its text (iOS), or on the space below it (Android).
+- Tern Native's runtime: `Object.freeze` of a typed array with elements throws a `TypeError`, as in browsers, instead of freezing nothing silently.
+
 ## [1.43.0] - 2026-12-18
 
 ### Added

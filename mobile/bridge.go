@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -215,6 +216,7 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 	b.width, b.height, b.props = width, height, props
 	p, err := b.mount(nil, "")
 	if err != nil {
+		logError("start", err)
 		return "", err
 	}
 	b.total = time.Since(t)
@@ -278,6 +280,7 @@ func (b *Bridge) Reload(o Options) (string, error) {
 	}
 	p, err := b.mount(keep, state)
 	if err != nil {
+		logError("reload", err)
 		b.opts = old
 		return "", err
 	}
@@ -294,6 +297,7 @@ func (b *Bridge) Event(id int, typ, detail string) (string, error) {
 	t := time.Now()
 	p, err := b.app.Event(id, typ, detail)
 	if err != nil {
+		logError(fmt.Sprintf("%s handler (node %d)", typ, id), err)
 		return "", err
 	}
 	b.total = time.Since(t)
@@ -338,6 +342,7 @@ func (b *Bridge) Tick() (string, error) {
 	t := time.Now()
 	p, err := b.app.Tick()
 	if err != nil {
+		logError("timer or response", err)
 		return "", err
 	}
 	b.total = time.Since(t)
@@ -353,6 +358,7 @@ func (b *Bridge) Back(id int) (string, error) {
 	t := time.Now()
 	p, err := b.app.Back(id)
 	if err != nil {
+		logError("back", err)
 		return "", err
 	}
 	b.total = time.Since(t)
@@ -384,6 +390,7 @@ func (b *Bridge) SelectTab(i int) (string, error) {
 	t := time.Now()
 	p, err := b.app.SelectTab(i)
 	if err != nil {
+		logError("tab", err)
 		return "", err
 	}
 	b.total = time.Since(t)

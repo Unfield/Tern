@@ -2,7 +2,6 @@
 package script
 
 import (
-
 	"github.com/Unfield/Tern/kit"
 
 	"analytics/internal/app"

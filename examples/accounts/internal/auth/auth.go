@@ -9,9 +9,10 @@ import (
 	"os"
 	"sync"
 
+	_ "modernc.org/sqlite"
+
 	"github.com/Unfield/Tern/accounts"
 	"github.com/Unfield/Tern/kit"
-	_ "modernc.org/sqlite"
 )
 
 // Acc is the app's accounts, for loads and actions.

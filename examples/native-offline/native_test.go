@@ -104,6 +104,33 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("route /about")
 	about := n.top()
 
+	// The onboarding: the root layout shows a component in the page's
+	// place, which hides the tab bar, and a button in a component of it
+	// ends it. Its module's names (app, console, crypto, setTimeout, …)
+	// are its own.
+	n.click("Show the onboarding")
+	n.shows("the onboarding, step welcome")
+	if !n.bridge.App().ScreenHidesTabs(about) {
+		t.Fatal("the onboarding should hide the tab bar")
+	}
+	n.click("Get started")
+	n.shows("Step two: the server")
+	n.click("Done")
+	n.shows("Finished 1 times")
+	if n.bridge.App().ScreenHidesTabs(about) {
+		t.Fatal("the page after the onboarding should show the tab bar")
+	}
+
+	// The JS lab: BigInt, typed arrays, private class members, X25519,
+	// ChaCha20 and Poly1305 compute what Node does.
+	n.click("The JS lab")
+	n.shows("JS lab")
+	if strings.Contains(n.texts(), "FAIL") || !strings.Contains(n.texts(), "checks passed") {
+		t.Fatalf("the lab: %s", n.texts())
+	}
+	n.rec(n.bridge.Back(about))
+	n.settle()
+
 	// A deep link to the note: pushed on the tab shown (a tab at / takes
 	// no links of its own).
 	if err := n.bridge.OpenURL("offlinenotes://notes/" + id); err != nil {
@@ -276,7 +303,18 @@ func (n *nativeRun) node(s string) int {
 
 func (n *nativeRun) click(s string) {
 	n.t.Helper()
-	n.rec(n.bridge.Event(n.node(s), "click", ""))
+	id := n.node(s)
+	// The host sends a tap only for a view that says it takes one.
+	tappable := false
+	for _, v := range n.views() {
+		if v.Node == id && (v.Tap || v.Kind == "button") {
+			tappable = true
+		}
+	}
+	if !tappable {
+		n.t.Fatalf("%q's view (node %d) takes no taps", s, id)
+	}
+	n.rec(n.bridge.Event(id, "click", ""))
 	n.settle()
 }
 

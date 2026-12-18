@@ -54,7 +54,7 @@ input, textarea, select { background-color: #3b3b3b; border-color: #858585; colo
 // Options configure an App.
 type Options struct {
 	// Bundle makes the realm of the compiled bundle (the package Tern's
-	// JS→Go compiler wrote), whose global app has mount and event.
+	// JS→Go compiler wrote), whose global __tern_app has mount and event.
 	Bundle func() *js.Realm
 	// Engine, if not nil, is used instead of Bundle: it starts another
 	// engine for the bundle, such as QuickJS in tern native dev.

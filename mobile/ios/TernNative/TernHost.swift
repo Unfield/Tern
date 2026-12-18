@@ -156,7 +156,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// Called after the first screen is on screen.
     public var onStart: (() -> Void)?
     /// Logs a line: errors, and timings when verbose.
-    public var log: (String) -> Void = { print("tern: \($0)") }
+    public var log: (String) -> Void = { TernLog.shared.host($0) }
     public var verbose = false
     /// The dev server's URL in the dev host, nil in an app.
     public private(set) var devServer: String?
@@ -221,6 +221,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     open override func viewDidLoad() {
         super.viewDidLoad()
         if UserDefaults.standard.bool(forKey: "TernVerbose") { verbose = true }
+        // The app's console and errors go to os_log (TernLog.swift).
+        TernnativeSetLogger(TernLog.shared)
         // Start needs the viewport, which UIKit knows once it has laid
         // the window out: meanwhile, the app's modules run and the system
         // font is measured, on other threads.
@@ -465,10 +467,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     }
 
     private func report(_ what: String, _ err: NSError) {
+        // Go has logged it, with the stack (TernLog).
         if devServer != nil {
             fail("Error in \(what)", err.localizedDescription)
-        } else {
-            log("\(what): \(err.localizedDescription)")
         }
     }
 
@@ -637,6 +638,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             text.bottomAnchor.constraint(equalTo: box.bottomAnchor),
         ])
         box.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(hideError)))
+        // The text covers the box: a tap on it dismisses too (a long press
+        // still selects, to copy the error).
+        text.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(hideError)))
         view.addSubview(box)
         errorView = box
     }

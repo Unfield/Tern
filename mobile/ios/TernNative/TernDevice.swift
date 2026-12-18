@@ -15,7 +15,9 @@ import UniformTypeIdentifiers
 //
 //   geo.get, geo.watch, geo.stop   Core Location, When In Use; the prompt
 //                                  comes at the first request
-//   clip.write, clip.read          UIPasteboard (iOS asks before a paste)
+//   clip.write, clip.read          UIPasteboard; a read of what another
+//                                  app copied shows a Paste button
+//                                  (UIPasteControl), as Safari does
 //   share                          UIActivityViewController
 //   file.pick                      PHPickerViewController for images and
 //                                  videos (no permission), the camera
@@ -111,6 +113,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         updateLocation()
         pendingShare = nil
         pendingPick = nil
+        pasteButton?.finish(nil)
         passkeys.reset()
     }
 
@@ -127,6 +130,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             updateLocation()
         case "clip.write":
             UIPasteboard.general.string = args["text"] as? String ?? ""
+            written = UIPasteboard.general.changeCount
             answer(id, ["value": NSNull()])
         case "clip.read": paste(id)
         case "share": share(id, args)
@@ -254,16 +258,39 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
 
     // MARK: Clipboard
 
+    /// The pasteboard's change count after the app's last writeText: what
+    /// the app copied itself it reads without asking.
+    private var written = -1
+    private var pasteButton: TernPasteButton?
+
+    /// paste answers navigator.clipboard.readText(). What another app
+    /// copied, iOS lets an app read only after asking the user (Allow
+    /// Paste), and refuses when it can't ask (PBErrorDomain 13, as in
+    /// the Simulator); a tap on the system's paste button (UIPasteControl)
+    /// is the user's permission and needs no asking. So, as Safari does,
+    /// the host shows a Paste button by the element that was tapped: a tap
+    /// on it pastes, a tap elsewhere rejects with NotAllowedError.
     private func paste(_ id: Int) {
         let pb = UIPasteboard.general
         guard pb.hasStrings else { return answer(id, ["value": ""]) }
-        // From another app, iOS asks the user first (Allow Paste); the
-        // read waits for the answer, and is nil if they don't allow it.
-        if let s = pb.string {
-            answer(id, ["value": s])
-        } else {
-            fail(id, "NotAllowedError", "The user didn't allow the paste")
+        if pb.changeCount == written, let s = pb.string {
+            return answer(id, ["value": s])
         }
+        pasteButton?.finish(nil)
+        guard let host, let window = host.view.window else {
+            return fail(id, "NotAllowedError", "The user didn't allow the paste")
+        }
+        let g = generation
+        let button = TernPasteButton(in: window, near: host.lastTapped()) { [weak self] text in
+            guard let self else { return }
+            self.pasteButton = nil
+            if let text {
+                self.answer(id, ["value": text], generation: g)
+            } else {
+                self.fail(id, "NotAllowedError", "The user didn't allow the paste")
+            }
+        }
+        pasteButton = button
     }
 
     // MARK: Sharing
@@ -480,5 +507,72 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
 
     public func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
         finishPick([], generation: generation)
+    }
+}
+
+/// The system's paste button (UIPasteControl) in a callout above a view,
+/// as Safari shows one for navigator.clipboard.readText(): a tap on it
+/// reads the pasteboard without iOS's Allow Paste alert; a tap anywhere
+/// else closes it. done gets the text, or nil.
+final class TernPasteButton: UIView {
+    private let done: (String?) -> Void
+    private var finished = false
+    private let control: UIPasteControl
+
+    init(in window: UIWindow, near anchor: UIView?, done: @escaping (String?) -> Void) {
+        self.done = done
+        let config = UIPasteControl.Configuration()
+        config.displayMode = .labelOnly
+        config.cornerStyle = .capsule
+        control = UIPasteControl(configuration: config)
+        super.init(frame: window.bounds)
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: [UTType.plainText.identifier, UTType.utf8PlainText.identifier, UTType.text.identifier])
+        control.target = self
+        addSubview(control)
+        let size = control.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let w = max(size.width, 88), h = max(size.height, 44)
+        let safe = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 8, dy: 8)
+        var frame: CGRect
+        if let anchor, anchor.window === window {
+            let r = anchor.convert(anchor.bounds, to: window)
+            frame = CGRect(x: r.midX - w / 2, y: r.minY - h - 8, width: w, height: h)
+            if frame.minY < safe.minY { frame.origin.y = r.maxY + 8 }
+        } else {
+            frame = CGRect(x: window.bounds.midX - w / 2, y: safe.maxY - h - 16, width: w, height: h)
+        }
+        frame.origin.x = min(max(frame.minX, safe.minX), safe.maxX - w)
+        control.frame = frame
+        accessibilityViewIsModal = true
+        window.addSubview(self)
+        UIAccessibility.post(notification: .layoutChanged, argument: control)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // A tap outside the button closes it.
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        finish(nil)
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        finish(nil)
+        return true
+    }
+
+    override func canPaste(_ itemProviders: [NSItemProvider]) -> Bool { true }
+
+    override func paste(itemProviders: [NSItemProvider]) {
+        guard let p = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return finish("") }
+        _ = p.loadObject(ofClass: NSString.self) { [weak self] s, _ in
+            DispatchQueue.main.async { self?.finish((s as? String) ?? "") }
+        }
+    }
+
+    func finish(_ text: String?) {
+        guard !finished else { return }
+        finished = true
+        removeFromSuperview()
+        done(text)
     }
 }

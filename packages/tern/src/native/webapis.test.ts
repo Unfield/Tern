@@ -144,6 +144,24 @@ describe('native web APIs', () => {
 		settleDevice(requests()[0]![0], JSON.stringify({ value: 'kopiert' }));
 		await expect(r).resolves.toBe('kopiert');
 
+		// read and write: ClipboardItems of text/plain, through the same requests.
+		const CI = (g as unknown as { ClipboardItem: { new (i: Record<string, unknown>): { types: string[]; getType(t: string): Promise<Blob> }; supports(t: string): boolean } }).ClipboardItem;
+		expect(CI.supports('text/plain')).toBe(true);
+		expect(CI.supports('image/png')).toBe(false);
+		const rd = (g.navigator.clipboard as unknown as { read(): Promise<{ types: string[]; getType(t: string): Promise<Blob> }[]> }).read();
+		await settle();
+		settleDevice(requests()[0]![0], JSON.stringify({ value: 'gelesen' }));
+		const items = await rd;
+		expect(items.map((i) => i.types)).toEqual([['text/plain']]);
+		await expect((await items[0]!.getType('text/plain')).text()).resolves.toBe('gelesen');
+		const wr = (g.navigator.clipboard as unknown as { write(i: unknown[]): Promise<void> }).write([new CI({ 'text/plain': Promise.resolve('geschrieben') })]);
+		await settle();
+		const [[wid, wapi, wargs]] = requests();
+		expect([wapi, JSON.parse(wargs)]).toEqual(['clip.write', { text: 'geschrieben' }]);
+		settleDevice(wid, '{}');
+		await expect(wr).resolves.toBeUndefined();
+		await expect((g.navigator.clipboard as unknown as { write(i: unknown[]): Promise<void> }).write([new CI({ 'image/png': new Blob([]) })])).rejects.toMatchObject({ name: 'NotAllowedError' });
+
 		expect(g.navigator.canShare({ url: 'https://tern.land' })).toBe(true);
 		expect(g.navigator.canShare({})).toBe(false);
 		await expect(g.navigator.share({})).rejects.toThrow(TypeError);

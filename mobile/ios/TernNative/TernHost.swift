@@ -712,6 +712,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// send dispatches an event to a node in Go and applies the patches.
     @discardableResult
     public func send(_ node: Int, _ type: String, _ detail: [String: Any]? = nil) -> (go: Double, apply: Double, patches: Int) {
+        if type == "click" || type == "pointerup" || type == "touchend" { lastTarget = node }
         var json = ""
         if let detail, let d = try? JSONSerialization.data(withJSONObject: detail) {
             json = String(decoding: d, as: UTF8.self)
@@ -731,6 +732,20 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             log(String(format: "event %@ #%d: go %.2f ms, apply %.2f ms (decode %.2f), %d patches; go %@", type, node, (t1 - t0) * 1000, (t2 - t1) * 1000, decodeMs, n, TernnativeStats()))
         }
         return (t1 - t0, t2 - t1, n)
+    }
+
+    /// The node of the last tap, for what a tap opens next to its element
+    /// (the paste button, TernDevice).
+    private var lastTarget = 0
+
+    /// lastTapped is the view of the element the user tapped last, if it
+    /// is still there.
+    func lastTapped() -> UIView? {
+        guard lastTarget != 0 else { return nil }
+        for s in screens.values {
+            if let v = s.views["e\(lastTarget)"], v.window != nil { return v }
+        }
+        return nil
     }
 
     /// reportScroll tells Go that a scroll view (node 0: the page of the

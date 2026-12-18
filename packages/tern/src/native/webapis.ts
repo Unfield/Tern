@@ -421,7 +421,32 @@ const geolocation = {
 	},
 };
 
-// The clipboard: text, as most apps need.
+// The clipboard: text, as most apps need. read and write take and give
+// ClipboardItems of text/plain. On iOS, reading what another app copied
+// shows a Paste button by the element tapped (as Safari does), and the
+// promise waits for the user; Android 13 and later show a toast.
+
+type ClipboardData = string | Blob | PromiseLike<string | Blob>;
+
+class ClipboardItem {
+	readonly #items: Record<string, ClipboardData>;
+	readonly presentationStyle = 'unspecified';
+	constructor(items: Record<string, ClipboardData>) {
+		if (!items || typeof items !== 'object' || Object.keys(items).length === 0) throw new TypeError('ClipboardItem: give at least one type');
+		this.#items = { ...items };
+	}
+	get types(): string[] {
+		return Object.keys(this.#items);
+	}
+	async getType(type: string): Promise<Blob> {
+		if (!(type in this.#items)) throw domError('NotFoundError', `The type ${type} isn't in this item`);
+		const v = await this.#items[type];
+		return v instanceof Blob ? v : new Blob([String(v)], { type });
+	}
+	static supports(type: string): boolean {
+		return type === 'text/plain';
+	}
+}
 
 const clipboard = {
 	async writeText(text: string): Promise<void> {
@@ -433,7 +458,18 @@ const clipboard = {
 		if (a.error) throw failure(a);
 		return String(a.value ?? '');
 	},
+	async read(): Promise<ClipboardItem[]> {
+		const text = await clipboard.readText();
+		return text === '' ? [] : [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })];
+	},
+	async write(items: ClipboardItem[]): Promise<void> {
+		const item = Array.from(items ?? []).find((i) => i instanceof ClipboardItem && i.types.includes('text/plain'));
+		if (!item) throw domError('NotAllowedError', 'Only text/plain can be written to the clipboard');
+		await clipboard.writeText(await (await item.getType('text/plain')).text());
+	},
 };
+
+g.ClipboardItem ??= ClipboardItem;
 
 // Sharing: the share sheet. Files are shared from disk: a picked file
 // from where it is, a file made in memory after Go wrote it to the

@@ -1,6 +1,7 @@
 package land.tern.host;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -16,9 +17,58 @@ import android.util.Log;
 public class TernActivity extends Activity {
     private TernHost host;
 
+    /**
+     * The app's appearance from its manifest (mobile.appearance: dark or
+     * light), null when it follows the phone. The dev host has none: it
+     * gets the appearance with the bundle (TernHost.useLook).
+     */
+    private static String manifestAppearance(Context c) {
+        try {
+            android.content.pm.ApplicationInfo ai = c.getPackageManager().getApplicationInfo(c.getPackageName(), android.content.pm.PackageManager.GET_META_DATA);
+            return ai.metaData == null ? null : ai.metaData.getString("land.tern.appearance");
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /**
+     * nightMode makes the app dark or light whatever the phone's setting
+     * (appearance "dark" or "light"), or follow it ("system"). From
+     * Android 12 on it is the app's night mode (UiModeManager), which the
+     * system keeps and also uses for the app's splash screen; before, the
+     * activity's configuration (attachBaseContext) for a built app.
+     */
+    static void nightMode(Activity a, String appearance) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        android.app.UiModeManager um = a.getSystemService(android.app.UiModeManager.class);
+        if (um == null) return;
+        int mode = "dark".equals(appearance) ? android.app.UiModeManager.MODE_NIGHT_YES
+                : "light".equals(appearance) ? android.app.UiModeManager.MODE_NIGHT_NO : android.app.UiModeManager.MODE_NIGHT_AUTO;
+        if (applied == mode) return;
+        applied = mode;
+        um.setApplicationNightMode(mode);
+    }
+
+    private static int applied = -1;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        String a = android.os.Build.VERSION.SDK_INT < 31 ? manifestAppearance(base) : null;
+        if (a != null) {
+            // Android 11: the app's configuration says night or not.
+            Configuration c = new Configuration(base.getResources().getConfiguration());
+            c.uiMode = (c.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                    | ("dark".equals(a) ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+            base = base.createConfigurationContext(c);
+        }
+        super.attachBaseContext(base);
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        String appearance = manifestAppearance(this);
+        if (appearance != null) nightMode(this, appearance);
         // First: a crash from here on leaves a report (TernCrashes).
         TernCrashes.install(this);
         // Edge to edge: the host lays its bars out under the system's.

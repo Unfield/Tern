@@ -69,7 +69,7 @@ Without `routes`, every page asks the server, as in earlier versions.
 
 The first screen of a stack has a large title; pushed screens have a small one. Where the title comes from:
 
-- **A stack's first screen uses the page's first `<h1>` as its large title**, and the page doesn't draw that `<h1>` natively: the bar shows it, as an iOS app would. Nothing in the page needs to change; the web keeps its heading where it is.
+- **A stack's first screen uses the page's first `<h1>` as its large title**, and the page doesn't draw that `<h1>` natively: the bar shows it, as an iOS app would. A screen whose navigation bar is hidden or transparent (see [The navigation bar](#the-navigation-bar)) keeps its `<h1>` in the page and draws it there. Nothing in the page needs to change; the web keeps its heading where it is.
 - **Other screens, and a first screen without an `<h1>`, use the page's `<svelte:head><title>`**, without the app's name: with `mobile.name` set to `Shelf`, `Your shelf · Shelf` shows as `Your shelf`. A ` · `, ` | `, ` - `, ` – ` or ` — ` before the name is dropped. If a layout and its page both have a `<title>`, the page's wins.
 
 A pushed page's `<h1>` stays in the page, where it is usually more than a title (Shelf's link page shows the link's title and its address under it). A first screen with neither an `<h1>` nor a `<title>` shows no title.
@@ -116,6 +116,36 @@ A page that needs the whole screen, such as an editor or a chat, hides the tab b
 The bar slides away while such a screen is on top of its stack, together with the push, and comes back when the user goes back to a screen without it (on iOS once the pop has finished). The page gets the bar's room: `vh` and elements fixed at the bottom move down to the screen's bottom edge. Removing the attribute, or any other value, shows the bar again. Browsers ignore it, and an app without tabs has nothing to hide.
 
 The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
+
+### The navigation bar
+
+A screen has a navigation bar with its title, its back button and its [bar items](#navigation-bar-items). A page with a design of its own, such as a hero image or its own heading, changes it with `data-native-navbar` on any element of its screen:
+
+| Value | The screen |
+|---|---|
+| `visible` | Has the bar, as by default. |
+| `hidden` | Has no bar. The page starts under the status bar, and its first `<h1>` stays in the page. Going back still works: the edge swipe on iOS, the Back gesture and button on Android, and `history.back()`. |
+| `transparent` | Has a bar without a background or a title: only the back button and the bar items, over the page, which runs underneath it up to the top of the display. The bar stays transparent when the page scrolls. The page's first `<h1>` stays in the page. |
+
+```svelte
+<!-- src/routes/profile/+page.svelte -->
+<div class="hero" data-native-navbar="transparent">
+  <h1>{user.name}</h1>
+</div>
+
+<style>
+  .hero {
+    /* The status bar and the bar's buttons cover the top: keep the text clear of them. */
+    padding-top: calc(env(safe-area-inset-top) + 12px);
+  }
+</style>
+```
+
+`env(safe-area-inset-top)` is how far a transparent bar and the status bar reach into the page; it is `0` on other screens, whose page starts below them. `env(safe-area-inset-right)`, `-bottom` and `-left` are `0`: the page is laid out between the system's bars at the sides and the bottom. In a browser, `env()` takes the browser's own values.
+
+`mobile.navbar` in `tern.json` sets the default for every screen (`visible`, `hidden` or `transparent`; see [App config](app-config.md#keys)), and a screen's attribute overrides it. If a screen has several, the last one in the page wins.
+
+Pushing or going back between a screen with a bar and one without slides the bar away or back with the push, as the platform's own apps do. Sheets take `hidden` too; a sheet's bar is never transparent. Browsers ignore the attribute.
 
 ## Sheets and full-screen pages
 

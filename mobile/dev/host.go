@@ -103,7 +103,7 @@ func (h *Host) propsFor(b *Bundle) string {
 
 // options are the bridge's options for a bundle.
 func (h *Host) options(b *Bundle) mobile.Options {
-	return mobile.Options{CSS: b.CSS, Engine: func() (mobile.Engine, error) {
+	return mobile.Options{CSS: b.CSS, Appearance: b.Appearance, Tint: b.Tint, Navbar: b.Navbar, Engine: func() (mobile.Engine, error) {
 		e, err := NewEngine(b.JS, b.Map, func(level, msg string) {
 			h.client.Log(LogEntry{Level: level, Message: msg})
 		})

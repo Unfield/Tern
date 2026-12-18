@@ -1139,7 +1139,7 @@ func (a *App) SetPreferences(p Preferences) []Patch {
 			a.rt.push(hostEvent{Kind: "media"})
 		}
 		for _, sc := range a.screens {
-			sc.live = a.newLive()
+			sc.live = a.newLive(sc)
 			sc.dirty = true
 		}
 	}

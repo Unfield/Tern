@@ -209,6 +209,10 @@ type Media struct {
 	// and with it rem, em and percentages, as a browser does for a page
 	// that follows the system's text size. Fonts in px stay as they are.
 	TextScale float64
+	// SafeArea is what env(safe-area-inset-top), -right, -bottom and
+	// -left are, in CSS pixels: the parts of the viewport that bars or
+	// the screen's edges cover. Zero is none, as in most browsers.
+	SafeArea [4]float64
 }
 
 // MatchMedia reports whether a media query list, such as
@@ -322,7 +326,7 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 	if lv.pseudo == nil && len(lv.css.pseudo) > 0 {
 		lv.pseudo = map[pseudoKey]pseudoStyle{}
 	}
-	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, pseudo: lv.pseudo, viewport: vp, svg: true}
+	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, pseudo: lv.pseudo, viewport: vp, safeArea: lv.css.media.SafeArea, svg: true}
 	b := &builder{d: d, st: st, live: lv}
 	rb := b.element(root, lv.root)
 	clear(lv.dirty)

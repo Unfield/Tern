@@ -73,3 +73,29 @@ func TestFrameSize(t *testing.T) {
 		t.Errorf("Frame is %d bytes", n)
 	}
 }
+
+// TestEnvSafeArea: env(safe-area-inset-*) is the Media's safe area (0
+// without one), also in shorthands and calc(); another name takes its
+// fallback.
+func TestEnvSafeArea(t *testing.T) {
+	css := `body { margin: 0 } .a { padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left, 3px) } .b { height: calc(env(safe-area-inset-top) + 10px) } .c { height: env(unknown-thing, 7px) }`
+	src := `<html><body><div class="a">x</div><div class="b"></div><div class="c"></div></body></html>`
+	var h0 float64
+	for _, top := range []float64{0, 91} {
+		lv := NewLiveMedia(css, "", mustFonts(t), Media{Width: 390, Height: 800, SafeArea: [4]float64{top, 0, 0, 0}})
+		f := lv.Lay(liveDoc(t, src), 390, 800)
+		body := f.Kids[0].Frame
+		a, b, c := body.Kids[0].Frame, body.Kids[1].Frame, body.Kids[2].Frame
+		if got := b.H; got != top+10 {
+			t.Errorf("top %v: calc height %v", top, got)
+		}
+		if c.H != 7 {
+			t.Errorf("fallback height %v", c.H)
+		}
+		if top == 0 {
+			h0 = a.H
+		} else if a.H != h0+top {
+			t.Errorf("top %v: padded box %v high, %v without", top, a.H, h0)
+		}
+	}
+}

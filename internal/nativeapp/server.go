@@ -44,6 +44,15 @@ func (s *Server) SetApp(name, server string) {
 	s.bundle.Name, s.bundle.Server = name, server
 }
 
+// SetLook sets the app's appearance, tint and navigation bar (tern.json's
+// mobile.appearance, mobile.tint and mobile.navbar), which the dev host
+// gets with the bundle.
+func (s *Server) SetLook(appearance, tint, navbar string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.bundle.Appearance, s.bundle.Tint, s.bundle.Navbar = appearance, tint, navbar
+}
+
 // Building notes that a build started, for the reload's time.
 func (s *Server) Building() {
 	s.mu.Lock()

@@ -81,6 +81,9 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth`. See [Launch screen](#launch-screen). |
 | `orientation` | `portrait` (the default), `landscape` or `all`. |
 | `dir` | The app's direction: `ltr` (the default), `rtl`, or `auto`, right to left when the phone's first language is written right to left (Arabic, Hebrew, Persian, Urdu and others). Every screen's `<html>` gets `dir="rtl"`, and the host mirrors its bars. See [Right to left](styling.md#right-to-left). |
+| `appearance` | `system` (the default) follows the phone's light or dark setting; `dark` or `light` keeps the app in that one whatever the phone says. The bars, the status bar, alerts, sheets, menus and the controls take it, and `prefers-color-scheme` in the app's CSS always answers it. See [Dark mode](styling.md#dark-mode). |
+| `tint` | The app's accent color, a CSS hex color (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), such as `#8b7cff`: bar buttons, the back arrow, the selected tab, and the accent of the system's controls and menus. Default: the platform's (blue on iOS, the host's accent on Android). |
+| `navbar` | An app with pages only: the navigation bar's default for every screen, `visible` (the default), `hidden` or `transparent`. A screen changes it with `data-native-navbar`. See [The navigation bar](navigation.md#the-navigation-bar). |
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
 | `offlineBanner` | An app with pages only: `false` leaves out the banner a screen shows when its data came from the cache because the server couldn't be reached. Default: `true`. See [When the server can't be reached](data.md#when-the-server-cant-be-reached). |
 | `crashReports` | A path on the app's server, such as `/native/crashes`: every start posts the reports of earlier crashes there as JSON, and removes those the server took. Default: none; the app reads them with `crashes.pending()`. See [Crash reports](device-apis.md#crash-reports). |
@@ -281,6 +284,8 @@ tern.json: mobile.icon "assets/icon.png": 512×512 pixels: an icon must be at le
 tern.json: mobile.server "example.com": use an http or https URL, such as https://example.com
 tern.json: mobile.tabs[1]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}
 tern.json: mobile.orientation "up": use portrait, landscape or all
+tern.json: mobile.appearance "night": use system, dark or light
+tern.json: mobile.tint "violet": use a hex color such as #8b7cff
 tern.json: mobile.ios.deploymentTarget "16.4": Tern Native needs iOS 17.0 or newer; leave it out, or raise it
 tern.json: mobile.splash.background "blue": use a color such as #ffffff
 tern.json: mobile.ios.info.CFBundleVersion: Tern sets it; use mobile.build

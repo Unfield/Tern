@@ -64,7 +64,8 @@
 	<title>Vault</title>
 </svelte:head>
 
-<h1>Vault</h1>
+<!-- Natively, no navigation bar: the page starts under the status bar and shows its own heading. -->
+<h1 data-native-navbar="hidden">Vault</h1>
 
 {#if status}
 	<p class="meta">

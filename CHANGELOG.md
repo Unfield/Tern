@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: `mobile.appearance` in tern.json, `system` (the default, as before), `dark` or `light`. A forced appearance holds whatever the phone's setting: `prefers-color-scheme` and `matchMedia` answer it, the user agent's styles follow it, and the navigation bar, tab bar, status bar, alerts, action sheets, sheets, context menus and system controls take it (`UIUserInterfaceStyle` and the window's style on iOS; the app's night mode through `UiModeManager` on Android 12 and later, a configuration override on Android 11, and a dark or light theme). A dark app on a light phone no longer shows a black large title on a dark background. See [Dark mode](docs/native/styling.md#dark-mode).
+- Tern Native: `mobile.tint`, a hex color, for bar buttons, the back arrow, the selected tab and the accent of system controls and menus.
+- Tern Native: `data-native-navbar="hidden"` or `"transparent"` (and `"visible"`) on an element of a screen, and `mobile.navbar` for every screen's default. A hidden bar leaves the page under the status bar, with the back swipe on iOS and Back on Android still working; a transparent one shows only the back button and bar items over the page, which runs underneath it. Either way the page's first `<h1>` stays in the page instead of becoming the large title. The bar slides in and out with pushes and pops. See [The navigation bar](docs/native/navigation.md#the-navigation-bar).
+- Tern Native: `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left` in CSS, also inside `calc()`: how far the status bar and a transparent bar reach into the page.
+- `examples/native-offline`: a violet tint, a Vault tab without a navigation bar, and an About tab with a hero and a gradient pill under a transparent bar.
+
 ### Fixed
 
 - Tern Native on iOS: a `linear-gradient()` with an angle on a box that isn't square drew the wrong band of colors. Core Animation spreads a gradient over the unit square and stretches it to the box, which tilts the bands: `linear-gradient(135deg, #8b7cff, #3dd6c6)` on a wide, flat pill ran almost top to bottom and showed only its washed-out middle. The end point now accounts for the stretch, so the pill goes from violet at the left to turquoise at the right, as in a browser. Android drew it right already.

@@ -210,13 +210,14 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 - `rem`, `em` and percentage font sizes follow the phone's text size setting, between 0.8 and 2 times the default; `px` sizes don't. A change while the app runs lays every screen out again (see [Accessibility](accessibility.md#text-size)).
 - `calc()` adds or subtracts two lengths that resolve to points (`calc(2rem + 4px)`), or is a single value; in `top`, `right`, `bottom` and `left` it adds or subtracts any number of terms, percentages included. Multiplication and division are not supported.
 - `min()`, `max()` and `clamp()`; `var()` with fallbacks, also holding a shorthand's value; `inherit`, `initial` and `unset`.
+- `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`, also inside `calc()`: how far the status bar and a transparent navigation bar reach into the page (see [The navigation bar](navigation.md#the-navigation-bar)). Other `env()` names take their fallback.
 - `width: fit-content`, `min-content` and `max-content` are treated as `auto`.
 
 ## Boxes
 
 - `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height.
 - `border-radius` per corner, in lengths or percentages.
-- `background-color`, and `background` or `background-image` with one `linear-gradient()` or `radial-gradient()` (angles, `to` sides and corners, color stops with positions, `circle`/`ellipse` with sizes and `at` positions), drawn over the color. A repeating gradient or one with a `background-size` (a pattern, such as hairline grid lines) isn't drawn; with several layers, the first gradient is. Background images (`url()`) are not supported.
+- `background-color`, and `background` or `background-image` with one `linear-gradient()` or `radial-gradient()` (angles, `to` sides and corners, color stops with positions, `circle`/`ellipse` with sizes and `at` positions), drawn over the color. A linear gradient's angle is measured as in a browser, whatever the box's shape: `135deg` on a wide, flat pill runs from the left end to the right one. A repeating gradient or one with a `background-size` (a pattern, such as hairline grid lines) isn't drawn; with several layers, the first gradient is. Background images (`url()`) are not supported.
 - `outline`, `outline-width`, `outline-style`, `outline-color` and `outline-offset`: a solid line outside the border that follows its corners, whatever the style.
 - `aspect-ratio` sizes boxes and images whose height (or width) is `auto`; flex and grid content aligns in that height. A box grows taller than its ratio when its content needs it and it doesn't clip.
 - `opacity` and `visibility: hidden`.
@@ -288,6 +289,10 @@ The app follows the phone's appearance. When the phone switches, the host tells 
 An app whose CSS has no `prefers-color-scheme: dark` rule stays light, bars included, as such a page does in a browser: a dark bar over a page that stays light would show white titles on a light background. With a dark rule, the user agent's styles turn dark too: light text, and dark fields and buttons.
 
 Tern UI's theme has dark rules, so an app styled with it follows the phone without more work. Set `data-theme` on `<html>` if the app has its own switch, as on the web.
+
+An app with a design of one appearance sets `mobile.appearance` in `tern.json` to `dark` or `light` (see [App config](app-config.md#keys)). The app then keeps it whatever the phone's setting: `prefers-color-scheme` in its CSS and in `matchMedia` always answers it, the user agent's styles follow it (with `dark`, also in an app without dark rules), and the bars, the status bar, alerts, action sheets, sheets, menus and the system's controls (switches, sliders, date pickers, select menus, fields) take it. On iOS, the keyboard does too; on Android, the keyboard app picks its own colors, usually the phone's. The default, `system`, follows the phone as above.
+
+`mobile.tint` sets the app's accent color, such as `"#8b7cff"`: bar buttons, the back arrow, the selected tab, and the accent of the system's controls and menus. A page's own colors don't change.
 
 ## Fonts
 

@@ -76,6 +76,20 @@ type Config struct {
 	// (Arabic, Hebrew, Persian, Urdu and others). The app can change it
 	// with document.documentElement.dir.
 	Dir string `json:"dir"`
+	// Appearance is the app's light or dark style: system (the default)
+	// follows the phone; dark or light keep the app in that style, its
+	// bars, controls, keyboard and alerts included, and
+	// prefers-color-scheme matches it.
+	Appearance string `json:"appearance"`
+	// Tint is the color of the bars' buttons, the back arrow, the
+	// selected tab and the system controls' accent, as a CSS hex color
+	// (#rgb, #rgba, #rrggbb or #rrggbbaa). Default: the platform's.
+	Tint string `json:"tint"`
+	// Navbar is every screen's navigation bar: visible (the default, a
+	// bar with the screen's title), hidden (none; the page starts under
+	// the status bar) or transparent (no background or title, the page
+	// runs under it). data-native-navbar overrides it for a screen.
+	Navbar string `json:"navbar"`
 	// Tabs, for an app with pages, make it a tab bar: each tab is a
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
@@ -429,6 +443,12 @@ func LoadConfig(root string) (Config, error) {
 	if c.IOS.DeploymentTarget == "" {
 		c.IOS.DeploymentTarget = MinIOS
 	}
+	if c.Appearance == "" {
+		c.Appearance = "system"
+	}
+	if c.Navbar == "" {
+		c.Navbar = "visible"
+	}
 	if c.Orientation == "" {
 		c.Orientation = "portrait"
 	}
@@ -453,6 +473,7 @@ func explainJSON(err error) error {
 var (
 	versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
 	colorRe   = regexp.MustCompile(`^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
+	tintRe    = regexp.MustCompile(`^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	javaIDRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 	permRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 	modRe     = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
@@ -533,6 +554,19 @@ func (c *Config) check(dir string) error {
 	case "", "ltr", "rtl", "auto":
 	default:
 		return fmt.Errorf("tern.json: mobile.dir %q: use ltr, rtl or auto", c.Dir)
+	}
+	switch c.Appearance {
+	case "system", "dark", "light":
+	default:
+		return fmt.Errorf("tern.json: mobile.appearance %q: use system, dark or light", c.Appearance)
+	}
+	switch c.Navbar {
+	case "visible", "hidden", "transparent":
+	default:
+		return fmt.Errorf("tern.json: mobile.navbar %q: use visible, hidden or transparent", c.Navbar)
+	}
+	if c.Tint != "" && !tintRe.MatchString(c.Tint) {
+		return fmt.Errorf("tern.json: mobile.tint %q: use a hex color such as #8b7cff", c.Tint)
 	}
 	switch c.Orientation {
 	case "portrait", "landscape", "all":

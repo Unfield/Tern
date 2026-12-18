@@ -141,7 +141,7 @@ public struct Patch: Decodable {
 
 /// TernHostController shows a Tern Native app. Start it with props, the
 /// JSON its root component gets.
-open class TernHostController: UIViewController, UINavigationControllerDelegate, UITabBarControllerDelegate, UIAdaptivePresentationControllerDelegate {
+open class TernHostController: UIViewController, UINavigationControllerDelegate, UITabBarControllerDelegate, UIAdaptivePresentationControllerDelegate, UIGestureRecognizerDelegate {
     /// The navigation stack: the first tab's, with tabs.
     public let nav = UINavigationController()
     /// The tab bar, when the app has tabs, and a navigation stack for each.
@@ -230,6 +230,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         // which, in a scheme patch); until then, the phone's.
         view.backgroundColor = .systemBackground
         nav.delegate = self
+        watchBackSwipe(nav)
         nav.navigationBar.prefersLargeTitles = true
         placeholder.host = self
         placeholder.navigationItem.largeTitleDisplayMode = .always
@@ -251,7 +252,12 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let area = placeholder.contentArea
         guard area.width > 0, area.height > 0 else { return }
         started = true
+        largeBarTop = placeholder.view.safeAreaInsets.top
         watchScheme()
+        // Until a transparent bar's screen says, the status bar and a
+        // bar's usual height.
+        safeTopSent = view.safeAreaInsets.top + 44
+        _ = TernnativeSetSafeArea(Double(safeTopSent), 0, 0, 0)
         start(area)
     }
 
@@ -329,6 +335,39 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             tb.view.semanticContentAttribute = a
             tb.tabBar.semanticContentAttribute = a
         }
+    }
+
+    /// The app's tint (mobile.tint), nil for the system's.
+    private(set) var tint: UIColor?
+
+    /// useLook applies the app's appearance and tint (a look patch). An
+    /// app that keeps one appearance (mobile.appearance dark or light)
+    /// sets it on the window, so that what UIKit shows outside the host's
+    /// views (the keyboard, alerts, action sheets, menus, presented
+    /// sheets) has it too; a built app also has it in its Info.plist
+    /// (UIUserInterfaceStyle), from the launch screen on. The tint is
+    /// the window's: bar buttons, the back arrow, the selected tab, and
+    /// the controls that use the tint (sliders, date pickers, carets,
+    /// checkboxes, alert buttons).
+    private func useLook(_ appearance: String, _ hex: String) {
+        guard let window = view.window else { return }
+        let style: UIUserInterfaceStyle = appearance == "dark" ? .dark : appearance == "light" ? .light : .unspecified
+        if window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
+        let t = hex.isEmpty ? nil : Self.hexColor(hex)
+        if t != tint {
+            tint = t
+            window.tintColor = t
+            for nc in [nav] + navs + modals.map({ $0.nav }) { nc.navigationBar.tintColor = t }
+            for sc in screens.values { sc.retint() }
+        }
+    }
+
+    /// hexColor reads #rrggbbaa.
+    static func hexColor(_ hex: String) -> UIColor? {
+        let h = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard h.count == 8, let v = UInt64(h, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((v >> 24) & 0xff) / 255, green: CGFloat((v >> 16) & 0xff) / 255,
+                       blue: CGFloat((v >> 8) & 0xff) / 255, alpha: CGFloat(v & 0xff) / 255)
     }
 
     /// useScheme shows the bars, the status bar and the controls in the
@@ -731,18 +770,88 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         apply(out)
     }
 
+    /// barHidden reports whether a stack of depth screens with top on top
+    /// shows no navigation bar: top says so (data-native-navbar="hidden"),
+    /// or it is a stack's only screen and has nothing to show in one.
+    private func barHidden(_ top: TernScreen, in depth: Int) -> Bool {
+        top.navbar == "hidden" || (depth == 1 && top.navbar == "" && (top.navigationItem.title ?? "").isEmpty)
+    }
+
+    public func navigationController(_ nc: UINavigationController, willShow vc: UIViewController, animated: Bool) {
+        // A pop by the back button or the swipe: the bar of the screen
+        // that comes back comes (or goes) with it, following the finger.
+        // The back swipe's recognizers exist once the stack's view does.
+        watchBackSwipe(nc)
+        guard let s = vc as? TernScreen, s.id != 0 else { return }
+        let hide = modals.contains(where: { $0.nav === nc }) ? s.navbar == "hidden" : barHidden(s, in: nc.viewControllers.count)
+        if nc.isNavigationBarHidden != hide { nc.setNavigationBarHidden(hide, animated: animated) }
+    }
+
+    /// The back swipe works on a screen without a bar too, which UIKit
+    /// turns off when the bar is hidden unless the gesture asks here.
+    public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let nc = ([nav] + navs + modals.map { $0.nav }).first(where: { Self.backSwipes($0).contains { $0 === g } }) else { return true }
+        return nc.viewControllers.count > 1 && nc.transitionCoordinator == nil
+    }
+
+    /// watchBackSwipe makes the host the back swipe's delegate.
+    private static func backSwipes(_ nc: UINavigationController) -> [UIGestureRecognizer] {
+        var out = [nc.interactivePopGestureRecognizer].compactMap { $0 }
+        if #available(iOS 26.0, *), let g = nc.interactiveContentPopGestureRecognizer { out.append(g) }
+        return out
+    }
+
+    private func watchBackSwipe(_ nc: UINavigationController) {
+        for g in Self.backSwipes(nc) where g.delegate !== self { g.delegate = self }
+        nc.navigationBar.tintColor = tint
+    }
+
+    /// The height a screen without a bar, or with a transparent one,
+    /// gains for its page (the large title's bar, and the status bar),
+    /// the room applied to the viewport, and env(safe-area-inset-top) as
+    /// Go was told.
+    private var largeBarTop: CGFloat = 0
+    private var navRoomApplied: CGFloat = 0
+    private var safeTopSent: CGFloat = -1
+
+    /// navRoom gives the page of the screen on top the room its bar
+    /// leaves: the bar's under data-native-navbar="hidden", and the
+    /// status bar's too under a transparent one, which the page runs
+    /// under.
+    private func navRoom(_ navbar: String) {
+        guard started, largeBarTop > 0 else { return }
+        let status = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
+        let room: CGFloat = navbar == "hidden" ? max(0, largeBarTop - status) : navbar == "transparent" ? largeBarTop : 0
+        guard abs(room - navRoomApplied) > 0.5 else { return }
+        viewport.height += room - navRoomApplied
+        navRoomApplied = room
+        apply(TernnativeResize(Double(viewport.width), Double(viewport.height)))
+    }
+
+    /// safeAreaChanged tells Go how much of a page under a transparent bar
+    /// the status bar and the bar cover: env(safe-area-inset-top).
+    func safeAreaChanged(_ top: CGFloat) {
+        guard started, abs(top - safeTopSent) > 0.5 else { return }
+        safeTopSent = top
+        let n = apply(TernnativeSetSafeArea(Double(top), 0, 0, 0))
+        if verbose { log(String(format: "safe area top %.0f: %d patches", top, n)) }
+    }
+
     /// syncStack shows each tab's screens in order, pushing or popping.
     private func syncStack(animated: Bool) {
         for (tab, nc) in navs.enumerated() {
             let vcs: [UIViewController] = order.compactMap { screens[$0] }.filter { $0.tabIndex == tab }
             guard !vcs.isEmpty else { continue }
             for (i, vc) in vcs.enumerated() {
-                vc.navigationItem.largeTitleDisplayMode = i == 0 ? .always : .never
+                vc.navigationItem.largeTitleDisplayMode = i == 0 && (vc as? TernScreen)?.navbar == "" ? .always : .never
             }
-            if differs(nc, vcs) { nc.setViewControllers(vcs, animated: animated && tab == activeTab && modals.isEmpty) }
+            let move = animated && tab == activeTab && modals.isEmpty
+            if differs(nc, vcs) { nc.setViewControllers(vcs, animated: move) }
             let top = vcs.last as! TernScreen
-            let bare = vcs.count == 1 && (top.navigationItem.title ?? "").isEmpty
-            if nc.isNavigationBarHidden != bare { nc.setNavigationBarHidden(bare, animated: false) }
+            let hide = barHidden(top, in: vcs.count)
+            // Together with the push or pop, as UIKit animates a bar
+            // that comes or goes between two screens.
+            if nc.isNavigationBarHidden != hide { nc.setNavigationBarHidden(hide, animated: move) }
         }
         // Presented stacks: each is presented from the one under it once
         // it has a screen. A full-screen one's first screen has a close
@@ -757,6 +866,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             }
             let shown = m.nav.presentingViewController != nil
             if differs(m.nav, vcs) { m.nav.setViewControllers(vcs, animated: animated && shown && i == modals.count - 1) }
+            let hide = vcs.last?.navbar == "hidden"
+            if m.nav.isNavigationBarHidden != hide { m.nav.setNavigationBarHidden(hide, animated: animated && shown) }
             if !shown && m.nav.presentingViewController == nil && from.presentedViewController == nil {
                 from.present(m.nav, animated: animated)
             }
@@ -768,6 +879,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private func present(_ index: Int, _ style: String) {
         let nc = UINavigationController()
         nc.delegate = self
+        watchBackSwipe(nc)
         nc.modalPresentationStyle = style == "fullscreen" ? .fullScreen : .pageSheet
         nc.presentationController?.delegate = self
         if rtl {
@@ -826,6 +938,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         while navs.count < tabs.count {
             let nc = UINavigationController()
             nc.delegate = self
+            watchBackSwipe(nc)
             nc.navigationBar.prefersLargeTitles = true
             let ph = TernScreen(id: 0)
             ph.host = self
@@ -954,6 +1067,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 stack = true
             case "url":
                 if let id = p.s { screens[id]?.url = p.url ?? "" }
+            case "look":
+                useLook(p.type ?? "system", p.title ?? "")
             case "scheme":
                 useScheme(p.title ?? "light")
             case "dir":
@@ -974,6 +1089,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 stack = true
             case "dismiss":
                 dismiss(p.tab ?? 0, animated: shown)
+            case "navbar":
+                guard let id = p.s, let sc = screens[id] else { continue }
+                sc.navbar = p.type ?? ""
+                stack = true
             case "tabbar":
                 guard let id = p.s else { continue }
                 if p.type == "hidden" { noTabs.insert(id) } else { noTabs.remove(id) }
@@ -1023,6 +1142,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         }
         let tabTop = order.reversed().first { screens[$0]?.tabIndex == activeTab }
         hideTabs(tabTop.map { noTabs.contains($0) } ?? false, animated: shown && !reset)
+        navRoom(topScreen?.navbar ?? "")
         for s in screens.values { s.trapModal() }
         if !shown, !order.isEmpty {
             shown = true
@@ -1254,6 +1374,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     var closes = false {
         didSet { if closes != oldValue { showBar(barSpec, force: true) } }
     }
+    /// The screen's navigation bar (data-native-navbar, mobile.navbar):
+    /// "" a bar with its title, "hidden" none, "transparent" a bar
+    /// without background or title over the page.
+    var navbar = "" {
+        didSet { if navbar != oldValue { applyNavbar() } }
+    }
+    /// How much of the page the keyboard covers.
+    private var keyboardOverlap: CGFloat = 0
     public let scroll: UIScrollView = TernPageScroll()
     public let page = UIView()
     public internal(set) var views: [String: UIView] = [:]
@@ -1291,12 +1419,67 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         scroll.keyboardDismissMode = .interactive
         scroll.contentInsetAdjustmentBehavior = .always
         scroll.delegate = self
+        insets()
         scroll.addSubview(page)
         view.addSubview(scroll)
         setContentScrollView(scroll, for: .top)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
             name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// applyNavbar shows the bar as the screen says. A transparent bar has
+    /// no background, shadow or title, and the page starts at the top of
+    /// the screen, under the bar and the status bar.
+    func applyNavbar() {
+        if navbar == "transparent" {
+            let a = UINavigationBarAppearance()
+            a.configureWithTransparentBackground()
+            a.titleTextAttributes = [.foregroundColor: UIColor.clear]
+            a.largeTitleTextAttributes = [.foregroundColor: UIColor.clear]
+            navigationItem.standardAppearance = a
+            navigationItem.scrollEdgeAppearance = a
+            navigationItem.compactAppearance = a
+            navigationItem.compactScrollEdgeAppearance = a
+            navigationItem.largeTitleDisplayMode = .never
+        } else {
+            navigationItem.standardAppearance = nil
+            navigationItem.scrollEdgeAppearance = nil
+            navigationItem.compactAppearance = nil
+            navigationItem.compactScrollEdgeAppearance = nil
+        }
+        if isViewLoaded {
+            insets()
+            if navbar == "transparent", view.window != nil { host?.safeAreaChanged(view.safeAreaInsets.top) }
+        }
+    }
+
+    /// insets keeps the page clear of the bars and the keyboard: UIKit's
+    /// safe area, except under a transparent bar, where the page starts
+    /// at the top and only the bottom is kept clear.
+    func insets() {
+        if navbar == "transparent" {
+            if scroll.contentInsetAdjustmentBehavior != .never {
+                // The offset was below the bar's inset: the page's top
+                // goes to the screen's.
+                let atTop = scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 0.5
+                scroll.contentInsetAdjustmentBehavior = .never
+                if atTop { scroll.contentOffset.y = 0 }
+            }
+            if #available(iOS 26.0, *) { scroll.topEdgeEffect.isHidden = true }
+            let bottom = view.safeAreaInsets.bottom + keyboardOverlap
+            scroll.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
+            scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: bottom, right: 0)
+        } else {
+            if scroll.contentInsetAdjustmentBehavior != .always {
+                let atTop = scroll.contentOffset.y <= 0.5
+                scroll.contentInsetAdjustmentBehavior = .always
+                if atTop { scroll.contentOffset.y = -scroll.adjustedContentInset.top }
+            }
+            if #available(iOS 26.0, *) { scroll.topEdgeEffect.isHidden = false }
+            scroll.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: keyboardOverlap, right: 0)
+            scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0, left: 0, bottom: keyboardOverlap, right: 0)
+        }
     }
 
     /// The area layout fills: the safe area's width, and its height.
@@ -1306,6 +1489,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     open override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        if navbar == "transparent" {
+            insets()
+            host?.safeAreaChanged(view.safeAreaInsets.top)
+        }
         host?.screenResized(self)
     }
 
@@ -1454,6 +1641,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// showBar puts the page's bar items (data-native-bar) into the
     /// navigation bar: buttons, and menus of them.
+    /// retint shows the bar items again in the app's tint.
+    func retint() { showBar(barSpec, force: true) }
+
     func showBar(_ items: [BarSpec], force: Bool = false) {
         guard force || items != barSpec else { return }
         barSpec = items
@@ -1470,12 +1660,16 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             if let sub = it.items, !sub.isEmpty {
                 let b = UIBarButtonItem(image: image(it.i) ?? UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(action)))
                 b.accessibilityLabel = it.s
+                b.tintColor = host?.tint
                 return b
             }
             let a = action(it)
             let b = image(it.i) != nil ? UIBarButtonItem(image: image(it.i), primaryAction: a) : UIBarButtonItem(title: it.s, primaryAction: a)
             b.accessibilityLabel = it.s
             b.isEnabled = it.off != true
+            // The app's tint (mobile.tint): iOS 26's glass bar items
+            // don't take the window's.
+            b.tintColor = host?.tint
             return b
         }
         var lead = items.filter { $0.lead == true }.map(button)
@@ -1542,8 +1736,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, view.window != nil else { return }
         let local = view.convert(end, from: nil)
         let overlap = max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
-        scroll.contentInset.bottom = overlap
-        scroll.verticalScrollIndicatorInsets.bottom = overlap
+        keyboardOverlap = overlap
+        insets()
         host?.keyboardChanged(self, overlap)
     }
 

@@ -33,6 +33,13 @@
 	<title>About</title>
 </svelte:head>
 
+<!-- Natively, the page runs under a transparent navigation bar; the hero
+     with a gradient pill shows only in the app (display-mode: native). -->
+<div class="hero" data-native-navbar="transparent">
+	<p class="kicker">Offline Notes</p>
+	<button class="pill">Gradient pill</button>
+</div>
+
 <h1>About</h1>
 
 <p>Offline Notes is a Tern app with pages and no Go code: Tern Native renders each page on the device, without asking a server, so it works without a network and on its first start.</p>
@@ -48,6 +55,32 @@
 {#if signIn}<p>{signIn}</p>{/if}
 
 <style>
+	.hero {
+		display: none;
+	}
+	@media (display-mode: native) {
+		.hero {
+			display: block;
+			margin: -1rem -1rem 0;
+			padding: calc(env(safe-area-inset-top) + 12px) 16px 20px;
+			background: linear-gradient(180deg, #1b1830, #2c2550);
+		}
+		.kicker {
+			margin: 0 0 12px;
+			color: #d8d3ff;
+			font-size: 15px;
+		}
+		.hero .pill {
+			display: block;
+			width: 100%;
+			padding: 16px 20px;
+			margin: 0;
+			background: linear-gradient(135deg, #8b7cff, #3dd6c6);
+			border-radius: 999px;
+			color: white;
+			font-weight: 600;
+		}
+	}
 	.meta {
 		color: #6e6e73;
 	}

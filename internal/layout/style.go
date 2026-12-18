@@ -329,6 +329,9 @@ type styler struct {
 	rootFont   float64
 	// viewport, in points, resolves vw and vh; zero leaves them unknown.
 	viewport Size
+	// safeArea is env(safe-area-inset-*): top, right, bottom, left, in
+	// CSS pixels (Media.SafeArea).
+	safeArea [4]float64
 	// cache, if not nil, keeps computed styles between layouts of a live
 	// tree (LayoutTree): an element whose parent style and attributes are
 	// the same gets the same style.
@@ -586,9 +589,12 @@ func (st *styler) computeFor(n *html.Node, parent *style, el string) (*style, st
 		if strings.HasPrefix(d.name, "--") {
 			continue
 		}
-		if strings.Contains(d.value, "var(") {
+		if strings.Contains(d.value, "var(") || strings.Contains(d.value, "env(") {
 			v, ok := resolveVars(d.value, s.vars, 0)
 			if !ok {
+				continue
+			}
+			if v, ok = resolveEnv(v, st.safeArea); !ok {
 				continue
 			}
 			// A var() can hold a shorthand's value.
@@ -681,6 +687,36 @@ func resolveVars(v string, vars map[string]string, depth int) (string, bool) {
 		}
 		val, ok = resolveVars(val, vars, depth+1)
 		if !ok {
+			return "", false
+		}
+		v = v[:i] + val + v[end+1:]
+	}
+}
+
+// envInsets are env()'s safe-area-inset names, in SafeArea's order.
+var envInsets = []string{"safe-area-inset-top", "safe-area-inset-right", "safe-area-inset-bottom", "safe-area-inset-left"}
+
+// resolveEnv substitutes env(name, fallback): the safe area's insets
+// (top, right, bottom, left, in CSS pixels; 0 where there are none, as
+// in a browser), else the fallback.
+func resolveEnv(v string, safe [4]float64) (string, bool) {
+	for {
+		i := strings.Index(v, "env(")
+		if i < 0 {
+			return v, true
+		}
+		end := matchParen(v, i+3)
+		if end < 0 {
+			return "", false
+		}
+		name, fallback, hasFallback := strings.Cut(v[i+4:end], ",")
+		name = strings.ToLower(strings.TrimSpace(name))
+		var val string
+		if k := slices.Index(envInsets, name); k >= 0 {
+			val = strconv.FormatFloat(safe[k], 'f', -1, 64) + "px"
+		} else if hasFallback {
+			val = strings.TrimSpace(fallback)
+		} else {
 			return "", false
 		}
 		v = v[:i] + val + v[end+1:]

@@ -161,6 +161,7 @@ func Dev(ctx context.Context, o DevOptions) error {
 		o.Server = "http://" + host + ":5173"
 	}
 	srv.SetApp(c.Name, strings.TrimRight(o.Server, "/"))
+	srv.SetLook(c.Appearance, c.Tint, c.Navbar)
 	var ln net.Listener
 	if !o.BuildOnly {
 		ln, err = net.Listen("tcp", net.JoinHostPort(addr, strconv.Itoa(o.Port)))

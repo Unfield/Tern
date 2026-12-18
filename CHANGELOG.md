@@ -16,8 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - `crypto.getRandomValues` in the server renderer and Tern Native throws `TypeMismatchError` for arrays that aren't integer typed arrays and `QuotaExceededError` above 65536 bytes, as browsers do, and never falls back to `Math.random`: without the engine's secure source it throws.
-
 - `TimePicker`: the hour and minute columns have no scrollbars; a fade at their edges shows there is more to scroll.
+
+### Fixed
+
+- Compiled JavaScript (the server's native renderer and Tern Native release builds): `JSON.stringify` of a Proxy of an array, such as a Svelte `$state` array, wrote an object (`{"0":…}`) instead of an array. Saving a `$state` list to `localStorage` lost it as a list.
 
 ## [1.41.0] - 2026-12-18
 

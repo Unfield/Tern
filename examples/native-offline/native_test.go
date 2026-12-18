@@ -28,7 +28,12 @@ func TestNative(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the native bundle")
 	}
-	n := start(t, quickJS(t, nativeBundle(t)))
+	nativeWalk(t, start(t, quickJS(t, nativeBundle(t))))
+}
+
+// nativeWalk is TestNative's walk, which TestNativeCompiled repeats with
+// the compiled bundle.
+func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("No notes yet.")
 	n.title("Notes")
 
@@ -48,10 +53,13 @@ func TestNative(t *testing.T) {
 	n.shows("/notes/id.param")
 	n.shows(id)
 
-	// Back: the list has the note.
+	// Back: the list has the note, and the field is empty again.
 	n.rec(n.bridge.Back(home))
 	n.settle()
 	n.shows("Milk")
+	if strings.Contains(n.texts(), "No notes yet.") {
+		t.Fatalf("the list after back: %s", n.texts())
+	}
 
 	// The other tab, opened the first time it is shown.
 	n.rec(n.bridge.SelectTab(1))

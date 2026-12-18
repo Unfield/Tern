@@ -34,7 +34,7 @@ class Notes {
 		this.save();
 	}
 
-	get(id: string): Note | undefined {
+	byId(id: string): Note | undefined {
 		return this.list.find((n) => n.id === id);
 	}
 

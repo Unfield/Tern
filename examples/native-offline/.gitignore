@@ -5,3 +5,4 @@ tern_native.gen.go
 dist/
 /build/
 .DS_Store
+/internal/nativebundle/

@@ -2,7 +2,7 @@
 	import { goto, page } from '@ternkit/tern';
 	import { notes } from '../../../lib/notes.svelte';
 
-	const note = $derived(notes.get(page.params.id ?? ''));
+	const note = $derived(notes.byId(page.params.id ?? ''));
 
 	function remove() {
 		notes.remove(page.params.id ?? '');

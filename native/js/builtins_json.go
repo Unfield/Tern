@@ -201,6 +201,33 @@ func (st *stringifier) property(b *strings.Builder, holder *Object, key string, 
 			b.WriteByte(']')
 			return true
 		}
+		if isArray(x) {
+			// A Proxy of an array (Svelte's $state arrays) is an array
+			// too: its length and elements, through its traps.
+			n := lengthOf(x)
+			if n == 0 {
+				b.WriteString("[]")
+				return true
+			}
+			b.WriteByte('[')
+			for i := range n {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				if st.gap != "" {
+					b.WriteString("\n" + st.indent)
+				}
+				k := Itoa(i)
+				if !st.property(b, x, k, x.Get(k)) {
+					b.WriteString("null")
+				}
+			}
+			if st.gap != "" {
+				b.WriteString("\n" + outer)
+			}
+			b.WriteByte(']')
+			return true
+		}
 		keys := st.allow
 		if keys == nil {
 			for _, k := range x.OwnKeys(true, false) {

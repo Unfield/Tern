@@ -18,11 +18,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `@keyframes` animations of `opacity` and transforms play natively, finite or infinite, with `alternate`, delays, fill modes and timing functions; `Progress`'s indeterminate bar moves.
 - Tern Native: `bind:clientWidth`, `clientHeight`, `offsetWidth`, `offsetHeight` and `contentRect` are measured after layout, so Tern UI's charts draw at their real width.
 - examples/shelf: an account page with the user's passkeys, and a passkey button on the sign-in page.
+- Tern Native: crash reports. A Go panic or fatal error (in the app's compiled code or in Tern), an uncaught exception or Swift runtime error in the iOS host and an uncaught exception in the Android host leave a report on the phone: the message, the stack, the app's version and build, the system and the model, and the time. `crashes.pending()` and `crashes.remove()` in `@ternkit/tern/device` read and delete them on the next start (in a browser there are none), and tern.json's `mobile.crashReports` posts them to a path on the app's own server by itself. Reports never go anywhere else. See [Crash reports](docs/native/device-apis.md#crash-reports), which says what a report contains.
+- Tern Native: `tern native test` builds the app, installs it fresh on the Simulator or an Android emulator or phone, and runs the scripts in `tests/native/*.txt` through the host: taps, typing, tabs, going back, and `expect:`/`absent:` checks of what VoiceOver or TalkBack reads. It fails on a failed step, a crash no script asked for, or a timeout, and keeps each script's log and a screenshot. See [Host tests](docs/native/development.md#host-tests).
+- Tern Native: `tern native build -android -abi x86_64` (or `arm64-v8a,x86_64`) builds an APK for the emulator on Intel and AMD machines.
+- CI: the Native hosts workflow runs examples/native-todo, examples/shelf and examples/ui on the iOS Simulator and an Android emulator with `tern native test` on every pull request.
 
 ### Changed
 
 - Tern Native: a deep link opens in the tab it belongs to: a link to a tab's path shows that tab at its first screen, a link under a tab's path (the longest whole-segment prefix; a tab at `/` doesn't count) shows that tab and pushes the page there. Other links are pushed on the tab shown, as before.
 - Tern Native: names from `aria-labelledby` (and descriptions from `aria-describedby`) follow the named element when its text changes.
+- Tern Native: the hosts' script steps (`-TernScript`) try a step that finds nothing again for up to 10 seconds, then log `script: FAIL …` and go on; the last line is `script: done, N failed`. Store builds (`-release`) ignore `-TernScript`, so another Android app can no longer drive a published app through the launch intent's extras.
 - Tern Native: secure storage on Android removes values a backup restored that the new install's Keystore key can't read, so `keys()` lists only values `get` can read. Values still don't survive a reinstall on Android, by design; see [Secure storage](docs/native/modules.md).
 
 ### Fixed

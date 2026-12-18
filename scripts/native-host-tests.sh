@@ -37,8 +37,13 @@ serve() { # serve example port [env]
 	local ex="$1" port="$2"
 	shift 2
 	echo "==> $ex: tern build, serve on :$port"
+	if curl -s -o /dev/null "http://127.0.0.1:$port/"; then
+		echo "port $port is taken: stop what serves it"
+		return 1
+	fi
 	(cd "$repo/examples/$ex" && go tool tern build -o "$work/$ex")
-	(cd "$repo/examples/$ex" && env "$@" PORT="$port" "$work/$ex" >"$work/$ex.log" 2>&1) &
+	# exec: the server is the process killed at the end.
+	(cd "$repo/examples/$ex" && exec env "$@" PORT="$port" "$work/$ex" >"$work/$ex.log" 2>&1) &
 	pids+=($!)
 	for _ in $(seq 1 60); do
 		curl -sf -o /dev/null "http://127.0.0.1:$port/" && return 0

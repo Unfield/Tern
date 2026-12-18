@@ -16,7 +16,7 @@ import java.util.TimeZone;
 import ternnative.Ternnative;
 
 /**
- * Crash reports (docs/native/crash-reports.md): an uncaught exception in
+ * Crash reports (docs/native/device-apis.md, Crash reports): an uncaught exception in
  * the Java host, on any thread, leaves a file in files/tern/crashes, which
  * Go turns into a report at the next start (package mobile's crash.go,
  * which also describes the format). Go's own panics are written by the Go

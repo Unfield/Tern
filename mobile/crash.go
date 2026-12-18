@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// Crash reports (docs/native/crash-reports.md). A crash leaves a file in
+// Crash reports (docs/native/device-apis.md, Crash reports). A crash leaves a file in
 // the app's crash directory (<data dir>/crashes), and the next start
 // turns it into a report the app reads with crashes.pending() and may
 // send to its own server:

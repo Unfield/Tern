@@ -85,7 +85,7 @@ type Config struct {
 	OfflineBanner *bool `json:"offlineBanner"`
 	// CrashReports is a path on the app's server, such as
 	// /native/crashes, that the app posts the reports of earlier crashes
-	// to when it starts, as JSON (docs/native/crash-reports.md). Default:
+	// to when it starts, as JSON (docs/native/device-apis.md, Crash reports). Default:
 	// none; the app can read them with crashes.pending().
 	CrashReports string `json:"crashReports"`
 	// Permissions are the reasons the app gives when it asks the user

@@ -113,8 +113,14 @@ None of this is a feature, and all of it is needed before the label goes.
 - **A real app ported.** An existing app with sign-in, lists, forms and images, moved to Tern Native by its own team. Every gap it hits becomes an item above.
 - **Real phones.** The benchmarks from [Compared with React Native](react-native.md) on a current iPhone and on a real Android phone, including an older, slower one, after the work above has landed.
 - **Real store builds.** An app through TestFlight and a Google Play internal track with `tern native build -release` and `tern native submit`, from a distribution certificate to a build testers install.
-- **Host tests in CI.** The iOS Simulator and an Android emulator run the example apps on every change, and a change that breaks a host fails CI.
-- **Crash reports.** A panic in Go or a crash in a host leaves a report the app can send to its own server on the next start.
+- **Host tests in CI (done).** The Native hosts workflow builds examples/native-todo, examples/shelf and examples/ui for the iOS Simulator and an x86_64 Android emulator and drives them through the hosts with `tern native test`: taps, typing, tabs, navigation, sheets, a form the server checks, and checks of what VoiceOver or TalkBack reads. A failed step or an unasked-for crash fails it. See [Host tests](development.md#host-tests).
+- **Crash reports (done).** A Go panic, an uncaught exception or Swift runtime error in the iOS host, and an uncaught exception in the Android host leave a report; the next start hands it to the app (`crashes.pending()`) or posts it to a path on the app's own server (`mobile.crashReports`). See [Crash reports](device-apis.md#crash-reports).
+
+Left from the two done items:
+
+- The host tests run on pull requests, not as a required check: GitHub's macOS runners can keep the iOS job queued for a long time. The Android job tests x86_64 builds on the emulator; arm64 builds are tested on Apple silicon (the same script on a Mac), not in CI.
+- Script checks read the screen reader's view of the screen; there are no pixel comparisons of native screens, and no step for pickers, menus or the keyboard's return key.
+- Crash reports don't catch bad memory accesses in Swift or native libraries outside Go (`SIGSEGV`, `SIGBUS`: the Go runtime owns those signals), nor the system killing the app for memory or a watchdog. A Swift runtime error's report says `SIGTRAP` without Swift's message. Stacks aren't symbolicated on the phone: an iOS report has the load address for `atos` and the app's dSYM; Android release builds aren't minified, so Java stacks are readable.
 
 ## 6. Stability
 

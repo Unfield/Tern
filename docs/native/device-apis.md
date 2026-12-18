@@ -2,7 +2,7 @@
 
 A Tern Native app reaches the device through the web's own APIs: `navigator.geolocation`, `navigator.clipboard`, `navigator.share`, `<input type="file">`, `localStorage` and the rest. The hosts implement them with each platform's system APIs, so the same component runs unchanged in a browser.
 
-The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, secure storage, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
+The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
 
 ## An example
 
@@ -180,6 +180,88 @@ For secrets such as tokens, use [secure storage](modules.md#secure-storage) inst
 const dark = matchMedia('(prefers-color-scheme: dark)');
 dark.addEventListener('change', (e) => console.log('dark now:', e.matches));
 ```
+
+## Crash reports
+
+When the app crashes, it leaves a report on the phone, and the next start can send it to the app's own server. Nothing goes to Tern or to any other service.
+
+What leaves a report:
+
+- **A Go panic or fatal error**, in the app's compiled code (the Svelte components and the app's JavaScript run as Go) or in Tern's Go code, on any goroutine. The Go runtime writes its crash output, the panic and every goroutine's stack.
+- **A crash in the iOS host**: an uncaught Objective-C exception (its name, reason and stack), a Swift runtime error such as a force unwrap of `nil` or an index out of range (`SIGTRAP`), and `abort()` (`SIGABRT`), with the crashing thread's stack and the app's load address for symbolicating it with its dSYM (`atos -l`).
+- **A crash in the Android host**: an uncaught Java exception on any thread, with its stack.
+
+What doesn't: an exception in the app's JavaScript that it catches or that an event handler throws (that is an error, not a crash: the app keeps running), a bad memory access in Swift or in a native library (the system's crash log and Android's tombstones have those), and a phone that kills the app for memory.
+
+The next start turns the crash into a report, and the app reads it with `crashes.pending()`:
+
+```svelte
+<script>
+  import { crashes } from '@ternkit/tern/device';
+
+  $effect(() => {
+    (async () => {
+      for (const r of await crashes.pending()) {
+        const res = await fetch('/native/crashes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
+        if (res.ok) await crashes.remove(r.id);
+      }
+    })();
+  });
+</script>
+```
+
+Or let the app send them itself: with `"crashReports": "/native/crashes"` in tern.json's `mobile` section, every start posts each pending report as JSON to that path on the app's server (`mobile.server`), with the app's cookies, and removes the ones the server answers with a 2xx status. The rest wait for the next start, so a report made offline isn't lost. The value must be a path on the app's server; tern.json can't name another host.
+
+A route that takes them, as a `server.go` in `src/routes/native/crashes`:
+
+```go
+package crashes
+
+import (
+	"log/slog"
+
+	"github.com/Unfield/Tern/kit"
+)
+
+// A crash can come before anyone signed in.
+var Access = kit.Public
+
+type Report struct {
+	ID      string `json:"id"`
+	Time    string `json:"time"`
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+	Stack   string `json:"stack"`
+	App     string `json:"app"`
+	Version string `json:"version"`
+	Build   string `json:"build"`
+	OS      string `json:"os"`
+	Device  string `json:"device"`
+}
+
+// POST logs a crash of the native app.
+func POST(ctx *kit.Ctx, in Report) (struct{}, error) {
+	slog.Error("native app crashed", "kind", in.Kind, "message", in.Message, "version", in.Version, "os", in.OS, "device", in.Device, "stack", in.Stack)
+	return struct{}{}, nil
+}
+```
+
+In a browser, `crashes.pending()` resolves to an empty list, so the same component runs there.
+
+### What a report contains
+
+| Field | Example |
+|---|---|
+| `id` | `20261218T100405Z-63a1124b`: the time and a random suffix, for `crashes.remove`. |
+| `time` | `2026-12-18T10:04:05Z`, when the app crashed (UTC). |
+| `kind` | `go`, `swift` or `java`. |
+| `message` | `panic: runtime error: index out of range [3] with length 2`, `SIGTRAP`, `java.lang.IllegalStateException: …` |
+| `stack` | The stack trace: every goroutine's for Go (up to 64 KB), the crashing thread's for a host. |
+| `app`, `version`, `build` | The app's name, version and build number when it crashed. |
+| `os` | `iOS 18.2`, `Android 15 (API 35)`. |
+| `device` | The model: `iPhone16,1`, `Google Pixel 8`. |
+
+**Privacy.** A report has no user data unless the code that crashed put some in the message: no view contents, no form values, no cookies, no account, no device or advertising identifier, no location, no IP address (the server sees that of any request). A Go stack lists function names, source paths of the machine that built the app, and arguments as raw machine words; a message such as `panic: bad title "…"` contains whatever the code formatted into it. Reports stay in the app's data directory (`Application Support/tern/crashes` on iOS, `files/tern/crashes` on Android), at most the 20 newest, until the app removes them; uninstalling the app deletes them. If you send them, say so in your privacy policy (App Store privacy labels list crash data under "Diagnostics", Google Play's data safety form under "App info and performance"), and keep them on your server only as long as you need them.
 
 ## Permissions
 

@@ -58,15 +58,41 @@ type Tools struct {
 	Verbose bool
 
 	shim string // a directory with an xcrun that hides a space in Xcode's path
+	bin  string // a directory with gobind, which gomobile bind runs from PATH
+}
+
+// path is PATH for the tools: gobind's directory and the xcrun shim
+// first.
+func (t *Tools) path() string {
+	p := os.Getenv("PATH")
+	for _, d := range []string{t.shim, t.bin} {
+		if d != "" {
+			p = d + string(os.PathListSeparator) + p
+		}
+	}
+	return "PATH=" + p
+}
+
+// buildGobind builds the generated module's gobind into its bin
+// directory: gomobile bind looks for gobind on PATH, and a machine that
+// never ran go install for it (CI) has none.
+func (t *Tools) buildGobind(p *Project) error {
+	bin := filepath.Join(p.Dir, "bin")
+	name := "gobind"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := t.run(p.Dir, "go", "build", "-o", filepath.Join(bin, name), "golang.org/x/mobile/cmd/gobind"); err != nil {
+		return err
+	}
+	t.bin = bin
+	return nil
 }
 
 func (t *Tools) run(dir, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
-	if t.shim != "" {
-		cmd.Env = append(cmd.Env, "PATH="+t.shim+string(os.PathListSeparator)+os.Getenv("PATH"))
-	}
+	cmd.Env = append(os.Environ(), t.path())
 	var out bytes.Buffer
 	if t.Verbose {
 		cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, t.Log), io.MultiWriter(&out, t.Log)
@@ -189,6 +215,9 @@ func (t *Tools) shimXcrun(work string) error {
 // Bind runs gomobile bind on the generated package: Ternnative.xcframework.
 func (t *Tools) Bind(p *Project, target Target, work string) error {
 	if err := t.shimXcrun(work); err != nil {
+		return err
+	}
+	if err := t.buildGobind(p); err != nil {
 		return err
 	}
 	return t.run(p.Dir, "go", "tool", "gomobile", "bind", "-target", target.gomobileTarget(),

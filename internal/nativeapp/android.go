@@ -238,7 +238,7 @@ func spaceFree(dir, prefix string) (string, error) {
 func (t *Tools) runEnv(env []string, dir, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = env
+	cmd.Env = append(append([]string{}, env...), t.path())
 	var out bytes.Buffer
 	if t.Verbose {
 		cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, t.Log), io.MultiWriter(&out, t.Log)
@@ -256,6 +256,9 @@ func (t *Tools) runEnv(env []string, dir, name string, args ...string) error {
 func (t *Tools) BindAndroid(p *Project, sdk *AndroidSDK) (string, error) {
 	aar := filepath.Join(p.Dir, "android", bindPkg+".aar")
 	if err := os.MkdirAll(filepath.Dir(aar), 0o755); err != nil {
+		return "", err
+	}
+	if err := t.buildGobind(p); err != nil {
 		return "", err
 	}
 	// 16 KB pages: Google Play requires them of apps for Android 15 and

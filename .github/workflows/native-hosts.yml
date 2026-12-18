@@ -3,7 +3,7 @@ name: Native hosts
 # Tern Native's host tests: the example apps built as tern native build
 # builds them, installed on the iOS Simulator and an Android emulator, and
 # driven through the Swift and Java hosts by tern native test
-# (scripts/native-host-tests.sh; docs/native/testing.md).
+# (scripts/native-host-tests.sh; docs/native/development.md, Host tests).
 #
 # A workflow of its own, apart from CI: macOS runners are scarce on
 # GitHub and a job can wait a long time for one, so a queued iOS job
@@ -69,10 +69,6 @@ jobs:
     name: Android emulator
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env:
-      # x86_64: the runner's emulator runs it with KVM; tern native test
-      # builds the APK for the emulator's ABI.
-      SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -89,29 +85,30 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Cache the emulator and system image
+      - name: Android SDK packages the build needs
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "SDK=$ANDROID_HOME" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - name: Cache the emulator and its system image
         uses: actions/cache@v5
         with:
           path: |
-            ${{ env.ANDROID_HOME }}/emulator
-            ${{ env.ANDROID_HOME }}/system-images
-          key: android-emulator-35-x86_64-v1
-      - name: Install the SDK packages
-        run: |
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$SYSTEM_IMAGE" "platforms;android-36" "build-tools;36.0.0" platform-tools >/dev/null
-      - name: Start the emulator
-        run: |
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ci -k "$SYSTEM_IMAGE" -d pixel_6 --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 >/tmp/emulator.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+            ${{ env.SDK }}/emulator
+            ${{ env.SDK }}/system-images/android-35
+          key: android-emulator-35-google_apis-x86_64-v1
+      # An x86_64 emulator under KVM; tern native test builds the APK for
+      # the emulator's ABI.
       - name: Host tests
-        run: scripts/native-host-tests.sh android
-      - name: Emulator log
-        if: failure()
-        run: tail -n 100 /tmp/emulator.log
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: scripts/native-host-tests.sh android
       - uses: actions/upload-artifact@v7
         if: always()
         with:

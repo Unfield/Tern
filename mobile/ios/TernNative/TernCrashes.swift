@@ -4,7 +4,7 @@ import MachO
 import Ternnative
 import UIKit
 
-// Crash reports (docs/native/crash-reports.md): a crash in the Swift host
+// Crash reports (docs/native/device-apis.md, Crash reports): a crash in the Swift host
 // leaves a file in <Application Support>/tern/crashes, which Go turns into
 // a report at the next start (package mobile's crash.go, which also
 // describes the format). Go's own panics are written by the Go runtime.

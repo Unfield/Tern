@@ -120,7 +120,7 @@ The host reads these at launch, in the dev host and in release builds. On iOS th
 |---|---|---|
 | `-TernServer URL` | `--es TernServer URL` | The app's server, instead of `mobile.server`. |
 | `-TernVerbose YES` | `--ez TernVerbose true` | Logs timings and the time to the first screen. |
-| `-TernScript "step;step"` | `--es TernScript "step;step"` | Runs steps one second apart, for screenshots and smoke tests (see [Internals](internals.md)). |
+| `-TernScript "step;step"` | `--es TernScript "step;step"` | Runs steps one second apart, as `tern native test` does (see [Host tests](#host-tests)). Not in store builds. |
 | `-TernDevURL URL` | `--es TernDevURL URL` | The dev host only: where `tern native dev` is. `tern native dev` passes it. |
 | any other argument | `--es args "-a -b"` | For the app's own `TernSetup` class (`ios.sources`, `android.sources`). |
 
@@ -133,6 +133,46 @@ go tool tern native bundle -o core/bundle
 ```
 
 Tests and benchmarks then run the app through package `mobile` with `go test`, with no simulator: `examples/native-todo/core` does this, and checks that the compiled bundle and QuickJS make the same patches (`TestEnginesMatch`). If the bundle uses a JavaScript construct the compiler doesn't support, `tern native bundle` prints it as a warning ("not supported: …"); the app panics if it runs it.
+
+## Host tests
+
+`tern native test` runs the app on the iOS Simulator or an Android emulator or phone and drives it through the host, as a user would: it taps buttons and links, types into fields, switches tabs, goes back, and checks what VoiceOver or TalkBack reads on the screen. The checks see the real native views, so a test catches a host that crashes, a view that doesn't show, and a tap that goes nowhere.
+
+```bash
+go tool tern native test                                      # the booted iPhone Simulator
+go tool tern native test -android                             # the only emulator or phone adb lists
+go tool tern native test -server http://127.0.0.1:5181        # against another server
+```
+
+It builds the app as `tern native build` does (`-app` takes one already built), uninstalls and installs it, so it starts with no data, and launches it once for each script in `tests/native/*.txt`, in name order. The app keeps its data from one script to the next: a script can sign in and the next start signed in. On an emulator of an Intel or AMD machine it builds for x86_64.
+
+A script is a step a line; `#` starts a comment:
+
+```text
+# tests/native/1-todos.txt
+expect:Release v1.30 schreiben
+fill:0=Host-Test im CI
+tap:Hinzufügen
+expect:Host-Test im CI
+tap:Formular
+absent:Host-Test im CI
+```
+
+| Step | Does |
+|---|---|
+| `tap:Text`, `tap:Text@N` | Taps the button or link that shows Text (the Nth, from 0). |
+| `fill:N=text` | Types text into the Nth text field of the screen. |
+| `expect:Text` | Waits until something on the screen reads Text: an element's label, value or hint, as VoiceOver or TalkBack read it, contains it. |
+| `absent:Text` | Waits until nothing reads Text. |
+| `tab:N`, `back`, `bar:Text` | Shows tab N, goes back, taps a navigation bar item or menu item. |
+| `swipe:Text`, `lead:Text`, `refresh`, `scroll:Y`, `scroll:end` | Opens a row's swipe actions, pulls to refresh, scrolls the page. |
+| `activate:Label`, `increment:Label`, `decrement:Label` | Does what the screen reader's actions do, such as checking a checkbox. |
+| `wait:S`, `ax` | Waits S seconds more; logs what the screen reader reads. |
+| `crash:go`, `crash:host` | Crashes the app with a Go panic, or in Swift or Java: for testing [crash reports](device-apis.md#crash-reports). A script that ends this way passes when the app stops. |
+
+Steps run a second apart. A step that finds nothing to act on, or a check that doesn't hold yet, tries again for up to 10 seconds, then fails: the test logs it with what the screen reader read at that moment, and the script goes on. A script passes when no step failed and the app didn't stop on its own; it fails after `-timeout` (3 minutes). Each script's log and a screenshot of where it ended go to `.tern/native/test`; the command exits with 1 if any script failed. A step can't contain a `;`.
+
+Store builds (`-release`) ignore scripts, so another app can't drive yours through them on Android, where the launch arguments are intent extras. All flags are in the [CLI reference](cli.md#tern-native-test). Tern's own CI runs the examples' scripts on every change (see [Internals](internals.md#tests)).
 
 ## Troubleshooting
 

@@ -121,7 +121,7 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 	if len(o.Scripts) == 0 {
 		o.Scripts, _ = filepath.Glob(filepath.Join(o.AppDir, "tests", "native", "*.txt"))
 		if len(o.Scripts) == 0 {
-			return nil, errors.New("no scripts: write tests/native/*.txt, a step a line (see https://tern.land/docs/native/testing)")
+			return nil, errors.New("no scripts: write tests/native/*.txt, a step a line (see https://tern.land/docs/native/development#host-tests)")
 		}
 	}
 	sort.Strings(o.Scripts)

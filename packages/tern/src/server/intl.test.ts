@@ -497,3 +497,17 @@ describe('installIntl', () => {
 		expect(withShim(() => (12345678901234567890n).toLocaleString('de-DE'))).toBe((12345678901234567890n).toLocaleString('de-DE'));
 	});
 });
+
+describe('constructors', () => {
+	it('NumberFormat, DateTimeFormat and Collator work without new, as in browsers', () => {
+		const call = (f: unknown, ...a: unknown[]) => (f as (...a: unknown[]) => unknown)(...a);
+		const dtf = call(IntlShim.DateTimeFormat, 'en-US', { timeZone: 'UTC' }) as InstanceType<typeof IntlShim.DateTimeFormat>;
+		expect(dtf).toBeInstanceOf(IntlShim.DateTimeFormat);
+		expect(dtf.resolvedOptions().timeZone).toBe('UTC');
+		expect((call(IntlShim.NumberFormat, 'en-US') as InstanceType<typeof IntlShim.NumberFormat>).format(1234.5)).toBe('1,234.5');
+		expect((call(IntlShim.Collator, 'en') as InstanceType<typeof IntlShim.Collator>).compare('a', 'b')).toBe(-1);
+		expect(IntlShim.DateTimeFormat.supportedLocalesOf('en-US')).toEqual(['en-US']);
+		expect(IntlShim.DateTimeFormat.name).toBe('DateTimeFormat');
+		expect(() => call(IntlShim.PluralRules, 'en')).toThrow(TypeError);
+	});
+});

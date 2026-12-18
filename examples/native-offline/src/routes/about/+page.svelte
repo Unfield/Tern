@@ -5,6 +5,17 @@
 
 	let online = $state(true);
 	let taps = $state(0);
+	// An effect that throws the first time it runs again: the error is
+	// reported (the red screen in tern native dev, the device's log in a
+	// release build) and the app goes on, as in a browser.
+	let failures = $state(0);
+	$effect(() => {
+		if (failures === 1) throw new Error('An effect failed once');
+	});
+	// A promise rejected in a timer that nothing handles: reported too.
+	function rejectLater() {
+		setTimeout(() => void Promise.reject(new Error('Nobody handles this rejection')), 0);
+	}
 	$effect(() => {
 		online = navigator.onLine;
 	});
@@ -48,6 +59,7 @@
 <p>Offline Notes is a Tern app with pages and no Go code: Tern Native renders each page on the device, without asking a server, so it works without a network and on its first start.</p>
 <p class="meta">{page.url.pathname} · route {page.route.id} · {online ? 'online' : 'offline'}</p>
 <p><a href="/notes/nowhere">A note that doesn't exist</a></p>
+<p><a href="/controls">Controls</a></p>
 <p><a href="/missing">A page that doesn't exist</a></p>
 <p><a href="/formats">Numbers and dates in your locale</a></p>
 <p><a href="/compose" data-native-presentation="fullscreen">Write a note, full screen</a></p>
@@ -55,6 +67,8 @@
 <!-- A flex button with its label in a span: a tap on the span clicks
      the button, as in a browser. -->
 <button class="flex" onclick={() => taps++}><span>Tapped {taps} times</span></button>
+<p><button onclick={() => failures++}>Fail an effect once</button> Pressed {failures} times</p>
+<p><button onclick={rejectLater}>Reject a promise</button></p>
 <p><button onclick={() => (app.phase = 'onboarding')}>Show the onboarding</button> Finished {app.done} times</p>
 
 <h2>Sign in</h2>

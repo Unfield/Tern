@@ -297,9 +297,20 @@ final class Gestures {
             String[] title = new String[1];
             List<Action> items = menu(cm, title);
             if (items.isEmpty() || !row.isAttachedToWindow()) return;
-            row.setOnCreateContextMenuListener((menu, view, info) -> {
-                if (!title[0].isEmpty()) menu.setHeaderTitle(title[0]);
+            // A popup menu at the finger, in the app's scheme: the view's
+            // own context menu would take the phone's.
+            int[] sl = new int[2];
+            screen.getLocationOnScreen(sl);
+            View anchor = new View(screen.getContext());
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT);
+            lp.leftMargin = Math.round(lastX - sl[0]);
+            lp.topMargin = Math.round(lastY - sl[1]);
+            screen.addView(anchor, lp);
+            android.widget.PopupMenu pm = new android.widget.PopupMenu(screen.host.themed(), anchor);
+            android.view.Menu menu = pm.getMenu();
+            {
                 int i = 0;
+                if (!title[0].isEmpty()) menu.add(0, -1, i++, title[0]).setEnabled(false);
                 for (Action a : items) {
                     CharSequence label = a.label;
                     if (a.destructive) {
@@ -316,10 +327,9 @@ final class Gestures {
                         return true;
                     });
                 }
-            });
-            int[] loc = new int[2];
-            row.getLocationOnScreen(loc);
-            row.showContextMenu(lastX - loc[0], lastY - loc[1]);
+            }
+            pm.setOnDismissListener(m -> screen.removeView(anchor));
+            anchor.post(pm::show);
         }
 
         // Swipe actions.

@@ -733,6 +733,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// send dispatches an event to a node in Go and applies the patches.
     @discardableResult
     public func send(_ node: Int, _ type: String, _ detail: [String: Any]? = nil) -> (go: Double, apply: Double, patches: Int) {
+        if type == "click" || type == "pointerup" || type == "touchend" { lastTarget = node }
         var json = ""
         if let detail, let d = try? JSONSerialization.data(withJSONObject: detail) {
             json = String(decoding: d, as: UTF8.self)
@@ -754,6 +755,20 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         return (t1 - t0, t2 - t1, n)
     }
 
+    /// The node of the last tap, for what a tap opens next to its element
+    /// (the paste button, TernDevice).
+    private var lastTarget = 0
+
+    /// lastTapped is the view of the element the user tapped last, if it
+    /// is still there.
+    func lastTapped() -> UIView? {
+        guard lastTarget != 0 else { return nil }
+        for s in screens.values {
+            if let v = s.views["e\(lastTarget)"], v.window != nil { return v }
+        }
+        return nil
+    }
+
     /// reportScroll tells Go that a scroll view (node 0: the page of the
     /// top screen) is at offset.
     public func reportScroll(_ node: Int, _ offset: CGPoint) {
@@ -764,6 +779,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     func scrolled(_ screen: Int, _ node: Int, _ o: CGPoint) {
         apply(TernnativeScrollScreen(screen, node, Double(o.x), Double(o.y)))
     }
+
+    /// The screen each navigation controller showed last (didShow).
+    private var shownScreen: [ObjectIdentifier: Int] = [:]
 
     /// The keyboard's height over the top screen's page, as Go was told.
     private var keyboardShown: CGFloat = 0
@@ -783,11 +801,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
         // The user went back (the back button or swipe): tell the app,
-        // which closes the screens above.
+        // which closes the screens above. Only a pop from a screen above
+        // is the user's: UIKit reports a screen shown late too, such as a
+        // tab's first one after Go has already pushed the next (a quick
+        // tap), and its stack is shorter than Go's until the push runs.
+        let key = ObjectIdentifier(nc)
+        let before = shownScreen[key]
+        let shown = (vc as? TernScreen)?.id ?? 0
+        shownScreen[key] = shown
         let tab = modals.first(where: { $0.nav === nc })?.index ?? navs.firstIndex(of: nc) ?? 0
         let stack = order.filter { screens[$0]?.tabIndex == tab }
         let ids = nc.viewControllers.compactMap { ($0 as? TernScreen)?.id }.filter { $0 != 0 }
         guard !ids.isEmpty, ids.count < stack.count, Array(stack.prefix(ids.count)) == ids else { return }
+        guard let before, let from = stack.firstIndex(of: before), let to = stack.firstIndex(of: shown), from > to else { return }
         var err: NSError?
         let out = TernnativeBack(ids.last!, &err)
         if let err {
@@ -948,6 +974,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard let i = modals.firstIndex(where: { $0.index == index }) else { return }
         let nc = modals[i].nav
         modals.remove(at: i)
+        shownScreen[ObjectIdentifier(nc)] = nil
         if nc.presentingViewController != nil, !nc.isBeingDismissed { nc.dismiss(animated: animated) }
     }
 
@@ -1093,8 +1120,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         decodeMs = (CACurrentMediaTime() - td) * 1000
         var stack = false
         var reset = false
+        // An error the app reported and went on after: Go has logged it;
+        // the dev host shows it once the patches are in.
+        var failure: (String, String)?
         for p in patches {
             switch p.op {
+            case "error":
+                if failure == nil { failure = (p.title ?? "Error", p.p ?? "") }
             case "reset":
                 // A reload: the new app opens its screens again, and
                 // the old one's device requests are over.
@@ -1225,6 +1257,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if let script = UserDefaults.standard.string(forKey: "TernScript") {
                 run(script.split(separator: ";").map(String.init))
             }
+        }
+        if let failure, devServer != nil {
+            fail(failure.0, failure.1)
         }
         return patches.count
     }
@@ -1732,8 +1767,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// showBar puts the page's bar items (data-native-bar) into the
     /// navigation bar: buttons, and menus of them.
-    /// retint shows the bar items again in the app's tint.
-    func retint() { showBar(barSpec, force: true) }
+    /// retint shows the bar items again in the app's tint, and the
+    /// switches (the rest follow the window's tint).
+    func retint() {
+        showBar(barSpec, force: true)
+        for case let sw as TernSwitch in views.values { sw.accent = host?.tint }
+    }
 
     func showBar(_ items: [BarSpec], force: Bool = false) {
         guard force || items != barSpec else { return }
@@ -2277,6 +2316,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sel.isEnabled = s.off != true
             sel.setNeedsLayout()
         case let sw as TernSwitch:
+            sw.accent = host.tint
             if sw.isOn != (s.on ?? false) { sw.setOn(s.on ?? false, animated: sw.window != nil) }
             sw.isEnabled = s.off != true
             sw.backgroundColor = nil

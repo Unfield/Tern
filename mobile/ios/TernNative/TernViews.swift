@@ -579,10 +579,16 @@ public final class TernSelect: UIButton, TernView {
     }
 }
 
-/// <input type=checkbox switch>: a UISwitch.
+/// <input type=checkbox switch>: a UISwitch, on in the app's tint
+/// (mobile.tint) when it has one: UISwitch's on color is green, not the
+/// tint, unless it is told.
 public final class TernSwitch: UISwitch, TernView {
     public var key = ""
     public var node = 0
+    /// The app's tint, nil for the system's green.
+    var accent: UIColor? {
+        didSet { if accent != oldValue { onTintColor = accent } }
+    }
 }
 
 /// <input type=range>: a slider whose value snaps to its step.

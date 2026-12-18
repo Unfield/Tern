@@ -104,6 +104,26 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("route /about")
 	about := n.top()
 
+	// An effect that throws: the error is reported (an error patch, which
+	// the dev host shows on its error screen), what the click changed
+	// shows, and the app goes on, as in a browser.
+	out, err := n.bridge.Event(n.node("Fail an effect once"), "click", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"op":"error","title":"Error in click handler`) || !strings.Contains(out, "An effect failed once") {
+		t.Fatalf("no error patch for the effect: %.300s", out)
+	}
+	n.settle()
+	n.shows("Pressed 1 times")
+	n.click("Fail an effect once")
+	n.shows("Pressed 2 times")
+	// A rejection in a timer that nothing handles is reported as well.
+	n.rec(n.bridge.Event(n.node("Reject a promise"), "click", ""))
+	if out := n.tickOut(); !strings.Contains(out, "Uncaught (in promise) Error: Nobody handles this rejection") {
+		t.Fatalf("no error patch for the rejection: %.300s", out)
+	}
+
 	// The onboarding: the root layout shows a component in the page's
 	// place, which hides the tab bar, and a button in a component of it
 	// ends it. Its module's names (app, console, crypto, setTimeout, …)
@@ -127,6 +147,11 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("JS lab")
 	if strings.Contains(n.texts(), "FAIL") || !strings.Contains(n.texts(), "checks passed") {
 		t.Fatalf("the lab: %s", n.texts())
+	}
+	// Each screen's page is its own: About, under the lab, still has
+	// its URL and route.
+	if below := n.screenTexts(about); !strings.Contains(below, "/about · route /about") {
+		t.Fatalf("About's page under the lab: %s", below)
 	}
 	n.rec(n.bridge.Back(about))
 	n.settle()
@@ -233,6 +258,20 @@ func (n *nativeRun) settle() {
 	}
 }
 
+// tickOut waits for the host's next tick and returns its patches.
+func (n *nativeRun) tickOut() string {
+	n.t.Helper()
+	select {
+	case <-n.wake:
+	case <-time.After(2 * time.Second):
+		n.t.Fatal("no tick")
+	}
+	out, err := n.bridge.Tick()
+	n.rec(out, err)
+	n.settle()
+	return out
+}
+
 // tick runs the host's next tick, then settles.
 func (n *nativeRun) tick() {
 	n.t.Helper()
@@ -257,9 +296,12 @@ func (n *nativeRun) views() []mobile.View {
 	return out
 }
 
-func (n *nativeRun) texts() string {
+func (n *nativeRun) texts() string { return n.screenTexts(n.top()) }
+
+// screenTexts is the text of screen id's views, which needn't be on top.
+func (n *nativeRun) screenTexts(id int) string {
 	var s []string
-	for _, v := range n.views() {
+	for _, v := range n.bridge.App().ScreenViews(id) {
 		if v.Text != "" {
 			s = append(s, v.Text)
 		}

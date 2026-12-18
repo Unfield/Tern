@@ -9,6 +9,7 @@
 package dev
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,9 +20,10 @@ import (
 )
 
 // prelude is what the bundle needs that QuickJS doesn't have, as the
-// compiled realm has it (queueMicrotask, whose callback's exception
-// fails the call that ran it, rather than rejecting a promise no one
-// sees), plus console, which goes to the log.
+// compiled realm has it (queueMicrotask, whose callback's exception is
+// reported, as a browser reports it, rather than rejecting a promise no
+// one sees), plus console, which goes to the log, and the bookkeeping of
+// rejected promises nothing handles (rejections.go).
 const prelude = `
 // QuickJS's BigInt.asUintN gets a negative BigInt wrong for 32 bits and
 // more (asUintN(64, -1n) is -1n), which code that does 64-bit arithmetic
@@ -37,9 +39,37 @@ if (BigInt.asUintN(64, -1n) !== 18446744073709551615n) {
 	}.asUintN });
 }
 globalThis.queueMicrotask ??= (f) => {
-	Promise.resolve().then(f).then(undefined, (e) =>
-		e instanceof Error ? __tern_job_error(e.name, e.message, e.stack ?? '') : __tern_job_error('', String(e), ''));
+	if (typeof f !== 'function') throw new TypeError('queueMicrotask: the callback is not a function');
+	Promise.resolve().then(f).then(undefined, (e) => __tern_report(e));
 };
+(() => {
+	// The engine's error reporting (mobile.Reported): reportError as in a
+	// browser, and the exceptions of queueMicrotask's callbacks.
+	const describe = (e) => {
+		try {
+			if (e instanceof Error) return [String(e.name), String(e.message), String(e.stack ?? '')];
+			return ['', String(e), ''];
+		} catch {
+			return ['', 'a value that has no string', ''];
+		}
+	};
+	globalThis.__tern_report = (e) => ` + mobile.ReportName + `(...describe(e));
+	globalThis.reportError ??= (e) => globalThis.__tern_report(e);
+	// QuickJS's promise rejection tracker calls __tern_rejection (see
+	// rejections.go) for a promise rejected without a handler, and for one
+	// that got its handler later; after the jobs ran, __tern_unhandled
+	// returns those that still have none, as [name, message, stack].
+	const pending = new Map();
+	globalThis.__tern_rejection = (p, reason, handled) => {
+		if (handled) pending.delete(p);
+		else pending.set(p, reason);
+	};
+	globalThis.__tern_unhandled = () => {
+		const out = [...pending.values()].map(describe);
+		pending.clear();
+		return JSON.stringify(out);
+	};
+})();
 (() => {
 	const show = (v) => {
 		if (typeof v === 'string') return v;
@@ -76,9 +106,9 @@ const (
 type Engine struct {
 	vm  *quickjs.VM
 	src *SourceMap
-	// jobErr is the first exception of a queueMicrotask callback since
-	// the jobs last ran.
-	jobErr *quickjs.Error
+	// reported collects the errors the app reports during a call
+	// (mobile.Reported).
+	reported mobile.Reported
 }
 
 // Log receives the app's console output: level is debug, info, warn or
@@ -89,6 +119,7 @@ type Log func(level, msg string)
 // in a new QuickJS VM. sourceMap, if not empty, is the bundle's source
 // map, which errors use to name the app's files and lines.
 func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
+	syncTimeZone()
 	vm, err := quickjs.NewVM()
 	if err != nil {
 		return nil, err
@@ -110,12 +141,12 @@ func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
 		return nil, nil
 	})
 	if err == nil {
-		err = vm.RegisterHostFunc("__tern_job_error", func(args []any) (any, error) {
-			if e.jobErr == nil && len(args) == 3 {
+		err = vm.RegisterHostFunc(mobile.ReportName, func(args []any) (any, error) {
+			if len(args) == 3 {
 				name, _ := args[0].(string)
 				msg, _ := args[1].(string)
 				stack, _ := args[2].(string)
-				e.jobErr = &quickjs.Error{Name: name, Message: msg, Stack: stack}
+				e.reported = append(e.reported, e.scriptError(&quickjs.Error{Name: name, Message: msg, Stack: stack}))
 			}
 			return nil, nil
 		})
@@ -131,13 +162,15 @@ func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
 		_ = vm.Close()
 		return nil, err
 	}
+	trackRejections(vm)
 	if _, err := vm.Eval(wrapOpen+bundle+wrapClose, quickjs.EvalGlobal); err != nil {
 		_ = vm.Close()
 		return nil, e.scriptError(err)
 	}
-	if err := e.jobs(); err != nil {
+	if e.jobs(); len(e.reported) > 0 {
+		// The bundle's own start failed.
 		_ = vm.Close()
-		return nil, err
+		return nil, e.reported[0]
 	}
 	return e, nil
 }
@@ -150,29 +183,42 @@ func (e *Engine) Call(name string, args ...any) (string, error) {
 	a := make([]any, 1, 4)
 	a[0] = name
 	a = append(a, args...)
+	e.reported = nil
 	r, err := e.vm.Call("__tern_call", a...)
 	if err != nil {
 		return "", e.scriptError(err)
 	}
-	if err := e.jobs(); err != nil {
-		return "", err
-	}
+	e.jobs()
 	s, ok := r.(string)
 	if !ok {
 		return "", fmt.Errorf("dev: app.%s returned %T, not a string", name, r)
 	}
+	if len(e.reported) > 0 {
+		return s, e.reported
+	}
 	return s, nil
 }
 
-func (e *Engine) jobs() error {
+// jobs runs the promise jobs and microtasks, as a browser's microtask
+// checkpoint does: what throws is reported (mobile.Reported), the rest
+// runs. Then the promises rejected that nothing handled are reported, as
+// the compiled bundle reports them.
+func (e *Engine) jobs() {
 	if _, err := e.vm.ExecutePendingJobs(); err != nil {
-		return e.scriptError(err)
+		e.reported = append(e.reported, e.scriptError(err))
 	}
-	if je := e.jobErr; je != nil {
-		e.jobErr = nil
-		return e.scriptError(je)
+	out, err := e.vm.Call("__tern_unhandled")
+	if err != nil {
+		e.reported = append(e.reported, e.scriptError(err))
+		return
 	}
-	return nil
+	var reasons [][3]string
+	if s, ok := out.(string); ok {
+		_ = json.Unmarshal([]byte(s), &reasons)
+	}
+	for _, r := range reasons {
+		e.reported = append(e.reported, mobile.Rejection(e.scriptError(&quickjs.Error{Name: r[0], Message: r[1], Stack: r[2]})))
+	}
 }
 
 // Bind makes fn the global name, a function the app calls in Go.
@@ -288,20 +334,5 @@ func parseFrame(l string) (fn, file string, line, col int, ok bool) {
 }
 
 // Format describes an error for the error screen and the terminal: the
-// message, where it was thrown and the stack.
-func Format(err error) string {
-	var se *mobile.ScriptError
-	if !errors.As(err, &se) {
-		return err.Error()
-	}
-	var b strings.Builder
-	b.WriteString(se.Message)
-	if se.Line > 0 {
-		fmt.Fprintf(&b, "\n\n%s:%d:%d", se.File, se.Line, se.Column)
-	}
-	if se.Stack != "" {
-		b.WriteString("\n\n")
-		b.WriteString(se.Stack)
-	}
-	return b.String()
-}
+// message, where it was thrown and the stack (mobile.FormatError).
+func Format(err error) string { return mobile.FormatError(err) }

@@ -35,6 +35,10 @@
 // when the phone is back online, every half minute while it is shown,
 // and when the screen is shown again.
 import { mount, unmount, tick, type Component } from 'svelte';
+// Svelte's client runtime as the native build has it (each.ts; a
+// .svelte.ts module may not import svelte/internal itself): its
+// active_effect, the effect running, tells which screen reads page.
+import * as client from './each.js';
 import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
 import NativeScreen from './Screen.svelte';
@@ -42,7 +46,7 @@ import { setBase } from '../runtime/base.js';
 import { configureI18n, deviceLocale, useLocale } from '../runtime/i18n.svelte.js';
 import { runAfter, runBefore, runOn } from '../runtime/navigation.js';
 import { plan } from '../runtime/select.js';
-import { applyPayloadToPage, page, setNavigating } from '../runtime/state.svelte.js';
+import { applyPayloadToPage, PageState, setNavigating, setPageSource } from '../runtime/state.svelte.js';
 import type { ActionResult, ClientManifest, GotoOptions, Navigation, NavigationTarget, NavigationType, Payload } from '../runtime/types.js';
 import renderer, { record, screenRoot, setDefaultActions, type NativeNode } from './renderer.js';
 import { baseURL, resolve, setHere } from './web.js';
@@ -61,7 +65,9 @@ const RETRY_STALE = 30_000;
 interface Screen {
 	id: number;
 	root: NativeNode;
-	props: { components: Component<any>[]; data: Record<string, unknown>[]; form: unknown; cached: number | null; banner: boolean };
+	props: { components: Component<any>[]; data: Record<string, unknown>[]; form: unknown; cached: number | null; banner: boolean; register: () => void };
+	/** What page is for this screen's components: its own URL, params, data and status. */
+	page: PageState;
 	inst: ReturnType<typeof mount> | null;
 	url: URL;
 	payload: Payload;
@@ -133,6 +139,32 @@ function dismissTo(depth: number): void {
 	if (t) reflect(t);
 }
 
+/** An effect of Svelte's, as far as the router looks at one. */
+interface Effect {
+	parent: Effect | null;
+}
+
+/** The effect running, or null (a live binding of Svelte's runtime). */
+function running(): Effect | null {
+	return (client as unknown as { active_effect: Effect | null }).active_effect;
+}
+
+/** The screens by the effect of their root component (see Screen.svelte's register). */
+const owners = new WeakMap<object, Screen>();
+
+/**
+ * The screen whose components run the code that reads page now: the one
+ * whose root's effect is an ancestor of the effect running, else (an
+ * event handler, a timer) the screen on top.
+ */
+function pageFor(): PageState | null {
+	for (let e = running(); e; e = e.parent) {
+		const s = owners.get(e);
+		if (s) return s.page;
+	}
+	return top()?.page ?? null;
+}
+
 /** The screen on top of the stack shown, or undefined. */
 function top(): Screen | undefined {
 	const stack = cur();
@@ -163,6 +195,7 @@ export interface NativeRouterOptions {
  */
 export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: { offlineBanner?: boolean; routes?: NativeRoute[] } = {}): void {
 	manifest = m;
+	setPageSource(pageFor);
 	routeTable = Array.isArray(opts.routes) ? opts.routes : null;
 	banner = opts.offlineBanner !== false;
 	// Back online: a screen with stale data loads again.
@@ -391,16 +424,17 @@ export async function applyAction(result: ActionResult): Promise<void> {
 	switch (result.type) {
 		case 'success':
 		case 'failure':
-			page.status = result.status;
-			page.form = result.data ?? null;
-			if (t) t.props.form = result.data ?? null;
+			if (!t) return;
+			t.page.status = result.status;
+			t.page.form = result.data ?? null;
+			t.props.form = result.data ?? null;
 			return;
 		case 'redirect':
 			await navigate(new URL(result.location, here()), { invalidateAll: true, fromAction: true }, 'goto', 0);
 			return;
 		case 'error':
 			if (!t) return;
-			await show(t, { type: 'error', route: page.route.id ?? undefined, params: page.params, status: result.status, error: result.error, nodes: t.payload.nodes, failed: 0 }, t.url, t.state);
+			await show(t, { type: 'error', route: t.page.route.id ?? undefined, params: t.page.params, status: result.status, error: result.error, nodes: t.payload.nodes, failed: 0 }, t.url, t.state);
 	}
 }
 
@@ -578,11 +612,12 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 function newScreen(url: URL): Screen {
 	const root = renderer.createElement('body');
 	screenRoot(root, true);
-	const props: Screen['props'] = $state({ components: [], data: [], form: null, cached: null, banner });
-	return {
+	const props: Screen['props'] = $state({ components: [], data: [], form: null, cached: null, banner, register: () => {} });
+	const s: Screen = {
 		id: nextScreen++,
 		root,
 		props,
+		page: new PageState(),
 		inst: null,
 		url,
 		payload: { type: 'data', status: 200 },
@@ -590,6 +625,12 @@ function newScreen(url: URL): Screen {
 		state: {},
 		stale: false
 	};
+	// Screen.svelte calls it as it starts: the effect running is its root's.
+	props.register = () => {
+		const e = running();
+		if (e) owners.set(e, s);
+	};
+	return s;
 }
 
 /** Pops the screens above s, in its stack. */
@@ -609,10 +650,8 @@ function close(s: Screen): void {
 	record([12, s.id]);
 }
 
-/** Makes page (the global state) describe screen s, now on top. */
+/** Screen s is on top again: relative URLs resolve against its page's. */
 function reflect(s: Screen): void {
-	applyPayloadToPage(s.payload, s.url, s.state, s.data);
-	page.form = s.props.form;
 	setHere(s.url.href);
 }
 
@@ -654,12 +693,12 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 	s.payload = p;
 	s.data = data;
 	s.state = state;
-	applyPayloadToPage(p, url, state, data);
+	applyPayloadToPage(p, url, state, data, s.page);
 	// Data from the cache, or no data at all: shown again, it loads again.
 	s.stale = p.cached != null || isUnreachable(p);
 	s.props.components = components;
 	s.props.data = data;
-	s.props.form = page.form;
+	s.props.form = s.page.form;
 	s.props.cached = p.cached ?? null;
 	if (!s.inst) {
 		opening?.();

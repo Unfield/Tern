@@ -317,7 +317,7 @@ final class Layers {
         } catch (Exception e) {
             return null;
         }
-        AlertDialog.Builder b = new AlertDialog.Builder(screen.getContext(), screen.host.dialogTheme());
+        AlertDialog.Builder b = new AlertDialog.Builder(screen.host.themed(), screen.host.dialogTheme());
         if (title != null) b.setTitle(title);
         if (message != null) b.setMessage(message);
         b.setCancelable(false);
@@ -348,6 +348,7 @@ final class Layers {
         final String[] dest = ok != null && ok[2].equals("destructive") ? ok : null;
         final String[] okA = ok, cancelA = cancel;
         dlg.setOnShowListener(di -> {
+            screen.host.tintButtons(dlg);
             if (dest != null) dlg.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFFD32F2F);
             if (okA != null && okA[3].equals("1")) dlg.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             if (cancelA != null && cancelA[3].equals("1")) dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);

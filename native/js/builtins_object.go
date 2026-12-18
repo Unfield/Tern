@@ -62,10 +62,6 @@ func (rt *Realm) setupObject() {
 	})
 	rt.method(c, "freeze", 1, func(_ Value, args []Value) Value {
 		if o, ok := Arg(args, 0).(*Object); ok {
-			if t := o.typedOf(); t != nil && t.length > 0 {
-				// Its elements can't be made read-only.
-				panic(TypeErrorf("Cannot freeze array buffer views with elements"))
-			}
 			o.Freeze()
 		}
 		return Arg(args, 0)
@@ -74,8 +70,26 @@ func (rt *Realm) setupObject() {
 		o, ok := Arg(args, 0).(*Object)
 		return !ok || o.IsFrozen()
 	})
-	rt.method(c, "seal", 1, func(_ Value, args []Value) Value { return Arg(args, 0) })
-	rt.method(c, "preventExtensions", 1, func(_ Value, args []Value) Value { return Arg(args, 0) })
+	rt.method(c, "seal", 1, func(_ Value, args []Value) Value {
+		if o, ok := Arg(args, 0).(*Object); ok {
+			o.Seal()
+		}
+		return Arg(args, 0)
+	})
+	rt.method(c, "isSealed", 1, func(_ Value, args []Value) Value {
+		o, ok := Arg(args, 0).(*Object)
+		return !ok || o.IsSealed()
+	})
+	rt.method(c, "preventExtensions", 1, func(_ Value, args []Value) Value {
+		if o, ok := Arg(args, 0).(*Object); ok && !o.PreventExtensions() {
+			panic(TypeErrorf("'preventExtensions' on proxy: trap returned falsish"))
+		}
+		return Arg(args, 0)
+	})
+	rt.method(c, "isExtensible", 1, func(_ Value, args []Value) Value {
+		o, ok := Arg(args, 0).(*Object)
+		return ok && o.IsExtensible()
+	})
 	rt.method(c, "create", 2, func(_ Value, args []Value) Value {
 		var proto *Object
 		switch p := Arg(args, 0).(type) {
@@ -104,9 +118,9 @@ func (rt *Realm) setupObject() {
 		if o, ok := Arg(args, 0).(*Object); ok {
 			switch p := Arg(args, 1).(type) {
 			case *Object:
-				o.SetProto(p)
+				o.setProtoOf(p)
 			case nullType:
-				o.SetProto(nil)
+				o.setProtoOf(nil)
 			}
 		}
 		return Arg(args, 0)
@@ -224,9 +238,24 @@ func (rt *Realm) ObjectToString(v Value) string {
 }
 
 func (o *Object) descriptor(rt *Realm, k PropKey) Value {
+	if t := o.typedOf(); t != nil {
+		if i, num, idx := canonicalIndex(k); num {
+			if !idx || i >= t.length {
+				return Undefined
+			}
+			return rt.ObjAt(&rt.dataDescIC, "value", t.at(i), "writable", true, "enumerable", true, "configurable", true)
+		}
+	}
 	if o.array != nil {
-		if v, ok := o.GetOwn(k); ok {
-			return rt.ObjAt(&rt.dataDescIC, "value", v, "writable", !o.frozen && k != "length" || k == "length", "enumerable", k != "length", "configurable", k != "length" && !o.frozen)
+		if i, ok := arrayIndex(k); ok {
+			if i >= len(*o.array) || (*o.array)[i] == hole {
+				return Undefined
+			}
+			p := o.elementProp(i)
+			return rt.ObjAt(&rt.dataDescIC, "value", p.value, "writable", p.writable, "enumerable", true, "configurable", p.configurable)
+		}
+		if k == "length" {
+			return rt.ObjAt(&rt.dataDescIC, "value", Box(float64(len(*o.array))), "writable", o.ext < extFrozen, "enumerable", false, "configurable", false)
 		}
 	}
 	i := o.find(k)

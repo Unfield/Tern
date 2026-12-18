@@ -25,6 +25,7 @@ The app is a stack of screens: a `UINavigationController` on iOS, the host's own
 
 `goto`, `invalidate`, `invalidateAll`, `preloadData`, `applyAction`, `page`, `navigating`, `beforeNavigate`, `afterNavigate` and `onNavigate` come from `@ternkit/tern` as on the web, with these differences:
 
+- Every screen of the stack has its own `page`: a component reads the `page` of the screen it is on (its `url`, `params`, `route`, `data`, `form`, `status` and `error`), so a page below the one on top keeps showing its own URL. Code that runs outside a component (a module, a timer) reads the top screen's.
 - `invalidate(key)` reloads every load of the page on top, not only those that depend on `key`. `invalidateAll()` reloads the page on top and marks the screens below stale, so they load again when they are shown.
 - `preloadData` fetches the data, and a navigation to the same path and query in the next 10 seconds uses it instead of asking again, as on the web. A finger down on a link preloads its page while the tap finishes, as a press does in a mobile browser; `data-tern-preload="off"` on the link or an ancestor stops it. A form action or `invalidateAll()` drops what was preloaded.
 - Going back with the back button or gesture runs `afterNavigate` (type `popstate`) but not `beforeNavigate`, so it can't be canceled.

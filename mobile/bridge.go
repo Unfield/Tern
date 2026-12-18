@@ -38,6 +38,33 @@ type Bridge struct {
 	// images is the server and cookie jar ImageCookies answers from,
 	// which the host may ask from any thread.
 	images imageCookies
+	// onError hears the errors the app reported (SetErrorHook).
+	onError func(what string, err error)
+}
+
+// SetErrorHook makes f hear every error the app reports (see Reported),
+// with what the app was doing, such as "click handler (node 3)", after
+// the bridge logged it: tern native dev's dev host sends them to the
+// terminal.
+func (b *Bridge) SetErrorHook(f func(what string, err error)) { b.onError = f }
+
+// done encodes the patches of a call into the app made for what, after
+// the errors the app reported meanwhile: each is logged, and the first
+// becomes an error patch (title "Error in " + what, p the message), which
+// the dev host shows on its error screen and a release build ignores.
+func (b *Bridge) done(what string, p []Patch) (string, error) {
+	if b.app != nil {
+		if rep := b.app.TakeReported(); len(rep) > 0 {
+			for _, err := range rep {
+				logError(what, err)
+				if b.onError != nil {
+					b.onError(what, err)
+				}
+			}
+			p = append(p, Patch{Op: "error", Title: "Error in " + what, P: FormatError(rep[0])})
+		}
+	}
+	return encode(p)
 }
 
 // NewBridge returns a bridge that starts apps with opts. It sets the Go
@@ -232,7 +259,7 @@ func (b *Bridge) Start(width, height float64, props string) (string, error) {
 	if b.opts.CrashReports != "" {
 		go sendCrashes(context.Background(), b.opts.HTTP, b.opts.BaseURL, b.opts.CrashReports, CrashDir(b.opts.DataDir))
 	}
-	return encode(p)
+	return b.done("start", p)
 }
 
 // mount makes and mounts a new app with b's options, viewport and props,
@@ -294,7 +321,7 @@ func (b *Bridge) Reload(o Options) (string, error) {
 	}
 	b.total = time.Since(t)
 	b.trim.after()
-	return encode(append([]Patch{{Op: "reset"}}, p...))
+	return b.done("reload", append([]Patch{{Op: "reset"}}, p...))
 }
 
 // Event sends an event to node id and returns the patches it caused.
@@ -303,14 +330,15 @@ func (b *Bridge) Event(id int, typ, detail string) (string, error) {
 		return "", errors.New("mobile: not started")
 	}
 	t := time.Now()
+	what := fmt.Sprintf("%s handler (node %d)", typ, id)
 	p, err := b.app.Event(id, typ, detail)
 	if err != nil {
-		logError(fmt.Sprintf("%s handler (node %d)", typ, id), err)
+		logError(what, err)
 		return "", err
 	}
 	b.total = time.Since(t)
 	b.trim.after()
-	return encode(p)
+	return b.done(what, p)
 }
 
 // Scroll reports a scroll view's offset (node 0: the top screen's
@@ -355,7 +383,7 @@ func (b *Bridge) Tick() (string, error) {
 	}
 	b.total = time.Since(t)
 	b.trim.after()
-	return encode(p)
+	return b.done("timer or response", p)
 }
 
 // Back tells the app the user went back to screen id.
@@ -371,7 +399,7 @@ func (b *Bridge) Back(id int) (string, error) {
 	}
 	b.total = time.Since(t)
 	b.trim.after()
-	return encode(p)
+	return b.done("back", p)
 }
 
 // SetDark tells the app whether the phone is in dark mode, before
@@ -435,7 +463,7 @@ func (b *Bridge) SelectTab(i int) (string, error) {
 	}
 	b.total = time.Since(t)
 	b.trim.after()
-	return encode(p)
+	return b.done("tab", p)
 }
 
 // Resize lays the app out for a new viewport.

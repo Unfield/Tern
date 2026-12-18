@@ -83,7 +83,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | API | iOS | Android |
 |---|---|---|
 | `navigator.geolocation`: `getCurrentPosition`, `watchPosition`, `clearWatch`; `enableHighAccuracy`, `timeout`, `maximumAge` | Core Location, When In Use; `kCLLocationAccuracyBest` for high accuracy, else a hundred meters | `LocationManager`, without Play services: every provider that is on (GPS, fused, network); the first fix answers |
-| `navigator.clipboard.writeText`, `readText` | `UIPasteboard`; iOS asks before the app reads what another app copied, and a refusal is `NotAllowedError` | `ClipboardManager` |
+| `navigator.clipboard.writeText`, `readText`, `read`, `write` | `UIPasteboard`; reading what another app copied shows a Paste button (`UIPasteControl`) by the element tapped, as Safari does, and a tap elsewhere is `NotAllowedError` | `ClipboardManager`; Android 13 and later show a toast when the app reads what another app copied |
 | `navigator.share({ title, text, url, files })`, `navigator.canShare` | `UIActivityViewController`, files as file URLs; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` or `ACTION_SEND_MULTIPLE` chooser), files as `content:` URIs of the host's own provider; without a chosen target, `AbortError` |
 | `navigator.credentials.create`, `get` with `publicKey` (passkeys), `PublicKeyCredential` | AuthenticationServices (`ASAuthorizationPlatformPublicKeyCredentialProvider`); cancelled is `NotAllowedError` | Credential Manager (`android.credentials.CredentialManager`) on Android 14 and later; older versions have no `navigator.credentials` |
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
@@ -119,7 +119,9 @@ The build declares the `location` permission with a default reason; see [Permiss
 
 ## Clipboard
 
-`writeText` and `readText` handle text, which is what most apps need. Other clipboard types (`read`, `write` with `ClipboardItem`) aren't implemented. On iOS, reading what another app copied shows the system's paste prompt; if the user refuses, `readText` rejects with `NotAllowedError`.
+`writeText` and `readText` handle text, which is what most apps need; `read` and `write` take and give `ClipboardItem`s of `text/plain` (`ClipboardItem.supports('text/plain')`), and `write` with no `text/plain` item rejects with `NotAllowedError`.
+
+On iOS, an app may read what it copied itself at once. What another app copied, iOS lets it read only with the user's consent: rather than the Allow Paste alert, which iOS shows only for some reads and which the Simulator can't show at all (the read fails with `PBErrorDomain` 13), the host shows the system's Paste button (`UIPasteControl`) above the element that was tapped, as Safari does for `readText()`. A tap on it resolves the promise with the text; a tap anywhere else rejects it with `NotAllowedError`. Call `readText` in the tap's handler, so that the button shows next to what was tapped. On Android the read is immediate; Android 13 and later show a toast that the app pasted from the clipboard.
 
 ## Sharing
 
@@ -433,7 +435,7 @@ The build declares what these APIs need, `location`, `camera` and `biometrics`, 
 ## Limits
 
 - Shared files are limited to 64 files and 256 MB per share; a file made in memory is held in memory until Go has written it.
-- The clipboard is text only.
+- The clipboard is text only (`text/plain`).
 - Passkeys only: no passwords or federated credentials through `navigator.credentials`, no conditional mediation (passkeys offered in a field's autofill), no `signal` to cancel a request once the sheet is up, no extensions (`prf`, `largeBlob`), and nothing below Android 14.
 - No Web Bluetooth, NFC, USB, sensors (`DeviceOrientationEvent`, `DeviceMotionEvent`), `getUserMedia` or wake lock. A [native module](modules.md) covers what you need.
 - Picked files can be read into memory up to 64 MB each.

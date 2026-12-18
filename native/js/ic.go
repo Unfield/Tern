@@ -387,7 +387,7 @@ func protosValid(c *IC, p *Object) bool {
 
 func (rt *Realm) setMiss(c *IC, obj Value, key string, v Value) {
 	o, ok := obj.(*Object)
-	if !ok || !cacheable(key) || o.frozen || o == rt.Global {
+	if !ok || !cacheable(key) || o.ext != extOpen || o == rt.Global {
 		Set(obj, c.boxed(key), v)
 		return
 	}
@@ -470,6 +470,9 @@ func (rt *Realm) fastCall(kind uint8, o *Object, args []Value) (Value, bool) {
 		case fastPush:
 			return push(o, args), true
 		default:
+			if o.ext != extOpen {
+				return nil, false // the generic splice, whose writes check
+			}
 			return rt.spliceArray(o, args), true
 		}
 	}

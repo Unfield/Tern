@@ -54,7 +54,7 @@ func TestRealmLog(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	all := strings.Join(logs, "\n")
-	for _, want := range []string{"info mounted", "error Uncaught (in promise) TypeError: async nope", "error click handler (node 2): TypeError: handler nope"} {
+	for _, want := range []string{"info mounted", "error click handler (node 1): Uncaught (in promise) TypeError: async nope", "error click handler (node 2): TypeError: handler nope"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in the log:\n%s", want, all)
 		}

@@ -118,14 +118,39 @@ function deliver(events: string): void {
 				else windowScrolled();
 			}
 		} catch (err) {
-			console.error(err);
+			report(err);
 		}
 	}
 }
 
-function flush(): string {
-	flushSync();
+/**
+ * Reports an exception the app didn't catch, as a browser does (its
+ * reportError): the engine logs it, and the dev host shows it on its
+ * error screen. The app goes on.
+ */
+function report(err: unknown): void {
+	const r = (globalThis as { reportError?: (e: unknown) => void }).reportError;
+	if (typeof r === 'function') r(err);
+	else console.error(err);
+}
+
+/**
+ * Runs a call of the host's as a browser runs an event's code: an
+ * exception is reported, and what ran before it (a handler's changes,
+ * the updates Svelte made) stays, and goes to the host with the
+ * operations recorded.
+ */
+function run(fn: () => void): string {
+	try {
+		fn();
+	} catch (err) {
+		report(err);
+	}
 	return JSON.stringify(drain());
+}
+
+function flush(): string {
+	return run(flushSync);
 }
 
 function install(app: NativeApp, options: NativeAppOptions): NativeApp {
@@ -151,24 +176,27 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 			return JSON.stringify({ root: root.id, ops: drain() });
 		},
 		event(id, type, detail) {
-			dispatch(id, type, detail ? JSON.parse(detail) : undefined);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				dispatch(id, type, detail ? JSON.parse(detail) : undefined);
+				flushSync();
+			});
 		},
 		tick(events) {
-			deliver(events);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				deliver(events);
+				flushSync();
+			});
 		},
 		back() {
 			return '[]';
 		},
 		flush,
 		unmount() {
-			if (inst) unmount(inst);
-			inst = undefined;
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				if (inst) unmount(inst);
+				inst = undefined;
+				flushSync();
+			});
 		},
 	};
 	return install(app, options);
@@ -209,40 +237,43 @@ export interface NativeRouterOptions extends NativeAppOptions {
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
 	startRouter(manifest, options.tabs, { offlineBanner: options.offlineBanner, routes: options.routes });
 	// A tap on a notification opens its url (notificationclick's default).
-	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
+	setNotificationOpener((url) => void goto(url).catch(report));
 	// A deep link opens its route.
-	setLinkNavigator((path) => void openLink(path).catch((err) => console.error(err)));
+	setLinkNavigator((path) => void openLink(path).catch(report));
 	const app: NativeApp = {
 		mount(_props, state) {
 			const s = (state ? JSON.parse(state) : {}) as { stack?: string[]; tabs?: string[][]; tab?: number };
-			void open(options.start ?? '/', s.stack, s.tabs, s.tab).catch((err) => console.error(err));
+			void open(options.start ?? '/', s.stack, s.tabs, s.tab).catch(report);
 			flushSync();
 			return JSON.stringify({ root: 0, ops: drain() });
 		},
 		event(id, type, detail) {
-			dispatch(id, type, detail ? JSON.parse(detail) : undefined);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				dispatch(id, type, detail ? JSON.parse(detail) : undefined);
+				flushSync();
+			});
 		},
 		tick(events) {
-			deliver(events);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				deliver(events);
+				flushSync();
+			});
 		},
 		back(id) {
-			back(id);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				back(id);
+				flushSync();
+			});
 		},
 		tab(i) {
-			void selectTab(i).catch((err) => console.error(err));
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				void selectTab(i).catch(report);
+				flushSync();
+			});
 		},
 		flush,
 		unmount() {
-			flushSync();
-			return JSON.stringify(drain());
+			return run(flushSync);
 		},
 	};
 	return install(app, options);

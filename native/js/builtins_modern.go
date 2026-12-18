@@ -706,18 +706,6 @@ func (s *Symbol) registered(rt *Realm) bool {
 }
 
 func (rt *Realm) setupModernMisc() {
-	c := rt.ObjectCtor
-	rt.method(c, "isSealed", 1, func(_ Value, args []Value) Value {
-		o, ok := Arg(args, 0).(*Object)
-		return !ok || o.IsFrozen()
-	})
-	if _, ok := c.GetOwn("isExtensible"); !ok {
-		rt.method(c, "isExtensible", 1, func(_ Value, args []Value) Value {
-			o, ok := Arg(args, 0).(*Object)
-			return ok && !o.IsFrozen()
-		})
-	}
-
 	rt.method(rt.ArrayPrototype, "copyWithin", 2, func(t Value, args []Value) Value {
 		o := rt.ToObject(t)
 		n := int(max(0, min(ToIntegerOrInfinity(o.Get("length")), 1<<53-1)))
@@ -728,7 +716,7 @@ func (rt *Realm) setupModernMisc() {
 		if count <= 0 {
 			return o
 		}
-		if o.array != nil && !o.holes && len(*o.array) == n {
+		if o.array != nil && !o.holes && len(*o.array) == n && o.ext < extFrozen {
 			a := *o.array
 			copy(a[to:to+count], a[from:from+count])
 			return o

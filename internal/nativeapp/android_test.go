@@ -305,3 +305,35 @@ func TestAppearanceOutputs(t *testing.T) {
 		}
 	}
 }
+
+// TestTintTheme: mobile.tint is the accent of the Android theme and of
+// the host's dialog and menu themes, in both schemes; without a tint the
+// theme keeps the platform's.
+func TestTintTheme(t *testing.T) {
+	for _, tint := range []string{"#8b7cff", ""} {
+		p := testProject(t, false)
+		p.Config.Tint = tint
+		dir := t.TempDir()
+		if err := p.androidRes(dir); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{"values", "values-v31"} {
+			b, err := os.ReadFile(filepath.Join(dir, "res", f, "themes.xml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := string(b)
+			accent := strings.Contains(s, `<item name="android:colorAccent">#FF8B7CFF</item>`)
+			if accent != (tint != "") {
+				t.Errorf("tint %q, %s:\n%s", tint, f, s)
+			}
+			if f == "values" {
+				for _, style := range []string{"TernDialog", "TernDialogDark", "TernThemed", "TernThemedDark"} {
+					if strings.Contains(s, `<style name="`+style+`"`) != (tint != "") {
+						t.Errorf("tint %q: style %s:\n%s", tint, style, s)
+					}
+				}
+			}
+		}
+	}
+}

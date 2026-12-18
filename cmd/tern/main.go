@@ -28,7 +28,7 @@ var commands = []command{
 	{"add", "<plugin>", "Add a plugin to the app"},
 	{"doctor", "[target]", "Check the project before a deploy"},
 	{"fix", "access", "Mark routes without an Access rule public, after upgrading"},
-	{"native", "dev | build", "Run or build the app as a native iOS app (experimental)"},
+	{"native", "<command>", "Run, build, test and ship the app for iOS and Android (experimental)"},
 	{"mcp", "", "Serve the Model Context Protocol for AI coding tools"},
 	{"lsp", "", "Serve the language server for editors"},
 	{"version", "", "Print the Tern version"},

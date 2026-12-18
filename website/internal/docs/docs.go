@@ -188,6 +188,8 @@ func list() ([]*Page, error) {
 			{Source: "docs/native/release-builds.md", Slug: "native/release-builds", Title: "Release builds and signing", Section: "Shipping"},
 			{Source: "docs/native/app-stores.md", Slug: "native/app-stores", Title: "App stores", Section: "Shipping", Summary: "Store checks, the privacy manifest and uploads to TestFlight and Google Play."},
 			{Source: "docs/native/cli.md", Slug: "native/cli", Title: "CLI reference", Section: "Reference", Summary: "Every tern native command and flag."},
+			{Source: "docs/native/api.md", Slug: "native/api", Title: "Stable API", Section: "Reference", Summary: "What 1.0 covers under semantic versioning, and what is internal."},
+			{Source: "docs/native/upgrading.md", Slug: "native/upgrading", Title: "Upgrading", Section: "Reference", Summary: "From the first experimental release to the current API."},
 			{Source: "docs/native/performance.md", Slug: "native/performance", Title: "Performance", Section: "Reference"},
 			{Source: "docs/native/react-native.md", Slug: "native/react-native", Title: "Compared with React Native", Section: "Reference", Summary: "The same app in Tern Native and React Native, measured side by side."},
 			{Source: "docs/native/internals.md", Slug: "native/internals", Title: "Internals", Section: "Reference", Summary: "The code, the views and patches protocol, and the tests."},

@@ -23,7 +23,7 @@ Thanks for your interest in Tern. This guide explains how to get set up and how 
 git clone https://github.com/Unfield/Tern.git
 cd Tern
 pnpm install
-make check   # format check, lint, vet, tests: the same as CI
+make check   # format check, lint, vet, tests: what CI runs, less the examples' tests
 ```
 
 Useful targets:
@@ -33,7 +33,10 @@ make build   # build the tern CLI into ./bin
 make test    # Go tests with the race detector
 make lint    # golangci-lint + TypeScript typecheck
 make fmt     # format Go code
+make check-examples   # the examples' Go tests that CI runs (shelf, ui, native-todo)
 ```
+
+`make check` runs Tern's own tests and examples/native-todo's headless runs. `make check-examples` adds what CI's end-to-end jobs run with `go test` in examples/shelf and examples/ui (their web tests and `TestNative`, the app's pages run in the native router without a phone) and all of examples/native-todo. It takes about three minutes more, as it builds each app and its native bundle, so it is a target of its own: run it when you change `mobile/`, `packages/tern/src/native/`, `internal/nativeapp/`, the layout engine or Tern UI.
 
 ### Screenshot tests
 
@@ -81,7 +84,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together
 
 1. Fork the repo and create a branch from `main`, e.g. `fix/router-trailing-slash`.
 2. Make your change, with tests. Bug fixes should include a test that fails without the fix.
-3. Run `make check`.
+3. Run `make check` (and `make check-examples` for a change to Tern Native, the layout engine or Tern UI).
 4. Add an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) if users will notice the change.
 5. Open a pull request and fill in the template.
 

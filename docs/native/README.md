@@ -6,7 +6,7 @@ Tern Native runs a Svelte 5 app, made of ordinary HTML elements and CSS, as a na
 
 Tern Native is **experimental**. Nothing in `kit` depends on it, its APIs and its protocol between Go and the hosts change without notice, and it has gaps (each page lists its own). [ADR 0034](../adr/0034-tern-native.md) records the decision, [ADR 0035](../adr/0035-native-gestures-and-device-apis.md) gestures, device APIs, notifications and store builds, [ADR 0036](../adr/0036-tern-ui-on-tern-native.md) Tern UI on native and [ADR 0037](../adr/0037-native-accessibility.md) accessibility.
 
-Use it for apps you can test on the platforms you ship to, and expect to adapt your app when Tern changes. The [roadmap to 1.0](roadmap.md) says what it needs before it is stable.
+Use it for apps you can test on the platforms you ship to, and expect to adapt your app when Tern changes. The [roadmap to 1.0](roadmap.md) says what it needs before it is stable, [Stable API](api.md) what 1.0 will cover, and [Upgrading](upgrading.md) what changed since the first release. It runs on iOS 17 and Android 11 and newer: see [Supported versions](platforms.md#supported-versions).
 
 ## How it differs from React Native and Expo
 
@@ -14,7 +14,7 @@ React Native runs your JavaScript in an engine (Hermes) on the phone and draws w
 
 ## What works today
 
-- One Svelte component, or a whole Tern app with pages, on iOS 17+ and Android 11+ (arm64), from the same source as the web app.
+- One Svelte component, or a whole Tern app with pages, on iOS 17+ and Android 11+ (arm64; see [Supported versions](platforms.md#supported-versions)), from the same source as the web app.
 - Block, inline, flex, grid and table layout, `position`, inline SVG, system fonts, dark mode and the phone's text size.
 - A navigation stack per tab, a tab bar, large titles, navigation bar items, links, `goto` and the rest of `@ternkit/tern`'s navigation API, and deep links (a URL scheme, universal links, App Links).
 - Page data, with streamed values, preloading and a cache that shows each page's last data when the server can't be reached (also at start); form actions with `use:enhance`, session cookies and sign-in, `fetch`, timers and `localStorage`.
@@ -59,6 +59,8 @@ React Native runs your JavaScript in an engine (Hermes) on the phone and draws w
 **Reference**
 
 - [CLI reference](cli.md): every `tern native` command and flag.
+- [Stable API](api.md): what 1.0 covers under semantic versioning, and what is internal.
+- [Upgrading](upgrading.md): from v1.31.0 to the current API, and the behaviour an app may notice.
 - [Performance](performance.md): current numbers and how they are measured.
 - [Compared with React Native](react-native.md): the same app measured in both.
 - [Internals](internals.md): where the code is, the patch protocol, launch arguments and the tests.

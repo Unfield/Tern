@@ -7,10 +7,28 @@ The same Svelte code runs on iOS and Android: the compiled bundle, the layout, t
 | | iOS | Android |
 |---|---|---|
 | Build machine | A Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) | The Android SDK with a platform of API 36 or newer, build tools, platform tools and an NDK; a JDK 17 or newer |
-| Runs on | iOS 17 or newer by default (`mobile.ios.deploymentTarget`) | Android 11 (API 30) or newer, arm64 only |
+| Runs on | iOS 17 or newer (`mobile.ios.deploymentTarget` can raise it) | Android 11 (API 30) or newer, arm64 (x86_64 for emulators) |
 | Host | `mobile/ios/TernNative`, Swift and UIKit | `mobile/android/TernNative`, Java (package `land.tern.host`) and platform views, without AndroidX, Material Components, Kotlin or Gradle |
 
 Both need Node with `@ternkit/tern` installed and the app's Go toolchain. The full setup is in [Getting started](getting-started.md).
+
+## Supported versions
+
+| | Supported | Where it is set |
+|---|---|---|
+| iOS | 17.0 and newer, on iPhone (arm64). The Simulator on the Mac's own architecture. | `MinIOS` in `internal/nativeapp/config.go`: the default of `mobile.ios.deploymentTarget`, and a lower one is an error. |
+| Android | 11 (API 30) and newer, on `arm64-v8a`. `x86_64` builds (`-abi x86_64`) for emulators on Intel and AMD machines. No 32-bit ABIs (`armeabi-v7a`, `x86`). | `androidMinSDK` in `internal/nativeapp/android.go`: the APK's and the bundle's `minSdkVersion`, and gomobile's `-androidapi`. |
+| Android target | API 36 (`targetSdkVersion`), built against a platform of API 36 or newer. | `androidTargetSDK` in the same file. |
+| Build machine | A Mac with Xcode for iOS; the Android SDK, an NDK and a JDK 17 or newer for Android, on macOS or Linux. Go and Node as for Tern. | |
+
+Some features need a newer system than the floor, and are left out below it rather than raising it. On Android: passkeys need Android 14 (`navigator.credentials` is undefined before), the photo picker Android 13 (older versions get `ACTION_GET_CONTENT`), landmarks' container titles for TalkBack and the back gesture's preview Android 14. On iOS: `excludeCredentials` of a passkey request needs iOS 17.4, and VoiceOver's expanded and collapsed state iOS 18.
+
+**Policy.**
+
+- **When a floor rises.** Only in a minor release of Tern, never in a patch release, and only when it buys something the hosts need (an API, or dropping a workaround). A rise is announced in the changelog's Deprecated section, and on this page, at least three months and one minor release before the release that makes it. Apps already in the stores keep working; only new builds need the new floor.
+- **How long a version is kept.** On iOS, at least the four newest major versions (today 17, 18, 26 and 27): iOS 17 is supported at least until the release after iOS 28 ships. On Android, a version at least five years after its release; Android 11 (2020) is past that, and no rise is planned.
+- **The target API.** Google Play raises the target API it accepts once a year. Tern raises `targetSdkVersion` in a minor release before Play's deadline, with the behaviour changes it brings in the changelog. That isn't a floor change: it doesn't drop phones.
+- **Tools.** Tern builds with the Xcode the App Store requires for uploads at the time, and newer, and with the Android SDK platform it targets. A Tern release may need a newer Xcode or SDK than the previous one; the changelog says so.
 
 ## How the views map
 

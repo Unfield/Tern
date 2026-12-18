@@ -32,6 +32,8 @@ func TestConfigErrors(t *testing.T) {
 		`{"mobile": {"android": {"applicationId": "com.2do.app"}}}`:  "mobile.android.applicationId",
 		`{"mobile": {"bundleId": "com.example.2do"}}`:                "set mobile.android.applicationId",
 		`{"mobile": {"name": 3}}`:                                    "mobile.name",
+		`{"mobile": {"ios": {"deploymentTarget": "16.4"}}}`:          "needs iOS 17.0 or newer",
+		`{"mobile": {"ios": {"deploymentTarget": "iOS 18"}}}`:        "mobile.ios.deploymentTarget",
 	} {
 		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(bad), 0o644)
 		_, err := LoadConfig(dir)
@@ -54,6 +56,13 @@ func TestConfigErrors(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"icon": "icon.png", "android": {"versionCode": 12}, "build": "1.2"}}`), 0o644)
 	if c, err := LoadConfig(dir); err != nil || c.Icon.Image != "icon.png" || c.VersionCode() != 12 {
 		t.Errorf("icon %+v, versionCode %d: %v", c.Icon, c.VersionCode(), err)
+	}
+	// A deployment target above the floor raises it.
+	for _, v := range []string{"17", "17.0", "17.4", "18.2", "26"} {
+		_ = os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"ios": {"deploymentTarget": "`+v+`"}}}`), 0o644)
+		if c, err := LoadConfig(dir); err != nil || c.IOS.DeploymentTarget != v {
+			t.Errorf("deploymentTarget %s: %q, %v", v, c.IOS.DeploymentTarget, err)
+		}
 	}
 }
 

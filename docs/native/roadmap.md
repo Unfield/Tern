@@ -122,14 +122,49 @@ Left from the two done items:
 - Script checks read the screen reader's view of the screen; there are no pixel comparisons of native screens, and no step for pickers, menus or the keyboard's return key.
 - Crash reports don't catch bad memory accesses in Swift or native libraries outside Go (`SIGSEGV`, `SIGBUS`: the Go runtime owns those signals), nor the system killing the app for memory or a watchdog. A Swift runtime error's report says `SIGTRAP` without Swift's message. Stacks aren't symbolicated on the phone: an iOS report has the load address for `atos` and the app's dSYM; Android release builds aren't minified, so Java stacks are readable.
 
-## 6. Stability
+## 6. Stability (done, except the label)
 
-The last step, once the work above is in:
+Done in the release after v1.38.0:
 
-- Review every public API (the `mobile` section of `tern.json`, commands, flags, module API, JavaScript APIs) and remove or rename what shouldn't be kept.
-- State the supported OS versions (today iOS 17+ and Android 11+) and how long they are kept.
-- An upgrade guide from the last experimental release.
-- Drop "experimental" from these docs and the CLI.
+| Work | What was done |
+|---|---|
+| API review | Every public surface (tern.json's `mobile` section, the commands and flags, the module API in Go, Swift and Java, the JavaScript exports, the data attributes and media query, what the server serves) is listed in [Stable API](api.md) as stable or internal. `tern native keystore -alias` became `-key-alias` (the old name warns until 1.0); `@ternkit/tern/native` no longer exports the renderer's internals and `stackURLs`; `tern -h` lists `native <command>` for both platforms. A test checks that the [CLI reference](cli.md) lists exactly the flags each command's `-h` prints. |
+| Supported versions | iOS 17 and Android 11 (API 30), with the policy for raising them in [Supported versions](platforms.md#supported-versions). A `mobile.ios.deploymentTarget` below 17.0 is an error; Android's floor was already the build's `minSdkVersion`. |
+| Upgrade guide | [Upgrading](upgrading.md): from v1.31.0 to now, every rename and the behaviour an app may notice. |
+| The examples' tests | `make check-examples` runs the Go tests CI runs in examples/shelf, examples/ui and examples/native-todo (see CONTRIBUTING.md). |
+
+Left from this step: dropping "experimental", which waits for the proof items of step 5. See [Releasing 1.0](#releasing-10).
+
+## Releasing 1.0
+
+Everything else is done; what is left is proof and one small commit.
+
+**Proof, before the label goes** (step 5):
+
+- [ ] A real app, not written for Tern, ported by its own team, with every gap it hit either fixed or listed in its page's limits.
+- [ ] The benchmarks from [Compared with React Native](react-native.md) on a current iPhone, a current Android phone and an older, slower Android phone, with the numbers in [Performance](performance.md).
+- [ ] One app through TestFlight and a Google Play internal track with `tern native build -release` and `tern native submit`, installed by testers.
+- [ ] Universal links, App Links and passkeys end to end, with a signed build and a public domain (left from steps 1 and 4).
+- [ ] The Native hosts workflow green on `main` for a few weeks, then made a required check if GitHub's macOS queue allows it.
+
+**The commit that drops the label.** These are the places that say "experimental" today (`grep -rni experimental` over the paths below finds them):
+
+| Where | What changes |
+|---|---|
+| `README.md` | Nothing says experimental; check the Tern Native paragraph still reads right. |
+| `docs/native/README.md`, Status | Replace the section: Tern Native is stable from Tern v1.N; [Stable API](api.md) says what that covers. Drop "Use it for apps you can test … expect to adapt". |
+| `docs/native/roadmap.md` | The intro ("Tern Native is experimental") and this section: mark it done; keep "Not in 1.0". |
+| `docs/native/api.md` | The intro: from "will cover" to "covers"; drop "Until 1.0" and the deprecated `-alias` row. |
+| `docs/native/internals.md`, intro | Keep "changes without notice": internals stay internal. |
+| `docs/stability.md` | Move Tern Native from "What it does not cover" to "What the promise covers", pointing at [Stable API](api.md). |
+| `cmd/tern/main.go` | The `native` command's summary: drop "(experimental)". |
+| `cmd/tern/mobile.go` | `nativeUsage`: "Tern Native (experimental):" becomes "Tern Native:". Remove the deprecated `-alias` of `keystore`. |
+| `website/internal/docs/docs.go` | The tab's section title "Native (experimental)" becomes "Native". |
+| `website/src/routes/+page.svelte` | The homepage's "Experimental" badge next to "Native apps" (and its `.badge-exp` style, if unused). |
+| Package docs | `mobile/doc.go`, `mobile/module/module.go`, `mobile/dev/engine.go`, `internal/nativeapp/config.go`; `packages/tern/src/native/index.ts`, `build.ts`, `src/device/index.ts`, `modules.ts`, `notifications.ts`; the header comments of the Swift and Java hosts (`mobile/ios`, `mobile/android`). Say "internal" where api.md does (the `mobile` and `mobile/dev` packages, `build.ts`, the hosts beyond their setup and module classes) instead of "experimental". |
+| `CHANGELOG.md` | An entry under Changed: Tern Native is stable, with a link to api.md and upgrading.md. |
+
+Keep an eye on one dependency: Svelte's `experimental.customRenderer` option, which the native build relies on, is itself experimental in Svelte. `@ternkit/tern`'s peer range (`svelte ^5.46.4`) is what Tern Native is tested with; a Svelte minor that changes the option is a Tern patch, not a reason to break apps.
 
 ## Not in 1.0
 

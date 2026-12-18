@@ -141,7 +141,7 @@ export TERN_ANDROID_KEYSTORE_PASSWORD='a long password'
 go tool tern native keystore -o ~/keys/todos-upload.p12 -dname "CN=Jane Doe, O=Example"
 ```
 
-It is a PKCS12 keystore with an RSA 4096 key, valid for 30 years, made with the JDK's `keytool`. The alias is `upload` (`-alias` for another), the password at least 6 characters, and Tern doesn't overwrite an existing file. It warns when the keystore lands inside a git repository without being ignored.
+It is a PKCS12 keystore with an RSA 4096 key, valid for 30 years, made with the JDK's `keytool`. The alias is `upload` (`-key-alias` for another), the password at least 6 characters, and Tern doesn't overwrite an existing file. It warns when the keystore lands inside a git repository without being ignored.
 
 **Back up the keystore and its password now**, somewhere other than this machine (a password manager, an encrypted backup). If it is lost, Play's support has to reset the upload key before the app can be updated again.
 

@@ -332,7 +332,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 		DevURL:    "http://" + host + ".local:" + strconv.Itoa(DefaultPort),
 		Modules:   mods,
 	}
-	proj.Config.IOS.DeploymentTarget = "17.0"
+	proj.Config.IOS.DeploymentTarget = MinIOS
 	// The app's URL scheme, so that its links open the dev host
 	// (universal links and App Links need the app's own signing).
 	proj.Config.Scheme = c.Scheme

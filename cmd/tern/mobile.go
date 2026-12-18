@@ -110,8 +110,8 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	device := fl.Bool("device", false, "build for iPhones, signed with -team (default: the Simulator)")
 	team := fl.String("team", "", "the Apple developer team that signs it (default: mobile.ios.team)")
 	debug := fl.Bool("debug", false, "build the Debug configuration")
-	android := fl.Bool("android", false, "build an Android APK (arm64, signed with a debug key) instead")
-	out := fl.String("o", "", "where the .app and .ipa go (default: dist/ios/iphonesimulator or dist/ios/iphoneos; dist/ios/release or dist/android/release for -release)")
+	android := fl.Bool("android", false, "build an Android APK (arm64 unless -abi says otherwise, signed with a debug key) instead")
+	out := fl.String("o", "", "where the output goes (default: dist/ios/iphonesimulator, dist/ios/iphoneos or dist/android; dist/ios/release or dist/android/release for -release)")
 	verbose := fl.Bool("v", false, "show the tools' output")
 	release := fl.Bool("release", false, "a store build: an .xcarchive and an exported .ipa, or with -android a signed .aab and .apk")
 	method := fl.String("method", "app-store-connect", "-release, iOS: the export method: app-store-connect, ad-hoc, development or enterprise")
@@ -287,14 +287,20 @@ func cmdNativeKeystore(args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("native keystore", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	out := fl.String("o", "", "the keystore file to make, outside the repository (required)")
-	alias := fl.String("alias", "upload", "the key's alias")
-	dname := fl.String("dname", "", "the certificate's name, such as \"CN=Jane Doe, O=Example\" (default: CN=<alias>)")
+	alias := fl.String("key-alias", "upload", "the key's alias")
+	oldAlias := fl.String("alias", "", "deprecated: use -key-alias")
+	dname := fl.String("dname", "", "the certificate's name, such as \"CN=Jane Doe, O=Example\" (default: CN=<key alias>)")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
 	if *out == "" {
-		fmt.Fprintln(stderr, "usage: TERN_ANDROID_KEYSTORE_PASSWORD=… tern native keystore -o ~/keys/app-upload.p12 [-alias upload]")
+		fmt.Fprintln(stderr, "usage: TERN_ANDROID_KEYSTORE_PASSWORD=… tern native keystore -o ~/keys/app-upload.p12 [-key-alias upload]")
 		return 2
+	}
+	if *oldAlias != "" {
+		// -alias was the flag's name up to v1.38.0; build's is -key-alias.
+		ui.New(stderr).Warn("-alias is deprecated and goes away in Tern Native 1.0: use -key-alias, as tern native build does")
+		*alias = *oldAlias
 	}
 	lookup := nativeLookup()
 	pass, _ := lookup("TERN_ANDROID_KEYSTORE_PASSWORD")
@@ -363,7 +369,7 @@ func cmdNativeTest(args []string, stdout, stderr io.Writer) int {
 	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead of the Simulator")
 	fl.StringVar(&o.Simulator, "sim", "", "the Simulator's name or UDID (default: the booted iPhone)")
 	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
-	fl.StringVar(&o.App, "app", "", "a built .app or .apk to test (default: build one, as tern native build does)")
+	fl.StringVar(&o.App, "app", "", "a built .app or .apk to test, not a store build (default: build one, as tern native build does)")
 	fl.StringVar(&o.Server, "server", "", "the app's server, instead of mobile.server")
 	fl.StringVar(&o.Out, "o", "", "where each script's log and screenshot go (default: .tern/native/test)")
 	fl.DurationVar(&o.Timeout, "timeout", 3*time.Minute, "how long one script may take")

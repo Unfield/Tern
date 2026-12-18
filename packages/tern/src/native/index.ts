@@ -3,7 +3,9 @@
  * Tern app's pages, as native views. The components are compiled for the
  * custom renderer in this module and, with Svelte's client runtime,
  * compiled to Go; the native host calls the functions createNativeApp or
- * createNativeRouter installs. The API may change between releases.
+ * createNativeRouter installs. docs/native/api.md says what of this module
+ * is stable: createNativeApp, createNativeRouter, their options, onOpenURL,
+ * goto, invalidate and invalidateAll.
  *
  * An app's native entry, for one component:
  *
@@ -34,13 +36,14 @@ import { settleFetch, type HttpEvent } from './web.js';
 import { settlePage, type PageEvent } from './pages.js';
 import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
 import { moduleEvent } from './modules.js';
-import { back, goto, open, openLink, selectTab, stackURLs, startRouter, type NativeTab } from './router.svelte.js';
+import { back, goto, open, openLink, selectTab, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
 
-export { default as renderer, dispatch, drain, nodes, NativeNode } from './renderer.js';
-export type { NativeEvent, NativeHandler, NativeNodeType, NativeOp } from './renderer.js';
-
-/** What the native host calls. Every function returns JSON. Experimental. */
+/**
+ * What the native host calls. Every function returns JSON. Internal: this
+ * is the protocol between the bundle and Go (docs/native/api.md), which may
+ * change in any release; apps call createNativeApp or createNativeRouter.
+ */
 export interface NativeApp {
 	/**
 	 * Mounts the app with the given props (JSON) and returns
@@ -234,6 +237,6 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 	return install(app, options);
 }
 
-export { goto, invalidate, invalidateAll, stackURLs } from './router.svelte.js';
+export { goto, invalidate, invalidateAll } from './router.svelte.js';
 export { onOpenURL, type OpenURLEvent, type OpenURLListener } from './links.js';
 export type { NativeTab } from './router.svelte.js';

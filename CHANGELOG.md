@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.45.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: the app's log goes to the system's in every build, release and store builds included: `console.log`, `console.warn` and `console.error`, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), with its stack, at the error level. iOS: os_log with the app's bundle identifier as subsystem and category `tern` (and standard output, which `simctl launch --console-pty` shows); Android: Logcat, tag `tern`. The generated binding package has `SetLogger`, which the hosts call. See [The device's log](docs/native/development.md#the-devices-log).
@@ -1102,7 +1104,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.44.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.45.0...HEAD
+[1.45.0]: https://github.com/Unfield/Tern/releases/tag/v1.45.0
 [1.44.0]: https://github.com/Unfield/Tern/releases/tag/v1.44.0
 [1.43.0]: https://github.com/Unfield/Tern/releases/tag/v1.43.0
 [1.42.0]: https://github.com/Unfield/Tern/releases/tag/v1.42.0

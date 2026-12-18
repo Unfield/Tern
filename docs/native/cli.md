@@ -55,7 +55,7 @@ Builds the app. Without flags: a Release `.app` for the Simulator. See [Release 
 |---|---|---|
 | `-device` | off | Build for iPhones, signed with `-team`: an `.app` and an `.ipa`. |
 | `-team id` | `mobile.ios.team` | The Apple developer team that signs it. |
-| `-android` | off | Build an Android APK (arm64, signed with a debug key) instead. |
+| `-android` | off | Build an Android APK (arm64 unless `-abi` says otherwise, signed with a debug key) instead. |
 | `-debug` | off | Build the Debug configuration. Not with `-release`. |
 | `-o dir` | see below | Where the output goes. |
 | `-release` | off | A store build: an `.xcarchive` and an exported `.ipa`, or with `-android` a signed `.aab` and `.apk`. |
@@ -132,8 +132,10 @@ Makes an Android upload keystore with the JDK's `keytool`: PKCS12, an RSA 4096 k
 | Flag | Default | Meaning |
 |---|---|---|
 | `-o file` | (required) | The keystore file to make, outside the repository. |
-| `-alias name` | `upload` | The key's alias. |
-| `-dname dn` | `CN=<alias>` | The certificate's name, such as `"CN=Jane Doe, O=Example"`. |
+| `-key-alias name` | `upload` | The key's alias, as `tern native build -key-alias` and `TERN_ANDROID_KEY_ALIAS` name it. |
+| `-dname dn` | `CN=<key alias>` | The certificate's name, such as `"CN=Jane Doe, O=Example"`. |
+
+`-alias` is the deprecated name of `-key-alias`: it still works, with a warning, until Tern Native 1.0.
 
 ## tern native bundle
 

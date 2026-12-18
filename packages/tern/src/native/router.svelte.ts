@@ -577,9 +577,4 @@ export function back(id: number): void {
 	if (s.stale) void invalidateAll();
 }
 
-/** The screens' URLs of the stack shown, bottom first, for a reload. Experimental. */
-export function stackURLs(): string[] {
-	return cur().map((s) => s.url.href);
-}
-
 export { resolve };

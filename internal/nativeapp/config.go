@@ -117,7 +117,8 @@ type Config struct {
 	// (mobile/modules/securestorage) is always there.
 	Modules []string `json:"modules"`
 	IOS     struct {
-		// DeploymentTarget is the lowest iOS version. Default: 17.0.
+		// DeploymentTarget is the lowest iOS version. Default: 17.0,
+		// the lowest Tern supports (MinIOS); a later one raises it.
 		DeploymentTarget string `json:"deploymentTarget"`
 		// Team is the Apple developer team that signs builds for devices;
 		// -team overrides it.
@@ -268,7 +269,7 @@ func LoadConfig(root string) (Config, error) {
 		c.Build = "1"
 	}
 	if c.IOS.DeploymentTarget == "" {
-		c.IOS.DeploymentTarget = "17.0"
+		c.IOS.DeploymentTarget = MinIOS
 	}
 	if c.Orientation == "" {
 		c.Orientation = "portrait"
@@ -328,6 +329,9 @@ func (c *Config) check(dir string) error {
 	}
 	if c.BundleID != "" && !bundleIDRe.MatchString(c.BundleID) {
 		return fmt.Errorf("tern.json: mobile.bundleId %q: use letters, digits, hyphens and dots, such as com.example.todos", c.BundleID)
+	}
+	if err := checkDeploymentTarget(c.IOS.DeploymentTarget); err != nil {
+		return err
 	}
 	if !versionRe.MatchString(c.Version) {
 		return fmt.Errorf("tern.json: mobile.version %q: use up to three numbers with dots, such as 1.2.3 (stores take no letters)", c.Version)
@@ -417,6 +421,46 @@ func (c *Config) check(dir string) error {
 		}
 	}
 	return nil
+}
+
+// MinIOS is the lowest iOS version Tern Native supports, and the default
+// of mobile.ios.deploymentTarget. Android's is androidMinSDK. Raising
+// either is announced ahead (docs/native/platforms.md, Supported
+// versions).
+const MinIOS = "17.0"
+
+// checkDeploymentTarget checks mobile.ios.deploymentTarget: a version,
+// and not below MinIOS, which the host needs.
+func checkDeploymentTarget(v string) error {
+	if !versionRe.MatchString(v) {
+		return fmt.Errorf("tern.json: mobile.ios.deploymentTarget %q: use an iOS version, such as %s", v, MinIOS)
+	}
+	if compareVersions(v, MinIOS) < 0 {
+		return fmt.Errorf("tern.json: mobile.ios.deploymentTarget %q: Tern Native needs iOS %s or newer; leave it out, or raise it", v, MinIOS)
+	}
+	return nil
+}
+
+// compareVersions compares dotted versions such as 17.0 and 17.4.1
+// number by number: -1, 0 or 1.
+func compareVersions(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range max(len(as), len(bs)) {
+		var x, y int
+		if i < len(as) {
+			x, _ = strconv.Atoi(as[i])
+		}
+		if i < len(bs) {
+			y, _ = strconv.Atoi(bs[i])
+		}
+		if x != y {
+			if x < y {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
 }
 
 // reservedInfo are Info.plist keys Tern writes, and where to set them.

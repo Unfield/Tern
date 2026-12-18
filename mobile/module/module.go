@@ -417,7 +417,8 @@ func prepare(m *Module) (*Registered, error) {
 	return &Registered{Module: m, setup: s}, nil
 }
 
-// Has reports whether the module has function name.
+// Has reports whether the module has function name. Internal: for the
+// app's runtime (docs/native/api.md).
 func (r *Registered) Has(name string) bool { return r.setup.funcs[name] != nil }
 
 // Call runs function name with args, a JSON array, and returns its
@@ -471,7 +472,7 @@ func (r *Registered) Call(c *Ctx, name string, args json.RawMessage) (out json.R
 }
 
 // Listen tells the module that the app started (on) or stopped listening
-// to event.
+// to event. Internal: for the app's runtime.
 func (r *Registered) Listen(c *Ctx, event string, on bool) {
 	if r.setup.listen != nil {
 		r.setup.listen(c, event, on)
@@ -479,6 +480,7 @@ func (r *Registered) Listen(c *Ctx, event string, on bool) {
 }
 
 // Handles reports whether the module handles the glue's event in Go.
+// Internal: for the app's runtime.
 func (r *Registered) Handles(event string) bool { return r.setup.handlers[event] != nil }
 
 // Handle runs the module's handler of the glue's event.
@@ -490,6 +492,9 @@ func (r *Registered) Handle(c *Ctx, event string, value json.RawMessage) {
 
 // Describe is what tern native needs of a module at build time: the
 // manifest, and its functions and events with their TypeScript types.
+// Internal, as are DescFunc, DescEvent, DescribeModule and TSType: tern
+// native's build uses them, and they may change in any release
+// (docs/native/api.md).
 type Describe struct {
 	Name        string       `json:"name"`
 	Permissions []Permission `json:"permissions,omitempty"`

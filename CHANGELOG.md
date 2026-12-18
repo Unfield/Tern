@@ -16,7 +16,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Tern Native: a `mobile.ios.deploymentTarget` below `17.0` is an error that says Tern Native needs iOS 17. Before, the build passed it on to Xcode, though the host is built and tested for iOS 17 and later only.
+- `tern -h` lists `native <command>` as running, building, testing and shipping the app for iOS and Android; it said `native dev | build` for iOS.
 - Tern Native: the hosts' script steps (`-TernScript`) try a step that finds nothing again for up to 10 seconds, then log `script: FAIL …` and go on; the last line is `script: done, N failed`. Store builds (`-release`) ignore `-TernScript`, so another Android app can no longer drive a published app through the launch intent's extras.
+
+### Deprecated
+
+- `tern native keystore -alias`: use `-key-alias`, the name `tern native build` and `TERN_ANDROID_KEY_ALIAS` use. `-alias` still works, with a warning, until Tern Native 1.0.
+
+### Removed
+
+- `@ternkit/tern/native` no longer exports `renderer`, `dispatch`, `drain`, `nodes`, `NativeNode`, the types `NativeEvent`, `NativeHandler`, `NativeNodeType` and `NativeOp`, and `stackURLs`: they are internals of the renderer and the router. The renderer's are in `@ternkit/tern/native/renderer`, which is internal; `stackURLs` was unused.
 
 ### Fixed
 

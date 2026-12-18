@@ -159,7 +159,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		r, err := Bundle(o.AppDir, c, filepath.Join(p.Dir, "bundle"), o.Log)
 		res.Bundle = r
 		if err == nil && len(r.Problems) > 0 {
-			fmt.Fprintf(o.Log, "\n    %d constructs the compiler doesn't support; the app panics if it runs them:\n", len(r.Problems))
+			fmt.Fprintf(o.Log, "\n    %d constructs the compiler doesn't support; running one throws an InternalError:\n", len(r.Problems))
 			for _, pr := range r.Problems {
 				fmt.Fprintf(o.Log, "      %s\n", pr)
 			}

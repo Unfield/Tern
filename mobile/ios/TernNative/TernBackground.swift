@@ -95,6 +95,7 @@ public final class TernBackground {
     /// start does with them.
     private func start() -> Bool {
         var err: NSError?
+        TernnativeSetLogger(TernLog.shared)
         TernnativePrepare()
         SystemFonts.shared.prepare()
         TernnativeSetFonts(SystemFonts.shared, &err)

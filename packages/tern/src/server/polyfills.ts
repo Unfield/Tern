@@ -37,7 +37,11 @@ if (typeof g.console === 'undefined') {
 		args
 			.map((a) => {
 				if (typeof a === 'string') return a;
-				if (a instanceof Error) return a.stack ?? a.message;
+				if (a instanceof Error) {
+					// QuickJS's and Tern's stacks are the frames only.
+					const head = `${a.name}: ${a.message}`;
+					return a.stack ? (a.stack.startsWith(head) ? a.stack : `${head}\n${a.stack}`) : head;
+				}
 				try {
 					return JSON.stringify(a);
 				} catch {

@@ -188,7 +188,7 @@ A Tern app with pages needs no native entry and no native code. Add a `mobile` s
 
 Add `.tern/` and `dist/` to `.gitignore` if they aren't there, and run `go tool tern native dev`. Without `src/native.js`, the native build runs `tern gen` and generates an entry (`.tern/native/entry.js`) that starts the native router on your route tree. Then work through the rules above: an `<h1>` or `<title>` for each screen's title, `@media (display-mode: native)` for the web header, `tabs` if the app has sections, and [`data-native-bar`](navigation.md#navigation-bar-items) for links that belong in the navigation bar. `examples/shelf` is the tutorial's app with exactly that: a `mobile` section with two tabs, an account menu in the bar and a hidden header.
 
-The build tells you about JavaScript it can't compile: `tern native build` lists those constructs ("the app panics if it runs them"), and `tern native bundle` reports them as `not supported`.
+The build tells you about JavaScript it can't compile: `tern native build` lists those constructs ("running one throws an InternalError", which the device log shows: see [Development](development.md#the-devices-log)), and `tern native bundle` reports them as `not supported`.
 
 ## An app of one component
 

@@ -111,8 +111,28 @@ public final class TernButton: UIControl, TernView {
         }
     }
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        super.hitTest(point, with: event) ?? transparentHit(self, point, event)
+        controlHit(self, super.hitTest(point, with: event) ?? transparentHit(self, point, event))
     }
+}
+
+/// controlHit is hitTest for a control whose content has views of its
+/// own, such as a <button> with display: flex and a <span> or an icon in
+/// it: a touch on a descendant that takes no touches itself goes to the
+/// control, as a click on a button's child clicks the button in a
+/// browser. UIControl tracks only touches that hit it, so a box inside it
+/// (whose user interaction is on) used to swallow the tap. A descendant
+/// with a gesture of its own (a click or another listener), a control or
+/// a scroll view keeps the touch: its event bubbles to the button in Go.
+func controlHit(_ control: UIView, _ hit: UIView?) -> UIView? {
+    guard let hit, hit !== control else { return hit }
+    var v: UIView? = hit
+    while let c = v, c !== control {
+        if c is UIControl || c is UIScrollView || c is UITextView || (c.gestureRecognizers?.contains { $0.isEnabled } ?? false) {
+            return hit
+        }
+        v = c.superview
+    }
+    return control
 }
 
 /// transparentHit is hitTest for a control styled opacity: 0, such as a
@@ -195,6 +215,8 @@ public final class TernField: UITextField, TernView {
 public final class TernLabel: UILabel, TernView {
     public var key = ""
     public var node = 0
+    /// The letter-spacing its text has (kern), 0 for none.
+    var kern: CGFloat = 0
     override init(frame: CGRect) {
         super.init(frame: frame)
         lineBreakMode = .byClipping

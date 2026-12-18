@@ -1245,7 +1245,11 @@ export function setDefaultActions(d: DefaultActions): void {
 function fire(target: NativeNode, type: string, detail?: Record<string, unknown>, waits?: PromiseLike<unknown>[]): NativeEvent {
 	let stopped = false;
 	const wait = (r: unknown) => {
-		if (waits && r != null && typeof (r as PromiseLike<unknown>).then === 'function') waits.push(r as PromiseLike<unknown>);
+		if (r == null || typeof (r as PromiseLike<unknown>).then !== 'function') return;
+		// An async handler's rejection is logged, as a browser's console
+		// shows an unhandled one: it would vanish otherwise.
+		Promise.resolve(r).then(undefined, (err: unknown) => console.error(`Uncaught (in promise) in a ${type} handler:`, err));
+		if (waits) waits.push(r as PromiseLike<unknown>);
 	};
 	const event: NativeEvent = {
 		...detail,

@@ -8,6 +8,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: the app's log goes to the system's in every build, release and store builds included: `console.log`, `console.warn` and `console.error`, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), with its stack, at the error level. iOS: os_log with the app's bundle identifier as subsystem and category `tern` (and standard output, which `simctl launch --console-pty` shows); Android: Logcat, tag `tern`. The generated binding package has `SetLogger`, which the hosts call. See [The device's log](docs/native/development.md#the-devices-log).
+- Tern Native: a promise of the compiled bundle that is rejected and that nothing handles is logged as `Uncaught (in promise)`, and so is an `async` event handler that rejects, in both engines.
+- Tern Native's runtime: `BigInt64Array` and `BigUint64Array`, and `DataView`'s `getBigInt64`, `getBigUint64`, `setBigInt64` and `setBigUint64`, in the compiled bundle (and server rendering), as crypto libraries such as `@noble/hashes` and `@noble/ciphers` use them. They used to fail natively.
+- `examples/native-offline`: a JS lab page (BigInt, BigInt typed arrays, `DataView`, private class members, `TextEncoder`, X25519, ChaCha20 and Poly1305 against their RFC vectors) and an onboarding the root layout shows instead of the page, which `TestNative` runs in QuickJS and, with `-tags nativebundle`, compiled.
+
+### Changed
+
+- Tern Native: `font-family: ui-monospace`, `monospace`, `SF Mono` and `SFMono-Regular` are the platform's monospaced system font (SF Mono on iOS, `Typeface.MONOSPACE` on Android) at every weight, measured through the host like `system-ui`; `Menlo` is Menlo on iOS and the monospaced system font on Android. They were Go Mono, which stays for other monospaced names, hosts without the fonts and PDFs. A host font's face has a `Family` (`mobile.FontFace`).
+- Tern Native: the global the host calls is `__tern_app` instead of `app` (`createNativeApp`'s and `createNativeRouter`'s default `global`). Rebuild the native bundle with this release; a hand-written entry that set `globalThis.app` sets `globalThis.__tern_app`.
+- Tern Native: something the compiled bundle can't do natively (a construct `tern native build` lists, a Go runtime error in a built-in) is an `InternalError` that the app's `catch`, promise rejections and Svelte see, and that is logged, instead of a Go panic that went past every `catch` and left the app's promises unsettled. Server rendering still falls back to the engine there.
+
+### Fixed
+
+- Tern Native and PDFs: a `<button>` taller than its content (`height`, `min-height`, or stretched by its flex container) centers its content vertically, as browsers do; its label sat at the top. A flex or grid button aligns its content as before.
+- Tern Native: text with `letter-spacing` is drawn with it on iOS and Android. Go measured it with the spacing and the hosts drew it without, so tight headings (`letter-spacing: -0.6px`) lost their last letter to the clip and loose ones ended short. A text view carries its spacing (`ls`).
+- Tern Native, release builds: `flat`, `flatMap`, `concat`, `Array.prototype.toString` and `Object.prototype.toString` treat a Proxy of an array, such as a Svelte `$state` array, as an array. `docs.flatMap((d) => d.tags)` returned the tags' proxies instead of the tags. `concat` reads `Symbol.isConcatSpreadable`, which `Symbol` now has.
+- Tern Native, iOS: a tap on a view inside a button, such as the `<span>` of a `display: flex` button or an icon next to its label, clicks the button, as in a browser. The box inside took the touch, and the button never heard it.
+- Tern Native, iOS: a view that turned `pointer-events: none` back on, or one the host reused after an outro, takes touches again; it stayed deaf with every view inside it.
+- Tern Native: in `tern native dev`, an app whose module had a top-level `app` (such as `export const app = $state({…})`) failed on its first tick with "the bundle has no global app with tick", on every start. The dev host ran the bundle as a global script, so every top-level name of the app's modules became a global, and the app's `app` replaced the one the host calls. The bundle now runs with a module's scope, as the compiled bundle always did, and the host's global is `__tern_app`.
+- Tern Native: in `tern native dev`, the bundle ran in sloppy mode; it now runs in strict mode, as a module does in a browser and in a release build.
+- Tern Native: in `tern native dev`, `BigInt.asUintN` of a negative BigInt was wrong for 32 bits and more (`BigInt.asUintN(64, -1n)` was `-1n`, a QuickJS bug), which 64-bit arithmetic with BigInts depends on. The dev host replaces it.
+- Tern Native: `console.log`, `console.warn` and `console.error` went nowhere in a release build, and errors of event handlers only to standard output: see Added.
+- Tern Native: the red error screen of the dev host didn't close on a tap on its text (iOS), or on the space below it (Android).
+- Tern Native's runtime: `Object.freeze` of a typed array with elements throws a `TypeError`, as in browsers, instead of freezing nothing silently.
+
+## [1.44.0] - 2026-12-18
+
+### Added
+
 - Tern Native: `mobile.appearance` in tern.json, `system` (the default, as before), `dark` or `light`. A forced appearance holds whatever the phone's setting: `prefers-color-scheme` and `matchMedia` answer it, the user agent's styles follow it, and the navigation bar, tab bar, status bar, alerts, action sheets, sheets, context menus and system controls take it (`UIUserInterfaceStyle` and the window's style on iOS; the app's night mode through `UiModeManager` on Android 12 and later, a configuration override on Android 11, and a dark or light theme). A dark app on a light phone no longer shows a black large title on a dark background. See [Dark mode](docs/native/styling.md#dark-mode).
 - Tern Native: `mobile.tint`, a hex color, for bar buttons, the back arrow, the selected tab and the accent of system controls and menus.
 - Tern Native: `data-native-navbar="hidden"` or `"transparent"` (and `"visible"`) on an element of a screen, and `mobile.navbar` for every screen's default. A hidden bar leaves the page under the status bar, with the back swipe on iOS and Back on Android still working; a transparent one shows only the back button and bar items over the page, which runs underneath it. Either way the page's first `<h1>` stays in the page instead of becoming the large title. The bar slides in and out with pushes and pops. See [The navigation bar](docs/native/navigation.md#the-navigation-bar).
@@ -1076,7 +1105,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.43.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.44.0...HEAD
+[1.44.0]: https://github.com/Unfield/Tern/releases/tag/v1.44.0
 [1.43.0]: https://github.com/Unfield/Tern/releases/tag/v1.43.0
 [1.42.0]: https://github.com/Unfield/Tern/releases/tag/v1.42.0
 [1.41.0]: https://github.com/Unfield/Tern/releases/tag/v1.41.0

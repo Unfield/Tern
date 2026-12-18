@@ -79,7 +79,10 @@ export interface NativeApp {
 export interface NativeAppOptions {
 	/** The tag of the root element the component mounts into. Default: body. */
 	root?: string;
-	/** Where to install the app. Default: globalThis.app, which the host looks up. */
+	/**
+	 * Where to install the app. Default: globalThis.__tern_app, which the
+	 * host looks up; a name an app's own code is unlikely to use.
+	 */
 	global?: string;
 }
 
@@ -126,12 +129,12 @@ function flush(): string {
 }
 
 function install(app: NativeApp, options: NativeAppOptions): NativeApp {
-	(globalThis as Record<string, unknown>)[options.global ?? 'app'] = app;
+	(globalThis as Record<string, unknown>)[options.global ?? '__tern_app'] = app;
 	return app;
 }
 
 /**
- * Installs the functions the native host calls (globalThis.app by default)
+ * Installs the functions the native host calls (globalThis.__tern_app by default)
  * for the component and returns them. The component is the app's one
  * screen. Experimental.
  */

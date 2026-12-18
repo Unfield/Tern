@@ -179,7 +179,7 @@ Not supported: subgrid, masonry and named lines (a `[name]` in a track list is s
 - **`fixed`** is laid out against the screen and stays on screen while the page scrolls, as a layer above it (a toaster, a floating button). On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
 - **`sticky`** with `top` stays in the flow and sticks: as its scroll view (or the page) scrolls, the host moves its view down to stay `top` below the visible area's top, until its parent's content box ends, which pushes a section's header out as the next section's arrives. The host moves it as it scrolls, without a round trip to Go. `bottom`, `left` and `right` don't stick.
 - **`z-index`** orders siblings: negative values, then the flow, then positioned elements, then positive values. A positive `z-index` lifts its ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field, and gets its taps.
-- **`pointer-events: none`** lets taps through to what is below.
+- **`pointer-events: none`** lets taps through to what is below, for the element and everything inside it (a descendant can't turn them back on with `pointer-events: auto`).
 
 Limits: an absolute element whose containing block is a further ancestor of unknown height can't use that height (`bottom`, a percentage `top`), and such subtrees are laid out again on every change. Inline elements have no view of their own, so an absolute element inside one belongs to the nearest block.
 
@@ -297,7 +297,7 @@ An app with a design of one appearance sets `mobile.appearance` in `tern.json` t
 ## Fonts
 
 - `font-family: system-ui` (also `-apple-system`, `BlinkMacSystemFont`, `SF Pro`, `ui-sans-serif`) is the system font: SF Pro on iOS, Roboto on Android, at every weight, in normal and italic. Go measures its text through the host's text engine (CoreText, Android's `Paint`), so lines break where the platform draws them. It is the default.
-- `monospace` and the usual monospaced names (`ui-monospace`, `Menlo`, `SF Mono`, `Consolas`, …) use Go Mono.
+- `ui-monospace`, `monospace`, `SF Mono` and `SFMono-Regular` are the monospaced system font: SF Mono on iOS (`UIFont.monospacedSystemFont`), Android's monospace (`Typeface.MONOSPACE`), at every weight, measured through the host as `system-ui` is. `Menlo` is Menlo on iOS (regular and bold) and the monospaced system font on Android. Other monospaced names (`Consolas`, `Monaco`, `Courier`, …) use Go Mono, as does a PDF.
 - `@font-face` fonts the app bundles: a TrueType file (`.ttf`, or `.otf` with TrueType outlines) in the app's `static` directory named by a root-relative URL, or one the CSS imports with a relative URL. The native build puts the file into the app; Go measures text with the font's own metrics and the host registers it to draw with, so lines break the same on both. A rule's `font-family`, `font-weight` and `font-style` choose the face, as on the web; a weight range (a variable font) counts as its first weight, and the font's other instances aren't used. A font on another server, and WOFF, WOFF2 or CFF-outline fonts, aren't loaded: the build warns, and the text falls back to the next family. The file adds its size to the app.
 - Any other family uses the Go fonts, which the host registers.
 

@@ -87,23 +87,34 @@ final class TernLabel extends View implements TernView {
     @Override public String label() { return text; }
     @Override public boolean checked() { return false; }
 
+    /** letter-spacing in pixels: after each character, as CSS has it. */
+    float spacing;
+
     void set(String s, Typeface face, float px, int color, float base) {
+        set(s, face, px, color, base, 0);
+    }
+
+    void set(String s, Typeface face, float px, int color, float base, float spacing) {
         if (s == null) s = "";
         boolean changed = !s.equals(text) || paint.getTypeface() != face || paint.getTextSize() != px
-                || paint.getColor() != color || this.base != base;
+                || paint.getColor() != color || this.base != base || this.spacing != spacing;
         if (!changed) return;
         if (!s.equals(text)) setContentDescription(s);
         text = s;
         paint.setTypeface(face);
         paint.setTextSize(px);
         paint.setColor(color);
+        // Paint's letterSpacing is in ems, half before and half after
+        // each character: onDraw starts half a spacing to the left.
+        paint.setLetterSpacing(px > 0 ? spacing / px : 0);
+        this.spacing = spacing;
         this.base = base;
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        if (!text.isEmpty()) c.drawText(text, 0, base, paint);
+        if (!text.isEmpty()) c.drawText(text, -spacing / 2, base, paint);
     }
 }
 

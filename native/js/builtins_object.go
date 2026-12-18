@@ -62,6 +62,10 @@ func (rt *Realm) setupObject() {
 	})
 	rt.method(c, "freeze", 1, func(_ Value, args []Value) Value {
 		if o, ok := Arg(args, 0).(*Object); ok {
+			if t := o.typedOf(); t != nil && t.length > 0 {
+				// Its elements can't be made read-only.
+				panic(TypeErrorf("Cannot freeze array buffer views with elements"))
+			}
 			o.Freeze()
 		}
 		return Arg(args, 0)
@@ -207,7 +211,7 @@ func (rt *Realm) ObjectToString(v Value) string {
 		return "[object " + tag + "]"
 	}
 	switch {
-	case o.array != nil:
+	case isArray(o):
 		return "[object Array]"
 	case o.call != nil:
 		return "[object Function]"

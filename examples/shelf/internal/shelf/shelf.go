@@ -11,10 +11,11 @@ import (
 	"strings"
 	"time"
 
+	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
+
 	"github.com/Unfield/Tern/accounts"
 	"github.com/Unfield/Tern/flags"
 	"github.com/Unfield/Tern/search"
-	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
 )
 
 // Link is a page saved to read later.

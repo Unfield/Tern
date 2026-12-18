@@ -87,6 +87,19 @@ func searchWords(a []Value, from int, x Value) int {
 	return -1
 }
 
+// spreadable is IsConcatSpreadable: Symbol.isConcatSpreadable if the
+// value sets it, else whether it is an array (a Proxy of one too).
+func spreadable(v Value) bool {
+	o, ok := v.(*Object)
+	if !ok {
+		return false
+	}
+	if s := o.Get(symbolIsConcatSpreadable); s != Undefined {
+		return Truthy(s)
+	}
+	return isArray(v)
+}
+
 // isArray is IsArray as Array.isArray sees it: a Proxy of an array is an
 // array too (the spec's IsArray), as Svelte's $state arrays are.
 func isArray(v Value) bool {
@@ -254,15 +267,15 @@ func (rt *Realm) setupArray() {
 		return a[i]
 	})
 	rt.method(p, "concat", 1, func(this Value, args []Value) Value {
-		out := append([]Value(nil), rt.rawElems(this)...)
-		for _, a := range args {
+		var out []Value
+		for _, a := range append([]Value{rt.ToObject(this)}, args...) {
 			switch {
+			case !spreadable(a):
+				out = append(out, a)
 			case IsArray(a):
 				out = append(out, *a.(*Object).array...)
-			case isArray(a):
-				out = append(out, rt.elems(a)...)
 			default:
-				out = append(out, a)
+				out = append(out, rt.rawElems(a)...)
 			}
 		}
 		return rt.newHoley(out)
@@ -397,7 +410,7 @@ func (rt *Realm) setupArray() {
 				continue
 			}
 			r := f.invoke(t, a[i], float64(i), arr)
-			if IsArray(r) {
+			if isArray(r) {
 				out = append(out, rt.elems(r)...)
 			} else {
 				out = append(out, r)
@@ -452,8 +465,8 @@ func (rt *Realm) setupArray() {
 			if v == hole {
 				continue
 			}
-			if depth >= 1 && IsArray(v) {
-				out = flatten(out, *v.(*Object).array, depth-1)
+			if depth >= 1 && isArray(v) {
+				out = flatten(out, rt.rawElems(v), depth-1)
 			} else {
 				out = append(out, v)
 			}
@@ -507,6 +520,11 @@ func (rt *Realm) setupArray() {
 	})
 	rt.method(p, "toString", 0, func(this Value, _ []Value) Value {
 		if o, ok := this.(*Object); ok && o.array == nil {
+			// The spec's steps: this.join() if it has one (a Proxy of an
+			// array, as Svelte's $state arrays are), else Object's.
+			if j, ok := o.Get("join").(*Object); ok && j.call != nil {
+				return j.invoke(this)
+			}
 			return rt.ObjectToString(this)
 		}
 		return Join(rt.elems(this), ",")

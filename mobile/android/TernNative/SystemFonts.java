@@ -10,8 +10,9 @@ import java.util.Map;
 /**
  * SystemFonts measures text in the system font (Roboto) for Go's layout,
  * with the same paint settings TernLabel draws with: font-family:
- * system-ui and -apple-system name it. Keys are
- * "system-ui/<weight>/<normal|italic>". Go calls width from the thread it
+ * system-ui and -apple-system name it, and in the monospaced system font
+ * (Typeface.MONOSPACE), ui-monospace (also monospace, SF Mono and Menlo).
+ * Keys are "<family>/<weight>/<normal|italic>". Go calls width from the thread it
  * lays out on (the main thread, or the dev host's loader), so measuring is
  * synchronized.
  */
@@ -40,7 +41,7 @@ public final class SystemFonts implements ternnative.Fonts {
         }
         w = Math.max(1, Math.min(1000, w));
         boolean italic = parts.length > 2 && parts[2].equals("italic");
-        f = Typeface.create(Typeface.DEFAULT, w, italic);
+        f = Typeface.create(parts[0].equals("ui-monospace") ? Typeface.MONOSPACE : Typeface.DEFAULT, w, italic);
         faces.put(key, f);
         return f;
     }
@@ -52,22 +53,24 @@ public final class SystemFonts implements ternnative.Fonts {
         Paint p = Paints.text();
         p.setTextSize(100);
         Rect bounds = new Rect();
-        for (int w : WEIGHTS) {
-            for (int i = 0; i < 2; i++) {
-                boolean italic = i == 1;
-                p.setTypeface(typeface("system-ui/" + w + "/" + (italic ? "italic" : "normal")));
-                Paint.FontMetrics fm = p.getFontMetrics();
-                p.getTextBounds("H", 0, 1, bounds);
-                if (b.length() > 1) b.append(',');
-                b.append("{\"Weight\":").append(w)
-                        .append(",\"Italic\":").append(italic)
-                        .append(",\"Ascent\":").append(-fm.ascent / 100)
-                        .append(",\"Descent\":").append(fm.descent / 100)
-                        .append(",\"LineGap\":").append(fm.leading / 100)
-                        .append(",\"CapHeight\":").append(-bounds.top / 100f)
-                        .append(",\"UnderlinePos\":").append(p.getUnderlinePosition() / 100)
-                        .append(",\"UnderlineThick\":").append(p.getUnderlineThickness() / 100)
-                        .append('}');
+        for (String family : new String[] {"system-ui", "ui-monospace"}) {
+            for (int w : WEIGHTS) {
+                for (int i = 0; i < 2; i++) {
+                    boolean italic = i == 1;
+                    p.setTypeface(typeface(family + "/" + w + "/" + (italic ? "italic" : "normal")));
+                    Paint.FontMetrics fm = p.getFontMetrics();
+                    p.getTextBounds("H", 0, 1, bounds);
+                    if (b.length() > 1) b.append(',');
+                    b.append("{\"Family\":\"").append(family).append("\",\"Weight\":").append(w)
+                            .append(",\"Italic\":").append(italic)
+                            .append(",\"Ascent\":").append(-fm.ascent / 100)
+                            .append(",\"Descent\":").append(fm.descent / 100)
+                            .append(",\"LineGap\":").append(fm.leading / 100)
+                            .append(",\"CapHeight\":").append(-bounds.top / 100f)
+                            .append(",\"UnderlinePos\":").append(p.getUnderlinePosition() / 100)
+                            .append(",\"UnderlineThick\":").append(p.getUnderlineThickness() / 100)
+                            .append('}');
+                }
             }
         }
         return b.append(']').toString();

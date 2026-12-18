@@ -55,7 +55,7 @@ func catchThrow(rt *Realm, f func()) (thrown *Throw) {
 	mark := rt.Mark()
 	defer func() {
 		if r := recover(); r != nil {
-			t, ok := r.(*Throw)
+			t, ok := rt.thrown(r)
 			if !ok {
 				panic(r)
 			}

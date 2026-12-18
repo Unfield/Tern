@@ -1,11 +1,14 @@
 import Foundation
 import Ternnative
+import UIKit
 
 /// TernSetup sets up Tern Native's host (mobile/ios/TernApp) for the
 /// measurements in ../../SPIKE.md. Launch arguments: -todos N, -rows N,
-/// -tab rows, -bench, -demo, -verbose, and -probe for the comparison with
-/// React Native (bench/native-vs-rn). Without them the app starts with
-/// tern.json's props.
+/// -tab rows, -bench, -demo, -verbose, -probe for the comparison with
+/// React Native (bench/native-vs-rn), and -silentPush N: N seconds after
+/// the start, the app delegate gets a content-available push, as from
+/// APNs (the simulator's simctl push doesn't deliver those). Without them
+/// the app starts with tern.json's props.
 final class TernSetup: NSObject, TernAppSetup {
     static func setUp(_ host: TernHostController) {
         BenchProbe.install()
@@ -25,6 +28,23 @@ final class TernSetup: NSObject, TernAppSetup {
             Metrics.firstFrame {
                 if Metrics.bench { Bench(host: host).run() }
                 if args.contains("-demo") { Demo(host: host).run() }
+                if let after = Metrics.argument("-silentPush").flatMap(Double.init) { silentPush(after) }
+            }
+        }
+    }
+
+    /// silentPush hands the app delegate a content-available push after
+    /// some seconds, as iOS does with one from APNs, and logs when the
+    /// app's listeners are done.
+    static func silentPush(_ after: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+            let app = UIApplication.shared
+            let state = app.applicationState == .active ? "active" : app.applicationState == .background ? "background" : "inactive"
+            let userInfo: [AnyHashable: Any] = ["aps": ["content-available": 1], "tern": ["data": ["sync": 7, "from": "silent"]]]
+            let start = Date()
+            Metrics.log("silent push: delivered (\(state))")
+            app.delegate?.application?(app, didReceiveRemoteNotification: userInfo) { result in
+                Metrics.log("silent push: done after \(Int(Date().timeIntervalSince(start) * 1000)) ms, result \(result.rawValue)")
             }
         }
     }

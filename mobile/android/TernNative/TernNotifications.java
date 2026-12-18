@@ -348,7 +348,7 @@ public final class TernNotifications {
         return l == null ? "Notifications" : l.toString();
     }
 
-    private static final Handler mainThread = new Handler(Looper.getMainLooper());
+    static final Handler mainThread = new Handler(Looper.getMainLooper());
 
     /**
      * setBadge keeps the app badge's count (navigator.setAppBadge, a push's

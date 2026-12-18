@@ -77,6 +77,18 @@ type Payload struct {
 	Tag   string          `json:"tag,omitempty"`
 	URL   string          `json:"url,omitempty"`
 	Data  json.RawMessage `json:"data,omitempty"`
+	// Image is a picture the notification shows, Icon (Android) its
+	// large icon; URLs.
+	Image string `json:"image,omitempty"`
+	Icon  string `json:"icon,omitempty"`
+	// Actions are the notification's buttons, [{action, title, type?,
+	// placeholder?}], as JSON.
+	Actions json.RawMessage `json:"actions,omitempty"`
+	// Badge sets the app icon's badge (0 clears it).
+	Badge *int `json:"badge,omitempty"`
+	// Background runs the app's push listeners even when the app isn't
+	// running, as a push without a title always does.
+	Background bool `json:"background,omitempty"`
 }
 
 // notice is the event JavaScript gets: {k: "notify", body: notice}.

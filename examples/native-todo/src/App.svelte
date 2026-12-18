@@ -328,7 +328,25 @@
 		const last = localStorage.getItem('lastAction');
 		if (last && !notifyNote) notifyNote = `Zuletzt: ${last}`;
 	});
-	$effect(() => notifications.on('push', (e) => (notifyNote = `Push: ${e.data?.json().title ?? '(ohne Titel)'}`)));
+	// Pushes: while the app runs, and a data-only (background) push also
+	// when it doesn't: the app starts without its screens to run this.
+	$effect(() =>
+		notifications.on('push', (e) => {
+			const msg = e.data?.json() ?? {};
+			const what = msg.title ?? `Daten ${JSON.stringify(msg.data ?? {})}`;
+			localStorage.setItem('lastAction', `Push: ${what}`);
+			notifyNote = `Push: ${what}`;
+			if (!e.shown && Notification.permission === 'granted') {
+				// The app may stop once this promise settles: a real app
+				// would sync with its server here.
+				e.waitUntil(
+					new Promise((done) => setTimeout(done, 1500)).then(() => {
+						new Notification('Im Hintergrund', { body: `Push angekommen: ${what}`, tag: 'background-push', silent: true });
+					}),
+				);
+			}
+		}),
+	);
 	$effect(() => {
 		if (tab === 'device' && hasNotifications) permission = Notification.permission;
 	});

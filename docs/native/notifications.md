@@ -253,7 +253,31 @@ Tern's push payload is the same JSON on every platform:
 Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message. The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
 
 - A push with a title is shown by the system, in the foreground too; a tap on it is a `notificationclick`. The `push` event's `shown` says whether the system shows it.
-- A push without a title (data-only) reaches only a running app.
+- A push without a title (data-only), or with `"background": true`, also reaches an app that isn't running: see [Background pushes](#background-pushes).
+- `badge` sets the app icon's badge (`0` clears it), as `setAppBadge` does.
+
+### Background pushes
+
+A data-only push wakes the app: the system starts it without its screens (or wakes it, if it is suspended), Tern runs the app as for an action handled in the background, and the app's `push` listeners get the payload. `e.waitUntil(promise)` keeps the app awake until the promise settles, for at most 25 seconds; then the system may suspend it again.
+
+```js
+notifications.on('push', (e) => {
+  if (e.shown) return;
+  e.waitUntil(syncTodos(e.data.json().data)); // fetch what changed, update localStorage
+});
+```
+
+A background run has no screens: of the device APIs only notifications, push, `localStorage` and `fetch` work; native modules and secure storage reject with `NotSupportedError`. A listener can show a notification of its own (`new Notification(…)`) with what it fetched.
+
+**iOS** delivers it as a push with `"content-available": 1` and no alert (package `push` sends a `Message` without a title this way, with `apns-push-type: background` and priority 5). iOS treats these as hints, not as commands:
+
+- It throttles them: a few an hour is fine, more are held back and delivered together or dropped. iOS also holds them back in Low Power Mode and when the app is rarely used.
+- It doesn't wake an app that the user closed from the app switcher, until the user opens it again.
+- The app gets about 30 seconds; Tern ends the run after 25.
+
+For a message the user must see, send a title: a shown push always arrives. With `"background": true`, a push with a title shows and also wakes the app, with the same limits.
+
+**Android** with UnifiedPush: the distributor's broadcast starts the app's receiver, which runs the app without its screens. A data-only push or one with `background` does that whenever the app isn't running; while it runs, every push reaches the listeners. Android gives the receiver less than a minute (10 seconds for a broadcast the distributor sends with high priority); Tern ends the run within that. Battery optimization doesn't hold back UnifiedPush messages, but the distributor must be running: ntfy keeps a connection open itself.
 
 ### The service extension
 
@@ -317,7 +341,9 @@ In the foreground it fires `push` and shows the banner; in the background iOS sh
 
 `simctl push` doesn't run the service extension, so a pushed `tern.actions` or `tern.image` shows nothing there. To try a push's actions on the Simulator, show a local notification with the same actions first, so that the app registers their category, and name it in `aps.category` (the system log shows it as the notification's `categoryIdentifier`, `tern.` and a hash). To see a banner's actions on the Simulator, drag the banner down. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
 
-**Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator.
+`simctl push` refuses a push with no alert and doesn't wake the app for `content-available`, so background pushes can't be tried with it. examples/native-todo's `-silentPush N` launch argument hands the app delegate one N seconds after the start, as iOS does with one from APNs (`xcrun simctl launch --console-pty <udid> <bundle id> -silentPush 5` prints when the listeners are done).
+
+**Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator. Images in notifications must come over HTTPS (or be `data:` URLs): release builds refuse plain HTTP.
 
 Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `local`, `tap`, `foreground`, `background`, `background-tap`, `coldstart`) and `push-android-*.png` (`permission`, `local`, `tap`, `subscribe`).
 
@@ -328,6 +354,7 @@ Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `l
 - On Android the badge is the launcher's: a dot while there are notifications, a number only where the launcher shows the notifications' number.
 - Pictures are downloaded before the notification shows: at most 20 seconds (in a push on iOS, the extension's 30) and 10 MB.
 - At most three actions; action icons aren't shown. Background runs have no native modules or secure storage, and last at most 25 seconds.
+- iOS throttles background pushes and doesn't deliver them to an app the user closed from the app switcher (see [Background pushes](#background-pushes)).
 - On Android, scheduled notifications are inexact and don't survive a reboot.
 - Android push needs a UnifiedPush distributor on the phone; FCM only through a module of your own.
 - Data-only pushes reach only a running app; there is no background processing of pushes.

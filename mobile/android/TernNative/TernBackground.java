@@ -48,10 +48,15 @@ final class TernBackground {
      * when its listeners are done, or after LIMIT. Any thread.
      */
     static void deliver(Context c, String kind, JSONObject body, Runnable done) {
+        deliver(c, kind, body, LIMIT, done);
+    }
+
+    /** deliver with a shorter limit, in ms (a foreground broadcast's 10 s). */
+    static void deliver(Context c, String kind, JSONObject body, long limit, Runnable done) {
         main.post(() -> {
             int w = nextWait++;
             waits.put(w, done);
-            main.postDelayed(() -> finish(w), LIMIT);
+            main.postDelayed(() -> finish(w), Math.min(limit, LIMIT));
             try {
                 body.put("wait", w);
             } catch (JSONException ignored) {

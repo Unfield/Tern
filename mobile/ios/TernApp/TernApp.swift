@@ -39,9 +39,9 @@ final class TernAppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
         fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void
     ) {
-        TernNotifications.shared.received(userInfo)
-        // The app's push listeners run at the next tick.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { done(.newData) }
+        // A push with content-available: the app's push listeners run, in
+        // the background if need be, and iOS hears when they are done.
+        TernNotifications.shared.received(userInfo) { done(.newData) }
     }
 }
 

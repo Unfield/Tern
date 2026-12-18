@@ -164,6 +164,10 @@ func TestWebPushReceive(t *testing.T) {
 	if out != `{"title":"Hallo","body":"Welt","url":"/todos/2","data":{"id":2}}` {
 		t.Fatalf("payload %s", out)
 	}
+	full := `{"title":"T","image":"https://x.test/a.jpg","icon":"/i.png","actions":[{"action":"done","title":"Done"}],"badge":0,"background":true,"unknown":1}`
+	if out, _ := DecryptPush(dir, seal(full)); out != `{"title":"T","image":"https://x.test/a.jpg","icon":"/i.png","actions":[{"action":"done","title":"Done"}],"badge":0,"background":true}` {
+		t.Errorf("DecryptPush with every field = %s", out)
+	}
 	if out, _ := DecryptPush(dir, seal("just text")); out != `{"data":"just text"}` {
 		t.Fatalf("text payload %s", out)
 	}

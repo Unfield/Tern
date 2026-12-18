@@ -25,10 +25,12 @@ import UserNotifications
 // launches the app isn't lost: Go keeps it until the app has started.
 //
 // An image is an attachment (TernAttachments.swift), downloaded before
-// the notification is added. Actions are a category's (TernCategories.swift). A tap on one with the
-// foreground option opens the app, as a tap on the notification does;
-// any other runs the app's listeners in the background (TernBackground),
-// and the completion handler waits for them.
+// the notification is added. Actions are a category's
+// (TernCategories.swift). A tap on one with the foreground option opens
+// the app, as a tap on the notification does; any other runs the app's
+// listeners in the background (TernBackground), and the completion
+// handler waits for them. So does a push with content-available, which
+// iOS gives the app delegate (received) even when the app isn't running.
 
 public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate {
     public static let shared = TernNotifications()
@@ -270,11 +272,15 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
 
     /// received is a push that came while the app ran in the background
     /// (content-available): a push event, if the app runs.
-    public func received(_ userInfo: [AnyHashable: Any]) {
+    /// received gives the app a push that reached the app delegate: one
+    /// with content-available, also when the app was suspended or not
+    /// running (TernBackground starts it then). done runs once the app's
+    /// push listeners are done, within iOS's 30 seconds.
+    public func received(_ userInfo: [AnyHashable: Any], done: @escaping () -> Void = {}) {
         let aps = userInfo["aps"] as? [String: Any]
         // In the foreground, willPresent has told the app of an alert.
-        if UIApplication.shared.applicationState == .active, aps?["alert"] != nil { return }
-        notify("push", ["userInfo": plain(userInfo), "shown": aps?["alert"] != nil])
+        if UIApplication.shared.applicationState == .active, aps?["alert"] != nil { return done() }
+        TernBackground.shared.deliver("push", ["userInfo": plain(userInfo), "shown": aps?["alert"] != nil], done: done)
     }
 
     // MARK: The notification center

@@ -12,11 +12,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: notification images. `image` in `new Notification`, `notifications.schedule` and push payloads is a picture (a URL, a path on the app's server, or a `data:` URL), downloaded before the notification shows: a `UNNotificationAttachment` on iOS, `BigPictureStyle` on Android. `icon` is the large icon on Android. A push's picture is downloaded by the iOS service extension. See [Images](docs/native/notifications.md#images).
 - Tern Native: the app icon's badge with the Badging API, `navigator.setAppBadge(count)` and `navigator.clearAppBadge()`, and a push payload's `badge`. iOS sets the icon's number; Android, which has no app badge, gives the count to the notifications shown afterwards, and launchers show a dot or that number. See [The badge](docs/native/notifications.md#the-badge).
 - Tern Native: scheduled notifications on Android survive a reboot and an update (the app sets their alarms again at `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; one missed while the phone was off shows then), and are exact where the app may set exact alarms. `mobile.android.exactAlarms` picks the permission: `"schedule"` (the default, `SCHEDULE_EXACT_ALARM`), `"use"` (`USE_EXACT_ALARM`) or `"none"`. `notifications.canScheduleExact()` and `notifications.requestScheduleExact()` check and ask for it (Android 14 and later ask the user in the settings). See [Scheduling](docs/native/notifications.md#scheduling).
+- Tern Native: background pushes. A push without a title, or with `"background": true`, runs the app's `push` listeners when the app isn't running: iOS wakes the app for `content-available`, and the UnifiedPush receiver on Android starts it without its screens. `e.waitUntil` keeps it awake for up to 25 seconds; on iOS the push's completion handler waits for it. See [Background pushes](docs/native/notifications.md#background-pushes), which also says how iOS throttles them.
 - Tern Native: with `mobile.push`, the iOS build adds a notification service extension (`<bundle ID>.NotificationService`) that sets up a push's actions and downloads its picture before iOS shows it. `"push": { "serviceExtension": false }` leaves it out. Manual store signing takes its profile with `tern native build -extension-profile`.
 
 ### Changed
 
 - Tern Native: an Android app that may show notifications declares `RECEIVE_BOOT_COMPLETED` and `SCHEDULE_EXACT_ALARM` (see `mobile.android.exactAlarms` to pick `USE_EXACT_ALARM` or neither), and its notification receiver listens for the boot, the app's update and the exact alarm setting.
+
+### Fixed
+
+- Tern Native: a UnifiedPush message on Android kept only `title`, `body`, `tag`, `url` and `data`; its `image`, `icon`, `actions`, `badge` and `background` now arrive too.
 
 ## [1.40.0] - 2026-12-18
 

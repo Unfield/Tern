@@ -21,7 +21,9 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # On main every run finishes, so main gets a result even when pushes
+  # come faster than the iOS job; elsewhere a new push replaces the run.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ios:

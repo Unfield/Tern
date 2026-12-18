@@ -163,7 +163,7 @@ public final class TernCheck: UIControl, TernView {
         let r = bounds.insetBy(dx: 1, dy: 1)
         let shape = radio ? UIBezierPath(ovalIn: r) : UIBezierPath(roundedRect: r, cornerRadius: r.width * 0.22)
         if checked {
-            UIColor.systemBlue.setFill()
+            tintColor.setFill()
             shape.fill()
             let mark = UIBezierPath()
             mark.move(to: CGPoint(x: r.minX + r.width * 0.25, y: r.midY))
@@ -181,6 +181,10 @@ public final class TernCheck: UIControl, TernView {
             shape.lineWidth = 1.5
             shape.stroke()
         }
+    }
+    public override func tintColorDidChange() {
+        super.tintColorDidChange()
+        setNeedsDisplay()
     }
     // A finger is bigger than a checkbox.
     public override func point(inside p: CGPoint, with event: UIEvent?) -> Bool {

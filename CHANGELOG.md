@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: `mobile.appearance` in tern.json, `system` (the default, as before), `dark` or `light`. A forced appearance holds whatever the phone's setting: `prefers-color-scheme` and `matchMedia` answer it, the user agent's styles follow it, and the navigation bar, tab bar, status bar, alerts, action sheets, sheets, context menus and system controls take it (`UIUserInterfaceStyle` and the window's style on iOS; the app's night mode through `UiModeManager` on Android 12 and later, a configuration override on Android 11, and a dark or light theme). A dark app on a light phone no longer shows a black large title on a dark background. See [Dark mode](docs/native/styling.md#dark-mode).
+- Tern Native: `mobile.tint`, a hex color, for bar buttons, the back arrow, the selected tab and the accent of system controls and menus.
+- Tern Native: `data-native-navbar="hidden"` or `"transparent"` (and `"visible"`) on an element of a screen, and `mobile.navbar` for every screen's default. A hidden bar leaves the page under the status bar, with the back swipe on iOS and Back on Android still working; a transparent one shows only the back button and bar items over the page, which runs underneath it. Either way the page's first `<h1>` stays in the page instead of becoming the large title. The bar slides in and out with pushes and pops. See [The navigation bar](docs/native/navigation.md#the-navigation-bar).
+- Tern Native: `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left` in CSS, also inside `calc()`: how far the status bar and a transparent bar reach into the page.
+- `examples/native-offline`: a violet tint, a Vault tab without a navigation bar, and an About tab with a hero and a gradient pill under a transparent bar.
 - Tern Native: the app's log goes to the system's in every build, release and store builds included: `console.log`, `console.warn` and `console.error`, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), with its stack, at the error level. iOS: os_log with the app's bundle identifier as subsystem and category `tern` (and standard output, which `simctl launch --console-pty` shows); Android: Logcat, tag `tern`. The generated binding package has `SetLogger`, which the hosts call. See [The device's log](docs/native/development.md#the-devices-log).
 - Tern Native: a promise of the compiled bundle that is rejected and that nothing handles is logged as `Uncaught (in promise)`, and so is an `async` event handler that rejects, in both engines.
 - Tern Native's runtime: `BigInt64Array` and `BigUint64Array`, and `DataView`'s `getBigInt64`, `getBigUint64`, `setBigInt64` and `setBigUint64`, in the compiled bundle (and server rendering), as crypto libraries such as `@noble/hashes` and `@noble/ciphers` use them. They used to fail natively.
@@ -16,21 +21,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Tern Native: `font-family: ui-monospace`, `monospace`, `SF Mono` and `SFMono-Regular` are the platform's monospaced system font (SF Mono on iOS, `Typeface.MONOSPACE` on Android) at every weight, measured through the host like `system-ui`; `Menlo` is Menlo on iOS and the monospaced system font on Android. They were Go Mono, which stays for other monospaced names, hosts without the fonts and PDFs. A host font's face has a `Family` (`mobile.FontFace`).
-
 - Tern Native: the global the host calls is `__tern_app` instead of `app` (`createNativeApp`'s and `createNativeRouter`'s default `global`). Rebuild the native bundle with this release; a hand-written entry that set `globalThis.app` sets `globalThis.__tern_app`.
 - Tern Native: something the compiled bundle can't do natively (a construct `tern native build` lists, a Go runtime error in a built-in) is an `InternalError` that the app's `catch`, promise rejections and Svelte see, and that is logged, instead of a Go panic that went past every `catch` and left the app's promises unsettled. Server rendering still falls back to the engine there.
 
 ### Fixed
 
+- Tern Native on iOS: a `linear-gradient()` with an angle on a box that isn't square drew the wrong band of colors. Core Animation spreads a gradient over the unit square and stretches it to the box, which tilts the bands: `linear-gradient(135deg, #8b7cff, #3dd6c6)` on a wide, flat pill ran almost top to bottom and showed only its washed-out middle. The end point now accounts for the stretch, so the pill goes from violet at the left to turquoise at the right, as in a browser. Android drew it right already.
 - Tern Native and PDFs: a `<button>` taller than its content (`height`, `min-height`, or stretched by its flex container) centers its content vertically, as browsers do; its label sat at the top. A flex or grid button aligns its content as before.
-
 - Tern Native: text with `letter-spacing` is drawn with it on iOS and Android. Go measured it with the spacing and the hosts drew it without, so tight headings (`letter-spacing: -0.6px`) lost their last letter to the clip and loose ones ended short. A text view carries its spacing (`ls`).
-
 - Tern Native, release builds: `flat`, `flatMap`, `concat`, `Array.prototype.toString` and `Object.prototype.toString` treat a Proxy of an array, such as a Svelte `$state` array, as an array. `docs.flatMap((d) => d.tags)` returned the tags' proxies instead of the tags. `concat` reads `Symbol.isConcatSpreadable`, which `Symbol` now has.
-
 - Tern Native, iOS: a tap on a view inside a button, such as the `<span>` of a `display: flex` button or an icon next to its label, clicks the button, as in a browser. The box inside took the touch, and the button never heard it.
 - Tern Native, iOS: a view that turned `pointer-events: none` back on, or one the host reused after an outro, takes touches again; it stayed deaf with every view inside it.
-
 - Tern Native: in `tern native dev`, an app whose module had a top-level `app` (such as `export const app = $state({…})`) failed on its first tick with "the bundle has no global app with tick", on every start. The dev host ran the bundle as a global script, so every top-level name of the app's modules became a global, and the app's `app` replaced the one the host calls. The bundle now runs with a module's scope, as the compiled bundle always did, and the host's global is `__tern_app`.
 - Tern Native: in `tern native dev`, the bundle ran in sloppy mode; it now runs in strict mode, as a module does in a browser and in a release build.
 - Tern Native: in `tern native dev`, `BigInt.asUintN` of a negative BigInt was wrong for 32 bits and more (`BigInt.asUintN(64, -1n)` was `-1n`, a QuickJS bug), which 64-bit arithmetic with BigInts depends on. The dev host replaces it.

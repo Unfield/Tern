@@ -36,10 +36,21 @@ import (
 // build (see docs/native/navigation.md). A screen with an element
 // data-native-tabs="hidden" (a layout's root, say) hides the tab bar
 // while it is on top: a "tabbar" patch with type "hidden" or "".
+//
+// Navigation bar. tern.json's mobile.navbar is every screen's (Options.
+// Navbar), and an element data-native-navbar="visible", "hidden" or
+// "transparent" overrides it for its screen. A screen with "hidden"
+// has no navigation bar: its page starts under the status bar. With
+// "transparent" the bar has no background and no title, only the back
+// button and the bar items, and the page runs under it and the status
+// bar: env(safe-area-inset-top) is how much of it they cover. Either way
+// the page's first <h1> stays in the page (no large title). A "navbar"
+// patch with type "hidden", "transparent" or "" tells the host.
 
 const (
-	barAttr  = "data-native-bar"
-	tabsAttr = "data-native-tabs"
+	barAttr    = "data-native-bar"
+	tabsAttr   = "data-native-tabs"
+	navbarAttr = "data-native-navbar"
 )
 
 // Tab is one tab of the tab bar: the path of its first page, its title
@@ -103,6 +114,36 @@ func (a *App) ScreenHidesTabs(id int) bool {
 	return sc != nil && sc.noTabs
 }
 
+// ScreenNavbar returns a screen's navigation bar: "" (a bar with its
+// title), hidden or transparent (data-native-navbar).
+func (a *App) ScreenNavbar(id int) string {
+	if sc := a.screens[id]; sc != nil {
+		return sc.navbar
+	}
+	return ""
+}
+
+// SetSafeArea sets what env(safe-area-inset-top), -right, -bottom and
+// -left are on a screen whose page runs under a transparent navigation
+// bar (data-native-navbar="transparent"): the status bar and the bar at
+// the top, in CSS pixels. Other screens' pages are inside the safe area,
+// where they are 0. It returns the patches.
+func (a *App) SetSafeArea(top, right, bottom, left float64) []Patch {
+	a.Last = Timing{}
+	a.out = a.out[:0]
+	s := [4]float64{top, right, bottom, left}
+	if s != a.opts.SafeArea {
+		a.opts.SafeArea = s
+		for _, sc := range a.screens {
+			if sc.navbar == "transparent" {
+				sc.live = a.newLive(sc)
+				sc.dirty = true
+			}
+		}
+	}
+	return a.update()
+}
+
 // ScreenTab returns the tab whose stack a screen is in.
 func (a *App) ScreenTab(id int) int {
 	if sc := a.screens[id]; sc != nil {
@@ -139,7 +180,7 @@ func (a *App) isRoot(sc *screen) bool {
 // chromePatches finds each screen's title and bar items, and returns a
 // patch for each that changed.
 func (a *App) chromePatches() []Patch {
-	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 && len(a.tabHiders) == 0 && !a.noTabs {
+	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 && len(a.tabHiders) == 0 && !a.noTabs && len(a.navbars) == 0 && !a.navbarSet && (a.opts.Navbar == "" || a.opts.Navbar == "visible") {
 		return nil
 	}
 	titles := map[*screen]*html.Node{}
@@ -174,6 +215,25 @@ func (a *App) chromePatches() []Patch {
 		}
 	}
 	a.noTabs = len(noTabs) > 0
+	// A screen's bar: the app's (mobile.navbar), unless an element says
+	// otherwise; the last in document order wins, so a page's element
+	// overrides one around it in a layout.
+	byScreen := map[*screen][]*html.Node{}
+	for n := range a.navbars {
+		v, _ := attr(n, navbarAttr)
+		if v != "visible" && v != "hidden" && v != "transparent" {
+			continue
+		}
+		if sc := a.screenOf(n); sc != nil {
+			byScreen[sc] = append(byScreen[sc], n)
+		}
+	}
+	navbars := map[*screen]string{}
+	for sc, ns := range byScreen {
+		sortDoc(ns)
+		navbars[sc], _ = attr(ns[len(ns)-1], navbarAttr)
+	}
+	a.navbarSet = len(navbars) > 0
 	var out []Patch
 	for _, id := range a.order {
 		sc := a.screens[id]
@@ -185,8 +245,26 @@ func (a *App) chromePatches() []Patch {
 			}
 			out = append(out, p)
 		}
+		nb := navbars[sc]
+		if nb == "" {
+			nb = a.opts.Navbar
+		}
+		if nb == "visible" {
+			nb = ""
+		}
+		if nb != sc.navbar {
+			was := sc.navbar
+			sc.navbar = nb
+			out = append(out, Patch{Op: "navbar", S: sc.id, Type: nb})
+			if (was == "transparent") != (nb == "transparent") && a.opts.SafeArea != ([4]float64{}) {
+				// env(safe-area-inset-*) changes.
+				sc.live = a.newLive(sc)
+				sc.dirty = true
+			}
+		}
 		h1 := heads[sc]
-		if !a.isRoot(sc) {
+		if !a.isRoot(sc) || sc.navbar != "" {
+			// No large title without a bar that shows it.
 			h1 = nil
 		}
 		if h1 != sc.h1 {

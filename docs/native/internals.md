@@ -71,6 +71,7 @@ The host holds a `Bridge` (`mobile/bridge.go`), whose methods take and return st
 | `Tick` | The host's waker fired: timers, responses, device answers and the rest of a long list are delivered. |
 | `Back(id)`, `SelectTab(i)` | The user went back to a screen, or chose a tab. |
 | `SetDark`, `Resize` | The appearance or the viewport changed. |
+| `SetSafeArea(top, right, bottom, left)` | How far the status bar and a transparent navigation bar reach into the page, for `env(safe-area-inset-*)`. |
 | `Keyboard(h)` | The keyboard covers the bottom `h` points of the page (0: it closed): Go lays the page out above it and scrolls the focused field into view. |
 | `OpenURL(url)` | A link opened the app (its scheme, a universal link or an App Link); before `Start`, it is kept until the app mounts. |
 | `ImageCookies(url)` | The `Cookie` header for an image request: the jar's cookies for the URL if it is on the app's server, else empty. The hosts ask on every request and every redirect hop. |
@@ -150,6 +151,8 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `bar` | A screen's navigation bar items. |
 | `tabs`, `tab` | Shows the tab bar; shows a tab. |
 | `scheme` | The app is laid out light or dark now; the bars and controls follow. |
+| `look` | The app's appearance (type `system`, `dark` or `light`) and tint (title, `#rrggbbaa` or empty), from `mobile.appearance` and `mobile.tint`. |
+| `navbar` | Screen `s`'s navigation bar: type empty (visible), `hidden` or `transparent`. |
 | `focus` | Gives a text field the keyboard, or with type `a11y` moves only the screen reader's focus. |
 | `select` | Selects text field `k`'s text: `arg` is `start end` in UTF-16 offsets, end −1 for its end. |
 | `announce` | A live region's text to announce, `polite` or `assertive`. |

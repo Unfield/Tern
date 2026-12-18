@@ -41,6 +41,12 @@ type Bundle struct {
 	Server string `json:"server,omitempty"`
 	// Name is the app's name (tern.json's mobile.name).
 	Name string `json:"name,omitempty"`
+	// Appearance and Tint are tern.json's mobile.appearance and
+	// mobile.tint.
+	Appearance string `json:"appearance,omitempty"`
+	Tint       string `json:"tint,omitempty"`
+	// Navbar is tern.json's mobile.navbar.
+	Navbar string `json:"navbar,omitempty"`
 	// Error is why the last build failed, with the file and line; JS is
 	// then the last bundle that built.
 	Error string `json:"error,omitempty"`

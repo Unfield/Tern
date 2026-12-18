@@ -798,6 +798,11 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if p.Dev {
 		fmt.Fprintf(&b, "        <meta-data android:name=\"TernDevURL\" android:value=\"%s\" />\n", x(p.DevURL))
 	}
+	if a := c.Appearance; !p.Dev && (a == "dark" || a == "light") {
+		// mobile.appearance, which TernActivity applies before the
+		// window shows (the dev host has it from the bundle).
+		fmt.Fprintf(&b, "        <meta-data android:name=\"land.tern.appearance\" android:value=\"%s\" />\n", a)
+	}
 	// The modules' glue, which the host makes by name (TernModules.java).
 	for _, m := range p.Modules {
 		if m.Describe.Android.Class != "" {

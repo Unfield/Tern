@@ -55,3 +55,40 @@ func TestLoadConfigPush(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadConfigAppearance reads mobile.appearance and mobile.tint, with
+// their defaults and checks.
+func TestLoadConfigAppearance(t *testing.T) {
+	for _, tc := range []struct {
+		mobile, appearance, tint, err string
+	}{
+		{`{}`, "system", "", ""},
+		{`{"appearance": "dark", "tint": "#8B7CFF"}`, "dark", "#8B7CFF", ""},
+		{`{"appearance": "light", "tint": "#abcd"}`, "light", "#abcd", ""},
+		{`{"appearance": "night"}`, "", "", "use system, dark or light"},
+		{`{"tint": "violet"}`, "", "", "mobile.tint"},
+		{`{"tint": "#12345"}`, "", "", "mobile.tint"},
+		{`{"navbar": "none"}`, "", "", "use visible, hidden or transparent"},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": `+tc.mobile+`}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadConfig(dir)
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: err = %v", tc.mobile, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", tc.mobile, err)
+		}
+		if c.Navbar != "visible" {
+			t.Errorf("%s: navbar %q", tc.mobile, c.Navbar)
+		}
+		if c.Appearance != tc.appearance || c.Tint != tc.tint {
+			t.Errorf("%s: appearance %q, tint %q", tc.mobile, c.Appearance, c.Tint)
+		}
+	}
+}

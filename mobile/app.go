@@ -118,6 +118,27 @@ type Options struct {
 	// prefers-color-scheme: dark query; an app without one stays light,
 	// as a page without dark styles does in a browser.
 	Dark bool
+	// Appearance is tern.json's mobile.appearance: "" or system follows
+	// the phone (Dark); dark or light keep the app in that scheme,
+	// whatever the phone's and whether or not its CSS has dark styles.
+	// prefers-color-scheme then always matches it, and the user agent's
+	// styles are dark ones in dark, as for a page with color-scheme:
+	// dark in a browser.
+	Appearance string
+	// Tint is tern.json's mobile.tint, a CSS hex color, or "": the color
+	// of the host's bar buttons, back arrow, selected tab and controls'
+	// accent (a look patch).
+	Tint string
+	// Navbar is tern.json's mobile.navbar, every screen's navigation bar
+	// unless an element data-native-navbar says otherwise: "" or visible
+	// (a bar with the title), hidden or transparent (chrome.go).
+	Navbar string
+	// SafeArea is env(safe-area-inset-top, -right, -bottom, -left) on a
+	// screen whose page runs under a transparent navigation bar
+	// (data-native-navbar="transparent"): what the status bar and the
+	// bar cover, in CSS pixels. Other screens' pages are inside the safe
+	// area: 0 there.
+	SafeArea [4]float64
 	// Notifications is the notification permission
 	// (Notification.permission): granted, denied or default ("").
 	Notifications string
@@ -220,7 +241,9 @@ type App struct {
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
 	tabHiders map[*html.Node]bool // elements with data-native-tabs
+	navbars   map[*html.Node]bool // elements with data-native-navbar
 	noTabs    bool                // a screen hid the tab bar, as last sent
+	navbarSet bool                // a screen had a data-native-navbar, as last sent
 	// modals are the stacks presented over the tab shown, bottom first:
 	// a sheet or full-screen modal each, by stack index (a screen's tab).
 	modals []int
@@ -278,6 +301,9 @@ type App struct {
 	darkCSS bool
 	// scheme is the scheme the host was last told ("light", "dark").
 	scheme string
+	// look is the appearance and tint the host was last told (a look
+	// patch), "" before the first.
+	look string
 	// dir is the direction the host was last told (a dir patch); "" is ltr.
 	dir string
 	// keyboard is how much of the page the keyboard covers (Keyboard),
@@ -322,6 +348,9 @@ type screen struct {
 	// noTabs: the screen hides the tab bar (data-native-tabs="hidden"),
 	// as last sent.
 	noTabs bool
+	// navbar is the screen's navigation bar as last sent
+	// (data-native-navbar): "", hidden or transparent.
+	navbar string
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -385,7 +414,7 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
-		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, tabOf: map[int]int{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
@@ -878,7 +907,7 @@ func (a *App) open(id, root int, url string) {
 	}
 	html0 := &html.Node{Type: html.ElementNode, Data: "html", DataAtom: atom.Html}
 	html0.AppendChild(body)
-	sc := &screen{id: id, url: url, root: html0, live: a.newLive(), dirty: true, fresh: true, tab: a.tabOf[id]}
+	sc := &screen{id: id, url: url, root: html0, live: a.newLive(nil), dirty: true, fresh: true, tab: a.tabOf[id]}
 	delete(a.tabOf, id)
 	sc.views = newViews(a, a.margin)
 	sc.views.sc = sc
@@ -918,20 +947,92 @@ func indexOf(s []int, v int) int {
 	return -1
 }
 
-// newLive makes a screen's layout.
-func (a *App) newLive() *layout.Live {
+// newLive makes a screen's layout (sc nil: a new screen's).
+func (a *App) newLive(sc *screen) *layout.Live {
 	ua := nativeUA + layerUA
 	if a.dark() {
 		ua += nativeUADark
 	}
-	lv := layout.NewLiveMedia(a.css, ua, a.fonts, a.media(a.dark()))
+	m := a.media(a.dark())
+	if sc != nil && sc.navbar == "transparent" {
+		// The page runs under the bar: env(safe-area-inset-*) says how
+		// much of it the status bar and the bar cover.
+		m.SafeArea = a.opts.SafeArea
+	}
+	lv := layout.NewLiveMedia(a.css, ua, a.fonts, m)
 	lv.Full = a.full
 	return lv
 }
 
-// dark reports whether the app is laid out in dark mode: the phone is,
-// and the app's CSS has dark styles.
-func (a *App) dark() bool { return a.opts.Dark && a.darkCSS }
+// dark reports whether the app is laid out in dark mode: the app's
+// appearance is dark, or it follows the phone, which is in dark mode,
+// and its CSS has dark styles.
+func (a *App) dark() bool {
+	switch a.opts.Appearance {
+	case "dark":
+		return true
+	case "light":
+		return false
+	}
+	return a.opts.Dark && a.darkCSS
+}
+
+// prefersDark is what prefers-color-scheme: dark answers in matchMedia:
+// the app's appearance, or the phone's.
+func (a *App) prefersDark() bool {
+	switch a.opts.Appearance {
+	case "dark":
+		return true
+	case "light":
+		return false
+	}
+	return a.opts.Dark
+}
+
+// forced reports whether the app keeps one appearance (mobile.appearance
+// dark or light) rather than following the phone.
+func (o Options) forced() bool { return o.Appearance == "dark" || o.Appearance == "light" }
+
+// lookPatch is the look patch: the app's appearance (Type: dark, light
+// or system) and its tint (Title: #rrggbbaa, or "" for the platform's).
+func (a *App) lookPatch() Patch {
+	ap := "system"
+	if a.opts.forced() {
+		ap = a.opts.Appearance
+	}
+	return Patch{Op: "look", Type: ap, Title: normalizeHex(a.opts.Tint)}
+}
+
+// normalizeHex turns a CSS hex color (#rgb, #rgba, #rrggbb, #rrggbbaa)
+// into #rrggbbaa in lower case, and anything else into "".
+func normalizeHex(c string) string {
+	h, ok := strings.CutPrefix(strings.TrimSpace(c), "#")
+	if !ok {
+		return ""
+	}
+	for _, r := range h {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
+			return ""
+		}
+	}
+	h = strings.ToLower(h)
+	switch len(h) {
+	case 3, 4:
+		var b strings.Builder
+		for i := range len(h) {
+			b.WriteByte(h[i])
+			b.WriteByte(h[i])
+		}
+		h = b.String()
+	}
+	switch len(h) {
+	case 6:
+		return "#" + h + "ff"
+	case 8:
+		return "#" + h
+	}
+	return ""
+}
 
 // Scheme is the color scheme the app is laid out in: "light" or "dark".
 func (a *App) Scheme() string {
@@ -962,7 +1063,7 @@ func hasDarkQuery(css string) bool {
 // scheme, with a scheme patch, so that the host's bars match.
 func (a *App) SetDark(dark bool) []Patch {
 	was := a.dark()
-	if a.opts.Dark != dark {
+	if a.opts.Dark != dark && !a.opts.forced() {
 		// matchMedia's lists of prefers-color-scheme change.
 		a.rt.push(hostEvent{Kind: "media"})
 	}
@@ -973,7 +1074,7 @@ func (a *App) SetDark(dark bool) []Patch {
 		for _, sc := range a.screens {
 			// The style sheets matched their media queries when they
 			// were parsed: the screen gets a new layout, from scratch.
-			sc.live = a.newLive()
+			sc.live = a.newLive(sc)
 			sc.dirty = true
 		}
 	}
@@ -1132,6 +1233,8 @@ func (a *App) apply(ops []op) error {
 					a.bars[n] = true
 				case tabsAttr:
 					a.tabHiders[n] = true
+				case navbarAttr:
+					a.navbars[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
 				case modalAttr, popoverAttr:
@@ -1154,6 +1257,9 @@ func (a *App) apply(ops []op) error {
 					delete(a.bars, n)
 				case tabsAttr:
 					delete(a.tabHiders, n)
+					delete(a.navbars, n)
+				case navbarAttr:
+					delete(a.navbars, n)
 				case swipeAttr, menuAttr:
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
@@ -1377,6 +1483,10 @@ func (a *App) update() []Patch {
 	t := time.Now()
 	a.fieldTexts()
 	var out []Patch
+	if l := a.lookPatch(); len(a.screens) > 0 && l.Type+l.Title != a.look {
+		a.look = l.Type + l.Title
+		out = append(out, l)
+	}
 	if s := a.Scheme(); s != a.scheme && len(a.screens) > 0 {
 		a.scheme = s
 		out = append(out, Patch{Op: "scheme", Title: s})

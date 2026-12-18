@@ -274,6 +274,77 @@ func TestDark(t *testing.T) {
 	}
 }
 
+// TestAppearance: mobile.appearance dark or light keeps the app in that
+// scheme whatever the phone's, with or without dark styles, and
+// prefers-color-scheme matches it; the look patch tells the host, with
+// the tint.
+func TestAppearance(t *testing.T) {
+	css := `body { margin: 0; background-color: #fff; color: #000 } @media (prefers-color-scheme: dark) { body { background-color: #000; color: #fff } }`
+	for _, tc := range []struct {
+		appearance, css, tint string
+		phoneDark, dark       bool
+		look, lookTint        string
+	}{
+		{"dark", css, "#8B7CFF", false, true, "dark", "#8b7cffff"},
+		{"dark", `body { margin: 0; background-color: #101014 }`, "#abc", false, true, "dark", "#aabbccff"},
+		{"light", css, "", true, false, "light", ""},
+		{"", css, "#12345680", true, true, "system", "#12345680"},
+		{"system", `body { margin: 0 }`, "", true, false, "system", ""},
+	} {
+		a, err := build(Options{CSS: tc.css, Width: 390, Height: 600, Appearance: tc.appearance, Tint: tc.tint, Dark: tc.phoneDark})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := newTree()
+		body := tr.el("body")
+		p := tr.el("p")
+		tr.insert(p, tr.text("Hello"), 0)
+		tr.insert(body, p, 0)
+		tr.op(11, 1, body, "")
+		ps, err := a.mount(0, parsed(t, tr.ops))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[bool]string{true: "dark", false: "light"}[tc.dark]
+		if s := patchesOf(ps, "scheme"); len(s) != 1 || s[0].Title != want {
+			t.Fatalf("%s: scheme patch %+v", tc.appearance, s)
+		}
+		if l := patchesOf(ps, "look"); len(l) != 1 || l[0].Type != tc.look || l[0].Title != tc.lookTint {
+			t.Fatalf("%s: look patch %+v", tc.appearance, l)
+		}
+		if v, _ := a.rt.call([]any{"media", "(prefers-color-scheme: dark)"}); v != tc.dark && tc.appearance != "system" {
+			t.Errorf("%s: prefers-color-scheme: dark is %v", tc.appearance, v)
+		}
+		if tc.dark {
+			// The user agent's styles are dark ones: light text.
+			for k, v := range a.ScreenViews(1) {
+				if strings.HasPrefix(k, "d") && v.Kind == "text" && v.Fill != [4]float64{1, 1, 1, 1} {
+					t.Fatalf("%s: text %+v", tc.appearance, v)
+				}
+			}
+		}
+		// The phone switches: a forced app stays as it is.
+		ps = a.SetDark(!tc.phoneDark)
+		if tc.look != "system" {
+			if s := patchesOf(ps, "scheme"); len(s) != 0 || a.Scheme() != want {
+				t.Fatalf("%s: the phone switched: %s", tc.appearance, ops(ps))
+			}
+			if v, _ := a.rt.call([]any{"media", "(prefers-color-scheme: dark)"}); v != tc.dark {
+				t.Errorf("%s: prefers-color-scheme after the phone switched: %v", tc.appearance, v)
+			}
+		}
+		if len(patchesOf(ps, "look")) != 0 {
+			t.Fatalf("a second look patch: %s", ops(ps))
+		}
+		a.rt.close()
+	}
+	for in, want := range map[string]string{"#FFF": "#ffffffff", "#0008": "#00000088", "#8B7CFF": "#8b7cffff", "#8b7cff80": "#8b7cff80", "red": "", "#12345": "", "#ggg": ""} {
+		if got := normalizeHex(in); got != want {
+			t.Errorf("normalizeHex(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestHiddenTabs: a screen with data-native-tabs="hidden" hides the tab
 // bar, and shows it again when the attribute goes or changes.
 func TestHiddenTabs(t *testing.T) {
@@ -316,6 +387,124 @@ func TestHiddenTabs(t *testing.T) {
 	}
 	if ps := step(7, root, "class", "x"); len(ps) != 0 {
 		t.Fatalf("no change: %+v", ps)
+	}
+}
+
+// TestNavbar: data-native-navbar="hidden" or "transparent" sends a
+// navbar patch for its screen, keeps the first <h1> in the page (no large
+// title), and a transparent screen's env(safe-area-inset-top) is
+// SetSafeArea's.
+func TestNavbar(t *testing.T) {
+	css := testCSS + ` .hero { height: calc(env(safe-area-inset-top) + 100px) }`
+	a, err := build(Options{CSS: css, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	root := tr.el("div", "data-native-navbar", "hidden")
+	h1 := tr.el("h1")
+	tr.insert(h1, tr.text("Home"), 0)
+	hero := tr.el("div", "class", "hero")
+	tr.insert(root, h1, 0)
+	tr.insert(root, hero, 0)
+	tr.insert(body, root, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := patchesOf(p, "navbar"); len(ps) != 1 || ps[0].S != 1 || ps[0].Type != "hidden" {
+		t.Fatalf("navbar patches %+v", ps)
+	}
+	if _, ok := attr(a.nodes[h1], "data-tern-title"); ok {
+		t.Fatal("the <h1> is a large title on a screen without a bar")
+	}
+	if ts := patchesOf(p, "title"); len(ts) != 0 {
+		t.Fatalf("title patches %+v", ts)
+	}
+	heroH := func() float64 {
+		t.Helper()
+		f := frameOf(a.screens[1].frame, a.nodes[hero])
+		if f == nil {
+			t.Fatal("no hero")
+		}
+		return f.H
+	}
+	a.SetSafeArea(91, 0, 0, 0)
+	if h := heroH(); h != 100 {
+		t.Fatalf("hidden bar: env(safe-area-inset-top) is %v, want 0", h-100)
+	}
+	step := func(op ...any) []Patch {
+		t.Helper()
+		tr.ops = nil
+		tr.op(op...)
+		if err := a.apply(parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	if ps := patchesOf(step(7, root, "data-native-navbar", "transparent"), "navbar"); len(ps) != 1 || ps[0].Type != "transparent" {
+		t.Fatalf("transparent: %+v", ps)
+	}
+	if h := heroH(); h != 191 {
+		t.Fatalf("transparent bar: env(safe-area-inset-top) is %v, want 91", h-100)
+	}
+	a.SetSafeArea(103, 0, 0, 0)
+	if h := heroH(); h != 203 {
+		t.Fatalf("after SetSafeArea: env(safe-area-inset-top) is %v, want 103", h-100)
+	}
+	ps := step(8, root, "data-native-navbar")
+	if nb := patchesOf(ps, "navbar"); len(nb) != 1 || nb[0].Type != "" {
+		t.Fatalf("attribute removed: %+v", nb)
+	}
+	if ts := patchesOf(ps, "title"); len(ts) != 1 || ts[0].Title != "Home" {
+		t.Fatalf("the large title is back: %+v", ts)
+	}
+	if h := heroH(); h != 100 {
+		t.Fatalf("with a bar: env(safe-area-inset-top) is %v, want 0", h-100)
+	}
+}
+
+// TestNavbarDefault: mobile.navbar is every screen's bar, and an element
+// data-native-navbar overrides it; the innermost (last) element wins.
+func TestNavbarDefault(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600, Navbar: "hidden"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	h1 := tr.el("h1")
+	tr.insert(h1, tr.text("Home"), 0)
+	tr.insert(body, h1, 0)
+	tr.op(11, 1, body, "http://x/")
+	body2 := tr.el("body")
+	outer := tr.el("div", "data-native-navbar", "transparent")
+	inner := tr.el("div", "data-native-navbar", "visible")
+	tr.insert(outer, inner, 0)
+	tr.insert(body2, outer, 0)
+	tr.op(11, 2, body2, "http://x/2")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := patchesOf(p, "navbar"); len(ps) != 1 || ps[0].S != 1 || ps[0].Type != "hidden" {
+		t.Fatalf("navbar patches %+v", ps)
+	}
+	if a.ScreenNavbar(2) != "" {
+		t.Fatalf("the inner visible doesn't win: %q", a.ScreenNavbar(2))
+	}
+	if _, ok := attr(a.nodes[h1], "data-tern-title"); ok {
+		t.Fatal("the <h1> became a large title")
+	}
+	tr.ops = nil
+	tr.op(8, inner, "data-native-navbar")
+	if err := a.apply(parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	if ps := patchesOf(a.update(), "navbar"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "transparent" {
+		t.Fatalf("after the inner one went: %+v", ps)
 	}
 }
 

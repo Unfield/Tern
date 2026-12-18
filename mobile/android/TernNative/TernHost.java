@@ -117,6 +117,10 @@ public final class TernHost {
     /** Screens that hide the tab bar (data-native-tabs="hidden"), and whether it is hidden. */
     private final java.util.Set<Integer> noTabs = new java.util.HashSet<>();
     private boolean tabsHidden;
+    /** Screens' navigation bars (data-native-navbar): hidden or transparent, by id. */
+    private final Map<Integer, String> navbars = new HashMap<>();
+    /** The navigation bar shown: "", hidden or transparent. */
+    private String navbarShown = "";
     /**
      * The stacks presented over the tab shown (a link's
      * data-native-presentation), bottom first, by index (their screens'
@@ -234,6 +238,8 @@ public final class TernHost {
             Insets ime = ins.getInsets(WindowInsets.Type.ime());
             size(topSpace, sys.top);
             size(bottomSpace, sys.bottom);
+            safeArea(sys.top);
+            if ("transparent".equals(navbarShown)) useNavbar(navbarShown);
             column.setPadding(sys.left, 0, sys.right, 0);
             navInset = sys.bottom;
             imeInset = ime.bottom;
@@ -310,7 +316,13 @@ public final class TernHost {
 
     private int secondaryColor() { return appDark ? 0xff9aa0a6 : 0xff5f6368; }
 
-    int accent() { return appDark ? 0xffa8c7fa : 0xff0b57d0; }
+    int accent() { return tint != 0 ? tint : appDark ? 0xffa8c7fa : 0xff0b57d0; }
+
+    /** The app's tint (mobile.tint), 0 for the platform's colors. */
+    private int tint;
+
+    /** The color of the bar's icons and back arrow: the tint, else the text's. */
+    private int barTint() { return tint != 0 ? tint : textColor(); }
 
     /** A context in the app's scheme, for platform controls and menus. */
     Context themed() {
@@ -324,12 +336,12 @@ public final class TernHost {
 
     private void colors() {
         int barBg = barColor();
-        bar.setBackgroundColor(barBg);
+        bar.setBackgroundColor("transparent".equals(navbarShown) ? 0 : barBg);
         tabBar.setBackgroundColor(barBg);
         barLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
         tabLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
         titleView.setTextColor(textColor());
-        backButton.setImageDrawable(backCloses ? Icons.close(px(24), textColor()) : Icons.back(px(24), textColor()));
+        backButton.setImageDrawable(backCloses ? Icons.close(px(24), barTint()) : Icons.back(px(24), barTint()));
         frame.setBackgroundColor(background());
         edges();
         WindowInsetsController c = activity.getWindow().getInsetsController();
@@ -351,7 +363,7 @@ public final class TernHost {
     /** edges colors the areas under the status bar and the navigation bar
      * as what is next to them. */
     private void edges() {
-        int top = bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        int top = "transparent".equals(navbarShown) ? 0 : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
@@ -440,6 +452,31 @@ public final class TernHost {
     /** side is 1, or -1 in a right-to-left app: the direction screens move in. */
     private float side() {
         return rtl ? -1 : 1;
+    }
+
+    /**
+     * useLook applies the app's appearance and tint (a look patch). An
+     * app that keeps one appearance (mobile.appearance dark or light)
+     * sets it as the app's night mode, so that what the system draws for
+     * it (the keyboard where it follows the app, the splash screen, system
+     * dialogs) has it too; the host's own bars, dialogs and controls follow
+     * the scheme Go lays the app out in. A built app also has it in its
+     * manifest, which TernActivity applies before the window shows.
+     */
+    private void useLook(String appearance, String hex) {
+        TernActivity.nightMode(activity, appearance);
+        int t = 0;
+        if (hex.length() == 9 && hex.startsWith("#")) {
+            try {
+                long v = Long.parseLong(hex.substring(1), 16);
+                t = (int) (((v & 0xff) << 24) | (v >> 8));
+            } catch (NumberFormatException ignored) {
+                t = 0;
+            }
+        }
+        if (t == tint) return;
+        tint = t;
+        colors();
     }
 
     /** useScheme shows the bars, the status bar and the controls in the
@@ -920,6 +957,7 @@ public final class TernHost {
         List<TernScreen> st = stack(shownStack());
         TernScreen top = st.isEmpty() ? null : st.get(st.size() - 1);
         TernScreen old = shownScreen;
+        int contentTop = content.getTop();
         if (top != old) {
             // A field on the screen that leaves keeps no keyboard, as on
             // iOS, where a push or a pop takes the field out of the window.
@@ -992,6 +1030,7 @@ public final class TernHost {
             if (c instanceof TernScreen && !screens.containsValue(c) && c != old) content.removeView(c);
         }
         showBar(top, st.size());
+        if (animated && old != null && old != top && old.getParent() != null) keepPlace(old, contentTop);
         if (top != null) {
             // A pane with a title: TalkBack reads the new screen's title
             // when it shows (a push, a pop, a tab switch).
@@ -1042,9 +1081,29 @@ public final class TernHost {
         }
     }
 
+    /**
+     * keepPlace keeps the screen that leaves where it was while the bar
+     * comes or goes with the push or pop (the page area moves by the
+     * bar's height): it moves the other way until it is hidden.
+     */
+    private void keepPlace(TernScreen leaving, int contentTop) {
+        content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                content.getViewTreeObserver().removeOnPreDrawListener(this);
+                int moved = content.getTop() - contentTop;
+                if (moved != 0 && leaving != shownScreen && leaving.getVisibility() == View.VISIBLE) {
+                    leaving.setTranslationY(leaving.getTranslationY() - moved);
+                }
+                return true;
+            }
+        });
+    }
+
     private void hide(TernScreen s) {
         s.animate().cancel();
         unshift(s);
+        if (s != shownScreen) s.setTranslationY(0);
         if (s == shownScreen) return;
         s.setVisibility(View.GONE);
         if (!screens.containsValue(s)) content.removeView(s);
@@ -1056,16 +1115,19 @@ public final class TernHost {
         String title = top != null ? top.title : "";
         if (top == null && activeTab < tabSpecs.size()) title = tabSpecs.get(activeTab).title;
         if (title == null) title = "";
-        boolean bare = depth <= 1 && modals.isEmpty() && title.isEmpty() && (top == null || top.bar.isEmpty());
+        String nb = top == null ? "" : navbars.getOrDefault(top.id, "");
+        boolean bare = "hidden".equals(nb)
+                || (nb.isEmpty() && depth <= 1 && modals.isEmpty() && title.isEmpty() && (top == null || top.bar.isEmpty()));
         int vis = bare ? View.GONE : View.VISIBLE;
-        if (bar.getVisibility() != vis) {
-            bar.setVisibility(vis);
-            barLine.setVisibility(vis);
-        }
+        if (bar.getVisibility() != vis) bar.setVisibility(vis);
+        int lineVis = bare || "transparent".equals(nb) ? View.GONE : View.VISIBLE;
+        if (barLine.getVisibility() != lineVis) barLine.setVisibility(lineVis);
+        useNavbar(nb);
         titleView.setText(title);
         // A stack's first screen with a title has a large title, which
-        // collapses into the bar as the page scrolls (followTitle).
-        largeBar = depth <= 1 && !title.isEmpty();
+        // collapses into the bar as the page scrolls (followTitle); a
+        // screen without a bar or with a transparent one has none.
+        largeBar = depth <= 1 && !title.isEmpty() && nb.isEmpty();
         if (top != null) top.largeTitle(largeBar ? title : null);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, largeBar ? 22 : 20);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, largeBar ? 600 : 500, false));
@@ -1074,7 +1136,7 @@ public final class TernHost {
         boolean closes = depth <= 1 && !modals.isEmpty();
         if (closes != backCloses) {
             backCloses = closes;
-            backButton.setImageDrawable(closes ? Icons.close(px(24), textColor()) : Icons.back(px(24), textColor()));
+            backButton.setImageDrawable(closes ? Icons.close(px(24), barTint()) : Icons.back(px(24), barTint()));
             backButton.setContentDescription(closes ? "Close" : "Back");
         }
         backButton.setVisibility(depth > 1 || closes ? View.VISIBLE : View.GONE);
@@ -1092,10 +1154,56 @@ public final class TernHost {
         for (BarSpec it : items) actions.addView(barButton(it));
     }
 
+    /** env(safe-area-inset-top) under a transparent bar, as Go was told, in dp. */
+    private float safeTop = -1;
+
+    /** safeArea tells Go how much of a page under a transparent bar the
+     * status bar (top pixels) and the bar cover: env(safe-area-inset-top). */
+    private void safeArea(int top) {
+        float t = top / d + 64;
+        if (Math.abs(t - safeTop) < 0.5f) return;
+        safeTop = t;
+        if (started && !loading && running) apply(Ternnative.setSafeArea(t, 0, 0, 0));
+        else Ternnative.setSafeArea(t, 0, 0, 0);
+    }
+
+    /**
+     * useNavbar lays the bar out for the screen on top: over the page,
+     * without background or title, for a transparent bar (the page runs
+     * under it and the status bar); in the column above it otherwise.
+     */
+    private void useNavbar(String nb) {
+        boolean clear = "transparent".equals(nb);
+        navbarShown = nb;
+        // The status bar's space and the bar take no room in the column:
+        // their negative bottom margins pull the page up under them.
+        // (LinearLayout ignores a weighted child's negative margins when it
+        // shares out the room, so the page's own margin can't do this.)
+        int status = topSpace.getLayoutParams().height;
+        LinearLayout.LayoutParams sp = (LinearLayout.LayoutParams) topSpace.getLayoutParams();
+        LinearLayout.LayoutParams bp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+        int spDown = clear ? -status : 0, bpTop = clear ? status : 0, bpDown = clear ? -(status + px(64)) : 0;
+        if (sp.bottomMargin != spDown) {
+            sp.bottomMargin = spDown;
+            topSpace.setLayoutParams(sp);
+        }
+        if (bp.topMargin != bpTop || bp.bottomMargin != bpDown) {
+            bp.topMargin = bpTop;
+            bp.bottomMargin = bpDown;
+            bar.setLayoutParams(bp);
+        }
+        float z = clear ? 1 : 0;
+        bar.setTranslationZ(z);
+        topSpace.setTranslationZ(z);
+        bar.setBackgroundColor(clear ? 0 : barColor());
+        titleView.setVisibility(clear ? View.INVISIBLE : View.VISIBLE);
+        edges();
+    }
+
     private View barButton(BarSpec it) {
         boolean menu = it.items != null && !it.items.isEmpty();
         String iconName = it.i != null && !it.i.isEmpty() ? it.i : menu ? "ellipsis.circle" : null;
-        Drawable icon = Icons.icon(iconName, px(24), textColor());
+        Drawable icon = Icons.icon(iconName, px(24), barTint());
         View v;
         if (icon != null) {
             ImageView b = new ImageView(activity);
@@ -1346,13 +1454,13 @@ public final class TernHost {
             FrameLayout pill = (FrameLayout) item.getChildAt(0);
             ImageView icon = (ImageView) pill.getChildAt(0);
             TextView label = (TextView) item.getChildAt(1);
-            int c = on ? (appDark ? 0xffe6e1e5 : 0xff1c1b1f) : secondaryColor();
+            int c = on ? (tint != 0 ? tint : appDark ? 0xffe6e1e5 : 0xff1c1b1f) : secondaryColor();
             if (icon.getDrawable() instanceof Icons.Glyph) ((Icons.Glyph) icon.getDrawable()).setColor(c);
             label.setTextColor(c);
             label.setTypeface(Typeface.create(Typeface.DEFAULT, on ? 700 : 500, false));
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(px(15));
-            g.setColor(on ? (appDark ? 0x40a8c7fa : 0x260b57d0) : 0);
+            g.setColor(on ? (tint != 0 ? (tint & 0xffffff) | 0x33000000 : appDark ? 0x40a8c7fa : 0x260b57d0) : 0);
             pill.setBackground(g);
             item.setSelected(on);
         }
@@ -1402,6 +1510,7 @@ public final class TernHost {
                     screens.clear();
                     order.clear();
                     noTabs.clear();
+                    navbars.clear();
                     modals.clear();
                     shownScreen = null;
                     reset = true;
@@ -1421,6 +1530,7 @@ public final class TernHost {
                 case "close":
                     if (!p.hasS) continue;
                     noTabs.remove(p.s);
+                    navbars.remove(p.s);
                     screens.remove(p.s);
                     order.remove(Integer.valueOf(p.s));
                     stack = true;
@@ -1437,6 +1547,9 @@ public final class TernHost {
                     if (s != null) s.url = p.url == null ? "" : p.url;
                     break;
                 }
+                case "look":
+                    useLook(p.type == null ? "system" : p.type, p.title == null ? "" : p.title);
+                    break;
                 case "scheme":
                     useScheme(p.title == null ? "light" : p.title);
                     break;
@@ -1467,6 +1580,12 @@ public final class TernHost {
                     break;
                 case "dismiss":
                     modals.remove(Integer.valueOf(p.tab));
+                    stack = true;
+                    break;
+                case "navbar":
+                    if (!p.hasS) continue;
+                    if (p.type == null || p.type.isEmpty()) navbars.remove(p.s);
+                    else navbars.put(p.s, p.type);
                     stack = true;
                     break;
                 case "tabbar":

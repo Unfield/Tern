@@ -451,6 +451,10 @@ func SetDark(dark bool) string { return bridge.SetDark(dark) }
 // by commas (navigator.languages). Call it before Start.
 func SetLanguages(tags string) { bridge.SetLanguages(tags) }
 
+// SetPasskeys says that the host can make and use passkeys
+// (navigator.credentials). Call it before Start.
+func SetPasskeys(on bool) { bridge.SetPasskeys(on) }
+
 // SetReducedMotion says that the user asked for less motion. Call it
 // before Start.
 func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
@@ -752,11 +756,15 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 		fmt.Fprintf(&b, "        aps-environment: %s\n", q(p.Config.Push.Environment))
 	}
 	if links {
-		// Universal links (mobile.links): the profile must have the
-		// Associated Domains capability.
+		// Universal links (mobile.links), and the domains' passkeys
+		// (webcredentials): the profile must have the Associated Domains
+		// capability.
 		b.WriteString("        com.apple.developer.associated-domains:\n")
 		for _, d := range p.Config.Links {
 			fmt.Fprintf(&b, "          - %s\n", q("applinks:"+d))
+		}
+		for _, d := range p.Config.Links {
+			fmt.Fprintf(&b, "          - %s\n", q("webcredentials:"+d))
 		}
 	}
 	b.WriteString("    info:\n      path: Info.plist\n      properties:\n")

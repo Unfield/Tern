@@ -126,7 +126,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `DataTable`, `Table` | Works | sorting, selection and row menus |
 | `Dialog`, `Drawer`, `Sheet` | Works | bottom sheets |
 | `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |
-| `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | |
+| `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | `SignIn`'s `passkey` button uses the platform's passkey sheet (see [Passkeys](device-apis.md#passkeys)) |
 | `AccountSection`, `Devices`, `TwoStep`, `BillingSettings`, `PricingTable`, `TeamMembers`, `TeamInvitations`, `TeamSettings`, `NewTeam`, `AcceptInvitation`, `ActivityLog` | Works | |
 | `Tabs`, `Toaster` | Works | |
 | `ChartFrame`, `Sparkline` | Works | |
@@ -137,7 +137,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Carousel` | Works with gaps | the track scrolls sideways without snapping; Previous and Next scroll it |
 | `Resizable` | Works with gaps | the panes show; dragging the handle isn't checked |
 | `CodeEditor` | Works with gaps | a plain text area: no highlighting, line numbers or completion |
-| `Passkeys` | Works with gaps | the list and Remove work; adding a passkey needs WebAuthn, which the hosts don't have, so it says so |
+| `Passkeys` | Works | adding a passkey uses the platform's passkey sheet; the app must be associated with the domain (see [Passkeys](device-apis.md#passkeys)); on Android 13 and older it says the device can't add one |
 | `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
 | `TimePicker` | Works with gaps | it scrolls the chosen time into view with `scrollIntoView()`, which works natively now, but that hasn't been checked on a device yet |
 | `ColorPicker` | Works with gaps | a drag moves the thumb from where it is, so a tap alone doesn't jump to the finger |

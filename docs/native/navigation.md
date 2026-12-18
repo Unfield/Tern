@@ -288,8 +288,10 @@ A link that launches the app waits for the first screen, then opens the same way
 
 iOS and Android open a domain's links in the app only after the domain says the app may: iOS reads `https://<domain>/.well-known/apple-app-site-association`, Android `https://<domain>/.well-known/assetlinks.json`. A Tern server serves both from the same `tern.json`, at the domain's root, with `Content-Type: application/json` and no redirect:
 
-- `apple-app-site-association` lists the app ID (`mobile.ios.team` and `mobile.bundleId`, as `ABCDE12345.com.example.shelf`) for every path. It is served only when `mobile.ios.team` is set.
-- `assetlinks.json` lists the Android application ID with `mobile.android.certFingerprints`, the SHA-256 fingerprints of the certificates that sign the app. With Play App Signing that is Play's app signing key (Play Console shows it) and, for builds you install yourself, your upload key. It is served only when the fingerprints are set.
+- `apple-app-site-association` lists the app ID (`mobile.ios.team` and `mobile.bundleId`, as `ABCDE12345.com.example.shelf`) for every path, and under `webcredentials`, which lets the app use the domain's passkeys. It is served only when `mobile.ios.team` is set.
+- `assetlinks.json` lists the Android application ID with `mobile.android.certFingerprints`, the SHA-256 fingerprints of the certificates that sign the app, with the relations `handle_all_urls` (links) and `get_login_creds` (passkeys). With Play App Signing that is Play's app signing key (Play Console shows it) and, for builds you install yourself, your upload key. It is served only when the fingerprints are set.
+
+The same association lets the app make and use the domain's passkeys: see [Passkeys](device-apis.md#passkeys).
 
 If another server answers for the domain (a CDN or a separate marketing site), serve the two files from there with the same content; `curl https://<domain>/.well-known/assetlinks.json` on a running Tern server shows it.
 

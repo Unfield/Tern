@@ -233,7 +233,7 @@ func TestConfig(t *testing.T) {
 	}
 	p.Config = c
 	yml, manifest = genBoth(t, p)
-	for _, want := range []string{`CFBundleURLTypes: [{"CFBundleURLName":"com.example.shelf","CFBundleURLSchemes":["shelf"]}]`, "com.apple.developer.associated-domains:\n          - \"applinks:example.com\"\n          - \"applinks:*.example.org\""} {
+	for _, want := range []string{`CFBundleURLTypes: [{"CFBundleURLName":"com.example.shelf","CFBundleURLSchemes":["shelf"]}]`, "com.apple.developer.associated-domains:\n          - \"applinks:example.com\"\n          - \"applinks:*.example.org\"\n          - \"webcredentials:example.com\"\n          - \"webcredentials:*.example.org\""} {
 		if !strings.Contains(yml, want) {
 			t.Errorf("project.yml lacks %s:\n%s", want, yml)
 		}

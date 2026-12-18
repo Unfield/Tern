@@ -115,8 +115,8 @@ func TestDeviceAnswers(t *testing.T) {
 		t.Fatal("read another file")
 	}
 
-	r.env = &env{languages: []string{"de-DE", "en-US"}}
-	if v, _ := r.call([]any{"env"}); v != `{"languages":["de-DE","en-US"],"online":true}` {
+	r.env = &env{languages: []string{"de-DE", "en-US"}, passkeys: true}
+	if v, _ := r.call([]any{"env"}); v != `{"languages":["de-DE","en-US"],"online":true,"passkeys":true}` {
 		t.Fatalf("env: %v", v)
 	}
 	r.env.setOnline(false)

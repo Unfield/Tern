@@ -65,6 +65,8 @@ import ternnative.Ternnative;
  *   file.pick                      the photo picker (API 33+) or
  *                                  ACTION_GET_CONTENT; the camera app
  *                                  (ACTION_IMAGE_CAPTURE) for capture
+ *   passkey.create, passkey.get    Credential Manager, Android 14 and later
+ *                                  (TernPasskeys.java)
  * </pre>
  *
  * Picked files are copied into the cache (tern-files), which the app may
@@ -85,7 +87,11 @@ public final class TernDevice {
     TernDevice(TernHost host) {
         this.host = host;
         this.activity = host.activity;
+        this.passkeys = new TernPasskeys(activity, this::answer);
     }
+
+    /** Passkeys (navigator.credentials). */
+    private final TernPasskeys passkeys;
 
     // Start, reset.
 
@@ -96,6 +102,7 @@ public final class TernDevice {
      * and watches the network. */
     void start() {
         Ternnative.setLanguages(LocaleList.getDefault().toLanguageTags());
+        Ternnative.setPasskeys(TernPasskeys.supported());
         ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
         if (cm != null) {
             online = connected(cm);
@@ -151,6 +158,7 @@ public final class TernDevice {
         waitingForPermission.clear();
         pendingPick = 0;
         pendingShare = 0;
+        passkeys.reset();
     }
 
     /** handle does what a device patch asks. */
@@ -186,6 +194,10 @@ public final class TernDevice {
                 break;
             case "share":
                 share(id, a);
+                break;
+            case "passkey.create":
+            case "passkey.get":
+                passkeys.handle(id, api, a);
                 break;
             case "file.pick":
                 pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"));

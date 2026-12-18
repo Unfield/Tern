@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -155,7 +156,7 @@ func (a *Accounts) checkClientData(c *kit.Ctx, raw []byte, typ, purpose string) 
 		return 0, ErrPasskey
 	}
 	_, origin := a.rp(c)
-	if cd.Type != typ || cd.Origin != origin || cd.CrossOrigin {
+	if cd.Type != typ || cd.CrossOrigin || cd.Origin != origin && !slices.Contains(c.NativeOrigins(), cd.Origin) {
 		return 0, ErrPasskey
 	}
 	userID, _, err := a.redeem(c.Request.Context(), purpose, cd.Challenge)

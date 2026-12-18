@@ -50,6 +50,16 @@ import (
 //	file.pick  {accept, multiple, capture}
 //	                                  {"value": [{path, name, type, size, lastModified}]};
 //	                                  [] when the user cancels
+//	passkey.create  PublicKeyCredentialCreationOptionsJSON
+//	passkey.get     PublicKeyCredentialRequestOptionsJSON
+//	                                  the platform's passkey sheet;
+//	                                  {"value": the credential's JSON, as
+//	                                  PublicKeyCredential.toJSON()}, or
+//	                                  NotAllowedError (canceled, or no
+//	                                  passkey), InvalidStateError (one of
+//	                                  excludeCredentials is on the phone),
+//	                                  SecurityError (the app isn't
+//	                                  associated with the domain)
 //
 // A position is {"value": {"coords": {latitude, longitude, accuracy,
 // altitude, altitudeAccuracy, heading, speed}, "timestamp": ms}}; an error
@@ -104,6 +114,8 @@ type env struct {
 	reduced   bool
 	// notifications is Notification.permission (notify.go).
 	notifications string
+	// passkeys: the host can make and use passkeys (navigator.credentials).
+	passkeys bool
 }
 
 func (e *env) online() bool {
@@ -123,16 +135,16 @@ func (e *env) setOnline(on bool) {
 
 func (e *env) json() string {
 	langs := []string{"en-US"}
-	online := true
+	online, passkeys := true, false
 	if e != nil {
 		e.mu.Lock()
 		if len(e.languages) > 0 {
 			langs = e.languages
 		}
-		online = !e.offline
+		online, passkeys = !e.offline, e.passkeys
 		e.mu.Unlock()
 	}
-	b, _ := json.Marshal(map[string]any{"languages": langs, "online": online})
+	b, _ := json.Marshal(map[string]any{"languages": langs, "online": online, "passkeys": passkeys})
 	return string(b)
 }
 
@@ -147,7 +159,7 @@ func (e *env) json() string {
 //	"file", "share", name, src, data  a file for navigator.share: a picked
 //	                                  file (src) copied, or base64 data
 //	                                  written, under name; returns its path
-//	"env"                             {"languages": [...], "online": bool}
+//	"env"                             {"languages": [...], "online": bool, "passkeys": bool}
 //	"media", query                    whether a media query matches
 //	"notify", "permission"            Notification.permission (notify.go)
 func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {

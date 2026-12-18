@@ -14,7 +14,7 @@
 		<nav aria-label="Account" data-native-bar="menu" data-native-icon="person.crop.circle">
 			{#if data.user}
 				{#if data.admin}<a href="/admin">Admin</a>{/if}
-				<span class="who">{data.user.name}</span>
+				<a class="who" href="/account">{data.user.name}</a>
 				<form method="POST" action="/logout">
 					<Button type="submit" variant="ghost" size="sm">Sign out</Button>
 				</form>

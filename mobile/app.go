@@ -93,6 +93,9 @@ type Options struct {
 	// Languages are the phone's preferred languages, as BCP 47 tags
 	// (navigator.languages); none is en-US.
 	Languages []string
+	// Passkeys says that the host can make and use passkeys
+	// (navigator.credentials): iOS 16, Android 14 and later.
+	Passkeys bool
 	// Dir is the app's direction (tern.json's mobile.dir): "" or ltr,
 	// rtl, or auto (right to left when Languages[0] is written right to
 	// left). Every screen's <html> gets dir="rtl" unless the app sets
@@ -353,7 +356,7 @@ func build(o Options) (*App, error) {
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.cacheDir = o.CacheDir
-	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications}
+	a.rt.env = &env{languages: o.Languages, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall

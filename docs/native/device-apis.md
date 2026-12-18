@@ -85,6 +85,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `navigator.geolocation`: `getCurrentPosition`, `watchPosition`, `clearWatch`; `enableHighAccuracy`, `timeout`, `maximumAge` | Core Location, When In Use; `kCLLocationAccuracyBest` for high accuracy, else a hundred meters | `LocationManager`, without Play services: every provider that is on (GPS, fused, network); the first fix answers |
 | `navigator.clipboard.writeText`, `readText` | `UIPasteboard`; iOS asks before the app reads what another app copied, and a refusal is `NotAllowedError` | `ClipboardManager` |
 | `navigator.share({ title, text, url, files })`, `navigator.canShare` | `UIActivityViewController`, files as file URLs; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` or `ACTION_SEND_MULTIPLE` chooser), files as `content:` URIs of the host's own provider; without a chosen target, `AbortError` |
+| `navigator.credentials.create`, `get` with `publicKey` (passkeys), `PublicKeyCredential` | AuthenticationServices (`ASAuthorizationPlatformPublicKeyCredentialProvider`); cancelled is `NotAllowedError` | Credential Manager (`android.credentials.CredentialManager`) on Android 14 and later; older versions have no `navigator.credentials` |
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
@@ -127,6 +128,20 @@ if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file]
 ```
 
 `canShare({ files })` is true for up to 64 files of together at most 256 MB; anything that isn't a `File`, or more than that, is false, and `share` rejects with `NotAllowedError`. Unlike browsers, there is no list of allowed file types: the receiving apps decide what they take.
+
+## Passkeys
+
+`navigator.credentials.create()` and `get()` with `publicKey` make and use passkeys, as WebAuthn does in a browser, so `@ternkit/tern`'s `registerPasskey()` and `signInWithPasskey()`, and Tern UI's `Passkeys` and `SignIn` with `passkey`, work in the app with the accounts package's endpoints. The renderer sends the options to the host as JSON (binary fields in base64url, as `PublicKeyCredential.toJSON()` writes them), the platform shows its passkey sheet, and the answer becomes a `PublicKeyCredential` with `ArrayBuffer`s. The relying party is `rp.id` or `rpId`, or else the host of the app's server, as a browser uses the page's.
+
+A passkey belongs to a web domain, and the platform only lets an app use one for a domain that says the app may:
+
+- tern.json's `mobile.links` lists the domain (see [Deep links](navigation.md#deep-links)). The iOS build then has the `webcredentials:` associated domain as well as `applinks:`, and the server's `apple-app-site-association` lists the app under `webcredentials`.
+- On Android, the server's `assetlinks.json` gives the app the `delegate_permission/common.get_login_creds` relation as well as `handle_all_urls`, with the SHA-256 fingerprints of the certificates that sign it (`mobile.android.certFingerprints`). Credential Manager then signs with the origin `android:apk-key-hash:` and the certificate's hash, which the accounts package accepts for those certificates (`kit.Ctx.NativeOrigins`); the iOS app signs with the domain's own `https` origin.
+- The app talks to that domain: `mobile.server` is `https://` it, since the accounts package takes the relying party from the request's host.
+
+Errors are a browser's: `NotAllowedError` when the user cancels or has no passkey for the site, `InvalidStateError` when one of `excludeCredentials` is already on the phone, `SecurityError` (iOS) or `NotAllowedError` (Android) when the app isn't associated with the domain, and `NotSupportedError` for a `mediation: 'conditional'` request, which isn't supported. `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` is true on iOS and on Android 14 and later. On Android 13 and older, `navigator.credentials` is undefined, so Tern UI hides the passkey buttons and `Passkeys` says the device can't add one; the host doesn't bundle `androidx.credentials`, which would reach back to Android 9 with Play services.
+
+What has been checked: the JSON both ways, the requests the hosts build, and that both hosts compile. Making and using a passkey end to end needs a build signed for an App ID with the Associated Domains capability, a domain that serves the two files over HTTPS, and on Android a release-signed APK whose fingerprint the domain lists; the simulator and the emulator with a development build show the system's refusal instead.
 
 ## Files and the camera
 
@@ -174,6 +189,7 @@ The build declares what these APIs need, `location` and `camera`, with default r
 
 - Shared files are limited to 64 files and 256 MB per share; a file made in memory is held in memory until Go has written it.
 - The clipboard is text only.
+- Passkeys only: no passwords or federated credentials through `navigator.credentials`, no conditional mediation (passkeys offered in a field's autofill), no `signal` to cancel a request once the sheet is up, no extensions (`prf`, `largeBlob`), and nothing below Android 14.
 - No Web Bluetooth, NFC, USB, sensors (`DeviceOrientationEvent`, `DeviceMotionEvent`), `getUserMedia` or wake lock. A [native module](modules.md) covers what you need.
 - Picked files can be read into memory up to 64 MB each.
 

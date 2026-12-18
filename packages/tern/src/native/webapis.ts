@@ -6,6 +6,8 @@
 //   navigator.geolocation      Core Location, Android's LocationManager
 //   navigator.clipboard        UIPasteboard, ClipboardManager (text)
 //   navigator.share, canShare  the share sheet
+//   navigator.credentials      passkeys: AuthenticationServices on iOS,
+//                              Credential Manager on Android 14 and later
 //   <input type="file">        the photo picker, the camera, the files app
 //   localStorage, sessionStorage   Go, in the app's container
 //   navigator.onLine, language(s), online and offline events
@@ -17,7 +19,7 @@
 // the answer at the next tick. What Go knows (storage, media queries) is a
 // call of the host function. Evaluated after the server's polyfills, so
 // that URL, TextEncoder and DOMException's stand-ins exist.
-import { Blob, File, FileReader, createObjectURL, fileList, pickedFile, toBase64, type PickedFile } from './blob.js';
+import { Blob, File, FileReader, createObjectURL, fileList, fromBase64, pickedFile, toBase64, type PickedFile } from './blob.js';
 import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
@@ -106,12 +108,13 @@ export function windowScrolled(): void {
 
 // navigator: languages and the network, from the host.
 
-let env: { languages: string[]; online: boolean } | null = null;
+type Env = { languages: string[]; online: boolean; passkeys?: boolean };
+let env: Env | null = null;
 
-function phone(): { languages: string[]; online: boolean } {
+function phone(): Env {
 	if (env) return env;
 	try {
-		env = JSON.parse(String(host('env'))) as { languages: string[]; online: boolean };
+		env = JSON.parse(String(host('env'))) as Env;
 		Object.freeze(env.languages);
 		return env;
 	} catch {
@@ -482,6 +485,154 @@ nav.geolocation = geolocation;
 nav.clipboard = clipboard;
 nav.share = share;
 nav.canShare = (d?: ShareData) => shareable(d);
+
+// Passkeys: navigator.credentials.create() and get() with publicKey, as
+// WebAuthn has them. The options go to the host as JSON (binary fields
+// in base64url, as PublicKeyCredential.toJSON() writes them), the host
+// runs the platform's passkey sheet for the relying party (rp.id, or the
+// server's host) and answers with the credential's JSON, which becomes a
+// PublicKeyCredential with ArrayBuffers. The app must be associated with
+// the relying party's domain (tern.json's mobile.links): see
+// docs/native/device-apis.md. Without passkeys (Android 13 and older),
+// navigator.credentials is undefined, as in a browser without WebAuthn.
+
+const b64url = (b: Uint8Array) => toBase64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function unb64url(s: unknown): ArrayBuffer {
+	const t = String(s ?? '').replace(/-/g, '+').replace(/_/g, '/');
+	const u = fromBase64(t + '='.repeat((4 - (t.length % 4)) % 4));
+	return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+}
+
+function bytesOf(v: unknown): Uint8Array {
+	if (v instanceof ArrayBuffer) return new Uint8Array(v);
+	if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+	throw new TypeError('expected an ArrayBuffer or a view of one');
+}
+
+type Descriptor = { type?: string; id: unknown; transports?: string[] };
+const descriptors = (ds: Descriptor[] | undefined) => (ds ?? []).map((d) => ({ type: d.type ?? 'public-key', id: b64url(bytesOf(d.id)), ...(d.transports ? { transports: d.transports } : {}) }));
+
+/** The relying party when the options name none: the server's host, as a browser uses the page's. */
+function serverHost(): string {
+	try {
+		return new URL(resolve('/')).hostname;
+	} catch {
+		return '';
+	}
+}
+
+type Json = Record<string, unknown>;
+
+/** PublicKeyCredentialCreationOptions as JSON (WebAuthn's PublicKeyCredentialCreationOptionsJSON). */
+export function creationJSON(o: Json): Json {
+	const rp = { ...(o.rp as Json) };
+	if (!rp.id) rp.id = serverHost();
+	const user = o.user as Json;
+	const out: Json = {
+		rp,
+		user: { id: b64url(bytesOf(user.id)), name: String(user.name ?? ''), displayName: String(user.displayName ?? '') },
+		challenge: b64url(bytesOf(o.challenge)),
+		pubKeyCredParams: o.pubKeyCredParams ?? [],
+		excludeCredentials: descriptors(o.excludeCredentials as Descriptor[]),
+		authenticatorSelection: o.authenticatorSelection ?? {},
+		attestation: o.attestation ?? 'none',
+	};
+	if (o.timeout !== undefined) out.timeout = Number(o.timeout);
+	return out;
+}
+
+/** PublicKeyCredentialRequestOptions as JSON (WebAuthn's PublicKeyCredentialRequestOptionsJSON). */
+export function requestJSON(o: Json): Json {
+	const out: Json = {
+		challenge: b64url(bytesOf(o.challenge)),
+		rpId: o.rpId ? String(o.rpId) : serverHost(),
+		allowCredentials: descriptors(o.allowCredentials as Descriptor[]),
+		userVerification: o.userVerification ?? 'preferred',
+	};
+	if (o.timeout !== undefined) out.timeout = Number(o.timeout);
+	return out;
+}
+
+/** A passkey the host made or used, as WebAuthn's PublicKeyCredential. */
+export class PublicKeyCredential {
+	readonly id: string;
+	readonly rawId: ArrayBuffer;
+	readonly type = 'public-key';
+	readonly authenticatorAttachment: string | null;
+	readonly response: Json;
+	#json: Json;
+	constructor(json: Json) {
+		this.#json = json;
+		this.id = String(json.id ?? '');
+		this.rawId = unb64url(json.rawId ?? json.id);
+		this.authenticatorAttachment = (json.authenticatorAttachment as string) ?? 'platform';
+		const r = (json.response ?? {}) as Json;
+		const clientDataJSON = unb64url(r.clientDataJSON);
+		if (r.attestationObject !== undefined) {
+			const authData = r.authenticatorData === undefined ? null : unb64url(r.authenticatorData);
+			this.response = {
+				clientDataJSON,
+				attestationObject: unb64url(r.attestationObject),
+				getTransports: () => (r.transports as string[]) ?? ['internal', 'hybrid'],
+				getAuthenticatorData: () => authData,
+				getPublicKey: () => (r.publicKey === undefined ? null : unb64url(r.publicKey)),
+				getPublicKeyAlgorithm: () => (r.publicKeyAlgorithm as number) ?? -7,
+			};
+		} else {
+			this.response = {
+				clientDataJSON,
+				authenticatorData: unb64url(r.authenticatorData),
+				signature: unb64url(r.signature),
+				userHandle: r.userHandle ? unb64url(r.userHandle) : null,
+			};
+		}
+	}
+	getClientExtensionResults(): Json {
+		return (this.#json.clientExtensionResults as Json) ?? {};
+	}
+	toJSON(): Json {
+		return this.#json;
+	}
+	static isUserVerifyingPlatformAuthenticatorAvailable(): Promise<boolean> {
+		return Promise.resolve(!!phone().passkeys);
+	}
+	static isConditionalMediationAvailable(): Promise<boolean> {
+		return Promise.resolve(false);
+	}
+	static async getClientCapabilities(): Promise<Record<string, boolean>> {
+		const on = !!phone().passkeys;
+		return { passkeyPlatformAuthenticator: on, userVerifyingPlatformAuthenticator: on, conditionalGet: false, conditionalCreate: false, hybridTransport: on };
+	}
+}
+
+let asking = false;
+
+async function passkey(api: 'passkey.create' | 'passkey.get', options: { publicKey?: Json; signal?: { aborted?: boolean }; mediation?: string } | undefined): Promise<PublicKeyCredential | null> {
+	if (!options?.publicKey) throw domError('NotSupportedError', 'Only publicKey credentials are supported');
+	if (options.signal?.aborted) throw domError('AbortError', 'The operation was aborted');
+	if (options.mediation === 'conditional') throw domError('NotSupportedError', 'Conditional mediation is not supported');
+	if (!phone().passkeys) throw domError('NotSupportedError', 'Passkeys need iOS 16 or Android 14');
+	if (asking) throw domError('InvalidStateError', 'A passkey request is already in progress');
+	const json = api === 'passkey.create' ? creationJSON(options.publicKey) : requestJSON(options.publicKey);
+	asking = true;
+	try {
+		const a = await ask(api, json);
+		if (a.error) throw failure(a);
+		return new PublicKeyCredential(a.value as Json);
+	} finally {
+		asking = false;
+	}
+}
+
+const credentials = {
+	create: (o?: { publicKey?: Json; signal?: { aborted?: boolean } }) => passkey('passkey.create', o),
+	get: (o?: { publicKey?: Json; signal?: { aborted?: boolean }; mediation?: string }) => passkey('passkey.get', o),
+	store: () => Promise.reject(domError('NotSupportedError', 'Only passkeys are supported')),
+	preventSilentAccess: () => Promise.resolve(),
+};
+getter('credentials', () => (phone().passkeys ? credentials : undefined));
+g.PublicKeyCredential ??= PublicKeyCredential;
 
 // Files: a click on <input type="file"> (or on its label, or input.click())
 // opens the picker; the chosen files become the input's files, and input

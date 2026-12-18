@@ -483,6 +483,10 @@ func SetSafeArea(top, right, bottom, left float64) string {
 // by commas (navigator.languages). Call it before Start.
 func SetLanguages(tags string) { bridge.SetLanguages(tags) }
 
+// SetLocale sets the phone's region format, a BCP 47 tag or a platform
+// identifier such as de_DE: Intl's default locale. Call it before Start.
+func SetLocale(tag string) { bridge.SetLocale(tag) }
+
 // SetPasskeys says that the host can make and use passkeys
 // (navigator.credentials). Call it before Start.
 func SetPasskeys(on bool) { bridge.SetPasskeys(on) }

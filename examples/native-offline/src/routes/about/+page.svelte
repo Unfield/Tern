@@ -46,6 +46,7 @@
 <p class="meta">{page.url.pathname} · route {page.route.id} · {online ? 'online' : 'offline'}</p>
 <p><a href="/notes/nowhere">A note that doesn't exist</a></p>
 <p><a href="/missing">A page that doesn't exist</a></p>
+<p><a href="/formats">Numbers and dates in your locale</a></p>
 <p><a href="/compose" data-native-presentation="fullscreen">Write a note, full screen</a></p>
 
 <h2>Sign in</h2>

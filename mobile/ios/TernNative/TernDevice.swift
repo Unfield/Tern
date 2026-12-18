@@ -85,6 +85,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     /// and watches the network.
     func start() {
         TernnativeSetLanguages(Locale.preferredLanguages.joined(separator: ","))
+        // Intl's default locale: the region format the user chose. Locale.current
+        // takes its language from the app's localizations, so an app with only
+        // English would format as en_DE; AppleLocale is the setting itself.
+        TernnativeSetLocale(UserDefaults.standard.string(forKey: "AppleLocale") ?? Locale.current.identifier)
         TernnativeSetPasskeys(true)
         network.pathUpdateHandler = { [weak self] path in
             let on = path.status == .satisfied

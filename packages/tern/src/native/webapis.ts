@@ -23,6 +23,7 @@ import { Blob, File, FileReader, createObjectURL, fileList, fromBase64, pickedFi
 import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
+import { setIntlDefaults } from '../server/intl.js';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -108,7 +109,9 @@ export function windowScrolled(): void {
 
 // navigator: languages and the network, from the host.
 
-type Env = { languages: string[]; online: boolean; passkeys?: boolean };
+// locale is the phone's region format (iOS's Locale.current, Android's
+// format locale), timeZone its IANA zone: Intl's defaults.
+type Env = { languages: string[]; online: boolean; passkeys?: boolean; locale?: string; timeZone?: string };
 let env: Env | null = null;
 
 function phone(): Env {
@@ -134,6 +137,10 @@ const getter = (name: string, get: () => unknown) => Object.defineProperty(nav, 
 getter('language', () => phone().languages[0] ?? 'en-US');
 getter('languages', () => phone().languages);
 getter('onLine', () => phone().online);
+
+// Intl (the server's shim, which the engines need) formats with the
+// phone's locale and zone when an app names none.
+setIntlDefaults({ locale: () => phone().locale || phone().languages[0] || 'en-US', timeZone: () => phone().timeZone || undefined });
 
 // matchMedia, evaluated by Go with the phone's screen, dark mode and
 // reduced motion. Lists with listeners hear changes (dark mode).

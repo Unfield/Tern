@@ -102,6 +102,8 @@ public final class TernDevice {
      * and watches the network. */
     void start() {
         Ternnative.setLanguages(LocaleList.getDefault().toLanguageTags());
+        // Intl's default locale: the format locale (dates, numbers).
+        Ternnative.setLocale(java.util.Locale.getDefault(java.util.Locale.Category.FORMAT).toLanguageTag());
         Ternnative.setPasskeys(TernPasskeys.supported());
         ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
         if (cm != null) {

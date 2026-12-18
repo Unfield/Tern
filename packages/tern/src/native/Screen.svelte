@@ -3,7 +3,7 @@
 	// the page with its layouts (Root), and, when its data came from the
 	// page cache because the server couldn't be reached, a banner that
 	// says so (tern.json's mobile.offlineBanner: false leaves it out).
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 	import Root from '../runtime/Root.svelte';
 
 	interface Props {
@@ -13,9 +13,16 @@
 		/** When the cached data shown was fetched (ms), or null. */
 		cached: number | null;
 		banner: boolean;
+		/**
+		 * Called as the screen starts: the router learns its effect, so
+		 * that page is this screen's own for every component in it.
+		 */
+		register?: () => void;
 	}
 
-	let { components, data, form, cached, banner }: Props = $props();
+	let { components, data, form, cached, banner, register }: Props = $props();
+	// Now, while the effect running is this component's.
+	untrack(() => register)?.();
 
 	function two(n: number): string {
 		return n < 10 ? `0${n}` : String(n);

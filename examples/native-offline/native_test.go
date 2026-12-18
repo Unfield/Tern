@@ -128,6 +128,11 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	if strings.Contains(n.texts(), "FAIL") || !strings.Contains(n.texts(), "checks passed") {
 		t.Fatalf("the lab: %s", n.texts())
 	}
+	// Each screen's page is its own: About, under the lab, still has
+	// its URL and route.
+	if below := n.screenTexts(about); !strings.Contains(below, "/about · route /about") {
+		t.Fatalf("About's page under the lab: %s", below)
+	}
 	n.rec(n.bridge.Back(about))
 	n.settle()
 
@@ -257,9 +262,12 @@ func (n *nativeRun) views() []mobile.View {
 	return out
 }
 
-func (n *nativeRun) texts() string {
+func (n *nativeRun) texts() string { return n.screenTexts(n.top()) }
+
+// screenTexts is the text of screen id's views, which needn't be on top.
+func (n *nativeRun) screenTexts(id int) string {
 	var s []string
-	for _, v := range n.views() {
+	for _, v := range n.bridge.App().ScreenViews(id) {
 		if v.Text != "" {
 			s = append(s, v.Text)
 		}

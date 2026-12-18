@@ -1,6 +1,6 @@
 import type { Navigation, Payload } from './types.js';
 
-class PageState {
+export class PageState {
 	/** The current URL. */
 	url = $state(new URL('http://localhost/'));
 	/** The current route's parameters. */
@@ -39,7 +39,88 @@ class PageState {
  * <a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>Home</a>
  * ```
  */
-export const page = new PageState();
+/** The page state on the web, and wherever no screen's applies. */
+const base = new PageState();
+
+/**
+ * Tern Native: which page state a read or write of page means. Each
+ * screen of the native router has its own, so that a screen lower in
+ * the stack keeps its URL, params and data while another is pushed
+ * over it. Null (the web) means the one page state.
+ */
+let source: (() => PageState | null) | null = null;
+
+/** Tern Native: sets how page finds the page state it stands for (see source). */
+export function setPageSource(fn: (() => PageState | null) | null): void {
+	source = fn;
+}
+
+function cur(): PageState {
+	return source?.() ?? base;
+}
+
+export const page: PageState = {
+	get url() {
+		return cur().url;
+	},
+	set url(v) {
+		cur().url = v;
+	},
+	get params() {
+		return cur().params;
+	},
+	set params(v) {
+		cur().params = v;
+	},
+	get route() {
+		return cur().route;
+	},
+	set route(v) {
+		cur().route = v;
+	},
+	get status() {
+		return cur().status;
+	},
+	set status(v) {
+		cur().status = v;
+	},
+	get error() {
+		return cur().error;
+	},
+	set error(v) {
+		cur().error = v;
+	},
+	get data() {
+		return cur().data;
+	},
+	set data(v) {
+		cur().data = v;
+	},
+	get form() {
+		return cur().form;
+	},
+	set form(v) {
+		cur().form = v;
+	},
+	get state() {
+		return cur().state;
+	},
+	set state(v) {
+		cur().state = v;
+	},
+	get stale() {
+		return cur().stale;
+	},
+	set stale(v) {
+		cur().stale = v;
+	},
+	get cachedAt() {
+		return cur().cachedAt;
+	},
+	set cachedAt(v) {
+		cur().cachedAt = v;
+	}
+};
 
 class NavigatingState {
 	current = $state<Navigation | null>(null);
@@ -77,12 +158,16 @@ export function setNavigating(n: Navigation | null) {
  */
 export const env: Record<string, string | undefined> = {};
 
-/** Updates page state for a rendered payload. */
-export function applyPayloadToPage(p: Payload, url: URL, state: Record<string, unknown>, data: Record<string, unknown>[]) {
+/**
+ * Updates page state for a rendered payload: page's on the web, or a
+ * native screen's own (target).
+ */
+export function applyPayloadToPage(p: Payload, url: URL, state: Record<string, unknown>, data: Record<string, unknown>[], target: PageState = base) {
 	if (p.env) {
 		for (const k of Object.keys(env)) delete env[k];
 		Object.assign(env, p.env);
 	}
+	const page = target;
 	page.url = url;
 	page.params = p.params ?? {};
 	page.route = { id: p.route ?? null };

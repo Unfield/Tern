@@ -1241,6 +1241,16 @@ public final class TernHost {
     /** selectTab shows tab i, as a tap on the tab bar does. */
     public void selectTab(int i) {
         if (loading || i < 0 || i >= tabSpecs.size()) return;
+        if (i != activeTab) {
+            // The field being edited belongs to the tab left: close its
+            // keyboard, as UIKit does when the field leaves the window.
+            View f = activity.getCurrentFocus();
+            if (f != null) {
+                InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
+                f.clearFocus();
+            }
+        }
         activeTab = i;
         highlightTabs();
         syncStack(false);

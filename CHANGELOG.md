@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native: switching tabs on Android closes the keyboard of a field in the tab left, as on iOS. Before, it stayed open over the new tab, and a button below it couldn't be reached. Found by the host tests on a small emulator screen.
 - Tern Native: `selectionStart` and `selectionEnd` of inputs and text areas follow the user's selection; before they only reported what the script set.
 
 ## [1.37.0] - 2026-12-18

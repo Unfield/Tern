@@ -396,3 +396,40 @@ func TestTruncation(t *testing.T) {
 		}
 	}
 }
+
+// TestButtonCentersContent: a button taller than its content (a height,
+// a min-height) centers it vertically, as browsers do; a flex button
+// aligns it as flex says, a div doesn't move it.
+func TestButtonCentersContent(t *testing.T) {
+	src := `<html><body style="margin: 0; font-size: 10pt; line-height: 12pt">
+		<button style="display: block; height: 60pt; padding: 0; border: 0">a</button>
+		<button style="display: block; min-height: 40pt; padding: 0 0 10pt; border: 0">b</button>
+		<button style="display: block; padding: 0; border: 0">c</button>
+		<button style="display: flex; height: 60pt; padding: 0; border: 0">d</button>
+		<div style="height: 60pt">e</div>
+		<button style="display: block; height: 60pt; padding: 0; border: 0"><span style="display: block">f</span></button>
+	</body></html>`
+	m := Margins{}
+	pages := lay(t, src, Options{PageSize: Size{200, 600}, Margins: &m})
+	tx := texts(pages[0].Body)
+	if len(tx) != 6 {
+		t.Fatalf("%d runs", len(tx))
+	}
+	// The line box is 12pt tall: its top is where the text's line starts.
+	top := func(i int) float64 { return tx[i].Y - tx[0].Y + 24 }
+	for _, c := range []struct {
+		i    int
+		want float64
+	}{
+		{0, 24},       // (60 - 12) / 2 into the button at 0
+		{1, 60 + 14},  // a content box of 40 above its padding: (40 - 12) / 2
+		{2, 110},      // no room to center in
+		{3, 122},      // flex: at the top
+		{4, 182},      // a div: at the top
+		{5, 242 + 24}, // a block inside, centered too
+	} {
+		if !near(top(c.i), c.want) {
+			t.Errorf("%s: the line starts at %v, want %v", tx[c.i].Text, top(c.i), c.want)
+		}
+	}
+}

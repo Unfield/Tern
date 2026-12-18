@@ -424,6 +424,10 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 			}
 		}
 	}
+	if shift := l.buttonShift(b, cx, cw2, cw, bd, pd, o); shift > 0 {
+		cy += shift
+		o.shift += shift
+	}
 	switch {
 	case b.kind == kImage:
 		iw, ih := l.imageSize(b, cw)
@@ -494,6 +498,36 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		l.fill(deco, boxItem(st, bx, by, w, h))
 	}
 	return by - y + h
+}
+
+// buttonShift is how far a <button> taller than its content (a height,
+// a min-height, or stretched) moves its content down: browsers center a
+// button's content vertically, unless it is a flex or grid container,
+// whose own alignment places it.
+func (l *layouter) buttonShift(b *box, cx, cw2, cw float64, bd, pd [4]float64, o blockOpts) float64 {
+	st := b.st
+	if b.tag != "button" || b.kind == kImage || st.isFlex() || st.isGrid() || st.display == dTable {
+		return 0
+	}
+	if st.height.isAuto() && st.minHeight.isAuto() && o.height == 0 && o.minH == 0 {
+		return 0
+	}
+	ch := l.measure(func() float64 {
+		if b.blockKids {
+			return l.flow(b, cx, 0, cw2, o.noCollapse || st.isInlineLevel())
+		}
+		return l.inline(b, cx, 0, cw2)
+	}) + o.shift
+	natural := bd[Top] + pd[Top] + ch + pd[Bottom] + bd[Bottom]
+	h := natural
+	if sh, ok := st.specHeight(cw); ok {
+		h = sh
+	}
+	h = math.Max(st.clampHeight(h, cw), o.minH)
+	if o.height > 0 {
+		h = o.height
+	}
+	return math.Max(0, (h-natural)/2)
 }
 
 // boxItem is the background and border of a box, or an empty slot.

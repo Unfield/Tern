@@ -7,11 +7,16 @@ import os
 /// errors of its calls into Go with their stack, in every build. The
 /// subsystem is the app's bundle identifier and the category "tern":
 ///
-///     xcrun simctl spawn booted log stream --level debug \
+///     xcrun simctl spawn booted log stream \
 ///         --predicate 'subsystem == "land.tern.example" AND category == "tern"'
 ///
-/// Errors are at the error level. Each line goes to standard output too,
-/// which `xcrun simctl launch --console-pty` shows.
+/// console.log and console.info are at the default level, which log
+/// stream and log show print without options and which the system keeps;
+/// console.warn and console.error, and the errors, at the error level;
+/// console.debug at the debug level, which only log stream --level debug
+/// shows (the system doesn't keep it), as a browser hides it by default.
+/// Each line goes to standard output too, which `xcrun simctl launch
+/// --console-pty` shows.
 public final class TernLog: NSObject, TernnativeLoggerProtocol {
     public static let shared = TernLog()
     public let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "land.tern.app", category: "tern")
@@ -20,10 +25,11 @@ public final class TernLog: NSObject, TernnativeLoggerProtocol {
         let m = msg ?? ""
         print("tern \(level ?? "info"): \(m)")
         switch level {
-        case "error": logger.error("\(m, privacy: .public)")
-        case "warn": logger.warning("\(m, privacy: .public)")
+        case "error", "warn": logger.error("\(m, privacy: .public)")
         case "debug": logger.debug("\(m, privacy: .public)")
-        default: logger.info("\(m, privacy: .public)")
+        // Not .info, which log stream and log show leave out unless asked,
+        // and the system doesn't keep.
+        default: logger.notice("\(m, privacy: .public)")
         }
     }
 

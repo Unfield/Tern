@@ -66,23 +66,33 @@ A tap dismisses the red screen; the next reload that works removes it too.
 
 The app's log also goes to the system's log, in `tern native dev` and in every build, release and store builds included: the console, every error a call into the app returns (an exception at start), and every error the app reports and goes on after (an exception in an event handler, an effect, a timer or a response, an unhandled rejection as `Uncaught (in promise)`), at the error level and with the stack. A release build has no red screen for an exception in a handler: the app keeps running, as a web page does, and the error is in the log. If the app can't start at all, it shows a plain error screen with the message.
 
-On iOS the subsystem is the app's bundle identifier and the category `tern`:
+On iOS the subsystem is the app's bundle identifier and the category `tern`; the lines are public (no `<private>`):
 
 ```bash
-# the Simulator
-xcrun simctl spawn booted log stream --level debug \
+# the Simulator: as the app logs
+xcrun simctl spawn booted log stream \
   --predicate 'subsystem == "land.tern.example" AND category == "tern"'
+# what the system kept (the app's process name is its target, such as OfflineNotes)
+xcrun simctl spawn booted log show --last 10m --predicate 'process == "OfflineNotes"'
 # or with the app's standard output, which has the same lines
 xcrun simctl launch --console-pty booted land.tern.example
 ```
 
-Console.app shows the same for a Simulator or a connected iPhone (filter on the subsystem). On Android the tag is `tern`:
+`log stream` writes to a pipe or file in blocks: redirected, its lines show when it ends. Console.app shows the same for a Simulator or a connected iPhone (filter on the subsystem). On Android the tag is `tern`:
 
 ```bash
 adb logcat -s tern
 ```
 
-Lines are the console's level (`console.error` and errors are errors, `console.warn` warnings, `console.debug` debug, the rest info). An exception the compiled bundle can't handle natively, such as JavaScript the compiler doesn't support (listed by `tern native build`), is an `InternalError` your code can catch, and it is logged as any other error.
+The levels:
+
+| | iOS (`os_log`) | Android (Logcat) |
+|---|---|---|
+| `console.log`, `console.info` | default: `log stream` and `log show` print it without options, and the system keeps it | `I` |
+| `console.warn` | error | `W` |
+| `console.error`, errors and unhandled rejections | error | `E` |
+| `console.debug` | debug: only `log stream --level debug`, and the system doesn't keep it (`log show` never has it) | `D` |
+| The host's own lines (timings with `TernVerbose`) | default | `I` | An exception the compiled bundle can't handle natively, such as JavaScript the compiler doesn't support (listed by `tern native build`), is an `InternalError` your code can catch, and it is logged as any other error.
 
 ## The dev host
 

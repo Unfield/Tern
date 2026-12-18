@@ -594,8 +594,23 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		l.bl = nil
 		defer func() { l.bl = saved }()
 	}
+	// A right-to-left line is laid out left to right and mirrored in
+	// [x, x+avail]: runs keep their text in logical order, which the
+	// host's text engine orders (rtl.go).
+	rtl := st.rtl
+	x0 := x
+	mir := func(X, W float64) float64 {
+		if !rtl {
+			return X
+		}
+		return 2*x0 + avail - X - W
+	}
 	if marker {
-		l.drawMarker(markerX, baseline)
+		if rtl {
+			l.drawMarkerEnd(x0+avail, baseline)
+		} else {
+			l.drawMarker(markerX, baseline)
+		}
 	}
 	free := avail - ln.width
 	gaps := 0
@@ -610,11 +625,21 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			justify = false
 		}
 	}
+	align := st.textAlign
+	if rtl {
+		// Laid out mirrored: left and right swap, start and end don't.
+		switch align {
+		case "left":
+			align = "end"
+		case "right":
+			align = "start"
+		}
+	}
 	switch {
 	case justify:
-	case st.textAlign == "right":
+	case align == "right" || align == "end":
 		x += math.Max(0, free)
-	case st.textAlign == "center":
+	case align == "center":
 		x += math.Max(0, free/2)
 	}
 	extra := 0.0
@@ -640,6 +665,9 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		bd, pd := bst.borders(), bst.paddingsOf(avail)
 		t := baseline - f.Ascent*bst.fontSize - pd[Top] - bd[Top]
 		bot := baseline + f.Descent*bst.fontSize + pd[Bottom] + bd[Bottom]
+		if rtl {
+			x0, x1 = mir(x1, 0), mir(x0, 0)
+		}
 		if it := boxItem(bst, x0, t, x1-x0, bot-t); it.Kind != INone {
 			deco = append(deco, it)
 		}
@@ -652,6 +680,7 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		if !hasRun {
 			return
 		}
+		run.X = mir(run.X, run.W)
 		fg = append(fg, run)
 		if runHref != "" {
 			fg = append(fg, Item{Kind: ILink, X: run.X, Y: y, W: run.W, H: ln.above + ln.below, Href: runHref})
@@ -714,10 +743,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			ty := baseline - above + m[Top]
 			saved := l.c.band
 			l.c.band = 0
-			l.block(ab, px+m[Left], ty, avail, blockOpts{width: bw, noCollapse: true})
+			ax := mir(px+m[Left], bw)
+			if rtl {
+				ax = mir(px+m[Right], bw)
+			}
+			l.block(ab, ax, ty, avail, blockOpts{width: bw, noCollapse: true})
 			l.c.band = saved
 			if p.href != "" {
-				fg = append(fg, Item{Kind: ILink, X: px + m[Left], Y: ty, W: bw, H: p.h - m[Top] - m[Bottom], Href: p.href})
+				fg = append(fg, Item{Kind: ILink, X: ax, Y: ty, W: bw, H: p.h - m[Top] - m[Bottom], Href: p.href})
 			}
 			px += p.w
 		}

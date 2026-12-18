@@ -404,6 +404,25 @@ public final class TernHost {
 
     /** useScheme shows the bars, the status bar and the controls in the
      * scheme the app is laid out in. */
+    /** rtl: the app is right to left (a dir patch). */
+    private boolean rtl;
+
+    /** useDir lays the host's own views (the toolbar, the tab bar)
+     * out in the app's direction, and turns the screen transitions: a
+     * screen comes in from the left in a right-to-left app. Go lays
+     * the screens' content out itself. */
+    private void useDir(String dir) {
+        boolean r = "rtl".equals(dir);
+        if (r == rtl) return;
+        rtl = r;
+        activity.getWindow().getDecorView().setLayoutDirection(r ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    }
+
+    /** side is 1, or -1 in a right-to-left app: the direction screens move in. */
+    private float side() {
+        return rtl ? -1 : 1;
+    }
+
     private void useScheme(String scheme) {
         boolean dark = "dark".equals(scheme);
         if (dark == appDark) return;
@@ -856,10 +875,10 @@ public final class TernHost {
                     // The new screen slides in over the old one, which
                     // moves a little the same way and dims.
                     top.bringToFront();
-                    top.setTranslationX(w);
+                    top.setTranslationX(w * side());
                     top.animate().translationX(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED)
                             .withEndAction(() -> hide(old)).start();
-                    old.animate().translationX(-w / 4).alpha(0.85f).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+                    old.animate().translationX(-w / 4 * side()).alpha(0.85f).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
                 } else {
                     // Back: the old screen leaves to the side, from where
                     // the back gesture left it, and the one below comes
@@ -868,11 +887,11 @@ public final class TernHost {
                     boolean gesture = backGesture == old;
                     backGesture = null;
                     if (!gesture) {
-                        top.setTranslationX(-w / 4);
+                        top.setTranslationX(-w / 4 * side());
                         top.setAlpha(0.85f);
                     }
                     top.animate().translationX(0).alpha(1).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
-                    old.animate().translationX(w).setDuration(gesture ? POP_GESTURE_MS : PUSH_MS)
+                    old.animate().translationX(w * side()).setDuration(gesture ? POP_GESTURE_MS : PUSH_MS)
                             .setInterpolator(gesture ? DECELERATE : EMPHASIZED).withEndAction(() -> hide(old)).start();
                 }
             } else {
@@ -1064,7 +1083,7 @@ public final class TernHost {
         below.animate().cancel();
         if (below.getParent() == null) content.addView(below, 0, new FrameLayout.LayoutParams(-1, -1));
         below.setVisibility(View.VISIBLE);
-        below.setTranslationX(-content.getWidth() / 4f);
+        below.setTranslationX(-content.getWidth() / 4f * side());
         below.setAlpha(0.85f);
         top.bringToFront();
         final float r = 28 * d;
@@ -1091,7 +1110,7 @@ public final class TernHost {
         top.setTranslationX((fromLeft ? 1 : -1) * p * w * 0.3f);
         top.invalidateOutline();
         if (backBelow != null) {
-            backBelow.setTranslationX(-w / 4 * (1 - p));
+            backBelow.setTranslationX(-w / 4 * side() * (1 - p));
             backBelow.setAlpha(0.85f + 0.15f * p);
         }
     }
@@ -1104,7 +1123,7 @@ public final class TernHost {
         top.animate().translationX(0).scaleX(1).scaleY(1).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
                 .withEndAction(() -> unshift(top)).start();
         if (below != null && below != shownScreen) {
-            below.animate().translationX(-content.getWidth() / 4f).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
+            below.animate().translationX(-content.getWidth() / 4f * side()).setDuration(POP_GESTURE_MS).setInterpolator(DECELERATE)
                     .withEndAction(() -> hide(below)).start();
         }
     }
@@ -1289,6 +1308,9 @@ public final class TernHost {
                 }
                 case "scheme":
                     useScheme(p.title == null ? "light" : p.title);
+                    break;
+                case "dir":
+                    useDir(p.title);
                     break;
                 case "tabs":
                     showTabs(p.tabs == null ? new ArrayList<>() : p.tabs);

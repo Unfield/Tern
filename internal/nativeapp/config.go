@@ -69,6 +69,11 @@ type Config struct {
 	Splash Splash `json:"splash"`
 	// Orientation is portrait (the default), landscape or all.
 	Orientation string `json:"orientation"`
+	// Dir is the app's direction: ltr (the default), rtl, or auto: right
+	// to left when the phone's first language is written right to left
+	// (Arabic, Hebrew, Persian, Urdu and others). The app can change it
+	// with document.documentElement.dir.
+	Dir string `json:"dir"`
 	// Tabs, for an app with pages, make it a tab bar: each tab is a
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
@@ -333,6 +338,11 @@ func (c *Config) check(dir string) error {
 	}
 	if id := c.ApplicationID(); id != "" && c.Android.ApplicationID == "" && !javaIDRe.MatchString(id) {
 		return fmt.Errorf("tern.json: mobile.bundleId %q isn't an Android application ID (each part must start with a letter): set mobile.android.applicationId", c.BundleID)
+	}
+	switch c.Dir {
+	case "", "ltr", "rtl", "auto":
+	default:
+		return fmt.Errorf("tern.json: mobile.dir %q: use ltr, rtl or auto", c.Dir)
 	}
 	switch c.Orientation {
 	case "portrait", "landscape", "all":

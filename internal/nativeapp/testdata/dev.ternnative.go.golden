@@ -25,7 +25,7 @@ func init() {
 
 var (
 	host    *dev.Host
-	bridge  = mobile.NewBridge(mobile.Options{})
+	bridge  = mobile.NewBridge(mobile.Options{Dir: ""})
 	dataDir string
 )
 

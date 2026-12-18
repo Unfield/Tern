@@ -78,7 +78,11 @@ type style struct {
 	italic     bool
 	color      Rgba
 	lineHeight lineHeight
-	textAlign  string // left, right, center, justify
+	textAlign  string // start, end, left, right, center, justify
+	// rtl is direction: rtl (the dir attribute or CSS): inline content,
+	// flex rows and grid columns run from the right, and start and end
+	// are right and left. Inherited.
+	rtl        bool
 	whiteSpace string // normal, nowrap, pre, pre-wrap, pre-line
 	// ellipsis is text-overflow: ellipsis; lineClamp is line-clamp
 	// (-webkit-line-clamp), 0 for none. Neither is inherited.
@@ -254,7 +258,7 @@ func initialStyle() *style {
 		weight:     400,
 		color:      Rgba{0, 0, 0, 1},
 		lineHeight: lineHeight{v: 0}, // normal
-		textAlign:  "left",
+		textAlign:  "start",
 		whiteSpace: "normal",
 		listType:   "disc",
 		display:    dInline,
@@ -285,6 +289,7 @@ func inherit(parent *style) *style {
 	s := initialStyle()
 	s.families, s.fontSize, s.weight, s.italic = parent.families, parent.fontSize, parent.weight, parent.italic
 	s.color, s.lineHeight, s.textAlign, s.whiteSpace = parent.color, parent.lineHeight, parent.textAlign, parent.whiteSpace
+	s.rtl = parent.rtl
 	s.transform, s.listType, s.listInside = parent.transform, parent.listType, parent.listInside
 	s.collapse, s.spacing, s.letterSpacing, s.vars, s.hidden = parent.collapse, parent.spacing, parent.letterSpacing, parent.vars, parent.hidden
 	// Decorations aren't inherited, but they are drawn under the text of
@@ -600,6 +605,14 @@ func (st *styler) computeFor(n *html.Node, parent *style, el string) (*style, st
 	if n.Data == "html" && el == "" {
 		st.rootFont = s.fontSize
 	}
+	for _, d := range rest {
+		if d.name == "direction" {
+			s.apply(d.name, d.value, parent, st.rootFont)
+		}
+	}
+	if hasLogical(rest) {
+		rest = physical(rest, s.rtl)
+	}
 	content := ""
 	for _, d := range rest {
 		if d.name == "content" {
@@ -757,6 +770,12 @@ func hints(n *html.Node, svg bool) []decl {
 		case "I":
 			out = append(out, decl{name: "list-style-type", value: "upper-roman"})
 		}
+	}
+	switch strings.ToLower(attr(n, "dir")) {
+	case "rtl":
+		out = append(out, decl{name: "direction", value: "rtl"})
+	case "ltr":
+		out = append(out, decl{name: "direction", value: "ltr"})
 	}
 	if n.Data == "font" {
 		if v := attr(n, "color"); v != "" {
@@ -936,12 +955,21 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else if l, ok := lengthOf(v); ok && !l.isAuto() {
 			s.lineHeight = lineHeight{v: l.of(s.fontSize)}
 		}
+	case "direction":
+		switch lower {
+		case "rtl":
+			s.rtl = true
+		case "ltr":
+			s.rtl = false
+		}
 	case "text-align":
 		switch lower {
-		case "left", "start", "-webkit-left":
+		case "left", "-webkit-left":
 			s.textAlign = "left"
-		case "right", "end", "-webkit-right":
+		case "right", "-webkit-right":
 			s.textAlign = "right"
+		case "start", "end":
+			s.textAlign = lower
 		case "center", "-webkit-center":
 			s.textAlign = "center"
 		case "justify":
@@ -1391,12 +1419,14 @@ func (s *style) clips() bool { return s.overflowX != "visible" || s.overflowY !=
 var inheritedProp = map[string]bool{
 	"color": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true, "line-height": true,
 	"text-align": true, "white-space": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
-	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true,
+	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true, "direction": true,
 }
 
 // copyProp copies one property from src, for inherit and initial.
 func (s *style) copyProp(name string, src *style) {
 	switch name {
+	case "direction":
+		s.rtl = src.rtl
 	case "color":
 		s.color = src.color
 	case "font-family":
@@ -1474,14 +1504,14 @@ img { display: inline-block }
 html { font-family: Go; font-size: 12pt; line-height: normal; color: black }
 p, blockquote, figure, dl, pre { margin: 1em 0 }
 blockquote, figure { margin-left: 40px; margin-right: 40px }
-dd { margin-left: 40px }
+dd { margin-inline-start: 40px }
 h1 { font-size: 2em; margin: .67em 0; font-weight: bold }
 h2 { font-size: 1.5em; margin: .83em 0; font-weight: bold }
 h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold }
 h4 { margin: 1.33em 0; font-weight: bold }
 h5 { font-size: .83em; margin: 1.67em 0; font-weight: bold }
 h6 { font-size: .67em; margin: 2.33em 0; font-weight: bold }
-ul, ol { margin: 1em 0; padding-left: 40px }
+ul, ol { margin: 1em 0; padding-inline-start: 40px }
 ul ul, ol ul, ul ol, ol ol { margin-top: 0; margin-bottom: 0 }
 ul { list-style-type: disc }
 ul ul, ol ul { list-style-type: circle }

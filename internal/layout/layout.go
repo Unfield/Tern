@@ -313,6 +313,10 @@ func (l *layouter) usedWidth(b *box, cw float64) (w, ml float64) {
 			m[Left] += free / 2
 		case autoL:
 			m[Left] += free
+		case !autoR && st.rtl:
+			// Over-constrained in a right-to-left block: the left margin
+			// gives way.
+			m[Left] += free
 		}
 	}
 	return w, m[Left]
@@ -672,6 +676,17 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 }
 
 // drawMarker draws the pending list marker left of x, on baseline y.
+// drawMarkerEnd draws a right-to-left list item's marker, right of x.
+func (l *layouter) drawMarkerEnd(x, baseline float64) {
+	m := l.marker
+	l.marker = nil
+	if m == nil || m.st.hidden {
+		return
+	}
+	f := l.face(m.st)
+	l.emit(Item{Kind: IText, X: x + m.st.fontSize*0.5, Y: baseline, Text: m.text, Face: f, Size: m.st.fontSize, Color: m.st.color})
+}
+
 func (l *layouter) drawMarker(x, baseline float64) {
 	m := l.marker
 	l.marker = nil

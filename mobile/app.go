@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,6 +93,11 @@ type Options struct {
 	// Languages are the phone's preferred languages, as BCP 47 tags
 	// (navigator.languages); none is en-US.
 	Languages []string
+	// Dir is the app's direction (tern.json's mobile.dir): "" or ltr,
+	// rtl, or auto (right to left when Languages[0] is written right to
+	// left). Every screen's <html> gets dir="rtl" unless the app sets
+	// document.documentElement.dir.
+	Dir string
 	// Offline says that the phone has no network (navigator.onLine).
 	Offline bool
 	// ReducedMotion says that the user asked for less motion
@@ -231,6 +237,8 @@ type App struct {
 	darkCSS bool
 	// scheme is the scheme the host was last told ("light", "dark").
 	scheme string
+	// dir is the direction the host was last told (a dir patch); "" is ltr.
+	dir string
 	// keyboard is how much of the page the keyboard covers (Keyboard),
 	// focus the element the host last said has focus, and scrollReqs
 	// the scrolls the next update resolves (scroll.go).
@@ -824,6 +832,9 @@ func (a *App) open(id, root int, url string) {
 	if a.docEl != nil {
 		html0.Attr = append(html0.Attr, a.docEl.Attr...)
 	}
+	if _, ok := attr(html0, "dir"); !ok && a.opts.rtl() {
+		setAttr(html0, "dir", "rtl")
+	}
 	a.screens[id] = sc
 	a.byRoot[html0] = sc
 	a.order = append(a.order, id)
@@ -1301,6 +1312,10 @@ func (a *App) update() []Patch {
 		a.scheme = s
 		out = append(out, Patch{Op: "scheme", Title: s})
 	}
+	if d := a.direction(); d != cmp.Or(a.dir, "ltr") && len(a.screens) > 0 {
+		a.dir = d
+		out = append(out, Patch{Op: "dir", Title: d})
+	}
 	// Focus goes last, to views this update makes.
 	var focus []Patch
 	for _, p := range a.out {
@@ -1556,6 +1571,9 @@ func (a *App) layer(n *html.Node) {
 // screen's <html>.
 func (a *App) docAttr(k string) {
 	v, ok := attr(a.docEl, k)
+	if k == "dir" && !ok && a.opts.rtl() {
+		v, ok = "rtl", true
+	}
 	for _, sc := range a.screens {
 		if ok {
 			setAttr(sc.root, k, v)

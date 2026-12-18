@@ -187,6 +187,14 @@ Limits: an absolute element whose containing block is a further ancestor of unkn
 
 `transform` (`translate()`, `scale()`, `rotate()`, `skew()`, `matrix()` and their X/Y forms; the 3D functions' 2D part) and the `translate`, `rotate` and `scale` properties, about `transform-origin`, as on the web: layout ignores them, the view is moved by the translation and turned and scaled by the host. What a turned view covers counts for scrolling. Android has no skew for views: a skew is left out there.
 
+### Right to left
+
+`dir="rtl"` on an element, or `direction: rtl` in CSS, lays it out right to left, as in a browser: its lines start at the right, flex rows and grid columns run from the right, a block narrower than its container sits at the right, and list markers are on the right. `text-align: start` (the default) and `end` follow the direction; `left` and `right` don't. The logical properties follow the direction too: `margin-inline`, `padding-inline`, `inset-inline`, `border-inline` with their `-start` and `-end` forms, the `-block` forms (top and bottom), `inline-size`, `block-size` and the `border-start-start-radius` corners.
+
+Text in one run keeps its order, and the host's text engine lays out each run's characters, so Arabic and Hebrew are shaped and ordered by the platform. A line with several runs (a bold word) has its runs in right-to-left order. Mixed-direction text within a line (an English phrase in a Hebrew sentence, numbers) is ordered per run, not by the full Unicode bidirectional algorithm.
+
+The whole app is right to left when its `<html>` is: with tern.json's `mobile.dir` (`rtl`, or `auto` from the phone's language, see [App configuration](app-config.md)), or with `document.documentElement.dir = 'rtl'` from script. The host then mirrors its own chrome: on iOS the navigation and tab bars are laid out right to left, screens push from the left and the back swipe starts at the right edge; on Android the toolbar and tab bar are mirrored and screens slide in from the left. A `dir` on `<body>` does the same.
+
 ### Scrolling
 
 An element with `overflow: auto` or `scroll` (or `overflow-x`, `overflow-y`) becomes a native scroll view. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a list that scrolls under a fixed header. `overflow: hidden` clips the children. The page itself scrolls when it is taller than the screen.
@@ -332,7 +340,7 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
 - **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
-- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, writing modes and right-to-left layout.
+- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, and writing modes. Right to left: tables keep their columns left to right, a horizontal scroll view starts at its left, absolutely positioned elements without `left` or `right` are placed from the left, and `float` is physical (see [Right to left](#right-to-left)).
 - **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
 - **Measuring from script:** `getComputedStyle()` returns the element's inline style, bindings of the window and media such as `bind:scrollY` are dropped (size bindings such as `bind:clientWidth` work), and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).

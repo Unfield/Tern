@@ -317,6 +317,6 @@ A link that came before any listener was registered (the one that launched the a
 ## Limits
 
 - The router has no fragment navigation: `#id` links don't scroll to their element. Script can do it with `scrollIntoView()`.
-- Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions.
+- Screens are pushed and popped with the platform's standard animation; there are no modal routes or custom transitions. In a right-to-left app (see [Right to left](styling.md#right-to-left)) the bars are mirrored and screens come in from the left.
 - Universal links and App Links cover every path of the domain: a link to an endpoint, a download or a sign-in callback opens the app too when it is installed. There is no list of paths to leave to the browser yet.
 - A deep link picks its tab by its path only; it can't replace a whole stack with several screens. A tapped notification opens its page as `goto()` does: see [Notifications and push](notifications.md).

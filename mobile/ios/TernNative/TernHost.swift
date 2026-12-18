@@ -291,6 +291,37 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if verbose { log(String(format: "preferences (text %.2f): %.2f ms, %d patches", Self.textScale, (CACurrentMediaTime() - t0) * 1000, n)) }
     }
 
+    /// rtl: the app is right to left (a dir patch).
+    private var rtl = false
+
+    /// useDir lays the navigation and tab bars out in the app's
+    /// direction, which also turns pushes and the back swipe (from the
+    /// right edge in a right-to-left app). Go lays the screens' content
+    /// out itself.
+    private func useDir(_ dir: String) {
+        let r = dir == "rtl"
+        guard r != rtl else { return }
+        rtl = r
+        mirror()
+    }
+
+    /// mirror applies the direction to the bars, including tabs' new ones.
+    private func mirror() {
+        let a: UISemanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
+        if #available(iOS 17.0, *) {
+            traitOverrides.layoutDirection = rtl ? .rightToLeft : .leftToRight
+        }
+        view.semanticContentAttribute = a
+        for nc in [nav] + navs {
+            nc.view.semanticContentAttribute = a
+            nc.navigationBar.semanticContentAttribute = a
+        }
+        if let tb = tabBar {
+            tb.view.semanticContentAttribute = a
+            tb.tabBar.semanticContentAttribute = a
+        }
+    }
+
     /// useScheme shows the bars, the status bar and the controls in the
     /// scheme the app is laid out in.
     private func useScheme(_ scheme: String) {
@@ -739,6 +770,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             tb.didMove(toParent: self)
         }
         tb.setViewControllers(Array(navs.prefix(tabs.count)), animated: false)
+        if rtl { mirror() }
         // The tab bar takes room: lay the app out for what is left (the
         // bar is taller than the home indicator's inset by its own height).
         tb.view.layoutIfNeeded()
@@ -810,6 +842,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 if let id = p.s { screens[id]?.url = p.url ?? "" }
             case "scheme":
                 useScheme(p.title ?? "light")
+            case "dir":
+                useDir(p.title ?? "ltr")
             case "tabs":
                 showTabs(p.tabs ?? [])
             case "tab":

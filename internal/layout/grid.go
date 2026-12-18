@@ -1058,6 +1058,12 @@ func (l *layouter) gridLayout(b *box, x, y, w, cb float64, o blockOpts) float64 
 		cst := c.st
 		m := cst.marginsOf(aw)
 		autoL, autoR := cst.margin[Left].isAuto(), cst.margin[Right].isAuto()
+		if st.rtl {
+			// Laid out left to right with the sides swapped, then
+			// mirrored.
+			m[Left], m[Right] = m[Right], m[Left]
+			autoL, autoR = autoR, autoL
+		}
 		align := selfAlign(cst.gridProp().justifySelf, st.justifyItems, c.kind == kImage)
 		var bw float64
 		if align == "stretch" && cst.width.isAuto() && !autoL && !autoR {
@@ -1190,7 +1196,11 @@ func (l *layouter) gridLayout(b *box, x, y, w, cb float64, o blockOpts) float64 
 			off = free
 		}
 		cx := colStarts[p.areas[i][axisCol].start]
-		h := l.block(c, cx+it.off, top+it.m[Top]+off, it.aw, ow)
+		ex := cx + it.off
+		if st.rtl {
+			ex = 2*x + w - ex - it.w
+		}
+		h := l.block(c, ex, top+it.m[Top]+off, it.aw, ow)
 		if paged && rs.n == 1 && h > math.Max(it.h, ow.minH)+eps {
 			// Content that moved to the next page made the item taller:
 			// the rows below move down.

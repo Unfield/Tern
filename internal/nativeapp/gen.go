@@ -230,7 +230,7 @@ const props = {{.Props}}
 // -TernServer launch argument overrides (SetServer).
 var server = {{.Server}}
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}})
 
 var dataDir string
 
@@ -298,7 +298,7 @@ func Back(id int) (string, error) { return bridge.Back(id) }
 {{else}}
 var (
 	host    *dev.Host
-	bridge  = mobile.NewBridge(mobile.Options{})
+	bridge  = mobile.NewBridge(mobile.Options{Dir: {{.Dir}}})
 	dataDir string
 )
 
@@ -537,6 +537,7 @@ func (p *Project) bindSource() ([]byte, error) {
 	err := bindTmpl.Execute(&buf, map[string]any{
 		"Dev": p.Dev, "Module": p.ModulePath(), "Props": strconv.Quote(props),
 		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name), "Modules": p.Modules,
+		"Dir": strconv.Quote(p.Config.Dir),
 	})
 	if err != nil {
 		return nil, err

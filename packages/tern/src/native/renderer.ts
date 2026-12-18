@@ -609,6 +609,14 @@ export class NativeNode {
 	set lang(v: string) {
 		setAttr(this, 'lang', v);
 	}
+	/** The dir attribute: rtl lays the element out right to left (document.documentElement.dir: every screen). */
+	get dir(): string {
+		const v = String(this.attrs.dir ?? '').toLowerCase();
+		return v === 'rtl' || v === 'ltr' || v === 'auto' ? v : '';
+	}
+	set dir(v: string) {
+		setAttr(this, 'dir', v);
+	}
 	append(...kids: (NativeNode | string)[]): void {
 		for (const k of kids) insertNode(this, typeof k === 'string' ? textNode(k) : k, null);
 	}

@@ -177,6 +177,8 @@ type View struct {
 //	open   open URL, which isn't the app's, in the system's browser
 //	scheme the app is laid out in Title's color scheme, light or dark:
 //	       the host's bars follow it
+//	dir    the app is laid out in direction Title, ltr or rtl: the host
+//	       mirrors its bars, tabs and back gesture (see rtl.go)
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar

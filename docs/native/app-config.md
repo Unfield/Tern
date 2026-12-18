@@ -77,6 +77,7 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 | `icon` | The app icon: a path, or `{ "image", "background" }`. See [Icon](#icon). |
 | `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth`. See [Launch screen](#launch-screen). |
 | `orientation` | `portrait` (the default), `landscape` or `all`. |
+| `dir` | The app's direction: `ltr` (the default), `rtl`, or `auto`, right to left when the phone's first language is written right to left (Arabic, Hebrew, Persian, Urdu and others). Every screen's `<html>` gets `dir="rtl"`, and the host mirrors its bars. See [Right to left](styling.md#right-to-left). |
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
 | `offlineBanner` | An app with pages only: `false` leaves out the banner a screen shows when its data came from the cache because the server couldn't be reached. Default: `true`. See [When the server can't be reached](data.md#when-the-server-cant-be-reached). |
 | `permissions` | The reason for each permission, or `false` to leave it out. See [Permissions](#permissions). |

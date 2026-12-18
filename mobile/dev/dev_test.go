@@ -185,3 +185,24 @@ func TestHostReload(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// TestRandom: the bundle's top-level code has crypto's random source.
+func TestRandom(t *testing.T) {
+	js := "const r = __tern_random(8);\nglobalThis.app = { mount() { return JSON.stringify({ root: 1, ops: [[0, 1, 'body'], [0, 2, 'p'], [1, 3, String(r.length) + ' ' + /^[0-9a-f]+$/.test(r)], [4, 2, 3, 0], [4, 1, 2, 0]] }); } };\n"
+	e, err := dev.NewEngine(js, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	a, err := mobile.New(mobile.Options{Engine: func() (mobile.Engine, error) { return e, nil }, Width: 300, Height: 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, err := a.Mount("{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(ps); !strings.Contains(string(b), `"16 true"`) {
+		t.Fatalf("mount: %s", b)
+	}
+}

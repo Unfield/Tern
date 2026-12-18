@@ -236,7 +236,7 @@ const props = {{.Props}}
 // -TernServer launch argument overrides (SetServer).
 var server = {{.Server}}
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}, CrashReports: {{.CrashReports}}})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}, CrashReports: {{.CrashReports}}})
 
 var dataDir string
 

@@ -67,19 +67,19 @@ function fireTimer(id) {
 	else timers.delete(id);
 	t.fn(...t.args);
 }
-var timers, next$1, g$4;
+var timers, next$1, g$5;
 var init_timers = __esmMin((() => {
 	timers = /* @__PURE__ */ new Map();
 	next$1 = 1;
-	g$4 = globalThis;
-	g$4.setTimeout = setTimeout_;
-	g$4.setInterval = setInterval_;
-	g$4.clearTimeout = clear;
-	g$4.clearInterval = clear;
-	g$4.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
-	g$4.clearImmediate = clear;
-	g$4.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
-	g$4.cancelAnimationFrame = clear;
+	g$5 = globalThis;
+	g$5.setTimeout = setTimeout_;
+	g$5.setInterval = setInterval_;
+	g$5.clearTimeout = clear;
+	g$5.clearInterval = clear;
+	g$5.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
+	g$5.clearImmediate = clear;
+	g$5.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
+	g$5.cancelAnimationFrame = clear;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/flags/index.js
 function enable_legacy_mode_flag() {
@@ -129,6 +129,162 @@ function createRenderer(renderer) {
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/renderer/index.js
 var init_renderer$1 = __esmMin((() => {
 	init_custom_renderer$1();
+}));
+// ../../packages/tern/dist/native/motion.js
+function run$1(node, fn, params, options) {
+	const g = globalThis;
+	const before = g.getComputedStyle;
+	const style = new Proxy(neutral, { get: (t, k) => typeof k === "string" && k in t ? t[k] : "" });
+	g.getComputedStyle = () => style;
+	const stand = Object.create(node, {
+		clientWidth: { value: 100 },
+		clientHeight: { value: 100 },
+		currentCSSZoom: { value: 1 },
+		getTotalLength: { value: () => 0 },
+		getBoundingClientRect: { value: () => ({
+			left: 0,
+			top: 0,
+			x: 0,
+			y: 0,
+			width: 100,
+			height: 100,
+			right: 100,
+			bottom: 100
+		}) }
+	});
+	try {
+		let c = fn(stand, params ?? {}, options);
+		if (typeof c === "function") c = c(options);
+		return c && typeof c === "object" ? c : null;
+	} catch {
+		return null;
+	} finally {
+		g.getComputedStyle = before;
+	}
+}
+function frames(d) {
+	return Math.max(1, Math.min(60, Math.ceil(d / (1e3 / 60))));
+}
+/**
+* The spec of an intro ('in') or outro ('out') of fn with params on node,
+* as Go reads it: JSON, {d: duration, l: delay (milliseconds), f: [the
+* CSS of each frame]}; null when it has nothing to animate.
+*/
+function transitionSpec(node, fn, params, dir) {
+	if (typeof fn !== "function") return null;
+	const c = run$1(node, fn, params, { direction: dir });
+	if (!c || typeof c.css !== "function") return null;
+	const d = typeof c.duration === "function" ? c.duration(0) : c.duration ?? 0;
+	if (!(d > 0)) return null;
+	const easing = c.easing ?? linear;
+	const n = frames(d);
+	const f = [];
+	for (let i = 0; i <= n; i++) {
+		const e = easing(i / n);
+		const t = dir === "in" ? e : 1 - e;
+		f.push(String(c.css(t, 1 - t)).replace(/\s+/g, " ").trim());
+	}
+	return JSON.stringify({
+		d: Math.round(d),
+		l: Math.round(c.delay ?? 0),
+		f
+	});
+}
+/**
+* The spec of an animation (animate:) of fn with params, as Go reads it:
+* JSON, {l: delay, e: [the easing at each frame], ds: [[distance,
+* duration], …]}; null when it has nothing to animate.
+*/
+function flipSpec(node, fn, params) {
+	if (typeof fn !== "function") return null;
+	const ds = [];
+	let config = null;
+	for (const dist of DISTANCES) {
+		const c = run$1(node, fn, {
+			from: {
+				left: 0,
+				top: dist,
+				x: 0,
+				y: dist,
+				width: 100,
+				height: 100,
+				right: 100,
+				bottom: dist + 100
+			},
+			to: {
+				left: 0,
+				top: 0,
+				x: 0,
+				y: 0,
+				width: 100,
+				height: 100,
+				right: 100,
+				bottom: 100
+			}
+		}, params);
+		if (!c) return null;
+		config ??= c;
+		const d = typeof c.duration === "function" ? c.duration(dist) : c.duration ?? 0;
+		ds.push([dist, Math.round(Number.isFinite(d) ? d : 0)]);
+	}
+	if (!config || ds.every(([, d]) => !(d > 0))) return null;
+	const easing = config.easing ?? linear;
+	const n = 60;
+	const e = [];
+	for (let i = 0; i <= n; i++) e.push(round(easing(i / n)));
+	return JSON.stringify({
+		l: Math.round(config.delay ?? 0),
+		e,
+		ds
+	});
+}
+/** The spec as it goes in an operation: itself the first time, then #n. */
+function specRef(spec) {
+	const n = sent.get(spec);
+	if (n != null) return "#" + n;
+	sent.set(spec, sent.size);
+	return spec;
+}
+var neutral, linear, round, DISTANCES, sent;
+var init_motion = __esmMin((() => {
+	neutral = {
+		opacity: "1",
+		transform: "none",
+		transformOrigin: "50px 50px",
+		filter: "none",
+		display: "block",
+		height: "100px",
+		width: "100px",
+		zoom: "1",
+		paddingTop: "0px",
+		paddingBottom: "0px",
+		paddingLeft: "0px",
+		paddingRight: "0px",
+		marginTop: "0px",
+		marginBottom: "0px",
+		marginLeft: "0px",
+		marginRight: "0px",
+		borderTopWidth: "0px",
+		borderBottomWidth: "0px",
+		borderLeftWidth: "0px",
+		borderRightWidth: "0px",
+		strokeLinecap: "butt",
+		strokeWidth: "1"
+	};
+	linear = (t) => t;
+	round = (v) => Math.round(v * 1e4) / 1e4;
+	DISTANCES = [
+		0,
+		25,
+		50,
+		100,
+		200,
+		400,
+		800,
+		1600,
+		3200
+	];
+	sent = /* @__PURE__ */ new Map();
 }));
 // ../../packages/tern/dist/native/renderer.js
 /** Returns the operations recorded since the last call, flat, and forgets them. */
@@ -209,13 +365,75 @@ function screenRoot(root, open) {
 	if (open) screens.add(root);
 	else screens.delete(root);
 }
+/** An option's value: its value attribute, else its text. */
+function optionValue(o) {
+	return "value" in o.attrs && o.attrs.value != null ? String(o.attrs.value) : o.textContent.replace(/\s+/g, " ").trim();
+}
+/** A multiple select's values from its value attribute: an array, or JSON of one (the host's change); null when it has none. */
+function multiValues(v) {
+	if (Array.isArray(v)) return v.map(String);
+	if (typeof v === "string" && v.trimStart().startsWith("[")) try {
+		const a = JSON.parse(v);
+		if (Array.isArray(a)) return a.map(String);
+	} catch {}
+	return null;
+}
 function setAttr(e, k, v) {
+	if (k === "value" && e.tag === "select" && Array.isArray(v)) {
+		const vals = v.map(String);
+		e.attrs[k] = vals;
+		e.value = vals[0] ?? "";
+		ops.push(7, e.id, k, JSON.stringify(vals));
+		return;
+	}
 	e.attrs[k] = v;
 	if (k === "value") e.value = v == null ? "" : String(v);
 	else if (k === "checked") e.checked = truthy(v);
 	ops.push(7, e.id, k, v == null ? "" : String(v));
 }
+function setMotion(e, kinds, v) {
+	const [fn, params] = Array.isArray(v) ? v : [];
+	for (const kind of kinds) {
+		let spec = null;
+		if (typeof fn === "function") spec = kind === "flip" ? flipSpec(e, fn, params) : transitionSpec(e, fn, params, kind);
+		const ref = spec == null ? "" : specRef(spec);
+		const m = e.motion ??= {};
+		if (m[kind] === ref) continue;
+		m[kind] = ref;
+		ops.push(24, e.id, kind, ref);
+	}
+}
+function setMeasure(e, v) {
+	e.measure = v && typeof v === "object" ? v : null;
+	if (!e.measure) {
+		e.measuring?.disconnect();
+		e.measuring = null;
+		return;
+	}
+	if (e.measuring) return;
+	const RO = globalThis.ResizeObserver;
+	if (typeof RO !== "function") return;
+	const ro = new RO((entries) => {
+		const m = e.measure;
+		if (!m) return;
+		for (const entry of entries) for (const [name, set] of Object.entries(m)) {
+			if (typeof set !== "function") continue;
+			set(name in entry ? entry[name] : e[name]);
+		}
+	});
+	e.measuring = ro;
+	ro.observe(e);
+}
 function setProp(e, k, v) {
+	if (k === "tern-measure") {
+		setMeasure(e, v);
+		return;
+	}
+	const motion = motionAttrs[k];
+	if (motion) {
+		setMotion(e, motion, v);
+		return;
+	}
 	if (typeof v === "boolean" && booleanAttrs.has(k.toLowerCase())) {
 		if (v) setAttr(e, k, "");
 		else if (k in e.attrs) removeAttr(e, k);
@@ -338,6 +556,7 @@ function revive$1(n) {
 			ops.push(0, n.id, n.tag ?? "");
 			for (const k in n.attrs) ops.push(7, n.id, k, n.attrs[k] == null ? "" : String(n.attrs[k]));
 			for (const type in n.listeners ?? {}) ops.push(9, n.id, type);
+			for (const kind in n.motion ?? {}) if (n.motion[kind]) ops.push(24, n.id, kind, n.motion[kind]);
 			break;
 		case "text":
 			ops.push(1, n.id, n.text);
@@ -391,6 +610,61 @@ function createElement(tag) {
 	const n = node("element", tag.toLowerCase());
 	ops.push(0, n.id, n.tag);
 	return n;
+}
+function scrollSpec(k, x, y) {
+	if (typeof x === "object" && x) {
+		const n = (v) => v === void 0 || !Number.isFinite(Number(v)) ? void 0 : Number(v);
+		return {
+			k,
+			x: n(x.left),
+			y: n(x.top),
+			smooth: x.behavior === "smooth"
+		};
+	}
+	return {
+		k,
+		x: Number(x) || 0,
+		y: Number(y) || 0,
+		smooth: false
+	};
+}
+function scrollOp(id, spec) {
+	ops.push(22, id, JSON.stringify(spec));
+}
+/**
+* Measures n (id 0, or the document's element: the page) in Go's
+* layout. The operations recorded so far go to Go first, so that it lays
+* out what the app has made; null without a host, or when n isn't laid
+* out. Experimental.
+*/
+function measure(n) {
+	const h = globalThis.__tern_host;
+	if (typeof h !== "function" || n && n.kind !== "element") return null;
+	const pending = drain();
+	try {
+		const out = h("measure", n && n.tag !== "html" ? n.id : 0, JSON.stringify(pending));
+		return out ? JSON.parse(String(out)) : null;
+	} catch (err) {
+		ops = pending.concat(ops);
+		console.error(err);
+		return null;
+	}
+}
+/** A scroll view the host scrolled: its own scroll listeners hear it (scroll doesn't bubble). Experimental. */
+function scrolled(id) {
+	const n = nodes.get(id);
+	if (!n) return;
+	const event = {
+		type: "scroll",
+		target: n,
+		currentTarget: n,
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		waitUntil() {}
+	};
+	n.listeners?.scroll?.call(n, event);
+	for (const f of [...n.extra?.scroll ?? []]) f.call(n, event);
 }
 /** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
 function setFilePicker(fn) {
@@ -494,8 +768,14 @@ function dispatch(id, type, detail) {
 	if (!target) return false;
 	if (detail && "value" in detail) {
 		const v = detail.value;
-		target.value = v == null ? "" : String(v);
-		target.attrs.value = v;
+		const vals = target.tag === "select" && truthy(target.attrs.multiple) ? multiValues(v) : null;
+		if (vals) {
+			target.value = vals[0] ?? "";
+			target.attrs.value = vals;
+		} else {
+			target.value = v == null ? "" : String(v);
+			target.attrs.value = v;
+		}
 	}
 	if (detail && typeof detail.checked === "boolean") {
 		target.checked = detail.checked;
@@ -504,6 +784,11 @@ function dispatch(id, type, detail) {
 	if (type === "focus") focused = target;
 	if (type === "refresh") {
 		refresh(target, detail);
+		return true;
+	}
+	if (type === "tern:press") {
+		const a = target.closest("a");
+		if (a && a.attrs.href != null && a.attrs.href !== false) defaults.press?.(a);
 		return true;
 	}
 	if (type === "click" && documentListeners.get("pointerdown")?.length) {
@@ -610,9 +895,10 @@ function dismiss(target) {
 	});
 	target.hidePopover();
 }
-var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, kebab, focused, screens, booleanAttrs, TOKEN, renderer, defaults, picker, documentListeners, docNode;
+var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, kebab, focused, screens, booleanAttrs, motionAttrs, TOKEN, renderer, defaults, picker, documentListeners, docNode;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
+	init_motion();
 	ops = [];
 	fresh = [];
 	nodes = /* @__PURE__ */ new Map();
@@ -757,23 +1043,169 @@ var init_renderer = __esmMin((() => {
 		click() {
 			dispatch(this.id, "click");
 		}
-		scrollIntoView(_options) {}
-		scrollTo(_x, _y) {}
-		scrollBy(_x, _y) {}
+		/** Scrolls the element's scroll views and the page so that it shows. */
+		scrollIntoView(options) {
+			const o = typeof options === "object" && options ? options : {};
+			const block = o.block ?? (options === false ? "end" : "start");
+			scrollOp(this.id, {
+				k: "into",
+				block,
+				inline: o.inline ?? "nearest",
+				smooth: o.behavior === "smooth"
+			});
+		}
+		scrollTo(x, y) {
+			scrollOp(this.kind === "element" && this.tag !== "html" ? this.id : 0, scrollSpec("to", x, y));
+		}
+		scrollBy(x, y) {
+			scrollOp(this.kind === "element" && this.tag !== "html" ? this.id : 0, scrollSpec("by", x, y));
+		}
+		get scrollTop() {
+			return measure(this)?.st ?? 0;
+		}
+		set scrollTop(v) {
+			this.scrollTo({ top: Number(v) || 0 });
+		}
+		get scrollLeft() {
+			return measure(this)?.sl ?? 0;
+		}
+		set scrollLeft(v) {
+			this.scrollTo({ left: Number(v) || 0 });
+		}
+		get scrollHeight() {
+			return measure(this)?.sh ?? 0;
+		}
+		get scrollWidth() {
+			return measure(this)?.sw ?? 0;
+		}
+		get clientHeight() {
+			return measure(this)?.ch ?? 0;
+		}
+		get clientWidth() {
+			return measure(this)?.cw ?? 0;
+		}
+		get offsetHeight() {
+			return measure(this)?.h ?? 0;
+		}
+		get offsetWidth() {
+			return measure(this)?.w ?? 0;
+		}
+		/** From the top of the scroll view (or the page) the element is in. */
+		get offsetTop() {
+			return measure(this)?.ot ?? 0;
+		}
+		get offsetLeft() {
+			return measure(this)?.ol ?? 0;
+		}
+		/** The element's scroll view or the page, as far as offsetTop goes; null when it isn't laid out. */
+		get offsetParent() {
+			return measure(this) ? this.parent ?? null : null;
+		}
 		getBoundingClientRect() {
+			const m = measure(this);
+			const x = m?.x ?? 0, y = m?.y ?? 0, width = m?.w ?? 0, height = m?.h ?? 0;
 			return {
-				x: 0,
-				y: 0,
-				top: 0,
-				left: 0,
-				right: 0,
-				bottom: 0,
-				width: 0,
-				height: 0
+				x,
+				y,
+				top: y,
+				left: x,
+				right: x + width,
+				bottom: y + height,
+				width,
+				height,
+				toJSON: () => ({
+					x,
+					y,
+					width,
+					height
+				})
 			};
 		}
-		setSelectionRange() {}
-		select() {}
+		/** Selects the field's text from start to end (the host shows it while the field has focus). */
+		setSelectionRange(start, end) {
+			const s = Math.max(0, Math.trunc(Number(start) || 0));
+			const e = end == null ? s : Math.max(s, Math.trunc(Number(end) || 0));
+			this.selection = [s, e];
+			record([
+				23,
+				this.id,
+				s,
+				e
+			]);
+		}
+		/** Focuses the field and selects all its text. */
+		select() {
+			this.focus();
+			this.selection = [0, String(this.value ?? "").length];
+			record([
+				23,
+				this.id,
+				0,
+				-1
+			]);
+		}
+		get selectionStart() {
+			return this.userSelection()?.[0] ?? this.selection?.[0] ?? String(this.value ?? "").length;
+		}
+		get selectionEnd() {
+			return this.userSelection()?.[1] ?? this.selection?.[1] ?? String(this.value ?? "").length;
+		}
+		/** The selection script set last. */
+		selection;
+		/** The field's selection as Go knows it (the user's, or script's), clamped to the value; null when it knows none. */
+		userSelection() {
+			const h = globalThis.__tern_host;
+			if (typeof h !== "function" || this.kind !== "element") return null;
+			let s;
+			try {
+				s = h("selection", this.id);
+			} catch {
+				return null;
+			}
+			const m = /^(\d+) (\d+)$/.exec(String(s ?? ""));
+			if (!m) return null;
+			const n = String(this.value ?? "").length;
+			return [Math.min(Number(m[1]), n), Math.min(Number(m[2]), n)];
+		}
+		/** A select's options, in order (through optgroups). */
+		get options() {
+			return this.tag === "select" ? this.querySelectorAll("option") : [];
+		}
+		/** A select's selected options; each option's value is set from its text when it has no value attribute. */
+		get selectedOptions() {
+			const opts = this.options;
+			for (const o of opts) o.value = optionValue(o);
+			if (this.tag !== "select") return [];
+			if (truthy(this.attrs.multiple)) {
+				const vals = multiValues(this.attrs.value);
+				if (vals) return opts.filter((o) => vals.includes(o.value));
+				return opts.filter((o) => truthy(o.attrs.selected));
+			}
+			const i = this.selectedIndex;
+			return i >= 0 ? [opts[i]] : [];
+		}
+		/** The first selected option's index, -1 for none. */
+		get selectedIndex() {
+			const opts = this.options;
+			if (opts.length === 0) return -1;
+			if (truthy(this.attrs.multiple)) {
+				const vals = multiValues(this.attrs.value);
+				return vals ? opts.findIndex((o) => vals.includes(optionValue(o))) : opts.findIndex((o) => truthy(o.attrs.selected));
+			}
+			if ("value" in this.attrs) {
+				const i = opts.findIndex((o) => optionValue(o) === String(this.attrs.value ?? ""));
+				if (i >= 0) return i;
+			}
+			let last = -1;
+			opts.forEach((o, i) => {
+				if (truthy(o.attrs.selected)) last = i;
+			});
+			return last < 0 ? 0 : last;
+		}
+		set selectedIndex(i) {
+			const o = this.options[i];
+			setAttr(this, "value", truthy(this.attrs.multiple) ? o ? [optionValue(o)] : [] : o ? optionValue(o) : "");
+		}
 		setCustomValidity(message) {
 			this.customError = String(message ?? "");
 		}
@@ -925,6 +1357,14 @@ var init_renderer = __esmMin((() => {
 		set lang(v) {
 			setAttr(this, "lang", v);
 		}
+		/** The dir attribute: rtl lays the element out right to left (document.documentElement.dir: every screen). */
+		get dir() {
+			const v = String(this.attrs.dir ?? "").toLowerCase();
+			return v === "rtl" || v === "ltr" || v === "auto" ? v : "";
+		}
+		set dir(v) {
+			setAttr(this, "dir", v);
+		}
 		append(...kids) {
 			for (const k of kids) insertNode(this, typeof k === "string" ? textNode(k) : k, null);
 		}
@@ -957,7 +1397,10 @@ var init_renderer = __esmMin((() => {
 		returnValue: "",
 		files: null,
 		_style: null,
-		gone: false
+		gone: false,
+		motion: null,
+		measure: null,
+		measuring: null
 	});
 	focused = null;
 	screens = /* @__PURE__ */ new Set();
@@ -972,6 +1415,12 @@ var init_renderer = __esmMin((() => {
 		"novalidate",
 		"inert"
 	]);
+	motionAttrs = {
+		"tern-transition": ["in", "out"],
+		"tern-in": ["in"],
+		"tern-out": ["out"],
+		"tern-animate": ["flip"]
+	};
 	TOKEN = /(:not\((?:[^()]|\([^()]*\))*\))|(:[\w-]+)|(#[\w-]+)|(\.[\w-]+)|(\[[^\]]+\])|(\*)|([\w-]+)/g;
 	renderer = createRenderer({
 		createFragment() {
@@ -8226,16 +8675,18 @@ function applyPayloadToPage(p, url, state, data) {
 		for (const k of Object.keys(env$1)) delete env$1[k];
 		Object.assign(env$1, p.env);
 	}
-	page.url = url;
-	page.params = p.params ?? {};
-	page.route = { id: p.route ?? null };
-	page.status = p.status;
-	page.error = p.type === "error" ? p.error ?? { message: "Error" } : null;
-	page.data = data[data.length - 1] ?? {};
-	page.state = state;
-	page.form = p.hasForm ? p.form ?? null : null;
+	page$1.url = url;
+	page$1.params = p.params ?? {};
+	page$1.route = { id: p.route ?? null };
+	page$1.status = p.status;
+	page$1.error = p.type === "error" ? p.error ?? { message: "Error" } : null;
+	page$1.data = data[data.length - 1] ?? {};
+	page$1.state = state;
+	page$1.form = p.hasForm ? p.form ?? null : null;
+	page$1.stale = p.cached != null;
+	page$1.cachedAt = p.cached != null ? new Date(p.cached) : null;
 }
-var PageState, page, NavigatingState, navigatingState, env$1;
+var PageState, page$1, NavigatingState, navigatingState, env$1;
 var init_state_svelte = __esmMin((() => {
 	init_each();
 	PageState = class {
@@ -8295,8 +8746,22 @@ var init_state_svelte = __esmMin((() => {
 		set state(value) {
 			set(this.#state, value, true);
 		}
+		#stale = /* @__PURE__ */ state$1(false);
+		get stale() {
+			return get(this.#stale);
+		}
+		set stale(value) {
+			set(this.#stale, value, true);
+		}
+		#cachedAt = /* @__PURE__ */ state$1(null);
+		get cachedAt() {
+			return get(this.#cachedAt);
+		}
+		set cachedAt(value) {
+			set(this.#cachedAt, value, true);
+		}
 	};
-	page = new PageState();
+	page$1 = new PageState();
 	NavigatingState = class {
 		#current = /* @__PURE__ */ state$1(null);
 		get current() {
@@ -8316,14 +8781,14 @@ function DefaultError($$anchor, $$props) {
 	try {
 		push($$props, false);
 		init();
-		var main = root$1();
+		var main = root$2();
 		var h1 = child(main);
 		var text = only_child(h1, true);
 		var text_1 = only_child(sibling(h1, 2), true);
 		reset(main);
 		template_effect(() => {
-			set_text(text, page.status);
-			set_text(text_1, page.error?.message);
+			set_text(text, page$1.status);
+			set_text(text_1, page$1.error?.message);
 		});
 		append($$anchor, main);
 		pop();
@@ -8331,7 +8796,7 @@ function DefaultError($$anchor, $$props) {
 		pop_renderer($$previous_renderer);
 	}
 }
-var root$1;
+var root$2;
 var init_DefaultError = __esmMin((() => {
 	init_renderer();
 	init_custom_renderer$1();
@@ -8339,7 +8804,7 @@ var init_DefaultError = __esmMin((() => {
 	init_legacy();
 	init_each();
 	init_state_svelte();
-	root$1 = /* @__PURE__ */ from_tree([[
+	root$2 = /* @__PURE__ */ from_tree([[
 		"main",
 		{ style: "font-family: system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 0 1rem;" },
 		[
@@ -8438,130 +8903,79 @@ var init_Root = __esmMin((() => {
 	init_disclose_version();
 	init_each();
 }));
+// ../../packages/tern/dist/native/Screen.svelte
+function Screen($$anchor, $$props) {
+	if (is_crossing(renderer)) return cross(renderer, $$anchor, ($$anchor) => Screen($$anchor, $$props));
+	var $$previous_renderer = push_renderer(renderer);
+	try {
+		push($$props, true);
+		function two(n) {
+			return n < 10 ? `0${n}` : String(n);
+		}
+		/** When the data was fetched: the time today, else the date and time. */
+		function when(ms) {
+			const d = new Date(ms);
+			const now = /* @__PURE__ */ new Date();
+			const time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+			if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return time;
+			return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${time}`;
+		}
+		var fragment = root_1$1();
+		var node = first_child(fragment);
+		var consequent = ($$anchor) => {
+			var p = root$1();
+			var text = only_child(p);
+			template_effect(($0) => set_text(text, `Offline. Showing data from ${$0 ?? ""}.`), [() => when($$props.cached)]);
+			append($$anchor, p);
+		};
+		if_block(node, ($$render) => {
+			if ($$props.cached != null && $$props.banner) $$render(consequent);
+		});
+		Root(sibling(node, 2), {
+			get components() {
+				return $$props.components;
+			},
+			get data() {
+				return $$props.data;
+			},
+			get form() {
+				return $$props.form;
+			}
+		});
+		append($$anchor, fragment);
+		pop();
+	} finally {
+		pop_renderer($$previous_renderer);
+	}
+}
+var root$1, root_1$1;
+var init_Screen = __esmMin((() => {
+	init_renderer();
+	init_custom_renderer$1();
+	init_disclose_version();
+	init_each();
+	init_Root();
+	root$1 = /* @__PURE__ */ from_tree([[
+		"p",
+		{
+			class: "tern-offline svelte-xyrvvz",
+			role: "status"
+		},
+		" "
+	]]);
+	root_1$1 = /* @__PURE__ */ from_tree([
+		,
+		,
+		" ",
+		,
+	], 1);
+}));
 // ../../packages/tern/dist/runtime/base.js
 function setBase(b) {
 	base = b;
 }
 var base;
 var init_base = __esmMin((() => {}));
-// ../../packages/tern/dist/runtime/deferred.js
-/**
-* Replaces deferred placeholders in data with promises from scope. The data
-* must be fresh from JSON.parse: it is changed in place, which saves
-* copying every page's data on every render.
-*/
-function revive(value, promise) {
-	if (value === null || typeof value !== "object") return value;
-	if (Array.isArray(value)) {
-		for (let i = 0; i < value.length; i++) {
-			const v = value[i];
-			if (v !== null && typeof v === "object") {
-				const r = revive(v, promise);
-				if (r !== v) value[i] = r;
-			}
-		}
-		return value;
-	}
-	const obj = value;
-	if (typeof obj.__tern_deferred === "number" && Object.keys(obj).length === 1) return promise(obj.__tern_deferred);
-	for (const k in obj) {
-		const v = obj[k];
-		if (v !== null && typeof v === "object") {
-			const r = revive(v, promise);
-			if (r !== v) Object.defineProperty(obj, k, {
-				value: r,
-				writable: true,
-				enumerable: true,
-				configurable: true
-			});
-		}
-	}
-	return value;
-}
-/**
-* Reads a response that holds one JSON payload line, optionally followed
-* by one line per resolved deferred value. Resolves once the payload is
-* read; deferred values keep streaming in the background.
-*/
-async function readStreamed(res) {
-	if (!res.body) {
-		const [first, ...rest] = (await res.text()).split("\n");
-		const scope = new DeferredScope();
-		const payload = JSON.parse(first);
-		if (payload.deferred) payload.nodes = revive(payload.nodes, (id) => scope.promise(id));
-		for (const line of rest) if (line.trim()) scope.settle(JSON.parse(line));
-		scope.close("The server did not send this value");
-		return payload;
-	}
-	const reader = res.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
-	let done = false;
-	while (!buffer.includes("\n") && !done) {
-		const r = await reader.read();
-		done = r.done;
-		if (r.value) buffer += decoder.decode(r.value, { stream: true });
-	}
-	const newline = buffer.indexOf("\n");
-	const first = newline < 0 ? buffer : buffer.slice(0, newline);
-	buffer = newline < 0 ? "" : buffer.slice(newline + 1);
-	const scope = new DeferredScope();
-	const payload = JSON.parse(first);
-	if (payload.deferred) payload.nodes = revive(payload.nodes, (id) => scope.promise(id));
-	(async () => {
-		try {
-			for (;;) {
-				let i;
-				while ((i = buffer.indexOf("\n")) >= 0) {
-					const line = buffer.slice(0, i);
-					buffer = buffer.slice(i + 1);
-					if (line.trim()) scope.settle(JSON.parse(line));
-				}
-				if (done) break;
-				const r = await reader.read();
-				done = r.done;
-				if (r.value) buffer += decoder.decode(r.value, { stream: true });
-				if (done && buffer.trim()) buffer += "\n";
-			}
-		} finally {
-			scope.close("The connection closed before this value arrived");
-		}
-	})();
-	return payload;
-}
-var DeferredScope;
-var init_deferred = __esmMin((() => {
-	DeferredScope = class {
-		#pending = /* @__PURE__ */ new Map();
-		#early = /* @__PURE__ */ new Map();
-		promise(id) {
-			const early = this.#early.get(id);
-			if (early) {
-				this.#early.delete(id);
-				return early.error ? Promise.reject(new Error(early.error.message)) : Promise.resolve(early.data);
-			}
-			return new Promise((resolve, reject) => this.#pending.set(id, {
-				resolve,
-				reject
-			}));
-		}
-		settle(chunk) {
-			const p = this.#pending.get(chunk.id);
-			if (!p) {
-				this.#early.set(chunk.id, chunk);
-				return;
-			}
-			this.#pending.delete(chunk.id);
-			if (chunk.error) p.reject(new Error(chunk.error.message));
-			else p.resolve(chunk.data);
-		}
-		/** Rejects every value still pending, e.g. when the stream ends early. */
-		close(reason) {
-			for (const p of this.#pending.values()) p.reject(new Error(reason));
-			this.#pending.clear();
-		}
-	};
-}));
 // ../../packages/tern/dist/runtime/i18n.svelte.js
 function flatten(tree, prefix = "", out = {}) {
 	for (const [k, v] of Object.entries(tree)) {
@@ -8778,6 +9192,226 @@ var init_forms = __esmMin((() => {
 	router = () => Promise.resolve().then(() => (init_router_svelte(), router_svelte_exports));
 	enhanced = /* @__PURE__ */ new WeakMap();
 }));
+// ../../packages/tern/dist/runtime/deferred.js
+/**
+* Replaces deferred placeholders in data with promises from scope. The data
+* must be fresh from JSON.parse: it is changed in place, which saves
+* copying every page's data on every render.
+*/
+function revive(value, promise) {
+	if (value === null || typeof value !== "object") return value;
+	if (Array.isArray(value)) {
+		for (let i = 0; i < value.length; i++) {
+			const v = value[i];
+			if (v !== null && typeof v === "object") {
+				const r = revive(v, promise);
+				if (r !== v) value[i] = r;
+			}
+		}
+		return value;
+	}
+	const obj = value;
+	if (typeof obj.__tern_deferred === "number" && Object.keys(obj).length === 1) return promise(obj.__tern_deferred);
+	for (const k in obj) {
+		const v = obj[k];
+		if (v !== null && typeof v === "object") {
+			const r = revive(v, promise);
+			if (r !== v) Object.defineProperty(obj, k, {
+				value: r,
+				writable: true,
+				enumerable: true,
+				configurable: true
+			});
+		}
+	}
+	return value;
+}
+var DeferredScope;
+var init_deferred = __esmMin((() => {
+	DeferredScope = class {
+		#pending = /* @__PURE__ */ new Map();
+		#early = /* @__PURE__ */ new Map();
+		promise(id) {
+			const early = this.#early.get(id);
+			if (early) {
+				this.#early.delete(id);
+				return early.error ? Promise.reject(new Error(early.error.message)) : Promise.resolve(early.data);
+			}
+			return new Promise((resolve, reject) => this.#pending.set(id, {
+				resolve,
+				reject
+			}));
+		}
+		settle(chunk) {
+			const p = this.#pending.get(chunk.id);
+			if (!p) {
+				this.#early.set(chunk.id, chunk);
+				return;
+			}
+			this.#pending.delete(chunk.id);
+			if (chunk.error) p.reject(new Error(chunk.error.message));
+			else p.resolve(chunk.data);
+		}
+		/** Rejects every value still pending, e.g. when the stream ends early. */
+		close(reason) {
+			for (const p of this.#pending.values()) p.reject(new Error(reason));
+			this.#pending.clear();
+		}
+	};
+}));
+// ../../packages/tern/dist/native/pages.js
+/** The payload a failed connection gives: the error page's. */
+function unreachable(message) {
+	return {
+		type: "error",
+		status: 503,
+		error: { message: `Can't reach the server: ${message}` }
+	};
+}
+/** Whether payload p is the one a failed connection gives. Experimental. */
+function isUnreachable(p) {
+	return !!p && p.type === "error" && p.status === 503 && !!p.error?.message.startsWith("Can't reach the server");
+}
+/** Loads the data of the page at url (its __data.json URL). Experimental. */
+function loadPage(url) {
+	return new Promise((resolve) => {
+		const id = nextPage++;
+		loading.set(id, {
+			resolve,
+			scope: null,
+			rest: "",
+			status: 0,
+			json: false
+		});
+		try {
+			host("page", JSON.stringify({
+				id,
+				url
+			}));
+		} catch (err) {
+			loading.delete(id);
+			resolve(unreachable(err instanceof Error ? err.message : String(err)));
+		}
+	});
+}
+/** Handles line, a complete line of the response of l. */
+function line(l, text) {
+	if (!text.trim()) return;
+	if (!l.scope) {
+		const scope = new DeferredScope();
+		let p;
+		try {
+			p = JSON.parse(text);
+		} catch {
+			p = {
+				type: "error",
+				status: l.status || 500,
+				error: { message: "The server answered with data that is not JSON" }
+			};
+		}
+		if (p.deferred) p.nodes = revive(p.nodes, (id) => scope.promise(id));
+		if (l.cached) p.cached = l.cached;
+		l.scope = scope;
+		l.resolve(p);
+		return;
+	}
+	try {
+		l.scope.settle(JSON.parse(text));
+	} catch {}
+}
+/** Delivers the host's page data event. Experimental. */
+function settlePage(e) {
+	const l = loading.get(e.id);
+	if (!l) return;
+	if (!l.status && e.status) {
+		l.status = e.status;
+		l.cached = e.cached;
+		l.json = (e.headers?.find(([k]) => k === "content-type")?.[1] ?? "").includes("application/json");
+	}
+	if (e.error && !l.scope) {
+		loading.delete(e.id);
+		l.resolve(unreachable(e.error));
+		return;
+	}
+	if (!l.json && !e.error) {
+		if (!e.done) return;
+		loading.delete(e.id);
+		l.resolve({
+			type: "error",
+			status: l.status || 500,
+			error: { message: `The server answered ${l.status}` }
+		});
+		return;
+	}
+	if (e.body) {
+		const parts = (l.rest + e.body).split("\n");
+		l.rest = parts.pop() ?? "";
+		for (const p of parts) line(l, p);
+	}
+	if (!e.done) return;
+	loading.delete(e.id);
+	if (l.rest) line(l, l.rest);
+	if (!l.scope) {
+		l.resolve({
+			type: "error",
+			status: l.status || 500,
+			error: { message: "The server sent no data" }
+		});
+		return;
+	}
+	l.scope.close(e.error ? "The connection closed before this value arrived" : "The server did not send this value");
+}
+var loading, nextPage;
+var init_pages = __esmMin((() => {
+	init_timers();
+	init_deferred();
+	loading = /* @__PURE__ */ new Map();
+	nextPage = 1;
+}));
+// ../../packages/tern/dist/native/links.js
+/** Delivers a link (JSON, from the host's tick). */
+function opened(body) {
+	const link = JSON.parse(body);
+	let handled = false;
+	for (const fn of [...listeners$2]) try {
+		if (fn(link) === true) handled = true;
+	} catch (err) {
+		console.error(err);
+	}
+	if (handled) return;
+	if (navigate$1) navigate$1(link.path);
+	else if (!listeners$2.size) unheard = [...unheard.slice(-4), link];
+}
+/**
+* The tab a deep link opens in: the tab whose path is the link's path, or
+* else the one whose path is the longest prefix of it by whole segments
+* (/search for /search/books?q=x), not counting a tab at /, which would
+* take every link. -1: none, so the link opens on the tab shown. A tab's
+* query must match too when it has one. Experimental.
+*/
+function linkTab(tabPaths, url) {
+	let best = -1;
+	let bestLen = -1;
+	for (const [i, p] of tabPaths.entries()) {
+		const t = new URL(p, url);
+		if (t.search && t.search !== url.search) continue;
+		const tp = t.pathname.replace(/\/+$/, "") || "/";
+		const lp = url.pathname.replace(/\/+$/, "") || "/";
+		if (tp === lp) return i;
+		if (tp === "/" || !lp.startsWith(tp + "/")) continue;
+		if (tp.length > bestLen) {
+			best = i;
+			bestLen = tp.length;
+		}
+	}
+	return best;
+}
+var listeners$2, navigate$1, unheard;
+var init_links = __esmMin((() => {
+	listeners$2 = /* @__PURE__ */ new Set();
+	navigate$1 = null;
+	unheard = [];
+}));
 // ../../packages/tern/dist/native/router.svelte.js
 var router_svelte_exports = /* @__PURE__ */ __exportAll({
 	applyAction: () => applyAction,
@@ -8786,10 +9420,10 @@ var router_svelte_exports = /* @__PURE__ */ __exportAll({
 	invalidate: () => invalidate,
 	invalidateAll: () => invalidateAll,
 	open: () => open,
+	openLink: () => openLink,
 	preloadData: () => preloadData,
 	resolve: () => resolve$1,
 	selectTab: () => selectTab,
-	stackURLs: () => stackURLs,
 	start: () => start,
 	startRouter: () => startRouter
 });
@@ -8810,8 +9444,12 @@ function stackOf(s) {
 * (.tern/generated/manifest.js). The native build's default entry calls
 * it when the app has no src/native.js. Experimental.
 */
-function startRouter(m, tabList = []) {
+function startRouter(m, tabList = [], opts = {}) {
 	manifest = m;
+	banner = opts.offlineBanner !== false;
+	globalThis.addEventListener?.("online", () => {
+		if (showsStale()) invalidateAll();
+	});
 	tabs = tabList.filter((t) => t && typeof t.path === "string");
 	stacks = tabs.length ? tabs.map(() => []) : [[]];
 	active = 0;
@@ -8829,6 +9467,16 @@ function startRouter(m, tabList = []) {
 			}
 			navigate(url, { replaceState: a.closest("[data-tern-replacestate]") !== null }, "link", 0);
 		},
+		press(a) {
+			const href = String(a.attrs.href ?? "");
+			if (!href || href.startsWith("#") || a.closest("[data-tern-preload=\"off\"]")) return;
+			const url = new URL(href, here$1());
+			const t = top();
+			if (!inApp(url) || t && t.url.pathname === url.pathname && t.url.search === url.search) return;
+			const target = String(a.attrs.target ?? "");
+			if (target && target !== "_self" || a.attrs.download != null || String(a.attrs.rel ?? "").split(/\s+/).includes("external")) return;
+			preloadData(url);
+		},
 		submit(form, submitter) {
 			postForm(form, submitter);
 		}
@@ -8838,7 +9486,11 @@ function startRouter(m, tabList = []) {
 * Opens the first screen at path, or, after a reload in tern native dev,
 * the screens the app had (stack). Experimental.
 */
-async function open(start, stackURLs, tabStacks, tab = 0) {
+function open(start, stackURLs, tabStacks, tab = 0) {
+	opening = openFirst(start, stackURLs, tabStacks, tab);
+	return opening;
+}
+async function openFirst(start, stackURLs, tabStacks, tab = 0) {
 	if (!tabs.length) {
 		await openStack(stackURLs?.length ? stackURLs : [start]);
 		return;
@@ -8861,6 +9513,31 @@ async function open(start, stackURLs, tabStacks, tab = 0) {
 	record([18, active]);
 	if (top()) reflect(top());
 	else await openStack([tabs[active].path]);
+}
+/**
+* Opens a deep link's path (links.ts's linkTab picks the tab): in its
+* tab, on that tab's first page, which shows; on the tab shown when no
+* tab's path is a prefix of it, pushed as goto does. Experimental.
+*/
+async function openLink(path) {
+	if (opening) await opening.catch(() => {});
+	const url = new URL(path, origin());
+	const i = tabs.length ? linkTab(tabs.map((t) => t.path), url) : -1;
+	if (i < 0 || !inApp(url)) return goto(url);
+	if (i !== active) {
+		active = i;
+		record([18, active]);
+	}
+	if (!top()) {
+		await openStack(isTab(tabs[i], url) ? [url.href] : [tabs[i].path, url.href]);
+		return;
+	}
+	popTo(cur()[0]);
+	if (isTab(tabs[i], url)) {
+		if (top().url.href !== url.href) await navigate(url, { replaceState: true }, "goto", 0);
+		return;
+	}
+	await navigate(url, { push: true }, "goto", 0);
 }
 /** Opens the screens at urls on the stack shown, bottom first. */
 async function openStack(urls) {
@@ -8939,9 +9616,39 @@ function invalidateAll() {
 		reload: true
 	}, "goto", 0);
 }
-/** Loads a page's data; a later navigation doesn't use it yet on native. */
+/** Loads a page's data; a navigation there in the next 10 seconds uses it. */
 function preloadData(href) {
-	return fetchPayload(new URL(href, here$1()));
+	const url = new URL(href, here$1());
+	const key = url.pathname + url.search;
+	const hit = preloads.get(key);
+	if (hit && Date.now() - hit.at < PRELOAD_TTL) return hit.promise;
+	const promise = fetchPayload(url);
+	preloads.set(key, {
+		at: Date.now(),
+		promise
+	});
+	return promise;
+}
+/** The preloaded data for url, if it is recent and not an error; used once. */
+function takePreload(url) {
+	const key = url.pathname + url.search;
+	const hit = preloads.get(key);
+	preloads.delete(key);
+	if (!hit || Date.now() - hit.at >= PRELOAD_TTL) return null;
+	return hit.promise.then((p) => p.type === "error" ? fetchPayload(url) : p);
+}
+/** Whether the screen on top shows stale data, or couldn't reach the server. */
+function showsStale() {
+	const t = top();
+	return !!t && (t.payload.cached != null || isUnreachable(t.payload));
+}
+/** Tries the server again later while the screen on top shows stale data. */
+function retryStale() {
+	if (retry != null || !showsStale()) return;
+	retry = setTimeout(() => {
+		retry = null;
+		if (showsStale()) invalidateAll();
+	}, RETRY_STALE);
 }
 /** Applies a form action's result to the page on top, as use:enhance does. */
 async function applyAction(result) {
@@ -8949,8 +9656,8 @@ async function applyAction(result) {
 	switch (result.type) {
 		case "success":
 		case "failure":
-			page.status = result.status;
-			page.form = result.data ?? null;
+			page$1.status = result.status;
+			page$1.form = result.data ?? null;
 			if (t) t.props.form = result.data ?? null;
 			return;
 		case "redirect":
@@ -8963,8 +9670,8 @@ async function applyAction(result) {
 			if (!t) return;
 			await show(t, {
 				type: "error",
-				route: page.route.id ?? void 0,
-				params: page.params,
+				route: page$1.route.id ?? void 0,
+				params: page$1.params,
 				status: result.status,
 				error: result.error,
 				nodes: t.payload.nodes,
@@ -8976,28 +9683,15 @@ async function applyAction(result) {
 async function start() {
 	throw new Error("Tern Native: start() is the web router; native apps start with startRouter");
 }
-/** Fetches a page's data from the server. */
-async function fetchPayload(url) {
+/** Fetches a page's data from the server, or from the page cache when it can't be reached. */
+function fetchPayload(url) {
 	const path = url.pathname.replace(/\/$/, "");
-	try {
-		const res = await fetch(`${url.origin}${path}/__data.json${url.search}`, { headers: { accept: "application/json" } });
-		if (!res.headers.get("content-type")?.includes("application/json")) return {
-			type: "error",
-			status: res.status || 500,
-			error: { message: res.statusText || `The server answered ${res.status}` }
-		};
-		return await readStreamed(res);
-	} catch (err) {
-		return {
-			type: "error",
-			status: 503,
-			error: { message: `Can't reach the server: ${err instanceof Error ? err.message : String(err)}` }
-		};
-	}
+	return loadPage(`${url.origin}${path}/__data.json${url.search}`);
 }
 /** Marks every screen but keep stale: it loads again when it's shown. */
 function markStale(keep) {
 	for (const st of stacks) for (const s of st) if (s !== keep) s.stale = true;
+	preloads.clear();
 }
 function target(url, p) {
 	return {
@@ -9020,8 +9714,14 @@ async function navigate(url, opts, type, redirects) {
 	if (!opts.reload && type !== "enter" && !runBefore(nav, false)) return;
 	if (!opts.reload) setNavigating(nav);
 	try {
-		const payload = await fetchPayload(url);
+		const payload = await (!opts.reload && takePreload(url) || fetchPayload(url));
 		if (id !== token && !opts.push) return;
+		const shown = top();
+		if (opts.reload && payload.cached != null && shown && shown.url.href === url.href && shown.payload.cached === payload.cached) {
+			shown.stale = true;
+			retryStale();
+			return;
+		}
 		if (payload?.type === "redirect" && payload.location) {
 			const next = new URL(payload.location, url);
 			if (redirects >= MAX_REDIRECTS || !inApp(next)) {
@@ -9067,23 +9767,25 @@ async function navigate(url, opts, type, redirects) {
 		const state = opts.state ?? {};
 		if (opts.fromAction) markStale(screen);
 		if (!screen) {
-			screen = newScreen(url);
-			await show(screen, payload, url, state);
-			stack.push(screen);
-			if (tabs.length) record([
-				17,
-				screen.id,
-				stacks.indexOf(stack)
-			]);
-			record([
-				11,
-				screen.id,
-				screen.root.id,
-				url.href
-			]);
+			const s = screen = newScreen(url);
+			await show(s, payload, url, state, () => {
+				stack.push(s);
+				if (tabs.length) record([
+					17,
+					s.id,
+					stacks.indexOf(stack)
+				]);
+				record([
+					11,
+					s.id,
+					s.root.id,
+					url.href
+				]);
+			});
 		} else await show(screen, payload, url, state);
 		setHere(top().url.href);
 		setNavigating(null);
+		retryStale();
 		await tick();
 		finish();
 		if (!opts.reload) runAfter(nav);
@@ -9098,7 +9800,9 @@ function newScreen(url) {
 	const props = proxy({
 		components: [],
 		data: [],
-		form: null
+		form: null,
+		cached: null,
+		banner
 	});
 	return {
 		id: nextScreen++,
@@ -9130,7 +9834,7 @@ function close(s) {
 /** Makes page (the global state) describe screen s, now on top. */
 function reflect(s) {
 	applyPayloadToPage(s.payload, s.url, s.state, s.data);
-	page.form = s.props.form;
+	page$1.form = s.props.form;
 	setHere(s.url.href);
 }
 async function loadLayout(i) {
@@ -9139,7 +9843,7 @@ async function loadLayout(i) {
 	return (await entry.component()).default;
 }
 /** Renders a payload on screen s. */
-async function show(s, p, url, state) {
+async function show(s, p, url, state, opening) {
 	const m = manifest;
 	const what = plan(m, p);
 	const ready = useLocale(p.locale);
@@ -9173,16 +9877,21 @@ async function show(s, p, url, state) {
 	s.payload = p;
 	s.data = data;
 	s.state = state;
-	s.stale = false;
 	applyPayloadToPage(p, url, state, data);
+	s.stale = p.cached != null || isUnreachable(p);
 	s.props.components = components;
 	s.props.data = data;
-	s.props.form = page.form;
-	if (!s.inst) s.inst = mount(Root, {
-		target: s.root,
-		renderer,
-		props: s.props
-	});
+	s.props.form = page$1.form;
+	s.props.cached = p.cached ?? null;
+	if (!s.inst) {
+		opening?.();
+		s.inst = mount(Screen, {
+			target: s.root,
+			renderer,
+			props: s.props
+		});
+		if (opening) return;
+	}
 	if (stackOf(s)) record([
 		13,
 		s.id,
@@ -9206,32 +9915,35 @@ function back(id) {
 	runAfter(nav);
 	if (s.stale) invalidateAll();
 }
-/** The screens' URLs of the stack shown, bottom first, for a reload. Experimental. */
-function stackURLs() {
-	return cur().map((s) => s.url.href);
-}
-var MAX_REDIRECTS, manifest, tabs, stacks, active, nextScreen, token;
+var MAX_REDIRECTS, PRELOAD_TTL, RETRY_STALE, manifest, tabs, stacks, active, nextScreen, token, banner, preloads, retry, opening;
 var init_router_svelte = __esmMin((() => {
 	init_each();
 	init_index_client();
 	init_DefaultError();
 	init_Passthrough();
-	init_Root();
+	init_Screen();
 	init_base();
-	init_deferred();
 	init_i18n_svelte();
 	init_navigation();
 	init_state_svelte();
 	init_renderer();
 	init_web();
 	init_forms();
+	init_pages();
+	init_links();
 	MAX_REDIRECTS = 20;
+	PRELOAD_TTL = 1e4;
+	RETRY_STALE = 3e4;
 	manifest = null;
 	tabs = [];
 	stacks = [[]];
 	active = 0;
 	nextScreen = 1;
 	token = 0;
+	banner = true;
+	preloads = /* @__PURE__ */ new Map();
+	retry = null;
+	opening = null;
 }));
 // ../../packages/tern/dist/native/web.js
 /** A select's value when nothing set it: its selected option's, else its first's. */
@@ -9370,7 +10082,7 @@ function domClass(name, test, statics = {}) {
 	};
 	Object.defineProperty(C, "name", { value: name });
 	Object.assign(C, statics);
-	if (g$3[name] === void 0) g$3[name] = C;
+	if (g$4[name] === void 0) g$4[name] = C;
 }
 function vibrate(pattern) {
 	const list = (Array.isArray(pattern) ? pattern : [pattern]).map((n) => Math.max(0, Math.min(1e4, Math.floor(Number(n) || 0))));
@@ -9381,7 +10093,7 @@ function vibrate(pattern) {
 	]);
 	return true;
 }
-var Headers, FormData$1, Request, Response, pending, nextRequest$1, here, loc, g$3, wrapped, capturing, body, head, isElement, svgTags, NoObserver, IntersectionObserver;
+var Headers, FormData$1, Request, Response, pending, nextRequest$1, here, loc, g$4, wrapped, capturing, body, head, isElement, svgTags, NoObserver;
 var init_web = __esmMin((() => {
 	init_timers();
 	init_renderer();
@@ -9451,6 +10163,10 @@ var init_web = __esmMin((() => {
 					const files = el.files ?? [];
 					if (files.length === 0) this.#list.push([name, new File([], "", { type: "application/octet-stream" })]);
 					for (const f of files) this.#list.push([name, f]);
+					continue;
+				}
+				if (tag === "select" && el.hasAttribute("multiple")) {
+					for (const o of el.selectedOptions) this.#list.push([name, o.value]);
 					continue;
 				}
 				this.#list.push([name, tag === "select" && !el.value ? selectedValue(el) : el.value]);
@@ -9607,23 +10323,27 @@ var init_web = __esmMin((() => {
 			return loc.href;
 		}
 	};
-	g$3 = globalThis;
-	g$3.fetch = fetch$1;
-	g$3.Headers = Headers;
-	g$3.Request = Request;
-	g$3.Response = Response;
-	g$3.FormData = FormData$1;
-	g$3.location = loc;
+	g$4 = globalThis;
+	g$4.fetch = fetch$1;
+	g$4.Headers = Headers;
+	g$4.Request = Request;
+	g$4.Response = Response;
+	g$4.FormData = FormData$1;
+	g$4.location = loc;
 	wrapped = /* @__PURE__ */ new WeakMap();
 	capturing = (o) => typeof o === "boolean" ? o : !!o?.capture;
 	body = null;
 	head = null;
-	g$3.document ??= {
+	g$4.document ??= {
 		getElementById: byId,
 		get activeElement() {
 			return activeElement();
 		},
 		get documentElement() {
+			return documentNode();
+		},
+		/** The page's scrolling element: scrollTop and scrollTo are the page's. */
+		get scrollingElement() {
 			return documentNode();
 		},
 		get body() {
@@ -9715,28 +10435,10 @@ var init_web = __esmMin((() => {
 			return [];
 		}
 	};
-	IntersectionObserver = class extends NoObserver {
-		#cb;
-		constructor(cb) {
-			super();
-			this.#cb = cb;
-		}
-		observe(target) {
-			const entry = {
-				target,
-				isIntersecting: true,
-				intersectionRatio: 1,
-				time: 0
-			};
-			Promise.resolve().then(() => this.#cb([entry], this));
-		}
-	};
-	g$3.ResizeObserver ??= NoObserver;
-	g$3.MutationObserver ??= NoObserver;
-	g$3.IntersectionObserver ??= IntersectionObserver;
-	g$3.getComputedStyle ??= (el) => el.style;
-	g$3.navigator ??= { userAgent: "TernNative" };
-	g$3.navigator.vibrate ??= vibrate;
+	g$4.MutationObserver ??= NoObserver;
+	g$4.getComputedStyle ??= (el) => el.style;
+	g$4.navigator ??= { userAgent: "TernNative" };
+	g$4.navigator.vibrate ??= vibrate;
 }));
 // ../../packages/tern/dist/server/intl.js
 var MONTHS = [
@@ -10779,6 +11481,56 @@ var AbortControllerPolyfill = class {
 		s.dispatchEvent(e);
 	}
 };
+/** An error as browsers' DOMException has it: name says what went wrong. */
+function domError$2(name, message) {
+	const D = globalThis.DOMException;
+	if (typeof D === "function") return new D(message, name);
+	return Object.assign(new Error(message), { name });
+}
+/** Whether array is a typed array of integers, which getRandomValues fills. */
+function integerArray(array) {
+	const g = globalThis;
+	for (const name of [
+		"Int8Array",
+		"Uint8Array",
+		"Uint8ClampedArray",
+		"Int16Array",
+		"Uint16Array",
+		"Int32Array",
+		"Uint32Array",
+		"BigInt64Array",
+		"BigUint64Array"
+	]) {
+		const C = g[name];
+		if (typeof C === "function" && array instanceof C) return true;
+	}
+	return false;
+}
+/**
+* crypto.getRandomValues: fills an integer typed array with random bytes
+* from Go's crypto/rand, as browsers do from the system's source. Throws
+* TypeMismatchError for other arrays and QuotaExceededError above 65536
+* bytes; returns the same array.
+*/
+function getRandomValues(array) {
+	if (!integerArray(array)) throw domError$2("TypeMismatchError", "Failed to execute 'getRandomValues' on 'Crypto': The provided ArrayBufferView is not an integer array type.");
+	const view = array;
+	if (view.byteLength > 65536) throw domError$2("QuotaExceededError", `Failed to execute 'getRandomValues' on 'Crypto': The ArrayBufferView's byte length (${view.byteLength}) exceeds the number of bytes of entropy available via this API (65536).`);
+	if (typeof __tern_random !== "function") throw new Error("crypto.getRandomValues: no secure random source (__tern_random) in this engine");
+	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+	const hex = __tern_random(bytes.length);
+	for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+	return array;
+}
+/** crypto.randomUUID: a version 4 UUID from getRandomValues, in lower case. */
+function randomUUID() {
+	const b = getRandomValues(/* @__PURE__ */ new Uint8Array(16));
+	b[6] = b[6] & 15 | 64;
+	b[8] = b[8] & 63 | 128;
+	let h = "";
+	for (let i = 0; i < 16; i++) h += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 /** Installs every missing API on g (globalThis in the renderer). */
 function install$1(g) {
 	const define = (name, value) => {
@@ -10850,29 +11602,10 @@ function install$1(g) {
 			return out;
 		});
 	}
-	{
-		const getRandomValues = (array) => {
-			if (!array) return array;
-			const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-			if (bytes.length > 65536) throw new Error("getRandomValues: at most 65536 bytes");
-			if (typeof __tern_random === "function") {
-				const hex = __tern_random(bytes.length);
-				for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-			} else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-			return array;
-		};
-		const randomUUID = () => {
-			const b = getRandomValues(/* @__PURE__ */ new Uint8Array(16));
-			b[6] = b[6] & 15 | 64;
-			b[8] = b[8] & 63 | 128;
-			const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-			return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-		};
-		define("crypto", {
-			getRandomValues,
-			randomUUID
-		});
-	}
+	define("crypto", {
+		getRandomValues,
+		randomUUID
+	});
 	{
 		const clone = (value, seen) => {
 			if (typeof value !== "object" || value === null) {
@@ -10928,20 +11661,20 @@ function install$1(g) {
 	define("fetch", () => Promise.reject(/* @__PURE__ */ new Error("fetch is not available during server rendering. Load data in a Go Load function, or fetch in onMount.")));
 }
 // ../../packages/tern/dist/server/polyfills.js
-var g$2 = globalThis;
-install$1(g$2);
-if (typeof g$2.process === "undefined") g$2.process = {
+var g$3 = globalThis;
+install$1(g$3);
+if (typeof g$3.process === "undefined") g$3.process = {
 	env: { NODE_ENV: "production" },
 	browser: false,
 	version: "",
 	versions: {}
 };
-if (typeof g$2.URL === "undefined") {
-	g$2.URL = URL$1;
-	g$2.URLSearchParams = URLSearchParams$1;
+if (typeof g$3.URL === "undefined") {
+	g$3.URL = URL$1;
+	g$3.URLSearchParams = URLSearchParams$1;
 }
-if (typeof g$2.Intl === "undefined") {
-	g$2.Intl = IntlShim;
+if (typeof g$3.Intl === "undefined") {
+	g$3.Intl = IntlShim;
 	const NF = IntlShim.NumberFormat;
 	const DF = IntlShim.DateTimeFormat;
 	Object.defineProperty(Number.prototype, "toLocaleString", {
@@ -10970,8 +11703,8 @@ if (typeof g$2.Intl === "undefined") {
 		writable: true
 	});
 }
-if (typeof g$2.queueMicrotask !== "function") g$2.queueMicrotask = (fn) => void Promise.resolve().then(fn);
-if (typeof g$2.console === "undefined") {
+if (typeof g$3.queueMicrotask !== "function") g$3.queueMicrotask = (fn) => void Promise.resolve().then(fn);
+if (typeof g$3.console === "undefined") {
 	const format = (args) => args.map((a) => {
 		if (typeof a === "string") return a;
 		if (a instanceof Error) return a.stack ?? a.message;
@@ -10984,7 +11717,7 @@ if (typeof g$2.console === "undefined") {
 	const log = (level) => (...args) => {
 		if (typeof __tern_log === "function") __tern_log(level, format(args));
 	};
-	g$2.console = {
+	g$3.console = {
 		log: log("info"),
 		info: log("info"),
 		debug: log("debug"),
@@ -11095,7 +11828,7 @@ init_blob();
 init_timers();
 init_renderer();
 init_web();
-var g$1 = globalThis;
+var g$2 = globalThis;
 /** A DOMException, as browsers reject with: name says what went wrong. */
 var DOMExceptionShim = class extends Error {
 	constructor(message = "", name = "Error") {
@@ -11103,9 +11836,9 @@ var DOMExceptionShim = class extends Error {
 		this.name = name;
 	}
 };
-g$1.DOMException ??= DOMExceptionShim;
+g$2.DOMException ??= DOMExceptionShim;
 function domError$1(name, message) {
-	return new g$1.DOMException(message, name);
+	return new g$2.DOMException(message, name);
 }
 function failure$1(a) {
 	return domError$1(a.error ?? "UnknownError", a.message ?? a.error ?? "failed");
@@ -11114,34 +11847,67 @@ var windowListeners = /* @__PURE__ */ new Map();
 function fireWindow(type, extra = {}) {
 	const e = {
 		type,
-		target: g$1,
-		currentTarget: g$1,
+		target: g$2,
+		currentTarget: g$2,
 		defaultPrevented: false,
 		preventDefault() {},
 		stopPropagation() {},
 		...extra
 	};
-	const on = g$1["on" + type];
+	const on = g$2["on" + type];
 	if (typeof on === "function") on(e);
 	for (const f of [...windowListeners.get(type) ?? []]) f(e);
 }
-g$1.window ??= g$1;
-g$1.self ??= g$1;
-g$1.addEventListener = (type, fn) => {
+g$2.window ??= g$2;
+g$2.self ??= g$2;
+g$2.addEventListener = (type, fn) => {
 	if (!fn) return;
 	const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
 	const list = windowListeners.get(type) ?? [];
 	list.push(f);
 	windowListeners.set(type, list);
+	if (type === "scroll" && list.length === 1) record([
+		9,
+		documentNode().id,
+		"scroll"
+	]);
 };
-g$1.removeEventListener = (type, fn) => {
+g$2.removeEventListener = (type, fn) => {
 	const list = windowListeners.get(type);
 	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
 };
-g$1.dispatchEvent = (e) => {
+g$2.dispatchEvent = (e) => {
 	fireWindow(e.type, e);
 	return true;
 };
+var page = () => measure(null);
+g$2.scrollTo = (x, y) => documentNode().scrollTo(x, y);
+g$2.scroll = g$2.scrollTo;
+g$2.scrollBy = (x, y) => documentNode().scrollBy(x, y);
+for (const [name, get] of [
+	["scrollX", () => page()?.sl ?? 0],
+	["scrollY", () => page()?.st ?? 0],
+	["pageXOffset", () => page()?.sl ?? 0],
+	["pageYOffset", () => page()?.st ?? 0],
+	["innerWidth", () => page()?.cw ?? 0],
+	["innerHeight", () => page()?.ch ?? 0]
+]) Object.defineProperty(g$2, name, {
+	get,
+	configurable: true
+});
+/** The page scrolled (the host told Go): window's scroll listeners hear it. Experimental. */
+function windowScrolled() {
+	fireWindow("scroll");
+	for (const l of [...documentListeners.get("scroll") ?? []]) l.fn({
+		type: "scroll",
+		target: documentNode(),
+		currentTarget: documentNode(),
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		waitUntil() {}
+	});
+}
 var env = null;
 function phone() {
 	if (env) return env;
@@ -11161,8 +11927,8 @@ function setOnline(online) {
 	phone().online = online;
 	fireWindow(online ? "online" : "offline");
 }
-g$1.navigator ??= { userAgent: "TernNative" };
-var nav = g$1.navigator;
+g$2.navigator ??= { userAgent: "TernNative" };
+var nav = g$2.navigator;
 var getter = (name, get) => Object.defineProperty(nav, name, {
 	get,
 	configurable: true,
@@ -11219,7 +11985,7 @@ function mediaChanged() {
 		for (const f of [...q._listeners]) f(e);
 	}
 }
-g$1.matchMedia = (q) => {
+g$2.matchMedia = (q) => {
 	const l = new MediaQueryList(String(q));
 	watched.add(l);
 	return l;
@@ -11286,15 +12052,15 @@ function storage(area) {
 }
 var local;
 var session;
-Object.defineProperty(g$1, "localStorage", {
+Object.defineProperty(g$2, "localStorage", {
 	get: () => local ??= storage("local"),
 	configurable: true
 });
-Object.defineProperty(g$1, "sessionStorage", {
+Object.defineProperty(g$2, "sessionStorage", {
 	get: () => session ??= storage("session"),
 	configurable: true
 });
-g$1.Storage ??= Storage;
+g$2.Storage ??= Storage;
 /** The web's GeolocationPositionError. Experimental. */
 var GeolocationPositionError = class {
 	code;
@@ -11310,7 +12076,7 @@ var GeolocationPositionError = class {
 		this.message = message;
 	}
 };
-g$1.GeolocationPositionError ??= GeolocationPositionError;
+g$2.GeolocationPositionError ??= GeolocationPositionError;
 var lastPosition = null;
 function position(v) {
 	const p = v;
@@ -11344,7 +12110,7 @@ function positionError(a) {
 	const code = a.code === 1 || a.code === 3 ? a.code : 2;
 	return new GeolocationPositionError(code, a.message ?? (code === 1 ? "User denied Geolocation" : "Position unavailable"));
 }
-var watches = /* @__PURE__ */ new Map();
+var watches$1 = /* @__PURE__ */ new Map();
 var geolocation = {
 	getCurrentPosition(success, error, options = {}) {
 		const maxAge = Math.max(0, Number(options.maximumAge) || 0);
@@ -11390,14 +12156,14 @@ var geolocation = {
 			arm();
 			success(position(a.value));
 		});
-		watches.set(id, { stopTimer: () => clearTimeout(timer) });
+		watches$1.set(id, { stopTimer: () => clearTimeout(timer) });
 		arm();
 		return id;
 	},
 	clearWatch(id) {
-		const w = watches.get(id);
+		const w = watches$1.get(id);
 		if (!w) return;
-		watches.delete(id);
+		watches$1.delete(id);
 		w.stopTimer();
 		stop(id, "geo.stop");
 	}
@@ -11414,28 +12180,54 @@ var clipboard = {
 	}
 };
 var sharing = false;
+/** The most files one share takes, and their total size: a share sheet isn't a backup tool. */
+var maxShareFiles = 64;
+var maxShareBytes = 256 << 20;
+function shareableFiles(files) {
+	if (files === void 0) return true;
+	if (!Array.isArray(files) && !(files && typeof files.length === "number")) return false;
+	const list = Array.from(files);
+	if (list.length > maxShareFiles) return false;
+	let total = 0;
+	for (const f of list) {
+		if (!(f instanceof File) || !f.name) return false;
+		total += f.size;
+	}
+	return total <= maxShareBytes;
+}
 function shareable(d) {
 	if (!d || typeof d !== "object") return false;
-	if (d.files && d.files.length > 0) return false;
+	if (!shareableFiles(d.files)) return false;
 	if (d.url !== void 0) try {
 		resolve$1(String(d.url));
 	} catch {
 		return false;
 	}
-	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0;
+	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0 || (d.files?.length ?? 0) > 0;
+}
+/** A shared file on disk: Go copies or writes it under its own name. */
+function shareFile(f) {
+	const src = !f._data && f._path ? f._path : "";
+	return {
+		path: String(host("file", "share", f.name, src, src ? "" : toBase64(f._bytes()))),
+		name: f.name,
+		type: f.type || "application/octet-stream"
+	};
 }
 async function share(d) {
 	if (!shareable(d)) {
-		if (d?.files?.length) throw domError$1("NotAllowedError", "Sharing files is not supported");
-		throw new TypeError("navigator.share: give a title, text or url");
+		if (d?.files !== void 0 && !shareableFiles(d.files)) throw domError$1("NotAllowedError", "These files can't be shared");
+		throw new TypeError("navigator.share: give a title, text, url or files");
 	}
 	if (sharing) throw domError$1("InvalidStateError", "A share is already in progress");
 	sharing = true;
 	try {
+		const files = Array.from(d.files ?? []).map(shareFile);
 		const a = await ask("share", {
 			title: d.title === void 0 ? "" : String(d.title),
 			text: d.text === void 0 ? "" : String(d.text),
-			url: d.url === void 0 ? "" : resolve$1(String(d.url))
+			url: d.url === void 0 ? "" : resolve$1(String(d.url)),
+			files
 		});
 		if (a.error) throw failure$1(a);
 	} finally {
@@ -11446,6 +12238,142 @@ nav.geolocation = geolocation;
 nav.clipboard = clipboard;
 nav.share = share;
 nav.canShare = (d) => shareable(d);
+var b64url$1 = (b) => toBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function unb64url(s) {
+	const t = String(s ?? "").replace(/-/g, "+").replace(/_/g, "/");
+	const u = fromBase64(t + "=".repeat((4 - t.length % 4) % 4));
+	return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
+}
+function bytesOf(v) {
+	if (v instanceof ArrayBuffer) return new Uint8Array(v);
+	if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+	throw new TypeError("expected an ArrayBuffer or a view of one");
+}
+var descriptors = (ds) => (ds ?? []).map((d) => ({
+	type: d.type ?? "public-key",
+	id: b64url$1(bytesOf(d.id)),
+	...d.transports ? { transports: d.transports } : {}
+}));
+/** The relying party when the options name none: the server's host, as a browser uses the page's. */
+function serverHost() {
+	try {
+		return new URL(resolve$1("/")).hostname;
+	} catch {
+		return "";
+	}
+}
+/** PublicKeyCredentialCreationOptions as JSON (WebAuthn's PublicKeyCredentialCreationOptionsJSON). */
+function creationJSON(o) {
+	const rp = { ...o.rp };
+	if (!rp.id) rp.id = serverHost();
+	const user = o.user;
+	const out = {
+		rp,
+		user: {
+			id: b64url$1(bytesOf(user.id)),
+			name: String(user.name ?? ""),
+			displayName: String(user.displayName ?? "")
+		},
+		challenge: b64url$1(bytesOf(o.challenge)),
+		pubKeyCredParams: o.pubKeyCredParams ?? [],
+		excludeCredentials: descriptors(o.excludeCredentials),
+		authenticatorSelection: o.authenticatorSelection ?? {},
+		attestation: o.attestation ?? "none"
+	};
+	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
+	return out;
+}
+/** PublicKeyCredentialRequestOptions as JSON (WebAuthn's PublicKeyCredentialRequestOptionsJSON). */
+function requestJSON(o) {
+	const out = {
+		challenge: b64url$1(bytesOf(o.challenge)),
+		rpId: o.rpId ? String(o.rpId) : serverHost(),
+		allowCredentials: descriptors(o.allowCredentials),
+		userVerification: o.userVerification ?? "preferred"
+	};
+	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
+	return out;
+}
+/** A passkey the host made or used, as WebAuthn's PublicKeyCredential. */
+var PublicKeyCredential = class {
+	id;
+	rawId;
+	type = "public-key";
+	authenticatorAttachment;
+	response;
+	#json;
+	constructor(json) {
+		this.#json = json;
+		this.id = String(json.id ?? "");
+		this.rawId = unb64url(json.rawId ?? json.id);
+		this.authenticatorAttachment = json.authenticatorAttachment ?? "platform";
+		const r = json.response ?? {};
+		const clientDataJSON = unb64url(r.clientDataJSON);
+		if (r.attestationObject !== void 0) {
+			const authData = r.authenticatorData === void 0 ? null : unb64url(r.authenticatorData);
+			this.response = {
+				clientDataJSON,
+				attestationObject: unb64url(r.attestationObject),
+				getTransports: () => r.transports ?? ["internal", "hybrid"],
+				getAuthenticatorData: () => authData,
+				getPublicKey: () => r.publicKey === void 0 ? null : unb64url(r.publicKey),
+				getPublicKeyAlgorithm: () => r.publicKeyAlgorithm ?? -7
+			};
+		} else this.response = {
+			clientDataJSON,
+			authenticatorData: unb64url(r.authenticatorData),
+			signature: unb64url(r.signature),
+			userHandle: r.userHandle ? unb64url(r.userHandle) : null
+		};
+	}
+	getClientExtensionResults() {
+		return this.#json.clientExtensionResults ?? {};
+	}
+	toJSON() {
+		return this.#json;
+	}
+	static isUserVerifyingPlatformAuthenticatorAvailable() {
+		return Promise.resolve(!!phone().passkeys);
+	}
+	static isConditionalMediationAvailable() {
+		return Promise.resolve(false);
+	}
+	static async getClientCapabilities() {
+		const on = !!phone().passkeys;
+		return {
+			passkeyPlatformAuthenticator: on,
+			userVerifyingPlatformAuthenticator: on,
+			conditionalGet: false,
+			conditionalCreate: false,
+			hybridTransport: on
+		};
+	}
+};
+var asking = false;
+async function passkey(api, options) {
+	if (!options?.publicKey) throw domError$1("NotSupportedError", "Only publicKey credentials are supported");
+	if (options.signal?.aborted) throw domError$1("AbortError", "The operation was aborted");
+	if (options.mediation === "conditional") throw domError$1("NotSupportedError", "Conditional mediation is not supported");
+	if (!phone().passkeys) throw domError$1("NotSupportedError", "Passkeys need iOS 16 or Android 14");
+	if (asking) throw domError$1("InvalidStateError", "A passkey request is already in progress");
+	const json = api === "passkey.create" ? creationJSON(options.publicKey) : requestJSON(options.publicKey);
+	asking = true;
+	try {
+		const a = await ask(api, json);
+		if (a.error) throw failure$1(a);
+		return new PublicKeyCredential(a.value);
+	} finally {
+		asking = false;
+	}
+}
+var credentials = {
+	create: (o) => passkey("passkey.create", o),
+	get: (o) => passkey("passkey.get", o),
+	store: () => Promise.reject(domError$1("NotSupportedError", "Only passkeys are supported")),
+	preventSilentAccess: () => Promise.resolve()
+};
+getter("credentials", () => phone().passkeys ? credentials : void 0);
+g$2.PublicKeyCredential ??= PublicKeyCredential;
 async function pick(input) {
 	const capture = input.getAttribute("capture");
 	const a = await ask("file.pick", {
@@ -11468,14 +12396,168 @@ async function pick(input) {
 	dispatch(input.id, "change");
 }
 setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
-g$1.Blob ??= Blob;
-g$1.File ??= File;
-g$1.FileReader ??= FileReader;
-var U = g$1.URL;
+g$2.Blob ??= Blob;
+g$2.File ??= File;
+g$2.FileReader ??= FileReader;
+var U = g$2.URL;
 if (U) {
 	U.createObjectURL ??= createObjectURL;
 	U.revokeObjectURL ??= () => {};
 }
+// ../../packages/tern/dist/native/observers.js
+init_timers();
+var watches = /* @__PURE__ */ new Map();
+var nextKey = 1;
+function hostObserve(key, target, kind, options = "") {
+	try {
+		host("observe", key, target.id, kind, options);
+		return true;
+	} catch {
+		return false;
+	}
+}
+var rect = (x, y, width, height) => ({
+	x,
+	y,
+	width,
+	height,
+	top: y,
+	left: x,
+	right: x + width,
+	bottom: y + height
+});
+var NativeResizeObserver = class {
+	#cb;
+	#keys = /* @__PURE__ */ new Map();
+	constructor(cb) {
+		this.#cb = cb;
+	}
+	observe(target) {
+		if (!target || this.#keys.has(target)) return;
+		const key = nextKey++;
+		this.#keys.set(target, key);
+		watches.set(key, {
+			observer: this,
+			target
+		});
+		hostObserve(key, target, "resize");
+	}
+	unobserve(target) {
+		const key = this.#keys.get(target);
+		if (key === void 0) return;
+		this.#keys.delete(target);
+		watches.delete(key);
+		hostObserve(key, target, "");
+	}
+	disconnect() {
+		for (const t of [...this.#keys.keys()]) this.unobserve(t);
+	}
+	takeRecords() {
+		return [];
+	}
+	/** @internal */
+	_deliver(target, b) {
+		const cw = b.cw ?? b.w, ch = b.ch ?? b.h;
+		const entry = {
+			target,
+			contentRect: rect(0, 0, cw, ch),
+			contentBoxSize: [{
+				inlineSize: cw,
+				blockSize: ch
+			}],
+			borderBoxSize: [{
+				inlineSize: b.w,
+				blockSize: b.h
+			}],
+			devicePixelContentBoxSize: [{
+				inlineSize: cw,
+				blockSize: ch
+			}]
+		};
+		this.#cb([entry], this);
+	}
+};
+var NativeIntersectionObserver = class {
+	#cb;
+	#keys = /* @__PURE__ */ new Map();
+	#options;
+	root;
+	rootMargin;
+	thresholds;
+	constructor(cb, o = {}) {
+		this.#cb = cb;
+		this.root = o.root ?? null;
+		this.rootMargin = o.rootMargin ?? "0px";
+		const t = o.threshold ?? 0;
+		this.thresholds = (Array.isArray(t) ? t : [t]).map(Number).sort((a, b) => a - b);
+		const margin = this.rootMargin.trim().split(/\s+/).map((m) => parseFloat(m) || 0);
+		this.#options = JSON.stringify({
+			root: this.root?.id ?? 0,
+			margin,
+			thresholds: this.thresholds
+		});
+	}
+	observe(target) {
+		if (!target || this.#keys.has(target)) return;
+		const key = nextKey++;
+		this.#keys.set(target, key);
+		watches.set(key, {
+			observer: this,
+			target
+		});
+		if (!hostObserve(key, target, "intersect", this.#options)) Promise.resolve().then(() => this._deliver(target, {
+			w: 0,
+			h: 0,
+			in: true,
+			ratio: 1
+		}));
+	}
+	unobserve(target) {
+		const key = this.#keys.get(target);
+		if (key === void 0) return;
+		this.#keys.delete(target);
+		watches.delete(key);
+		hostObserve(key, target, "");
+	}
+	disconnect() {
+		for (const t of [...this.#keys.keys()]) this.unobserve(t);
+	}
+	takeRecords() {
+		return [];
+	}
+	/** @internal */
+	_deliver(target, b) {
+		const r = b.root ?? [
+			0,
+			0,
+			0,
+			0
+		];
+		const box = rect(b.x ?? 0, b.y ?? 0, b.w, b.h);
+		const root = rect(r[0], r[1], r[2], r[3]);
+		const ix = Math.max(box.left, root.left), iy = Math.max(box.top, root.top);
+		const inter = b.in ? rect(ix, iy, Math.max(0, Math.min(box.right, root.right) - ix), Math.max(0, Math.min(box.bottom, root.bottom) - iy)) : rect(0, 0, 0, 0);
+		const entry = {
+			target,
+			isIntersecting: !!b.in,
+			intersectionRatio: b.ratio ?? 0,
+			boundingClientRect: box,
+			rootBounds: root,
+			intersectionRect: inter,
+			time: Date.now()
+		};
+		this.#cb([entry], this);
+	}
+};
+/** Delivers what Go observed ({k, id, body}, from the host's tick). Experimental. */
+function observed(key, body) {
+	const w = watches.get(key);
+	if (!w) return;
+	w.observer._deliver(w.target, JSON.parse(body));
+}
+var g$1 = globalThis;
+g$1.ResizeObserver = NativeResizeObserver;
+g$1.IntersectionObserver = NativeIntersectionObserver;
 // ../../packages/tern/dist/native/notifications.js
 init_blob();
 init_renderer();
@@ -11526,6 +12608,47 @@ function dataURL(data) {
 	const u = data && typeof data === "object" ? data.url : void 0;
 	return typeof u === "string" ? u : null;
 }
+/**
+* imageURL makes an image's URL absolute: a path is the app's server's,
+* as an img's src is. data: URLs and absolute URLs stay as they are.
+* Experimental.
+*/
+function imageURL(u) {
+	if (u === void 0 || u === null || u === "") return "";
+	const s = String(u);
+	if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return s;
+	try {
+		return new URL(s, String(g.location?.href ?? "http://localhost/")).href;
+	} catch {
+		return s;
+	}
+}
+/** The most actions a notification shows (Android's limit; iOS's too, in Tern). */
+var maxActions = 3;
+/**
+* actions checks and normalizes a notification's actions, as browsers do
+* for showNotification: each needs an action and a title; past maxActions
+* they are dropped. Experimental.
+*/
+function normalizeActions(list) {
+	if (list === void 0 || list === null) return [];
+	if (typeof list !== "object" || typeof list.length !== "number") throw new TypeError("Notification: actions must be a list");
+	const out = [];
+	for (const a of Array.from(list)) {
+		if (!a || typeof a !== "object" || a.action === void 0 || a.title === void 0) throw new TypeError("Notification: each action needs an action and a title");
+		const type = a.type === void 0 ? "button" : a.type;
+		if (type !== "button" && type !== "text") throw new TypeError(`Notification: action type ${String(type)}: use button or text`);
+		out.push({
+			action: String(a.action),
+			title: String(a.title),
+			type,
+			placeholder: a.placeholder === void 0 ? "" : String(a.placeholder),
+			foreground: !!a.foreground,
+			destructive: !!a.destructive
+		});
+	}
+	return out.slice(0, maxActions);
+}
 /** The web's Notification. Experimental. */
 var TernNotification = class {
 	static get permission() {
@@ -11541,12 +12664,13 @@ var TernNotification = class {
 		callback?.(p);
 		return p;
 	}
-	static maxActions = 0;
+	static maxActions = maxActions;
 	title;
 	body;
 	tag;
 	data;
 	icon;
+	image;
 	silent;
 	lang;
 	dir;
@@ -11554,7 +12678,7 @@ var TernNotification = class {
 	requireInteraction;
 	renotify;
 	timestamp;
-	actions = [];
+	actions;
 	onclick = null;
 	onshow = null;
 	onerror = null;
@@ -11573,6 +12697,7 @@ var TernNotification = class {
 		this.tag = o.tag === void 0 ? "" : String(o.tag);
 		this.data = o.data === void 0 ? null : o.data;
 		this.icon = o.icon === void 0 ? "" : String(o.icon);
+		this.image = o.image === void 0 ? "" : String(o.image);
 		this.silent = o.silent ?? null;
 		this.lang = o.lang ?? "";
 		this.dir = o.dir ?? "auto";
@@ -11581,6 +12706,8 @@ var TernNotification = class {
 		this.renotify = !!o.renotify;
 		this.timestamp = o.timestamp ?? Date.now();
 		if (this.renotify && !this.tag) throw new TypeError("Notification: renotify needs a tag");
+		const actions = normalizeActions(o.actions);
+		this.actions = Object.freeze(actions.map((a) => Object.freeze({ ...a })));
 		const data = dataJSON(this.data);
 		this._id = nextNotification++;
 		if (permission() !== "granted") {
@@ -11593,10 +12720,12 @@ var TernNotification = class {
 			title: this.title,
 			body: this.body,
 			tag: this.tag,
-			icon: this.icon,
+			icon: imageURL(this.icon),
+			image: imageURL(this.image),
 			silent: this.silent === true,
 			data,
-			url: dataURL(this.data) ?? ""
+			url: dataURL(this.data) ?? "",
+			actions
 		}).then((a) => {
 			if (a.error) {
 				shown.delete(this._id);
@@ -11648,6 +12777,29 @@ var TernNotification = class {
 	}
 };
 g.Notification = TernNotification;
+/**
+* badgeCount checks setAppBadge's contents as the Badging API does
+* ([EnforceRange] unsigned long long): undefined is a flag (-1), a
+* fraction is cut off, and NaN, infinities and negative numbers are a
+* TypeError. 0 clears the badge. Experimental.
+*/
+function badgeCount(contents) {
+	if (contents === void 0) return -1;
+	const n = Number(contents);
+	if (!Number.isFinite(n) || n < 0 || n > Number.MAX_SAFE_INTEGER) throw new TypeError(`setAppBadge: ${String(contents)} is not a count (a whole number from 0)`);
+	return Math.trunc(n);
+}
+async function setAppBadge(contents) {
+	const count = badgeCount(contents);
+	if (permission() !== "granted") throw domError("NotAllowedError", "The badge needs the notification permission: ask with Notification.requestPermission()");
+	const a = await ask("notify.badge", { count });
+	if (a.error) throw failure(a);
+}
+{
+	const nav = g.navigator ??= {};
+	nav.setAppBadge = setAppBadge;
+	nav.clearAppBadge = () => setAppBadge(0);
+}
 var listeners$1 = /* @__PURE__ */ new Map();
 var unclaimed = [];
 var opener = null;
@@ -11672,16 +12824,47 @@ function messageData(text) {
 	};
 }
 function noop() {}
+/** A waitUntil that collects the promises the host waits for. */
+function waiter() {
+	const waits = [];
+	return {
+		waitUntil(p) {
+			waits.push(p);
+		},
+		settled: () => Promise.allSettled(waits)
+	};
+}
+/** done tells the host that the listeners it waits for (wait) are done. */
+function done(wait, w) {
+	if (!wait) return;
+	w.settled().then(() => record([
+		21,
+		0,
+		"notify.done",
+		JSON.stringify({ wait })
+	]));
+}
+var unclaimedPushes = [];
 /** Delivers what happened to a notification (JSON, from the host's tick). Experimental. */
 function notify(body) {
 	const n = JSON.parse(body);
 	if (n.kind === "push") {
-		emit("push", {
+		const w = waiter();
+		const e = {
 			type: "push",
 			data: n.payload ? messageData(n.payload) : null,
 			shown: !!n.shown,
-			waitUntil: noop
-		});
+			waitUntil: w.waitUntil
+		};
+		if (!emit("push", e) && n.wait) {
+			unclaimedPushes = [...unclaimedPushes.slice(-4), {
+				e,
+				wait: n.wait,
+				w
+			}];
+			return;
+		}
+		done(n.wait, w);
 		return;
 	}
 	if (n.kind === "pushsubscriptionchange") {
@@ -11698,9 +12881,12 @@ function notify(body) {
 	let prevented = false;
 	const mine = n.id ? shown.get(n.id) : void 0;
 	if (mine) {
-		if (mine._fire("click").defaultPrevented) prevented = true;
+		if (!n.action) {
+			if (mine._fire("click").defaultPrevented) prevented = true;
+		}
 		shown.delete(mine._id);
 	}
+	const w = waiter();
 	const e = {
 		type: "notificationclick",
 		notification: {
@@ -11710,6 +12896,7 @@ function notify(body) {
 			data
 		},
 		action: n.action ?? "",
+		reply: typeof n.reply === "string" ? n.reply : null,
 		url: n.url || dataURL(data),
 		get defaultPrevented() {
 			return prevented;
@@ -11717,10 +12904,15 @@ function notify(body) {
 		preventDefault() {
 			prevented = true;
 		},
-		waitUntil: noop
+		waitUntil: w.waitUntil
 	};
-	if (!emit("notificationclick", e)) unclaimed = [...unclaimed.slice(-4), e];
-	if (!prevented && e.url && opener) try {
+	if (!emit("notificationclick", e)) unclaimed = [...unclaimed.slice(-4), {
+		e,
+		wait: n.wait,
+		w
+	}];
+	else done(n.wait, w);
+	if (!prevented && e.url && opener && !n.wait) try {
 		opener(e.url);
 	} catch (err) {
 		console.error(err);
@@ -11738,10 +12930,27 @@ function on(type, listener) {
 		const taps = unclaimed;
 		unclaimed = [];
 		setTimeout(() => {
-			for (const t of taps) try {
-				wrapped(t);
-			} catch (err) {
-				console.error(err);
+			for (const t of taps) {
+				try {
+					wrapped(t.e);
+				} catch (err) {
+					console.error(err);
+				}
+				done(t.wait, t.w);
+			}
+		}, 0);
+	}
+	if (type === "push" && unclaimedPushes.length) {
+		const pushes = unclaimedPushes;
+		unclaimedPushes = [];
+		setTimeout(() => {
+			for (const p of pushes) {
+				try {
+					wrapped(p.e);
+				} catch (err) {
+					console.error(err);
+				}
+				done(p.wait, p.w);
 			}
 		}, 0);
 	}
@@ -11772,6 +12981,9 @@ var notifications = {
 			tag: n.tag === void 0 ? "" : String(n.tag),
 			data,
 			url: dataURL(n.data) ?? "",
+			actions: normalizeActions(n.actions),
+			image: imageURL(n.image),
+			icon: imageURL(n.icon),
 			at
 		});
 		if (a.error) throw failure(a);
@@ -11784,6 +12996,16 @@ var notifications = {
 	async cancel(tag) {
 		const a = await ask("notify.cancel", { tag: tag === void 0 ? "" : String(tag) });
 		if (a.error) throw failure(a);
+	},
+	async canScheduleExact() {
+		const a = await ask("notify.exact");
+		if (a.error) throw failure(a);
+		return a.value === true;
+	},
+	async requestScheduleExact() {
+		const a = await ask("notify.requestExact");
+		if (a.error) throw failure(a);
+		return a.value === true;
 	}
 };
 function b64url(bytes) {
@@ -11938,18 +13160,27 @@ function nativeModule(name) {
 // ../../packages/tern/dist/native/index.js
 init_timers();
 init_web();
+init_links();
 init_index_client();
 init_renderer();
+init_pages();
 init_router_svelte();
 function deliver(events) {
 	for (const e of JSON.parse(events)) try {
 		if (e.k === "timer") fireTimer(e.id);
 		else if (e.k === "http") settleFetch(e);
+		else if (e.k === "page") settlePage(e);
 		else if (e.k === "device") settleDevice(e.id, e.body);
 		else if (e.k === "online") setOnline(e.body === "true");
 		else if (e.k === "media") mediaChanged();
 		else if (e.k === "module.event") moduleEvent(e.body);
 		else if (e.k === "notify") notify(e.body);
+		else if (e.k === "open") opened(e.body);
+		else if (e.k === "resize" || e.k === "intersect") observed(e.id, e.body);
+		else if (e.k === "scroll") {
+			if (e.id) scrolled(e.id);
+			else windowScrolled();
+		}
 	} catch (err) {
 		console.error(err);
 	}
@@ -11973,18 +13204,18 @@ function createNativeApp(App, options = {}) {
 		mount(props) {
 			const root = renderer.createElement(options.root ?? "body");
 			screenRoot(root, true);
-			inst = mount(App, {
-				target: root,
-				renderer,
-				props: props ? JSON.parse(props) : {}
-			});
-			flushSync();
 			record([
 				11,
 				1,
 				root.id,
 				""
 			]);
+			inst = mount(App, {
+				target: root,
+				renderer,
+				props: props ? JSON.parse(props) : {}
+			});
+			flushSync();
 			return JSON.stringify({
 				root: root.id,
 				ops: drain()
@@ -12098,6 +13329,7 @@ function pan(node, handler) {
 }
 // ../../packages/tern/dist/native/device.js
 init_renderer();
+init_timers();
 /** Haptic feedback, played by the host (see @ternkit/tern/device). */
 var haptics = {
 	impact(style = "medium") {
@@ -12124,6 +13356,18 @@ var haptics = {
 };
 /** Secure storage: the Keychain, the Android Keystore (see @ternkit/tern/device). */
 var secureStorage = nativeModule("secureStorage");
+/** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */
+var crashes = {
+	async pending() {
+		const json = host("crash", "list");
+		return typeof json === "string" ? JSON.parse(json) : [];
+	},
+	async remove(id) {
+		host("crash", "remove", String(id));
+	}
+};
+// src/photo.js
+var photo = "data:image/jpeg;base64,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xOe6/lVKaK5kT0VGJkPfH1p4IPQg1SaY9BaKSimMWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWiko6UALRTDKg/iz9KYZx2X86ltIV0TUVWMznuB+FMJJ6kn61LmieZFuiiitDQKKKKACiiigAooooAKKKKACiiigAooooAKKQso6kD8aaZkHcn8KV0hXQ+ioTP/dX86aZnPfH0qXNC50WKaZEH8Q/CqxJPUk0lS6hPOTm4HZSfrTDO57gfSo6KlyZLkxSxPUk/WkooqSQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKOlFFADxK4/iz9aeLg91/KoaKpSaKUmiyJkPfH1p4IPQ5qnRVKbK52XKKqiRx/Efxp4nPdQfpVKaGponoqMTqeuRThIh/iFVdFXQ6iiimMKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiikLqOrAUALRUZmQep+gppnPZfzqXJC5kTUE4GScVWMrnvj6U0kk5JzUuaJcywZUHfP0phuP7q/nUNFS5slzY8yue+PpTSSTknNJRUttk3uFFFFIQUUUUATC4OOV/WlE645BqCir52VzssCdT6il85P736VWoo52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736U3z19DUFFHOw52TG454X9aQzt2AqKilzMXMyQzOT1x+FMLMRgsT+NJRSuxXYUUUUhBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAoJHQkU4SuP4jTKKd2O5L57+gpftH+z+tQ0U+Zj5mT+evoaUTIe+PwqvRT52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736UGZAOufwqtRRzsOdk/nr6Gk+0f7P61DRRzsOdkvnt6Cm+a/wDeplFLmZPMxSSepJ+tJRRUiCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z";
 // src/App.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -12347,11 +13591,25 @@ var root_5 = /* @__PURE__ */ from_tree([[
 	]
 ]]);
 var root_6 = /* @__PURE__ */ from_tree([[
+	"p",
+	{ class: "sub svelte-1n46o8q" },
+	" "
+]]);
+var root_7 = /* @__PURE__ */ from_tree([[
+	"div",
+	{ class: "buttons svelte-1n46o8q" },
+	[
+		"button",
+		{ class: "action quiet svelte-1n46o8q" },
+		"Berichte löschen"
+	]
+]]);
+var root_8 = /* @__PURE__ */ from_tree([[
 	"button",
 	{ class: "action quiet svelte-1n46o8q" },
 	"Hochladen"
 ]]);
-var root_7 = /* @__PURE__ */ from_tree([
+var root_9 = /* @__PURE__ */ from_tree([
 	["img", {
 		class: "photo svelte-1n46o8q",
 		width: "320",
@@ -12366,14 +13624,43 @@ var root_7 = /* @__PURE__ */ from_tree([
 	" ",
 	,
 ], 1);
-var root_8 = /* @__PURE__ */ from_tree([[
+var root_10 = /* @__PURE__ */ from_tree([[
+	"div",
+	{ class: "buttons svelte-1n46o8q" },
+	[
+		"button",
+		{ class: "action quiet svelte-1n46o8q" },
+		"Pünktlich erlauben"
+	]
+]]);
+var root_11 = /* @__PURE__ */ from_tree([[
 	"p",
 	{ class: "note token svelte-1n46o8q" },
 	" "
 ]]);
-var root_9 = /* @__PURE__ */ from_tree([[
+var root_12 = /* @__PURE__ */ from_tree([[
 	"main",
 	{ class: "scroll device svelte-1n46o8q" },
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
+			"Absturzberichte"
+		],
+		" ",
+		[
+			"p",
+			{ class: "value svelte-1n46o8q" },
+			" "
+		],
+		" ",
+		,
+		" ",
+		,
+	],
+	" ",
 	[
 		"section",
 		{ class: "card svelte-1n46o8q" },
@@ -12589,6 +13876,32 @@ var root_9 = /* @__PURE__ */ from_tree([[
 		[
 			"h2",
 			{ class: "svelte-1n46o8q" },
+			"Zufall"
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Zufall prüfen"
+			]
+		],
+		" ",
+		[
+			"p",
+			{ class: "note svelte-1n46o8q" },
+			" "
+		]
+	],
+	" ",
+	[
+		"section",
+		{ class: "card svelte-1n46o8q" },
+		[
+			"h2",
+			{ class: "svelte-1n46o8q" },
 			"Mitteilungen"
 		],
 		" ",
@@ -12617,8 +13930,48 @@ var root_9 = /* @__PURE__ */ from_tree([[
 				"button",
 				{ class: "action quiet svelte-1n46o8q" },
 				"In 5 s"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"In 2 min"
 			]
 		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Mit Knöpfen"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Mit Bild"
+			]
+		],
+		" ",
+		[
+			"div",
+			{ class: "buttons svelte-1n46o8q" },
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Badge +1"
+			],
+			" ",
+			[
+				"button",
+				{ class: "action quiet svelte-1n46o8q" },
+				"Badge löschen"
+			]
+		],
+		" ",
+		,
 		" ",
 		[
 			"div",
@@ -12677,7 +14030,7 @@ var root_9 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_10 = /* @__PURE__ */ from_tree([[
+var root_13 = /* @__PURE__ */ from_tree([[
 	"div",
 	null,
 	["input", {
@@ -12697,7 +14050,7 @@ var root_10 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_11 = /* @__PURE__ */ from_tree([
+var root_14 = /* @__PURE__ */ from_tree([
 	[
 		"div",
 		{ class: "bar svelte-1n46o8q" },
@@ -12715,7 +14068,7 @@ var root_11 = /* @__PURE__ */ from_tree([
 	" ",
 	["main", { class: "scroll rows svelte-1n46o8q" }]
 ], 1);
-var root_12 = /* @__PURE__ */ from_tree([[
+var root_15 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "app svelte-1n46o8q" },
 	[
@@ -12906,13 +14259,13 @@ function App($$anchor, $$props) {
 		}
 		let photoInput = /* @__PURE__ */ state$1(void 0);
 		let cameraInput = /* @__PURE__ */ state$1(void 0);
-		let photo = /* @__PURE__ */ state$1(null);
+		let photo$1 = /* @__PURE__ */ state$1(null);
 		let uploadNote = /* @__PURE__ */ state$1("");
 		function picked(e) {
 			const file = e.currentTarget.files?.[0];
 			if (!file) return;
-			if (get(photo)) URL.revokeObjectURL(get(photo).url);
-			set(photo, {
+			if (get(photo$1)) URL.revokeObjectURL(get(photo$1).url);
+			set(photo$1, {
 				file,
 				url: URL.createObjectURL(file),
 				name: file.name,
@@ -12922,7 +14275,7 @@ function App($$anchor, $$props) {
 		}
 		async function send() {
 			const body = new FormData();
-			body.append("photo", get(photo).file);
+			body.append("photo", get(photo$1).file);
 			set(uploadNote, "Lädt hoch …");
 			try {
 				const res = await fetch(upload(), {
@@ -12970,6 +14323,26 @@ function App($$anchor, $$props) {
 			}
 		}
 		user_effect(() => secureStorage.on("change", (c) => set(lastChange, `${c.op} ${c.key}`.trim(), true)));
+		let randomNote = /* @__PURE__ */ state$1("");
+		function random() {
+			const uuid = crypto.randomUUID();
+			const a = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16));
+			const b = crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16));
+			const errorName = (f) => {
+				try {
+					f();
+					return "kein Fehler";
+				} catch (e) {
+					return e.name;
+				}
+			};
+			set(randomNote, [
+				/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuid) ? "UUID v4 ✓" : `UUID? ${uuid}`,
+				a.join() !== b.join() ? "16 Bytes ✓" : "16 Bytes gleich",
+				errorName(() => crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(65537))),
+				errorName(() => crypto.getRandomValues(/* @__PURE__ */ new Float64Array(2)))
+			].join(" · "), true);
+		}
 		const battery = nativeModule("battery");
 		let power = /* @__PURE__ */ state$1(null);
 		let powerNote = /* @__PURE__ */ state$1("");
@@ -13011,16 +14384,53 @@ function App($$anchor, $$props) {
 			n.onerror = () => set(notifyNote, "Nicht erlaubt");
 			n.onshow = () => set(notifyNote, "Gezeigt");
 		}
-		async function notifyLater() {
+		function notifyActions() {
+			new Notification("Neue Nachricht", {
+				body: "Kommst du heute zum Treffen?",
+				tag: "chat",
+				data: { tab: "device" },
+				actions: [{
+					action: "done",
+					title: "Erledigt"
+				}, {
+					action: "reply",
+					title: "Antworten",
+					type: "text",
+					placeholder: "Nachricht"
+				}]
+			});
+		}
+		function notifyImage() {
+			new Notification("Ausflug", {
+				body: "Die Fotos vom Wochenende sind da",
+				tag: "photo",
+				image: photo,
+				icon: photo,
+				data: { tab: "device" }
+			});
+		}
+		let badge = /* @__PURE__ */ state$1(0);
+		async function setBadge(n) {
 			try {
+				if (n > 0) await navigator.setAppBadge(n);
+				else await navigator.clearAppBadge();
+				set(badge, n, true);
+				set(notifyNote, n > 0 ? `Badge ${n}` : "Badge gelöscht", true);
+			} catch (e) {
+				set(notifyNote, `${e.name}: ${e.message}`);
+			}
+		}
+		async function notifyLater(seconds = 5) {
+			try {
+				const body = seconds < 60 ? `${seconds} Sekunden sind um` : `${seconds / 60} Minuten sind um`;
 				await notifications.schedule({
-					at: Date.now() + 5e3,
+					at: Date.now() + seconds * 1e3,
 					title: "Erinnerung",
-					body: "Fünf Sekunden sind um",
-					tag: "later",
+					body,
+					tag: `later-${seconds}`,
 					data: { tab: "device" }
 				});
-				set(notifyNote, "In 5 s");
+				set(notifyNote, seconds < 60 ? `In ${seconds} s` : `In ${seconds / 60} min`, true);
 			} catch (e) {
 				set(notifyNote, e.name === "NotSupportedError" ? "Nur in der App" : `${e.name}: ${e.message}`, true);
 			}
@@ -13038,6 +14448,17 @@ function App($$anchor, $$props) {
 		}
 		const token = /* @__PURE__ */ user_derived(() => (get(endpoint).includes("/3/device/") ? get(endpoint).slice(get(endpoint).lastIndexOf("/") + 1) : get(endpoint)).match(/.{1,16}/g)?.join(" ") ?? "");
 		user_effect(() => notifications.on("notificationclick", (e) => {
+			if (e.action) {
+				const what = e.reply !== null ? `Antwort „${e.reply}“` : `Aktion ${e.action}`;
+				localStorage.setItem("lastAction", what);
+				set(notifyNote, what, true);
+				new Notification("Erledigt", {
+					body: `${what} angekommen`,
+					tag: "action-done",
+					silent: true
+				});
+				return;
+			}
 			const to = e.notification.data?.tab;
 			if ([
 				"todos",
@@ -13047,9 +14468,43 @@ function App($$anchor, $$props) {
 			].includes(to)) set(tab, to, true);
 			set(notifyNote, `Getippt: ${e.notification.title}`);
 		}));
-		user_effect(() => notifications.on("push", (e) => set(notifyNote, `Push: ${e.data?.json().title ?? "(ohne Titel)"}`)));
+		user_effect(() => {
+			const last = localStorage.getItem("lastAction");
+			if (last && !get(notifyNote)) set(notifyNote, `Zuletzt: ${last}`);
+		});
+		user_effect(() => notifications.on("push", (e) => {
+			const msg = e.data?.json() ?? {};
+			const what = msg.title ?? `Daten ${JSON.stringify(msg.data ?? {})}`;
+			localStorage.setItem("lastAction", `Push: ${what}`);
+			set(notifyNote, `Push: ${what}`);
+			if (!e.shown && Notification.permission === "granted") e.waitUntil(new Promise((done) => setTimeout(done, 1500)).then(() => {
+				new Notification("Im Hintergrund", {
+					body: `Push angekommen: ${what}`,
+					tag: "background-push",
+					silent: true
+				});
+			}));
+		}));
 		user_effect(() => {
 			if (get(tab) === "device" && hasNotifications) set(permission, Notification.permission, true);
+		});
+		let exact = /* @__PURE__ */ state$1(null);
+		user_effect(() => {
+			if (get(tab) === "device") notifications.canScheduleExact().then((v) => set(exact, v, true));
+		});
+		async function allowExact() {
+			set(exact, await notifications.requestScheduleExact(), true);
+		}
+		let crashReports = /* @__PURE__ */ state$1(proxy([]));
+		async function loadCrashes() {
+			set(crashReports, await crashes.pending(), true);
+		}
+		async function clearCrashes() {
+			for (const r of get(crashReports)) await crashes.remove(r.id);
+			await loadCrashes();
+		}
+		user_effect(() => {
+			if (get(tab) === "device") loadCrashes();
 		});
 		let drag = /* @__PURE__ */ state$1(proxy({
 			x: 0,
@@ -13075,7 +14530,7 @@ function App($$anchor, $$props) {
 			}, true);
 			haptics.impact("light");
 		}
-		var div = root_12();
+		var div = root_15();
 		var header = child(div);
 		var h1 = child(header);
 		var text_1 = only_child(h1, true);
@@ -13245,202 +14700,258 @@ function App($$anchor, $$props) {
 			});
 			append($$anchor, main_1);
 		};
-		var consequent_6 = ($$anchor) => {
-			var main_2 = root_9();
+		var consequent_8 = ($$anchor) => {
+			var main_2 = root_12();
 			var section = child(main_2);
 			var p_3 = sibling(child(section), 2);
-			var text_12 = only_child(p_3, true);
-			var div_4 = sibling(p_3, 2);
-			var button_13 = child(div_4);
-			var button_14 = sibling(button_13, 2);
-			var text_13 = only_child(button_14, true);
-			reset(div_4);
+			var text_12 = only_child(p_3);
+			var node_3 = sibling(p_3, 2);
+			each(node_3, 17, () => get(crashReports), (r) => r.id, ($$anchor, r) => {
+				var p_4 = root_6();
+				var text_13 = only_child(p_4);
+				template_effect(() => set_text(text_13, `${get(r).kind ?? ""}: ${get(r).message ?? ""}`));
+				append($$anchor, p_4);
+			});
+			var node_4 = sibling(node_3, 2);
+			var consequent_3 = ($$anchor) => {
+				var div_4 = root_7();
+				event("click", only_child(div_4), clearCrashes);
+				append($$anchor, div_4);
+			};
+			if_block(node_4, ($$render) => {
+				if (get(crashReports).length) $$render(consequent_3);
+			});
 			reset(section);
 			var section_1 = sibling(section, 2);
-			var input_5 = sibling(child(section_1), 2);
-			remove_input_defaults(input_5);
-			var div_5 = sibling(input_5, 2);
-			var button_15 = child(div_5);
-			var button_16 = sibling(button_15, 2);
-			var text_14 = only_child(sibling(button_16, 2), true);
+			var p_5 = sibling(child(section_1), 2);
+			var text_14 = only_child(p_5, true);
+			var div_5 = sibling(p_5, 2);
+			var button_14 = child(div_5);
+			var button_15 = sibling(button_14, 2);
+			var text_15 = only_child(button_15, true);
 			reset(div_5);
 			reset(section_1);
 			var section_2 = sibling(section_1, 2);
-			var div_6 = sibling(child(section_2), 2);
-			var button_17 = child(div_6);
-			var text_15 = only_child(sibling(button_17, 2), true);
+			var input_5 = sibling(child(section_2), 2);
+			remove_input_defaults(input_5);
+			var div_6 = sibling(input_5, 2);
+			var button_16 = child(div_6);
+			var button_17 = sibling(button_16, 2);
+			var text_16 = only_child(sibling(button_17, 2), true);
 			reset(div_6);
 			reset(section_2);
 			var section_3 = sibling(section_2, 2);
-			var input_6 = sibling(child(section_3), 2);
+			var div_7 = sibling(child(section_3), 2);
+			var button_18 = child(div_7);
+			var text_17 = only_child(sibling(button_18, 2), true);
+			reset(div_7);
+			reset(section_3);
+			var section_4 = sibling(section_3, 2);
+			var input_6 = sibling(child(section_4), 2);
 			bind_this(input_6, ($$value) => set(photoInput, $$value), () => get(photoInput));
 			var input_7 = sibling(input_6, 2);
 			bind_this(input_7, ($$value) => set(cameraInput, $$value), () => get(cameraInput));
-			var div_7 = sibling(input_7, 2);
-			var button_18 = child(div_7);
-			var button_19 = sibling(button_18, 2);
-			reset(div_7);
-			var node_3 = sibling(div_7, 2);
-			var consequent_4 = ($$anchor) => {
-				var fragment = root_7();
+			var div_8 = sibling(input_7, 2);
+			var button_19 = child(div_8);
+			var button_20 = sibling(button_19, 2);
+			reset(div_8);
+			var node_5 = sibling(div_8, 2);
+			var consequent_5 = ($$anchor) => {
+				var fragment = root_9();
 				var img = first_child(fragment);
-				var p_4 = sibling(img, 2);
-				var text_16 = only_child(p_4);
-				var node_4 = sibling(p_4, 2);
-				var consequent_3 = ($$anchor) => {
-					var button_20 = root_6();
-					event("click", button_20, send);
-					append($$anchor, button_20);
+				var p_6 = sibling(img, 2);
+				var text_18 = only_child(p_6);
+				var node_6 = sibling(p_6, 2);
+				var consequent_4 = ($$anchor) => {
+					var button_21 = root_8();
+					event("click", button_21, send);
+					append($$anchor, button_21);
 				};
-				if_block(node_4, ($$render) => {
-					if (upload()) $$render(consequent_3);
+				if_block(node_6, ($$render) => {
+					if (upload()) $$render(consequent_4);
 				});
 				template_effect(() => {
-					set_attribute(img, "src", get(photo).url);
-					set_attribute(img, "alt", get(photo).name);
-					set_text(text_16, `${get(photo).name ?? ""} · ${get(photo).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
+					set_attribute(img, "src", get(photo$1).url);
+					set_attribute(img, "alt", get(photo$1).name);
+					set_text(text_18, `${get(photo$1).name ?? ""} · ${get(photo$1).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
 				});
 				append($$anchor, fragment);
 			};
-			if_block(node_3, ($$render) => {
-				if (get(photo)) $$render(consequent_4);
+			if_block(node_5, ($$render) => {
+				if (get(photo$1)) $$render(consequent_5);
 			});
-			reset(section_3);
-			var section_4 = sibling(section_3, 2);
-			var div_8 = sibling(child(section_4), 2);
-			var span_5 = child(div_8);
-			var text_17 = only_child(span_5, true);
-			var button_21 = sibling(span_5, 2);
-			var button_22 = sibling(button_21, 2);
-			reset(div_8);
 			reset(section_4);
 			var section_5 = sibling(section_4, 2);
 			var div_9 = sibling(child(section_5), 2);
-			var input_8 = child(div_9);
-			remove_input_defaults(input_8);
+			var span_5 = child(div_9);
+			var text_19 = only_child(span_5, true);
+			var button_22 = sibling(span_5, 2);
+			var button_23 = sibling(button_22, 2);
 			reset(div_9);
-			var div_10 = sibling(div_9, 2);
-			var button_23 = child(div_10);
-			var button_24 = sibling(button_23, 2);
-			var button_25 = sibling(button_24, 2);
-			reset(div_10);
-			var text_18 = only_child(sibling(div_10, 2));
 			reset(section_5);
 			var section_6 = sibling(section_5, 2);
-			var p_6 = sibling(child(section_6), 2);
-			var text_19 = only_child(p_6);
-			var div_11 = sibling(p_6, 2);
-			var button_26 = child(div_11);
-			var button_27 = sibling(button_26, 2);
-			var button_28 = sibling(button_27, 2);
+			var div_10 = sibling(child(section_6), 2);
+			var input_8 = child(div_10);
+			remove_input_defaults(input_8);
+			reset(div_10);
+			var div_11 = sibling(div_10, 2);
+			var button_24 = child(div_11);
+			var button_25 = sibling(button_24, 2);
+			var button_26 = sibling(button_25, 2);
 			reset(div_11);
-			var div_12 = sibling(div_11, 2);
-			var button_29 = only_child(div_12);
-			var node_5 = sibling(div_12, 2);
-			var consequent_5 = ($$anchor) => {
-				var p_7 = root_8();
-				var text_20 = only_child(p_7, true);
-				template_effect(() => set_text(text_20, get(token)));
-				append($$anchor, p_7);
-			};
-			if_block(node_5, ($$render) => {
-				if (get(token)) $$render(consequent_5);
-			});
-			var text_21 = only_child(sibling(node_5, 2), true);
+			var text_20 = only_child(sibling(div_11, 2));
 			reset(section_6);
 			var section_7 = sibling(section_6, 2);
-			var div_13 = sibling(child(section_7), 2);
-			var span_6 = child(div_13);
-			var text_22 = only_child(span_6, true);
-			var button_30 = sibling(span_6, 2);
-			reset(div_13);
-			var text_23 = only_child(sibling(div_13, 2), true);
+			var div_12 = sibling(child(section_7), 2);
+			var button_27 = only_child(div_12);
+			var text_21 = only_child(sibling(div_12, 2), true);
 			reset(section_7);
-			var text_24 = only_child(sibling(section_7, 2));
+			var section_8 = sibling(section_7, 2);
+			var p_9 = sibling(child(section_8), 2);
+			var text_22 = only_child(p_9);
+			var div_13 = sibling(p_9, 2);
+			var button_28 = child(div_13);
+			var button_29 = sibling(button_28, 2);
+			var button_30 = sibling(button_29, 2);
+			var button_31 = sibling(button_30, 2);
+			reset(div_13);
+			var div_14 = sibling(div_13, 2);
+			var button_32 = child(div_14);
+			var button_33 = sibling(button_32, 2);
+			reset(div_14);
+			var div_15 = sibling(div_14, 2);
+			var button_34 = child(div_15);
+			var button_35 = sibling(button_34, 2);
+			reset(div_15);
+			var node_7 = sibling(div_15, 2);
+			var consequent_6 = ($$anchor) => {
+				var div_16 = root_10();
+				event("click", only_child(div_16), allowExact);
+				append($$anchor, div_16);
+			};
+			if_block(node_7, ($$render) => {
+				if (get(exact) === false && notifications.available) $$render(consequent_6);
+			});
+			var div_17 = sibling(node_7, 2);
+			var button_37 = only_child(div_17);
+			var node_8 = sibling(div_17, 2);
+			var consequent_7 = ($$anchor) => {
+				var p_10 = root_11();
+				var text_23 = only_child(p_10, true);
+				template_effect(() => set_text(text_23, get(token)));
+				append($$anchor, p_10);
+			};
+			if_block(node_8, ($$render) => {
+				if (get(token)) $$render(consequent_7);
+			});
+			var text_24 = only_child(sibling(node_8, 2), true);
+			reset(section_8);
+			var section_9 = sibling(section_8, 2);
+			var div_18 = sibling(child(section_9), 2);
+			var span_6 = child(div_18);
+			var text_25 = only_child(span_6, true);
+			var button_38 = sibling(span_6, 2);
+			reset(div_18);
+			var text_26 = only_child(sibling(div_18, 2), true);
+			reset(section_9);
+			var text_27 = only_child(sibling(section_9, 2));
 			reset(main_2);
 			template_effect(($0) => {
-				set_text(text_12, get(where) || "–");
-				set_text(text_13, get(watchId) === null ? "Verfolgen" : "Stopp");
+				set_text(text_12, `${get(crashReports).length ?? ""} gespeichert`);
+				set_text(text_14, get(where) || "–");
+				set_text(text_15, get(watchId) === null ? "Verfolgen" : "Stopp");
 				set_value(input_5, get(clip));
-				set_text(text_14, get(clipNote));
-				set_attribute(button_17, "disabled", $0);
-				set_text(text_15, get(shareNote));
-				set_text(text_17, get(count));
+				set_text(text_16, get(clipNote));
+				set_attribute(button_18, "disabled", $0);
+				set_text(text_17, get(shareNote));
+				set_text(text_19, get(count));
 				set_value(input_8, get(secret));
-				set_text(text_18, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
-				set_text(text_19, `Berechtigung: ${{
+				set_text(text_20, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
+				set_text(text_21, get(randomNote));
+				set_text(text_22, `Berechtigung: ${{
 					granted: "erlaubt",
 					denied: "abgelehnt",
 					default: "nicht gefragt",
 					unsupported: "nicht verfügbar"
-				}[get(permission)] ?? ""}`);
-				set_attribute(button_26, "disabled", get(permission) !== "default");
-				set_attribute(button_27, "disabled", get(permission) !== "granted");
-				set_attribute(button_28, "disabled", get(permission) !== "granted");
-				set_text(text_21, get(notifyNote));
-				set_text(text_22, get(powerText));
-				set_text(text_23, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
-				set_text(text_24, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
+				}[get(permission)] ?? ""}${get(exact) === null ? "" : get(exact) ? " · pünktlich" : " · ungefähr pünktlich"}`);
+				set_attribute(button_28, "disabled", get(permission) !== "default");
+				set_attribute(button_29, "disabled", get(permission) !== "granted");
+				set_attribute(button_30, "disabled", get(permission) !== "granted");
+				set_attribute(button_31, "disabled", get(permission) !== "granted");
+				set_attribute(button_32, "disabled", get(permission) !== "granted");
+				set_attribute(button_33, "disabled", get(permission) !== "granted");
+				set_attribute(button_34, "disabled", get(permission) !== "granted");
+				set_attribute(button_35, "disabled", get(permission) !== "granted" || get(badge) === 0);
+				set_text(text_24, get(notifyNote));
+				set_text(text_25, get(powerText));
+				set_text(text_26, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
+				set_text(text_27, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
 			}, [() => !navigator.canShare?.(shareData)]);
-			event("click", button_13, locate);
-			event("click", button_14, follow);
+			event("click", button_14, locate);
+			event("click", button_15, follow);
 			event("input", input_5, (__tern_e) => {
 				set(clip, __tern_e.target.value, true);
 			});
-			event("click", button_15, copy);
-			event("click", button_16, paste);
-			event("click", button_17, shareIt);
+			event("click", button_16, copy);
+			event("click", button_17, paste);
+			event("click", button_18, shareIt);
 			event("change", input_6, picked);
 			event("change", input_7, picked);
-			event("click", button_18, () => get(photoInput).click());
-			event("click", button_19, () => get(cameraInput).click());
-			event("click", button_21, () => bump(1));
-			event("click", button_22, () => bump(0));
+			event("click", button_19, () => get(photoInput).click());
+			event("click", button_20, () => get(cameraInput).click());
+			event("click", button_22, () => bump(1));
+			event("click", button_23, () => bump(0));
 			event("input", input_8, (__tern_e) => {
 				set(secret, __tern_e.target.value, true);
 			});
-			event("click", button_23, () => secure("set"));
-			event("click", button_24, () => secure("get"));
-			event("click", button_25, () => secure("remove"));
-			event("click", button_26, allow);
-			event("click", button_27, notifyNow);
-			event("click", button_28, notifyLater);
-			event("click", button_29, subscribe);
-			event("click", button_30, readPower);
+			event("click", button_24, () => secure("set"));
+			event("click", button_25, () => secure("get"));
+			event("click", button_26, () => secure("remove"));
+			event("click", button_27, random);
+			event("click", button_28, allow);
+			event("click", button_29, notifyNow);
+			event("click", button_30, () => notifyLater(5));
+			event("click", button_31, () => notifyLater(120));
+			event("click", button_32, notifyActions);
+			event("click", button_33, notifyImage);
+			event("click", button_34, () => setBadge(get(badge) + 1));
+			event("click", button_35, () => setBadge(0));
+			event("click", button_37, subscribe);
+			event("click", button_38, readPower);
 			append($$anchor, main_2);
 		};
 		var alternate = ($$anchor) => {
-			var fragment_1 = root_11();
-			var div_14 = first_child(fragment_1);
-			var input_9 = child(div_14);
+			var fragment_1 = root_14();
+			var div_19 = first_child(fragment_1);
+			var input_9 = child(div_19);
 			remove_input_defaults(input_9);
-			var text_25 = only_child(sibling(input_9, 2));
-			reset(div_14);
-			var main_3 = sibling(div_14, 2);
-			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_2) => {
-				var div_15 = root_10();
+			var text_28 = only_child(sibling(input_9, 2));
+			reset(div_19);
+			var main_3 = sibling(div_19, 2);
+			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_3) => {
+				var div_20 = root_13();
 				let classes_7;
-				var input_10 = child(div_15);
+				var input_10 = child(div_20);
 				remove_input_defaults(input_10);
 				var span_8 = sibling(input_10, 2);
-				var text_26 = only_child(span_8, true);
-				var text_27 = only_child(sibling(span_8, 2));
-				reset(div_15);
+				var text_29 = only_child(span_8, true);
+				var text_30 = only_child(sibling(span_8, 2));
+				reset(div_20);
 				template_effect(() => {
-					classes_7 = set_class(div_15, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					classes_7 = set_class(div_20, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
 					set_checked(input_10, get(row).done);
-					set_text(text_26, get(row).title);
-					set_text(text_27, `#${get(row).id ?? ""}`);
+					set_text(text_29, get(row).title);
+					set_text(text_30, `#${get(row).id ?? ""}`);
 				});
 				event("change", input_10, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_15);
+				append($$anchor, div_20);
 			});
 			reset(main_3);
 			template_effect(() => {
 				set_value(input_9, get(note));
-				set_text(text_25, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_text(text_28, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
 			event("input", input_9, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
@@ -13450,7 +14961,7 @@ function App($$anchor, $$props) {
 		if_block(node, ($$render) => {
 			if (get(tab) === "todos") $$render(consequent_1);
 			else if (get(tab) === "form") $$render(consequent_2, 1);
-			else if (get(tab) === "device") $$render(consequent_6, 2);
+			else if (get(tab) === "device") $$render(consequent_8, 2);
 			else $$render(alternate, -1);
 		});
 		reset(div);

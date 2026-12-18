@@ -96,6 +96,10 @@ func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
 		})
 	}
 	if err == nil {
+		// crypto.getRandomValues' bytes, before the bundle runs.
+		err = vm.RegisterHostFunc("__tern_random", quickjs.HostFunc(mobile.Random))
+	}
+	if err == nil {
 		_, err = vm.Eval(prelude+call, quickjs.EvalGlobal)
 	}
 	if err != nil {

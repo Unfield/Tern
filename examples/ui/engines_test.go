@@ -23,7 +23,7 @@ import (
 //	go tool tern native bundle -o internal/nativebundle
 //	go test -tags nativebundle -run TestEnginesMatch .
 func TestEnginesMatch(t *testing.T) {
-	compiled := mobile.Options{Bundle: func() *js.Realm { return nativebundle.New(nil) }, CSS: nativebundle.CSS}
+	compiled := mobile.Options{Bundle: func() *js.Realm { return nativebundle.New(mobile.SetupRealm) }, CSS: nativebundle.CSS}
 	logs := map[string][]string{}
 	for _, eng := range []string{"go", "quickjs"} {
 		t.Run(eng, func(t *testing.T) {

@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: `crypto.getRandomValues()` and `crypto.randomUUID()` from Go's `crypto/rand`, in release builds and in `tern native dev`, also in a module's top-level code. See [Random values](docs/native/device-apis.md#random-values).
+
 ### Changed
+
+- `crypto.getRandomValues` in the server renderer and Tern Native throws `TypeMismatchError` for arrays that aren't integer typed arrays and `QuotaExceededError` above 65536 bytes, as browsers do, and never falls back to `Math.random`: without the engine's secure source it throws.
 
 - `TimePicker`: the hour and minute columns have no scrollbars; a fade at their edges shows there is more to scroll.
 

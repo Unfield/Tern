@@ -24,6 +24,8 @@ type Engine interface {
 // compiled package's New returns it.
 func RealmEngine(r *js.Realm) (Engine, error) {
 	e := &realmEngine{rt: r}
+	// For a realm made without SetupRealm: crypto works from now on.
+	SetupRealm(r)
 	err := e.catch(func() {
 		r.RunJobs()
 		if obj, ok := r.Global.Get("app").(*js.Object); ok {

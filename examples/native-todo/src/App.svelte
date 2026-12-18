@@ -212,6 +212,30 @@
 	}
 	$effect(() => secureStorage.on('change', (c) => (lastChange = `${c.op} ${c.key}`.trim())));
 
+	// crypto.getRandomValues and crypto.randomUUID: from the system's
+	// secure source, in the browser and natively. The card shows checks,
+	// not the values, so that every run shows the same.
+	let randomNote = $state('');
+	function random() {
+		const uuid = crypto.randomUUID();
+		const a = crypto.getRandomValues(new Uint8Array(16));
+		const b = crypto.getRandomValues(new Uint8Array(16));
+		const errorName = (f) => {
+			try {
+				f();
+				return 'kein Fehler';
+			} catch (e) {
+				return e.name;
+			}
+		};
+		randomNote = [
+			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuid) ? 'UUID v4 ✓' : `UUID? ${uuid}`,
+			a.join() !== b.join() ? '16 Bytes ✓' : '16 Bytes gleich',
+			errorName(() => crypto.getRandomValues(new Uint8Array(65537))),
+			errorName(() => crypto.getRandomValues(new Float64Array(2)))
+		].join(' · ');
+	}
+
 	const battery = nativeModule('battery');
 	let power = $state(null);
 	let powerNote = $state('');
@@ -528,6 +552,13 @@
 					<button class="action quiet" onclick={() => secure('remove')}>Löschen</button>
 				</div>
 				<p class="note">{secretNote}{lastChange ? ` · Ereignis: ${lastChange}` : ''}</p>
+			</section>
+			<section class="card">
+				<h2>Zufall</h2>
+				<div class="buttons">
+					<button class="action quiet" onclick={random}>Zufall prüfen</button>
+				</div>
+				<p class="note">{randomNote}</p>
 			</section>
 			<section class="card">
 				<h2>Mitteilungen</h2>

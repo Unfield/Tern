@@ -17,7 +17,7 @@ import (
 
 // Options are the app's mobile.Options, without a viewport.
 func Options() mobile.Options {
-	return mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS}
+	return mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS}
 }
 
 // New mounts the app in a viewport width by height points with props.

@@ -219,7 +219,7 @@ func TestDeviceAPIs(t *testing.T) {
 			// Sharing, dismissed.
 			h.tap("Teilen …")
 			sh := h.request("share")
-			if sh.Arg != `{"title":"Tern Native","text":"Svelte als native App, ohne Web View","url":"https://tern.land/"}` {
+			if sh.Arg != `{"title":"Tern Native","text":"Svelte als native App, ohne Web View","url":"https://tern.land/","files":[]}` {
 				t.Fatalf("share %s", sh.Arg)
 			}
 			h.answer(sh, `{"error":"AbortError","message":"dismissed"}`)
@@ -263,6 +263,12 @@ func TestDeviceAPIs(t *testing.T) {
 			}
 			if want := "photo=IMG_0001.jpg(image/jpeg, 3172 bytes)"; uploads[len(uploads)-1] != want {
 				t.Fatalf("uploaded %q, want %q", uploads[len(uploads)-1], want)
+			}
+
+			// crypto, from Go's crypto/rand in both engines.
+			h.tap("Zufall prüfen")
+			if s := screen(a); !strings.Contains(s, "UUID v4 ✓ · 16 Bytes ✓ · QuotaExceededError ·") || !strings.Contains(s, "TypeMismatchError") {
+				t.Fatalf("crypto: %s", s)
 			}
 
 			// localStorage: the counter survives a new app in the same

@@ -6,9 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: pages without a server. A page whose route has no `Load`, actions, layout load or restricting Access rule renders on the device, with `page.params`, `page.route` and `page.url` filled in and no request: offline, on the first start, and in an app with no server at all. `tern gen` writes the route table to `.tern/generated/native-routes.js`, which the native build passes to the router (`createNativeRouter(manifest, { routes })`). Pages that need the server ask it as before. See [Pages without a server](docs/native/navigation.md#pages-without-a-server).
+- Tern Native: `mobile.server` is optional for an app whose pages all render on the device; `tern native dev` then gives it no server. `tern native build` stops, and `tern native doctor` reports an error (rule `server`), when a page needs the server and none is set.
+- `examples/native-offline`: an app with pages and no server, run headless in the native router by its `TestNative` (in `make check-examples`).
+- Tern Native: `crypto.getRandomValues()` and `crypto.randomUUID()` from Go's `crypto/rand`, in release builds and in `tern native dev`, also in a module's top-level code. See [Random values](docs/native/device-apis.md#random-values).
+
 ### Changed
 
+- `crypto.getRandomValues` in the server renderer and Tern Native throws `TypeMismatchError` for arrays that aren't integer typed arrays and `QuotaExceededError` above 65536 bytes, as browsers do, and never falls back to `Math.random`: without the engine's secure source it throws.
 - `TimePicker`: the hour and minute columns have no scrollbars; a fade at their edges shows there is more to scroll.
+
+### Fixed
+
+- Compiled JavaScript (the server's native renderer and Tern Native release builds): `JSON.stringify` of a Proxy of an array, such as a Svelte `$state` array, wrote an object (`{"0":…}`) instead of an array. Saving a `$state` list to `localStorage` lost it as a list.
 
 ## [1.41.0] - 2026-12-18
 

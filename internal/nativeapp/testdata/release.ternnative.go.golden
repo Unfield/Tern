@@ -29,7 +29,7 @@ const props = "{\"a\":[1,2]}"
 // -TernServer launch argument overrides (SetServer).
 var server = ""
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(nil) }, CSS: bundle.CSS, AppName: "My Todos", Dir: "", CrashReports: ""})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: "My Todos", Dir: "", CrashReports: ""})
 
 var dataDir string
 

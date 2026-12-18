@@ -19,6 +19,10 @@
 // A tab's first page opens when the tab is first shown. A link to
 // another tab's page that isn't in the current stack shows that tab.
 //
+// A page that needs no server (no load, actions or Access rule of its
+// own or its layouts', as tern gen's native-routes.js says) renders on
+// the device, with no request: offline, and in an app without a server.
+//
 // Page data comes through the host's page cache (pages.ts): when the
 // server can't be reached, a page gets the data it had last, marked as
 // stale (page.stale), and a banner says so. The router loads it again
@@ -29,7 +33,7 @@ import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
 import NativeScreen from './Screen.svelte';
 import { setBase } from '../runtime/base.js';
-import { configureI18n, useLocale } from '../runtime/i18n.svelte.js';
+import { configureI18n, deviceLocale, useLocale } from '../runtime/i18n.svelte.js';
 import { runAfter, runBefore, runOn } from '../runtime/navigation.js';
 import { plan } from '../runtime/select.js';
 import { applyPayloadToPage, page, setNavigating } from '../runtime/state.svelte.js';
@@ -39,6 +43,7 @@ import { baseURL, resolve, setHere } from './web.js';
 import { postForm } from './forms.js';
 import { isUnreachable, loadPage } from './pages.js';
 import { linkTab } from './links.js';
+import { matchRoute, type NativeRoute } from './match.js';
 
 const MAX_REDIRECTS = 20;
 /** How long a preloadData result waits for the navigation that uses it, as on the web. */
@@ -68,6 +73,8 @@ export interface NativeTab {
 }
 
 let manifest: ClientManifest | null = null;
+/** Every route in matching order (native-routes.js), or null: then every page asks the server. */
+let routeTable: NativeRoute[] | null = null;
 let tabs: NativeTab[] = [];
 /** The stacks of screens, one for each tab (one without tabs), and the tab shown. */
 let stacks: Screen[][] = [[]];
@@ -104,6 +111,8 @@ export interface NativeRouterOptions {
 	tabs?: NativeTab[];
 	/** Whether a screen that shows cached data says so in a banner. Default: true. */
 	offlineBanner?: boolean;
+	/** Every route in matching order, from native-routes.js: pages without a server render on the device. */
+	routes?: NativeRoute[];
 }
 
 /**
@@ -111,8 +120,9 @@ export interface NativeRouterOptions {
  * (.tern/generated/manifest.js). The native build's default entry calls
  * it when the app has no src/native.js. Experimental.
  */
-export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: { offlineBanner?: boolean } = {}): void {
+export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: { offlineBanner?: boolean; routes?: NativeRoute[] } = {}): void {
 	manifest = m;
+	routeTable = Array.isArray(opts.routes) ? opts.routes : null;
 	banner = opts.offlineBanner !== false;
 	// Back online: a screen with stale data loads again.
 	(globalThis as { addEventListener?: (type: string, fn: () => void) => void }).addEventListener?.('online', () => {
@@ -353,8 +363,39 @@ export async function start(): Promise<void> {
 	throw new Error('Tern Native: start() is the web router; native apps start with startRouter');
 }
 
-/** Fetches a page's data from the server, or from the page cache when it can't be reached. */
+/** Whether the app has a server (mobile.server, or the host's -TernServer). */
+function hasServer(): boolean {
+	return baseURL() !== '';
+}
+
+/**
+ * The payload of a page that renders on the device, without its server:
+ * its route matched and needs no server. Null when the server has to
+ * answer. Without a server, a path no route matches is a 404, and a page
+ * that needs the server an error.
+ */
+function localPayload(url: URL): Payload | null {
+	if (!routeTable || !manifest) return null;
+	const base = manifest.base ?? '';
+	const path = url.pathname.slice(base.length) || '/';
+	const m = matchRoute(routeTable, path);
+	const server = hasServer();
+	if (!m) return server ? null : { type: 'error', status: 404, error: { message: 'Not Found' } };
+	if (server && (m.server || m.unsure)) return null;
+	if (m.server) return { type: 'error', status: 503, error: { message: "This page needs the app's server, and the app has none (mobile.server)" } };
+	const route = manifest.routes[m.id];
+	if (!route) return { type: 'error', status: 404, error: { message: 'Not a page' } };
+	const langs = (globalThis as { navigator?: { languages?: readonly string[] } }).navigator?.languages ?? [];
+	return { type: 'data', status: 200, route: m.id, params: m.params, nodes: [...route.layouts.map(() => null), null], locale: deviceLocale(langs) };
+}
+
+/**
+ * Fetches a page's data from the server, or from the page cache when it
+ * can't be reached; a page without a server renders without either.
+ */
 function fetchPayload(url: URL): Promise<Payload> {
+	const local = localPayload(url);
+	if (local) return Promise.resolve(local);
 	const path = url.pathname.replace(/\/$/, '');
 	return loadPage(`${url.origin}${path}/__data.json${url.search}`);
 }

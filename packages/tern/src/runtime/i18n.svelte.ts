@@ -64,6 +64,25 @@ export async function useLocale(locale: string | undefined): Promise<void> {
 	if (typeof document !== 'undefined') document.documentElement.lang = locale;
 }
 
+/**
+ * Tern Native, for a page rendered on the device without its server: the
+ * locale shown, else the first of the phone's languages the app has (by
+ * tag, then by language), else the default. Undefined without src/locales.
+ */
+export function deviceLocale(languages: readonly string[]): string | undefined {
+	if (!config) return undefined;
+	if (state.locale) return state.locale;
+	const have = config.locales?.length ? config.locales : [config.defaultLocale];
+	for (const l of languages) {
+		const exact = have.find((h) => h.toLowerCase() === l.toLowerCase());
+		if (exact) return exact;
+		const lang = l.split('-')[0]!.toLowerCase();
+		const near = have.find((h) => h.split('-')[0]!.toLowerCase() === lang);
+		if (near) return near;
+	}
+	return config.defaultLocale;
+}
+
 /** Synchronous version for the server renderer, where every locale is loaded. */
 export function useLocaleSync(locale: string | undefined) {
 	if (!config || !locale) return;

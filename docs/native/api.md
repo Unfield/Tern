@@ -64,7 +64,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 | Export | Decision |
 |---|---|
 | `createNativeApp(App, { root, global })`, `NativeAppOptions` | Keep. |
-| `createNativeRouter(manifest, { start, tabs, offlineBanner })`, `NativeRouterOptions`, `NativeTab` | Keep. The native build calls it for an app with pages; an app calls it only from its own entry. |
+| `createNativeRouter(manifest, { start, tabs, offlineBanner, routes })`, `NativeRouterOptions`, `NativeTab`, `NativeRoute` | Keep. The native build calls it for an app with pages; an app calls it only from its own entry. `routes` is `.tern/generated/native-routes.js`'s `routes` ([Pages without a server](navigation.md#pages-without-a-server)); the shape of its entries is internal. |
 | `onOpenURL`, `OpenURLEvent` (`url`, `path`), `OpenURLListener` | Keep ([Handling a link in script](navigation.md#handling-a-link-in-script)). |
 | `goto`, `invalidate`, `invalidateAll` | Keep. They are `@ternkit/tern`'s, which the native build points at the native router; import them from `@ternkit/tern`. |
 | `NativeApp` | Internal: the calls the host makes into the bundle. Still exported as a type. |
@@ -75,7 +75,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 
 **`@ternkit/tern`**: `page.stale` and `page.cachedAt` (the page cache) are stable, as is the rest of `@ternkit/tern` under Tern's policy.
 
-**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `navigator.setAppBadge`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
+**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `crypto.getRandomValues`, `crypto.randomUUID`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `navigator.setAppBadge`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
 
 **Internal:** `@ternkit/tern/native/build` (`buildNative`, `watchNative`, the rewrites and plugins: `tern native` drives it) and `@ternkit/tern/native/renderer` (the custom renderer and its operations).
 

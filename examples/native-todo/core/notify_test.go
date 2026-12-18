@@ -24,10 +24,14 @@ func TestNotifications(t *testing.T) {
 			if eng == "quickjs" {
 				o = quickJS(t)
 			}
+			// localStorage of its own: the other engine's run leaves a note.
+			o.DataDir = t.TempDir()
 			a, ps := newApp(t, o, props)
 			defer a.Close()
 			h := &fakeHost{t: t, a: a}
 			h.take("mount", ps, nil)
+			// The device tab asks whether scheduled notifications are exact.
+			h.answer(h.request("notify.exact"), `{"value":true}`)
 			if s := atBottom(a); !strings.Contains(s, "Berechtigung: nicht gefragt") {
 				t.Fatalf("at first: %s", s)
 			}
@@ -68,6 +72,7 @@ func TestNotifications(t *testing.T) {
 				t.Fatalf("after the tap, not the todos tab: %s", s)
 			}
 			h.tap("Gerät")
+			h.answer(h.request("notify.exact"), `{"value":true}`)
 			if s := atBottom(a); !strings.Contains(s, "Getippt: Todos") {
 				t.Fatalf("the tap's note: %s", s)
 			}
@@ -81,7 +86,7 @@ func TestNotifications(t *testing.T) {
 				Tag string
 			}
 			_ = json.Unmarshal([]byte(p.Arg), &later)
-			if later.At == 0 || later.Tag != "later" {
+			if later.At == 0 || later.Tag != "later-5" {
 				t.Fatalf("scheduled %s", p.Arg)
 			}
 			h.answer(p, `{"value":null}`)

@@ -137,6 +137,18 @@ importers:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)
 
+  examples/native-offline:
+    devDependencies:
+      '@ternkit/tern':
+        specifier: workspace:*
+        version: link:../../packages/tern
+      svelte:
+        specifier: ^5.60.2
+        version: 5.60.2
+      vite:
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)
+
   examples/native-todo:
     devDependencies:
       '@sveltejs/vite-plugin-svelte':

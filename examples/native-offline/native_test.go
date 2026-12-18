@@ -1,0 +1,250 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Unfield/Tern/mobile"
+	"github.com/Unfield/Tern/mobile/dev"
+)
+
+// TestNative runs Offline Notes as Tern Native runs it on a phone,
+// without the phone and without any server: every page renders on the
+// device. It starts on the first tab, adds a note (whose ID is a
+// crypto.randomUUID()), opens it with its route and parameter, goes
+// back, shows the other tab, opens a deep link, and shows the 404 page
+// for a path no route matches.
+//
+// It builds the native bundle with go tool tern native bundle, which
+// needs Node; TERN_NATIVE_BUNDLE names a bundle's directory to use
+// instead.
+func TestNative(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the native bundle")
+	}
+	nativeWalk(t, start(t, quickJS(t, nativeBundle(t))))
+}
+
+// nativeWalk is TestNative's walk, which TestNativeCompiled repeats with
+// the compiled bundle.
+func nativeWalk(t *testing.T, n *nativeRun) {
+	n.shows("No notes yet.")
+	n.title("Notes")
+
+	// A note: the form's submit handler adds it and goes to its page.
+	home := n.top()
+	n.fill("Title", "Milk")
+	n.click("Add")
+	if n.top() == home {
+		t.Fatalf("the note's page wasn't pushed: %s", n.texts())
+	}
+	url := n.bridge.App().ScreenURL(n.top())
+	if !regexp.MustCompile(`^http://localhost/notes/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(url) {
+		t.Fatalf("the note's URL: %s", url)
+	}
+	id := url[strings.LastIndex(url, "/")+1:]
+	n.shows("Milk")
+	n.shows("/notes/id.param")
+	n.shows(id)
+
+	// Back: the list has the note, and the field is empty again.
+	n.rec(n.bridge.Back(home))
+	n.settle()
+	n.shows("Milk")
+	if strings.Contains(n.texts(), "No notes yet.") {
+		t.Fatalf("the list after back: %s", n.texts())
+	}
+
+	// The other tab, opened the first time it is shown.
+	n.rec(n.bridge.SelectTab(1))
+	n.settle()
+	n.shows("route /about")
+	about := n.top()
+
+	// A deep link to the note: pushed on the tab shown (a tab at / takes
+	// no links of its own).
+	if err := n.bridge.OpenURL("offlinenotes://notes/" + id); err != nil {
+		t.Fatal(err)
+	}
+	n.tick()
+	n.shows(id)
+
+	// A path no route matches: the app's error page, with no server to ask.
+	n.rec(n.bridge.Back(about))
+	n.settle()
+	n.click("A page that doesn't exist")
+	n.shows("404")
+	n.shows("Not Found")
+}
+
+type nativeRun struct {
+	t      *testing.T
+	bridge *mobile.Bridge
+	wake   chan struct{}
+}
+
+func (n *nativeRun) rec(_ string, err error) {
+	n.t.Helper()
+	if err != nil {
+		var se *mobile.ScriptError
+		if errors.As(err, &se) {
+			n.t.Fatalf("%s\n%s", se.Message, se.Stack)
+		}
+		n.t.Fatal(err)
+	}
+}
+
+// nativeBundle returns the directory of the app's native bundle, which
+// it builds unless TERN_NATIVE_BUNDLE names one.
+func nativeBundle(t *testing.T) string {
+	t.Helper()
+	dir := os.Getenv("TERN_NATIVE_BUNDLE")
+	if dir == "" {
+		dir = filepath.Join(t.TempDir(), "bundle")
+		cmd := exec.Command("go", "tool", "tern", "native", "bundle", "-o", dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("tern native bundle: %v\n%s", err, out)
+		}
+	}
+	return dir
+}
+
+// quickJS runs the bundle in dir in QuickJS, as tern native dev's dev
+// host does; console.error fails the test.
+func quickJS(t *testing.T, dir string) mobile.Options {
+	t.Helper()
+	js, err := os.ReadFile(filepath.Join(dir, "app.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := os.ReadFile(filepath.Join(dir, "app.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mobile.Options{CSS: string(css), Engine: func() (mobile.Engine, error) {
+		return dev.NewEngine(string(js), "", func(level, msg string) {
+			if level == "error" {
+				t.Errorf("console.%s: %s", level, msg)
+			}
+		})
+	}}
+}
+
+// start starts the app with no server, in a 393 by 700 point viewport.
+func start(t *testing.T, o mobile.Options) *nativeRun {
+	t.Helper()
+	n := &nativeRun{t: t, bridge: mobile.NewBridge(mobile.Options{}), wake: make(chan struct{}, 1)}
+	if err := n.bridge.SetServer("", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	n.bridge.SetAppName("Offline Notes")
+	n.bridge.SetWake(func() {
+		select {
+		case n.wake <- struct{}{}:
+		default:
+		}
+	})
+	n.bridge.SetBundle(o)
+	n.rec(n.bridge.Start(393, 700, ""))
+	n.settle()
+	return n
+}
+
+// settle delivers timers until none come for a while.
+func (n *nativeRun) settle() {
+	n.t.Helper()
+	for {
+		select {
+		case <-n.wake:
+			n.rec(n.bridge.Tick())
+		case <-time.After(300 * time.Millisecond):
+			return
+		}
+	}
+}
+
+// tick runs the host's next tick, then settles.
+func (n *nativeRun) tick() {
+	n.t.Helper()
+	n.rec(n.bridge.Tick())
+	n.settle()
+}
+
+func (n *nativeRun) top() int {
+	n.t.Helper()
+	s := n.bridge.App().TopScreen()
+	if s == 0 {
+		n.t.Fatal("no screens")
+	}
+	return s
+}
+
+func (n *nativeRun) views() []mobile.View {
+	var out []mobile.View
+	for _, v := range n.bridge.App().ScreenViews(n.top()) {
+		out = append(out, v)
+	}
+	return out
+}
+
+func (n *nativeRun) texts() string {
+	var s []string
+	for _, v := range n.views() {
+		if v.Text != "" {
+			s = append(s, v.Text)
+		}
+	}
+	return strings.Join(s, " | ")
+}
+
+func (n *nativeRun) shows(text string) {
+	n.t.Helper()
+	if !strings.Contains(n.texts(), text) {
+		n.t.Fatalf("%q isn't shown: %s", text, n.texts())
+	}
+}
+
+func (n *nativeRun) title(want string) {
+	n.t.Helper()
+	if got := n.bridge.App().ScreenTitle(n.top()); got != want {
+		n.t.Fatalf("title %q, want %q", got, want)
+	}
+}
+
+// node returns the node of the top screen's view whose text or label is
+// s: a control's or a link's rather than that of the text in it.
+func (n *nativeRun) node(s string) int {
+	n.t.Helper()
+	found := 0
+	for _, v := range n.views() {
+		if v.Text == s || v.Label == s {
+			if v.Kind != "text" {
+				return v.Node
+			}
+			found = v.Node
+		}
+	}
+	if found != 0 {
+		return found
+	}
+	n.t.Fatalf("no %q: %s", s, n.texts())
+	return 0
+}
+
+func (n *nativeRun) click(s string) {
+	n.t.Helper()
+	n.rec(n.bridge.Event(n.node(s), "click", ""))
+	n.settle()
+}
+
+func (n *nativeRun) fill(label, value string) {
+	n.t.Helper()
+	n.rec(n.bridge.Event(n.node(label), "input", `{"value":"`+value+`"}`))
+	n.settle()
+}

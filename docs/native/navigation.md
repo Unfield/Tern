@@ -6,7 +6,7 @@ A Tern app with pages (`src/routes`) runs natively as it is: each page becomes a
 
 Without `src/native.js`, the native build generates an entry (`.tern/native/entry.js`) that starts the **native router** on the app's route tree, the client manifest that `tern gen` writes (`tern native dev` and `build` run it first). The native router has the same exports as the web router, and the native build swaps it in wherever `@ternkit/tern` is imported: in the app, in Tern UI and in Tern itself.
 
-The app is a stack of screens: a `UINavigationController` on iOS, the host's own stack on Android. Each screen is one page with its layouts, mounted on a root of its own, with its own views, layout and scroll offset. Its data comes from the server the same way client-side navigation gets it on the web, or from the page cache when the server can't be reached (see [Data, forms and sign-in](data.md)).
+The app is a stack of screens: a `UINavigationController` on iOS, the host's own stack on Android. Each screen is one page with its layouts, mounted on a root of its own, with its own views, layout and scroll offset. Its data comes from the server the same way client-side navigation gets it on the web, or from the page cache when the server can't be reached (see [Data, forms and sign-in](data.md)). A page that needs no server renders on the device, without a request (see [Pages without a server](#pages-without-a-server)).
 
 | What happens | Native |
 |---|---|
@@ -29,6 +29,41 @@ The app is a stack of screens: a `UINavigationController` on iOS, the host's own
 - `preloadData` fetches the data, and a navigation to the same path and query in the next 10 seconds uses it instead of asking again, as on the web. A finger down on a link preloads its page while the tap finishes, as a press does in a mobile browser; `data-tern-preload="off"` on the link or an ancestor stops it. A form action or `invalidateAll()` drops what was preloaded.
 - Going back with the back button or gesture runs `afterNavigate` (type `popstate`) but not `beforeNavigate`, so it can't be canceled.
 - `location.href = '/x'` and `location.assign` navigate with `goto`, `location.replace` with `replaceState`, and `location.reload()` is `invalidateAll()`.
+
+## Pages without a server
+
+A page whose route needs nothing from the server renders on the device: the router matches its path, fills in `page.params`, `page.route` and `page.url`, and renders it with empty `data`, with no request. It works offline and on the app's first start, before any page was cached; tabs, the stack, deep links and back work as for other pages.
+
+A route needs its server when any of these is true; `tern gen` decides it from the route tree and writes every route, in the server's matching order, to `.tern/generated/native-routes.js`:
+
+- the page has a `Load` or `Actions` (`page.server.go`), or is an endpoint;
+- one of its layouts has a `LayoutLoad`;
+- an Access rule of its own or from a directory above is `kit.SignedIn` or `kit.Permission(…)`.
+
+A `page.server.go` with only `var Access = kit.Public` needs no server. Such a page keeps its data in the app (`localStorage`, [secure storage](modules.md#secure-storage), a [native module](modules.md)) and reaches servers with `fetch`.
+
+| Path | With `mobile.server` | Without a server |
+|---|---|---|
+| Matches a page that needs no server | Renders on the device | Renders on the device |
+| Matches a page that needs the server | Asks the server, as before | The error page: "This page needs the app's server" (`tern native build` refuses such an app) |
+| Matches a parameter with the app's own matcher (`id.param.slug` with `kit.WithMatcher`) | Asks the server, which runs the matcher | Renders on the device; only `integer` and `uuid` run on the device |
+| Matches no route | Asks the server (an endpoint, a redirect, or its 404) | The error page with 404 |
+
+What runs only on the server doesn't run for a page rendered on the device: server hooks (`kit.WithHook`), redirects that middleware makes, and `env` from the server. With `src/locales`, the page gets the locale shown before, else the phone's first language the app has, else the default locale.
+
+`mobile.server` is optional: an app whose pages all render on the device builds and runs without one, and `tern native dev` gives it none (see [The app's server](app-config.md#the-apps-server)). `examples/native-offline` is such an app: notes in `localStorage`, IDs from `crypto.randomUUID()`, two tabs and a page per note.
+
+An app with its own `src/native.js` passes the table itself:
+
+```js
+import { createNativeRouter } from '@ternkit/tern/native';
+import * as manifest from '../.tern/generated/manifest.js';
+import { routes } from '../.tern/generated/native-routes.js';
+
+createNativeRouter(manifest, { routes });
+```
+
+Without `routes`, every page asks the server, as in earlier versions.
 
 ## Titles
 

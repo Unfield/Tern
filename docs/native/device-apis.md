@@ -88,6 +88,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `navigator.credentials.create`, `get` with `publicKey` (passkeys), `PublicKeyCredential` | AuthenticationServices (`ASAuthorizationPlatformPublicKeyCredentialProvider`); cancelled is `NotAllowedError` | Credential Manager (`android.credentials.CredentialManager`) on Android 14 and later; older versions have no `navigator.credentials` |
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
 | `navigator.setAppBadge`, `clearAppBadge` | The app icon's number (see [The badge](notifications.md#the-badge)) | The number of notifications shown afterwards; launchers show a dot or that number |
+| `crypto.getRandomValues`, `crypto.randomUUID` | Go's `crypto/rand` (the system's secure source) | The same |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
 | `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
@@ -158,6 +159,15 @@ A tap on a file input, on its `<label>`, or `input.click()` opens the picker. Th
 A hidden file input (`hidden`) behind a styled button is the usual way to put the picker behind your own design. A file input styled `opacity: 0` over a drop zone (Tern UI's `FileUpload`) stays invisible and opens the picker when the zone is tapped, as in a browser.
 
 The build declares the `camera` permission on iOS (the photo picker itself needs no permission); see [Permissions](app-config.md#permissions).
+
+## Random values
+
+`crypto.getRandomValues(array)` and `crypto.randomUUID()` work as in browsers, synchronously, with bytes from Go's `crypto/rand`, which reads the system's secure random source. They work in a release build and in `tern native dev`, and in a module's top-level code too.
+
+- `getRandomValues` fills an integer typed array (`Int8Array` to `Uint32Array`, `Uint8ClampedArray`) in place and returns the same array. Another kind of array, such as a `Float64Array` or a `DataView`, throws `TypeMismatchError`; more than 65536 bytes throws `QuotaExceededError`.
+- `randomUUID` returns a version 4 UUID in lower case, such as `"3b241101-e2bb-4255-8caf-4136c566a962"`.
+
+`crypto.subtle` (hashing, encryption, signatures) isn't there; a [native module](modules.md) in Go can do that work with Go's `crypto` packages.
 
 ## Storage
 

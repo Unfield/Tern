@@ -4,6 +4,8 @@ import { install } from './web.js';
 // Install into an empty object, so Node's own implementations don't hide ours.
 const g: Record<string, any> = {};
 install(g);
+// The engines' random source: Go's crypto/rand, here Node's.
+(globalThis as Record<string, unknown>).__tern_random = (n: number) => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(n))).toString('hex');
 
 describe('server web APIs', () => {
 	it('does not replace existing globals', () => {
@@ -43,7 +45,17 @@ describe('server web APIs', () => {
 		expect(a).toHaveLength(8);
 		expect(new Set(a).size).toBeGreaterThan(1);
 		expect(g.crypto.randomUUID()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-		expect(() => g.crypto.getRandomValues(new Uint8Array(70000))).toThrow();
+		expect(() => g.crypto.getRandomValues(new Uint8Array(70000))).toThrow(expect.objectContaining({ name: 'QuotaExceededError' }));
+		expect(() => g.crypto.getRandomValues(new Float64Array(2))).toThrow(expect.objectContaining({ name: 'TypeMismatchError' }));
+		expect(() => g.crypto.getRandomValues(new DataView(new ArrayBuffer(4)))).toThrow(expect.objectContaining({ name: 'TypeMismatchError' }));
+		expect(() => g.crypto.getRandomValues(null)).toThrow(expect.objectContaining({ name: 'TypeMismatchError' }));
+		const same = new Uint8Array(65536);
+		expect(g.crypto.getRandomValues(same)).toBe(same);
+		expect(same.some((x) => x !== 0)).toBe(true);
+		// A view into a larger buffer fills only its own bytes.
+		const buf = new Uint8Array(8);
+		g.crypto.getRandomValues(new Uint8Array(buf.buffer, 2, 4));
+		expect([buf[0], buf[1], buf[6], buf[7]]).toEqual([0, 0, 0, 0]);
 	});
 
 	it('clones structured data with cycles', () => {

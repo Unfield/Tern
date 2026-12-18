@@ -45,7 +45,8 @@ type DevOptions struct {
 	// first IPv4 address of the local network.
 	LANHost string
 	// Server is the app's server; default: tern.json's mobile.server, or
-	// tern dev's default address (port 5173) on this Mac.
+	// tern dev's default address (port 5173) on this Mac, or none for an
+	// app whose pages all render on the device.
 	Server string
 	// RebuildHost builds the dev host again even if it is up to date.
 	RebuildHost bool
@@ -129,18 +130,28 @@ func Dev(ctx context.Context, o DevOptions) error {
 	if o.Server == "" {
 		o.Server = c.Server
 	}
+	// An app whose pages all render on the device has no server unless
+	// it names one: nothing defaults to tern dev's.
+	noServer := false
+	if o.Server == "" && hasPages(o.AppDir) {
+		if pages, err := serverPages(o.AppDir); err == nil && len(pages) == 0 {
+			noServer = true
+		}
+	}
 	if droid != nil {
 		if url, err = droid.reach(o.Port); err != nil {
 			return err
 		}
-		if o.Server == "" {
+		if o.Server == "" && !noServer {
 			o.Server = "http://127.0.0.1:5173"
 		}
-		if o.Server, err = droid.server(o.Server); err != nil {
-			return err
+		if o.Server != "" {
+			if o.Server, err = droid.server(o.Server); err != nil {
+				return err
+			}
 		}
 	}
-	if o.Server == "" {
+	if o.Server == "" && !noServer {
 		// tern dev's default: the iPhone reaches it on the local network
 		// if it runs with -host 0.0.0.0.
 		host := "127.0.0.1"
@@ -202,7 +213,11 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	p.Println()
 	p.Printf("  %s %s\n", p.Brand(p.Bold("tern native dev")), p.Dim(url))
-	p.Printf("  %s %s\n", p.Dim("app server"), p.Dim(o.Server))
+	shown := o.Server
+	if shown == "" {
+		shown = "none: every page renders on the device"
+	}
+	p.Printf("  %s %s\n", p.Dim("app server"), p.Dim(shown))
 	p.Printf("  %s\n\n", p.Dim("Edit a component and save: the app reloads. Ctrl-C stops."))
 	<-ctx.Done()
 	return nil

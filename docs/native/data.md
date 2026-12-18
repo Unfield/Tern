@@ -4,7 +4,7 @@ A native screen gets its data and posts its forms the way client-side navigation
 
 ## Page data
 
-A screen loads its page's data with `GET <path>/__data.json<query>` and `Accept: application/json`, the request the web client sends for client-side navigation. The page and its layouts get `data` exactly as on the web.
+A screen loads its page's data with `GET <path>/__data.json<query>` and `Accept: application/json`, the request the web client sends for client-side navigation. The page and its layouts get `data` exactly as on the web. A page that needs no server (no `Load`, actions, layout load or restricting Access rule) makes no request: it renders on the device with empty `data` (see [Pages without a server](navigation.md#pages-without-a-server)).
 
 | The server answers | Native |
 |---|---|
@@ -220,7 +220,7 @@ The app's JavaScript has `fetch`, with `Headers`, `Request`, `Response`, `FormDa
 {#if error}<p>{error}</p>{:else if stars !== null}<p>{stars} stars</p>{/if}
 ```
 
-- **URLs.** A relative URL resolves against the page the app shows, on the app's server (`mobile.server`; see [App config](app-config.md#the-apps-server)). An app without a server can only fetch absolute URLs. Only `http` and `https` are allowed.
+- **URLs.** A relative URL resolves against the page the app shows, on the app's server (`mobile.server`; see [App config](app-config.md#the-apps-server)). An app without a server can only fetch absolute URLs; its pages' URLs are on `http://localhost`. Only `http` and `https` are allowed.
 - **Bodies.** A string (sent as `text/plain` unless you set a type), `URLSearchParams` and `FormData` without files (`application/x-www-form-urlencoded`), `FormData` with files (`multipart/form-data`, picked files streamed from disk), a `Blob` or `File`, an `ArrayBuffer` or a typed array.
 - **Redirects.** `redirect: "follow"` (the default) follows them; `"manual"` returns the redirect response itself; `"error"` rejects with a `TypeError`.
 - **Errors.** A connection error rejects with `TypeError: fetch failed: …`. `abort()` rejects with an `AbortError`; the request itself still finishes in the background, and its answer is dropped.

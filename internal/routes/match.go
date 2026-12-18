@@ -114,14 +114,7 @@ type compiledRoute struct {
 func NewRouter(routes []*Route, matchers map[string]Matcher) (*Router, error) {
 	r := &Router{routes: make([]compiledRoute, 0, len(routes))}
 	for _, route := range routes {
-		var b strings.Builder
-		b.WriteByte('^')
-		for _, s := range route.Segments {
-			b.WriteString(s.pattern())
-		}
-		b.WriteByte('$')
-
-		c := compiledRoute{route: route, re: regexp.MustCompile(b.String()), params: route.Params()}
+		c := compiledRoute{route: route, re: regexp.MustCompile(route.Regexp()), params: route.Params()}
 		c.matchers = make([]Matcher, len(c.params))
 		for i, p := range c.params {
 			if p.Matcher == "" {

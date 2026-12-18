@@ -206,6 +206,51 @@ export class AbortControllerPolyfill {
 	}
 }
 
+/** An error as browsers' DOMException has it: name says what went wrong. */
+function domError(name: string, message: string): Error {
+	const D = (globalThis as { DOMException?: new (message: string, name: string) => Error }).DOMException;
+	if (typeof D === 'function') return new D(message, name);
+	return Object.assign(new Error(message), { name });
+}
+
+/** Whether array is a typed array of integers, which getRandomValues fills. */
+function integerArray(array: unknown): boolean {
+	const g = globalThis as Record<string, unknown>;
+	for (const name of ['Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'BigInt64Array', 'BigUint64Array']) {
+		const C = g[name];
+		if (typeof C === 'function' && array instanceof (C as new () => unknown)) return true;
+	}
+	return false;
+}
+
+/**
+ * crypto.getRandomValues: fills an integer typed array with random bytes
+ * from Go's crypto/rand, as browsers do from the system's source. Throws
+ * TypeMismatchError for other arrays and QuotaExceededError above 65536
+ * bytes; returns the same array.
+ */
+export function getRandomValues<T extends ArrayBufferView | null>(array: T): T {
+	if (!integerArray(array)) throw domError('TypeMismatchError', "Failed to execute 'getRandomValues' on 'Crypto': The provided ArrayBufferView is not an integer array type.");
+	const view = array as ArrayBufferView;
+	if (view.byteLength > 65536)
+		throw domError('QuotaExceededError', `Failed to execute 'getRandomValues' on 'Crypto': The ArrayBufferView's byte length (${view.byteLength}) exceeds the number of bytes of entropy available via this API (65536).`);
+	if (typeof __tern_random !== 'function') throw new Error('crypto.getRandomValues: no secure random source (__tern_random) in this engine');
+	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+	const hex = __tern_random(bytes.length);
+	for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+	return array;
+}
+
+/** crypto.randomUUID: a version 4 UUID from getRandomValues, in lower case. */
+export function randomUUID(): `${string}-${string}-${string}-${string}-${string}` {
+	const b = getRandomValues(new Uint8Array(16));
+	b[6] = (b[6]! & 0x0f) | 0x40;
+	b[8] = (b[8]! & 0x3f) | 0x80;
+	let h = '';
+	for (let i = 0; i < 16; i++) h += (b[i]! < 16 ? '0' : '') + b[i]!.toString(16);
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` as `${string}-${string}-${string}-${string}-${string}`;
+}
+
 /** Installs every missing API on g (globalThis in the renderer). */
 export function install(g: Record<string, unknown>) {
 	const define = (name: string, value: unknown) => {
@@ -286,29 +331,9 @@ export function install(g: Record<string, unknown>) {
 		});
 	}
 
-	// crypto.getRandomValues and crypto.randomUUID, from Go's crypto/rand.
-	{
-		const getRandomValues = <T extends ArrayBufferView | null>(array: T): T => {
-			if (!array) return array;
-			const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-			if (bytes.length > 65536) throw new Error('getRandomValues: at most 65536 bytes');
-			if (typeof __tern_random === 'function') {
-				const hex = __tern_random(bytes.length);
-				for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-			} else {
-				for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-			}
-			return array;
-		};
-		const randomUUID = () => {
-			const b = getRandomValues(new Uint8Array(16));
-			b[6] = (b[6]! & 0x0f) | 0x40;
-			b[8] = (b[8]! & 0x3f) | 0x80;
-			const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-			return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-		};
-		define('crypto', { getRandomValues, randomUUID });
-	}
+	// crypto.getRandomValues and crypto.randomUUID, from Go's crypto/rand
+	// (__tern_random, which the server's engines and Tern Native's bind).
+	define('crypto', { getRandomValues, randomUUID });
 
 	// structuredClone.
 	{

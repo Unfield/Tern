@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: passkeys. `navigator.credentials.create()` and `get()` with `publicKey` use AuthenticationServices on iOS and the platform's Credential Manager on Android 14 and later, so `registerPasskey()`, `signInWithPasskey()` and Tern UI's `Passkeys` and `SignIn` with `passkey` work in the app. On Android 13 and older `navigator.credentials` is undefined. Making and using a passkey end to end was not tested: it needs a signed build and a domain that lists the app. See [Passkeys](docs/native/device-apis.md#passkeys).
@@ -952,7 +954,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.37.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.38.0...HEAD
+[1.38.0]: https://github.com/Unfield/Tern/releases/tag/v1.38.0
 [1.37.0]: https://github.com/Unfield/Tern/releases/tag/v1.37.0
 [1.36.0]: https://github.com/Unfield/Tern/releases/tag/v1.36.0
 [1.35.0]: https://github.com/Unfield/Tern/releases/tag/v1.35.0

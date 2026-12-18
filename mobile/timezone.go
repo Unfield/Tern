@@ -1,6 +1,9 @@
 package mobile
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // SetTimeZone sets the time zone the app's dates are in (Date's local
 // time, toLocaleString), from the phone's: name is its IANA name, such
@@ -15,4 +18,23 @@ func SetTimeZone(name string, offset int) {
 		return
 	}
 	time.Local = time.FixedZone(name, offset)
+}
+
+// timeZoneName is the IANA name of the zone SetTimeZone set, for Intl's
+// resolvedOptions().timeZone; "" when no host set one.
+func timeZoneName() string {
+	if n := time.Local.String(); n != "Local" && n != "" {
+		return n
+	}
+	return ""
+}
+
+// localeTag makes a platform's locale identifier a BCP 47 tag: de_DE is
+// de-DE, en_US@calendar=gregorian and en_US_POSIX are en-US.
+func localeTag(id string) string {
+	if i := strings.IndexByte(id, '@'); i >= 0 {
+		id = id[:i]
+	}
+	id = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSpace(id), "_", "-"), "-POSIX")
+	return id
 }

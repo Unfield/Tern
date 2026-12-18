@@ -64,7 +64,7 @@ The host holds a `Bridge` (`mobile/bridge.go`), whose methods take and return st
 | Call | When |
 |---|---|
 | `Prepare` | As early as possible: runs the bundle's modules on another goroutine while the host sets up its window. |
-| `SetFonts`, `SetServer`, `SetCacheDir`, `SetLanguages`, `SetPreferences`, `SetOnline` | Before or during the run: the system fonts and a text-measuring callback, the app's server and data directory, the cache directory for page data, the user's languages, text size, Reduce Motion and contrast, the network. |
+| `SetFonts`, `SetServer`, `SetCacheDir`, `SetLanguages`, `SetLocale`, `SetPreferences`, `SetOnline` | Before or during the run: the system fonts and a text-measuring callback, the app's server and data directory, the cache directory for page data, the user's languages and region format (`Intl`'s default locale), text size, Reduce Motion and contrast, the network. |
 | `Start(width, height, props)` | Mounts the app; returns the first patches. |
 | `Event(id, type, detail)` | A tap, input, change, key, focus or gesture on an element. `tern:active` with `{"on": true}` or `false` is a finger going down on a tappable view or up (for `:active`; on a link, it also preloads the link's data). |
 | `Scroll`, `ScrollScreen` | A scroll view's (or a screen's page's) offset changed: views for rows that come into view. |

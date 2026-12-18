@@ -131,6 +131,13 @@ func (b *Bridge) SetLanguages(tags string) {
 	}
 }
 
+// SetLocale sets the phone's region format, the default locale of the
+// app's Intl, as a BCP 47 tag or a platform identifier: de-DE, de_DE,
+// en_DE@calendar=gregorian. The format can differ from the first of the
+// languages (English with German dates and numbers). Call it before
+// Start.
+func (b *Bridge) SetLocale(tag string) { b.opts.Locale = localeTag(tag) }
+
 // SetPasskeys says that the host can make and use passkeys
 // (navigator.credentials): iOS 16 and Android 14 and later. Call it
 // before Start.

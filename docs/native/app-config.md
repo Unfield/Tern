@@ -73,7 +73,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `bundleId` | The bundle identifier, such as `com.example.todos`: letters, digits, hyphens and dots, at least two parts. `tern native build` needs it. |
 | `entry` | The native entry, a JS file that calls `createNativeApp`. Default: `src/native.js` if it exists; otherwise, for an app with pages, a generated entry (`.tern/native/entry.js`) that starts the [native router](navigation.md). |
 | `props` | The root component's props, as JSON. Only used by an app of one component (an `entry` that calls `createNativeApp`). |
-| `server` | The app's server, an `http` or `https` URL. Pages load their data and post their forms there, and `fetch` resolves relative URLs against it. See [The app's server](#the-apps-server). |
+| `server` | The app's server, an `http` or `https` URL. Pages load their data and post their forms there, and `fetch` resolves relative URLs against it. Optional when every page renders on the device. See [The app's server](#the-apps-server). |
 | `version` | The version users see: `CFBundleShortVersionString` on iOS, `versionName` on Android. One to three numbers with dots, such as `1.2.0`. Default: `1.0`. |
 | `build` | The build number: `CFBundleVersion`, and Android's `versionCode` unless `android.versionCode` is set. One to three numbers with dots. A dotted build number needs `android.versionCode`, since `versionCode` is one integer. Default: `1`. `tern native build -build-number` replaces it for one build. |
 | `icon` | The app icon: a path, or `{ "image", "background" }`. See [Icon](#icon). |
@@ -110,8 +110,14 @@ Android's application ID is `bundleId` with `-` replaced by `_`, since Java pack
 
 | Run | Server |
 |---|---|
-| `tern native dev` | The `-server` flag, else `mobile.server`, else `tern dev`'s address on this Mac: `http://127.0.0.1:5173`, or the Mac's LAN address with `-device`. |
+| `tern native dev` | The `-server` flag, else `mobile.server`, else, for an app with a page that needs the server, `tern dev`'s address on this Mac: `http://127.0.0.1:5173`, or the Mac's LAN address with `-device`. An app whose pages all render on the device gets none. |
 | A built app | The launch argument `-TernServer URL` (iOS) or the `TernServer` extra (Android), else `mobile.server`. |
+
+An app needs no server when every page renders on the device: pages without a `Load`, actions, layout load or restricting Access rule (see [Pages without a server](navigation.md#pages-without-a-server)), and native apps without pages. Such an app reaches other servers with absolute `fetch` URLs and does its own work in [native modules](modules.md). When a page does need the server and `mobile.server` is empty, `tern native build` stops and `tern native doctor` reports it (rule `server`), naming the pages:
+
+```
+tern.json has no mobile.server, but this page /feed loads data, posts forms or checks access on the app's server: set mobile.server, …
+```
 
 On Android, a server on `127.0.0.1` or `localhost` means the Mac: in the emulator the host uses `10.0.2.2`, which is the Mac's loopback as the emulator sees it.
 

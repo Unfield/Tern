@@ -64,7 +64,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 | Export | Decision |
 |---|---|
 | `createNativeApp(App, { root, global })`, `NativeAppOptions` | Keep. |
-| `createNativeRouter(manifest, { start, tabs, offlineBanner })`, `NativeRouterOptions`, `NativeTab` | Keep. The native build calls it for an app with pages; an app calls it only from its own entry. |
+| `createNativeRouter(manifest, { start, tabs, offlineBanner, routes })`, `NativeRouterOptions`, `NativeTab`, `NativeRoute` | Keep. The native build calls it for an app with pages; an app calls it only from its own entry. `routes` is `.tern/generated/native-routes.js`'s `routes` ([Pages without a server](navigation.md#pages-without-a-server)); the shape of its entries is internal. |
 | `onOpenURL`, `OpenURLEvent` (`url`, `path`), `OpenURLListener` | Keep ([Handling a link in script](navigation.md#handling-a-link-in-script)). |
 | `goto`, `invalidate`, `invalidateAll` | Keep. They are `@ternkit/tern`'s, which the native build points at the native router; import them from `@ternkit/tern`. |
 | `NativeApp` | Internal: the calls the host makes into the bundle. Still exported as a type. |

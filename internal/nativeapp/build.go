@@ -81,6 +81,9 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if c.BundleID == "" {
 		return nil, errors.New(`tern.json has no mobile.bundleId, such as {"mobile": {"bundleId": "com.example.todos"}}`)
 	}
+	if err := checkServer(o.AppDir, c); err != nil {
+		return nil, err
+	}
 	if o.Target.Team == "" {
 		o.Target.Team = c.IOS.Team
 	}

@@ -38,6 +38,7 @@ import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis
 import { moduleEvent } from './modules.js';
 import { back, goto, open, openLink, selectTab, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
+import type { NativeRoute } from './match.js';
 
 /**
  * What the native host calls. Every function returns JSON. Internal: this
@@ -186,6 +187,13 @@ export interface NativeRouterOptions extends NativeAppOptions {
 	 * native build passes tern.json's mobile.offlineBanner.
 	 */
 	offlineBanner?: boolean;
+	/**
+	 * Every route in matching order, as tern gen writes them to
+	 * .tern/generated/native-routes.js (the native build's entry passes
+	 * them). A page whose route and layouts need no server renders on the
+	 * device, without a request. Without them, every page asks the server.
+	 */
+	routes?: NativeRoute[];
 }
 
 /**
@@ -196,7 +204,7 @@ export interface NativeRouterOptions extends NativeAppOptions {
  * server and post their forms to its actions, as on the web. Experimental.
  */
 export function createNativeRouter(manifest: ClientManifest, options: NativeRouterOptions = {}): NativeApp {
-	startRouter(manifest, options.tabs, { offlineBanner: options.offlineBanner });
+	startRouter(manifest, options.tabs, { offlineBanner: options.offlineBanner, routes: options.routes });
 	// A tap on a notification opens its url (notificationclick's default).
 	setNotificationOpener((url) => void goto(url).catch((err) => console.error(err)));
 	// A deep link opens its route.
@@ -240,3 +248,4 @@ export function createNativeRouter(manifest: ClientManifest, options: NativeRout
 export { goto, invalidate, invalidateAll } from './router.svelte.js';
 export { onOpenURL, type OpenURLEvent, type OpenURLListener } from './links.js';
 export type { NativeTab } from './router.svelte.js';
+export type { NativeRoute } from './match.js';

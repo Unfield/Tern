@@ -1,0 +1,16 @@
+{
+  "name": "native-offline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "go tool tern dev",
+    "build": "go tool tern build",
+    "dev:native": "go tool tern native dev",
+    "build:native": "go tool tern native build"
+  },
+  "devDependencies": {
+    "@ternkit/tern": "workspace:*",
+    "svelte": "^5.60.2",
+    "vite": "^8.4.1"
+  }
+}

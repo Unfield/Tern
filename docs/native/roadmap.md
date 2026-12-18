@@ -46,6 +46,7 @@ A store app needs to start and show its last data without a network. Done in the
 |---|---|
 | Cached page data | The app keeps the last `__data.json` response of each page it showed (per URL, query included), on disk in its cache directory, up to 20 MB. When the server can't be reached, the page gets that copy, `page.stale` and `page.cachedAt` say so, and a banner too (`mobile.offlineBanner: false` turns it off). It loads again when the phone is back online, every 30 seconds while it is shown, and when it is shown again. The cache is one user's: any change of the cookies sent to the server (signing in or out) empties it. A route that says `no-store` itself is never kept. |
 | Starting offline | The first screen opens from the cache, following cached redirects, instead of the 503 page. |
+| Pages without a server | A page whose route has no `Load`, actions, layout load or restricting Access rule renders on the device from the route table `tern gen` writes, with no request: offline and on the first start. `mobile.server` is optional for an app whose pages all do; the build refuses an app with a page that needs a server and none set. |
 | `preloadData` that pays off | A navigation in the next 10 seconds uses what it fetched, as on the web, and a finger down on a link preloads its page. |
 | Streamed data | Go hands the router each line of `__data.json` as it arrives, so `kit.Deferred` values resolve one by one. |
 

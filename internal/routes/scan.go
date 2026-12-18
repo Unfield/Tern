@@ -134,6 +134,36 @@ func (r *Route) HasLoad() bool { return r.Go != nil && r.Go.Load }
 // HasActions reports whether the route's page has form actions.
 func (r *Route) HasActions() bool { return r.Go != nil && r.Go.Actions }
 
+// NeedsServer reports whether the route's page renders only with its
+// server: it isn't a page (an endpoint), it has a Load or actions, a
+// layout above it has a LayoutLoad, or an Access rule of its own or from
+// above keeps someone out. Tern Native renders the other pages on the
+// device, without asking the server (docs/native/navigation.md).
+func (r *Route) NeedsServer() bool {
+	if r.Page == "" || r.IsEndpoint() || r.HasLoad() || r.HasActions() || r.Access.Restricted() {
+		return true
+	}
+	for _, l := range r.Layouts {
+		if l.Go != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// Regexp returns the regular expression that matches the route's
+// normalized paths (see [Router.Match]): one group for each of
+// [Route.Params], in order. It is valid in Go and in JavaScript.
+func (r *Route) Regexp() string {
+	var b strings.Builder
+	b.WriteByte('^')
+	for _, s := range r.Segments {
+		b.WriteString(s.pattern())
+	}
+	b.WriteByte('$')
+	return b.String()
+}
+
 // IsEndpoint reports whether the route handles requests with HTTP method
 // handlers (GET, POST, …).
 func (r *Route) IsEndpoint() bool { return r.Go != nil && len(r.Go.Methods) > 0 }

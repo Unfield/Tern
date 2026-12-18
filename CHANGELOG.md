@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: pages without a server. A page whose route has no `Load`, actions, layout load or restricting Access rule renders on the device, with `page.params`, `page.route` and `page.url` filled in and no request: offline, on the first start, and in an app with no server at all. `tern gen` writes the route table to `.tern/generated/native-routes.js`, which the native build passes to the router (`createNativeRouter(manifest, { routes })`). Pages that need the server ask it as before. See [Pages without a server](docs/native/navigation.md#pages-without-a-server).
+- Tern Native: `mobile.server` is optional for an app whose pages all render on the device; `tern native dev` then gives it no server. `tern native build` stops, and `tern native doctor` reports an error (rule `server`), when a page needs the server and none is set.
+- `examples/native-offline`: an app with pages and no server, run headless in the native router by its `TestNative` (in `make check-examples`).
 - Tern Native: `crypto.getRandomValues()` and `crypto.randomUUID()` from Go's `crypto/rand`, in release builds and in `tern native dev`, also in a module's top-level code. See [Random values](docs/native/device-apis.md#random-values).
 
 ### Changed

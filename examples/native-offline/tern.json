@@ -1,0 +1,11 @@
+{
+  "mobile": {
+    "name": "Offline Notes",
+    "bundleId": "land.tern.spike.offline",
+    "scheme": "offlinenotes",
+    "tabs": [
+      { "path": "/", "title": "Notes", "icon": "list.bullet" },
+      { "path": "/about", "title": "About", "icon": "info.circle" }
+    ]
+  }
+}

@@ -32,8 +32,8 @@ type Finding struct {
 	Level string
 	// Platform is ios, android or "" for both.
 	Platform string
-	// Rule names the check: icon, permissions, debug, ats, version,
-	// privacy, push, encryption, signing, bundle-id.
+	// Rule names the check: icon, permissions, debug, ats, server,
+	// version, privacy, push, encryption, signing, bundle-id.
 	Rule    string
 	Message string
 }
@@ -80,6 +80,9 @@ func (p *Project) storeChecks(android, ios bool, env doctorEnv) []Finding {
 	}
 	if android {
 		out = append(out, p.androidChecks(env)...)
+	}
+	if err := checkServer(p.AppDir, c); err != nil {
+		add(LevelError, "server", "%v", err)
 	}
 	if strings.HasPrefix(c.Server, "http://") {
 		add(LevelWarning, "ats", "mobile.server is plain HTTP (%s): a release build only reaches it on the local network (iOS's App Transport Security, Android's cleartext rule); use https", c.Server)

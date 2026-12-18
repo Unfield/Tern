@@ -42,6 +42,7 @@ Each finding is printed as `level platform rule: message`, errors first:
 | `permissions` | info | A permission with the default reason, which App Review may find too vague. |
 | `debug` | error | `android:debuggable` or `android:testOnly` in the manifest; the dev host's `TernDevURL` in the Info.plist or manifest. |
 | `ats` | warning | `mobile.server` is plain HTTP; `NSAllowsArbitraryLoads` in `mobile.ios.info`. |
+| `server` | error | A page needs the app's server (a `Load`, actions, a layout load or a restricting Access rule) and `mobile.server` is empty. See [The app's server](app-config.md#the-apps-server). |
 | `push` | error | `mobile.push` uses APNs' development environment for an App Store, ad hoc or enterprise build. |
 | `privacy` | error | The app's Swift (`ios.sources`) or a module's Swift glue uses a required-reason API the privacy manifest doesn't declare (ITMS-91053). |
 | `privacy` | warning | `mobile.ios.privacy.tracking` is true without `trackingDomains`. |

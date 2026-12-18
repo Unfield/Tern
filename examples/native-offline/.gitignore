@@ -1,0 +1,7 @@
+node_modules/
+.tern/
+tern.gen.go
+tern_native.gen.go
+dist/
+/build/
+.DS_Store

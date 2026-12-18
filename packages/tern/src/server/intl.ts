@@ -1080,11 +1080,29 @@ class Segmenter {
 	}
 }
 
+// Intl.NumberFormat, DateTimeFormat and Collator may be called without
+// new, as Intl.DateTimeFormat().resolvedOptions() often is; the others
+// throw a TypeError then, as a class does.
+function callable<C extends abstract new (...args: never[]) => object>(cls: C): C {
+	const Ctor = cls as unknown as new (...args: unknown[]) => object;
+	const f = function (this: unknown, ...args: unknown[]) {
+		return new Ctor(...args);
+	} as unknown as C;
+	Object.defineProperty(f, 'name', { value: cls.name });
+	Object.defineProperty(f, 'length', { value: 0 });
+	(f as unknown as { prototype: object }).prototype = cls.prototype;
+	Object.defineProperty(cls.prototype, 'constructor', { value: f, writable: true, configurable: true });
+	for (const k of Object.getOwnPropertyNames(cls)) {
+		if (k !== 'prototype' && k !== 'name' && k !== 'length') Object.defineProperty(f, k, Object.getOwnPropertyDescriptor(cls, k)!);
+	}
+	return f;
+}
+
 export const IntlShim = {
-	NumberFormat,
-	DateTimeFormat,
+	NumberFormat: callable(NumberFormat),
+	DateTimeFormat: callable(DateTimeFormat),
 	PluralRules,
-	Collator,
+	Collator: callable(Collator),
 	RelativeTimeFormat,
 	ListFormat,
 	Locale: IntlLocale,

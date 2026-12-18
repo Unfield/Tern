@@ -119,6 +119,7 @@ type Log func(level, msg string)
 // in a new QuickJS VM. sourceMap, if not empty, is the bundle's source
 // map, which errors use to name the app's files and lines.
 func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
+	syncTimeZone()
 	vm, err := quickjs.NewVM()
 	if err != nil {
 		return nil, err

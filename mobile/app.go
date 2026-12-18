@@ -224,6 +224,8 @@ type Timing struct {
 type App struct {
 	// motion is the elements' transitions (motion.go).
 	motion *motion
+	// reported holds the errors the app reported, for the bridge.
+	reported []error
 
 	js      Engine
 	rt      *runtime
@@ -472,8 +474,25 @@ type FontFile struct {
 	Data []byte
 }
 
+// call calls the app's name. Errors the app reported meanwhile (see
+// Reported) wait in a.reported for the bridge, and the call's result
+// counts.
 func (a *App) call(name string, args ...any) (string, error) {
-	return a.js.Call(name, args...)
+	out, err := a.js.Call(name, args...)
+	var rep Reported
+	if errors.As(err, &rep) {
+		a.reported = append(a.reported, rep...)
+		err = nil
+	}
+	return out, err
+}
+
+// TakeReported returns the errors the app reported since the last call
+// (see Reported), and forgets them.
+func (a *App) TakeReported() []error {
+	r := a.reported
+	a.reported = nil
+	return r
 }
 
 // Close frees the app's engine and stops its timers and requests.

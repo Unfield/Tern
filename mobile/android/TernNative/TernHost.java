@@ -1495,8 +1495,14 @@ public final class TernHost {
             return 0;
         }
         boolean stack = false, reset = false;
+        // An error the app reported and went on after: Go has logged it;
+        // the dev host shows it once the patches are in.
+        Patch failure = null;
         for (Patch p : patches) {
             switch (p.op) {
+                case "error":
+                    if (failure == null) failure = p;
+                    break;
                 case "device":
                     if (p.title != null && p.title.startsWith("module")) modules.handle(p.n, p.title, p.arg == null ? "" : p.arg);
                     else device.handle(p.n, p.title == null ? "" : p.title, p.arg == null ? "" : p.arg);
@@ -1653,6 +1659,9 @@ public final class TernHost {
             if (onStart != null) onStart.run();
             String script = activity.getIntent().getStringExtra("TernScript");
             if (script != null) run(new ArrayList<>(Arrays.asList(script.split(";"))));
+        }
+        if (failure != null && devServer != null) {
+            fail(failure.title == null ? "Error" : failure.title, failure.p == null ? "" : failure.p);
         }
         return patches.size();
     }

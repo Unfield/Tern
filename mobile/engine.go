@@ -31,6 +31,18 @@ func RealmEngine(r *js.Realm) (Engine, error) {
 	e := &realmEngine{rt: r}
 	// For a realm made without SetupRealm: crypto works from now on.
 	SetupRealm(r)
+	// reportError and queueMicrotask's callbacks report here (Reported).
+	r.HostFunc(ReportName, func(args []any) (any, error) {
+		s := func(i int) string {
+			if i < len(args) {
+				v, _ := args[i].(string)
+				return v
+			}
+			return ""
+		}
+		e.reported = append(e.reported, ReportedError(s(0), s(1), s(2)))
+		return nil, nil
+	})
 	defer logRejections(r)
 	err := e.catch(func() {
 		r.RunJobs()
@@ -50,6 +62,8 @@ func RealmEngine(r *js.Realm) (Engine, error) {
 type realmEngine struct {
 	rt  *js.Realm
 	app *js.Object
+	// reported collects the errors the app reports during a call.
+	reported Reported
 }
 
 func (e *realmEngine) Call(name string, args ...any) (out string, err error) {
@@ -66,12 +80,41 @@ func (e *realmEngine) Call(name string, args ...any) (out string, err error) {
 			vals[i] = v
 		}
 	}
+	e.reported = nil
 	err = e.catch(func() {
 		out = js.ToString(js.Call(fn, e.app, vals...))
-		e.rt.RunJobs()
 	})
-	logRejections(e.rt)
-	return out, err
+	if err != nil {
+		return "", err // the jobs it queued run after the next call
+	}
+	e.runJobs()
+	if len(e.reported) > 0 {
+		return out, e.reported
+	}
+	return out, nil
+}
+
+// runJobs runs the promise jobs and microtasks, as a browser's microtask
+// checkpoint does: one that throws is reported (see Reported) and the
+// rest run. Then the promises that were rejected and that nothing
+// handled are reported.
+func (e *realmEngine) runJobs() {
+	for {
+		err := e.catch(e.rt.RunJobs)
+		if err == nil {
+			break
+		}
+		e.reported = append(e.reported, err)
+	}
+	for _, v := range e.rt.UnhandledRejections() {
+		se := &ScriptError{Message: js.ToDisplay(v)}
+		if o, ok := v.(*js.Object); ok {
+			if s, ok := o.Get("stack").(string); ok {
+				se.Stack = s
+			}
+		}
+		e.reported = append(e.reported, Rejection(se))
+	}
 }
 
 func (e *realmEngine) Close() {}

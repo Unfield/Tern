@@ -104,6 +104,21 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("route /about")
 	about := n.top()
 
+	// An effect that throws: the error is reported (an error patch, which
+	// the dev host shows on its error screen), what the click changed
+	// shows, and the app goes on, as in a browser.
+	out, err := n.bridge.Event(n.node("Fail an effect once"), "click", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"op":"error","title":"Error in click handler`) || !strings.Contains(out, "An effect failed once") {
+		t.Fatalf("no error patch for the effect: %.300s", out)
+	}
+	n.settle()
+	n.shows("Pressed 1 times")
+	n.click("Fail an effect once")
+	n.shows("Pressed 2 times")
+
 	// The onboarding: the root layout shows a component in the page's
 	// place, which hides the tab bar, and a button in a component of it
 	// ends it. Its module's names (app, console, crypto, setTimeout, …)

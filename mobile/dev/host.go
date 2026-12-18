@@ -43,7 +43,14 @@ func NewHost(url string, bridge *mobile.Bridge) *Host {
 	if bridge == nil {
 		bridge = mobile.NewBridge(mobile.Options{})
 	}
-	return &Host{client: NewClient(url), bridge: bridge}
+	h := &Host{client: NewClient(url), bridge: bridge}
+	// What the app reports and goes on after (an exception in a handler
+	// or an effect, an unhandled rejection) goes to the terminal too; the
+	// host shows it from the error patch.
+	bridge.SetErrorHook(func(what string, err error) {
+		h.client.Log(LogEntry{Level: "error", Message: "Error in " + what + ": " + Format(err)})
+	})
+	return h
 }
 
 // SetDataDir sets the directory the app keeps its cookies in.

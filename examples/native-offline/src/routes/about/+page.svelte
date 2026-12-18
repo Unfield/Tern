@@ -5,6 +5,13 @@
 
 	let online = $state(true);
 	let taps = $state(0);
+	// An effect that throws the first time it runs again: the error is
+	// reported (the red screen in tern native dev, the device's log in a
+	// release build) and the app goes on, as in a browser.
+	let failures = $state(0);
+	$effect(() => {
+		if (failures === 1) throw new Error('An effect failed once');
+	});
 	$effect(() => {
 		online = navigator.onLine;
 	});
@@ -54,6 +61,7 @@
 <!-- A flex button with its label in a span: a tap on the span clicks
      the button, as in a browser. -->
 <button class="flex" onclick={() => taps++}><span>Tapped {taps} times</span></button>
+<p><button onclick={() => failures++}>Fail an effect once</button> Pressed {failures} times</p>
 <p><button onclick={() => (app.phase = 'onboarding')}>Show the onboarding</button> Finished {app.done} times</p>
 
 <h2>Sign in</h2>

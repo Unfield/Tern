@@ -53,7 +53,9 @@ If the new bundle fails to start, the old app keeps running underneath the error
 Errors show in the terminal and on a red screen in the app:
 
 - **A build error** (Svelte, Vite) with its file, line and column and the lines around it. The app keeps running; the next build that works replaces the error.
-- **An exception in the app's JavaScript**, while the bundle's modules run, at mount, in an event handler, a timer or a response, with its message, the component's file and line, and the stack, mapped through the source map.
+- **An exception in the app's JavaScript**, while the bundle's modules run, at mount, in an event handler, an effect, a timer or a response, with its message, the component's file and line, and the stack, mapped through the source map.
+
+As in a browser, the app goes on after an exception in a handler, an effect or a microtask: what ran before the error shows, and later taps, timers and responses work once the red screen is dismissed. Both engines report the same errors: QuickJS in `tern native dev` and the compiled bundle of a release build (where they go to the device's log only).
 
 A tap dismisses the red screen; the next reload that works removes it too.
 
@@ -61,7 +63,7 @@ A tap dismisses the red screen; the next reload that works removes it too.
 
 ### The device's log
 
-The app's log also goes to the system's log, in `tern native dev` and in every build, release and store builds included: the console, and every error a call into the app returns (an exception in an event handler, a timer, a response, at start), at the error level and with the stack. A release build has no red screen for an exception in a handler: the app keeps running, as a web page does, and the error is in the log. If the app can't start at all, it shows a plain error screen with the message.
+The app's log also goes to the system's log, in `tern native dev` and in every build, release and store builds included: the console, every error a call into the app returns (an exception at start), and every error the app reports and goes on after (an exception in an event handler, an effect, a timer or a response, an unhandled rejection as `Uncaught (in promise)`), at the error level and with the stack. A release build has no red screen for an exception in a handler: the app keeps running, as a web page does, and the error is in the log. If the app can't start at all, it shows a plain error screen with the message.
 
 On iOS the subsystem is the app's bundle identifier and the category `tern`:
 

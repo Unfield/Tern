@@ -1038,8 +1038,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         decodeMs = (CACurrentMediaTime() - td) * 1000
         var stack = false
         var reset = false
+        // An error the app reported and went on after: Go has logged it;
+        // the dev host shows it once the patches are in.
+        var failure: (String, String)?
         for p in patches {
             switch p.op {
+            case "error":
+                if failure == nil { failure = (p.title ?? "Error", p.p ?? "") }
             case "reset":
                 // A reload: the new app opens its screens again, and
                 // the old one's device requests are over.
@@ -1163,6 +1168,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if let script = UserDefaults.standard.string(forKey: "TernScript") {
                 run(script.split(separator: ";").map(String.init))
             }
+        }
+        if let failure, devServer != nil {
+            fail(failure.0, failure.1)
         }
         return patches.count
     }

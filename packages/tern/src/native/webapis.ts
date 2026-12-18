@@ -67,6 +67,24 @@ function fireWindow(type: string, extra: Record<string, unknown> = {}): void {
 g.window ??= g;
 g.self ??= g;
 
+// reportError, as in a browser: an exception the app didn't catch goes to
+// the engine, which logs it and passes it to the host (the dev host's
+// error screen); the app goes on. tern native dev's engine has its own.
+g.reportError ??= (e: unknown) => {
+	const report = g.__tern_report_error;
+	if (typeof report !== 'function') {
+		console.error(e);
+		return;
+	}
+	let parts: [string, string, string];
+	try {
+		parts = e instanceof Error ? [String(e.name), String(e.message), String(e.stack ?? '')] : ['', String(e), ''];
+	} catch {
+		parts = ['', 'a value that has no string', ''];
+	}
+	(report as (...a: string[]) => void)(...parts);
+};
+
 g.addEventListener = (type: string, fn: Listener | { handleEvent: Listener } | null) => {
 	if (!fn) return;
 	const f = typeof fn === 'function' ? fn : (e: Record<string, unknown>) => fn.handleEvent(e);

@@ -626,7 +626,7 @@ Besides the JavaScript language, code that runs during rendering can use:
 - `Event`, `CustomEvent`, `EventTarget`, `AbortController` and `AbortSignal`
 - `performance.now()` and `queueMicrotask`
 - `console`, which logs through the app's logger, and `process.env.NODE_ENV`
-- an `Intl` that formats like `en-US`; the browser re-renders with the user's real locale
+- `Intl`, `toLocaleString` and `localeCompare`, with CLDR's data for English (US, UK), German (Germany, Austria, Switzerland), French, Spanish, Italian, Dutch, Portuguese (Brazil) and Japanese, which print what Node prints; the default locale is `en-US` and the time zone the server's, so pass the user's locale (and `timeZone`) to get the same text in the server's HTML and the browser's (see [Numbers and dates](native/device-apis.md#numbers-and-dates-intl) for what is covered)
 
 Timers (`setTimeout`, `setInterval`) can be called but never fire, as in any server renderer: the HTML is sent when the render returns. `fetch` rejects with an explanation; load data in Go instead.
 

@@ -25,6 +25,8 @@
 	}
 	li {
 		font-size: 13px;
+		/* The monospaced system font: SF Mono, Android's monospace. */
+		font-family: ui-monospace, monospace;
 	}
 	.bad {
 		color: #c00;

@@ -138,8 +138,12 @@ type HostFonts interface {
 	Width(key string, size float64, text string) float64
 }
 
-// FontFace is a face of the host's system font. Metrics are in ems.
+// FontFace is a face of one of the host's fonts. Metrics are in ems.
 type FontFace struct {
+	// Family is the font: "" (or system-ui) the system font,
+	// ui-monospace the monospaced system font (SF Mono, Android's
+	// monospace), or a font the host has by that name, such as Menlo.
+	Family                       string
 	Weight                       int
 	Italic                       bool
 	Ascent, Descent, LineGap     float64
@@ -153,11 +157,35 @@ func (f FontFace) Key() string {
 	if f.Italic {
 		s = "italic"
 	}
-	return fmt.Sprintf("system-ui/%d/%s", f.Weight, s)
+	return fmt.Sprintf("%s/%d/%s", f.family(), f.Weight, s)
+}
+
+func (f FontFace) family() string {
+	if f.Family == "" {
+		return "system-ui"
+	}
+	return f.Family
 }
 
 // systemFamilies are the font-family names of the system font.
 var systemFamilies = []string{"-apple-system", "BlinkMacSystemFont", "SF Pro", "SF Pro Text", "SF Pro Display", "ui-sans-serif"}
+
+// monoFamilies are the font-family names of the monospaced system font
+// (ui-monospace), and Menlo where the host has no Menlo of its own.
+var monoFamilies = []string{"monospace", "SF Mono", "SFMono-Regular"}
+
+// hostAliases are the font-family names of the host's fonts.
+func hostAliases(faces []FontFace) map[string][]string {
+	has := map[string]bool{}
+	for _, f := range faces {
+		has[strings.ToLower(f.family())] = true
+	}
+	mono := monoFamilies
+	if !has["menlo"] {
+		mono = append(slices.Clip(mono), "Menlo")
+	}
+	return map[string][]string{"system-ui": systemFamilies, "ui-monospace": mono}
+}
 
 // Timing is where the time of the last call went.
 type Timing struct {
@@ -342,11 +370,11 @@ func build(o Options) (*App, error) {
 	if o.Fonts != nil {
 		var faces []layout.HostFace
 		for _, f := range o.Fonts.Faces() {
-			faces = append(faces, layout.HostFace{Family: "system-ui", Weight: f.Weight, Italic: f.Italic,
+			faces = append(faces, layout.HostFace{Family: f.family(), Weight: f.Weight, Italic: f.Italic,
 				Ascent: f.Ascent, Descent: f.Descent, LineGap: f.LineGap, CapHeight: f.CapHeight,
 				UnderlinePos: f.UnderlinePos, UnderlineThick: f.UnderlineThick})
 		}
-		fonts.AddHost(faces, map[string][]string{"system-ui": systemFamilies}, o.Fonts.Width)
+		fonts.AddHost(faces, hostAliases(o.Fonts.Faces()), o.Fonts.Width)
 	}
 	margin := o.Margin
 	if margin <= 0 {

@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Tern Native: `font-family: ui-monospace`, `monospace`, `SF Mono` and `SFMono-Regular` are the platform's monospaced system font (SF Mono on iOS, `Typeface.MONOSPACE` on Android) at every weight, measured through the host like `system-ui`; `Menlo` is Menlo on iOS and the monospaced system font on Android. They were Go Mono, which stays for other monospaced names, hosts without the fonts and PDFs. A host font's face has a `Family` (`mobile.FontFace`).
+
 - Tern Native: the global the host calls is `__tern_app` instead of `app` (`createNativeApp`'s and `createNativeRouter`'s default `global`). Rebuild the native bundle with this release; a hand-written entry that set `globalThis.app` sets `globalThis.__tern_app`.
 - Tern Native: something the compiled bundle can't do natively (a construct `tern native build` lists, a Go runtime error in a built-in) is an `InternalError` that the app's `catch`, promise rejections and Svelte see, and that is logged, instead of a Go panic that went past every `catch` and left the app's promises unsettled. Server rendering still falls back to the engine there.
 

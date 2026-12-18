@@ -154,3 +154,52 @@ func TestLetterSpacingViews(t *testing.T) {
 		}
 	}
 }
+
+// TestMonospaceHostFonts: ui-monospace, monospace and SF Mono are the
+// host's monospaced system font, Menlo the host's Menlo when it has one
+// (iOS) and else that font too (Android); a host without them, and other
+// monospaced names, keep Go Mono.
+func TestMonospaceHostFonts(t *testing.T) {
+	face := func(family string, w int) FontFace {
+		return FontFace{Family: family, Weight: w, Ascent: 0.9, Descent: 0.25}
+	}
+	mono := []FontFace{face("", 400), face("", 700), face("ui-monospace", 400), face("ui-monospace", 700)}
+	for _, c := range []struct {
+		faces  []FontFace
+		family string
+		want   string
+	}{
+		{mono, "ui-monospace", "ui-monospace/700/normal"},
+		{mono, "monospace", "ui-monospace/700/normal"},
+		{mono, "'SF Mono', monospace", "ui-monospace/700/normal"},
+		{mono, "Menlo, monospace", "ui-monospace/700/normal"},
+		{append(slices.Clip(mono), face("Menlo", 400), face("Menlo", 700)), "Menlo, monospace", "Menlo/700/normal"},
+		{append(slices.Clip(mono), face("Menlo", 400)), "ui-monospace", "ui-monospace/700/normal"},
+		{mono, "Consolas", "Go Mono/700/normal"},
+		{mono, "system-ui", "system-ui/700/normal"},
+		{mono[:2], "ui-monospace", "Go Mono/700/normal"},
+	} {
+		tr := newTree()
+		body := tr.el("body")
+		code := tr.el("code", "style", "font-weight: 700; font-family: "+c.family)
+		tr.insert(body, code, 0)
+		tr.insert(code, tr.text("x := 1"), 0)
+		a, err := build(Options{CSS: testCSS, Width: 390, Height: 600, Margin: 1e6,
+			Fonts: hostFonts{c.faces, func(string, float64, string) float64 { return 10 }}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.mount(body, parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, v := range a.Views() {
+			if v.Kind == "text" && v.Text == "x := 1" {
+				got = v.Font
+			}
+		}
+		if got != c.want {
+			t.Errorf("%d faces, font-family: %s: %q, want %q", len(c.faces), c.family, got, c.want)
+		}
+	}
+}

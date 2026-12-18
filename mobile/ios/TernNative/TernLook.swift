@@ -129,13 +129,36 @@ extension TernScreen {
         g.locations = at
         if f[0] == "L" {
             g.type = .axial
-            g.startPoint = CGPoint(x: n[0], y: n[1])
-            g.endPoint = CGPoint(x: n[2], y: n[3])
+            let (start, end) = Self.axialPoints(n[0], n[1], n[2], n[3], v.bounds.size)
+            g.startPoint = start
+            g.endPoint = end
         } else {
             g.type = .radial
             g.startPoint = CGPoint(x: n[0], y: n[1])
             g.endPoint = CGPoint(x: n[0] + n[2], y: n[1] + n[3])
         }
+    }
+
+    /// axialPoints turns a linear gradient's line (from x0 y0 to x1 y1, in
+    /// fractions of a box of size) into CAGradientLayer's start and end
+    /// points. Core Animation lays an axial gradient out in the unit
+    /// square and stretches it over the layer, so its color bands are
+    /// perpendicular to the line in the unit square, not in the box: on a
+    /// wide, flat box a 135deg gradient would run almost top to bottom and
+    /// show only its middle colors. The end point here is chosen so that
+    /// the stretched gradient has CSS's bands: each point gets the color
+    /// of its projection onto the gradient line in points.
+    static func axialPoints(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double, _ size: CGSize) -> (CGPoint, CGPoint) {
+        let w = Double(size.width), h = Double(size.height)
+        let start = CGPoint(x: x0, y: y0)
+        guard w > 0, h > 0 else { return (start, CGPoint(x: x1, y: y1)) }
+        // The line in points, and the direction the unit square needs.
+        let dx = (x1 - x0) * w, dy = (y1 - y0) * h
+        let gx = dx * w, gy = dy * h
+        let g2 = gx * gx + gy * gy
+        guard g2 > 0 else { return (start, CGPoint(x: x1, y: y1)) }
+        let k = (dx * dx + dy * dy) / g2
+        return (start, CGPoint(x: x0 + gx * k, y: y0 + gy * k))
     }
 
     /// outline draws a CSS outline ("width offset r g b a") outside the

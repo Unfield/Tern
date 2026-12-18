@@ -13,6 +13,8 @@
 		<p>{document.title}, step {navigator.step}</p>
 		<Button onclick={() => (step = 'server')}>Get started</Button>
 	{:else if step === 'server'}
+		<!-- Tight, heavy type: drawn as wide as Go measured it. -->
+		<h2 class="tight">Wo liegen deine Notizen?</h2>
 		<p>Step two: the server</p>
 		<Button onclick={finish}>Done</Button>
 	{/if}
@@ -21,5 +23,10 @@
 <style>
 	.onboarding {
 		padding: 2rem 1rem;
+	}
+	.tight {
+		font-size: 34px;
+		font-weight: 800;
+		letter-spacing: -0.6px;
 	}
 </style>

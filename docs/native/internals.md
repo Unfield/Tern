@@ -108,6 +108,8 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `fd`, `hd`, `cl`, `nh` | 1 − opacity, `visibility: hidden`, clipping, `pointer-events: none`. |
 | `sx`, `sy`, `cw`, `ch` | A scroll view's axes and its content's size. |
 | `s`, `b`, `f`, `z` | Text and its baseline, font and size; an input's value. |
+| `ls` | Text's `letter-spacing`, after each character, which `w` includes. |
+| `ls` | Text's `letter-spacing`, after each character, which `w` includes. |
 | `fg`, `p`, `ph`, `it`, `on` | An input's text color, padding, placeholder, type, and whether a checkbox is checked. |
 | `kb`, `ek`, `ac`, `ro` | A text field's keyboard (from `inputmode` or the type), return key (`enterkeyhint`), autofill field name (`autocomplete`), and `readonly`. |
 | `tap` | The element listens for `click`. |

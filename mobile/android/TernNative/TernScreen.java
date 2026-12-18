@@ -907,7 +907,7 @@ public final class TernScreen extends FrameLayout {
                 l.setContentDescription(s.s);
                 l.setEnabled(!s.off);
             }
-            l.set(s.s, host.font(s.f, size), px, color, (float) (base * d));
+            l.set(s.s, host.font(s.f, size), px, color, (float) (base * d), (float) (s.ls * d));
             fade(v, s);
             A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.

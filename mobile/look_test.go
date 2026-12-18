@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"cmp"
 	"encoding/base64"
+	"slices"
 	"testing"
 
 	"golang.org/x/image/font/gofont/gosmallcaps"
@@ -115,4 +117,40 @@ func TestFontFaceViews(t *testing.T) {
 		}
 	}
 	t.Fatalf("no text view: %v", ops(ps))
+}
+
+// TestLetterSpacingViews: a text view carries its letter-spacing, which
+// its width includes, so that a host that draws the text with it fills
+// the width Go measured, neither clipped (negative spacing) nor short.
+func TestLetterSpacingViews(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	for _, ls := range []string{"0", "-0.6px", "2px"} {
+		h := tr.el("h2", "style", "font-size: 34px; font-weight: 800; letter-spacing: "+ls)
+		tr.insert(body, h, 0)
+		tr.insert(h, tr.text("Wo liegen deine"), 0)
+	}
+	a, p := buildApp(t, tr, body, false, 1e6)
+	newHost().apply(t, p)
+	var texts []View
+	for _, v := range a.Views() {
+		if v.Kind == "text" && v.Text == "Wo liegen deine" {
+			texts = append(texts, v)
+		}
+	}
+	if len(texts) != 3 {
+		t.Fatalf("%d text views", len(texts))
+	}
+	slices.SortFunc(texts, func(x, y View) int { return cmp.Compare(x.W, y.W) })
+	texts[0], texts[1] = texts[1], texts[0] // by width: -0.6px, 0, 2px
+	n := float64(len("Wo liegen deine"))
+	for i, want := range []float64{0, -0.6, 2} {
+		v := texts[i]
+		if v.Spacing != want {
+			t.Errorf("letter-spacing %v: the view has %v", want, v.Spacing)
+		}
+		if d := v.W - texts[0].W - want*n; d > 0.02 || d < -0.02 {
+			t.Errorf("letter-spacing %v: width %v, %v without it", want, v.W, texts[0].W)
+		}
+	}
 }

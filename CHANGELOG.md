@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native: text with `letter-spacing` is drawn with it on iOS and Android. Go measured it with the spacing and the hosts drew it without, so tight headings (`letter-spacing: -0.6px`) lost their last letter to the clip and loose ones ended short. A text view carries its spacing (`ls`).
+
 - Tern Native, release builds: `flat`, `flatMap`, `concat`, `Array.prototype.toString` and `Object.prototype.toString` treat a Proxy of an array, such as a Svelte `$state` array, as an array. `docs.flatMap((d) => d.tags)` returned the tags' proxies instead of the tags. `concat` reads `Symbol.isConcatSpreadable`, which `Symbol` now has.
 
 - Tern Native, iOS: a tap on a view inside a button, such as the `<span>` of a `display: flex` button or an icon next to its label, clicks the button, as in a browser. The box inside took the touch, and the button never heard it.

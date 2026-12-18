@@ -211,6 +211,8 @@ public final class TernField: UITextField, TernView {
 public final class TernLabel: UILabel, TernView {
     public var key = ""
     public var node = 0
+    /// The letter-spacing its text has (kern), 0 for none.
+    var kern: CGFloat = 0
     override init(frame: CGRect) {
         super.init(frame: frame)
         lineBreakMode = .byClipping

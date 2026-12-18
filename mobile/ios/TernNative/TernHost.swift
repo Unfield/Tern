@@ -38,6 +38,8 @@ public struct ViewSpec: Decodable, Equatable {
     public let hd: Bool?
     public let cl: Bool?
     public let nh: Bool?
+    /// letter-spacing, which Go measured the text with.
+    public let ls: Double?
     public let sx, sy: Bool?
     public let cw, ch: Double?
     public let s: String?
@@ -1864,9 +1866,19 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         guard let host else { return }
         if let l = v as? TernLabel {
             let font = host.font(s.f, s.z ?? 16)
-            if l.font != font { l.font = font }
-            if l.text != s.s { l.text = s.s }
-            l.textColor = color(s.c)
+            let kern = CGFloat(s.ls ?? 0)
+            if kern != 0 {
+                // letter-spacing: after each character, as Go measured
+                // the run (its width includes it).
+                let a = NSAttributedString(string: s.s ?? "", attributes: [.font: font, .foregroundColor: color(s.c), .kern: kern])
+                if l.kern != kern || l.attributedText != a { l.attributedText = a }
+                l.kern = kern
+            } else {
+                if l.font != font { l.font = font }
+                if l.text != s.s || l.kern != 0 { l.text = s.s }
+                l.kern = 0
+                l.textColor = color(s.c)
+            }
             // UIKit puts a label's baseline at ascender below its top.
             let base = s.y + (s.b ?? s.h)
             let frame = CGRect(x: s.x, y: base - font.ascender, width: s.w + 2, height: font.lineHeight)

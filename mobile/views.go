@@ -64,6 +64,9 @@ type View struct {
 	Clip   bool `json:"cl,omitempty"`
 	// NoHit is pointer-events: none: touches pass through the view.
 	NoHit bool `json:"nh,omitempty"`
+	// Spacing is text's letter-spacing, after each character, which its
+	// width includes: the host draws it so (kerning, letterSpacing).
+	Spacing float64 `json:"ls,omitempty"`
 	// Scroll views: which axes scroll, and the content's size.
 	ScrollX bool    `json:"sx,omitempty"`
 	ScrollY bool    `json:"sy,omitempty"`
@@ -737,7 +740,7 @@ func drawView(d *layout.Draw) View {
 	switch d.Kind {
 	case layout.DText:
 		return View{Kind: "text", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Base: round(d.Baseline - d.Y),
-			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size), Transform: d.Transform}
+			Fill: col(d.Color), Text: d.Text, Font: d.Font, Size: round(d.Size), Spacing: round(d.Spacing), Transform: d.Transform}
 	case layout.DBox:
 		v := View{Kind: "rect", X: round(d.X), Y: round(d.Y), W: round(d.W), H: round(d.H), Fill: col(d.Color)}
 		v.Radius, v.Corners = radius(d.Radius)

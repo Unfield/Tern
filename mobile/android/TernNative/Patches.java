@@ -26,6 +26,8 @@ final class Spec {
     String be;
     double fd;
     boolean hd, cl, nh, sx, sy;
+    /** letter-spacing in points, which the text's width includes. */
+    double ls;
     double cw = -1, ch = -1;
     String s;
     double b = Double.NaN;
@@ -197,6 +199,7 @@ final class Patch {
                 case "hd": s.hd = r.nextBoolean(); break;
                 case "cl": s.cl = r.nextBoolean(); break;
                 case "nh": s.nh = r.nextBoolean(); break;
+                case "ls": s.ls = r.nextDouble(); break;
                 case "sx": s.sx = r.nextBoolean(); break;
                 case "sy": s.sy = r.nextBoolean(); break;
                 case "cw": s.cw = r.nextDouble(); break;

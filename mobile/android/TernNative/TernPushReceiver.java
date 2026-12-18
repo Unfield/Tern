@@ -51,7 +51,8 @@ public final class TernPushReceiver extends BroadcastReceiver {
                 break;
             }
             case "MESSAGE":
-                message(c, i, token);
+                PendingResult pending = goAsync();
+                message(c.getApplicationContext(), i, token, pending::finish);
                 break;
         }
     }
@@ -67,9 +68,13 @@ public final class TernPushReceiver extends BroadcastReceiver {
         }
     }
 
-    private static void message(Context c, Intent i, String token) {
+    /** message shows a push that has a title and tells a running app; done runs after. */
+    private static void message(Context c, Intent i, String token, Runnable done) {
         byte[] bytes = i.getByteArrayExtra("bytesMessage");
-        if (bytes == null) return;
+        if (bytes == null) {
+            done.run();
+            return;
+        }
         String id = i.getStringExtra("id");
         String distributor = TernNotifications.prefs(c).getString("up.distributor", null);
         if (id != null && distributor != null) {
@@ -80,6 +85,12 @@ public final class TernPushReceiver extends BroadcastReceiver {
             JSONObject p = new JSONObject(json);
             String title = p.optString("title");
             boolean shown = !title.isEmpty();
+            if (TernNotifications.running != null) {
+                JSONObject b = new JSONObject();
+                b.put("payload", p);
+                b.put("shown", shown);
+                Ternnative.notice("push", b.toString());
+            }
             if (shown) {
                 JSONObject tern = new JSONObject();
                 tern.put("tag", p.optString("tag"));
@@ -92,16 +103,15 @@ public final class TernPushReceiver extends BroadcastReceiver {
                 n.put("body", p.optString("body"));
                 n.put("tern", tern.toString());
                 if (p.has("actions")) n.put("actions", p.getJSONArray("actions"));
-                TernNotifications.post(c, key, n);
-            }
-            if (TernNotifications.running != null) {
-                JSONObject b = new JSONObject();
-                b.put("payload", p);
-                b.put("shown", shown);
-                Ternnative.notice("push", b.toString());
+                if (!p.optString("image").isEmpty()) n.put("image", p.optString("image"));
+                if (!p.optString("icon").isEmpty()) n.put("icon", p.optString("icon"));
+                TernNotifications.post(c, key, n, done);
+            } else {
+                done.run();
             }
         } catch (Exception e) {
             Log.w("tern", "push message: " + e.getMessage());
+            done.run();
         }
     }
 }

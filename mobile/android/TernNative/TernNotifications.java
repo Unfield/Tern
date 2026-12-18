@@ -14,18 +14,27 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -251,15 +260,17 @@ public final class TernNotifications {
             n.put("silent", a.optBoolean("silent"));
             JSONArray actions = a.optJSONArray("actions");
             if (actions != null && actions.length() > 0) n.put("actions", actions);
+            if (!a.optString("image").isEmpty()) n.put("image", a.optString("image"));
+            if (!a.optString("icon").isEmpty()) n.put("icon", a.optString("icon"));
         } catch (JSONException ignored) {
         }
         if (a.has("at") && a.optDouble("at") > System.currentTimeMillis() + 1000) {
             schedule(context, (long) a.optDouble("at"), tag, n);
+            answer.answer(TernDevice.value(JSONObject.NULL));
         } else {
             String key = tag.isEmpty() ? "tern.id." + a.optInt("id") : "tern.tag." + tag;
-            post(context, key, n);
+            post(context, key, n, () -> answer.answer(TernDevice.value(JSONObject.NULL)));
         }
-        answer.answer(TernDevice.value(JSONObject.NULL));
     }
 
     // Posting, from the app or a receiver.
@@ -281,13 +292,93 @@ public final class TernNotifications {
         return l == null ? "Notifications" : l.toString();
     }
 
+    private static final Handler mainThread = new Handler(Looper.getMainLooper());
+
     /**
-     * post shows a notification under key (a tag replaces the one before).
-     * n is {title, body, tern, silent, actions}: tern is the JSON the tap
-     * gives back ({id, tag, url, dataJSON}), actions the buttons
-     * ({action, title, type, placeholder, foreground}).
+     * post shows a notification under key (a tag replaces the one before),
+     * once its image and icon are downloaded (on another thread; done runs
+     * on the main thread after). n is {title, body, tern, silent, actions,
+     * image, icon}: tern is the JSON the tap gives back ({id, tag, url,
+     * dataJSON}), actions the buttons ({action, title, type, placeholder,
+     * foreground}), image and icon URLs (a path is the app's server's).
      */
-    static void post(Context c, String key, JSONObject n) {
+    static void post(Context c, String key, JSONObject n, Runnable done) {
+        String image = n.optString("image"), icon = n.optString("icon");
+        if (image.isEmpty() && icon.isEmpty()) {
+            post(c, key, n, null, null);
+            if (done != null) done.run();
+            return;
+        }
+        new Thread(() -> {
+            Bitmap big = bitmap(image, 1440), large = bitmap(icon, 256);
+            mainThread.post(() -> {
+                post(c, key, n, big, large);
+                if (done != null) done.run();
+            });
+        }, "tern-notification-image").start();
+    }
+
+    /** The largest image downloaded for a notification: 10 MB. */
+    private static final int IMAGE_LIMIT = 10 << 20;
+
+    /**
+     * bitmap downloads and decodes an image, scaled down to at most max
+     * pixels on its longer side; null if anything fails.
+     */
+    static Bitmap bitmap(String url, int max) {
+        if (url.isEmpty()) return null;
+        try {
+            byte[] b = imageBytes(url);
+            if (b == null) return null;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(b, 0, b.length, o);
+            int sample = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= max) sample *= 2;
+            o = new BitmapFactory.Options();
+            o.inSampleSize = sample;
+            return BitmapFactory.decodeByteArray(b, 0, b.length, o);
+        } catch (Exception | OutOfMemoryError e) {
+            Log.w(TAG, "notification image " + url + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static byte[] imageBytes(String url) throws Exception {
+        if (url.startsWith("data:")) {
+            int comma = url.indexOf(',');
+            if (comma < 0) return null;
+            String meta = url.substring(0, comma), payload = url.substring(comma + 1);
+            if (meta.endsWith(";base64")) return Base64.decode(payload, Base64.DEFAULT);
+            return URLDecoder.decode(payload, "UTF-8").getBytes("UTF-8");
+        }
+        URI u = new URI(url);
+        if (!u.isAbsolute()) {
+            String server = Ternnative.server();
+            if (server == null || server.isEmpty()) return null;
+            u = new URI(server).resolve(u);
+        }
+        String abs = TernHost.emulatorLocal(u.toString());
+        HttpURLConnection h = (HttpURLConnection) new URL(abs).openConnection();
+        h.setConnectTimeout(10000);
+        h.setReadTimeout(15000);
+        try {
+            if (h.getResponseCode() / 100 != 2) return null;
+            try (InputStream in = h.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                for (int r; (r = in.read(buf)) > 0; ) {
+                    out.write(buf, 0, r);
+                    if (out.size() > IMAGE_LIMIT) return null;
+                }
+                return out.toByteArray();
+            }
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    private static void post(Context c, String key, JSONObject n, Bitmap big, Bitmap large) {
         channel(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         String title = n.optString("title"), body = n.optString("body");
@@ -307,10 +398,19 @@ public final class TernNotifications {
                 .setSmallIcon(icon != 0 ? icon : android.R.drawable.ic_dialog_info)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(n.optBoolean("silent"));
+        if (big != null) {
+            // Collapsed: the picture as the large icon (unless there is one);
+            // expanded: the picture, and the body as its summary.
+            b.setStyle(new Notification.BigPictureStyle().bigPicture(big).setSummaryText(body)
+                    .bigLargeIcon(large != null ? Icon.createWithBitmap(large) : null));
+            b.setLargeIcon(large != null ? large : big);
+        } else {
+            b.setStyle(new Notification.BigTextStyle().bigText(body));
+            if (large != null) b.setLargeIcon(large);
+        }
         JSONArray actions = n.optJSONArray("actions");
         for (int i = 0; actions != null && i < actions.length() && i < 3; i++) {
             JSONObject a = actions.optJSONObject(i);
@@ -439,20 +539,25 @@ public final class TernNotifications {
         prefs(c).edit().putString("scheduled", keep.toString()).apply();
     }
 
-    /** fire shows the scheduled notification with tag (the alarm went off). */
-    static void fire(Context c, String tag) {
+    /**
+     * fire shows the scheduled notification with tag (the alarm went off);
+     * done runs once it is posted.
+     */
+    static void fire(Context c, String tag, Runnable done) {
         JSONArray list = scheduledList(c), keep = new JSONArray();
+        JSONObject found = null;
         for (int i = 0; i < list.length(); i++) {
             JSONObject n = list.optJSONObject(i);
             if (n == null) continue;
-            if (!n.optString("tag").equals(tag)) {
-                keep.put(n);
-                continue;
-            }
-            String key = tag.startsWith("tern-") ? tag : "tern.tag." + tag;
-            post(c, key, n);
+            if (n.optString("tag").equals(tag)) found = n;
+            else keep.put(n);
         }
         prefs(c).edit().putString("scheduled", keep.toString()).apply();
+        if (found == null) {
+            done.run();
+            return;
+        }
+        post(c, tag.startsWith("tern-") ? tag : "tern.tag." + tag, found, done);
     }
 
     // Push through UnifiedPush.

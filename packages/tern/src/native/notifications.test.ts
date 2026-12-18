@@ -5,7 +5,7 @@ import { drain } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleDevice } from './requests.js';
 import './webapis.js';
-import { notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
+import { imageURL, notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
 import { notifications as webNotifications, pushManager as webPush } from '../device/notifications.js';
 
 // A fake host: Notification.permission comes from Go.
@@ -123,6 +123,19 @@ describe('native notifications', () => {
 		notifications.on('notificationclick', (e) => got.push(e.notification.title + ' ' + e.url));
 		tick();
 		expect(got).toEqual(['Launch /launch']);
+	});
+
+	it('sends image and icon as absolute URLs', async () => {
+		perm = 'granted';
+		const base = (globalThis as { location?: { href: string } }).location?.href ?? 'http://localhost/';
+		new N('Picture', { image: '/img/cat.jpg', icon: 'https://cdn.example/i.png' });
+		const [[id, , arg]] = requests() as [Req];
+		const sent = JSON.parse(arg);
+		expect(sent.image).toBe(new URL('/img/cat.jpg', base).href);
+		expect(sent.icon).toBe('https://cdn.example/i.png');
+		settleDevice(id, '{"value":null}');
+		expect(imageURL('data:image/png;base64,AA')).toBe('data:image/png;base64,AA');
+		expect(imageURL(undefined)).toBe('');
 	});
 
 	it('shows actions, and a click on one has its action and reply', async () => {

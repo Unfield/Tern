@@ -22,7 +22,9 @@ public final class TernNotificationReceiver extends BroadcastReceiver {
         String action = i.getAction();
         if ("land.tern.host.SHOW".equals(action)) {
             String tag = i.getStringExtra("tag");
-            if (tag != null) TernNotifications.fire(c, tag);
+            if (tag == null) return;
+            PendingResult pending = goAsync();
+            TernNotifications.fire(c.getApplicationContext(), tag, pending::finish);
             return;
         }
         if (!TernNotifications.ACTION.equals(action)) return;

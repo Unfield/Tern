@@ -2,6 +2,7 @@
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
 	import { crashes, haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
+	import { photo as landscape } from './photo.js';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
@@ -265,6 +266,11 @@
 			],
 		});
 	}
+	// An image: shown large when the notification is expanded (iOS: as a
+	// thumbnail before). On Android, icon is the large icon beside the text.
+	function notifyImage() {
+		new Notification('Ausflug', { body: 'Die Fotos vom Wochenende sind da', tag: 'photo', image: landscape, icon: landscape, data: { tab: 'device' } });
+	}
 	async function notifyLater() {
 		try {
 			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
@@ -490,6 +496,7 @@
 				</div>
 				<div class="buttons">
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyActions}>Mit Knöpfen</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyImage}>Mit Bild</button>
 				</div>
 				<div class="buttons">
 					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>

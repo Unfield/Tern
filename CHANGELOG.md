@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Tern Native: notification actions. `new Notification(title, { actions })`, `notifications.schedule({ actions })` and pushes take up to three buttons, and `type: 'text'` makes a text field whose text comes with `notificationclick` as `reply`, as in Chrome. An action runs in the background by default (`foreground: true` opens the app); if the app isn't running, the host starts it without its screens, and `e.waitUntil` keeps it awake for up to 25 seconds. iOS uses notification categories, Android `Notification.Action` and `RemoteInput`. See [Actions](docs/native/notifications.md#actions).
-- Tern Native: with `mobile.push`, the iOS build adds a notification service extension (`<bundle ID>.NotificationService`) that sets up a push's actions before iOS shows it. `"push": { "serviceExtension": false }` leaves it out. Manual store signing takes its profile with `tern native build -extension-profile`.
+- Tern Native: notification images. `image` in `new Notification`, `notifications.schedule` and push payloads is a picture (a URL, a path on the app's server, or a `data:` URL), downloaded before the notification shows: a `UNNotificationAttachment` on iOS, `BigPictureStyle` on Android. `icon` is the large icon on Android. A push's picture is downloaded by the iOS service extension. See [Images](docs/native/notifications.md#images).
+- Tern Native: with `mobile.push`, the iOS build adds a notification service extension (`<bundle ID>.NotificationService`) that sets up a push's actions and downloads its picture before iOS shows it. `"push": { "serviceExtension": false }` leaves it out. Manual store signing takes its profile with `tern native build -extension-profile`.
 
 ## [1.40.0] - 2026-12-18
 

@@ -739,8 +739,10 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	fmt.Fprintf(&b, "targets:\n  %s:\n    type: application\n    platform: iOS\n    sources:\n", name)
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNative")))
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernApp")))
-	// Notification categories, which the service extension shares.
-	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNotificationService", "TernCategories.swift")))
+	// Notification categories and images, which the service extension shares.
+	for _, f := range []string{"TernCategories.swift", "TernAttachments.swift"} {
+		fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNotificationService", f)))
+	}
 	for _, m := range p.Modules {
 		if d := filepath.Join(m.Dir, "ios"); m.Describe.IOS.Class != "" || isDir(d) {
 			fmt.Fprintf(&b, "      - path: %s\n", q(d))
@@ -832,7 +834,7 @@ func (p *Project) serviceExtensionYML(b *strings.Builder, q func(any) string) {
 		// A push's image may be a path on the app's server.
 		fmt.Fprintf(b, "        TernServer: %s\n", q(c.Server))
 	}
-	if strings.HasPrefix(c.Server, "http://") {
-		b.WriteString("        NSAppTransportSecurity:\n          NSAllowsLocalNetworking: true\n")
-	}
+	// Images from a server on the local network (a dev server) over http;
+	// anything else needs https, as ATS wants.
+	b.WriteString("        NSAppTransportSecurity:\n          NSAllowsLocalNetworking: true\n")
 }

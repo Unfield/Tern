@@ -22,7 +22,7 @@ import (
 // (device.go), answered through Answer:
 //
 //	notify.request                    ask for the permission: {"value": "granted" | "denied" | "default"}
-//	notify.show  {id, title, body, tag, icon, silent, data, url, at, actions}
+//	notify.show  {id, title, body, tag, icon, image, silent, data, url, at, actions}
 //	                                  show a notification (at: a time in ms,
 //	                                  for notifications.schedule); {"value": null}
 //	notify.close {id, tag}            take it away (no answer)

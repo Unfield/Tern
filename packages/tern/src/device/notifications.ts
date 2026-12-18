@@ -87,6 +87,8 @@ declare global {
 	// service worker (registration.showNotification).
 	interface NotificationOptions {
 		actions?: NotificationAction[];
+		/** A picture shown large in the notification (natively a path on the app's server or a URL). */
+		image?: string;
 	}
 }
 
@@ -168,6 +170,10 @@ export interface ScheduledNotification {
 	data?: unknown;
 	/** Buttons, as new Notification's actions. */
 	actions?: NotificationAction[];
+	/** A picture, as new Notification's image. */
+	image?: string;
+	/** Android: the large icon beside the text, as new Notification's icon. */
+	icon?: string;
 }
 
 /** A scheduled notification that hasn't been shown yet. */

@@ -11,6 +11,7 @@ targets:
       - path: "/Volumes/My Disk/tern/mobile/ios/TernNative"
       - path: "/Volumes/My Disk/tern/mobile/ios/TernApp"
       - path: "/Volumes/My Disk/tern/mobile/ios/TernNotificationService/TernCategories.swift"
+      - path: "/Volumes/My Disk/tern/mobile/ios/TernNotificationService/TernAttachments.swift"
       - path: "/tern/mobile/modules/securestorage/ios"
       - path: Assets.xcassets
     dependencies:

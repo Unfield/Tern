@@ -69,19 +69,19 @@ The server half is package `push`, which sends to browsers, APNs and UnifiedPush
 | API | iOS | Android |
 |---|---|---|
 | `Notification.requestPermission()`, `Notification.permission` | `UNUserNotificationCenter`'s authorization (alert, sound, badge) | The `POST_NOTIFICATIONS` runtime permission on Android 13 and later; granted before |
-| `new Notification(title, { body, tag, data, silent, actions })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
-| `notifications.schedule({ at, title, body, tag, data, actions })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
+| `new Notification(title, { body, tag, data, silent, actions, image, icon })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
+| `notifications.schedule({ at, title, body, tag, data, actions, image, icon })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
 | `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
+| `image`, `icon` | `image` is a `UNNotificationAttachment`; `icon` is ignored | `image` is a `BigPictureStyle` picture; `icon` the large icon |
 | `actions` (buttons, a text field) | A `UNNotificationCategory` with `UNNotificationAction`s and `UNTextInputNotificationAction`s | `Notification.Action`s, with `RemoteInput` for a text field |
 | `pushManager.subscribe`, `getSubscription`, `permissionState`, a subscription's `unsubscribe` | APNs (`registerForRemoteNotifications`); the endpoint is `https://api.push.apple.com/3/device/<token>`, or `api.sandbox.push.apple.com` in the development environment | [UnifiedPush](https://unifiedpush.org): a distributor app such as ntfy gives a Web Push endpoint, and the app's own keys decrypt its messages |
 | `notifications.on('push')` | The push, in the foreground; in the background iOS shows it | A distributor's message, decrypted in Go; shown when it has a title |
 
 ## Showing notifications
 
-`new Notification(title, options)` shows a notification at once, also while the app is in the foreground. Of the options, `body`, `tag`, `data` (anything JSON can hold), `silent` and `actions` are used.
+`new Notification(title, options)` shows a notification at once, also while the app is in the foreground. Of the options, `body`, `tag`, `data` (anything JSON can hold), `silent`, `actions`, `image` and `icon` are used.
 
-- `icon` is ignored: both platforms show the app's icon (Android a monochrome one made from it).
-- `requireInteraction`, `image` and `renotify`'s effect aren't supported.
+- `requireInteraction` and `renotify`'s effect aren't supported.
 - `close()` takes the notification off the screen and out of the notification center.
 - `onclick` (or a `click` listener) on the `Notification` object fires only while that object still exists, in the same run of the app. For taps in general, listen to `notificationclick` (below).
 
@@ -104,6 +104,23 @@ await notifications.cancel('standup'); // cancel() without a tag cancels all
 ```
 
 The web has no API for this, so in a browser `schedule` rejects with `NotSupportedError` and `scheduled()` returns an empty list.
+
+## Images
+
+`image` is a picture in the notification, as Chrome shows it: a URL, a path on the app's server (`/covers/7.jpg`, made absolute as an `<img>`'s `src` is), or a `data:` URL.
+
+```js
+new Notification('Trip', { body: 'The photos are in', image: '/photos/42/thumb.jpg', icon: '/avatars/ana.png' });
+```
+
+The host downloads the picture before it shows the notification, so the notification comes as long after as the download takes; it waits at most 20 seconds and takes at most 10 MB. If the download fails, the notification shows without the picture. A scheduled notification's picture is downloaded when it is shown: on Android when the alarm goes off, on iOS when it is scheduled.
+
+- **iOS** shows the picture as a thumbnail beside the text, and large when the notification is expanded. `icon` is ignored: iOS always shows the app's icon.
+- **Android** shows the picture large when the notification is expanded (`BigPictureStyle`), and small beside the text before. `icon` is the large icon beside the text (a sender's avatar, for example); the small icon in the status bar is always the app's.
+
+Pictures in pushes are the payload's `image` and `icon` (see [The payload](#the-payload)). On iOS the service extension downloads them.
+
+In a browser, `image` and `icon` are the browser's: Chrome shows both, Safari and Firefox only `icon`.
 
 ## Actions
 
@@ -192,7 +209,7 @@ Tern's push payload is the same JSON on every platform:
 ```json
 {
   "title": "New todo", "body": "Buy milk", "tag": "todos", "url": "/todos", "data": { "id": 42 },
-  "actions": [{ "action": "done", "title": "Done" }]
+  "actions": [{ "action": "done", "title": "Done" }], "image": "https://example.com/milk.jpg"
 }
 ```
 
@@ -203,9 +220,9 @@ Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"
 
 ### The service extension
 
-With `mobile.push` on, the iOS build adds a Notification Service Extension: a second target in the Xcode project, built into the app as `PlugIns/NotificationService.appex`, with the bundle ID `<app bundle ID>.NotificationService`. iOS runs it for each push with `mutable-content`, before showing it; Tern's extension registers the category for the push's `actions`, so a push with actions needs `"mutable-content": 1` in `aps`.
+With `mobile.push` on, the iOS build adds a Notification Service Extension: a second target in the Xcode project, built into the app as `PlugIns/NotificationService.appex`, with the bundle ID `<app bundle ID>.NotificationService`. iOS runs it for each push with `mutable-content`, before showing it, and gives it about 30 seconds; Tern's extension registers the category for the push's `actions` and downloads its `image`, so a push with either needs `"mutable-content": 1` in `aps`. If the time runs out, iOS shows the push as it came.
 
-Signing works as for the app: on the Simulator and in development builds Xcode signs both. A store build with automatic signing needs a provisioning profile for both bundle IDs; with manual signing, pass the extension's profile with `-extension-profile` (see [Release builds and signing](release-builds.md)). `"push": { "serviceExtension": false }` leaves the extension out; push actions then work only with categories the app registered.
+Signing works as for the app: on the Simulator and in development builds Xcode signs both. A store build with automatic signing needs a provisioning profile for both bundle IDs; with manual signing, pass the extension's profile with `-extension-profile` (see [Release builds and signing](release-builds.md)). `"push": { "serviceExtension": false }` leaves the extension out; push actions then work only with categories the app registered, and pushes show no pictures.
 
 ### Android without Firebase
 
@@ -259,14 +276,9 @@ sw.addEventListener('notificationclick', (event) => {
 { "aps": { "alert": { "title": "New todo", "body": "Buy milk" } }, "tern": { "url": "/todos", "data": { "tab": "todos" } } }
 ```
 
-In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`. A push with actions needs `"mutable-content": 1` in `aps` and the actions in `tern`:
+In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`.
 
-```json
-{ "aps": { "alert": { "title": "New message", "body": "Coming tonight?" }, "mutable-content": 1 },
-  "tern": { "tag": "chat", "actions": [{ "action": "done", "title": "Done" }, { "action": "reply", "title": "Reply", "type": "text" }] } }
-```
-
-To see a banner's actions on the Simulator, drag the banner down. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
+`simctl push` doesn't run the service extension, so a pushed `tern.actions` or `tern.image` shows nothing there. To try a push's actions on the Simulator, show a local notification with the same actions first, so that the app registers their category, and name it in `aps.category` (the system log shows it as the notification's `categoryIdentifier`, `tern.` and a hash). To see a banner's actions on the Simulator, drag the banner down. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
 
 **Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator.
 
@@ -274,7 +286,8 @@ Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `l
 
 ## Limits
 
-- No images or `requireInteraction`; the icon is always the app's.
+- No `requireInteraction`. On iOS the icon is always the app's; on Android the small icon is.
+- Pictures are downloaded before the notification shows: at most 20 seconds (in a push on iOS, the extension's 30) and 10 MB.
 - At most three actions; action icons aren't shown. Background runs have no native modules or secure storage, and last at most 25 seconds.
 - On Android, scheduled notifications are inexact and don't survive a reboot.
 - Android push needs a UnifiedPush distributor on the phone; FCM only through a module of your own.

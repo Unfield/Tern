@@ -23,7 +23,8 @@ import UserNotifications
 // delegate (TernApp.swift) installs this at launch, so that a tap that
 // launches the app isn't lost: Go keeps it until the app has started.
 //
-// Actions are a category's (TernCategories.swift). A tap on one with the
+// An image is an attachment (TernAttachments.swift), downloaded before
+// the notification is added. Actions are a category's (TernCategories.swift). A tap on one with the
 // foreground option opens the app, as a tap on the notification does;
 // any other runs the app's listeners in the background (TernBackground),
 // and the completion handler waits for them.
@@ -147,11 +148,27 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
                 }
             }
         }
-        guard let actions = args["actions"] as? [[String: Any]], !actions.isEmpty else { return add() }
-        TernCategories.register(actions) { category in
-            c.categoryIdentifier = category
-            add()
+        // The category and the image first, then the request.
+        let group = DispatchGroup()
+        if let actions = args["actions"] as? [[String: Any]], !actions.isEmpty {
+            group.enter()
+            TernCategories.register(actions) { category in
+                DispatchQueue.main.async {
+                    c.categoryIdentifier = category
+                    group.leave()
+                }
+            }
         }
+        if let image = args["image"] as? String, !image.isEmpty {
+            group.enter()
+            TernAttachments.load(image) { a in
+                DispatchQueue.main.async {
+                    if let a { c.attachments = [a] }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue: .main) { add() }
     }
 
     private func pending(_ answer: @escaping ([String: Any]) -> Void) {

@@ -4,7 +4,8 @@ import UserNotifications
 // for a push with mutable-content before it shows the notification, and
 // gives it about 30 seconds. Tern's push payload (package push) has the
 // notification's actions in tern.actions: they become a category
-// (TernCategories.swift), so the push shows its buttons. tern native
+// (TernCategories.swift), so the push shows its buttons; tern.image is
+// downloaded and attached (TernAttachments.swift). tern native
 // build adds this target to apps with mobile.push.
 
 final class NotificationService: UNNotificationServiceExtension {
@@ -22,6 +23,13 @@ final class NotificationService: UNNotificationServiceExtension {
             group.enter()
             TernCategories.register(actions) { [weak self] id in
                 self?.update { $0.categoryIdentifier = id }
+                group.leave()
+            }
+        }
+        if let image = tern["image"] as? String, !image.isEmpty {
+            group.enter()
+            TernAttachments.load(image, timeout: 25) { [weak self] a in
+                if let a { self?.update { $0.attachments = [a] } }
                 group.leave()
             }
         }

@@ -11,6 +11,7 @@ targets:
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNative"
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernApp"
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService/TernCategories.swift"
+      - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService/TernAttachments.swift"
       - path: "/tern/mobile/modules/securestorage/ios"
       - path: "/app/native/scanner/ios"
       - path: "/app/ios/Extra"
@@ -72,3 +73,5 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: "com.apple.usernotifications.service"
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

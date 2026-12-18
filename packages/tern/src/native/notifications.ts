@@ -106,6 +106,22 @@ function dataURL(data: unknown): string | null {
 	return typeof u === 'string' ? u : null;
 }
 
+/**
+ * imageURL makes an image's URL absolute: a path is the app's server's,
+ * as an img's src is. data: URLs and absolute URLs stay as they are.
+ * Experimental.
+ */
+export function imageURL(u: unknown): string {
+	if (u === undefined || u === null || u === '') return '';
+	const s = String(u);
+	if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return s;
+	try {
+		return new URL(s, String((g.location as { href?: string } | undefined)?.href ?? 'http://localhost/')).href;
+	} catch {
+		return s;
+	}
+}
+
 /** The most actions a notification shows (Android's limit; iOS's too, in Tern). */
 const maxActions = 3;
 
@@ -151,6 +167,7 @@ export function normalizeActions(list: unknown): HostAction[] {
 /** Options for new Notification: NotificationOptions' common part. */
 interface NotificationOptions {
 	actions?: NotificationAction[];
+	image?: string;
 	body?: string;
 	tag?: string;
 	data?: unknown;
@@ -186,6 +203,7 @@ export class TernNotification {
 	readonly tag: string;
 	readonly data: unknown;
 	readonly icon: string;
+	readonly image: string;
 	readonly silent: boolean | null;
 	readonly lang: string;
 	readonly dir: string;
@@ -213,6 +231,7 @@ export class TernNotification {
 		this.tag = o.tag === undefined ? '' : String(o.tag);
 		this.data = o.data === undefined ? null : o.data;
 		this.icon = o.icon === undefined ? '' : String(o.icon);
+		this.image = o.image === undefined ? '' : String(o.image);
 		this.silent = o.silent ?? null;
 		this.lang = o.lang ?? '';
 		this.dir = o.dir ?? 'auto';
@@ -236,7 +255,8 @@ export class TernNotification {
 			title: this.title,
 			body: this.body,
 			tag: this.tag,
-			icon: this.icon,
+			icon: imageURL(this.icon),
+			image: imageURL(this.image),
 			silent: this.silent === true,
 			data,
 			url: dataURL(this.data) ?? '',
@@ -509,6 +529,8 @@ export const notifications: Notifications = {
 			data,
 			url: dataURL(n.data) ?? '',
 			actions: normalizeActions(n.actions),
+			image: imageURL(n.image),
+			icon: imageURL(n.icon),
 			at,
 		});
 		if (a.error) throw failure(a);

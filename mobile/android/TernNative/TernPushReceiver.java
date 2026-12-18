@@ -87,7 +87,12 @@ public final class TernPushReceiver extends BroadcastReceiver {
                 if (p.has("data")) tern.put("dataJSON", p.get("data").toString());
                 String tag = p.optString("tag");
                 String key = tag.isEmpty() ? "tern.push." + (id != null ? id : String.valueOf(System.nanoTime())) : "tern.tag." + tag;
-                TernNotifications.post(c, key, title, p.optString("body"), tern.toString(), false);
+                JSONObject n = new JSONObject();
+                n.put("title", title);
+                n.put("body", p.optString("body"));
+                n.put("tern", tern.toString());
+                if (p.has("actions")) n.put("actions", p.getJSONArray("actions"));
+                TernNotifications.post(c, key, n);
             }
             if (TernNotifications.running != null) {
                 JSONObject b = new JSONObject();

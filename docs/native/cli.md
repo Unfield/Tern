@@ -70,6 +70,7 @@ iOS store builds (`-release`):
 | `-method m` | `app-store-connect` | The export method: `app-store-connect`, `ad-hoc`, `development` or `enterprise`. |
 | `-identity name` | | Sign manually with this codesigning identity (its name or SHA-1), with `-profile`. |
 | `-profile p` | | The provisioning profile for manual signing: its UUID, name or `.mobileprovision` file. |
+| `-extension-profile p` | | With `-profile`: the profile of the notification service extension (`BundleID.NotificationService`), which an app with `mobile.push` has: its UUID, name or file. |
 | `-unsigned` | off | Archive without signing and don't export: a check that the app archives. |
 | `-allow-provisioning-updates` | off | Let `xcodebuild` create and download certificates and profiles with the account in Xcode. |
 

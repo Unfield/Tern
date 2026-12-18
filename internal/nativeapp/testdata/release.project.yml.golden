@@ -10,6 +10,7 @@ targets:
     sources:
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNative"
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernApp"
+      - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService/TernCategories.swift"
       - path: "/tern/mobile/modules/securestorage/ios"
       - path: "/app/native/scanner/ios"
       - path: "/app/ios/Extra"
@@ -18,9 +19,11 @@ targets:
         buildPhase: resources
     dependencies:
       - framework: Ternnative.xcframework
+      - target: NotificationService
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "com.example.todos"
+        PROVISIONING_PROFILE_SPECIFIER: "$(TERN_APP_PROFILE)"
         MARKETING_VERSION: "1.2.0"
         CURRENT_PROJECT_VERSION: "7"
         SWIFT_VERSION: "5.0"
@@ -47,3 +50,25 @@ targets:
         TernModules: {"scanner":"$(PRODUCT_MODULE_NAME).ScannerModule","secureStorage":"$(PRODUCT_MODULE_NAME).SecureStorageModule"}
         TernPushEnvironment: "development"
         ITSAppUsesNonExemptEncryption: false
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "com.example.todos.NotificationService"
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: "7"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        PROVISIONING_PROFILE_SPECIFIER: "$(TERN_EXTENSION_PROFILE)"
+    info:
+      path: NotificationService-Info.plist
+      properties:
+        CFBundleDisplayName: "My Todos"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: "com.apple.usernotifications.service"
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).NotificationService"

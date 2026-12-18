@@ -55,6 +55,41 @@ export interface TernPushManager {
 	permissionState(options?: PushSubscribeOptions): Promise<'granted' | 'denied' | 'prompt'>;
 }
 
+/**
+ * A button on a notification: the web's NotificationAction, with what
+ * Tern adds. type 'text' is a text field (Reply) whose text comes with
+ * the click as reply, as in Chrome.
+ */
+export interface NotificationAction {
+	/** The id the click's action gets. */
+	action: string;
+	/** The button's label. */
+	title: string;
+	/** Ignored natively: neither platform shows an action's icon. */
+	icon?: string;
+	/** 'button' (the default) or 'text': a text field, whose text is the click's reply. */
+	type?: 'button' | 'text';
+	/** The text field's placeholder (type 'text'). */
+	placeholder?: string;
+	/**
+	 * Natively: true opens the app, as a tap on the notification does. By
+	 * default the app handles the action without coming to the front (in
+	 * the background, started without its screens if it wasn't running).
+	 */
+	foreground?: boolean;
+	/** Natively: shown as destructive (red on iOS). */
+	destructive?: boolean;
+}
+
+declare global {
+	// What Tern Native's Notification takes besides lib.dom's options. In a
+	// browser, new Notification with actions throws: show them from the
+	// service worker (registration.showNotification).
+	interface NotificationOptions {
+		actions?: NotificationAction[];
+	}
+}
+
 /** A notification as an event describes it (the parts of Notification that survive a relaunch). */
 export interface NotificationInfo {
 	title: string;
@@ -72,10 +107,17 @@ export interface NotificationInfo {
 export interface NotificationClickEvent {
 	readonly type: 'notificationclick';
 	readonly notification: NotificationInfo;
+	/** The action's id (NotificationAction.action), or '' for a tap on the notification itself. */
 	readonly action: string;
+	/** What the user typed into a text action ('text'), else null: Chrome's reply. */
+	readonly reply: string | null;
 	readonly url: string | null;
 	readonly defaultPrevented: boolean;
 	preventDefault(): void;
+	/**
+	 * Natively, for an action handled in the background: the app may be
+	 * suspended once the promises settle (iOS gives it about 30 seconds).
+	 */
 	waitUntil(promise: PromiseLike<unknown>): void;
 }
 
@@ -124,6 +166,8 @@ export interface ScheduledNotification {
 	tag?: string;
 	/** Anything JSON can hold; the click's notification.data. */
 	data?: unknown;
+	/** Buttons, as new Notification's actions. */
+	actions?: NotificationAction[];
 }
 
 /** A scheduled notification that hasn't been shown yet. */
@@ -258,6 +302,7 @@ function forwarded(type: keyof NotificationEvents, d: Record<string, unknown>): 
 		type,
 		notification: { title: n.title ?? '', body: n.body ?? '', tag: n.tag ?? '', data },
 		action: typeof d.action === 'string' ? d.action : '',
+		reply: typeof d.reply === 'string' ? d.reply : null,
 		url,
 		get defaultPrevented() {
 			return prevented;

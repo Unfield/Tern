@@ -100,8 +100,11 @@ type Config struct {
 	// {"environment": "production"} for builds that go to the App Store
 	// (default: development, APNs' sandbox). iOS gets the aps-environment
 	// entitlement and remote-notification background mode, which the
-	// app's provisioning profile must allow; Android gets UnifiedPush's
-	// receiver. Local notifications need no setting.
+	// app's provisioning profile must allow, and a notification service
+	// extension, which shows a push's actions and image (its own bundle
+	// identifier, BundleID.NotificationService, which store builds sign
+	// too; "serviceExtension": false leaves it out); Android gets
+	// UnifiedPush's receiver. Local notifications need no setting.
 	Push Push `json:"push"`
 	// Scheme is the app's own URL scheme, such as "shelf": a link
 	// shelf://books/3 opens the app at the route /books/3
@@ -162,34 +165,52 @@ type Config struct {
 }
 
 // Push is mobile.push: true, or {"environment": "development" |
-// "production"}.
+// "production", "serviceExtension": false}.
 type Push struct {
 	Enabled     bool
 	Environment string
+	// ServiceExtension is iOS's notification service extension, which
+	// shows a push's actions and downloads its image: on with push,
+	// unless "serviceExtension" is false.
+	ServiceExtension bool
 }
 
 // UnmarshalJSON reads true, false or an object.
 func (p *Push) UnmarshalJSON(b []byte) error {
 	switch strings.TrimSpace(string(b)) {
 	case "true":
-		*p = Push{Enabled: true, Environment: "development"}
+		*p = Push{Enabled: true, Environment: "development", ServiceExtension: true}
 		return nil
 	case "false", "null":
 		*p = Push{}
 		return nil
 	}
 	var o struct {
-		Environment string `json:"environment"`
+		Environment      string `json:"environment"`
+		ServiceExtension *bool  `json:"serviceExtension"`
 	}
-	if err := json.Unmarshal(b, &o); err != nil {
-		return errors.New(`give true, or {"environment": "production"}`)
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&o); err != nil {
+		if k, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return fmt.Errorf("mobile.push: unknown key %s; it takes environment and serviceExtension", k)
+		}
+		return errors.New(`mobile.push: give true, or {"environment": "production", "serviceExtension": false}`)
 	}
 	if o.Environment == "" {
 		o.Environment = "development"
 	}
-	*p = Push{Enabled: true, Environment: o.Environment}
+	*p = Push{Enabled: true, Environment: o.Environment, ServiceExtension: o.ServiceExtension == nil || *o.ServiceExtension}
 	return nil
 }
+
+// ServiceExtensionID is the bundle identifier of the app's notification
+// service extension.
+func (c Config) ServiceExtensionID() string { return c.BundleID + ".NotificationService" }
+
+// HasServiceExtension reports whether the iOS app has the notification
+// service extension (mobile.push).
+func (c Config) HasServiceExtension() bool { return c.Push.Enabled && c.Push.ServiceExtension }
 
 // Icon is mobile.icon: a path, or {"image", "background"}.
 type Icon struct {

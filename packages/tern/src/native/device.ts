@@ -12,6 +12,7 @@ export type { Crashes, CrashReport, Haptics, ImpactStyle, NotificationType } fro
 export { call, nativeModule } from './modules.js';
 export { notifications, pushManager } from './notifications.js';
 export type {
+	NotificationAction,
 	NotificationClickEvent,
 	NotificationEvents,
 	NotificationInfo,

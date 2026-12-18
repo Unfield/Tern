@@ -125,6 +125,69 @@ describe('native notifications', () => {
 		expect(got).toEqual(['Launch /launch']);
 	});
 
+	it('shows actions, and a click on one has its action and reply', async () => {
+		perm = 'granted';
+		expect(N.maxActions).toBe(3);
+		const n = new N('Chat', {
+			tag: 'chat',
+			actions: [
+				{ action: 'done', title: 'Done' },
+				{ action: 'reply', title: 'Reply', type: 'text', placeholder: 'Message' },
+				{ action: 'open', title: 'Open', foreground: true },
+				{ action: 'fourth', title: 'Dropped' },
+			],
+		});
+		expect(n.actions.map((a) => a.action)).toEqual(['done', 'reply', 'open']);
+		const [[id, , arg]] = requests() as [Req];
+		expect(JSON.parse(arg).actions).toEqual([
+			{ action: 'done', title: 'Done', type: 'button', placeholder: '', foreground: false, destructive: false },
+			{ action: 'reply', title: 'Reply', type: 'text', placeholder: 'Message', foreground: false, destructive: false },
+			{ action: 'open', title: 'Open', type: 'button', placeholder: '', foreground: true, destructive: false },
+		]);
+		settleDevice(id, '{"value":null}');
+		expect(() => new N('Bad', { actions: [{ title: 'no id' } as never] })).toThrow(TypeError);
+		expect(() => new N('Bad', { actions: [{ action: 'a', title: 'A', type: 'slider' } as never] })).toThrow(TypeError);
+
+		// An action in the background: no click event on the Notification,
+		// no navigation, and notify.done once waitUntil's promise settles.
+		let clicked = false;
+		n.onclick = () => (clicked = true);
+		const opened: string[] = [];
+		setNotificationOpener((u) => opened.push(u));
+		let finish!: () => void;
+		const got: unknown[] = [];
+		const off = notifications.on('notificationclick', (e) => {
+			got.push([e.action, e.reply]);
+			e.waitUntil(new Promise<void>((r) => (finish = r)));
+		});
+		notify(JSON.stringify({ kind: 'click', id: JSON.parse(arg).id, action: 'reply', reply: 'On my way', wait: 7, tag: 'chat', url: '/chat' }));
+		expect(got).toEqual([['reply', 'On my way']]);
+		expect(clicked).toBe(false);
+		expect(opened).toEqual([]);
+		await settle();
+		expect(requests()).toEqual([]);
+		finish();
+		await settle();
+		expect(requests()).toEqual([[0, 'notify.done', '{"wait":7}']]);
+		// A tap on the notification itself has no reply.
+		notify(JSON.stringify({ kind: 'click', title: 'Chat' }));
+		expect(got[1]).toEqual(['', null]);
+		off();
+	});
+
+	it('keeps a push that woke the app for the first push listener', async () => {
+		notify(JSON.stringify({ kind: 'push', payload: '{"data":{"sync":1}}', wait: 3 }));
+		await settle();
+		expect(requests()).toEqual([]);
+		const got: unknown[] = [];
+		const off = notifications.on('push', (e) => got.push(e.data?.json()));
+		tick();
+		await settle();
+		expect(got).toEqual([{ data: { sync: 1 } }]);
+		expect(requests()).toEqual([[0, 'notify.done', '{"wait":3}']]);
+		off();
+	});
+
 	it('delivers pushes', () => {
 		const got: unknown[] = [];
 		const off = notifications.on('push', (e) => got.push(e.data?.json(), e.shown));

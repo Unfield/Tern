@@ -22,6 +22,11 @@ import UserNotifications
 // event; a push that arrives while the app runs is a push event. The app
 // delegate (TernApp.swift) installs this at launch, so that a tap that
 // launches the app isn't lost: Go keeps it until the app has started.
+//
+// Actions are a category's (TernCategories.swift). A tap on one with the
+// foreground option opens the app, as a tap on the notification does;
+// any other runs the app's listeners in the background (TernBackground),
+// and the completion handler waits for them.
 
 public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate {
     public static let shared = TernNotifications()
@@ -79,6 +84,7 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
                 }
             }
         case "notify.show": show(id, args, answer: answer)
+        case "notify.done": TernBackground.shared.finish(args["wait"] as? Int ?? 0)
         case "notify.close":
             if let localID = args["id"] as? Int, let ident = identifiers.removeValue(forKey: localID) {
                 center.removeDeliveredNotifications(withIdentifiers: [ident])
@@ -130,14 +136,21 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
             }
         }
         if localID > 0 { identifiers[localID] = ident }
-        center.add(UNNotificationRequest(identifier: ident, content: c, trigger: trigger)) { err in
-            DispatchQueue.main.async {
-                if let err {
-                    answer(["error": "TypeError", "message": err.localizedDescription])
-                } else {
-                    answer(["value": NSNull()])
+        let add = { [center] in
+            center.add(UNNotificationRequest(identifier: ident, content: c, trigger: trigger)) { err in
+                DispatchQueue.main.async {
+                    if let err {
+                        answer(["error": "TypeError", "message": err.localizedDescription])
+                    } else {
+                        answer(["value": NSNull()])
+                    }
                 }
             }
+        }
+        guard let actions = args["actions"] as? [[String: Any]], !actions.isEmpty else { return add() }
+        TernCategories.register(actions) { category in
+            c.categoryIdentifier = category
+            add()
         }
     }
 
@@ -253,13 +266,26 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
         withCompletionHandler done: @escaping () -> Void
     ) {
         let c = response.notification.request.content
-        if response.actionIdentifier != UNNotificationDismissActionIdentifier {
-            notify("click", ["title": c.title, "body": c.body, "action": response.actionIdentifier, "userInfo": plain(c.userInfo)])
+        let action = response.actionIdentifier
+        guard action != UNNotificationDismissActionIdentifier else { return done() }
+        var body: [String: Any] = ["title": c.title, "body": c.body, "action": action, "userInfo": plain(c.userInfo)]
+        if let t = response as? UNTextInputNotificationResponse { body["reply"] = t.userText }
+        if action == UNNotificationDefaultActionIdentifier {
+            notify("click", body)
+            return done()
         }
-        done()
+        TernCategories.foreground(c.categoryIdentifier, action) { fg in
+            if fg {
+                self.notify("click", body)
+                done()
+            } else {
+                // The app stays in the background: its listeners run there.
+                TernBackground.shared.deliver("click", body, done: done)
+            }
+        }
     }
 
-    private func notify(_ kind: String, _ body: [String: Any]) {
+    func notify(_ kind: String, _ body: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
         var err: NSError?
         TernnativeNotice(kind, json, &err)

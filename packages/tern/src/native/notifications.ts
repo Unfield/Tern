@@ -17,6 +17,7 @@
 // comes with the host's tick ({k: "notify", body}), from package mobile's
 // notify.go. Evaluated after webapis.ts, whose DOMException it uses.
 import type {
+	NotificationAction,
 	NotificationClickEvent,
 	NotificationEvents,
 	Notifications,
@@ -105,8 +106,51 @@ function dataURL(data: unknown): string | null {
 	return typeof u === 'string' ? u : null;
 }
 
+/** The most actions a notification shows (Android's limit; iOS's too, in Tern). */
+const maxActions = 3;
+
+/** An action as the host gets it. */
+interface HostAction {
+	action: string;
+	title: string;
+	type: 'button' | 'text';
+	placeholder: string;
+	foreground: boolean;
+	destructive: boolean;
+}
+
+/**
+ * actions checks and normalizes a notification's actions, as browsers do
+ * for showNotification: each needs an action and a title; past maxActions
+ * they are dropped. Experimental.
+ */
+export function normalizeActions(list: unknown): HostAction[] {
+	if (list === undefined || list === null) return [];
+	if (typeof list !== 'object' || typeof (list as { length?: unknown }).length !== 'number') {
+		throw new TypeError('Notification: actions must be a list');
+	}
+	const out: HostAction[] = [];
+	for (const a of Array.from(list as ArrayLike<Partial<NotificationAction>>)) {
+		if (!a || typeof a !== 'object' || a.action === undefined || a.title === undefined) {
+			throw new TypeError('Notification: each action needs an action and a title');
+		}
+		const type = a.type === undefined ? 'button' : a.type;
+		if (type !== 'button' && type !== 'text') throw new TypeError(`Notification: action type ${String(type)}: use button or text`);
+		out.push({
+			action: String(a.action),
+			title: String(a.title),
+			type,
+			placeholder: a.placeholder === undefined ? '' : String(a.placeholder),
+			foreground: !!a.foreground,
+			destructive: !!a.destructive,
+		});
+	}
+	return out.slice(0, maxActions);
+}
+
 /** Options for new Notification: NotificationOptions' common part. */
 interface NotificationOptions {
+	actions?: NotificationAction[];
 	body?: string;
 	tag?: string;
 	data?: unknown;
@@ -135,7 +179,7 @@ export class TernNotification {
 		callback?.(p);
 		return p;
 	}
-	static readonly maxActions = 0;
+	static readonly maxActions = maxActions;
 
 	readonly title: string;
 	readonly body: string;
@@ -149,7 +193,7 @@ export class TernNotification {
 	readonly requireInteraction: boolean;
 	readonly renotify: boolean;
 	readonly timestamp: number;
-	readonly actions: readonly unknown[] = [];
+	readonly actions: readonly NotificationAction[];
 	onclick: Handler | null = null;
 	onshow: Handler | null = null;
 	onerror: Handler | null = null;
@@ -177,6 +221,8 @@ export class TernNotification {
 		this.renotify = !!o.renotify;
 		this.timestamp = o.timestamp ?? Date.now();
 		if (this.renotify && !this.tag) throw new TypeError('Notification: renotify needs a tag');
+		const actions = normalizeActions(o.actions);
+		this.actions = Object.freeze(actions.map((a) => Object.freeze({ ...a })));
 		const data = dataJSON(this.data);
 		this._id = nextNotification++;
 		if (permission() !== 'granted') {
@@ -194,6 +240,7 @@ export class TernNotification {
 			silent: this.silent === true,
 			data,
 			url: dataURL(this.data) ?? '',
+			actions,
 		}).then((a) => {
 			if (a.error) {
 				shown.delete(this._id);
@@ -250,7 +297,7 @@ type AnyListener = (e: unknown) => void;
 const listeners = new Map<string, Set<AnyListener>>();
 // Taps no one listened to yet (the tap that launched the app, before a
 // page that listens has opened): the first listener gets them.
-let unclaimed: NotificationClickEvent[] = [];
+let unclaimed: { e: NotificationClickEvent; wait?: number; w: { settled(): Promise<unknown> } }[] = [];
 let opener: ((url: string) => void) | null = null;
 
 /**
@@ -292,6 +339,13 @@ interface Notice {
 	kind: 'click' | 'push' | 'pushsubscriptionchange';
 	id?: number;
 	action?: string;
+	reply?: string;
+	/**
+	 * The host waits for this run of the listeners (a background action or
+	 * push): the app tells it, with notify.done, when their waitUntil
+	 * promises have settled.
+	 */
+	wait?: number;
 	title?: string;
 	body?: string;
 	tag?: string;
@@ -303,12 +357,38 @@ interface Notice {
 	newSubscription?: PushSubscriptionJSON;
 }
 
+/** A waitUntil that collects the promises the host waits for. */
+function waiter(): { waitUntil(p: PromiseLike<unknown>): void; settled(): Promise<unknown> } {
+	const waits: PromiseLike<unknown>[] = [];
+	return {
+		waitUntil(p) {
+			waits.push(p);
+		},
+		settled: () => Promise.allSettled(waits),
+	};
+}
+
+/** done tells the host that the listeners it waits for (wait) are done. */
+function done(wait: number | undefined, w: { settled(): Promise<unknown> }): void {
+	if (!wait) return;
+	void w.settled().then(() => record([21, 0, 'notify.done', JSON.stringify({ wait })]));
+}
+
+// Pushes the host waits for that came before any push listener (a push
+// that started the app in the background): the first listener gets them.
+let unclaimedPushes: { e: PushEvent; wait: number; w: ReturnType<typeof waiter> }[] = [];
+
 /** Delivers what happened to a notification (JSON, from the host's tick). Experimental. */
 export function notify(body: string): void {
 	const n = JSON.parse(body) as Notice;
 	if (n.kind === 'push') {
-		const e: PushEvent = { type: 'push', data: n.payload ? messageData(n.payload) : null, shown: !!n.shown, waitUntil: noop };
-		emit('push', e);
+		const w = waiter();
+		const e: PushEvent = { type: 'push', data: n.payload ? messageData(n.payload) : null, shown: !!n.shown, waitUntil: w.waitUntil };
+		if (!emit('push', e) && n.wait) {
+			unclaimedPushes = [...unclaimedPushes.slice(-4), { e, wait: n.wait, w }];
+			return;
+		}
+		done(n.wait, w);
 		return;
 	}
 	if (n.kind === 'pushsubscriptionchange') {
@@ -324,17 +404,22 @@ export function notify(body: string): void {
 	if (n.kind !== 'click') return;
 	const data = n.data === undefined ? null : n.data;
 	let prevented = false;
-	// The Notification the app showed in this run, if it's that one.
+	// The Notification the app showed in this run, if it's that one: its
+	// click event is for taps on it, not on its actions.
 	const mine = n.id ? shown.get(n.id) : undefined;
 	if (mine) {
-		const ce = mine._fire('click');
-		if (ce.defaultPrevented) prevented = true;
+		if (!n.action) {
+			const ce = mine._fire('click');
+			if (ce.defaultPrevented) prevented = true;
+		}
 		shown.delete(mine._id);
 	}
+	const w = waiter();
 	const e: NotificationClickEvent = {
 		type: 'notificationclick',
 		notification: { title: n.title ?? '', body: n.body ?? '', tag: n.tag ?? '', data },
 		action: n.action ?? '',
+		reply: typeof n.reply === 'string' ? n.reply : null,
 		url: n.url || dataURL(data),
 		get defaultPrevented() {
 			return prevented;
@@ -342,10 +427,13 @@ export function notify(body: string): void {
 		preventDefault() {
 			prevented = true;
 		},
-		waitUntil: noop,
+		waitUntil: w.waitUntil,
 	};
-	if (!emit('notificationclick', e)) unclaimed = [...unclaimed.slice(-4), e];
-	if (!prevented && e.url && opener) {
+	const heard = emit('notificationclick', e);
+	if (!heard) unclaimed = [...unclaimed.slice(-4), { e, wait: n.wait, w }];
+	else done(n.wait, w);
+	// A background action doesn't open the app, so not its url either.
+	if (!prevented && e.url && opener && !n.wait) {
 		try {
 			opener(e.url);
 		} catch (err) {
@@ -369,10 +457,25 @@ function on(type: string, listener: AnyListener): Unlisten {
 		setTimeout(() => {
 			for (const t of taps) {
 				try {
-					wrapped(t);
+					wrapped(t.e);
 				} catch (err) {
 					console.error(err);
 				}
+				done(t.wait, t.w);
+			}
+		}, 0);
+	}
+	if (type === 'push' && unclaimedPushes.length) {
+		const pushes = unclaimedPushes;
+		unclaimedPushes = [];
+		setTimeout(() => {
+			for (const p of pushes) {
+				try {
+					wrapped(p.e);
+				} catch (err) {
+					console.error(err);
+				}
+				done(p.wait, p.w);
 			}
 		}, 0);
 	}
@@ -405,6 +508,7 @@ export const notifications: Notifications = {
 			tag: n.tag === undefined ? '' : String(n.tag),
 			data,
 			url: dataURL(n.data) ?? '',
+			actions: normalizeActions(n.actions),
 			at,
 		});
 		if (a.error) throw failure(a);

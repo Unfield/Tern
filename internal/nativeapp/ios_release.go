@@ -36,6 +36,10 @@ type IOSRelease struct {
 	// (as security find-identity lists it) or SHA-1; Profile the
 	// provisioning profile's UUID, name or file.
 	Identity, Profile string
+	// ExtensionProfile, for manual signing of an app with the
+	// notification service extension (mobile.push), is the extension's
+	// profile (for BundleID.NotificationService), as Profile.
+	ExtensionProfile string
 	// Unsigned archives without signing and doesn't export: a check that
 	// the app archives, for CI without certificates.
 	Unsigned bool
@@ -290,9 +294,13 @@ type iosSigning struct {
 	// Method is Xcode's export method.
 	Method string
 	Team   string
-	// Manual signing: the identity and profile.
-	Identity *Identity
-	Profile  *Profile
+	// Manual signing: the identity and profile, and the notification
+	// service extension's profile.
+	Identity   *Identity
+	Profile    *Profile
+	ExtProfile *Profile
+	// Ext: the app has the notification service extension.
+	Ext      bool
 	Unsigned bool
 	Updates  bool
 }
@@ -318,13 +326,20 @@ func checkIOSSigning(c Config, r IOSRelease, team string, env signingEnv) (*iosS
 	if err != nil {
 		return nil, err
 	}
-	s := &iosSigning{Method: method, Team: team, Unsigned: r.Unsigned, Updates: r.ProvisioningUpdates}
+	s := &iosSigning{Method: method, Team: team, Unsigned: r.Unsigned, Updates: r.ProvisioningUpdates, Ext: c.HasServiceExtension()}
 	if r.Unsigned {
 		return s, nil
 	}
 	manual := r.Identity != "" || r.Profile != ""
 	if manual && (r.Identity == "" || r.Profile == "") {
 		return nil, errors.New("manual signing needs both -identity and -profile (or neither, for automatic signing with -team)")
+	}
+	if manual && s.Ext && r.ExtensionProfile == "" {
+		return nil, fmt.Errorf("the app has a notification service extension (mobile.push), whose bundle identifier %s needs its own profile: pass -extension-profile, or set mobile.push.serviceExtension to false",
+			c.ServiceExtensionID())
+	}
+	if r.ExtensionProfile != "" && !s.Ext {
+		return nil, errors.New("-extension-profile is for an app with the notification service extension (mobile.push)")
 	}
 	ids, err := env.identities()
 	if err != nil {
@@ -399,7 +414,33 @@ func checkIOSSigning(c Config, r IOSRelease, team string, env signingEnv) (*iosS
 	if prof.Team != s.Team {
 		return nil, fmt.Errorf("profile %s is team %s's, not %s's", prof.Name, prof.Team, s.Team)
 	}
+	if s.Ext {
+		ext, err := findProfile(r.ExtensionProfile, env)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkExtProfile(ext, c, method, s.Identity, env.now); err != nil {
+			return nil, err
+		}
+		if ext.Team != s.Team {
+			return nil, fmt.Errorf("profile %s is team %s's, not %s's", ext.Name, ext.Team, s.Team)
+		}
+		s.ExtProfile = ext
+	}
 	return s, nil
+}
+
+// checkExtProfile checks that a profile can sign the notification service
+// extension: its bundle identifier, the method's kind, the certificate.
+// The extension needs no entitlements.
+func checkExtProfile(p *Profile, c Config, method string, id *Identity, now time.Time) error {
+	ext := c
+	ext.BundleID = c.ServiceExtensionID()
+	ext.Push, ext.Links = Push{}, nil
+	if err := checkProfile(p, ext, method, id, now); err != nil {
+		return fmt.Errorf("the notification service extension: %w", err)
+	}
+	return nil
 }
 
 func (r IOSRelease) methodName() string {
@@ -479,8 +520,25 @@ func checkProfile(p *Profile, c Config, method string, id *Identity, now time.Ti
 }
 
 // checkAutoProfiles checks, for automatic signing without provisioning
-// updates, that this Mac has a profile Xcode can pick for archiving.
+// updates, that this Mac has a profile Xcode can pick for archiving, for
+// the app and its notification service extension.
 func checkAutoProfiles(c Config, team, method string, env signingEnv) error {
+	if err := checkAutoProfilesFor(c, team, method, env); err != nil {
+		return err
+	}
+	if !c.HasServiceExtension() {
+		return nil
+	}
+	ext := c
+	ext.BundleID = c.ServiceExtensionID()
+	ext.Push, ext.Links = Push{}, nil
+	if err := checkAutoProfilesFor(ext, team, method, env); err != nil {
+		return fmt.Errorf("the notification service extension (mobile.push; serviceExtension false leaves it out): %w", err)
+	}
+	return nil
+}
+
+func checkAutoProfilesFor(c Config, team, method string, env signingEnv) error {
 	all := env.profiles()
 	var dev, dist bool
 	for _, p := range all {
@@ -533,7 +591,11 @@ func (s *iosSigning) ExportOptions(c Config) ([]byte, error) {
 	if s.Profile != nil {
 		o.set("signingStyle", "manual")
 		o.set("signingCertificate", s.Identity.Name)
-		o.set("provisioningProfiles", map[string]any{c.BundleID: s.Profile.UUID})
+		profiles := map[string]any{c.BundleID: s.Profile.UUID}
+		if s.ExtProfile != nil {
+			profiles[c.ServiceExtensionID()] = s.ExtProfile.UUID
+		}
+		o.set("provisioningProfiles", profiles)
 	} else {
 		o.set("signingStyle", "automatic")
 	}
@@ -560,6 +622,10 @@ func (s *iosSigning) archiveArgs(name, archive, derived string) []string {
 		if s.Team != "" {
 			args = append(args, "DEVELOPMENT_TEAM="+s.Team)
 		}
+	case s.Profile != nil && s.Ext:
+		// Each target names its profile in project.yml from these.
+		args = append(args, "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY="+s.Identity.Name,
+			"TERN_APP_PROFILE="+s.Profile.UUID, "TERN_EXTENSION_PROFILE="+s.ExtProfile.UUID, "DEVELOPMENT_TEAM="+s.Team)
 	case s.Profile != nil:
 		args = append(args, "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY="+s.Identity.Name,
 			"PROVISIONING_PROFILE_SPECIFIER="+s.Profile.UUID, "DEVELOPMENT_TEAM="+s.Team)
@@ -574,6 +640,15 @@ func (s *iosSigning) archiveArgs(name, archive, derived string) []string {
 
 // installProfile copies a profile given as a file to where xcodebuild
 // finds it by UUID, unless it is there.
+func installProfiles(ps ...*Profile) error {
+	for _, p := range ps {
+		if err := installProfile(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func installProfile(p *Profile) error {
 	if p == nil || p.Path == "" {
 		return nil
@@ -598,7 +673,7 @@ func (t *Tools) Archive(p *Project, s *iosSigning, out string) (string, error) {
 	if _, err := exec.LookPath("xcodegen"); err != nil {
 		return "", errors.New("XcodeGen is not installed (https://github.com/yonaskolb/XcodeGen; brew install xcodegen)")
 	}
-	if err := installProfile(s.Profile); err != nil {
+	if err := installProfiles(s.Profile, s.ExtProfile); err != nil {
 		return "", err
 	}
 	if err := t.run(p.Dir, "xcodegen", "generate", "--quiet"); err != nil {

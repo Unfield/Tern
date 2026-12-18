@@ -251,6 +251,20 @@
 		n.onerror = () => (notifyNote = 'Nicht erlaubt');
 		n.onshow = () => (notifyNote = 'Gezeigt');
 	}
+	// Actions: Erledigt runs in the background (the app stays where it is,
+	// or starts without its screens); Antworten is a text field whose text
+	// comes as e.reply.
+	function notifyActions() {
+		new Notification('Neue Nachricht', {
+			body: 'Kommst du heute zum Treffen?',
+			tag: 'chat',
+			data: { tab: 'device' },
+			actions: [
+				{ action: 'done', title: 'Erledigt' },
+				{ action: 'reply', title: 'Antworten', type: 'text', placeholder: 'Nachricht' },
+			],
+		});
+	}
 	async function notifyLater() {
 		try {
 			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
@@ -274,11 +288,24 @@
 	const token = $derived((endpoint.includes('/3/device/') ? endpoint.slice(endpoint.lastIndexOf('/') + 1) : endpoint).match(/.{1,16}/g)?.join(' ') ?? '');
 	$effect(() =>
 		notifications.on('notificationclick', (e) => {
+			if (e.action) {
+				// An action, maybe while the app runs in the background: keep
+				// it, and confirm it with a notification.
+				const what = e.reply !== null ? `Antwort „${e.reply}“` : `Aktion ${e.action}`;
+				localStorage.setItem('lastAction', what);
+				notifyNote = what;
+				new Notification('Erledigt', { body: `${what} angekommen`, tag: 'action-done', silent: true });
+				return;
+			}
 			const to = e.notification.data?.tab;
 			if (['todos', 'rows', 'form', 'device'].includes(to)) tab = to;
 			notifyNote = `Getippt: ${e.notification.title}`;
 		}),
 	);
+	$effect(() => {
+		const last = localStorage.getItem('lastAction');
+		if (last && !notifyNote) notifyNote = `Zuletzt: ${last}`;
+	});
 	$effect(() => notifications.on('push', (e) => (notifyNote = `Push: ${e.data?.json().title ?? '(ohne Titel)'}`)));
 	$effect(() => {
 		if (tab === 'device' && hasNotifications) permission = Notification.permission;
@@ -460,6 +487,9 @@
 					<button class="action" disabled={permission !== 'default'} onclick={allow}>Erlauben</button>
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyNow}>Jetzt</button>
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyLater}>In 5 s</button>
+				</div>
+				<div class="buttons">
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyActions}>Mit Knöpfen</button>
 				</div>
 				<div class="buttons">
 					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>

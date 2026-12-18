@@ -7,12 +7,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,13 +53,21 @@ import ternnative.Ternnative;
  * </pre>
  *
  * A tap opens TernActivity with the notification in its intent, which
- * becomes a click event (Ternnative.notice). Android has no Firebase here:
- * the host builds without Play services, Gradle and AndroidX (ADR 0035).
+ * becomes a click event (Ternnative.notice). An action with foreground
+ * does the same; any other action is a broadcast to
+ * TernNotificationReceiver, which hands it to the app in the background
+ * (TernBackground), with a text action's reply from RemoteInput. Android
+ * has no Firebase here: the host builds without Play services, Gradle and
+ * AndroidX (ADR 0035).
  */
 public final class TernNotifications {
     static final String CHANNEL = "tern";
     static final String EXTRA = "land.tern.notification";
     static final String PREFS = "land.tern.notifications";
+    /** A text action's RemoteInput key. */
+    static final String REPLY = "land.tern.reply";
+    /** The broadcast of an action handled in the background. */
+    static final String ACTION = "land.tern.host.ACTION";
     private static final int REQ_NOTIFY = 0x7e05;
     private static final String TAG = "tern";
 
@@ -67,7 +77,8 @@ public final class TernNotifications {
     static final String UP_ACK = "org.unifiedpush.android.distributor.MESSAGE_ACK";
     static final String UP_BYTES = "org.unifiedpush.android.distributor.feature.BYTES_MESSAGE";
 
-    private final TernHost host;
+    /** The app's context; activity is null when the app runs without its screens (TernBackground). */
+    private final Context context;
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     /** The answers waiting for the permission prompt. */
@@ -82,8 +93,12 @@ public final class TernNotifications {
     }
 
     TernNotifications(TernHost host) {
-        this.host = host;
-        this.activity = host.activity;
+        this(host.activity, host.activity);
+    }
+
+    TernNotifications(Context context, Activity activity) {
+        this.context = context;
+        this.activity = activity;
     }
 
     // The permission.
@@ -104,11 +119,12 @@ public final class TernNotifications {
 
     /** refresh tells Go the permission: at the start and when the app comes back. */
     void refresh() {
-        Ternnative.setNotificationPermission(permission(activity));
+        Ternnative.setNotificationPermission(permission(context));
     }
 
     void start() {
         running = this;
+        TernBackground.hostStarted();
         refresh();
         intent(activity.getIntent());
     }
@@ -123,7 +139,14 @@ public final class TernNotifications {
         String n = i.getStringExtra(EXTRA);
         if (n == null) return;
         i.removeExtra(EXTRA);
+        String key = i.getStringExtra("key");
+        if (key != null) {
+            // An action's tap: Android leaves the notification up.
+            context.getSystemService(NotificationManager.class).cancel(key, 1);
+        }
         try {
+            String reply = reply(i);
+            if (reply != null) n = new JSONObject(n).put("reply", reply).toString();
             Ternnative.notice("click", n);
         } catch (Exception e) {
             Log.w(TAG, "notification: " + e.getMessage());
@@ -141,8 +164,8 @@ public final class TernNotifications {
     }
 
     private void requestPermission(Answer a) {
-        String p = permission(activity);
-        if (!p.equals("default") || Build.VERSION.SDK_INT < 33) {
+        String p = permission(context);
+        if (!p.equals("default") || Build.VERSION.SDK_INT < 33 || activity == null) {
             a.answer(TernDevice.value(p));
             return;
         }
@@ -159,9 +182,9 @@ public final class TernNotifications {
 
     boolean permissionsResult(int request) {
         if (request != REQ_NOTIFY) return false;
-        prefs(activity).edit().putBoolean("asked", true).apply();
+        prefs(context).edit().putBoolean("asked", true).apply();
         refresh();
-        String p = permission(activity);
+        String p = permission(context);
         List<Answer> waiting = new ArrayList<>(waitingForPermission);
         waitingForPermission.clear();
         for (Answer a : waiting) a.answer(TernDevice.value(p));
@@ -181,25 +204,28 @@ public final class TernNotifications {
             case "notify.close": {
                 String tag = a.optString("tag");
                 int localId = a.optInt("id");
-                NotificationManager nm = activity.getSystemService(NotificationManager.class);
+                NotificationManager nm = context.getSystemService(NotificationManager.class);
                 nm.cancel(tag.isEmpty() ? "tern.id." + localId : "tern.tag." + tag, 1);
                 break;
             }
+            case "notify.done":
+                TernBackground.finish(a.optInt("wait"));
+                break;
             case "notify.pending":
-                answer.answer(TernDevice.value(pending(activity)));
+                answer.answer(TernDevice.value(pending(context)));
                 break;
             case "notify.cancel":
-                cancel(activity, a.optString("tag"));
+                cancel(context, a.optString("tag"));
                 answer.answer(TernDevice.value(JSONObject.NULL));
                 break;
             case "push.subscribe":
                 subscribe(a.optString("applicationServerKey"), answer);
                 break;
             case "push.get":
-                answer.answer(TernDevice.value(subscription(activity)));
+                answer.answer(TernDevice.value(subscription(context)));
                 break;
             case "push.unsubscribe":
-                answer.answer(TernDevice.value(unsubscribe(activity)));
+                answer.answer(TernDevice.value(unsubscribe(context)));
                 break;
             default:
                 answer.answer(TernDevice.error("NotSupportedError", api + " is not supported"));
@@ -207,26 +233,31 @@ public final class TernNotifications {
     }
 
     private void show(JSONObject a, Answer answer) {
-        if (!permission(activity).equals("granted")) {
+        if (!permission(context).equals("granted")) {
             answer.answer(TernDevice.error("NotAllowedError", "Notifications are not allowed"));
             return;
         }
         String tag = a.optString("tag");
         JSONObject tern = new JSONObject();
+        JSONObject n = new JSONObject();
         try {
             tern.put("id", a.optInt("id"));
             tern.put("tag", tag);
             if (!a.optString("url").isEmpty()) tern.put("url", a.optString("url"));
             if (!a.optString("data").isEmpty()) tern.put("dataJSON", a.optString("data"));
+            n.put("title", a.optString("title"));
+            n.put("body", a.optString("body"));
+            n.put("tern", tern.toString());
+            n.put("silent", a.optBoolean("silent"));
+            JSONArray actions = a.optJSONArray("actions");
+            if (actions != null && actions.length() > 0) n.put("actions", actions);
         } catch (JSONException ignored) {
         }
-        String title = a.optString("title"), body = a.optString("body");
-        boolean silent = a.optBoolean("silent");
         if (a.has("at") && a.optDouble("at") > System.currentTimeMillis() + 1000) {
-            schedule(activity, (long) a.optDouble("at"), title, body, tag, tern.toString(), silent);
+            schedule(context, (long) a.optDouble("at"), tag, n);
         } else {
             String key = tag.isEmpty() ? "tern.id." + a.optInt("id") : "tern.tag." + tag;
-            post(activity, key, title, body, tern.toString(), silent);
+            post(context, key, n);
         }
         answer.answer(TernDevice.value(JSONObject.NULL));
     }
@@ -251,25 +282,25 @@ public final class TernNotifications {
     }
 
     /**
-     * post shows a notification under key (a tag replaces the one before);
-     * tern is the JSON the tap gives back ({id, tag, url, dataJSON}).
+     * post shows a notification under key (a tag replaces the one before).
+     * n is {title, body, tern, silent, actions}: tern is the JSON the tap
+     * gives back ({id, tag, url, dataJSON}), actions the buttons
+     * ({action, title, type, placeholder, foreground}).
      */
-    static void post(Context c, String key, String title, String body, String tern, boolean silent) {
+    static void post(Context c, String key, JSONObject n) {
         channel(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
+        String title = n.optString("title"), body = n.optString("body");
         JSONObject click = new JSONObject();
         try {
             click.put("title", title);
             click.put("body", body);
             JSONObject info = new JSONObject();
-            info.put("tern", new JSONObject(tern));
+            info.put("tern", new JSONObject(n.optString("tern", "{}")));
             click.put("userInfo", info);
         } catch (JSONException ignored) {
         }
-        Intent open = new Intent(c, TernActivity.class)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(EXTRA, click.toString());
-        PendingIntent pi = PendingIntent.getActivity(c, key.hashCode(), open,
+        PendingIntent pi = PendingIntent.getActivity(c, key.hashCode(), open(c, click),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int icon = c.getApplicationInfo().icon;
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
@@ -279,7 +310,12 @@ public final class TernNotifications {
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(silent);
+                .setOnlyAlertOnce(n.optBoolean("silent"));
+        JSONArray actions = n.optJSONArray("actions");
+        for (int i = 0; actions != null && i < actions.length() && i < 3; i++) {
+            JSONObject a = actions.optJSONObject(i);
+            if (a != null) b.addAction(action(c, key, click, a, icon));
+        }
         try {
             nm.notify(key, 1, b.build());
         } catch (SecurityException e) {
@@ -287,20 +323,66 @@ public final class TernNotifications {
         }
     }
 
+    /** open is the intent that opens the app with a click (EXTRA). */
+    private static Intent open(Context c, JSONObject click) {
+        return new Intent(c, TernActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA, click.toString());
+    }
+
+    /**
+     * action is a notification's button: with foreground, it opens the app
+     * as a tap does; else a broadcast to TernNotificationReceiver, which
+     * runs the app's listeners in the background. A text action has a
+     * RemoteInput, whose PendingIntent must be mutable to get the text.
+     */
+    private static Notification.Action action(Context c, String key, JSONObject click, JSONObject a, int icon) {
+        String id = a.optString("action");
+        boolean text = a.optString("type").equals("text");
+        JSONObject ck;
+        try {
+            ck = new JSONObject(click.toString());
+            ck.put("action", id);
+        } catch (JSONException e) {
+            ck = click;
+        }
+        int req = (key + "#" + id).hashCode();
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (text ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pi;
+        if (a.optBoolean("foreground")) {
+            pi = PendingIntent.getActivity(c, req, open(c, ck).putExtra("key", key), flags);
+        } else {
+            Intent i = new Intent(c, TernNotificationReceiver.class).setAction(ACTION)
+                    .putExtra(EXTRA, ck.toString()).putExtra("key", key);
+            pi = PendingIntent.getBroadcast(c, req, i, flags);
+        }
+        Notification.Action.Builder ab = new Notification.Action.Builder(
+                Icon.createWithResource(c, icon != 0 ? icon : android.R.drawable.ic_dialog_info), a.optString("title"), pi);
+        if (text) {
+            String label = a.optString("placeholder");
+            ab.addRemoteInput(new RemoteInput.Builder(REPLY).setLabel(label.isEmpty() ? a.optString("title") : label).build());
+            ab.setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY);
+        }
+        return ab.build();
+    }
+
+    /** reply is the text a text action's RemoteInput got, or null. */
+    static String reply(Intent i) {
+        Bundle r = RemoteInput.getResultsFromIntent(i);
+        if (r == null) return null;
+        CharSequence t = r.getCharSequence(REPLY);
+        return t == null ? "" : t.toString();
+    }
+
     // Scheduled notifications: an alarm each, and a list in the
     // preferences for notifications.scheduled and cancel.
 
-    static void schedule(Context c, long at, String title, String body, String tag, String tern, boolean silent) {
+    static void schedule(Context c, long at, String tag, JSONObject n) {
         if (tag.isEmpty()) tag = "tern-" + UUID.randomUUID();
         cancel(c, tag);
-        JSONObject n = new JSONObject();
         try {
             n.put("at", at);
-            n.put("title", title);
-            n.put("body", body);
             n.put("tag", tag);
-            n.put("tern", tern);
-            n.put("silent", silent);
         } catch (JSONException ignored) {
         }
         JSONArray list = scheduledList(c);
@@ -368,7 +450,7 @@ public final class TernNotifications {
                 continue;
             }
             String key = tag.startsWith("tern-") ? tag : "tern.tag." + tag;
-            post(c, key, n.optString("title"), n.optString("body"), n.optString("tern"), n.optBoolean("silent"));
+            post(c, key, n);
         }
         prefs(c).edit().putString("scheduled", keep.toString()).apply();
     }
@@ -426,17 +508,17 @@ public final class TernNotifications {
     }
 
     private void subscribe(String key, Answer answer) {
-        if (!pushEnabled(activity)) {
+        if (!pushEnabled(context)) {
             answer.answer(TernDevice.error("NotSupportedError", "Push is off: set mobile.push in tern.json"));
             return;
         }
-        SharedPreferences p = prefs(activity);
-        Object have = subscription(activity);
+        SharedPreferences p = prefs(context);
+        Object have = subscription(context);
         if (have != JSONObject.NULL && p.getString("up.key", "").equals(key)) {
             answer.answer(TernDevice.value(have));
             return;
         }
-        List<String> ds = distributors(activity);
+        List<String> ds = distributors(context);
         String saved = p.getString("up.distributor", "");
         String d = ds.contains(saved) ? saved : ds.isEmpty() ? null : ds.get(0);
         if (d == null) {
@@ -451,7 +533,7 @@ public final class TernNotifications {
         if (token == null) token = UUID.randomUUID().toString();
         p.edit().putString("up.token", token).putString("up.distributor", d).putString("up.key", key).apply();
         try {
-            Ternnative.pushKeys(dataDir(activity)); // made now, sent with the endpoint
+            Ternnative.pushKeys(dataDir(context)); // made now, sent with the endpoint
         } catch (Exception e) {
             answer.answer(TernDevice.error("AbortError", "push keys: " + e.getMessage()));
             return;
@@ -459,11 +541,11 @@ public final class TernNotifications {
         subscribing = answer;
         Intent reg = new Intent(UP_REGISTER).setPackage(d)
                 .putExtra("token", token)
-                .putExtra("application", activity.getPackageName())
+                .putExtra("application", context.getPackageName())
                 .putExtra("features", new String[] {UP_BYTES})
-                .putExtra("pi", identity(activity));
+                .putExtra("pi", identity(context));
         if (!key.isEmpty()) reg.putExtra("vapid", key);
-        activity.sendBroadcast(reg);
+        context.sendBroadcast(reg);
         subscribeTimeout = () -> endpointFailed("The distributor didn't answer");
         main.postDelayed(subscribeTimeout, 30_000);
     }

@@ -739,6 +739,8 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	fmt.Fprintf(&b, "targets:\n  %s:\n    type: application\n    platform: iOS\n    sources:\n", name)
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNative")))
 	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernApp")))
+	// Notification categories, which the service extension shares.
+	fmt.Fprintf(&b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNotificationService", "TernCategories.swift")))
 	for _, m := range p.Modules {
 		if d := filepath.Join(m.Dir, "ios"); m.Describe.IOS.Class != "" || isDir(d) {
 			fmt.Fprintf(&b, "      - path: %s\n", q(d))
@@ -754,9 +756,18 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 		// The privacy manifest (privacy.go), a resource of the app.
 		fmt.Fprintf(&b, "      - path: %s\n        buildPhase: resources\n", PrivacyManifest)
 	}
+	ext := p.Config.HasServiceExtension() && !p.Dev
 	b.WriteString("    dependencies:\n      - framework: Ternnative.xcframework\n")
+	if ext {
+		b.WriteString("      - target: NotificationService\n")
+	}
 	b.WriteString("    settings:\n      base:\n")
 	fmt.Fprintf(&b, "        PRODUCT_BUNDLE_IDENTIFIER: %s\n", q(p.Config.BundleID))
+	if ext {
+		// Manual signing names each target's profile (archiveArgs): one
+		// PROVISIONING_PROFILE_SPECIFIER on the command line would be both's.
+		b.WriteString("        PROVISIONING_PROFILE_SPECIFIER: \"$(TERN_APP_PROFILE)\"\n")
+	}
 	fmt.Fprintf(&b, "        MARKETING_VERSION: %s\n", q(p.Config.Version))
 	fmt.Fprintf(&b, "        CURRENT_PROJECT_VERSION: %s\n", q(p.Config.Build))
 	b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1\"\n")
@@ -792,5 +803,36 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	for _, k := range info.keys {
 		fmt.Fprintf(&b, "        %s: %s\n", k, q(info.vals[k]))
 	}
+	if ext {
+		p.serviceExtensionYML(&b, q)
+	}
 	return b.String(), nil
+}
+
+// serviceExtensionYML is the notification service extension's target
+// (mobile.push): it registers a push's actions as a category and
+// downloads its image before iOS shows it. Its version is the app's, as
+// the App Store wants; it links no Go.
+func (p *Project) serviceExtensionYML(b *strings.Builder, q func(any) string) {
+	c := p.Config
+	b.WriteString("  NotificationService:\n    type: app-extension\n    platform: iOS\n    sources:\n")
+	fmt.Fprintf(b, "      - path: %s\n", q(filepath.Join(p.Tern.Dir, "mobile", "ios", "TernNotificationService")))
+	b.WriteString("    settings:\n      base:\n")
+	fmt.Fprintf(b, "        PRODUCT_BUNDLE_IDENTIFIER: %s\n", q(c.ServiceExtensionID()))
+	fmt.Fprintf(b, "        MARKETING_VERSION: %s\n", q(c.Version))
+	fmt.Fprintf(b, "        CURRENT_PROJECT_VERSION: %s\n", q(c.Build))
+	b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1\"\n")
+	b.WriteString("        PROVISIONING_PROFILE_SPECIFIER: \"$(TERN_EXTENSION_PROFILE)\"\n")
+	b.WriteString("    info:\n      path: NotificationService-Info.plist\n      properties:\n")
+	fmt.Fprintf(b, "        CFBundleDisplayName: %s\n", q(c.Name))
+	b.WriteString("        CFBundleShortVersionString: \"$(MARKETING_VERSION)\"\n        CFBundleVersion: \"$(CURRENT_PROJECT_VERSION)\"\n")
+	b.WriteString("        NSExtension:\n          NSExtensionPointIdentifier: \"com.apple.usernotifications.service\"\n")
+	b.WriteString("          NSExtensionPrincipalClass: \"$(PRODUCT_MODULE_NAME).NotificationService\"\n")
+	if c.Server != "" {
+		// A push's image may be a path on the app's server.
+		fmt.Fprintf(b, "        TernServer: %s\n", q(c.Server))
+	}
+	if strings.HasPrefix(c.Server, "http://") {
+		b.WriteString("        NSAppTransportSecurity:\n          NSAllowsLocalNetworking: true\n")
+	}
 }

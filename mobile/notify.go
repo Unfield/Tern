@@ -22,12 +22,14 @@ import (
 // (device.go), answered through Answer:
 //
 //	notify.request                    ask for the permission: {"value": "granted" | "denied" | "default"}
-//	notify.show  {id, title, body, tag, icon, silent, data, url, at}
+//	notify.show  {id, title, body, tag, icon, silent, data, url, at, actions}
 //	                                  show a notification (at: a time in ms,
 //	                                  for notifications.schedule); {"value": null}
 //	notify.close {id, tag}            take it away (no answer)
 //	notify.pending                    the scheduled ones: {"value": [{tag, title, body, at}]}
 //	notify.cancel {tag}               cancel a scheduled one ("" all); {"value": null}
+//	notify.done {wait}                the listeners of a notice the host
+//	                                  waits for are done (no answer)
 //	push.subscribe {applicationServerKey, userVisibleOnly}
 //	                                  {"value": {endpoint, expirationTime, keys}}
 //	push.get                          {"value": subscription or null}
@@ -40,14 +42,20 @@ import (
 // the platform's description of it, which Go turns into the event
 // JavaScript gets:
 //
-//	"click", {title, body, action, userInfo}
-//	          a tap on a notification: userInfo is iOS's (aps and tern
+//	"click", {title, body, action, reply, userInfo, wait}
+//	          a tap on a notification or one of its actions (reply: the
+//	          text of a text action): userInfo is iOS's (aps and tern
 //	          keys) or the host's extras in the same shape, tern being
 //	          {id, tag, url, data (an object) or dataJSON (text)}
-//	"push",  {userInfo, shown} or {payload, shown}
-//	          a push the app received while it ran: APNs' userInfo, or
-//	          the decrypted Web Push payload {title, body, tag, url, data};
-//	          shown says whether the system shows it
+//	"push",  {userInfo, shown, wait} or {payload, shown, wait}
+//	          a push the app received: APNs' userInfo, or the decrypted
+//	          Web Push payload {title, body, tag, url, data, …}; shown
+//	          says whether the system shows it
+//
+// wait, when not 0, is the host's id for a run it waits for: an action
+// handled in the background, or a push that woke the app. JavaScript
+// answers with notify.done once the listeners' waitUntil promises have
+// settled, and the host then lets the system suspend the app.
 //	"pushsubscriptionchange", {oldSubscription, newSubscription}
 //
 // The permission is synchronous in the web's API (Notification.permission),
@@ -73,6 +81,8 @@ type notice struct {
 	Kind   string          `json:"kind"`
 	ID     int             `json:"id,omitempty"`
 	Action string          `json:"action,omitempty"`
+	Reply  *string         `json:"reply,omitempty"`
+	Wait   int             `json:"wait,omitempty"`
 	Title  string          `json:"title,omitempty"`
 	Body   string          `json:"body,omitempty"`
 	Tag    string          `json:"tag,omitempty"`
@@ -92,6 +102,8 @@ type hostNotice struct {
 	Title    string                     `json:"title"`
 	Body     string                     `json:"body"`
 	Action   string                     `json:"action"`
+	Reply    *string                    `json:"reply"`
+	Wait     int                        `json:"wait"`
 	UserInfo map[string]json.RawMessage `json:"userInfo"`
 	Payload  json.RawMessage            `json:"payload"`
 	Shown    bool                       `json:"shown"`
@@ -127,7 +139,7 @@ func makeNotice(kind, body string) (notice, error) {
 		if h.Body != "" {
 			p.Body = h.Body
 		}
-		n := notice{Kind: kind, ID: id, Action: h.Action, Title: p.Title, Body: p.Body, Tag: p.Tag, URL: p.URL, Data: p.Data}
+		n := notice{Kind: kind, ID: id, Action: h.Action, Reply: h.Reply, Wait: h.Wait, Title: p.Title, Body: p.Body, Tag: p.Tag, URL: p.URL, Data: p.Data}
 		if h.Action == "com.apple.UNNotificationDefaultActionIdentifier" {
 			n.Action = ""
 		}
@@ -142,7 +154,7 @@ func makeNotice(kind, body string) (notice, error) {
 			p, _ = fromUserInfo(h.UserInfo)
 		}
 		b, _ := json.Marshal(p)
-		return notice{Kind: kind, Payload: string(b), Shown: h.Shown}, nil
+		return notice{Kind: kind, Payload: string(b), Shown: h.Shown, Wait: h.Wait}, nil
 	case "pushsubscriptionchange":
 		return notice{Kind: kind, Old: h.Old, New: h.New}, nil
 	}

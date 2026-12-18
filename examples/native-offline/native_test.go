@@ -118,6 +118,11 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 	n.shows("Pressed 1 times")
 	n.click("Fail an effect once")
 	n.shows("Pressed 2 times")
+	// A rejection in a timer that nothing handles is reported as well.
+	n.rec(n.bridge.Event(n.node("Reject a promise"), "click", ""))
+	if out := n.tickOut(); !strings.Contains(out, "Uncaught (in promise) Error: Nobody handles this rejection") {
+		t.Fatalf("no error patch for the rejection: %.300s", out)
+	}
 
 	// The onboarding: the root layout shows a component in the page's
 	// place, which hides the tab bar, and a button in a component of it
@@ -251,6 +256,20 @@ func (n *nativeRun) settle() {
 			return
 		}
 	}
+}
+
+// tickOut waits for the host's next tick and returns its patches.
+func (n *nativeRun) tickOut() string {
+	n.t.Helper()
+	select {
+	case <-n.wake:
+	case <-time.After(2 * time.Second):
+		n.t.Fatal("no tick")
+	}
+	out, err := n.bridge.Tick()
+	n.rec(out, err)
+	n.settle()
+	return out
 }
 
 // tick runs the host's next tick, then settles.

@@ -9,6 +9,7 @@
 package dev
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,7 +22,8 @@ import (
 // prelude is what the bundle needs that QuickJS doesn't have, as the
 // compiled realm has it (queueMicrotask, whose callback's exception is
 // reported, as a browser reports it, rather than rejecting a promise no
-// one sees), plus console, which goes to the log.
+// one sees), plus console, which goes to the log, and the bookkeeping of
+// rejected promises nothing handles (rejections.go).
 const prelude = `
 // QuickJS's BigInt.asUintN gets a negative BigInt wrong for 32 bits and
 // more (asUintN(64, -1n) is -1n), which code that does 64-bit arithmetic
@@ -53,6 +55,20 @@ globalThis.queueMicrotask ??= (f) => {
 	};
 	globalThis.__tern_report = (e) => ` + mobile.ReportName + `(...describe(e));
 	globalThis.reportError ??= (e) => globalThis.__tern_report(e);
+	// QuickJS's promise rejection tracker calls __tern_rejection (see
+	// rejections.go) for a promise rejected without a handler, and for one
+	// that got its handler later; after the jobs ran, __tern_unhandled
+	// returns those that still have none, as [name, message, stack].
+	const pending = new Map();
+	globalThis.__tern_rejection = (p, reason, handled) => {
+		if (handled) pending.delete(p);
+		else pending.set(p, reason);
+	};
+	globalThis.__tern_unhandled = () => {
+		const out = [...pending.values()].map(describe);
+		pending.clear();
+		return JSON.stringify(out);
+	};
 })();
 (() => {
 	const show = (v) => {
@@ -145,6 +161,7 @@ func NewEngine(bundle, sourceMap string, log Log) (*Engine, error) {
 		_ = vm.Close()
 		return nil, err
 	}
+	trackRejections(vm)
 	if _, err := vm.Eval(wrapOpen+bundle+wrapClose, quickjs.EvalGlobal); err != nil {
 		_ = vm.Close()
 		return nil, e.scriptError(err)
@@ -183,10 +200,23 @@ func (e *Engine) Call(name string, args ...any) (string, error) {
 
 // jobs runs the promise jobs and microtasks, as a browser's microtask
 // checkpoint does: what throws is reported (mobile.Reported), the rest
-// runs.
+// runs. Then the promises rejected that nothing handled are reported, as
+// the compiled bundle reports them.
 func (e *Engine) jobs() {
 	if _, err := e.vm.ExecutePendingJobs(); err != nil {
 		e.reported = append(e.reported, e.scriptError(err))
+	}
+	out, err := e.vm.Call("__tern_unhandled")
+	if err != nil {
+		e.reported = append(e.reported, e.scriptError(err))
+		return
+	}
+	var reasons [][3]string
+	if s, ok := out.(string); ok {
+		_ = json.Unmarshal([]byte(s), &reasons)
+	}
+	for _, r := range reasons {
+		e.reported = append(e.reported, mobile.Rejection(e.scriptError(&quickjs.Error{Name: r[0], Message: r[1], Stack: r[2]})))
 	}
 }
 

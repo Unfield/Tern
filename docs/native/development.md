@@ -54,8 +54,9 @@ Errors show in the terminal and on a red screen in the app:
 
 - **A build error** (Svelte, Vite) with its file, line and column and the lines around it. The app keeps running; the next build that works replaces the error.
 - **An exception in the app's JavaScript**, while the bundle's modules run, at mount, in an event handler, an effect, a timer or a response, with its message, the component's file and line, and the stack, mapped through the source map.
+- **A promise that is rejected and that nothing handles**, wherever it was rejected (a timer, a response, an effect, a promise an event handler dropped), as `Uncaught (in promise)` with the reason's stack.
 
-As in a browser, the app goes on after an exception in a handler, an effect or a microtask: what ran before the error shows, and later taps, timers and responses work once the red screen is dismissed. Both engines report the same errors: QuickJS in `tern native dev` and the compiled bundle of a release build (where they go to the device's log only).
+As in a browser, the app goes on after an exception in a handler, an effect or a microtask, and after an unhandled rejection: what ran before the error shows, and later taps, timers and responses work once the red screen is dismissed. Both engines report the same errors: QuickJS in `tern native dev` and the compiled bundle of a release build (where they go to the device's log only).
 
 A tap dismisses the red screen; the next reload that works removes it too.
 

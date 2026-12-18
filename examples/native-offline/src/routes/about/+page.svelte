@@ -12,6 +12,10 @@
 	$effect(() => {
 		if (failures === 1) throw new Error('An effect failed once');
 	});
+	// A promise rejected in a timer that nothing handles: reported too.
+	function rejectLater() {
+		setTimeout(() => void Promise.reject(new Error('Nobody handles this rejection')), 0);
+	}
 	$effect(() => {
 		online = navigator.onLine;
 	});
@@ -62,6 +66,7 @@
      the button, as in a browser. -->
 <button class="flex" onclick={() => taps++}><span>Tapped {taps} times</span></button>
 <p><button onclick={() => failures++}>Fail an effect once</button> Pressed {failures} times</p>
+<p><button onclick={rejectLater}>Reject a promise</button></p>
 <p><button onclick={() => (app.phase = 'onboarding')}>Show the onboarding</button> Finished {app.done} times</p>
 
 <h2>Sign in</h2>

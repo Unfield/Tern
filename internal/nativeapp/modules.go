@@ -22,16 +22,17 @@ import (
 // go run), for what goes into Info.plist and the manifest and for the
 // TypeScript types of nativeModule.
 
-// SecureStorage and Biometrics are the modules every app has:
-// @ternkit/tern/device's secureStorage and biometrics. Secure storage's
-// Android glue uses biometrics' prompt.
+// SecureStorage, Biometrics and AuthSession are the modules every app
+// has: @ternkit/tern/device's secureStorage, biometrics and
+// openAuthSession. Secure storage's Android glue uses biometrics' prompt.
 const (
 	SecureStorage = "github.com/Unfield/Tern/mobile/modules/securestorage"
 	Biometrics    = "github.com/Unfield/Tern/mobile/modules/biometrics"
+	AuthSession   = "github.com/Unfield/Tern/mobile/modules/authsession"
 )
 
 // builtinModules are the modules every app has, in order.
-var builtinModules = []string{SecureStorage, Biometrics}
+var builtinModules = []string{SecureStorage, Biometrics, AuthSession}
 
 // NativeModule is a module the app uses.
 type NativeModule struct {

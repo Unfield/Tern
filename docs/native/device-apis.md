@@ -2,7 +2,7 @@
 
 A Tern Native app reaches the device through the web's own APIs: `navigator.geolocation`, `navigator.clipboard`, `navigator.share`, `<input type="file">`, `localStorage` and the rest. The hosts implement them with each platform's system APIs, so the same component runs unchanged in a browser.
 
-The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, biometrics, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Biometrics](#biometrics), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
+The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, biometrics, signing in with a browser, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Biometrics](#biometrics), [Signing in with a browser](#signing-in-with-a-browser), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
 
 ## An example
 
@@ -89,6 +89,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `<input type="file">` with `accept`, `multiple`, `capture` | `PHPickerViewController` for images and videos, the camera (`UIImagePickerController`) for `capture` where there is one, the document picker for other types | The photo picker (`ACTION_PICK_IMAGES`) on Android 13 and later, else `ACTION_GET_CONTENT`; `ACTION_GET_CONTENT` for other types; the camera app (`ACTION_IMAGE_CAPTURE`) for `capture` |
 | `navigator.setAppBadge`, `clearAppBadge` | The app icon's number (see [The badge](notifications.md#the-badge)) | The number of notifications shown afterwards; launchers show a dot or that number |
 | `crypto.getRandomValues`, `crypto.randomUUID` | Go's `crypto/rand` (the system's secure source) | The same |
+| `openAuthSession` (`@ternkit/tern/device`) | `ASWebAuthenticationSession` | A Custom Tab of the default browser, or the browser itself |
 | `biometrics.availability`, `authenticate` (`@ternkit/tern/device`) | LocalAuthentication: Face ID, Touch ID, Optic ID, and the passcode with `passcode: true` | The framework's `BiometricPrompt`, strong (class 3) biometrics, and the PIN, pattern or password with `passcode: true` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
@@ -249,6 +250,39 @@ Face ID needs a usage description, which iOS shows the first time the app asks. 
 
 - **iOS Simulator.** Features > Face ID > Enrolled, then Matching Face or Non-matching Face while the prompt is up. From a script: `xcrun simctl spawn <device> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1` and `notifyutil -p com.apple.BiometricKit.enrollmentChanged` to enroll (`0` to remove it), `notifyutil -p com.apple.BiometricKit_Sim.pearl.match` (or `.nomatch`) to answer the prompt. The Simulator's Keychain doesn't enforce access controls by itself, so the glue asks LocalAuthentication first and reads with what it evaluated; on a device the Keychain checks it too.
 - **Android emulator.** Set a screen lock (`adb shell locksettings set-pin 1111`), enroll a fingerprint in Settings > Security, touching the sensor with `adb -e emu finger touch 1` (then `adb -e emu finger remove`) until it is added, and answer the prompt the same way; `finger touch 2` is a finger that isn't enrolled. The prompt is a secure window, so screenshots show it black.
+
+## Signing in with a browser
+
+`openAuthSession(url, callbackScheme, options)` in `@ternkit/tern/device` opens a sign-in page, such as an OAuth or OpenID Connect authorization URL, in the system's browser, and resolves to the URL the page redirected to with the app's callback scheme. The app reads the code from it and exchanges it for tokens, usually with PKCE, as a native OAuth client does:
+
+```js
+import { openAuthSession } from '@ternkit/tern/device';
+
+const state = crypto.randomUUID();
+const back = await openAuthSession(
+  `https://id.example.com/authorize?client_id=shelf&redirect_uri=com.example.shelf:/done&state=${state}&code_challenge=…`,
+  'com.example.shelf',
+);
+if (back === null) return; // the user closed the page
+const q = new URL(back).searchParams;
+if (q.get('state') !== state) throw new Error('state');
+const code = q.get('code');
+```
+
+- It resolves to `null` when the user closes the page without signing in.
+- The page shares the browser's cookies, so a user signed in there needn't sign in again. With `{ ephemeral: true }` it shares none and keeps none.
+- `callbackScheme` must be one of the app's schemes, tern.json's `mobile.scheme` or `mobile.schemes` (see [App configuration](app-config.md)). Android needs it to bring the callback back to the app; iOS hands it to the session directly.
+- One sign-in at a time: another call while one is open rejects with `InvalidStateError`. A URL that isn't http or https, or a scheme that isn't a scheme, throws `TypeError`.
+- In a browser it rejects with `NotSupportedError`: a web app sends the user to the sign-in page and back.
+
+| | iOS | Android |
+|---|---|---|
+| The page | `ASWebAuthenticationSession`, a browser sheet over the app; iOS first asks the user whether the app may use the site to sign in (not for an ephemeral session) | A Custom Tab of the default browser (Chrome and most others), over the app; a browser without Custom Tabs opens the page itself |
+| The callback | The session ends when the page redirects to the scheme; the link never reaches the app's router | The redirect opens the app as a link to its scheme; the module takes it before the router does, and the browser tab closes |
+| Closed without signing in | The sheet's Cancel | Coming back to the app (back, or the tab's close button) without the callback |
+| `ephemeral` | `prefersEphemeralWebBrowserSession` | Custom Tabs' ephemeral browsing where the browser has it; other browsers ignore it and share cookies |
+
+A link to the callback scheme that comes while no sign-in is open is an ordinary [deep link](navigation.md#deep-links): it opens its route. `examples/native-offline`'s About tab signs in with a stand-in page, `go run ./signinpage` (on the Android emulator, after `adb reverse tcp:8765 tcp:8765`).
 
 ## Storage
 

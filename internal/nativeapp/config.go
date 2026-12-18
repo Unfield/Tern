@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -110,6 +111,11 @@ type Config struct {
 	// shelf://books/3 opens the app at the route /books/3
 	// (docs/native/navigation.md).
 	Scheme string `json:"scheme"`
+	// Schemes are more URL schemes the app opens, such as an OAuth
+	// client's callback scheme ("com.example.shelf"): their links open
+	// the app as Scheme's do, and openAuthSession takes them as callback
+	// schemes.
+	Schemes []string `json:"schemes"`
 	// Links are web domains, such as example.com, whose https links open
 	// the app at the same path: universal links on iOS (the Associated
 	// Domains entitlement, which the provisioning profile must allow) and
@@ -341,6 +347,15 @@ var (
 	modRe     = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
 )
 
+// URLSchemes are the URL schemes the app opens: Scheme, then Schemes.
+func (c *Config) URLSchemes() []string {
+	var out []string
+	if c.Scheme != "" {
+		out = append(out, c.Scheme)
+	}
+	return append(out, c.Schemes...)
+}
+
 // check validates c; dir is the app's directory.
 func (c *Config) check(dir string) error {
 	if len(c.Props) > 0 && !json.Valid(c.Props) {
@@ -364,6 +379,14 @@ func (c *Config) check(dir string) error {
 	if c.Scheme != "" {
 		if !schemeRe.MatchString(c.Scheme) || reservedSchemes[c.Scheme] {
 			return fmt.Errorf("tern.json: mobile.scheme %q: use lowercase letters, digits, +, - and ., starting with a letter, such as \"shelf\" (not http, https or another the system has)", c.Scheme)
+		}
+	}
+	for i, s := range c.Schemes {
+		if !schemeRe.MatchString(s) || reservedSchemes[s] {
+			return fmt.Errorf("tern.json: mobile.schemes[%d] %q: use lowercase letters, digits, +, - and ., starting with a letter, such as \"com.example.shelf\" (not http, https or another the system has)", i, s)
+		}
+		if s == c.Scheme || slices.Contains(c.Schemes[:i], s) {
+			return fmt.Errorf("tern.json: mobile.schemes[%d] %q: given twice (mobile.scheme counts too)", i, s)
 		}
 	}
 	for i, d := range c.Links {

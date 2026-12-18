@@ -214,3 +214,19 @@ export interface Biometrics extends NativeModuleBase {
 	 */
 	authenticate(options: AuthenticateOptions): Promise<void>;
 }
+
+/** openAuthSession's options. */
+export interface AuthSessionOptions {
+	/**
+	 * A browser session that shares no cookies with the browser and keeps
+	 * none, so the user signs in afresh: iOS's
+	 * prefersEphemeralWebBrowserSession; on Android, Custom Tabs'
+	 * ephemeral browsing where the browser has it (others ignore it).
+	 */
+	ephemeral?: boolean;
+}
+
+/** The browser sign-in module (mobile/modules/authsession), behind openAuthSession. */
+export interface AuthSession extends NativeModuleBase {
+	open(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null>;
+}

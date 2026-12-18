@@ -673,9 +673,10 @@ func (p *Project) info(launch bool) (*plist, error) {
 	if len(glue) > 0 {
 		l.set("TernModules", glue)
 	}
-	if c.Scheme != "" {
-		// The app's URL scheme (mobile.scheme): its links open the app.
-		l.set("CFBundleURLTypes", []map[string]any{{"CFBundleURLName": c.BundleID, "CFBundleURLSchemes": []string{c.Scheme}}})
+	if schemes := c.URLSchemes(); len(schemes) > 0 {
+		// The app's URL schemes (mobile.scheme, mobile.schemes): their
+		// links open the app.
+		l.set("CFBundleURLTypes", []map[string]any{{"CFBundleURLName": c.BundleID, "CFBundleURLSchemes": schemes}})
 	}
 	if c.Push.Enabled {
 		// Push (mobile.push): background pushes wake the app, and the host

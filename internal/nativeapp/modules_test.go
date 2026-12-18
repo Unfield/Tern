@@ -120,11 +120,11 @@ func TestResolveModules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 3 || ms[0].Import != SecureStorage || !strings.HasSuffix(ms[0].Dir, filepath.Join("mobile", "modules", "securestorage")) || ms[1].Import != Biometrics {
+	if len(ms) != 4 || ms[0].Import != SecureStorage || !strings.HasSuffix(ms[0].Dir, filepath.Join("mobile", "modules", "securestorage")) || ms[1].Import != Biometrics || ms[2].Import != AuthSession {
 		t.Fatalf("modules: %+v", ms)
 	}
-	if ms[2].Import != "nativetodo/native/battery" || !ms[2].Main || ms[2].Module.Dir != app {
-		t.Fatalf("the app's module: %+v", ms[2])
+	if ms[3].Import != "nativetodo/native/battery" || !ms[3].Main || ms[3].Module.Dir != app {
+		t.Fatalf("the app's module: %+v", ms[3])
 	}
 	p := &Project{Tern: Module{Path: "github.com/Unfield/Tern"}, Modules: ms}
 	if r := p.moduleRequires(); len(r) != 1 || r[0].Path != "nativetodo" || r[0].Version != "v0.0.0" || r[0].Dir != app {

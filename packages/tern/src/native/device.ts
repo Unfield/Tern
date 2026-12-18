@@ -2,7 +2,7 @@
 // resolves the web's module to this one. The API is the same.
 import { record } from './renderer.js';
 import type { CrashReport, Crashes, Haptics, ImpactStyle, NotificationType } from '../device/types.js';
-import type { Biometrics, SecureStorage } from '../device/modules.js';
+import type { AuthSession, AuthSessionOptions, Biometrics, SecureStorage } from '../device/modules.js';
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
 
@@ -28,6 +28,7 @@ export type {
 	TernPushSubscription,
 } from '../device/notifications.js';
 export type {
+	AuthSessionOptions,
 	AuthenticateOptions,
 	BiometricAvailability,
 	BiometricKind,
@@ -64,6 +65,21 @@ export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureS
 
 /** Biometric authentication: LocalAuthentication, BiometricPrompt (see @ternkit/tern/device). */
 export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
+
+/**
+ * Opens url, a sign-in page such as an OAuth authorization URL, in the
+ * system's browser and resolves to the URL it redirected to with
+ * callbackScheme (such as "shelf://auth?code=..."), or null when the user
+ * closed it without signing in. The browser shares the browser's cookies
+ * unless options.ephemeral. callbackScheme is one of tern.json's
+ * mobile.scheme and mobile.schemes. iOS: ASWebAuthenticationSession;
+ * Android: a Custom Tab, or the default browser. It rejects with
+ * InvalidStateError while another is open, NotSupportedError in a browser
+ * (a web app redirects to the sign-in page instead).
+ */
+export function openAuthSession(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null> {
+	return nativeModule<AuthSession>('authsession').open(url, callbackScheme, options);
+}
 
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */
 export const crashes: Crashes = {

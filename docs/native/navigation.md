@@ -307,7 +307,7 @@ A link from outside the app opens the matching route, both when it launches the 
 }
 ```
 
-- **The app's URL scheme** (`scheme`): `shelf://books/3` opens `/books/3`. The build registers it in `Info.plist` (`CFBundleURLTypes`) and as an Android intent filter. Any app or web page can open such a link, so treat what it carries as untrusted input.
+- **The app's URL scheme** (`scheme`): `shelf://books/3` opens `/books/3`. The build registers it in `Info.plist` (`CFBundleURLTypes`) and as an Android intent filter. Any app or web page can open such a link, so treat what it carries as untrusted input. `schemes` adds more, such as an OAuth callback scheme; their links open routes the same way, except a sign-in's callback while [`openAuthSession`](device-apis.md#signing-in-with-a-browser) waits for it.
 - **Universal links on iOS** (`links`): `https://shelf.example.com/books/3` opens `/books/3` in the app instead of Safari. The release build adds the domains to the Associated Domains entitlement (`applinks:shelf.example.com`); the provisioning profile must allow Associated Domains, which `tern native build` checks. `*.example.com` covers the subdomains.
 - **App Links on Android** (`links`): the same https links, through a verified intent filter (`android:autoVerify="true"`).
 
@@ -349,7 +349,7 @@ A link that came before any listener was registered (the one that launched the a
 
 ### In development
 
-`tern native dev` registers the app's scheme on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.
+`tern native dev` registers the app's schemes on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.
 
 ## Limits
 

@@ -11,6 +11,7 @@ import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The app's native modules' glue (experimental; ADR 0035, milestone 3). A
@@ -44,6 +45,34 @@ public final class TernModules {
             }
         } catch (PackageManager.NameNotFoundException ignored) {
         }
+    }
+
+    /**
+     * A glue's claim on the links that open the app: an auth session's
+     * callback is its answer, not a page to open. claim runs on the main
+     * thread and returns true for a link it takes.
+     */
+    public interface LinkClaim {
+        boolean claim(String url);
+    }
+
+    private static final CopyOnWriteArrayList<LinkClaim> claims = new CopyOnWriteArrayList<>();
+
+    /** Adds a claim on the links that open the app; unclaimLinks removes it. */
+    public static void claimLinks(LinkClaim c) {
+        if (!claims.contains(c)) claims.add(c);
+    }
+
+    public static void unclaimLinks(LinkClaim c) {
+        claims.remove(c);
+    }
+
+    /** Whether a glue took url (TernActivity then doesn't route it). */
+    static boolean claimed(String url) {
+        for (LinkClaim c : claims) {
+            if (c.claim(url)) return true;
+        }
+        return false;
     }
 
     /** The glue of module name, made on first use; null if it has none. */

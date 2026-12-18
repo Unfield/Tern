@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: Android push through Firebase Cloud Messaging, so phones with Google Play services get pushes without a UnifiedPush distributor. `mobile.android.fcm` takes the Firebase app's `google-services.json` or its values (`projectId`, `appId`, `apiKey`, `senderId`). The build adds `firebase-messaging` 26.0.3 without Gradle: the first build downloads it and its runtime libraries (about 9 MB) into Tern's cache, every file pinned by SHA-256 in Tern, and R8 shrinks them to what is used (about 0.7 MB in the APK). `pushManager.subscribe` picks FCM where Google Play services is installed, else UnifiedPush; FCM messages show with their image, actions and badge and run the `push` listeners as UnifiedPush messages do, also with the app not running, and a new FCM token fires `pushsubscriptionchange`. Apps without it build as before. See [Android: FCM or UnifiedPush](docs/native/notifications.md#android-fcm-or-unifiedpush).
@@ -1056,7 +1058,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.42.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.43.0...HEAD
+[1.43.0]: https://github.com/Unfield/Tern/releases/tag/v1.43.0
 [1.42.0]: https://github.com/Unfield/Tern/releases/tag/v1.42.0
 [1.41.0]: https://github.com/Unfield/Tern/releases/tag/v1.41.0
 [1.40.0]: https://github.com/Unfield/Tern/releases/tag/v1.40.0

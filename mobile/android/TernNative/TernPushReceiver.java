@@ -37,9 +37,9 @@ public final class TernPushReceiver extends BroadcastReceiver {
             case "NEW_ENDPOINT": {
                 String endpoint = i.getStringExtra("endpoint");
                 if (endpoint == null || !endpoint.startsWith("https://")) return;
-                Object old = TernNotifications.subscription(c);
+                Object old = TernNotifications.upSubscription(c);
                 prefs.edit().putString("up.endpoint", endpoint).apply();
-                Object now = TernNotifications.subscription(c);
+                Object now = TernNotifications.upSubscription(c);
                 if (running != null) running.endpoint(now);
                 if (old != JSONObject.NULL && !old.toString().equals(now.toString())) change(old, now);
                 break;
@@ -48,7 +48,7 @@ public final class TernPushReceiver extends BroadcastReceiver {
                 if (running != null) running.endpointFailed("The distributor refused: " + i.getStringExtra("reason"));
                 break;
             case "UNREGISTERED": {
-                Object old = TernNotifications.subscription(c);
+                Object old = TernNotifications.upSubscription(c);
                 prefs.edit().remove("up.endpoint").apply();
                 if (old != JSONObject.NULL) change(old, JSONObject.NULL);
                 break;
@@ -96,6 +96,19 @@ public final class TernPushReceiver extends BroadcastReceiver {
             done.run();
             return;
         }
+        // A foreground broadcast must be done within 10 s, others within
+        // a minute.
+        long limit = (i.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND) != 0 ? 8_000 : TernBackground.LIMIT;
+        handle(c, p, id, limit, done);
+    }
+
+    /**
+     * handle shows a push's payload p (Tern's push payload) that has a
+     * title and gives it to the push listeners, as message says; limit is
+     * how long the listeners may take, in ms. UnifiedPush's messages and
+     * FCM's (TernFcmService) come here. done runs once both are done.
+     */
+    static void handle(Context c, JSONObject p, String id, long limit, Runnable done) {
         String title = p.optString("title");
         boolean shown = !title.isEmpty();
         boolean wake = !shown || p.optBoolean("background");
@@ -115,9 +128,6 @@ public final class TernPushReceiver extends BroadcastReceiver {
                 JSONObject b = new JSONObject();
                 b.put("payload", p);
                 b.put("shown", shown);
-                // A foreground broadcast must be done within 10 s, others
-                // within a minute.
-                long limit = (i.getFlags() & Intent.FLAG_RECEIVER_FOREGROUND) != 0 ? 8_000 : TernBackground.LIMIT;
                 TernBackground.deliver(c, "push", b, limit, () -> TernNotifications.mainThread.post(one));
             } catch (JSONException e) {
                 TernNotifications.mainThread.post(one);

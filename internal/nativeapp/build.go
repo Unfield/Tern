@@ -172,6 +172,14 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.Target.Android && c.Android.FCM != nil {
+		err = step("Firebase libraries (mobile.android.fcm)", func() error {
+			return p.PrepareFirebase(o.Log)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	what := "the Xcode project and assets"
 	if o.Target.Android {
 		what = "the manifest and resources"

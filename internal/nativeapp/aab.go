@@ -80,7 +80,7 @@ func nativeConfig(abis []string) ([]byte, error) {
 
 // writeAAB writes the bundle at dst from aapt2's proto-format link
 // output (protoAPK), the dex and the native libraries (ABI to path).
-func writeAAB(dst, protoAPK, dex string, libs map[string]string) error {
+func writeAAB(dst, protoAPK string, dexes []string, libs map[string]string) error {
 	r, err := zip.OpenReader(protoAPK)
 	if err != nil {
 		return err
@@ -143,8 +143,10 @@ func writeAAB(dst, protoAPK, dex string, libs map[string]string) error {
 	if !manifest {
 		return fail(fmt.Errorf("%s has no AndroidManifest.xml: not aapt2's link output", protoAPK))
 	}
-	if err := addFile("base/dex/classes.dex", dex); err != nil {
-		return fail(err)
+	for i, dex := range dexes {
+		if err := addFile("base/dex/"+dexName(i), dex); err != nil {
+			return fail(err)
+		}
 	}
 	abis := make([]string, 0, len(libs))
 	for abi := range libs {

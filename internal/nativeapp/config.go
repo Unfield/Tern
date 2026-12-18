@@ -168,7 +168,118 @@ type Config struct {
 		// config has no key for.
 		Manifest    []string `json:"manifest"`
 		Application []string `json:"application"`
+		// FCM turns on push through Firebase Cloud Messaging besides
+		// UnifiedPush (with mobile.push): the Firebase app's values, or
+		// the path of its google-services.json, relative to the app. The
+		// build adds Firebase's client libraries, which tern native
+		// downloads once (firebase.go).
+		FCM *FCM `json:"fcm"`
 	} `json:"android"`
+}
+
+// FCM is mobile.android.fcm: the path of the Firebase app's
+// google-services.json, or {"googleServices": path} or the values
+// themselves. LoadConfig reads the file into the values.
+type FCM struct {
+	// GoogleServices is google-services.json's path, relative to the app.
+	GoogleServices string `json:"googleServices"`
+	// ProjectID is the Firebase project's ID, AppID the Android app's
+	// Firebase app ID (1:<sender>:android:<hex>), APIKey its API key and
+	// SenderID the project's number.
+	ProjectID string `json:"projectId"`
+	AppID     string `json:"appId"`
+	APIKey    string `json:"apiKey"`
+	SenderID  string `json:"senderId"`
+}
+
+// UnmarshalJSON reads a path or an object, whose unknown keys are errors.
+func (f *FCM) UnmarshalJSON(b []byte) error {
+	var path string
+	if json.Unmarshal(b, &path) == nil {
+		*f = FCM{GoogleServices: path}
+		return nil
+	}
+	type plain FCM
+	var p plain
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&p); err != nil {
+		if k, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return fmt.Errorf("mobile.android.fcm: unknown key %s; it takes googleServices, or projectId, appId, apiKey and senderId", k)
+		}
+		return errors.New(`mobile.android.fcm: give the path of google-services.json, or {"projectId", "appId", "apiKey", "senderId"}`)
+	}
+	*f = FCM(p)
+	return nil
+}
+
+var (
+	fcmProjectRe = regexp.MustCompile(`^[a-z][a-z0-9-]{4,62}$`)
+	fcmAppIDRe   = regexp.MustCompile(`^1:[0-9]+:android:[0-9a-f]+$`)
+	fcmSenderRe  = regexp.MustCompile(`^[0-9]+$`)
+	// Firebase's client takes API keys of this form only.
+	fcmAPIKeyRe = regexp.MustCompile(`^A[0-9A-Za-z_-]{38}$`)
+)
+
+// resolve reads google-services.json (relative to dir) for the app
+// appID and checks the values.
+func (f *FCM) resolve(dir, appID string) error {
+	if f.GoogleServices != "" {
+		if f.ProjectID != "" || f.AppID != "" || f.APIKey != "" || f.SenderID != "" {
+			return errors.New("tern.json: mobile.android.fcm: give googleServices or the values, not both")
+		}
+		b, err := os.ReadFile(filepath.Join(dir, f.GoogleServices))
+		if err != nil {
+			return fmt.Errorf("tern.json: mobile.android.fcm: %w", err)
+		}
+		var gs struct {
+			ProjectInfo struct {
+				ProjectNumber string `json:"project_number"`
+				ProjectID     string `json:"project_id"`
+			} `json:"project_info"`
+			Client []struct {
+				ClientInfo struct {
+					AppID   string `json:"mobilesdk_app_id"`
+					Android struct {
+						Package string `json:"package_name"`
+					} `json:"android_client_info"`
+				} `json:"client_info"`
+				APIKey []struct {
+					Current string `json:"current_key"`
+				} `json:"api_key"`
+			} `json:"client"`
+		}
+		if err := json.Unmarshal(b, &gs); err != nil {
+			return fmt.Errorf("tern.json: mobile.android.fcm: %s isn't google-services.json: %w", f.GoogleServices, err)
+		}
+		var apps []string
+		for _, c := range gs.Client {
+			apps = append(apps, c.ClientInfo.Android.Package)
+			if c.ClientInfo.Android.Package != appID {
+				continue
+			}
+			f.ProjectID, f.SenderID, f.AppID = gs.ProjectInfo.ProjectID, gs.ProjectInfo.ProjectNumber, c.ClientInfo.AppID
+			if len(c.APIKey) > 0 {
+				f.APIKey = c.APIKey[0].Current
+			}
+		}
+		if f.AppID == "" {
+			return fmt.Errorf("tern.json: mobile.android.fcm: %s has no Android app %s (it has %s): add the app in the Firebase console and download the file again", f.GoogleServices, appID, strings.Join(apps, ", "))
+		}
+	}
+	switch {
+	case !fcmProjectRe.MatchString(f.ProjectID):
+		return fmt.Errorf("tern.json: mobile.android.fcm.projectId %q isn't a Firebase project ID, such as my-app-1a2b3", f.ProjectID)
+	case !fcmAppIDRe.MatchString(f.AppID):
+		return fmt.Errorf("tern.json: mobile.android.fcm.appId %q isn't a Firebase Android app ID, such as 1:1234567890:android:0a1b2c3d4e5f", f.AppID)
+	case !fcmAPIKeyRe.MatchString(f.APIKey):
+		return fmt.Errorf("tern.json: mobile.android.fcm.apiKey %q isn't a Firebase API key (39 characters, starting with AIza)", f.APIKey)
+	case !fcmSenderRe.MatchString(f.SenderID):
+		return fmt.Errorf("tern.json: mobile.android.fcm.senderId %q isn't the project's number", f.SenderID)
+	case !strings.HasPrefix(f.AppID, "1:"+f.SenderID+":"):
+		return fmt.Errorf("tern.json: mobile.android.fcm: the app ID %s isn't of the project number %s", f.AppID, f.SenderID)
+	}
+	return nil
 }
 
 // Push is mobile.push: true, or {"environment": "development" |
@@ -432,6 +543,14 @@ func (c *Config) check(dir string) error {
 	}
 	if c.Push.Enabled && c.Push.Environment != "development" && c.Push.Environment != "production" {
 		return fmt.Errorf("tern.json: mobile.push.environment %q: use development or production", c.Push.Environment)
+	}
+	if c.Android.FCM != nil {
+		if !c.Push.Enabled {
+			return errors.New("tern.json: mobile.android.fcm needs mobile.push")
+		}
+		if err := c.Android.FCM.resolve(dir, c.ApplicationID()); err != nil {
+			return err
+		}
 	}
 	for name := range c.Permissions {
 		if !identRe.MatchString(name) {

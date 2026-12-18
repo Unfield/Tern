@@ -148,9 +148,11 @@ Done in the release after v1.40.0:
 | Background pushes | A data-only push, or one with `background`, runs the app's `push` listeners when the app isn't running: iOS `content-available`, Android UnifiedPush. |
 | Server | Package `push`'s `Message` has `Image`, `Icon`, `Actions`, `Category`, `Badge` and `Background`, sent to Web Push, APNs and FCM. |
 
+Done after v1.41.0: Firebase Cloud Messaging. `mobile.android.fcm` builds it into the Android app, without Gradle: the build downloads `firebase-messaging` 26.0.3 and its runtime libraries once (pinned by SHA-256), merges their manifests and resources and shrinks them with R8 (about 0.7 MB). `pushManager.subscribe` picks FCM where Google Play services is installed, else UnifiedPush; `TernFcmService` hands messages to the same code as `TernPushReceiver`, and a new token fires `pushsubscriptionchange`, also in the background. Package `push` sends FCM data messages, so the app shows every message itself.
+
 Left from this step:
 
-- **Firebase Cloud Messaging on the client.** Tern's Android host has no Firebase library; Android push is UnifiedPush. An optional FCM module would plug in where UnifiedPush does: a [native module](modules.md) that registers with Firebase gives `pushManager.subscribe` an FCM endpoint (`https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` already sends to), and its `FirebaseMessagingService` hands each message's `tern` data field to `TernNotifications.post` (to show it) and `TernBackground.deliver` (for the `push` listeners), as `TernPushReceiver` does for UnifiedPush.
+- FCM was checked on the emulator without a Firebase project: the build, the manifest, the app's start with Firebase, `subscribe` failing with the Firebase error, and messages and a new token delivered by `adb` broadcasts to Firebase's receiver in the foreground, the background and with the app not running. A real token and delivery through Google's servers need a Firebase project and weren't tried.
 - Pushes with pictures or actions on iOS were checked with the extension's code on macOS and with categories the app registered on the Simulator, not through APNs: `simctl push` doesn't run the extension, and the Simulator doesn't show notification pictures here. Background pushes on iOS were checked through the app delegate's callback, not from APNs, which `simctl push` can't send.
 - Android pushes were checked with a stand-in UnifiedPush distributor on the emulator, not with ntfy.
 

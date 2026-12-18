@@ -55,11 +55,14 @@ import (
 //	          Web Push payload {title, body, tag, url, data, …}; shown
 //	          says whether the system shows it
 //
+//	"pushsubscriptionchange", {oldSubscription, newSubscription, wait}
+//	          a new APNs token, UnifiedPush endpoint or FCM token
+//
 // wait, when not 0, is the host's id for a run it waits for: an action
-// handled in the background, or a push that woke the app. JavaScript
-// answers with notify.done once the listeners' waitUntil promises have
-// settled, and the host then lets the system suspend the app.
-//	"pushsubscriptionchange", {oldSubscription, newSubscription}
+// handled in the background, a push or an FCM token that woke the app.
+// JavaScript answers with notify.done once the listeners' waitUntil
+// promises have settled, and the host then lets the system suspend the
+// app.
 //
 // The permission is synchronous in the web's API (Notification.permission),
 // so the host tells Go whenever it may have changed
@@ -173,7 +176,7 @@ func makeNotice(kind, body string) (notice, error) {
 		b, _ := json.Marshal(p)
 		return notice{Kind: kind, Payload: string(b), Shown: h.Shown, Wait: h.Wait}, nil
 	case "pushsubscriptionchange":
-		return notice{Kind: kind, Old: h.Old, New: h.New}, nil
+		return notice{Kind: kind, Old: h.Old, New: h.New, Wait: h.Wait}, nil
 	}
 	return notice{}, fmt.Errorf("notification: unknown event %q", kind)
 }

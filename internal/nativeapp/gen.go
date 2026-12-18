@@ -55,6 +55,9 @@ type Project struct {
 	// Store makes a store build (tern native build -release): the host
 	// runs no -TernScript steps.
 	Store bool
+	// firebase is what an FCM build takes from the Firebase libraries
+	// (PrepareFirebase).
+	firebase *firebaseBuild
 }
 
 // Module is a Go module as go list -m reports it.

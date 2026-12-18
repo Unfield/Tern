@@ -38,7 +38,8 @@ Everything about the app as an app (its name, version, icon, launch screen, perm
       "sources": ["android/Extra"],
       "permissions": ["android.permission.RECORD_AUDIO"],
       "manifest": ["<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"],
-      "application": ["<meta-data android:name=\"com.example.key\" android:value=\"1\" />"]
+      "application": ["<meta-data android:name=\"com.example.key\" android:value=\"1\" />"],
+      "fcm": "google-services.json"
     }
   }
 }
@@ -101,6 +102,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `android.exactAlarms` | How scheduled notifications get exact alarms: `"schedule"` (`SCHEDULE_EXACT_ALARM`, which the user allows in the settings on Android 14 and later), `"use"` (`USE_EXACT_ALARM`, granted at install; Google Play allows it only for alarm clocks, timers and calendars) or `"none"` (inexact). Default: `"schedule"`. Left out with `"notifications": false` in `permissions`. See [Scheduling](notifications.md#scheduling). |
 | `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
 | `android.application` | XML elements for `<application>`, such as `<meta-data>`, services and receivers. |
+| `android.fcm` | Push through Firebase Cloud Messaging, besides UnifiedPush: the path of the Firebase app's `google-services.json` (relative to the app, also as `{"googleServices": path}`), or its values `{"projectId", "appId", "apiKey", "senderId"}`. The file must list the app's application ID. Needs `push`. The first build with it downloads the Firebase libraries into Tern's cache. Release builds only: the dev host has no Firebase. See [Android: FCM or UnifiedPush](notifications.md#android-fcm-or-unifiedpush). |
 
 Android's application ID is `bundleId` with `-` replaced by `_`, since Java package names don't allow hyphens. A bundle ID whose parts start with a digit, such as `com.example.2do`, isn't a valid application ID; the build then asks for `android.applicationId`.
 
@@ -225,7 +227,7 @@ Tern writes some Info.plist keys itself and refuses them in `ios.info`, naming t
 
 The usage descriptions are set from `mobile.permissions`, and an `ios.info` entry with the same key replaces them (`tern native doctor` reports an empty one as an error).
 
-`ios.info`, `ios.sources`, `android.sources`, `android.permissions`, `android.manifest` and `android.application` apply to `tern native build`. The dev host is one app for every project, so it has none of them; it has your native modules, which `tern native dev` builds into it.
+`ios.info`, `ios.sources`, `android.sources`, `android.permissions`, `android.manifest`, `android.application` and `android.fcm` apply to `tern native build`. The dev host is one app for every project, so it has none of them; it has your native modules, which `tern native dev` builds into it.
 
 ## Setting up the host
 

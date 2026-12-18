@@ -385,8 +385,6 @@ function messageData(text: string): PushMessageData {
 	};
 }
 
-function noop(): void {}
-
 /** What notify.go sends JavaScript. */
 interface Notice {
 	kind: 'click' | 'push' | 'pushsubscriptionchange';
@@ -427,9 +425,11 @@ function done(wait: number | undefined, w: { settled(): Promise<unknown> }): voi
 	void w.settled().then(() => record([21, 0, 'notify.done', JSON.stringify({ wait })]));
 }
 
-// Pushes the host waits for that came before any push listener (a push
-// that started the app in the background): the first listener gets them.
+// Pushes and subscription changes the host waits for that came before
+// any listener (a push or a new FCM token that started the app in the
+// background): the first listener of their type gets them.
 let unclaimedPushes: { e: PushEvent; wait: number; w: ReturnType<typeof waiter> }[] = [];
+let unclaimedChanges: { e: PushSubscriptionChangeEvent; wait: number; w: ReturnType<typeof waiter> }[] = [];
 
 /** Delivers what happened to a notification (JSON, from the host's tick). Experimental. */
 export function notify(body: string): void {
@@ -445,13 +445,18 @@ export function notify(body: string): void {
 		return;
 	}
 	if (n.kind === 'pushsubscriptionchange') {
+		const w = waiter();
 		const e: PushSubscriptionChangeEvent = {
 			type: 'pushsubscriptionchange',
 			oldSubscription: n.oldSubscription ?? null,
 			newSubscription: n.newSubscription ?? null,
-			waitUntil: noop,
+			waitUntil: w.waitUntil,
 		};
-		emit('pushsubscriptionchange', e);
+		if (!emit('pushsubscriptionchange', e) && n.wait) {
+			unclaimedChanges = [...unclaimedChanges.slice(-4), { e, wait: n.wait, w }];
+			return;
+		}
+		done(n.wait, w);
 		return;
 	}
 	if (n.kind !== 'click') return;
@@ -515,6 +520,20 @@ function on(type: string, listener: AnyListener): Unlisten {
 					console.error(err);
 				}
 				done(t.wait, t.w);
+			}
+		}, 0);
+	}
+	if (type === 'pushsubscriptionchange' && unclaimedChanges.length) {
+		const changes = unclaimedChanges;
+		unclaimedChanges = [];
+		setTimeout(() => {
+			for (const c of changes) {
+				try {
+					wrapped(c.e);
+				} catch (err) {
+					console.error(err);
+				}
+				done(c.wait, c.w);
 			}
 		}, 0);
 	}

@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: Android push through Firebase Cloud Messaging, so phones with Google Play services get pushes without a UnifiedPush distributor. `mobile.android.fcm` takes the Firebase app's `google-services.json` or its values (`projectId`, `appId`, `apiKey`, `senderId`). The build adds `firebase-messaging` 26.0.3 without Gradle: the first build downloads it and its runtime libraries (about 9 MB) into Tern's cache, every file pinned by SHA-256 in Tern, and R8 shrinks them to what is used (about 0.7 MB in the APK). `pushManager.subscribe` picks FCM where Google Play services is installed, else UnifiedPush; FCM messages show with their image, actions and badge and run the `push` listeners as UnifiedPush messages do, also with the app not running, and a new FCM token fires `pushsubscriptionchange`. Apps without it build as before. See [Android: FCM or UnifiedPush](docs/native/notifications.md#android-fcm-or-unifiedpush).
+
+### Changed
+
+- Package `push`: FCM messages are data messages, the payload in the data field `tern` without FCM's `notification`, so the app shows every message itself, with actions, also in the background. Priority is high for a message with a title, normal for a data-only one.
+- Tern Native: `pushsubscriptionchange` that wakes an app in the background waits for the first listener and for its `waitUntil`, as `push` does.
+
 ## [1.41.0] - 2026-12-18
 
 ### Added

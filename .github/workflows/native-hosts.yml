@@ -27,7 +27,9 @@ jobs:
   ios:
     name: iOS Simulator
     runs-on: macos-latest
-    timeout-minutes: 40
+    # About 40 minutes on GitHub's 3-core macOS runner: gomobile bind of
+    # examples/ui's compiled bundle alone takes 9 of them.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

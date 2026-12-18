@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native on Android: the keyboard stayed open after a push or a pop from a page whose text field had focus (for example a form that adds an item and goes to its page). The field on the screen that leaves now loses focus and the keyboard closes, as on iOS.
 - Compiled JavaScript (the server's native renderer and Tern Native release builds): `JSON.stringify` of a Proxy of an array, such as a Svelte `$state` array, wrote an object (`{"0":…}`) instead of an array. Saving a `$state` list to `localStorage` lost it as a list.
 
 ## [1.41.0] - 2026-12-18

@@ -865,11 +865,29 @@ public final class TernHost {
     }
 
     /** syncStack shows the shown tab's top screen, its title and bar items. */
+    /** leaveFocus closes the keyboard and clears the focus of the field
+     * being edited, if it is in from (or anywhere, for null). */
+    private void leaveFocus(View from) {
+        View f = activity.getCurrentFocus();
+        if (f == null) return;
+        if (from != null) {
+            View v = f;
+            while (v != null && v != from) v = v.getParent() instanceof View ? (View) v.getParent() : null;
+            if (v == null) return;
+        }
+        InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
+        f.clearFocus();
+    }
+
     private void syncStack(boolean animated) {
         List<TernScreen> st = stack(activeTab);
         TernScreen top = st.isEmpty() ? null : st.get(st.size() - 1);
         TernScreen old = shownScreen;
         if (top != old) {
+            // A field on the screen that leaves keeps no keyboard, as on
+            // iOS, where a push or a pop takes the field out of the window.
+            if (old != null) leaveFocus(old);
             boolean push = old != null && top != null && st.contains(old);
             if (top != null && top.getParent() == null) content.addView(top, new FrameLayout.LayoutParams(-1, -1));
             if (top != null) top.setVisibility(View.VISIBLE);
@@ -1241,16 +1259,9 @@ public final class TernHost {
     /** selectTab shows tab i, as a tap on the tab bar does. */
     public void selectTab(int i) {
         if (loading || i < 0 || i >= tabSpecs.size()) return;
-        if (i != activeTab) {
-            // The field being edited belongs to the tab left: close its
-            // keyboard, as UIKit does when the field leaves the window.
-            View f = activity.getCurrentFocus();
-            if (f != null) {
-                InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
-                f.clearFocus();
-            }
-        }
+        // The field being edited belongs to the tab left: close its
+        // keyboard, as UIKit does when the field leaves the window.
+        if (i != activeTab) leaveFocus(null);
         activeTab = i;
         highlightTabs();
         syncStack(false);

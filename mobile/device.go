@@ -354,7 +354,7 @@ func (r *runtime) shareFile(name, src, data string) (string, error) {
 // (whether or not the app has dark styles, as in a browser) and reduced
 // motion.
 func (a *App) matchMedia(q string) bool {
-	return layout.MatchMedia(q, a.media(a.opts.Dark))
+	return layout.MatchMedia(q, a.media(a.prefersDark()))
 }
 
 // media is what the app's media queries match, dark or light.

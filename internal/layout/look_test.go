@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -287,5 +288,31 @@ func TestSticky(t *testing.T) {
 	}
 	if r := fs["row"]; r.Y != 20 {
 		t.Errorf("the row moved: y %v", r.Y)
+	}
+}
+
+// TestGradientWidePill: on a wide, flat box (a 635×90 pill), a 135deg
+// gradient's line is as long as the box's projection onto it, so its
+// corners get the first and last colors, as in a browser.
+func TestGradientWidePill(t *testing.T) {
+	spec := gradientSpec("linear-gradient(135deg, #8b7cff, #3dd6c6)", Rgba{}, 16, 16, 635, 90)
+	f := strings.Fields(spec)
+	if len(f) != 15 || f[0] != "L" {
+		t.Fatalf("spec %q", spec)
+	}
+	var n [4]float64
+	for i := range n {
+		n[i], _ = strconv.ParseFloat(f[i+1], 64)
+	}
+	// t at a point (in pixels) along the line from (x0, y0) to (x1, y1).
+	at := func(x, y float64) float64 {
+		x0, y0, x1, y1 := n[0]*635, n[1]*90, n[2]*635, n[3]*90
+		dx, dy := x1-x0, y1-y0
+		return ((x-x0)*dx + (y-y0)*dy) / (dx*dx + dy*dy)
+	}
+	for _, c := range []struct{ x, y, want float64 }{{0, 0, 0}, {635, 90, 1}, {317.5, 45, 0.5}} {
+		if got := at(c.x, c.y); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("at %v,%v: %v, want %v (spec %s)", c.x, c.y, got, c.want, spec)
+		}
 	}
 }

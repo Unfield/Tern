@@ -343,8 +343,8 @@ func parseDecls(s string) []decl {
 			value = strings.Join(strings.Fields(value), " ")
 		}
 		ds := []decl{{name: name, value: value}}
-		if !strings.Contains(value, "var(") {
-			// With var(), the value is known after the cascade.
+		if !strings.Contains(value, "var(") && !strings.Contains(value, "env(") {
+			// With var() or env(), the value is known after the cascade.
 			ds = expand(name, value)
 		}
 		for _, d := range ds {

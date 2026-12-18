@@ -193,10 +193,11 @@ func (b *Bridge) SetAppName(name string) { b.opts.AppName = name }
 // Server returns the app's server ("" if none).
 func (b *Bridge) Server() string { return b.opts.BaseURL }
 
-// SetBundle sets the bundle (o's Bundle, Engine and CSS) the next Start
+// SetBundle sets the bundle (o's Bundle, Engine, CSS, Appearance, Tint and Navbar) the next Start
 // runs; the fonts and the margin stay.
 func (b *Bridge) SetBundle(o Options) {
 	b.opts.Bundle, b.opts.Engine, b.opts.CSS = o.Bundle, o.Engine, o.CSS
+	b.opts.Appearance, b.opts.Tint, b.opts.Navbar = o.Appearance, o.Tint, o.Navbar
 }
 
 // SetViewport sets the viewport and props Reload starts an app with when
@@ -372,6 +373,22 @@ func (b *Bridge) SetDark(dark bool) string {
 	p := b.app.SetDark(dark)
 	b.total = time.Since(t)
 	b.trim.after()
+	s, _ := encode(p)
+	return s
+}
+
+// SetSafeArea sets env(safe-area-inset-top, -right, -bottom, -left) for
+// screens whose page runs under a transparent navigation bar: what the
+// status bar and the bar cover, in points. Call it before Start and when
+// it changes; it returns the patches.
+func (b *Bridge) SetSafeArea(top, right, bottom, left float64) string {
+	b.opts.SafeArea = [4]float64{top, right, bottom, left}
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetSafeArea(top, right, bottom, left)
+	b.total = time.Since(t)
 	s, _ := encode(p)
 	return s
 }

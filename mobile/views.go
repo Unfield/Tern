@@ -177,11 +177,17 @@ type View struct {
 //	open   open URL, which isn't the app's, in the system's browser
 //	scheme the app is laid out in Title's color scheme, light or dark:
 //	       the host's bars follow it
+//	look   the app's appearance is Type (dark, light: the host keeps
+//	       its windows, keyboard and alerts in it; system: it follows
+//	       the phone) and its tint Title (#rrggbbaa, "" the platform's)
 //	dir    the app is laid out in direction Title, ltr or rtl: the host
 //	       mirrors its bars, tabs and back gesture (see rtl.go)
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
+//	navbar screen S's navigation bar is Type: "" (with its title), hidden
+//	       or transparent (no background or title, the page under it)
+//	tabbar screen S hides the tab bar (Type hidden) or not ("")
 //	refreshed  the refresh that fired on node N is done: the host ends
 //	       its spinner
 //	haptic play haptic feedback Title: light, medium, heavy, selection,

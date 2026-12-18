@@ -239,7 +239,7 @@ const props = {{.Props}}
 // -TernServer launch argument overrides (SetServer).
 var server = {{.Server}}
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}, CrashReports: {{.CrashReports}}})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: {{.Name}}, Dir: {{.Dir}}, Appearance: {{.Appearance}}, Tint: {{.Tint}}, Navbar: {{.Navbar}}, CrashReports: {{.CrashReports}}})
 
 var dataDir string
 
@@ -471,6 +471,14 @@ func ImageCookies(url string) string { return bridge.ImageCookies(url) }
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }
 
+// SetSafeArea sets env(safe-area-inset-top, -right, -bottom, -left) on
+// screens whose page runs under a transparent navigation bar: what the
+// status bar and the bar cover, in points. Call it before Start and when
+// it changes; it returns the patches.
+func SetSafeArea(top, right, bottom, left float64) string {
+	return bridge.SetSafeArea(top, right, bottom, left)
+}
+
 // SetLanguages sets the phone's preferred languages, BCP 47 tags separated
 // by commas (navigator.languages). Call it before Start.
 func SetLanguages(tags string) { bridge.SetLanguages(tags) }
@@ -565,7 +573,7 @@ func (p *Project) bindSource() ([]byte, error) {
 	err := bindTmpl.Execute(&buf, map[string]any{
 		"Dev": p.Dev, "Module": p.ModulePath(), "Props": strconv.Quote(props),
 		"Server": strconv.Quote(p.Config.Server), "Name": strconv.Quote(p.Config.Name), "Modules": p.Modules,
-		"Dir": strconv.Quote(p.Config.Dir), "Scripts": !p.Store, "CrashReports": strconv.Quote(p.Config.CrashReports),
+		"Dir": strconv.Quote(p.Config.Dir), "Appearance": strconv.Quote(p.Config.Appearance), "Tint": strconv.Quote(p.Config.Tint), "Navbar": strconv.Quote(p.Config.Navbar), "Scripts": !p.Store, "CrashReports": strconv.Quote(p.Config.CrashReports),
 	})
 	if err != nil {
 		return nil, err
@@ -645,6 +653,14 @@ func (p *Project) info(launch bool) (*plist, error) {
 		o = "portrait"
 	}
 	l.set("UISupportedInterfaceOrientations", iosOrientations[o])
+	// mobile.appearance: the whole app, launch screen, keyboard and
+	// alerts included, in one style.
+	switch c.Appearance {
+	case "dark":
+		l.set("UIUserInterfaceStyle", "Dark")
+	case "light":
+		l.set("UIUserInterfaceStyle", "Light")
+	}
 	l.set("TernSetup", "$(PRODUCT_MODULE_NAME).TernSetup")
 	l.set("UIApplicationSceneManifest", map[string]any{
 		"UIApplicationSupportsMultipleScenes": false,

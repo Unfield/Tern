@@ -29,7 +29,7 @@ const props = "{\"a\":[1,2]}"
 // -TernServer launch argument overrides (SetServer).
 var server = ""
 
-var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: "My Todos", Dir: "", CrashReports: ""})
+var bridge = mobile.NewBridge(mobile.Options{Bundle: func() *js.Realm { return bundle.New(mobile.SetupRealm) }, CSS: bundle.CSS, AppName: "My Todos", Dir: "", Appearance: "system", Tint: "", Navbar: "visible", CrashReports: ""})
 
 var dataDir string
 
@@ -157,6 +157,14 @@ func ImageCookies(url string) string { return bridge.ImageCookies(url) }
 // SetDark says whether the phone is in dark mode: before Start, and
 // when it changes. It returns the patches.
 func SetDark(dark bool) string { return bridge.SetDark(dark) }
+
+// SetSafeArea sets env(safe-area-inset-top, -right, -bottom, -left) on
+// screens whose page runs under a transparent navigation bar: what the
+// status bar and the bar cover, in points. Call it before Start and when
+// it changes; it returns the patches.
+func SetSafeArea(top, right, bottom, left float64) string {
+	return bridge.SetSafeArea(top, right, bottom, left)
+}
 
 // SetLanguages sets the phone's preferred languages, BCP 47 tags separated
 // by commas (navigator.languages). Call it before Start.

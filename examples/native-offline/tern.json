@@ -2,6 +2,7 @@
   "mobile": {
     "name": "Offline Notes",
     "bundleId": "land.tern.spike.offline",
+    "tint": "#8B7CFF",
     "scheme": "offlinenotes",
     "schemes": ["offlinenotes-auth"],
     "tabs": [

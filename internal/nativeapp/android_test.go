@@ -266,3 +266,42 @@ func TestNDKWithSpace(t *testing.T) {
 		t.Errorf("spaceFree = %q", p)
 	}
 }
+
+// TestAppearanceOutputs: mobile.appearance dark or light is in the
+// Info.plist (UIUserInterfaceStyle) and the Android manifest, and dark
+// starts Android's window dark; system adds nothing.
+func TestAppearanceOutputs(t *testing.T) {
+	for _, tc := range []struct{ appearance, plist, meta string }{
+		{"dark", "Dark", `<meta-data android:name="land.tern.appearance" android:value="dark" />`},
+		{"light", "Light", `<meta-data android:name="land.tern.appearance" android:value="light" />`},
+		{"system", "", ""},
+	} {
+		p := testProject(t, false)
+		p.Config.Appearance = tc.appearance
+		info, err := p.info(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := info.vals["UIUserInterfaceStyle"].(string); got != tc.plist {
+			t.Errorf("%s: UIUserInterfaceStyle %q", tc.appearance, got)
+		}
+		m, err := p.androidManifest(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.meta != "" && !strings.Contains(m, tc.meta) || tc.meta == "" && strings.Contains(m, "land.tern.appearance") {
+			t.Errorf("%s: manifest:\n%s", tc.appearance, m)
+		}
+		dir := t.TempDir()
+		if err := p.androidRes(dir); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "res", "values", "themes.xml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dark := strings.Contains(string(b), `parent="@android:style/Theme.DeviceDefault.NoActionBar"`); dark != (tc.appearance == "dark") {
+			t.Errorf("%s: theme:\n%s", tc.appearance, b)
+		}
+	}
+}

@@ -62,6 +62,17 @@ public final class TernScroll: UIScrollView, TernView {
     public var node = 0
     /// The node a pull to refresh fires on (0: no refresh control).
     var refreshNode = 0
+    /// overscroll-behavior on the block axis: "", contain or none.
+    var overscroll = ""
+
+    /// bounceAsStyled bounces only when the content is larger than the
+    /// view, as a browser's overflow: auto box scrolls only then, or with
+    /// pull to refresh; overscroll-behavior: none never bounces.
+    func bounceAsStyled() {
+        bounces = overscroll != "none" || refreshNode != 0
+        alwaysBounceVertical = refreshNode != 0
+        alwaysBounceHorizontal = false
+    }
     public let content = UIView()
     override init(frame: CGRect) {
         super.init(frame: frame)

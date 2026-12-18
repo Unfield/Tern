@@ -390,6 +390,22 @@ func (b *Bridge) SetDark(dark bool) string {
 	return s
 }
 
+// SetStatusBar sets env(safe-area-inset-top) for screens without a
+// navigation bar, whose page runs under the status bar from the top of
+// the display: the status bar's height, in points. Call it before Start
+// and when it changes; it returns the patches.
+func (b *Bridge) SetStatusBar(top float64) string {
+	b.opts.StatusBar = top
+	if b.app == nil {
+		return "[]"
+	}
+	t := time.Now()
+	p := b.app.SetStatusBar(top)
+	b.total = time.Since(t)
+	s, _ := encode(p)
+	return s
+}
+
 // SetSafeArea sets env(safe-area-inset-top, -right, -bottom, -left) for
 // screens whose page runs under a transparent navigation bar: what the
 // status bar and the bar cover, in points. Call it before Start and when

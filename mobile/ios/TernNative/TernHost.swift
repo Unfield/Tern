@@ -41,6 +41,8 @@ public struct ViewSpec: Decodable, Equatable {
     /// letter-spacing, which Go measured the text with.
     public let ls: Double?
     public let sx, sy: Bool?
+    /// overscroll-behavior on the block axis: nil, contain or none.
+    public let os: String?
     public let cw, ch: Double?
     public let s: String?
     public let b: Double?
@@ -210,6 +212,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var noTabs = Set<Int>()
     private var tabRoom: CGFloat = 0
     private var tabsHidden = false
+    /// The host hid the tab bar (a stack's first screen, or a screen that
+    /// said so after its push), rather than UIKit's push.
+    private var tabsHiddenByHost = false
     /// The stacks presented over the tab shown (a link's
     /// data-native-presentation), bottom first: the stack's index (its
     /// screens' tabIndex), its navigation controller and its style.
@@ -251,10 +256,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard !started else { return }
-        // The area under a large title: the placeholder screen's.
+        // The area under a large title: the placeholder screen's, once
+        // its stack has laid it out under the bar. Until then its safe
+        // area is empty, and the viewport would be the whole display.
+        nav.view.layoutIfNeeded()
         placeholder.view.layoutIfNeeded()
         let area = placeholder.contentArea
         guard area.width > 0, area.height > 0 else { return }
+        guard placeholder.view.safeAreaInsets.top > view.safeAreaInsets.top else {
+            DispatchQueue.main.async { [weak self] in self?.view.setNeedsLayout() }
+            return
+        }
         started = true
         largeBarTop = placeholder.view.safeAreaInsets.top
         watchScheme()
@@ -262,7 +274,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         // bar's usual height.
         safeTopSent = view.safeAreaInsets.top + 44
         _ = TernnativeSetSafeArea(Double(safeTopSent), 0, 0, 0)
-        start(area)
+        statusSent = view.safeAreaInsets.top
+        _ = TernnativeSetStatusBar(Double(statusSent))
+        start(CGSize(width: area.width, height: view.bounds.height - view.safeAreaInsets.bottom - largeBarTop))
+    }
+
+    open override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        statusBarChanged()
     }
 
     // MARK: Dark mode
@@ -392,6 +411,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             viewport = CGSize(width: area.width, height: viewport.height)
             apply(TernnativeResize(Double(area.width), Double(viewport.height)))
         }
+        // A rotation changes the height too.
+        fitViewport()
     }
 
     /// The tab shown (0 without tabs).
@@ -817,21 +838,48 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// the room applied to the viewport, and env(safe-area-inset-top) as
     /// Go was told.
     private var largeBarTop: CGFloat = 0
-    private var navRoomApplied: CGFloat = 0
     private var safeTopSent: CGFloat = -1
 
     /// navRoom gives the page of the screen on top the room its bar
-    /// leaves: the bar's under data-native-navbar="hidden", and the
-    /// status bar's too under a transparent one, which the page runs
-    /// under.
+    /// leaves: the status bar's and the bar's under a transparent bar
+    /// and without one (data-native-navbar="hidden"), where the page runs
+    /// from the top of the display. vh is then the page's own visible
+    /// height, from the display's top to the tab bar or the home
+    /// indicator.
     private func navRoom(_ navbar: String) {
+        topNavbar = navbar
+        fitViewport()
+    }
+
+    /// The screen on top's navigation bar, as navRoom was last told.
+    private var topNavbar = ""
+
+    /// fitViewport sets the viewport's height to the page's visible height
+    /// on the screen on top: from below the large title's bar (or from the
+    /// display's top under a transparent bar or none) to the tab bar, or
+    /// the home indicator without one. It is worked out from the window's
+    /// insets rather than added up, so the viewport is right however the
+    /// bars came and went.
+    func fitViewport() {
         guard started, largeBarTop > 0 else { return }
-        let status = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
-        let room: CGFloat = navbar == "hidden" ? max(0, largeBarTop - status) : navbar == "transparent" ? largeBarTop : 0
-        guard abs(room - navRoomApplied) > 0.5 else { return }
-        viewport.height += room - navRoomApplied
-        navRoomApplied = room
+        let ins = view.safeAreaInsets
+        var h = view.bounds.height - ins.bottom
+        if topNavbar != "hidden" && topNavbar != "transparent" { h -= largeBarTop }
+        if tabBar != nil && !tabsHidden { h -= tabRoom }
+        guard h > 0, abs(h - viewport.height) > 0.5 else { return }
+        viewport.height = h
         apply(TernnativeResize(Double(viewport.width), Double(viewport.height)))
+    }
+
+    private var statusSent: CGFloat = -1
+
+    /// statusBarChanged tells Go the status bar's height (with the Dynamic
+    /// Island's area): env(safe-area-inset-top) on a screen without a bar.
+    func statusBarChanged() {
+        let top = view.safeAreaInsets.top
+        guard started, abs(top - statusSent) > 0.5 else { return }
+        statusSent = top
+        apply(TernnativeSetStatusBar(Double(top)))
     }
 
     /// safeAreaChanged tells Go how much of a page under a transparent bar
@@ -974,13 +1022,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         // The tab bar takes room: lay the app out for what is left (the
         // bar is taller than the home indicator's inset by its own height).
         tb.view.layoutIfNeeded()
-        let bar = max(0, tb.tabBar.frame.height - view.safeAreaInsets.bottom)
-        let area = CGSize(width: viewport.width, height: viewport.height - bar)
-        if bar > 0, area.height > 0 {
-            tabRoom = bar
-            viewport = area
-            apply(TernnativeResize(Double(area.width), Double(area.height)))
-        }
+        tabRoom = max(0, tb.tabBar.frame.height - view.safeAreaInsets.bottom)
+        fitViewport()
     }
 
     /// hideTabs hides the tab bar while the screen on top says so
@@ -990,6 +1033,21 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private func hideTabs(_ hide: Bool, animated: Bool) {
         guard let tb = tabBar, hide != tabsHidden else { return }
         tabsHidden = hide
+        defer { fitViewport() }
+        // A pushed screen with hidesBottomBarWhenPushed: UIKit moves the
+        // bar with the push, the pop and the back swipe. The host moves it
+        // only for a stack's first screen, and when the screen was pushed
+        // before it said so.
+        let nc = currentNav
+        let byUIKit = nc.viewControllers.count > 1 && nc.viewControllers.dropFirst().contains { $0.hidesBottomBarWhenPushed }
+        if hide && byUIKit && !tabsHiddenByHost && (nc.transitionCoordinator != nil || tb.tabBar.isHidden || tb.tabBar.frame.minY >= tb.view.bounds.maxY - 0.5) {
+            return
+        }
+        if !hide && !tabsHiddenByHost {
+            // UIKit brings it back with the pop.
+            return
+        }
+        tabsHiddenByHost = hide
         let set = { [weak self] in
             guard let self, self.tabsHidden == hide else { return }
             if #available(iOS 18.0, *) {
@@ -1007,9 +1065,6 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         } else {
             set()
         }
-        guard tabRoom > 0 else { return }
-        viewport.height += hide ? tabRoom : -tabRoom
-        apply(TernnativeResize(Double(viewport.width), Double(viewport.height)))
     }
 
     public func tabBarController(_ tb: UITabBarController, didSelect vc: UIViewController) {
@@ -1102,6 +1157,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "tabbar":
                 guard let id = p.s else { continue }
                 if p.type == "hidden" { noTabs.insert(id) } else { noTabs.remove(id) }
+                // A pushed screen without the tab bar: UIKit slides the
+                // bar away with the push and back with the pop, following
+                // the back swipe. The patch comes with the screen's, so
+                // this is set before syncStack pushes it.
+                screens[id]?.hidesBottomBarWhenPushed = p.type == "hidden"
             case "focus":
                 // A text field gets the keyboard (and VoiceOver's focus);
                 // anything else, and type a11y, VoiceOver's focus only.
@@ -1146,8 +1206,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if stack || reset {
             syncStack(animated: shown && !reset)
         }
-        let tabTop = order.reversed().first { screens[$0]?.tabIndex == activeTab }
-        hideTabs(tabTop.map { noTabs.contains($0) } ?? false, animated: shown && !reset)
+        // As UIKit does with hidesBottomBarWhenPushed, a screen pushed
+        // over one without the tab bar doesn't show it either.
+        let tabStack = order.filter { screens[$0]?.tabIndex == activeTab }
+        hideTabs(tabStack.last.map { noTabs.contains($0) } == true || tabStack.dropFirst().contains { noTabs.contains($0) }, animated: shown && !reset)
         navRoom(topScreen?.navbar ?? "")
         for s in screens.values { s.trapModal() }
         if !shown, !order.isEmpty {
@@ -1409,6 +1471,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     weak var openSwipe: TernSwipe?
     var refreshing: [Int: UIRefreshControl] = [:]
     var pageRefresh = 0
+    /// How the page scrolls (the page patch's type): "", contain, none or
+    /// hidden.
+    var pageScrolls = ""
     // The top layer (TernLayers.swift): popovers over the page, sheets
     // and alerts by their layer's key.
     var screenOverlay: TernOverlay?
@@ -1426,7 +1491,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         view.backgroundColor = .systemBackground
         scroll.frame = view.bounds
         scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scroll.alwaysBounceVertical = true
+        scroll.alwaysBounceVertical = false
         scroll.keyboardDismissMode = .interactive
         scroll.contentInsetAdjustmentBehavior = .always
         scroll.delegate = self
@@ -1465,11 +1530,24 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
     }
 
+    /// fullBleed reports whether the page starts at the top of the
+    /// display, under the status bar: under a transparent bar, and
+    /// without one, as in the platform's own bar-less apps.
+    var fullBleed: Bool { navbar == "transparent" || navbar == "hidden" }
+
+    /// Where the page's top left corner is in the view: the safe area's
+    /// corner, or the display's top under a transparent bar or none.
+    var pageInset: UIEdgeInsets {
+        var i = view.safeAreaInsets
+        if fullBleed { i.top = 0 }
+        return i
+    }
+
     /// insets keeps the page clear of the bars and the keyboard: UIKit's
-    /// safe area, except under a transparent bar, where the page starts
-    /// at the top and only the bottom is kept clear.
+    /// safe area, except under a transparent bar or none, where the page
+    /// starts at the top and only the bottom is kept clear.
     func insets() {
-        if navbar == "transparent" {
+        if fullBleed {
             if scroll.contentInsetAdjustmentBehavior != .never {
                 // The offset was below the bar's inset: the page's top
                 // goes to the screen's.
@@ -1503,6 +1581,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if navbar == "transparent" {
             insets()
             host?.safeAreaChanged(view.safeAreaInsets.top)
+        } else if navbar == "hidden" {
+            insets()
         }
         host?.screenResized(self)
     }
@@ -1819,6 +1899,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 scroll.backgroundColor = nil
                 view.backgroundColor = .systemBackground
             }
+            pageScrolls = p.type ?? ""
             refreshPage(p.n ?? 0)
         case "offset":
             // A reload's offsets, and scrolls from script and for the
@@ -2205,8 +2286,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sc.clipsToBounds = true
             sc.content.frame = CGRect(x: 0, y: 0, width: s.cw ?? s.w, height: s.ch ?? s.h)
             sc.contentSize = sc.content.frame.size
-            sc.alwaysBounceVertical = s.sy ?? false
-            sc.alwaysBounceHorizontal = s.sx ?? false
+            sc.overscroll = s.os ?? ""
+            sc.bounceAsStyled()
         case let cw as TernColor:
             cw.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
             cw.set(s.s ?? "#000000")

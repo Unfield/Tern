@@ -120,7 +120,10 @@ type style struct {
 	// overflowX and overflowY are visible, hidden, clip, auto or scroll.
 	// Pages ignore them; native views clip and scroll.
 	overflowX, overflowY string
-	opacity              float64
+	// overscrollY is overscroll-behavior on the block axis: auto, contain
+	// or none.
+	overscrollY string
+	opacity     float64
 	// objectFit is an image's object-fit; native views use it.
 	objectFit string
 	// position and its offsets (top, right, bottom, left), z-index and
@@ -1152,6 +1155,14 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		if len(f) == 2 && overflows[f[0]] && overflows[f[1]] {
 			s.overflowX, s.overflowY = f[0], f[1]
 		}
+	case "overscroll-behavior", "overscroll-behavior-y":
+		f := strings.Fields(lower)
+		if len(f) == 2 && name == "overscroll-behavior" {
+			f = f[1:]
+		}
+		if len(f) == 1 && (f[0] == "auto" || f[0] == "contain" || f[0] == "none") {
+			s.overscrollY = f[0]
+		}
 	case "overflow-x":
 		if overflows[lower] {
 			s.overflowX = lower
@@ -1388,49 +1399,18 @@ func (s *style) applySVG(name, v string) {
 }
 
 // parseOffset parses top, right, bottom or left: auto, a length, a
-// percentage, or calc() of a percentage and a length.
+// percentage, or calc() of percentages and lengths.
 func parseOffset(v string, em, rem float64) (offset, bool) {
-	lower := strings.ToLower(strings.TrimSpace(v))
-	if lower == "auto" {
-		return offset{}, true
-	}
-	if l, ok := parseLength(v, em, rem); ok {
-		switch l.u {
-		case uPt:
-			return offset{set: true, abs: l.v}, true
-		case uPct:
-			return offset{set: true, pct: l.v}, true
-		}
-		return offset{}, true
-	}
-	if !strings.HasPrefix(lower, "calc(") || !strings.HasSuffix(lower, ")") {
+	l, ok := parseLength(v, em, rem)
+	switch {
+	case !ok:
 		return offset{}, false
+	case l.u == uPt:
+		return offset{set: true, abs: l.v}, true
+	case l.u == uPct:
+		return offset{set: true, pct: l.v, abs: l.add}, true
 	}
-	// Terms added and subtracted, as calc(100% - 0.14rem - 0.95rem).
-	f := fields(strings.TrimSuffix(strings.TrimPrefix(lower, "calc("), ")"))
-	if len(f)%2 == 0 {
-		return offset{}, false
-	}
-	sum := offset{set: true}
-	for i := 0; i < len(f); i += 2 {
-		t, ok := parseOffset(f[i], em, rem)
-		if !ok || !t.set {
-			return offset{}, false
-		}
-		sign := 1.0
-		if i > 0 {
-			switch f[i-1] {
-			case "+":
-			case "-":
-				sign = -1
-			default:
-				return offset{}, false
-			}
-		}
-		sum.pct += sign * t.pct
-		sum.abs += sign * t.abs
-	}
-	return sum, true
+	return offset{}, true
 }
 
 // positioned reports whether a box is a containing block for absolutely

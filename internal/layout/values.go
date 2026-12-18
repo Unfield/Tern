@@ -2,7 +2,6 @@ package layout
 
 import (
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -301,10 +300,12 @@ const (
 	uPct
 )
 
-// length is a resolved CSS length: points, a percentage, or auto.
+// length is a resolved CSS length: points, a percentage, or auto. A
+// percentage can have points added (calc(100% - 2rem)).
 type length struct {
-	v float64
-	u unit
+	v   float64
+	u   unit
+	add float64 // points added to a percentage
 }
 
 var auto = length{}
@@ -319,7 +320,7 @@ func (l length) of(base float64) float64 {
 	case uPt:
 		return l.v
 	case uPct:
-		return l.v / 100 * base
+		return l.v/100*base + l.add
 	}
 	return 0
 }
@@ -339,12 +340,9 @@ func parseLength(s string, em, rem float64) (length, bool) {
 	if s == "0" {
 		return pt(0), true
 	}
-	if strings.HasPrefix(s, "calc(") {
-		return parseCalc(s, em, rem)
-	}
-	for _, fn := range [...]string{"min(", "max(", "clamp("} {
-		if strings.HasPrefix(s, fn) && strings.HasSuffix(s, ")") {
-			return parseMinMax(fn[:len(fn)-1], s[len(fn):len(s)-1], em, rem)
+	for _, fn := range [...]string{"calc(", "min(", "max(", "clamp("} {
+		if strings.HasPrefix(s, fn) {
+			return calcLength(s, em, rem)
 		}
 	}
 	num, u := splitUnit(s)
@@ -379,53 +377,236 @@ func parseLength(s string, em, rem float64) (length, bool) {
 	return length{}, false
 }
 
-// parseCalc supports calc() of one length plus or minus another, as long
-// as they resolve to points, or a percentage on its own.
-func parseCalc(s string, em, rem float64) (length, bool) {
-	inner := strings.TrimSuffix(strings.TrimPrefix(s, "calc("), ")")
-	f := fields(inner)
-	if len(f) == 1 {
-		return parseLength(f[0], em, rem)
-	}
-	if len(f) != 3 {
+// calcLength parses calc(), min(), max() and clamp() (s, lower case and
+// trimmed) as a length: points, a percentage, or a percentage plus
+// points (calc(100% - 2rem)).
+func calcLength(s string, em, rem float64) (length, bool) {
+	v, ok := evalCalc(s, em, rem)
+	switch {
+	case !ok:
 		return length{}, false
-	}
-	a, ok1 := parseLength(f[0], em, rem)
-	b, ok2 := parseLength(f[2], em, rem)
-	if !ok1 || !ok2 || !a.fixed() || !b.fixed() {
-		return length{}, false
-	}
-	switch f[1] {
-	case "+":
-		return pt(a.v + b.v), true
-	case "-":
-		return pt(a.v - b.v), true
-	}
-	return length{}, false
-}
-
-// parseMinMax parses min(), max() and clamp() of lengths that don't
-// depend on the containing block.
-func parseMinMax(fn, args string, em, rem float64) (length, bool) {
-	parts := splitOutside(args, ',')
-	if len(parts) == 0 || fn == "clamp" && len(parts) != 3 {
-		return length{}, false
-	}
-	vs := make([]float64, len(parts))
-	for i, p := range parts {
-		l, ok := parseLength(p, em, rem)
-		if !ok || !l.fixed() {
+	case v.num:
+		if v.n != 0 {
 			return length{}, false
 		}
-		vs[i] = l.v
+		return pt(0), true
+	case v.pct == 0:
+		return pt(v.n), true
 	}
+	return length{v: v.pct, u: uPct, add: v.n}, true
+}
+
+// calcVal is a value inside calc(): a number, or a length of points plus
+// a percentage.
+type calcVal struct {
+	num bool
+	n   float64 // the number, or the points
+	pct float64
+}
+
+// evalCalc evaluates a math function (calc(), min(), max(), clamp()):
+// any number of terms added, subtracted, multiplied and divided, nested
+// parentheses and functions. Lengths resolve to points; percentages stay
+// apart, so they resolve against the containing block later. min(),
+// max() and clamp() need arguments that compare without it.
+func evalCalc(s string, em, rem float64) (calcVal, bool) {
+	p := calcParser{s: s, em: em, rem: rem}
+	v, ok := p.term()
+	p.space()
+	if !ok || p.i != len(p.s) || math.IsNaN(v.n) || math.IsInf(v.n, 0) || math.IsNaN(v.pct) || math.IsInf(v.pct, 0) {
+		return calcVal{}, false
+	}
+	return v, true
+}
+
+type calcParser struct {
+	s       string
+	i       int
+	em, rem float64
+}
+
+func (p *calcParser) space() {
+	for p.i < len(p.s) && isSpace(p.s[p.i]) {
+		p.i++
+	}
+}
+
+// sum parses terms added and subtracted. + and - need white space
+// around them, as in CSS.
+func (p *calcParser) sum() (calcVal, bool) {
+	a, ok := p.product()
+	for ok {
+		p.space()
+		if p.i+1 >= len(p.s) || (p.s[p.i] != '+' && p.s[p.i] != '-') || !isSpace(p.s[p.i+1]) {
+			return a, true
+		}
+		op := p.s[p.i]
+		p.i++
+		var b calcVal
+		if b, ok = p.product(); !ok || a.num != b.num {
+			return calcVal{}, false
+		}
+		if op == '-' {
+			b.n, b.pct = -b.n, -b.pct
+		}
+		a.n += b.n
+		a.pct += b.pct
+	}
+	return calcVal{}, false
+}
+
+// product parses factors multiplied and divided: one side of * and the
+// right side of / are numbers.
+func (p *calcParser) product() (calcVal, bool) {
+	a, ok := p.term()
+	for ok {
+		p.space()
+		if p.i >= len(p.s) || (p.s[p.i] != '*' && p.s[p.i] != '/') {
+			return a, true
+		}
+		op := p.s[p.i]
+		p.i++
+		var b calcVal
+		if b, ok = p.term(); !ok {
+			break
+		}
+		switch {
+		case op == '/' && (!b.num || b.n == 0):
+			return calcVal{}, false
+		case op == '/':
+			a.n, a.pct = a.n/b.n, a.pct/b.n
+		case b.num:
+			a.n, a.pct = a.n*b.n, a.pct*b.n
+		case a.num:
+			a = calcVal{n: b.n * a.n, pct: b.pct * a.n}
+		default:
+			return calcVal{}, false
+		}
+	}
+	return calcVal{}, false
+}
+
+// term parses a number, a length, a percentage, a parenthesized sum, or
+// calc(), min(), max() or clamp().
+func (p *calcParser) term() (calcVal, bool) {
+	p.space()
+	if p.i >= len(p.s) {
+		return calcVal{}, false
+	}
+	if p.s[p.i] == '(' {
+		p.i++
+		return p.close(p.sum())
+	}
+	for _, fn := range [...]string{"calc(", "min(", "max(", "clamp("} {
+		if !strings.HasPrefix(p.s[p.i:], fn) {
+			continue
+		}
+		p.i += len(fn)
+		if fn == "calc(" {
+			return p.close(p.sum())
+		}
+		var args []calcVal
+		for {
+			v, ok := p.sum()
+			if !ok {
+				return calcVal{}, false
+			}
+			args = append(args, v)
+			p.space()
+			if p.i < len(p.s) && p.s[p.i] == ',' {
+				p.i++
+				continue
+			}
+			break
+		}
+		if v, ok := p.close(calcVal{}, true); !ok {
+			return v, false
+		}
+		return compare(fn[:len(fn)-1], args)
+	}
+	j := p.i
+	for j < len(p.s) {
+		c := p.s[j]
+		if isSpace(c) || c == '(' || c == ')' || c == ',' || c == '*' || c == '/' || ((c == '+' || c == '-') && j > p.i && p.s[j-1] != 'e') {
+			break
+		}
+		j++
+	}
+	tok := p.s[p.i:j]
+	p.i = j
+	if tok == "" {
+		return calcVal{}, false
+	}
+	if n, err := strconv.ParseFloat(tok, 64); err == nil {
+		return calcVal{num: true, n: n}, true
+	}
+	l, ok := parseLength(tok, p.em, p.rem)
+	switch {
+	case !ok || l.isAuto():
+		return calcVal{}, false
+	case l.u == uPct:
+		return calcVal{n: l.add, pct: l.v}, true
+	}
+	return calcVal{n: l.v}, true
+}
+
+// close expects the ) that ends a function or parentheses.
+func (p *calcParser) close(v calcVal, ok bool) (calcVal, bool) {
+	p.space()
+	if !ok || p.i >= len(p.s) || p.s[p.i] != ')' {
+		return calcVal{}, false
+	}
+	p.i++
+	return v, true
+}
+
+// compare evaluates min(), max() and clamp() of numbers, of lengths in
+// points, or of percentages.
+func compare(fn string, args []calcVal) (calcVal, bool) {
+	if len(args) == 0 || fn == "clamp" && len(args) != 3 {
+		return calcVal{}, false
+	}
+	// Numbers compare as numbers; lengths compare when all are points or
+	// all are percentages.
+	points, pcts := true, true
+	for _, a := range args {
+		if a.num != args[0].num {
+			return calcVal{}, false
+		}
+		points = points && a.pct == 0
+		pcts = pcts && a.n == 0
+	}
+	if !args[0].num && !points && !pcts {
+		return calcVal{}, false
+	}
+	key := func(v calcVal) float64 { return v.n }
+	if !points && !args[0].num {
+		key = func(v calcVal) float64 { return v.pct }
+	}
+	out := args[0]
 	switch fn {
 	case "min":
-		return pt(slices.Min(vs)), true
+		for _, a := range args[1:] {
+			if key(a) < key(out) {
+				out = a
+			}
+		}
 	case "max":
-		return pt(slices.Max(vs)), true
+		for _, a := range args[1:] {
+			if key(a) > key(out) {
+				out = a
+			}
+		}
+	default:
+		out = args[1]
+		if key(out) > key(args[2]) {
+			out = args[2]
+		}
+		if key(args[0]) > key(out) {
+			out = args[0]
+		}
 	}
-	return pt(math.Max(vs[0], math.Min(vs[1], vs[2]))), true
+	return out, true
 }
 
 func splitUnit(s string) (num, unit string) {

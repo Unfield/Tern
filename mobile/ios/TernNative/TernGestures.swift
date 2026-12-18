@@ -440,7 +440,7 @@ extension TernScreen: UIContextMenuInteractionDelegate {
         closeSwipes()
         if b.press {
             let p = i.location(in: view)
-            let inset = view.safeAreaInsets
+            let inset = pageInset
             host?.send(b.node, "contextmenu", ["clientX": p.x - inset.left, "clientY": p.y - inset.top, "button": 2])
         }
         // The event may have changed the items: they are read now.
@@ -485,7 +485,6 @@ extension TernScreen: UIContextMenuInteractionDelegate {
                 rc.addTarget(self, action: #selector(pulled(_:)), for: .valueChanged)
                 sc.refreshControl = rc
             }
-            sc.alwaysBounceVertical = true
             // A nested scroll view whose content fits does not take a pan
             // (TernPageScroll leaves the pull to it): a point more does.
             if sc is TernScroll, sc.contentSize.height <= sc.bounds.height { sc.contentSize.height = sc.bounds.height + 1 }
@@ -493,6 +492,19 @@ extension TernScreen: UIContextMenuInteractionDelegate {
             if rc.isRefreshing { rc.endRefreshing() }
             sc.refreshControl = nil
         }
+        if let t = sc as? TernScroll { t.bounceAsStyled() } else { pageBounce() }
+    }
+
+    /// pageBounce makes the page scroll and bounce as its CSS says
+    /// (the page patch's type): only when it is taller than the screen,
+    /// or with pull to refresh; never past its ends with
+    /// overscroll-behavior: none; not at all with overflow-y: hidden on
+    /// <html> or <body>.
+    func pageBounce() {
+        scroll.isScrollEnabled = pageScrolls != "hidden"
+        scroll.bounces = pageScrolls != "none" || pageRefresh != 0
+        scroll.alwaysBounceVertical = pageRefresh != 0 && pageScrolls != "hidden"
+        scroll.alwaysBounceHorizontal = false
     }
 
     /// refreshPage gives the page pull to refresh, firing on node.
@@ -539,7 +551,7 @@ extension TernScreen: UIContextMenuInteractionDelegate {
 
     @objc private func dragged(_ g: UIPanGestureRecognizer) {
         guard let b = g.view as? TernBox else { return }
-        let inset = view.safeAreaInsets
+        let inset = pageInset
         let p = g.location(in: view)
         let t = CACurrentMediaTime() * 1000
         func send(_ type: String, _ at: CGPoint) {

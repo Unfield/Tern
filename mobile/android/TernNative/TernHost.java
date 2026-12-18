@@ -239,7 +239,7 @@ public final class TernHost {
             size(topSpace, sys.top);
             size(bottomSpace, sys.bottom);
             safeArea(sys.top);
-            if ("transparent".equals(navbarShown)) useNavbar(navbarShown);
+            if ("transparent".equals(navbarShown) || "hidden".equals(navbarShown)) useNavbar(navbarShown);
             column.setPadding(sys.left, 0, sys.right, 0);
             navInset = sys.bottom;
             imeInset = ime.bottom;
@@ -363,7 +363,7 @@ public final class TernHost {
     /** edges colors the areas under the status bar and the navigation bar
      * as what is next to them. */
     private void edges() {
-        int top = "transparent".equals(navbarShown) ? 0 : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        int top = "transparent".equals(navbarShown) || "hidden".equals(navbarShown) ? 0 : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
@@ -499,6 +499,9 @@ public final class TernHost {
             return;
         }
         if (Math.abs(w / d - vw) < 0.5 && Math.abs(h / d - vh) < 0.5) return;
+        // While the tab bar slides away, the page keeps the height it
+        // will have (hideTabs told Go): the area's passing sizes don't count.
+        if (tabsSliding) return;
         if (loading || !running) {
             resizePending = true;
             return;
@@ -1050,35 +1053,94 @@ public final class TernHost {
 
     /**
      * hideTabs hides the tab bar while the screen on top says so
-     * (data-native-tabs="hidden"): it slides down with the push and then
-     * leaves its room to the page, or comes back and slides up.
+     * (data-native-tabs="hidden"), as a pushed screen hides it on iOS: the
+     * bar leaves sideways with the screen that is covered, and comes back
+     * with it on Back. The page's area takes the bar's room at once, so
+     * the new screen is laid out for its final height from its first
+     * frame: during the slide, the bar is drawn over it (the area runs
+     * under the bar), and no screen jumps when it is gone.
      */
     private void hideTabs(boolean hide, boolean animated) {
         if (hide == tabsHidden || tabSpecs.isEmpty()) return;
         tabsHidden = hide;
+        tabsSliding = false;
         tabBar.animate().cancel();
-        float h = tabBar.getHeight() + navInset;
+        tabLine.animate().cancel();
+        float w = frame.getWidth() * side();
+        int room = tabBar.getHeight() + tabLine.getHeight();
         if (hide) {
             Runnable gone = () -> {
+                tabsSliding = false;
                 if (!tabsHidden) return;
-                tabBar.setTranslationY(0);
+                tabBar.setTranslationX(0);
+                tabLine.setTranslationX(0);
                 tabBar.setVisibility(View.GONE);
                 tabLine.setVisibility(View.GONE);
+                underTabs(0, 0);
                 keyboard();
                 edges();
+                content.post(this::contentResized);
             };
-            if (animated && h > 0) tabBar.animate().translationY(h).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(gone).start();
-            else gone.run();
+            if (animated && room > 0 && tabBar.getVisibility() == View.VISIBLE) {
+                underTabs(room, content.getHeight() + room);
+                // Go lays the screens out for the taller area now, before
+                // the push's first frame, rather than when the area has
+                // been measured again.
+                if (running && !loading && content.getHeight() > 0) {
+                    vw = content.getWidth() / d;
+                    vh = (content.getHeight() + room) / d;
+                    apply(Ternnative.resize(vw, vh));
+                    tabsSliding = true;
+                }
+                tabBar.animate().translationX(-w).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(gone).start();
+                tabLine.animate().translationX(-w).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+            } else gone.run();
         } else {
             tabBar.setVisibility(View.VISIBLE);
             tabLine.setVisibility(View.VISIBLE);
             if (animated) {
-                tabBar.setTranslationY(px(68) + navInset);
-                tabBar.animate().translationY(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+                // Over the page's area until it is back in place, then
+                // the area gives its room back.
+                underTabs(px(68) + Math.max(1, Math.round(d * 0.5f)), content.getHeight());
+                tabBar.setTranslationX(-w);
+                tabLine.setTranslationX(-w);
+                tabLine.animate().translationX(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+                tabBar.animate().translationX(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(() -> {
+                    if (!tabsHidden) underTabs(0, 0);
+                }).start();
             } else {
-                tabBar.setTranslationY(0);
+                tabBar.setTranslationX(0);
+                tabLine.setTranslationX(0);
+                underTabs(0, 0);
             }
+            edges();
         }
+    }
+
+    /** tabsSliding: the tab bar slides away and the page already has its room. */
+    private boolean tabsSliding;
+
+    /** underTabs runs the page's area under the tab bar by room pixels
+     * (0: above it, as laid out), with the bar drawn over it: the area
+     * gets the fixed height h, as LinearLayout's measure ignores negative
+     * margins. */
+    private void underTabs(int room, int h) {
+        LinearLayout.LayoutParams cp = (LinearLayout.LayoutParams) content.getLayoutParams();
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) tabLine.getLayoutParams();
+        if (room > 0) {
+            cp.height = h;
+            cp.weight = 0;
+            lp.topMargin = -room;
+        } else {
+            cp.height = 0;
+            cp.weight = 1;
+            lp.topMargin = 0;
+        }
+        content.setLayoutParams(cp);
+        tabLine.setLayoutParams(lp);
+        float z = room > 0 ? 2 : 0;
+        tabBar.setTranslationZ(z);
+        tabLine.setTranslationZ(z);
     }
 
     /**
@@ -1163,8 +1225,12 @@ public final class TernHost {
         float t = top / d + 64;
         if (Math.abs(t - safeTop) < 0.5f) return;
         safeTop = t;
-        if (started && !loading && running) apply(Ternnative.setSafeArea(t, 0, 0, 0));
+        // Without a bar, the page runs under the status bar alone.
+        boolean now = started && !loading && running;
+        if (now) apply(Ternnative.setSafeArea(t, 0, 0, 0));
         else Ternnative.setSafeArea(t, 0, 0, 0);
+        if (now) apply(Ternnative.setStatusBar(top / d));
+        else Ternnative.setStatusBar(top / d);
     }
 
     /**
@@ -1174,6 +1240,9 @@ public final class TernHost {
      */
     private void useNavbar(String nb) {
         boolean clear = "transparent".equals(nb);
+        // Without a bar the page runs under the status bar too, from the
+        // top of the display.
+        boolean bleed = clear || "hidden".equals(nb);
         navbarShown = nb;
         // The status bar's space and the bar take no room in the column:
         // their negative bottom margins pull the page up under them.
@@ -1182,7 +1251,7 @@ public final class TernHost {
         int status = topSpace.getLayoutParams().height;
         LinearLayout.LayoutParams sp = (LinearLayout.LayoutParams) topSpace.getLayoutParams();
         LinearLayout.LayoutParams bp = (LinearLayout.LayoutParams) bar.getLayoutParams();
-        int spDown = clear ? -status : 0, bpTop = clear ? status : 0, bpDown = clear ? -(status + px(64)) : 0;
+        int spDown = bleed ? -status : 0, bpTop = clear ? status : 0, bpDown = clear ? -(status + px(64)) : 0;
         if (sp.bottomMargin != spDown) {
             sp.bottomMargin = spDown;
             topSpace.setLayoutParams(sp);
@@ -1192,9 +1261,8 @@ public final class TernHost {
             bp.bottomMargin = bpDown;
             bar.setLayoutParams(bp);
         }
-        float z = clear ? 1 : 0;
-        bar.setTranslationZ(z);
-        topSpace.setTranslationZ(z);
+        bar.setTranslationZ(clear ? 1 : 0);
+        topSpace.setTranslationZ(bleed ? 1 : 0);
         bar.setBackgroundColor(clear ? 0 : barColor());
         titleView.setVisibility(clear ? View.INVISIBLE : View.VISIBLE);
         edges();

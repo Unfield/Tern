@@ -5,7 +5,7 @@
     "scheme": "offlinenotes",
     "tabs": [
       { "path": "/", "title": "Notes", "icon": "list.bullet" },
-      { "path": "/about", "title": "About", "icon": "info.circle" }
+      { "path": "/about", "title": "About", "icon": "doc.text" }
     ]
   }
 }

@@ -577,6 +577,16 @@ export const notifications: Notifications = {
 		const a = await ask('notify.cancel', { tag: tag === undefined ? '' : String(tag) });
 		if (a.error) throw failure(a);
 	},
+	async canScheduleExact() {
+		const a = await ask('notify.exact');
+		if (a.error) throw failure(a);
+		return a.value === true;
+	},
+	async requestScheduleExact() {
+		const a = await ask('notify.requestExact');
+		if (a.error) throw failure(a);
+		return a.value === true;
+	},
 };
 
 // Push.

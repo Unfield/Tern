@@ -70,7 +70,8 @@ The server half is package `push`, which sends to browsers, APNs and UnifiedPush
 |---|---|---|
 | `Notification.requestPermission()`, `Notification.permission` | `UNUserNotificationCenter`'s authorization (alert, sound, badge) | The `POST_NOTIFICATIONS` runtime permission on Android 13 and later; granted before |
 | `new Notification(title, { body, tag, data, silent, actions, image, icon })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
-| `notifications.schedule({ at, title, body, tag, data, actions, image, icon })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
+| `notifications.schedule({ at, title, body, tag, data, actions, image, icon })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setExactAndAllowWhileIdle` where the app may set exact alarms, else `setAndAllowWhileIdle`; set again after a reboot |
+| `notifications.canScheduleExact()`, `requestScheduleExact()` | Always `true` | `AlarmManager.canScheduleExactAlarms`; the Alarms & reminders setting (`ACTION_REQUEST_SCHEDULE_EXACT_ALARM`) |
 | `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
 | `image`, `icon` | `image` is a `UNNotificationAttachment`; `icon` is ignored | `image` is a `BigPictureStyle` picture; `icon` the large icon |
 | `navigator.setAppBadge(n)`, `clearAppBadge()` | The app icon's badge (`setBadgeCount`) | The number of notifications shown afterwards; launchers show a dot or that number |
@@ -105,6 +106,26 @@ await notifications.cancel('standup'); // cancel() without a tag cancels all
 ```
 
 The web has no API for this, so in a browser `schedule` rejects with `NotSupportedError` and `scheduled()` returns an empty list.
+
+**On time.** iOS shows a scheduled notification on time. Android does when the app may set exact alarms; otherwise it may hold the alarm back, by minutes while the phone is idle (Doze). Whether the app may:
+
+| Android | `"exactAlarms": "schedule"` (the default) | `"use"` | `"none"` |
+|---|---|---|---|
+| 11 | Exact | Exact | Inexact |
+| 12, 13 | Exact, unless the user turned it off in the settings | Exact | Inexact |
+| 14 and later | Inexact until the user allows it in the settings (new installs) | Exact | Inexact |
+
+`mobile.android.exactAlarms` in tern.json picks the permission (see [App config](app-config.md#keys)): `"schedule"` declares `SCHEDULE_EXACT_ALARM`, which the user grants under *Alarms & reminders*; `"use"` declares `USE_EXACT_ALARM`, granted at install, which Google Play allows only for alarm clocks, timers and calendars; `"none"` declares neither.
+
+`notifications.canScheduleExact()` says whether scheduled notifications are on time now. `notifications.requestScheduleExact()` opens the *Alarms & reminders* setting for the app and resolves with the answer when the user comes back; the notifications already scheduled become exact then. Ask when the user schedules something that must be on time, and say why first: Android shows the setting without a reason.
+
+```js
+if (!(await notifications.canScheduleExact())) {
+  if (confirm('Allow reminders on the minute?')) await notifications.requestScheduleExact();
+}
+```
+
+**After a reboot.** Android forgets alarms when the phone restarts. Tern keeps the scheduled notifications in the app's files and sets their alarms again when the phone has started (`BOOT_COMPLETED`) and after the app is updated; one whose time passed while the phone was off shows then. iOS keeps scheduled notifications itself. Android doesn't start apps the user force-stopped (in the app's settings) until they open it again: their notifications wait until then.
 
 ## Images
 
@@ -303,6 +324,7 @@ Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `l
 ## Limits
 
 - No `requireInteraction`. On iOS the icon is always the app's; on Android the small icon is.
+- On Android a scheduled notification is on time only with exact alarms, which Android 14 and later ask the user for; without them it may come minutes late.
 - On Android the badge is the launcher's: a dot while there are notifications, a number only where the launcher shows the notifications' number.
 - Pictures are downloaded before the notification shows: at most 20 seconds (in a push on iOS, the extension's 30) and 10 MB.
 - At most three actions; action icons aren't shown. Background runs have no native modules or secure storage, and last at most 25 seconds.

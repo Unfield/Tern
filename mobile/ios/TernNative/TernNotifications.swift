@@ -93,6 +93,9 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
                 center.removePendingNotificationRequests(withIdentifiers: [ident])
             }
         case "notify.pending": pending(answer)
+        case "notify.exact", "notify.requestExact":
+            // iOS's calendar triggers are on time; there is nothing to ask.
+            answer(["value": true])
         case "notify.badge":
             // A flag (-1) is 1: iOS shows only numbers.
             let n = args["count"] as? Int ?? 0

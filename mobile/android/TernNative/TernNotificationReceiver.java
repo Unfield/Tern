@@ -1,5 +1,6 @@
 package land.tern.host;
 
+import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -10,11 +11,12 @@ import org.json.JSONObject;
 
 /**
  * Shows a notification the app scheduled (notifications.schedule) when its
- * alarm goes off, whether or not the app runs (TernNotifications), and
- * hands the app a tap on an action it handles in the background: the
- * app's notificationclick listeners run, without its screens if it wasn't
- * running (TernBackground), and the notification goes away when they are
- * done.
+ * alarm goes off, whether or not the app runs (TernNotifications); sets
+ * the alarms again after a reboot or an update, and when the user allows
+ * exact alarms; and hands the app a tap on an action it handles in the
+ * background: the app's notificationclick listeners run, without its
+ * screens if it wasn't running (TernBackground), and the notification goes
+ * away when they are done.
  */
 public final class TernNotificationReceiver extends BroadcastReceiver {
     @Override
@@ -25,6 +27,14 @@ public final class TernNotificationReceiver extends BroadcastReceiver {
             if (tag == null) return;
             PendingResult pending = goAsync();
             TernNotifications.fire(c.getApplicationContext(), tag, pending::finish);
+            return;
+        }
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)) {
+            // Alarms are gone after a reboot and an update; exact ones may
+            // be set now that the user allowed them.
+            PendingResult pending = goAsync();
+            TernNotifications.reschedule(c.getApplicationContext(), pending::finish);
             return;
         }
         if (!TernNotifications.ACTION.equals(action)) return;

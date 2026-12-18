@@ -125,6 +125,18 @@ describe('native notifications', () => {
 		expect(got).toEqual(['Launch /launch']);
 	});
 
+	it('asks whether scheduled notifications are exact', async () => {
+		const can = notifications.canScheduleExact();
+		const req = notifications.requestScheduleExact();
+		const [[a, api1], [b, api2]] = requests() as [Req, Req];
+		expect([api1, api2]).toEqual(['notify.exact', 'notify.requestExact']);
+		settleDevice(a, '{"value":false}');
+		settleDevice(b, '{"value":true}');
+		expect(await can).toBe(false);
+		expect(await req).toBe(true);
+		expect(await webNotifications.canScheduleExact()).toBe(false);
+	});
+
 	it('sets the app badge, as the Badging API does', async () => {
 		const nav = globalThis.navigator as unknown as { setAppBadge(n?: number): Promise<void>; clearAppBadge(): Promise<void> };
 		perm = 'denied';

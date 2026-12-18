@@ -21,6 +21,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.Log;
 
@@ -53,6 +55,9 @@ import ternnative.Ternnative;
  *                               an alarm (TernNotificationReceiver) for
  *                               notifications.schedule
  *   notify.pending, notify.cancel
+ *   notify.exact, notify.requestExact
+ *                               exact alarms: SCHEDULE_EXACT_ALARM's
+ *                               setting, USE_EXACT_ALARM
  *   notify.badge                the badge count, as notifications' number
  *   push.subscribe, push.get, push.unsubscribe
  *                               UnifiedPush: a distributor app (such as
@@ -130,6 +135,56 @@ public final class TernNotifications {
     /** refresh tells Go the permission: at the start and when the app comes back. */
     void refresh() {
         Ternnative.setNotificationPermission(permission(context));
+        if (!waitingForExact.isEmpty()) {
+            // Back from the exact alarm setting: answer, and make the
+            // scheduled ones exact if the user allowed it.
+            boolean exact = canExact(context);
+            if (exact) reschedule(context);
+            List<Answer> waiting = new ArrayList<>(waitingForExact);
+            waitingForExact.clear();
+            for (Answer a : waiting) a.answer(TernDevice.value(exact));
+        }
+    }
+
+    private final List<Answer> waitingForExact = new ArrayList<>();
+
+    /**
+     * requestExact opens the system's setting for exact alarms (Android 12
+     * and later), and answers whether the app may schedule them when the
+     * user comes back. Without SCHEDULE_EXACT_ALARM in the manifest
+     * (mobile.android.exactAlarms "use" or "none") there is nothing to
+     * ask: it answers at once.
+     */
+    private void requestExact(Answer a) {
+        if (canExact(context) || Build.VERSION.SDK_INT < 31 || activity == null || !declares(context, Manifest.permission.SCHEDULE_EXACT_ALARM)) {
+            a.answer(TernDevice.value(canExact(context)));
+            return;
+        }
+        waitingForExact.add(a);
+        if (waitingForExact.size() > 1) return;
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + context.getPackageName())));
+        } catch (Exception e) {
+            Log.w(TAG, "exact alarms: " + e.getMessage());
+            waitingForExact.clear();
+            a.answer(TernDevice.value(false));
+        }
+    }
+
+    /** canExact reports whether the app may set exact alarms. */
+    static boolean canExact(Context c) {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        return am != null && am.canScheduleExactAlarms();
+    }
+
+    private static boolean declares(Context c, String permission) {
+        try {
+            String[] ps = c.getPackageManager().getPackageInfo(c.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if (ps != null) for (String x : ps) if (x.equals(permission)) return true;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return false;
     }
 
     void start() {
@@ -163,23 +218,13 @@ public final class TernNotifications {
         }
     }
 
-    private boolean declared() {
-        try {
-            String[] ps = activity.getPackageManager()
-                    .getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
-            if (ps != null) for (String x : ps) if (x.equals(Manifest.permission.POST_NOTIFICATIONS)) return true;
-        } catch (PackageManager.NameNotFoundException ignored) {
-        }
-        return false;
-    }
-
     private void requestPermission(Answer a) {
         String p = permission(context);
         if (!p.equals("default") || Build.VERSION.SDK_INT < 33 || activity == null) {
             a.answer(TernDevice.value(p));
             return;
         }
-        if (!declared()) {
+        if (!declares(context, Manifest.permission.POST_NOTIFICATIONS)) {
             // tern.json's mobile.permissions.notifications is false.
             a.answer(TernDevice.value("denied"));
             return;
@@ -223,6 +268,12 @@ public final class TernNotifications {
                 break;
             case "notify.pending":
                 answer.answer(TernDevice.value(pending(context)));
+                break;
+            case "notify.exact":
+                answer.answer(TernDevice.value(canExact(context)));
+                break;
+            case "notify.requestExact":
+                requestExact(answer);
                 break;
             case "notify.badge":
                 setBadge(context, a.optInt("count"));
@@ -506,9 +557,64 @@ public final class TernNotifications {
         JSONArray list = scheduledList(c);
         list.put(n);
         prefs(c).edit().putString("scheduled", list.toString()).apply();
+        setAlarm(c, at, tag);
+    }
+
+    /**
+     * setAlarm sets the alarm that shows tag at: exact where the app may
+     * (SCHEDULE_EXACT_ALARM granted, or USE_EXACT_ALARM), else inexact,
+     * which Android may delay, by minutes in Doze.
+     */
+    private static void setAlarm(Context c, long at, String tag) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        // Inexact (no SCHEDULE_EXACT_ALARM): Android may delay it a few minutes.
+        try {
+            if (canExact(c)) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, tag));
+                return;
+            }
+        } catch (SecurityException e) {
+            // Revoked between the check and the call.
+        }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(c, tag));
+    }
+
+    /**
+     * reschedule sets the alarms of the scheduled notifications again:
+     * after a reboot, which clears alarms, after an update, and when the
+     * app may now set exact ones. Those whose time passed meanwhile show
+     * now. done runs once they are shown.
+     */
+    static void reschedule(Context c) {
+        reschedule(c, () -> {});
+    }
+
+    static void reschedule(Context c, Runnable done) {
+        JSONArray list = scheduledList(c), keep = new JSONArray();
+        List<JSONObject> missed = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject n = list.optJSONObject(i);
+            if (n == null) continue;
+            long at = n.optLong("at");
+            if (at <= now + 1000) {
+                missed.add(n);
+            } else {
+                keep.put(n);
+                setAlarm(c, at, n.optString("tag"));
+            }
+        }
+        prefs(c).edit().putString("scheduled", keep.toString()).apply();
+        if (missed.isEmpty()) {
+            done.run();
+            return;
+        }
+        int[] left = {missed.size()};
+        for (JSONObject n : missed) {
+            String tag = n.optString("tag");
+            post(c, tag.startsWith("tern-") ? tag : "tern.tag." + tag, n, () -> {
+                if (--left[0] == 0) done.run();
+            });
+        }
     }
 
     private static PendingIntent alarm(Context c, String tag) {

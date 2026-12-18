@@ -202,6 +202,20 @@ export interface Notifications {
 	scheduled(): Promise<PendingNotification[]>;
 	/** Cancels the scheduled notification with tag, or all of them. */
 	cancel(tag?: string): Promise<void>;
+	/**
+	 * Whether scheduled notifications show on time. Always on iOS; on
+	 * Android when the app may set exact alarms (Android 14 and later ask
+	 * the user, see requestScheduleExact); otherwise Android may show them
+	 * minutes late. false in a browser.
+	 */
+	canScheduleExact(): Promise<boolean>;
+	/**
+	 * On Android, opens the system setting that allows the app exact alarms,
+	 * and resolves with canScheduleExact's answer when the user comes back;
+	 * scheduled notifications become exact then. Elsewhere it resolves at
+	 * once.
+	 */
+	requestScheduleExact(): Promise<boolean>;
 }
 
 function domError(message: string, name: string): Error {
@@ -283,6 +297,12 @@ export const notifications: Notifications = {
 		return [];
 	},
 	async cancel() {},
+	async canScheduleExact() {
+		return false;
+	},
+	async requestScheduleExact() {
+		return false;
+	},
 };
 
 /** An event from what a service worker posted. */

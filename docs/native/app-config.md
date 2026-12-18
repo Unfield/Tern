@@ -98,6 +98,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |
 | `android.sources` | Java files or folders of the app's own. |
 | `android.permissions` | Manifest permissions of the app's own, by full name, such as `android.permission.RECORD_AUDIO`. |
+| `android.exactAlarms` | How scheduled notifications get exact alarms: `"schedule"` (`SCHEDULE_EXACT_ALARM`, which the user allows in the settings on Android 14 and later), `"use"` (`USE_EXACT_ALARM`, granted at install; Google Play allows it only for alarm clocks, timers and calendars) or `"none"` (inexact). Default: `"schedule"`. Left out with `"notifications": false` in `permissions`. See [Scheduling](notifications.md#scheduling). |
 | `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
 | `android.application` | XML elements for `<application>`, such as `<meta-data>`, services and receivers. |
 

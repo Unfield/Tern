@@ -156,6 +156,13 @@ type Config struct {
 		// Permissions are manifest permissions of the app's own, such as
 		// android.permission.RECORD_AUDIO.
 		Permissions []string `json:"permissions"`
+		// ExactAlarms is how notifications.schedule gets exact alarms:
+		// "schedule" (the default) declares SCHEDULE_EXACT_ALARM, which
+		// the user grants in the settings on Android 14 and later; "use"
+		// declares USE_EXACT_ALARM, granted at install but allowed on
+		// Google Play only for alarm clocks and calendars; "none" declares
+		// neither, and scheduled notifications are inexact.
+		ExactAlarms string `json:"exactAlarms"`
 		// Manifest are XML elements for the manifest, Application for
 		// its <application> element: the escape hatch for what the
 		// config has no key for.
@@ -307,6 +314,9 @@ func LoadConfig(root string) (Config, error) {
 	if c.Orientation == "" {
 		c.Orientation = "portrait"
 	}
+	if c.Android.ExactAlarms == "" {
+		c.Android.ExactAlarms = "schedule"
+	}
 	if c.Splash.ImageWidth == 0 {
 		c.Splash.ImageWidth = 200
 	}
@@ -393,6 +403,11 @@ func (c *Config) check(dir string) error {
 	case "portrait", "landscape", "all":
 	default:
 		return fmt.Errorf("tern.json: mobile.orientation %q: use portrait, landscape or all", c.Orientation)
+	}
+	switch c.Android.ExactAlarms {
+	case "schedule", "use", "none":
+	default:
+		return fmt.Errorf("tern.json: mobile.android.exactAlarms %q: use schedule, use or none", c.Android.ExactAlarms)
 	}
 	if c.Icon.Image != "" {
 		if err := checkImage(filepath.Join(dir, c.Icon.Image), true); err != nil {

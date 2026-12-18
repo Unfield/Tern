@@ -28,6 +28,8 @@ import (
 //	notify.close {id, tag}            take it away (no answer)
 //	notify.pending                    the scheduled ones: {"value": [{tag, title, body, at}]}
 //	notify.cancel {tag}               cancel a scheduled one ("" all); {"value": null}
+//	notify.exact                      whether schedule's alarms are exact: {"value": bool}
+//	notify.requestExact               ask for exact alarms (Android's setting): {"value": bool}
 //	notify.badge {count}              the app icon's badge (-1: a flag); {"value": null}
 //	notify.done {wait}                the listeners of a notice the host
 //	                                  waits for are done (no answer)

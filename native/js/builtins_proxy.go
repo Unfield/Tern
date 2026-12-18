@@ -30,10 +30,12 @@ const (
 	trapHas
 	trapOwnKeys
 	trapSet
+	trapIsExtensible
+	trapPreventExtensions
 	numTraps
 )
 
-var trapNames = [numTraps]string{"apply", "construct", "defineProperty", "deleteProperty", "get", "getOwnPropertyDescriptor", "getPrototypeOf", "has", "ownKeys", "set"}
+var trapNames = [numTraps]string{"apply", "construct", "defineProperty", "deleteProperty", "get", "getOwnPropertyDescriptor", "getPrototypeOf", "has", "ownKeys", "set", "isExtensible", "preventExtensions"}
 
 // trap returns the handler's trap, or nil to use the target.
 func (p *proxyData) trap(k int) *Object {
@@ -137,6 +139,34 @@ func (p *proxyData) getPrototypeOf() Value {
 	return orUndefinedNull(p.target.proto)
 }
 
+// isExtensible is [[IsExtensible]]: the trap's answer must be the
+// target's.
+func (p *proxyData) isExtensible() bool {
+	t := p.trap(trapIsExtensible)
+	if t == nil {
+		return p.target.IsExtensible()
+	}
+	r := Truthy(t.invoke(p.handler, p.target))
+	if r != p.target.IsExtensible() {
+		panic(TypeErrorf("'isExtensible' on proxy: trap result does not reflect extensibility of proxy target (which is '%t')", !r))
+	}
+	return r
+}
+
+// preventExtensions is [[PreventExtensions]]: false when the trap
+// refused. A trap can't say it succeeded while the target is extensible.
+func (p *proxyData) preventExtensions() bool {
+	t := p.trap(trapPreventExtensions)
+	if t == nil {
+		return p.target.PreventExtensions()
+	}
+	r := Truthy(t.invoke(p.handler, p.target))
+	if r && p.target.IsExtensible() {
+		panic(TypeErrorf("'preventExtensions' on proxy: trap returned truish but the proxy target is extensible"))
+	}
+	return r
+}
+
 func (p *proxyData) hasOwn(key PropKey) bool {
 	if t := p.trap(trapGetOwnPropertyDescriptor); t != nil {
 		return t.invoke(p.handler, p.target, key) != Undefined
@@ -195,7 +225,7 @@ func (rt *Realm) setupProxy() {
 	}, func(args []Value, _ *Object) Value {
 		return rt.NewProxy(toObject(Arg(args, 0), "Proxy target"), toObject(Arg(args, 1), "Proxy handler"))
 	}, nil)
-	ctor.Delete("prototype")
+	ctor.removeAt(ctor.find("prototype"))
 	rt.method(ctor, "revocable", 2, func(_ Value, args []Value) Value {
 		p := rt.NewProxy(toObject(Arg(args, 0), "Proxy target"), toObject(Arg(args, 1), "Proxy handler"))
 		revoke := rt.NewFunction("", 0, func(Value, []Value) Value {
@@ -261,20 +291,19 @@ func (rt *Realm) setupProxy() {
 	})
 	rt.method(r, "setPrototypeOf", 2, func(_ Value, args []Value) Value {
 		o := target(args, "setPrototypeOf")
-		switch p := Arg(args, 1).(type) {
+		var p *Object
+		switch v := Arg(args, 1).(type) {
 		case *Object:
-			o.SetProto(p)
+			p = v
 		case nullType:
-			o.SetProto(nil)
 		default:
 			panic(TypeErrorf("Object prototype may only be an Object or null"))
 		}
-		return true
+		return succeeds(rt, func() { o.setProtoOf(p) })
 	})
-	rt.method(r, "isExtensible", 1, func(_ Value, args []Value) Value { return !target(args, "isExtensible").frozen })
+	rt.method(r, "isExtensible", 1, func(_ Value, args []Value) Value { return target(args, "isExtensible").IsExtensible() })
 	rt.method(r, "preventExtensions", 1, func(_ Value, args []Value) Value {
-		target(args, "preventExtensions").Freeze()
-		return true
+		return target(args, "preventExtensions").PreventExtensions()
 	})
 	rt.method(r, "apply", 3, func(_ Value, args []Value) Value {
 		f, ok := Arg(args, 0).(*Object)

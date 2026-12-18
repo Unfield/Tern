@@ -51,7 +51,10 @@ type Object struct {
 
 	global bool
 	holes  bool
-	frozen bool
+	// ext is the object's integrity level: extensible, or not (Object.
+	// preventExtensions), sealed or frozen. Its own properties' attributes
+	// say the rest; ext says it for an array's elements, which have none.
+	ext uint8
 	// nonArrow marks a function expression or declaration: new makes an
 	// object for it (plainConstruct) unless x has a construct.
 	nonArrow bool
@@ -121,6 +124,14 @@ func (o *Object) privatesOf() []privateSlot {
 	}
 	return o.x.privates
 }
+
+// Integrity levels (Object.ext).
+const (
+	extOpen   uint8 = iota // extensible
+	extClosed              // not extensible
+	extSealed              // and its elements can't be deleted or redefined
+	extFrozen              // and its elements and length are read-only
+)
 
 const (
 	lazyNameLength = 1
@@ -231,7 +242,7 @@ func (o *Object) setAt(i int, p prop) {
 }
 
 func (o *Object) add(p prop) {
-	if o.frozen {
+	if o.ext != extOpen {
 		panic(TypeErrorf("Cannot add property %s, object is not extensible", keyName(p.key)))
 	}
 	s := o.sh()
@@ -457,10 +468,14 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 	}
 	if o.array != nil && receiver == Value(o) {
 		if i, ok := arrayIndex(key); ok {
-			if o.frozen {
-				panic(TypeErrorf("Cannot assign to read only property '%d' of object", i))
-			}
 			a := o.array
+			if i < len(*a) && (*a)[i] != hole {
+				if o.ext == extFrozen {
+					panic(TypeErrorf("Cannot assign to read only property '%d' of object '[object Array]'", i))
+				}
+			} else if o.ext != extOpen {
+				panic(TypeErrorf("Cannot add property %d, object is not extensible", i))
+			}
 			if len(*a) < i {
 				o.holes = true
 			}
@@ -490,7 +505,7 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 				acc.set.invoke(receiver, v)
 				return
 			}
-			if a&attrWritable == 0 || p.frozen {
+			if a&attrWritable == 0 {
 				panic(TypeErrorf("Cannot assign to read only property '%s' of object", keyName(key)))
 			}
 			if p == o && receiver == Value(o) {
@@ -522,12 +537,25 @@ func (o *Object) SetFrom(key PropKey, v Value, receiver Value) {
 func setLength(o *Object, v Value) {
 	n := ToNumber(v)
 	l := int(n)
-	if float64(l) != n || l < 0 {
+	if float64(l) != n || l < 0 || l > 1<<32-1 {
 		panic(RangeErrorf("Invalid array length"))
+	}
+	if o.ext == extFrozen {
+		panic(TypeErrorf("Cannot assign to read only property 'length' of object '[object Array]'"))
 	}
 	a := o.array
 	switch {
 	case l < len(*a):
+		if o.ext == extSealed {
+			// Its elements can't be deleted: the length stops past the
+			// last one.
+			for k := len(*a) - 1; k >= l; k-- {
+				if (*a)[k] != hole {
+					*a = (*a)[:k+1]
+					panic(TypeErrorf("Cannot delete property '%d' of [object Array]", k))
+				}
+			}
+		}
 		*a = (*a)[:l]
 	case l > len(*a):
 		o.holes = true
@@ -587,91 +615,6 @@ func (o *Object) DefineAccessor(key PropKey, get, set *Object, enumerable bool) 
 		return
 	}
 	o.add(prop{key: key, get: get, set: set, accessor: true, enumerable: enumerable, configurable: true})
-}
-
-// DefineProperty is Object.defineProperty with a parsed descriptor.
-func (o *Object) DefineProperty(key PropKey, desc *Object) {
-	if o.proxyOf() != nil {
-		o.proxyOf().defineProperty(key, desc)
-		return
-	}
-	get, hasGet := desc.GetOwn("get")
-	set, hasSet := desc.GetOwn("set")
-	enumerable := Truthy(desc.Get("enumerable"))
-	configurable := Truthy(desc.Get("configurable"))
-	if hasGet || hasSet || desc.HasOwn("get") || desc.HasOwn("set") {
-		g, _ := get.(*Object)
-		s, _ := set.(*Object)
-		p := prop{key: key, get: g, set: s, accessor: true, enumerable: enumerable, configurable: configurable}
-		if i := o.find(key); i >= 0 {
-			o.setAt(i, p)
-			return
-		}
-		o.add(p)
-		return
-	}
-	v := desc.Get("value")
-	writable := Truthy(desc.Get("writable"))
-	if i := o.find(key); i >= 0 {
-		old := o.propAt(i)
-		if !desc.HasOwn("value") {
-			v = old.value
-		}
-		if !desc.HasOwn("writable") {
-			writable = old.writable
-		}
-		if !desc.HasOwn("enumerable") {
-			enumerable = old.enumerable
-		}
-		o.setAt(i, prop{key: key, value: v, enumerable: enumerable, writable: writable, configurable: configurable})
-		return
-	}
-	if o.array != nil {
-		if _, ok := arrayIndex(key); ok {
-			o.Set(key, v)
-			return
-		}
-	}
-	o.add(prop{key: key, value: v, enumerable: enumerable, writable: writable, configurable: configurable})
-}
-
-// Delete is the delete operator.
-func (o *Object) Delete(key PropKey) bool {
-	if o.proxyOf() != nil {
-		return o.proxyOf().deleteProperty(key)
-	}
-	if o.frozen {
-		panic(TypeErrorf("Cannot delete property '%s'", keyName(key)))
-	}
-	if o.typedOf() != nil {
-		if i, num, idx := canonicalIndex(key); num {
-			if idx && i < o.typedOf().length {
-				panic(TypeErrorf("Cannot delete property '%d' of typed array", i))
-			}
-			return true
-		}
-	}
-	if o.array != nil {
-		if i, ok := arrayIndex(key); ok {
-			if a := *o.array; i < len(a) {
-				a[i] = hole
-				o.holes = true
-			}
-			return true
-		}
-	}
-	i := o.find(key)
-	if i < 0 {
-		return true
-	}
-	o.reshape()
-	s := o.shape
-	s.keys = slices.Delete(s.keys, i, i+1)
-	s.attrs = slices.Delete(s.attrs, i, i+1)
-	s.index = nil
-	o.slots = slices.Delete(o.slots, i, i+1)
-	o.touched()
-	return true
 }
 
 // OwnKeys lists own property keys in JavaScript's order: array indexes
@@ -756,26 +699,6 @@ func (o *Object) EnumerableOwn(fn func(key string, v Value)) {
 		fn(s, o.Get(s))
 	}
 }
-
-// Freeze is Object.freeze.
-func (o *Object) Freeze() {
-	s := o.sh()
-	o.frozen = true
-	o.touched()
-	if len(s.keys) == 0 {
-		return
-	}
-	o.reshape()
-	for i, a := range o.shape.attrs {
-		if a&attrAccessor == 0 {
-			a &^= attrWritable
-		}
-		o.shape.attrs[i] = a &^ attrConfigurable
-	}
-}
-
-// IsFrozen is Object.isFrozen.
-func (o *Object) IsFrozen() bool { return o.frozen }
 
 // PlainEntries is Object.keys(o) with each key's value, when reading them
 // can't run code: o is an ordinary object (not an array, typed array or

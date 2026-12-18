@@ -449,7 +449,7 @@ func (rt *Realm) setupArray() {
 	}
 	reduce("reduce", false)
 	reduce("reduceRight", true)
-	rt.method(p, "fill", 1, rt.onCopy(func(this Value, args []Value) Value {
+	rt.method(p, "fill", 1, rt.onCopy(copyChanged, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		start := relIndex(Arg(args, 1), len(a), 0)
@@ -574,7 +574,7 @@ func (rt *Realm) setupArray() {
 		kept, _ := splice(rt.elems(this), args)
 		return rt.NewArray(kept)
 	})
-	rt.method(p, "reverse", 0, rt.onCopy(func(this Value, _ []Value) Value {
+	rt.method(p, "reverse", 0, rt.onCopy(copyReverse, func(this Value, _ []Value) Value {
 		o := rt.ToObject(this)
 		slices.Reverse(*o.array)
 		return o
@@ -584,7 +584,7 @@ func (rt *Realm) setupArray() {
 		slices.Reverse(a)
 		return rt.NewArray(a)
 	})
-	rt.method(p, "sort", 1, rt.onCopy(func(this Value, args []Value) Value {
+	rt.method(p, "sort", 1, rt.onCopy(copyAll, func(this Value, args []Value) Value {
 		o := rt.ToObject(this)
 		a := *o.array
 		if o.holes {
@@ -856,7 +856,7 @@ var _ = math.Inf
 // false, doing nothing, for anything else, which the caller then calls.
 func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 	o, ok := v.(*Object)
-	if !ok || o.array == nil || o.proxyOf() != nil || o.frozen {
+	if !ok || o.array == nil || o.proxyOf() != nil || o.ext != extOpen {
 		return false
 	}
 	if f, ok := rt.GetIC(ic, o, "push").(*Object); !ok || f != rt.arrayPush {
@@ -874,30 +874,49 @@ func (rt *Realm) PushPlain(ic *IC, v, x Value) bool {
 // primitives, as objects).
 func (rt *Realm) generic(slow func(o *Object, args []Value) Value, fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
 	return func(this Value, args []Value) Value {
-		if o, ok := this.(*Object); ok && o.array != nil {
+		if o, ok := this.(*Object); ok && o.array != nil && o.ext == extOpen {
 			return fn(this, args)
 		}
+		// Not extensible, sealed or frozen arrays too: the generic
+		// algorithm's writes and deletes check what they may do.
 		return slow(rt.ToObject(this), args)
 	}
 }
 
-func (rt *Realm) onCopy(fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
+// What onCopy writes back, as the spec's algorithms write: fill only its
+// range, reverse every element once there are two, sort every element.
+// (Writing unchanged elements matters to a frozen array: they throw.)
+const (
+	copyChanged = iota
+	copyReverse
+	copyAll
+)
+
+func (rt *Realm) onCopy(writes int, fn func(this Value, args []Value) Value) func(this Value, args []Value) Value {
 	return func(this Value, args []Value) Value {
 		o, ok := this.(*Object)
-		if !ok || o.array != nil {
+		if !ok || o.array != nil && o.ext == extOpen {
 			return fn(this, args)
 		}
 		old := ListFromArrayLike(o)
-		tmp := rt.NewArray(old)
+		tmp := rt.NewArray(slices.Clone(old)) // old stays as it was, to compare
 		r := fn(tmp, args)
 		elems := tmp.Elems()
+		all := writes == copyAll || writes == copyReverse && len(old) > 1
 		for i, v := range elems {
+			if !all && i < len(old) && SameValue(v, old[i]) {
+				continue
+			}
 			o.Set(indexKey(i), v)
 		}
 		for i := len(elems); i < len(old); i++ {
 			o.Delete(indexKey(i))
 		}
-		o.Set("length", float64(len(elems)))
+		if o.array == nil || len(elems) != len(old) {
+			// An array's length changes only with it: reverse, sort and
+			// fill don't write it.
+			o.Set("length", float64(len(elems)))
+		}
 		if r == Value(tmp) {
 			return o // reverse, sort and fill return this
 		}
@@ -928,7 +947,7 @@ func indexOf(a []Value, args []Value) Value {
 }
 
 func push(o *Object, args []Value) Value {
-	if o.frozen {
+	if o.ext != extOpen {
 		panic(TypeErrorf("Cannot add property %d, object is not extensible", len(*o.array)))
 	}
 	*o.array = append(*o.array, args...)

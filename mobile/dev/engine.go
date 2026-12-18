@@ -37,6 +37,7 @@ if (BigInt.asUintN(64, -1n) !== 18446744073709551615n) {
 	}.asUintN });
 }
 globalThis.queueMicrotask ??= (f) => {
+	if (typeof f !== 'function') throw new TypeError('queueMicrotask: the callback is not a function');
 	Promise.resolve().then(f).then(undefined, (e) =>
 		e instanceof Error ? __tern_job_error(e.name, e.message, e.stack ?? '') : __tern_job_error('', String(e), ''));
 };

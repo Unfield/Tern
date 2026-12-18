@@ -122,7 +122,7 @@ func SetV(v Value, k Value, val Value) {
 			}
 		}
 	}
-	if o, ok := v.(*Object); ok && o.array != nil && !o.frozen {
+	if o, ok := v.(*Object); ok && o.array != nil && o.ext == extOpen {
 		if n, ok := k.(float64); ok {
 			if i := int(n); float64(i) == n && i >= 0 && i < len(*o.array) {
 				(*o.array)[i] = val
@@ -580,7 +580,11 @@ func Delete(v Value, key PropKey) bool {
 		}
 		return true
 	}
-	return o.Delete(key)
+	if !o.Delete(key) {
+		// Only a proxy's trap says no: strict mode code throws.
+		panic(TypeErrorf("'deleteProperty' on proxy: trap returned falsish for property '%s'", keyName(key)))
+	}
+	return true
 }
 
 // Nullish is a ?? b's test.

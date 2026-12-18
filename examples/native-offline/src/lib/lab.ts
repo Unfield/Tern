@@ -3,6 +3,7 @@
 // members, TextEncoder), checked against known answers. The /lab page
 // runs every check on the device; TestNative checks that all pass in
 // QuickJS (tern native dev) and in the compiled bundle (a release build).
+import { docs } from './docs.svelte';
 
 export interface Check {
 	name: string;
@@ -302,6 +303,36 @@ export function runLab(): Check[] {
 		const key = unhex('85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b');
 		const msg = new TextEncoder().encode('Cryptographic Forum Research Group');
 		check('poly1305', hex(poly1305(msg, key)), 'a8061dc1305136c6c22b8baf0c0127a9');
+	});
+	run('$state arrays', () => {
+		check('flatMap of $state arrays', JSON.stringify(docs.flatMap((d) => d.tags)), '["a","b",["c"]]');
+		check('flat, concat, isArray', [JSON.stringify(docs.map((d) => d.tags).flat(2)), [0].concat(docs[1].tags).length, Array.isArray(docs[0].tags)].join(' '), '["a","b","c"] 3 true');
+		check('spread, from, toString', [[...docs[1].tags].length, Array.from(docs[1].tags).join(), String(docs[1].tags), Object.prototype.toString.call(docs)].join(' '), '2 a,b a,b [object Array]');
+		check('JSON of $state', JSON.stringify(docs[1]), '{"tags":["a","b"]}');
+	});
+	run('length blocks', () => {
+		// The 16-byte length blocks @noble/ciphers writes with DataView's
+		// BigInt setters: u64Lengths (Poly1305, little-endian) and GHASH's
+		// bit lengths (big-endian). The bytes are Go's encoding/binary's.
+		const block = (a: bigint, b: bigint, le: boolean) => {
+			const out = new Uint8Array(16);
+			const v = new DataView(out.buffer);
+			v.setBigUint64(0, a, le);
+			v.setBigUint64(8, b, le);
+			return [...out].join(' ');
+		};
+		check('u64Lengths', block(BigInt(13), BigInt(37), true), '13 0 0 0 0 0 0 0 37 0 0 0 0 0 0 0');
+		check('ghash lengths', block(BigInt(13 * 8), BigInt(37 * 8), false), '0 0 0 0 0 0 0 104 0 0 0 0 0 0 1 40');
+		const v = new DataView(new ArrayBuffer(8));
+		v.setBigUint64(0, (1n << 63n) + 5n);
+		check('getBigUint64', [[...new Uint8Array(v.buffer)].join(' '), v.getBigUint64(0), v.getBigInt64(0)].join(), '128 0 0 0 0 0 0 5,9223372036854775813,-9223372036854775803');
+		let err = '';
+		try {
+			v.setBigUint64(0, 1 as unknown as bigint);
+		} catch (e) {
+			err = (e as Error).name;
+		}
+		check('setBigUint64 of a number', err, 'TypeError');
 	});
 	return out;
 }

@@ -211,7 +211,7 @@ func (rt *Realm) ObjectToString(v Value) string {
 		return "[object " + tag + "]"
 	}
 	switch {
-	case o.array != nil:
+	case isArray(o):
 		return "[object Array]"
 	case o.call != nil:
 		return "[object Function]"

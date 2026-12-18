@@ -559,6 +559,9 @@ func (rt *Realm) InstanceOf(v Value, ctor Value) bool {
 
 var symbolHasInstance = &Symbol{"Symbol.hasInstance"}
 
+// symbolIsConcatSpreadable is Symbol.isConcatSpreadable, which concat reads.
+var symbolIsConcatSpreadable = &Symbol{"Symbol.isConcatSpreadable"}
+
 // In is the in operator.
 func In(key Value, obj Value) bool {
 	o, ok := obj.(*Object)

@@ -12,4 +12,4 @@ expect:Step two: the server
 tap:Done
 expect:Finished 1 times
 tap:The JS lab
-expect:55 of 55 checks passed
+expect:63 of 63 checks passed

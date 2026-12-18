@@ -190,7 +190,7 @@ func (rt *Realm) setupSymbol() {
 	for _, w := range []struct {
 		name string
 		s    *Symbol
-	}{{"asyncIterator", SymbolAsyncIterator}, {"hasInstance", symbolHasInstance}, {"iterator", SymbolIterator}, {"toPrimitive", SymbolToPrimitive}, {"toStringTag", SymbolToStringTag}} {
+	}{{"asyncIterator", SymbolAsyncIterator}, {"hasInstance", symbolHasInstance}, {"isConcatSpreadable", symbolIsConcatSpreadable}, {"iterator", SymbolIterator}, {"toPrimitive", SymbolToPrimitive}, {"toStringTag", SymbolToStringTag}} {
 		rt.SymbolCtor.add(prop{key: w.name, value: w.s})
 	}
 	registry := map[string]*Symbol{}

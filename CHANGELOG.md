@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native, release builds: `flat`, `flatMap`, `concat`, `Array.prototype.toString` and `Object.prototype.toString` treat a Proxy of an array, such as a Svelte `$state` array, as an array. `docs.flatMap((d) => d.tags)` returned the tags' proxies instead of the tags. `concat` reads `Symbol.isConcatSpreadable`, which `Symbol` now has.
+
 - Tern Native, iOS: a tap on a view inside a button, such as the `<span>` of a `display: flex` button or an icon next to its label, clicks the button, as in a browser. The box inside took the touch, and the button never heard it.
 - Tern Native, iOS: a view that turned `pointer-events: none` back on, or one the host reused after an outro, takes touches again; it stayed deaf with every view inside it.
 

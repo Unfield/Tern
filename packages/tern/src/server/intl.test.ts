@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { IntlShim, installIntl, setIntlDefaults } from './intl.js';
 
 const shim = IntlShim as unknown as typeof Intl;
+// The data is CLDR 47 (Node 24's ICU 77). Comparing with the running
+// Node's own Intl only means something when it has the same CLDR; an older
+// Node (CI runs 22) formats some cases differently, and WANT below, written
+// from Node 24, still checks the shim everywhere.
+const SAME_CLDR = (process.versions as Record<string, string | undefined>).cldr?.split('.')[0] === '47';
+
 const LOCALES = ['en-US', 'en-GB', 'de-DE', 'de-AT', 'de-CH', 'fr-FR', 'es-ES', 'it-IT', 'nl-NL', 'pt-BR', 'ja-JP'];
 
 /**
@@ -308,7 +314,7 @@ describe('the cases, as Node prints them', () => {
 		});
 	}
 	// Node's own output: if a new ICU changes it, WANT needs writing again.
-	it('Node agrees', () => {
+	it.skipIf(!SAME_CLDR)('Node agrees', () => {
 		for (const [l, cases] of Object.entries(WANT)) {
 			for (const [k, want] of Object.entries(cases)) expect(CASES[k]!(l), `${l} ${k}`).toBe(want);
 		}
@@ -327,7 +333,7 @@ function clean(o: Record<string, unknown>): Intl.DateTimeFormatOptions {
 	return o as Intl.DateTimeFormatOptions;
 }
 
-describe('DateTimeFormat', () => {
+describe.skipIf(!SAME_CLDR)('DateTimeFormat', () => {
 	for (const l of LOCALES) {
 		it(`${l}: every combination of fields`, () => {
 			const bad: string[] = [];
@@ -368,7 +374,7 @@ describe('DateTimeFormat', () => {
 	});
 });
 
-describe('NumberFormat', () => {
+describe.skipIf(!SAME_CLDR)('NumberFormat', () => {
 	const values = [0, -0, 1, -1, 0.5, 1.005, 1.5, 2762.09, -2762.09, 1234, 12345, 123456, 1234567.891, 999999, 1e6, 1.5e6, -2.34e6, 12e9, 3.4e12, 0.12345, 0.0004, -0.0004, 100, 1000, 2000, 1e15, 1e21, NaN, Infinity, -Infinity];
 	const options: Intl.NumberFormatOptions[] = [
 		{},
@@ -417,7 +423,7 @@ describe('NumberFormat', () => {
 	});
 });
 
-describe('PluralRules, RelativeTimeFormat, ListFormat, Collator', () => {
+describe.skipIf(!SAME_CLDR)('PluralRules, RelativeTimeFormat, ListFormat, Collator', () => {
 	for (const l of LOCALES) {
 		it(l, () => {
 			for (const type of ['cardinal', 'ordinal'] as const) {

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: crash reports. A Go panic or fatal error (in the app's compiled code or in Tern), an uncaught exception or Swift runtime error in the iOS host and an uncaught exception in the Android host leave a report on the phone: the message, the stack, the app's version and build, the system and the model, and the time. `crashes.pending()` and `crashes.remove()` in `@ternkit/tern/device` read and delete them on the next start (in a browser there are none), and tern.json's `mobile.crashReports` posts them to a path on the app's own server by itself. Reports never go anywhere else. See [Crash reports](docs/native/device-apis.md#crash-reports), which says what a report contains.
@@ -973,7 +975,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.38.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.39.0...HEAD
+[1.39.0]: https://github.com/Unfield/Tern/releases/tag/v1.39.0
 [1.38.0]: https://github.com/Unfield/Tern/releases/tag/v1.38.0
 [1.37.0]: https://github.com/Unfield/Tern/releases/tag/v1.37.0
 [1.36.0]: https://github.com/Unfield/Tern/releases/tag/v1.36.0

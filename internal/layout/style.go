@@ -120,7 +120,10 @@ type style struct {
 	// overflowX and overflowY are visible, hidden, clip, auto or scroll.
 	// Pages ignore them; native views clip and scroll.
 	overflowX, overflowY string
-	opacity              float64
+	// overscrollY is overscroll-behavior on the block axis: auto, contain
+	// or none.
+	overscrollY string
+	opacity     float64
 	// objectFit is an image's object-fit; native views use it.
 	objectFit string
 	// position and its offsets (top, right, bottom, left), z-index and
@@ -1151,6 +1154,14 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		}
 		if len(f) == 2 && overflows[f[0]] && overflows[f[1]] {
 			s.overflowX, s.overflowY = f[0], f[1]
+		}
+	case "overscroll-behavior", "overscroll-behavior-y":
+		f := strings.Fields(lower)
+		if len(f) == 2 && name == "overscroll-behavior" {
+			f = f[1:]
+		}
+		if len(f) == 1 && (f[0] == "auto" || f[0] == "contain" || f[0] == "none") {
+			s.overscrollY = f[0]
 		}
 	case "overflow-x":
 		if overflows[lower] {

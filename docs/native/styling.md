@@ -116,7 +116,7 @@ A header that stays put and a list that scrolls under it. Copy it into a compone
 </style>
 ```
 
-`height: 100vh` makes the screen exactly as tall as the area between the system's bars. In the flex column, the list shrinks to the space the header leaves, and `overflow-y: auto` makes it a native scroll view (a `UIScrollView` or Android `ScrollView`) that only makes views for the rows near the visible area (see [Long lists](lists.md)). `font-variant-numeric` is ignored, which is harmless: unsupported properties are skipped, not errors.
+`height: 100vh` makes the screen exactly as tall as the page's visible area (see [Units and values](#units-and-values)). In the flex column, the list shrinks to the space the header leaves, and `overflow-y: auto` makes it a native scroll view (a `UIScrollView` or Android `ScrollView`) that only makes views for the rows near the visible area (see [Long lists](lists.md)). `font-variant-numeric` is ignored, which is harmless: unsupported properties are skipped, not errors.
 
 ## Elements
 
@@ -201,6 +201,12 @@ The whole app is right to left when its `<html>` is: with tern.json's `mobile.di
 
 An element with `overflow: auto` or `scroll` (or `overflow-x`, `overflow-y`) becomes a native scroll view. In a flex column it shrinks to the space that is left, so `flex: 1; overflow-y: auto` makes a list that scrolls under a fixed header. `overflow: hidden` clips the children. The page itself scrolls when it is taller than the screen.
 
+The page and the scroll views only scroll, and bounce at their ends, when their content is taller than they are: a screen whose content fits stays put when it is dragged, as a native screen does (on iOS, `alwaysBounceVertical` is off; on Android, no stretch). A page with [pull to refresh](gestures.md#pull-to-refresh) still bounces, so that it can be pulled. As in a browser:
+
+- `overscroll-behavior: none` (or `overscroll-behavior-y: none`) on `<html>` or `<body>` stops the page's bounce and stretch at its ends, even when it is long. On a scroll view's element, it does the same for that view.
+- `contain` keeps the bounce; a scroll view's scroll never passes to the page anyway. `auto` is the default.
+- `overflow: hidden` (or `overflow-y: hidden`, `clip`) on `<html>` or `<body>` keeps the page from scrolling at all.
+
 Scroll views make views only for what is on screen and a screen's height around it: see [Long lists](lists.md).
 
 Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTop` or `scrollLeft` on a scroll view, `window.scrollTo()` and `scrollBy()` for the page, and `element.scrollIntoView()` with `block` and `inline` (`start`, `center`, `end`, `nearest`). `behavior: 'smooth'` animates. `scrollTop`, `scrollHeight` and `clientHeight` read Go's layout, and a scroll from script fires `scroll` as a user's does. The page is laid out above the keyboard, and the focused field scrolls into view when the keyboard opens.
@@ -208,11 +214,11 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 ## Units and values
 
 - Lengths: `px`, `pt`, `pc`, `in`, `cm`, `mm`, `q`, `em`, `rem`, `ex`, `ch` and percentages. A CSS pixel is a point on iOS and a dp on Android.
-- `vw`, `vh`, `vmin` and `vmax` are percentages of the area between the system's bars (the safe area), not of the whole display. `height: 100vh` fills it.
+- `vw`, `vh`, `vmin` and `vmax` are percentages of the page's visible area: from the top of the page (below the navigation bar, or the top of the display on a [transparent or hidden](navigation.md#the-navigation-bar) screen) to the top of the tab bar, or to the home indicator or the system's navigation bar on a screen without tabs. A `height: 100vh` page fills the screen exactly and doesn't scroll. `dvh`, `svh` and `lvh` (and the `w`, `min` and `max` ones) are the same as `vh`: the app's bars don't come and go as a browser's do. The units follow the screen on top: a screen underneath that is shown again takes its own.
 - `rem`, `em` and percentage font sizes follow the phone's text size setting, between 0.8 and 2 times the default; `px` sizes don't. A change while the app runs lays every screen out again (see [Accessibility](accessibility.md#text-size)).
 - `calc()` in every length property: any number of terms added and subtracted, multiplied or divided by numbers, with parentheses and nested `calc()`, `min()`, `max()` and `clamp()`, `vh` and `env()` included, as `calc(100vh - env(safe-area-inset-top, 0px) - 80px)`. Percentages can be mixed with lengths (`calc(100% - 2rem)`).
 - `min()`, `max()` and `clamp()` of lengths, or of percentages (`min(16rem, 100%)` in grid tracks); `var()` with fallbacks, also holding a shorthand's value; `inherit`, `initial` and `unset`.
-- `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`, also inside `calc()`: how far the status bar and a transparent navigation bar reach into the page (see [The navigation bar](navigation.md#the-navigation-bar)). Other `env()` names take their fallback.
+- `env(safe-area-inset-top)`, `-right`, `-bottom` and `-left`, also inside `calc()`: how far the status bar and a transparent navigation bar reach into the page, on a hidden bar's screen the status bar's height (see [The navigation bar](navigation.md#the-navigation-bar)). Other `env()` names take their fallback.
 - `width: fit-content`, `min-content` and `max-content` are treated as `auto`.
 
 ## Boxes

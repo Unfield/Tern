@@ -60,6 +60,12 @@ type Look struct {
 	Clip bool
 	// ScrollX and ScrollY are overflow: auto or scroll on that axis.
 	ScrollX, ScrollY bool
+	// ClipY is overflow-y: hidden or clip: on <html> or <body>, the page
+	// doesn't scroll, as in a browser.
+	ClipY bool
+	// Overscroll is overscroll-behavior on the block axis: "" (auto),
+	// contain or none.
+	Overscroll string
 	// NoHit is pointer-events: none: touches go to what is below.
 	NoHit bool
 	// Plain is appearance: none: a control draws no arrow of its own.
@@ -554,6 +560,10 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	lk.Font, lk.FontSize, lk.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
 	lk.Clip = st.clips()
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
+	lk.ClipY = st.overflowY == "hidden" || st.overflowY == "clip"
+	if st.overscrollY != "auto" {
+		lk.Overscroll = st.overscrollY
+	}
 	lk.NoHit = st.noHit
 	lk.Plain = st.plain
 	if dx, dy := relShift(st, fb.cw); dx != 0 || dy != 0 {

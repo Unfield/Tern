@@ -40,7 +40,8 @@ import (
 // Navigation bar. tern.json's mobile.navbar is every screen's (Options.
 // Navbar), and an element data-native-navbar="visible", "hidden" or
 // "transparent" overrides it for its screen. A screen with "hidden"
-// has no navigation bar: its page starts under the status bar. With
+// has no navigation bar: its page starts at the top of the display,
+// under the status bar, whose height is env(safe-area-inset-top). With
 // "transparent" the bar has no background and no title, only the back
 // button and the bar items, and the page runs under it and the status
 // bar: env(safe-area-inset-top) is how much of it they cover. Either way
@@ -127,21 +128,51 @@ func (a *App) ScreenNavbar(id int) string {
 // -left are on a screen whose page runs under a transparent navigation
 // bar (data-native-navbar="transparent"): the status bar and the bar at
 // the top, in CSS pixels. Other screens' pages are inside the safe area,
-// where they are 0. It returns the patches.
+// where they are 0, except under a hidden bar (SetStatusBar). It returns
+// the patches.
 func (a *App) SetSafeArea(top, right, bottom, left float64) []Patch {
+	return a.setInsets(func() { a.opts.SafeArea = [4]float64{top, right, bottom, left} })
+}
+
+// SetStatusBar sets env(safe-area-inset-top) on a screen without a
+// navigation bar (data-native-navbar="hidden"), whose page starts at the
+// top of the display: the status bar's height, in CSS pixels. It returns
+// the patches.
+func (a *App) SetStatusBar(top float64) []Patch {
+	return a.setInsets(func() { a.opts.StatusBar = top })
+}
+
+// setInsets runs set, which changes the insets, and lays out again the
+// screens whose env(safe-area-inset-*) changed.
+func (a *App) setInsets(set func()) []Patch {
 	a.Last = Timing{}
 	a.out = a.out[:0]
-	s := [4]float64{top, right, bottom, left}
-	if s != a.opts.SafeArea {
-		a.opts.SafeArea = s
-		for _, sc := range a.screens {
-			if sc.navbar == "transparent" {
-				sc.live = a.newLive(sc)
-				sc.dirty = true
-			}
+	was := map[*screen][4]float64{}
+	for _, sc := range a.screens {
+		was[sc] = a.safeArea(sc.navbar)
+	}
+	set()
+	for _, sc := range a.screens {
+		if a.safeArea(sc.navbar) != was[sc] {
+			sc.live = a.newLive(sc)
+			sc.dirty = true
 		}
 	}
 	return a.update()
+}
+
+// safeArea is env(safe-area-inset-top, -right, -bottom, -left) on a
+// screen with the navigation bar nb: under a transparent bar, the status
+// bar and the bar; without a bar, the status bar; else nothing, as the
+// page starts below them.
+func (a *App) safeArea(nb string) [4]float64 {
+	switch nb {
+	case "transparent":
+		return a.opts.SafeArea
+	case "hidden":
+		return [4]float64{a.opts.StatusBar, 0, 0, 0}
+	}
+	return [4]float64{}
 }
 
 // ScreenTab returns the tab whose stack a screen is in.
@@ -256,7 +287,7 @@ func (a *App) chromePatches() []Patch {
 			was := sc.navbar
 			sc.navbar = nb
 			out = append(out, Patch{Op: "navbar", S: sc.id, Type: nb})
-			if (was == "transparent") != (nb == "transparent") && a.opts.SafeArea != ([4]float64{}) {
+			if a.safeArea(was) != a.safeArea(nb) {
 				// env(safe-area-inset-*) changes.
 				sc.live = a.newLive(sc)
 				sc.dirty = true

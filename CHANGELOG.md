@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `TimePicker`: the hour and minute columns have no scrollbars; a fade at their edges shows there is more to scroll.
+
 ## [1.41.0] - 2026-12-18
 
 ### Added

@@ -270,8 +270,15 @@
 		margin: 0;
 		padding: 0.125rem;
 		overflow-y: auto;
+		overscroll-behavior: contain;
 		list-style: none;
-		scrollbar-width: thin;
+		/* The columns scroll by wheel, touch and keys; a bar beside each
+		   one only crowds the numbers. The fade shows there is more. */
+		scrollbar-width: none;
+		mask-image: linear-gradient(to bottom, transparent, #000 0.75rem, #000 calc(100% - 0.75rem), transparent);
+	}
+	.column::-webkit-scrollbar {
+		display: none;
 	}
 	.column + .column {
 		border-left: 1px solid var(--tern-border);
@@ -280,6 +287,7 @@
 	.column.period {
 		width: auto;
 		min-width: 3.25rem;
+		mask-image: none;
 	}
 	.option {
 		flex: none;

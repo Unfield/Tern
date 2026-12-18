@@ -87,7 +87,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `modules` | The app's [native modules](modules.md), as Go import paths. Secure storage (`github.com/Unfield/Tern/mobile/modules/securestorage`) is always included. |
 | `scheme` | The app's own URL scheme, such as `shelf`: `shelf://books/3` opens the route `/books/3`. Lowercase letters, digits, `+`, `-` and `.`, starting with a letter; not one the system has (`http`, `mailto`, …). See [Deep links](navigation.md#deep-links). |
 | `links` | Web domains whose `https` links open the app at the same path, such as `["example.com", "*.example.com"]`: universal links on iOS (the Associated Domains entitlement) and App Links on Android. The server serves the files that allow it. See [Deep links](navigation.md#deep-links). |
-| `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. See [Notifications and push](notifications.md). Local notifications need no setting. |
+| `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. `"serviceExtension": false` in the object leaves out the iOS notification service extension that the build adds for push (needed for actions and images in pushes). See [Notifications and push](notifications.md). Local notifications need no setting. |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version the app runs on. Default: `17.0`, which is also the lowest Tern supports: a lower one is an error (see [Supported versions](platforms.md#supported-versions)). |
 | `ios.sources` | Swift files or folders of the app's own, relative to the app. See [Setting up the host](#setting-up-the-host). |
@@ -98,6 +98,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |
 | `android.sources` | Java files or folders of the app's own. |
 | `android.permissions` | Manifest permissions of the app's own, by full name, such as `android.permission.RECORD_AUDIO`. |
+| `android.exactAlarms` | How scheduled notifications get exact alarms: `"schedule"` (`SCHEDULE_EXACT_ALARM`, which the user allows in the settings on Android 14 and later), `"use"` (`USE_EXACT_ALARM`, granted at install; Google Play allows it only for alarm clocks, timers and calendars) or `"none"` (inexact). Default: `"schedule"`. Left out with `"notifications": false` in `permissions`. See [Scheduling](notifications.md#scheduling). |
 | `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
 | `android.application` | XML elements for `<application>`, such as `<meta-data>`, services and receivers. |
 

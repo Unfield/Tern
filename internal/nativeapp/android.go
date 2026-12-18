@@ -640,11 +640,31 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if !p.Dev {
 		perms = append(perms, c.Android.Permissions...)
 	}
+	// Notifications scheduled for later: rescheduled after a reboot, and
+	// exact where the app may (mobile.android.exactAlarms).
+	var maxSDK32 []string
+	if hasGrant(grants, "notifications") {
+		perms = append(perms, "android.permission.RECEIVE_BOOT_COMPLETED")
+		switch {
+		case p.Dev || c.Android.ExactAlarms == "schedule":
+			perms = append(perms, "android.permission.SCHEDULE_EXACT_ALARM")
+		case c.Android.ExactAlarms == "use":
+			// USE_EXACT_ALARM is Android 13's; before, SCHEDULE_EXACT_ALARM,
+			// which Android 12 grants at install.
+			perms = append(perms, "android.permission.USE_EXACT_ALARM")
+			maxSDK32 = append(maxSDK32, "android.permission.SCHEDULE_EXACT_ALARM")
+		}
+	}
 	seen := map[string]bool{}
 	for _, perm := range perms {
 		if !seen[perm] {
 			seen[perm] = true
 			fmt.Fprintf(&b, "    <uses-permission android:name=\"%s\" />\n", x(perm))
+		}
+	}
+	for _, perm := range maxSDK32 {
+		if !seen[perm] {
+			fmt.Fprintf(&b, "    <uses-permission android:name=\"%s\" android:maxSdkVersion=\"32\" />\n", x(perm))
 		}
 	}
 	var manifest, application []string
@@ -679,8 +699,17 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 		}
 	}
 	// Notifications scheduled for later (notifications.schedule): an
-	// alarm the app's own receiver turns into the notification.
-	b.WriteString("        <receiver android:name=\"land.tern.host.TernNotificationReceiver\" android:exported=\"false\" />\n")
+	// alarm the app's own receiver turns into the notification; it sets
+	// the alarms again after a reboot or an update, and exactly once the
+	// user allows exact alarms. Actions run in the background through it.
+	b.WriteString(`        <receiver android:name="land.tern.host.TernNotificationReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+`)
 	// navigator.share's files: served read only to the app the share
 	// sheet's intent grants them to (TernFiles.java).
 	fmt.Fprintf(&b, "        <provider android:name=\"land.tern.host.TernFiles\" android:authorities=\"%s.tern.files\" android:exported=\"false\" android:grantUriPermissions=\"true\" />\n", x(c.ApplicationID()))
@@ -758,4 +787,14 @@ func hostOS(t Target) string {
 		return "android"
 	}
 	return "ios"
+}
+
+// hasGrant reports whether the app declares the permission name.
+func hasGrant(grants []grant, name string) bool {
+	for _, g := range grants {
+		if g.Name == name {
+			return true
+		}
+	}
+	return false
 }

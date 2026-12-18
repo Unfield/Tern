@@ -108,6 +108,19 @@ func apnsPayload(m Message) ([]byte, error) {
 	if m.Badge != nil {
 		aps["badge"] = *m.Badge
 	}
+	if m.Title != "" {
+		if m.Background {
+			aps["content-available"] = 1
+		}
+		// The service extension registers the actions' category and
+		// downloads the image.
+		if m.Image != "" || len(m.Actions) > 0 {
+			aps["mutable-content"] = 1
+		}
+		if m.Category != "" {
+			aps["category"] = m.Category
+		}
+	}
 	p := map[string]any{"aps": aps}
 	tern := map[string]any{}
 	if m.Tag != "" {
@@ -118,6 +131,12 @@ func apnsPayload(m Message) ([]byte, error) {
 	}
 	if m.Data != nil {
 		tern["data"] = m.Data
+	}
+	if m.Image != "" {
+		tern["image"] = m.Image
+	}
+	if len(m.Actions) > 0 {
+		tern["actions"] = m.Actions
 	}
 	if len(tern) > 0 {
 		p["tern"] = tern

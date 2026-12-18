@@ -69,18 +69,21 @@ The server half is package `push`, which sends to browsers, APNs and UnifiedPush
 | API | iOS | Android |
 |---|---|---|
 | `Notification.requestPermission()`, `Notification.permission` | `UNUserNotificationCenter`'s authorization (alert, sound, badge) | The `POST_NOTIFICATIONS` runtime permission on Android 13 and later; granted before |
-| `new Notification(title, { body, tag, data, silent })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
-| `notifications.schedule({ at, title, body, tag, data })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setAndAllowWhileIdle`: inexact (it can be minutes late in Doze), and lost at a reboot |
+| `new Notification(title, { body, tag, data, silent, actions, image, icon })`, `close()`; `show`, `click`, `close`, `error` events | A notification request, shown at once, in the foreground too; `tag` is its identifier, so a new one replaces an old one with the same tag | `NotificationManager` with a channel `tern` of high importance; `tag` is the notification's tag |
+| `notifications.schedule({ at, title, body, tag, data, actions, image, icon })`, `scheduled()`, `cancel(tag)` | `UNCalendarNotificationTrigger` | `AlarmManager.setExactAndAllowWhileIdle` where the app may set exact alarms, else `setAndAllowWhileIdle`; set again after a reboot |
+| `notifications.canScheduleExact()`, `requestScheduleExact()` | Always `true` | `AlarmManager.canScheduleExactAlarms`; the Alarms & reminders setting (`ACTION_REQUEST_SCHEDULE_EXACT_ALARM`) |
 | `notifications.on('notificationclick')` | `UNUserNotificationCenterDelegate`'s response | The notification's `PendingIntent` opens the activity |
+| `image`, `icon` | `image` is a `UNNotificationAttachment`; `icon` is ignored | `image` is a `BigPictureStyle` picture; `icon` the large icon |
+| `navigator.setAppBadge(n)`, `clearAppBadge()` | The app icon's badge (`setBadgeCount`) | The number of notifications shown afterwards; launchers show a dot or that number |
+| `actions` (buttons, a text field) | A `UNNotificationCategory` with `UNNotificationAction`s and `UNTextInputNotificationAction`s | `Notification.Action`s, with `RemoteInput` for a text field |
 | `pushManager.subscribe`, `getSubscription`, `permissionState`, a subscription's `unsubscribe` | APNs (`registerForRemoteNotifications`); the endpoint is `https://api.push.apple.com/3/device/<token>`, or `api.sandbox.push.apple.com` in the development environment | [UnifiedPush](https://unifiedpush.org): a distributor app such as ntfy gives a Web Push endpoint, and the app's own keys decrypt its messages |
 | `notifications.on('push')` | The push, in the foreground; in the background iOS shows it | A distributor's message, decrypted in Go; shown when it has a title |
 
 ## Showing notifications
 
-`new Notification(title, options)` shows a notification at once, also while the app is in the foreground. Of the options, `body`, `tag`, `data` (anything JSON can hold) and `silent` are used.
+`new Notification(title, options)` shows a notification at once, also while the app is in the foreground. Of the options, `body`, `tag`, `data` (anything JSON can hold), `silent`, `actions`, `image` and `icon` are used.
 
-- `icon` is ignored: both platforms show the app's icon (Android a monochrome one made from it).
-- `requireInteraction`, `actions`, `image` and `renotify`'s effect aren't supported; `Notification.maxActions` is 0.
+- `requireInteraction` and `renotify`'s effect aren't supported.
 - `close()` takes the notification off the screen and out of the notification center.
 - `onclick` (or a `click` listener) on the `Notification` object fires only while that object still exists, in the same run of the app. For taps in general, listen to `notificationclick` (below).
 
@@ -103,6 +106,96 @@ await notifications.cancel('standup'); // cancel() without a tag cancels all
 ```
 
 The web has no API for this, so in a browser `schedule` rejects with `NotSupportedError` and `scheduled()` returns an empty list.
+
+**On time.** iOS shows a scheduled notification on time. Android does when the app may set exact alarms; otherwise it may hold the alarm back, by minutes while the phone is idle (Doze). Whether the app may:
+
+| Android | `"exactAlarms": "schedule"` (the default) | `"use"` | `"none"` |
+|---|---|---|---|
+| 11 | Exact | Exact | Inexact |
+| 12, 13 | Exact, unless the user turned it off in the settings | Exact | Inexact |
+| 14 and later | Inexact until the user allows it in the settings (new installs) | Exact | Inexact |
+
+`mobile.android.exactAlarms` in tern.json picks the permission (see [App config](app-config.md#keys)): `"schedule"` declares `SCHEDULE_EXACT_ALARM`, which the user grants under *Alarms & reminders*; `"use"` declares `USE_EXACT_ALARM`, granted at install, which Google Play allows only for alarm clocks, timers and calendars; `"none"` declares neither.
+
+`notifications.canScheduleExact()` says whether scheduled notifications are on time now. `notifications.requestScheduleExact()` opens the *Alarms & reminders* setting for the app and resolves with the answer when the user comes back; the notifications already scheduled become exact then. Ask when the user schedules something that must be on time, and say why first: Android shows the setting without a reason.
+
+```js
+if (!(await notifications.canScheduleExact())) {
+  if (confirm('Allow reminders on the minute?')) await notifications.requestScheduleExact();
+}
+```
+
+**After a reboot.** Android forgets alarms when the phone restarts. Tern keeps the scheduled notifications in the app's files and sets their alarms again when the phone has started (`BOOT_COMPLETED`) and after the app is updated; one whose time passed while the phone was off shows then. iOS keeps scheduled notifications itself. Android doesn't start apps the user force-stopped (in the app's settings) until they open it again: their notifications wait until then.
+
+## Images
+
+`image` is a picture in the notification, as Chrome shows it: a URL, a path on the app's server (`/covers/7.jpg`, made absolute as an `<img>`'s `src` is), or a `data:` URL.
+
+```js
+new Notification('Trip', { body: 'The photos are in', image: '/photos/42/thumb.jpg', icon: '/avatars/ana.png' });
+```
+
+The host downloads the picture before it shows the notification, so the notification comes as long after as the download takes; it waits at most 20 seconds and takes at most 10 MB. If the download fails, the notification shows without the picture. A scheduled notification's picture is downloaded when it is shown: on Android when the alarm goes off, on iOS when it is scheduled.
+
+- **iOS** shows the picture as a thumbnail beside the text, and large when the notification is expanded. `icon` is ignored: iOS always shows the app's icon.
+- **Android** shows the picture large when the notification is expanded (`BigPictureStyle`), and small beside the text before. `icon` is the large icon beside the text (a sender's avatar, for example); the small icon in the status bar is always the app's.
+
+Pictures in pushes are the payload's `image` and `icon` (see [The payload](#the-payload)). On iOS the service extension downloads them.
+
+In a browser, `image` and `icon` are the browser's: Chrome shows both, Safari and Firefox only `icon`.
+
+## The badge
+
+`navigator.setAppBadge(count)` and `navigator.clearAppBadge()` are the web's Badging API: the number on the app's icon.
+
+```js
+await navigator.setAppBadge(unread); // 0 clears it, as clearAppBadge() does
+```
+
+The count is a whole number from 0; a fraction is cut off, and a negative number or `NaN` is a `TypeError`. Both need the notification permission, and reject with `NotAllowedError` without it, as Safari does. A push sets the badge with its payload's `badge`.
+
+- **iOS** shows the number on the icon until the app changes it: it doesn't go down when the user reads notifications. `setAppBadge()` without a number, which browsers show as a dot, is 1, as iOS shows only numbers.
+- **Android** has no badge an app sets. Launchers show a dot on the icon while the app has notifications (unless the user turned dots off), and some (Samsung's, for example) show a number, which they take from the notifications. Tern sets the badge's count as the number of the notifications the app shows after `setAppBadge`, and on those a push shows. A notification shown before keeps its number; `clearAppBadge()` takes the number off the next ones but doesn't remove the dot, which goes away with the notifications. Pixel's launcher shows only the dot.
+
+In a browser, `setAppBadge` is the browser's: installed web apps in Chrome, Edge and Safari.
+
+## Actions
+
+`actions` puts buttons on a notification, as `showNotification` does on the web. Each has an `action` (the id the click gets) and a `title`; `Notification.maxActions` is 3, and more are dropped. `type: 'text'` makes a text field ("Reply"), whose text comes with the click as `reply`, as in Chrome; `placeholder` is its hint.
+
+```js
+new Notification('New message', {
+  body: 'Are you coming tonight?',
+  tag: 'chat',
+  data: { room: 7 },
+  actions: [
+    { action: 'done', title: 'Done' },
+    { action: 'reply', title: 'Reply', type: 'text', placeholder: 'Message' },
+  ],
+});
+
+notifications.on('notificationclick', (e) => {
+  if (e.action === 'reply') e.waitUntil(sendReply(e.notification.data.room, e.reply));
+  else if (e.action === 'done') e.waitUntil(markRead(e.notification.data.room));
+});
+```
+
+Two fields are Tern's own:
+
+- `foreground: true` opens the app, as a tap on the notification does. Without it, an action runs without bringing the app to the front.
+- `destructive: true` shows the button as destructive (red on iOS).
+
+`schedule` takes `actions` too, and so does a push (see [The payload](#the-payload)).
+
+**Actions in the background.** An action without `foreground` reaches the app wherever it is. If the app isn't running, the host starts it without its screens (a background run): the Go side and the components run, the app gets `notificationclick`, and nothing is drawn. Pass the work to `e.waitUntil(promise)`: the host keeps the app awake until the promises settle, for at most 25 seconds, and then lets the system suspend it. In a background run the notification APIs, `fetch`, `localStorage` and the other web APIs work; native modules and secure storage don't (they reject with `NotSupportedError`), and `notificationclick` doesn't navigate. When the user opens the app later, it starts normally. The dev host (`tern native dev`) has no background runs: actions there need the app running.
+
+After an action the notification goes away. A tap on the notification itself still has `action` `''`.
+
+**iOS.** Actions belong to a notification category. Tern names one for each set of actions (`tern.` and a hash of them), registers it before showing the notification, and keeps up to 64. A push with actions needs the Notification Service Extension that registers its category; Tern's build adds one when `mobile.push` is on (see [The service extension](#the-service-extension)). A push can also name a category the app has registered, with `aps.category`.
+
+**Android.** Each action is a `Notification.Action`; a text action has a `RemoteInput`. Android shows at most three actions. The labels show only when the notification is expanded, which Android does for the newest one.
+
+**In a browser** `new Notification` with `actions` throws a `TypeError`, as browsers do: show them from the service worker with `registration.showNotification`, whose `notificationclick` has `action` and `reply`.
 
 ## Taps
 
@@ -151,13 +244,57 @@ When the APNs token or the UnifiedPush endpoint changes, `pushsubscriptionchange
 Tern's push payload is the same JSON on every platform:
 
 ```json
-{ "title": "New todo", "body": "Buy milk", "tag": "todos", "url": "/todos", "data": { "id": 42 } }
+{
+  "title": "New todo", "body": "Buy milk", "tag": "todos", "url": "/todos", "data": { "id": 42 },
+  "actions": [{ "action": "done", "title": "Done" }], "image": "https://example.com/milk.jpg",
+  "icon": "https://example.com/ada.png", "badge": 3, "background": true
+}
 ```
 
-Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message. The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
+Package `push` builds it from a `push.Message` and sends it as APNs' `{"aps": {"alert": …}, "tern": {…}}` or as an encrypted Web Push message (see [Push notifications (server)](../push.md#messages) for the fields). The hosts turn either back into the payload, so `e.data.json()` in a `push` listener is the same object everywhere.
+
+```go
+badge := 3
+err := sender.Send(ctx, sub, push.Message{
+	Title: "New todo", Body: "Buy milk", URL: "/todos", Data: map[string]int{"id": 42},
+	Image:   "https://example.com/milk.jpg",
+	Actions: []push.Action{{Action: "done", Title: "Done"}, {Action: "reply", Title: "Reply", Type: "text"}},
+	Badge:   &badge,
+})
+```
 
 - A push with a title is shown by the system, in the foreground too; a tap on it is a `notificationclick`. The `push` event's `shown` says whether the system shows it.
-- A push without a title (data-only) reaches only a running app.
+- A push without a title (data-only), or with `"background": true`, also reaches an app that isn't running: see [Background pushes](#background-pushes).
+- `badge` sets the app icon's badge (`0` clears it), as `setAppBadge` does.
+
+### Background pushes
+
+A data-only push wakes the app: the system starts it without its screens (or wakes it, if it is suspended), Tern runs the app as for an action handled in the background, and the app's `push` listeners get the payload. `e.waitUntil(promise)` keeps the app awake until the promise settles, for at most 25 seconds; then the system may suspend it again.
+
+```js
+notifications.on('push', (e) => {
+  if (e.shown) return;
+  e.waitUntil(syncTodos(e.data.json().data)); // fetch what changed, update localStorage
+});
+```
+
+A background run has no screens: of the device APIs only notifications, push, `localStorage` and `fetch` work; native modules and secure storage reject with `NotSupportedError`. A listener can show a notification of its own (`new Notification(…)`) with what it fetched.
+
+**iOS** delivers it as a push with `"content-available": 1` and no alert (package `push` sends a `Message` without a title this way, with `apns-push-type: background` and priority 5). iOS treats these as hints, not as commands:
+
+- It throttles them: a few an hour is fine, more are held back and delivered together or dropped. iOS also holds them back in Low Power Mode and when the app is rarely used.
+- It doesn't wake an app that the user closed from the app switcher, until the user opens it again.
+- The app gets about 30 seconds; Tern ends the run after 25.
+
+For a message the user must see, send a title: a shown push always arrives. With `"background": true` (`push.Message`'s `Background`), a push with a title shows and also wakes the app, with the same limits.
+
+**Android** with UnifiedPush: the distributor's broadcast starts the app's receiver, which runs the app without its screens. A data-only push or one with `background` does that whenever the app isn't running; while it runs, every push reaches the listeners. Android gives the receiver less than a minute (10 seconds for a broadcast the distributor sends with high priority); Tern ends the run within that. Battery optimization doesn't hold back UnifiedPush messages, but the distributor must be running: ntfy keeps a connection open itself.
+
+### The service extension
+
+With `mobile.push` on, the iOS build adds a Notification Service Extension: a second target in the Xcode project, built into the app as `PlugIns/NotificationService.appex`, with the bundle ID `<app bundle ID>.NotificationService`. iOS runs it for each push with `mutable-content`, before showing it, and gives it about 30 seconds; Tern's extension registers the category for the push's `actions` and downloads its `image`, so a push with either needs `"mutable-content": 1` in `aps`. If the time runs out, iOS shows the push as it came.
+
+Signing works as for the app: on the Simulator and in development builds Xcode signs both. A store build with automatic signing needs a provisioning profile for both bundle IDs; with manual signing, pass the extension's profile with `-extension-profile` (see [Release builds and signing](release-builds.md)). `"push": { "serviceExtension": false }` leaves the extension out; push actions then work only with categories the app registered, and pushes show no pictures.
 
 ### Android without Firebase
 
@@ -165,7 +302,7 @@ Tern's Android host has no Play services, AndroidX or Gradle, and Firebase Cloud
 
 Without a distributor installed, `subscribe` rejects with `NotSupportedError` and says why.
 
-An app that needs FCM can register with Firebase in a [native module](modules.md) and give its server an FCM endpoint, `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` also sends to.
+An app that needs FCM can register with Firebase in a [native module](modules.md) and give its server an FCM endpoint, `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>`, which package `push` also sends to. Its messages carry Tern's payload in the data field `tern`; the [roadmap](roadmap.md#7-notifications-for-real-apps-done) says where such a module hands them to the host so that they show and reach the `push` listeners as UnifiedPush messages do.
 
 ## In a browser
 
@@ -184,7 +321,11 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 sw.addEventListener('push', (event) => {
 	const msg = event.data?.json() ?? {};
 	event.waitUntil(
-		sw.registration.showNotification(msg.title, { body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url } }).then(async () => {
+		sw.registration.showNotification(msg.title, {
+			body: msg.body, tag: msg.tag, data: { ...msg.data, url: msg.url },
+			actions: msg.actions, image: msg.image, icon: msg.icon,
+		}).then(async () => {
+			if (msg.badge !== undefined) await navigator.setAppBadge?.(msg.badge);
 			for (const c of await sw.clients.matchAll()) c.postMessage({ tern: 'push', shown: true, data: msg });
 		}),
 	);
@@ -211,15 +352,24 @@ sw.addEventListener('notificationclick', (event) => {
 { "aps": { "alert": { "title": "New todo", "body": "Buy milk" } }, "tern": { "url": "/todos", "data": { "tab": "todos" } } }
 ```
 
-In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
+In the foreground it fires `push` and shows the banner; in the background iOS shows it, and a tap opens the app and fires `notificationclick`.
 
-**Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator.
+`simctl push` doesn't run the service extension, so a pushed `tern.actions` or `tern.image` shows nothing there. To try a push's actions on the Simulator, show a local notification with the same actions first, so that the app registers their category, and name it in `aps.category` (the system log shows it as the notification's `categoryIdentifier`, `tern.` and a hash). To see a banner's actions on the Simulator, drag the banner down. Subscribing on the Simulator registers with Apple's sandbox, which needs the network and a team with the push capability.
+
+`simctl push` refuses a push with no alert and doesn't wake the app for `content-available`, so background pushes can't be tried with it. examples/native-todo's `-silentPush N` launch argument hands the app delegate one N seconds after the start, as iOS does with one from APNs (`xcrun simctl launch --console-pty <udid> <bundle id> -silentPush 5` prints when the listeners are done).
+
+**Android emulator.** Local notifications and taps work as on a phone. Push needs a UnifiedPush distributor installed in the emulator. Images in notifications must come over HTTPS (or be `data:` URLs): release builds refuse plain HTTP.
 
 Screenshots: `examples/native-todo/screenshots/push-ios-*.png` (`permission`, `local`, `tap`, `foreground`, `background`, `background-tap`, `coldstart`) and `push-android-*.png` (`permission`, `local`, `tap`, `subscribe`).
 
 ## Limits
 
-- No notification actions, images or `requireInteraction`; the icon is always the app's.
+- No `requireInteraction`. On iOS the icon is always the app's; on Android the small icon is.
+- On Android a scheduled notification is on time only with exact alarms, which Android 14 and later ask the user for; without them it may come minutes late.
+- On Android the badge is the launcher's: a dot while there are notifications, a number only where the launcher shows the notifications' number.
+- Pictures are downloaded before the notification shows: at most 20 seconds (in a push on iOS, the extension's 30) and 10 MB.
+- At most three actions; action icons aren't shown. Background runs have no native modules or secure storage, and last at most 25 seconds.
+- iOS throttles background pushes and doesn't deliver them to an app the user closed from the app switcher (see [Background pushes](#background-pushes)).
 - On Android, scheduled notifications are inexact and don't survive a reboot.
 - Android push needs a UnifiedPush distributor on the phone; FCM only through a module of your own.
 - Data-only pushes reach only a running app; there is no background processing of pushes.

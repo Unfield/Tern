@@ -66,6 +66,54 @@ func TestAndroidManifestEscapes(t *testing.T) {
 	}
 }
 
+func TestAndroidExactAlarms(t *testing.T) {
+	const (
+		schedule = `<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />`
+		use      = `<uses-permission android:name="android.permission.USE_EXACT_ALARM" />`
+		before13 = `<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />`
+		boot     = `<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`
+	)
+	for _, c := range []struct {
+		exact  string
+		off    bool // mobile.permissions.notifications: false
+		has    []string
+		hasNot []string
+	}{
+		{"schedule", false, []string{schedule, boot}, []string{use}},
+		{"use", false, []string{use, before13, boot}, []string{schedule}},
+		{"none", false, []string{boot}, []string{"permission.SCHEDULE_EXACT_ALARM", "permission.USE_EXACT_ALARM"}},
+		{"schedule", true, nil, []string{"permission.SCHEDULE_EXACT_ALARM", "permission.USE_EXACT_ALARM", "permission.RECEIVE_BOOT_COMPLETED"}},
+	} {
+		p := testProject(t, false)
+		p.Config.Android.ExactAlarms = c.exact
+		if c.off {
+			p.Config.Permissions = map[string]Permission{"notifications": {Off: true}}
+		}
+		m, err := p.androidManifest(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range c.has {
+			if !strings.Contains(m, s) {
+				t.Errorf("exactAlarms %q (notifications off: %t): no %s", c.exact, c.off, s)
+			}
+		}
+		for _, s := range c.hasNot {
+			if strings.Contains(m, s) {
+				t.Errorf("exactAlarms %q (notifications off: %t): has %s", c.exact, c.off, s)
+			}
+		}
+	}
+
+	app := t.TempDir()
+	if err := os.WriteFile(filepath.Join(app, "tern.json"), []byte(`{"mobile": {"name": "A", "bundleId": "com.example.a", "android": {"exactAlarms": "always"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfig(app); err == nil || !strings.Contains(err.Error(), "exactAlarms") {
+		t.Errorf("exactAlarms always: err %v", err)
+	}
+}
+
 func TestApplicationID(t *testing.T) {
 	for in, want := range map[string]string{
 		"land.tern.spike.nativetodo": "land.tern.spike.nativetodo",

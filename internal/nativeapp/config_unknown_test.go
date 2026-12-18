@@ -23,3 +23,35 @@ func TestLoadConfigUnknownKey(t *testing.T) {
 		t.Fatalf("nested: err = %v", err)
 	}
 }
+
+// TestLoadConfigPush reads mobile.push: true, false and an object, whose
+// unknown keys are errors too.
+func TestLoadConfigPush(t *testing.T) {
+	for _, tc := range []struct {
+		push string
+		want Push
+		err  string
+	}{
+		{`true`, Push{Enabled: true, Environment: "development", ServiceExtension: true}, ""},
+		{`false`, Push{}, ""},
+		{`{"environment": "production"}`, Push{Enabled: true, Environment: "production", ServiceExtension: true}, ""},
+		{`{"serviceExtension": false}`, Push{Enabled: true, Environment: "development"}, ""},
+		{`{"environmnt": "production"}`, Push{}, `unknown key "environmnt"`},
+		{`"yes"`, Push{}, "give true"},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": {"bundleId": "com.example.a", "push": `+tc.push+`}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadConfig(dir)
+		if tc.err != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.err) {
+				t.Errorf("%s: err = %v, want %q", tc.push, err, tc.err)
+			}
+			continue
+		}
+		if err != nil || c.Push != tc.want {
+			t.Errorf("%s: %+v, %v; want %+v", tc.push, c.Push, err, tc.want)
+		}
+	}
+}

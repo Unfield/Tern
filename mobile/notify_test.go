@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Unfield/Tern/push"
 	"github.com/Unfield/Tern/push/webpush"
 )
 
@@ -25,10 +26,19 @@ func TestNotice(t *testing.T) {
 			`{"kind":"click","title":"Neu","body":"Text","tag":"th","url":"/todos/2","data":{"id":2}}`},
 		{"an action", "click", `{"action":"reply","userInfo":{"aps":{"alert":"nur Text"}}}`,
 			`{"kind":"click","action":"reply","body":"nur Text"}`},
+		{"a text action in the background", "click",
+			`{"action":"reply","reply":"Bin gleich da","wait":4,"userInfo":{"tern":{"id":0,"tag":"chat","dataJSON":"{\"room\":7}"}}}`,
+			`{"kind":"click","action":"reply","reply":"Bin gleich da","wait":4,"tag":"chat","data":{"room":7}}`},
+		{"an empty reply", "click", `{"action":"reply","reply":""}`,
+			`{"kind":"click","action":"reply","reply":""}`},
+		{"a push that woke the app", "push", `{"wait":9,"userInfo":{"aps":{"content-available":1},"tern":{"data":1}}}`,
+			`{"kind":"push","wait":9,"payload":"{\"data\":1}"}`},
 		{"an APNs push", "push", `{"shown":true,"userInfo":{"aps":{"alert":{"title":"T","body":"B"}},"tern":{"tag":"g","url":"/u","data":[1]}}}`,
 			`{"kind":"push","payload":"{\"title\":\"T\",\"body\":\"B\",\"tag\":\"g\",\"url\":\"/u\",\"data\":[1]}","shown":true}`},
 		{"a background push", "push", `{"userInfo":{"aps":{"content-available":1},"tern":{"data":{"sync":true}}}}`,
 			`{"kind":"push","payload":"{\"data\":{\"sync\":true}}"}`},
+		{"an APNs push with everything", "push", `{"shown":true,"userInfo":{"aps":{"alert":{"title":"T"},"badge":2,"content-available":1,"mutable-content":1},"tern":{"image":"https://x.test/a.jpg","actions":[{"action":"done","title":"Done"}]}}}`,
+			`{"kind":"push","payload":"{\"title\":\"T\",\"image\":\"https://x.test/a.jpg\",\"badge\":2,\"actions\":[{\"action\":\"done\",\"title\":\"Done\"}],\"background\":true}","shown":true}`},
 		{"a Web Push payload", "push", `{"payload":{"title":"W","url":"/w"},"shown":true}`,
 			`{"kind":"push","payload":"{\"title\":\"W\",\"url\":\"/w\"}","shown":true}`},
 		{"a new subscription", "pushsubscriptionchange", `{"oldSubscription":null,"newSubscription":{"endpoint":"https://e"}}`,
@@ -156,6 +166,20 @@ func TestWebPushReceive(t *testing.T) {
 	}
 	if out != `{"title":"Hallo","body":"Welt","url":"/todos/2","data":{"id":2}}` {
 		t.Fatalf("payload %s", out)
+	}
+	full := `{"title":"T","image":"https://x.test/a.jpg","icon":"/i.png","actions":[{"action":"done","title":"Done"}],"badge":0,"background":true,"unknown":1}`
+	if out, _ := DecryptPush(dir, seal(full)); out != `{"title":"T","image":"https://x.test/a.jpg","icon":"/i.png","badge":0,"actions":[{"action":"done","title":"Done"}],"background":true}` {
+		t.Errorf("DecryptPush with every field = %s", out)
+	}
+	// What package push sends arrives whole.
+	badge := 2
+	sent := push.Message{
+		Title: "T", Body: "B", Tag: "g", URL: "/u", Data: map[string]int{"id": 1}, Image: "https://x.test/a.jpg", Icon: "https://x.test/i.png",
+		Badge: &badge, Background: true, Actions: []push.Action{{Action: "reply", Title: "Reply", Type: "text", Placeholder: "…", Foreground: true}},
+	}.Payload()
+	plain, _ := json.Marshal(sent)
+	if out, _ := DecryptPush(dir, seal(string(plain))); out != string(plain) {
+		t.Errorf("package push's payload\n sent %s\n got  %s", plain, out)
 	}
 	if out, _ := DecryptPush(dir, seal("just text")); out != `{"data":"just text"}` {
 		t.Fatalf("text payload %s", out)

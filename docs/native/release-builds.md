@@ -76,9 +76,9 @@ The [store checks](app-stores.md#store-checks-tern-native-doctor) run before any
 ### What you need once
 
 1. A membership in the Apple Developer Program, and the team's ID (Membership details), in `mobile.ios.team` or `-team`.
-2. An App ID for `mobile.bundleId`, with Push Notifications turned on if the app uses `mobile.push`.
+2. An App ID for `mobile.bundleId`, with Push Notifications turned on if the app uses `mobile.push`. An app with `mobile.push` also has a notification service extension, which needs an App ID of its own: `<bundle ID>.NotificationService` (see [The service extension](notifications.md#the-service-extension)).
 3. Certificates with their private keys in the login keychain: an Apple Distribution certificate for the store, ad hoc and enterprise methods, and for automatic signing also an Apple Development certificate (the archive is signed for development, the export for distribution). Make them in Xcode (Settings, Accounts, Manage Certificates) or at developer.apple.com.
-4. Provisioning profiles for the App ID on this Mac: for automatic signing a development profile and one of the method's kind; for manual signing the one you name.
+4. Provisioning profiles for the App ID on this Mac: for automatic signing a development profile and one of the method's kind; for manual signing the one you name. With the service extension, the same again for its App ID.
 
 ### Automatic signing
 
@@ -98,6 +98,8 @@ go tool tern native build -release \
 
 `-identity` is the codesigning identity's name, as `security find-identity -v -p codesigning` lists it, or its SHA-1. `-profile` is a profile's UUID, its name, or a `.mobileprovision` file, which Tern copies to `~/Library/Developer/Xcode/UserData/Provisioning Profiles` where Xcode looks for it. Give both or neither. Use a profile you made at developer.apple.com: Xcode refuses its own managed profiles for manual signing. Manual signing with a profile file is the predictable choice on CI.
 
+An app with the notification service extension needs a second profile, for `<bundle ID>.NotificationService`: pass it with `-extension-profile`, in the same forms as `-profile`.
+
 ### The signing checks
 
 Before compiling anything, Tern reads the keychain (`security find-identity -v -p codesigning`, with each certificate's team and expiry) and the profiles on this Mac, and stops with what is missing and what is there:
@@ -108,7 +110,7 @@ error no distribution certificate of team ABCDE12345 in the keychain, which auto
         Apple Development: Jane Doe (QWERTY1234) (team ABCDE12345)
 ```
 
-For manual signing it checks that the identity exists, is of the method's kind (distribution or development) and hasn't expired, and that the profile is for the bundle identifier, of the method's kind, not expired, includes the identity's certificate, belongs to the same team, and has the push entitlement if the app uses `mobile.push`.
+For manual signing it checks that the identity exists, is of the method's kind (distribution or development) and hasn't expired, and that the profile is for the bundle identifier, of the method's kind, not expired, includes the identity's certificate, belongs to the same team, and has the push entitlement if the app uses `mobile.push`. The extension's profile gets the same checks for its bundle identifier, without the push entitlement.
 
 ### Unsigned archives
 

@@ -375,6 +375,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         }
         TernnativeSetTimeZone(TimeZone.current.identifier, TimeZone.current.secondsFromGMT())
         if let server { TernnativeSetServer(server) }
+        // An app the background started (TernBackground) starts again here,
+        // with its screens.
+        TernBackground.shared.hostStarted()
         TernnativeSetWaker(Waker { [weak self] in self?.wake() })
         device.start()
         preferences()

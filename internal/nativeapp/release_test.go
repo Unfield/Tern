@@ -229,6 +229,62 @@ func TestCheckIOSSigning(t *testing.T) {
 	}
 }
 
+// TestCheckIOSSigningExtension signs an app with push, whose
+// notification service extension needs its own profile.
+func TestCheckIOSSigningExtension(t *testing.T) {
+	c := Config{BundleID: "com.example.todos", Push: Push{Enabled: true, Environment: "production", ServiceExtension: true}}
+	exp := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	ext := &Profile{UUID: "DDDD-EXT", Name: "Todos Service App Store", Team: "ABCDE12345", AppID: "ABCDE12345.com.example.todos.NotificationService",
+		Kind: "app-store", Expires: exp, Certs: []string{distHash}}
+	devPush := &Profile{UUID: "EEEE-DEV", Name: "Todos Development", Team: "ABCDE12345", AppID: "ABCDE12345.com.example.todos",
+		Kind: "development", Expires: exp, Certs: []string{devHash}, Entitlements: map[string]any{"aps-environment": "development"}}
+	env := testSigningEnv(testIdentities(), append(testProfiles(), ext, devPush))
+	dist := "Apple Distribution: Jane Doe (ABCDE12345)"
+
+	if _, err := checkIOSSigning(c, IOSRelease{Identity: dist, Profile: "AAAA-STORE"}, "", env); err == nil ||
+		!strings.Contains(err.Error(), "-extension-profile") || !strings.Contains(err.Error(), "com.example.todos.NotificationService") {
+		t.Errorf("no extension profile: %v", err)
+	}
+	if _, err := checkIOSSigning(c, IOSRelease{Identity: dist, Profile: "AAAA-STORE", ExtensionProfile: "AAAA-STORE"}, "", env); err == nil ||
+		!strings.Contains(err.Error(), "notification service extension: profile Todos App Store is for ABCDE12345.com.example.todos") {
+		t.Errorf("the app's profile for the extension: %v", err)
+	}
+	if _, err := checkIOSSigning(Config{BundleID: "com.example.todos"}, IOSRelease{Identity: dist, Profile: "AAAA-STORE", ExtensionProfile: "DDDD-EXT"}, "", env); err == nil {
+		t.Error("-extension-profile without the extension: no error")
+	}
+	s, err := checkIOSSigning(c, IOSRelease{Identity: dist, Profile: "AAAA-STORE", ExtensionProfile: "DDDD-EXT"}, "", env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(s.archiveArgs("Todos", "a", "d"), " ")
+	if !strings.Contains(args, "TERN_APP_PROFILE=AAAA-STORE") || !strings.Contains(args, "TERN_EXTENSION_PROFILE=DDDD-EXT") ||
+		strings.Contains(args, "PROVISIONING_PROFILE_SPECIFIER") {
+		t.Errorf("manual archive with the extension: %s", args)
+	}
+	opts, err := s.ExportOptions(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(opts), "<key>com.example.todos.NotificationService</key>") || !strings.Contains(string(opts), "<string>DDDD-EXT</string>") {
+		t.Errorf("export options without the extension's profile:\n%s", opts)
+	}
+
+	// Automatic: the extension needs a store profile too.
+	if _, err := checkIOSSigning(c, IOSRelease{}, "ABCDE12345", testSigningEnv(testIdentities(), append(testProfiles(), devPush))); err == nil ||
+		!strings.Contains(err.Error(), "notification service extension") || !strings.Contains(err.Error(), "com.example.todos.NotificationService") {
+		t.Errorf("automatic without the extension's profile: %v", err)
+	}
+	if _, err := checkIOSSigning(c, IOSRelease{}, "ABCDE12345", env); err != nil {
+		t.Errorf("automatic: %v", err)
+	}
+	// Without the extension, only the app's profile.
+	off := c
+	off.Push.ServiceExtension = false
+	if _, err := checkIOSSigning(off, IOSRelease{}, "ABCDE12345", testSigningEnv(testIdentities(), append(testProfiles(), devPush))); err != nil {
+		t.Errorf("serviceExtension false: %v", err)
+	}
+}
+
 func TestParseProfile(t *testing.T) {
 	der := []byte("not really a certificate")
 	b, err := encodePlist(map[string]any{

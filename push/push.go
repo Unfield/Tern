@@ -28,17 +28,26 @@
 //
 // A message's payload is Tern's notification payload, JSON:
 //
-//	{"title": "…", "body": "…", "tag": "…", "url": "/…", "data": …}
+//	{"title": "…", "body": "…", "tag": "…", "url": "/…", "data": …,
+//	 "image": "https://…", "icon": "https://…", "badge": 3, "background": true,
+//	 "actions": [{"action": "done", "title": "Done"}, {"action": "reply", "title": "Reply", "type": "text"}]}
 //
 // Web Push encrypts exactly that. APNs gets
 //
-//	{"aps": {"alert": {"title", "body"}, "thread-id": tag, "sound": "default"},
-//	 "tern": {"tag", "url", "data"}}
+//	{"aps": {"alert": {"title", "body"}, "thread-id": tag, "sound": "default",
+//	         "badge": 3, "mutable-content": 1, "content-available": 1},
+//	 "tern": {"tag", "url", "data", "image", "actions"}}
 //
-// and Tern Native's iOS host turns it back into the payload above. A
-// message without a Title is a data-only (background) message: APNs gets
-// content-available with apns-push-type background and priority 5, and
-// the app's push event gets the data if it runs; the system shows nothing.
+// and Tern Native's iOS host turns it back into the payload above.
+// mutable-content, set for a message with Actions or an Image, has the
+// app's notification service extension register the actions and download
+// the image before iOS shows the push. A message without a Title is a
+// data-only (background) message: APNs gets content-available with
+// apns-push-type background and priority 5, and the app's push listeners
+// run, also when the app isn't running; the system shows nothing.
+// Background does the same for a message that shows. FCM gets the payload
+// as data (the app's own Firebase code shows it), and the title, body,
+// image and badge as its notification.
 //
 // Endpoints come from browsers, so they are untrusted: Web Push requests go
 // through safehttp, which connects only to public addresses.
@@ -229,25 +238,76 @@ type Message struct {
 	TTL time.Duration `json:"ttl,omitempty"`
 	// Urgency is normal when empty.
 	Urgency Urgency `json:"urgency,omitempty"`
-	// Badge sets the app icon's badge on iOS (0 removes it).
+	// Badge sets the app icon's badge (0 removes it): the number on iOS,
+	// the notifications' number on Android, navigator.setAppBadge in a
+	// browser's service worker.
 	Badge *int `json:"badge,omitempty"`
 	// Sound is the sound iOS plays: "" is the default sound, "none" none.
 	Sound string `json:"sound,omitempty"`
+	// Image is a picture the notification shows, a URL (https; a data:
+	// URL fits only small pictures, as a message is at most 4 KB). On iOS
+	// the app's notification service extension downloads it.
+	Image string `json:"image,omitempty"`
+	// Icon is the notification's large icon on Android and in browsers,
+	// a URL; iOS always shows the app's icon.
+	Icon string `json:"icon,omitempty"`
+	// Actions are the notification's buttons, at most three: a tap on one
+	// is a notificationclick with its Action id.
+	Actions []Action `json:"actions,omitempty"`
+	// Category is an iOS notification category the app registered itself
+	// (aps.category), for a push without Actions. Tern's own categories
+	// come from Actions.
+	Category string `json:"category,omitempty"`
+	// Background runs the app's push listeners, also when the app isn't
+	// running, for a message that shows (one without a Title always
+	// does). iOS throttles these; see docs/native/notifications.md.
+	Background bool `json:"background,omitempty"`
+}
+
+// MaxActions is how many actions a message may have: as many as Tern
+// Native shows.
+const MaxActions = 3
+
+// Action is a notification's button, as the Notifications API's
+// NotificationAction.
+type Action struct {
+	// Action is the id the app's notificationclick gets; Title the label.
+	Action string `json:"action"`
+	Title  string `json:"title"`
+	// Type is "button" (the default) or "text": a text field, whose text
+	// the notificationclick gets as reply.
+	Type string `json:"type,omitempty"`
+	// Placeholder is the text field's placeholder.
+	Placeholder string `json:"placeholder,omitempty"`
+	// Foreground opens the app, as a tap on the notification does; by
+	// default the app handles the action in the background.
+	Foreground bool `json:"foreground,omitempty"`
+	// Destructive shows the button as destructive (red on iOS).
+	Destructive bool `json:"destructive,omitempty"`
 }
 
 // Payload is Tern's notification payload: what Web Push encrypts and what
 // the app's push event gets.
 type Payload struct {
-	Title string `json:"title,omitempty"`
-	Body  string `json:"body,omitempty"`
-	Tag   string `json:"tag,omitempty"`
-	URL   string `json:"url,omitempty"`
-	Data  any    `json:"data,omitempty"`
+	Title      string   `json:"title,omitempty"`
+	Body       string   `json:"body,omitempty"`
+	Tag        string   `json:"tag,omitempty"`
+	URL        string   `json:"url,omitempty"`
+	Data       any      `json:"data,omitempty"`
+	Image      string   `json:"image,omitempty"`
+	Icon       string   `json:"icon,omitempty"`
+	Badge      *int     `json:"badge,omitempty"`
+	Actions    []Action `json:"actions,omitempty"`
+	Background bool     `json:"background,omitempty"`
 }
 
 // Payload returns m's payload.
 func (m Message) Payload() Payload {
-	return Payload{Title: m.Title, Body: m.Body, Tag: m.Tag, URL: m.URL, Data: m.Data}
+	return Payload{
+		Title: m.Title, Body: m.Body, Tag: m.Tag, URL: m.URL, Data: m.Data,
+		Image: m.Image, Icon: m.Icon, Badge: m.Badge, Actions: m.Actions,
+		Background: m.Background && m.Title != "",
+	}
 }
 
 func (m Message) ttl() time.Duration {
@@ -263,8 +323,27 @@ func (m Message) check() error {
 	default:
 		return fmt.Errorf("push: urgency %q: use very-low, low, normal or high", m.Urgency)
 	}
-	if m.Title == "" && m.Body != "" {
-		return errors.New("push: a message with a body needs a title")
+	if m.Title == "" {
+		switch {
+		case m.Body != "":
+			return errors.New("push: a message with a body needs a title")
+		case m.Image != "" || m.Icon != "" || len(m.Actions) > 0 || m.Category != "":
+			return errors.New("push: a message with an image, icon, actions or a category needs a title: one without is data-only")
+		}
+	}
+	if m.Badge != nil && *m.Badge < 0 {
+		return errors.New("push: a badge is 0 or more")
+	}
+	if len(m.Actions) > MaxActions {
+		return fmt.Errorf("push: %d actions: at most %d", len(m.Actions), MaxActions)
+	}
+	for _, a := range m.Actions {
+		if a.Action == "" || a.Title == "" {
+			return errors.New("push: each action needs an Action id and a Title")
+		}
+		if a.Type != "" && a.Type != "button" && a.Type != "text" {
+			return fmt.Errorf("push: action %s: type %q: use button or text", a.Action, a.Type)
+		}
 	}
 	return nil
 }

@@ -117,6 +117,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	method := fl.String("method", "app-store-connect", "-release, iOS: the export method: app-store-connect, ad-hoc, development or enterprise")
 	identity := fl.String("identity", "", "-release, iOS: sign manually with this codesigning identity (its name or SHA-1), with -profile")
 	profile := fl.String("profile", "", "-release, iOS: the provisioning profile for manual signing: its UUID, name or .mobileprovision file")
+	extProfile := fl.String("extension-profile", "", "-release, iOS: with -profile, the notification service extension's profile (mobile.push): its UUID, name or file")
 	unsigned := fl.Bool("unsigned", false, "-release, iOS: archive without signing and don't export (a check that the app archives)")
 	updates := fl.Bool("allow-provisioning-updates", false, "-release, iOS: let xcodebuild create and download certificates and profiles with the account in Xcode")
 	keystore := fl.String("keystore", "", "-release -android: the upload keystore (default: $TERN_ANDROID_KEYSTORE)")
@@ -130,7 +131,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	opts := nativeapp.BuildOptions{
 		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose, Release: *release, BuildNumber: *buildNumber,
 		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android},
-		IOS:    nativeapp.IOSRelease{Method: *method, Identity: *identity, Profile: *profile, Unsigned: *unsigned, ProvisioningUpdates: *updates},
+		IOS:    nativeapp.IOSRelease{Method: *method, Identity: *identity, Profile: *profile, ExtensionProfile: *extProfile, Unsigned: *unsigned, ProvisioningUpdates: *updates},
 	}
 	if *abi != "" {
 		opts.ABIs = strings.Split(*abi, ",")

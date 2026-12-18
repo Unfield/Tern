@@ -117,15 +117,15 @@ func (f *fcmClient) accessToken(ctx context.Context) (string, error) {
 	return f.access, nil
 }
 
-func (f *fcmClient) send(ctx context.Context, sub Subscription, m Message) error {
-	u, _ := url.Parse(sub.Endpoint) // checked by kind
-	project := fcmPath.FindStringSubmatch(u.Path)[1]
-	if project != f.project {
-		return fmt.Errorf("push: the subscription is for FCM project %s, the service account's is %s", project, f.project)
-	}
+// fcmMessage is the FCM HTTP v1 request body for m to the registration
+// token. The payload goes in data, as "tern", for the app's own code; a
+// message with a title is also a notification, which Android shows when
+// the app isn't running. FCM has no actions: the app's code shows those
+// from the payload.
+func fcmMessage(token string, m Message) ([]byte, error) {
 	payload, err := json.Marshal(m.Payload())
 	if err != nil {
-		return fmt.Errorf("push: message data: %w", err)
+		return nil, fmt.Errorf("push: message data: %w", err)
 	}
 	android := map[string]any{"ttl": strconv.Itoa(int(m.ttl()/time.Second)) + "s", "priority": "high"}
 	if m.Urgency == Low || m.Urgency == VeryLow || m.Title == "" {
@@ -135,17 +135,41 @@ func (f *fcmClient) send(ctx context.Context, sub Subscription, m Message) error
 		android["collapse_key"] = m.Tag
 	}
 	msg := map[string]any{
-		"token":   u.Fragment,
+		"token":   token,
 		"data":    map[string]string{"tern": string(payload)},
 		"android": android,
 	}
 	if m.Title != "" {
-		msg["notification"] = map[string]string{"title": m.Title, "body": m.Body}
+		n := map[string]string{"title": m.Title, "body": m.Body}
+		if m.Image != "" {
+			n["image"] = m.Image
+		}
+		msg["notification"] = n
+		an := map[string]any{}
 		if m.Tag != "" {
-			android["notification"] = map[string]string{"tag": m.Tag}
+			an["tag"] = m.Tag
+		}
+		if m.Badge != nil {
+			an["notification_count"] = *m.Badge
+		}
+		if len(an) > 0 {
+			android["notification"] = an
 		}
 	}
 	body, err := json.Marshal(map[string]any{"message": msg})
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+func (f *fcmClient) send(ctx context.Context, sub Subscription, m Message) error {
+	u, _ := url.Parse(sub.Endpoint) // checked by kind
+	project := fcmPath.FindStringSubmatch(u.Path)[1]
+	if project != f.project {
+		return fmt.Errorf("push: the subscription is for FCM project %s, the service account's is %s", project, f.project)
+	}
+	body, err := fcmMessage(u.Fragment, m)
 	if err != nil {
 		return err
 	}

@@ -100,8 +100,11 @@ type Config struct {
 	// {"environment": "production"} for builds that go to the App Store
 	// (default: development, APNs' sandbox). iOS gets the aps-environment
 	// entitlement and remote-notification background mode, which the
-	// app's provisioning profile must allow; Android gets UnifiedPush's
-	// receiver. Local notifications need no setting.
+	// app's provisioning profile must allow, and a notification service
+	// extension, which shows a push's actions and image (its own bundle
+	// identifier, BundleID.NotificationService, which store builds sign
+	// too; "serviceExtension": false leaves it out); Android gets
+	// UnifiedPush's receiver. Local notifications need no setting.
 	Push Push `json:"push"`
 	// Scheme is the app's own URL scheme, such as "shelf": a link
 	// shelf://books/3 opens the app at the route /books/3
@@ -153,6 +156,13 @@ type Config struct {
 		// Permissions are manifest permissions of the app's own, such as
 		// android.permission.RECORD_AUDIO.
 		Permissions []string `json:"permissions"`
+		// ExactAlarms is how notifications.schedule gets exact alarms:
+		// "schedule" (the default) declares SCHEDULE_EXACT_ALARM, which
+		// the user grants in the settings on Android 14 and later; "use"
+		// declares USE_EXACT_ALARM, granted at install but allowed on
+		// Google Play only for alarm clocks and calendars; "none" declares
+		// neither, and scheduled notifications are inexact.
+		ExactAlarms string `json:"exactAlarms"`
 		// Manifest are XML elements for the manifest, Application for
 		// its <application> element: the escape hatch for what the
 		// config has no key for.
@@ -162,34 +172,52 @@ type Config struct {
 }
 
 // Push is mobile.push: true, or {"environment": "development" |
-// "production"}.
+// "production", "serviceExtension": false}.
 type Push struct {
 	Enabled     bool
 	Environment string
+	// ServiceExtension is iOS's notification service extension, which
+	// shows a push's actions and downloads its image: on with push,
+	// unless "serviceExtension" is false.
+	ServiceExtension bool
 }
 
 // UnmarshalJSON reads true, false or an object.
 func (p *Push) UnmarshalJSON(b []byte) error {
 	switch strings.TrimSpace(string(b)) {
 	case "true":
-		*p = Push{Enabled: true, Environment: "development"}
+		*p = Push{Enabled: true, Environment: "development", ServiceExtension: true}
 		return nil
 	case "false", "null":
 		*p = Push{}
 		return nil
 	}
 	var o struct {
-		Environment string `json:"environment"`
+		Environment      string `json:"environment"`
+		ServiceExtension *bool  `json:"serviceExtension"`
 	}
-	if err := json.Unmarshal(b, &o); err != nil {
-		return errors.New(`give true, or {"environment": "production"}`)
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&o); err != nil {
+		if k, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return fmt.Errorf("mobile.push: unknown key %s; it takes environment and serviceExtension", k)
+		}
+		return errors.New(`mobile.push: give true, or {"environment": "production", "serviceExtension": false}`)
 	}
 	if o.Environment == "" {
 		o.Environment = "development"
 	}
-	*p = Push{Enabled: true, Environment: o.Environment}
+	*p = Push{Enabled: true, Environment: o.Environment, ServiceExtension: o.ServiceExtension == nil || *o.ServiceExtension}
 	return nil
 }
+
+// ServiceExtensionID is the bundle identifier of the app's notification
+// service extension.
+func (c Config) ServiceExtensionID() string { return c.BundleID + ".NotificationService" }
+
+// HasServiceExtension reports whether the iOS app has the notification
+// service extension (mobile.push).
+func (c Config) HasServiceExtension() bool { return c.Push.Enabled && c.Push.ServiceExtension }
 
 // Icon is mobile.icon: a path, or {"image", "background"}.
 type Icon struct {
@@ -286,6 +314,9 @@ func LoadConfig(root string) (Config, error) {
 	if c.Orientation == "" {
 		c.Orientation = "portrait"
 	}
+	if c.Android.ExactAlarms == "" {
+		c.Android.ExactAlarms = "schedule"
+	}
 	if c.Splash.ImageWidth == 0 {
 		c.Splash.ImageWidth = 200
 	}
@@ -372,6 +403,11 @@ func (c *Config) check(dir string) error {
 	case "portrait", "landscape", "all":
 	default:
 		return fmt.Errorf("tern.json: mobile.orientation %q: use portrait, landscape or all", c.Orientation)
+	}
+	switch c.Android.ExactAlarms {
+	case "schedule", "use", "none":
+	default:
+		return fmt.Errorf("tern.json: mobile.android.exactAlarms %q: use schedule, use or none", c.Android.ExactAlarms)
 	}
 	if c.Icon.Image != "" {
 		if err := checkImage(filepath.Join(dir, c.Icon.Image), true); err != nil {

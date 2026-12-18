@@ -2,6 +2,7 @@
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
 	import { crashes, haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
+	import { photo as landscape } from './photo.js';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
 
@@ -251,10 +252,45 @@
 		n.onerror = () => (notifyNote = 'Nicht erlaubt');
 		n.onshow = () => (notifyNote = 'Gezeigt');
 	}
-	async function notifyLater() {
+	// Actions: Erledigt runs in the background (the app stays where it is,
+	// or starts without its screens); Antworten is a text field whose text
+	// comes as e.reply.
+	function notifyActions() {
+		new Notification('Neue Nachricht', {
+			body: 'Kommst du heute zum Treffen?',
+			tag: 'chat',
+			data: { tab: 'device' },
+			actions: [
+				{ action: 'done', title: 'Erledigt' },
+				{ action: 'reply', title: 'Antworten', type: 'text', placeholder: 'Nachricht' },
+			],
+		});
+	}
+	// An image: shown large when the notification is expanded (iOS: as a
+	// thumbnail before). On Android, icon is the large icon beside the text.
+	function notifyImage() {
+		new Notification('Ausflug', { body: 'Die Fotos vom Wochenende sind da', tag: 'photo', image: landscape, icon: landscape, data: { tab: 'device' } });
+	}
+	// The app icon's badge (the Badging API). On Android the count goes on
+	// the notifications shown after it; launchers show a dot or the count.
+	let badge = $state(0);
+	async function setBadge(n) {
 		try {
-			await notifications.schedule({ at: Date.now() + 5000, title: 'Erinnerung', body: 'Fünf Sekunden sind um', tag: 'later', data: { tab: 'device' } });
-			notifyNote = 'In 5 s';
+			if (n > 0) await navigator.setAppBadge(n);
+			else await navigator.clearAppBadge();
+			badge = n;
+			notifyNote = n > 0 ? `Badge ${n}` : 'Badge gelöscht';
+		} catch (e) {
+			notifyNote = `${e.name}: ${e.message}`;
+		}
+	}
+	// Scheduled: shown even if the app isn't running then, and on Android
+	// after a reboot (try "In 2 min" and restart the phone).
+	async function notifyLater(seconds = 5) {
+		try {
+			const body = seconds < 60 ? `${seconds} Sekunden sind um` : `${seconds / 60} Minuten sind um`;
+			await notifications.schedule({ at: Date.now() + seconds * 1000, title: 'Erinnerung', body, tag: `later-${seconds}`, data: { tab: 'device' } });
+			notifyNote = seconds < 60 ? `In ${seconds} s` : `In ${seconds / 60} min`;
 		} catch (e) {
 			notifyNote = e.name === 'NotSupportedError' ? 'Nur in der App' : `${e.name}: ${e.message}`;
 		}
@@ -274,15 +310,55 @@
 	const token = $derived((endpoint.includes('/3/device/') ? endpoint.slice(endpoint.lastIndexOf('/') + 1) : endpoint).match(/.{1,16}/g)?.join(' ') ?? '');
 	$effect(() =>
 		notifications.on('notificationclick', (e) => {
+			if (e.action) {
+				// An action, maybe while the app runs in the background: keep
+				// it, and confirm it with a notification.
+				const what = e.reply !== null ? `Antwort „${e.reply}“` : `Aktion ${e.action}`;
+				localStorage.setItem('lastAction', what);
+				notifyNote = what;
+				new Notification('Erledigt', { body: `${what} angekommen`, tag: 'action-done', silent: true });
+				return;
+			}
 			const to = e.notification.data?.tab;
 			if (['todos', 'rows', 'form', 'device'].includes(to)) tab = to;
 			notifyNote = `Getippt: ${e.notification.title}`;
 		}),
 	);
-	$effect(() => notifications.on('push', (e) => (notifyNote = `Push: ${e.data?.json().title ?? '(ohne Titel)'}`)));
+	$effect(() => {
+		const last = localStorage.getItem('lastAction');
+		if (last && !notifyNote) notifyNote = `Zuletzt: ${last}`;
+	});
+	// Pushes: while the app runs, and a data-only (background) push also
+	// when it doesn't: the app starts without its screens to run this.
+	$effect(() =>
+		notifications.on('push', (e) => {
+			const msg = e.data?.json() ?? {};
+			const what = msg.title ?? `Daten ${JSON.stringify(msg.data ?? {})}`;
+			localStorage.setItem('lastAction', `Push: ${what}`);
+			notifyNote = `Push: ${what}`;
+			if (!e.shown && Notification.permission === 'granted') {
+				// The app may stop once this promise settles: a real app
+				// would sync with its server here.
+				e.waitUntil(
+					new Promise((done) => setTimeout(done, 1500)).then(() => {
+						new Notification('Im Hintergrund', { body: `Push angekommen: ${what}`, tag: 'background-push', silent: true });
+					}),
+				);
+			}
+		}),
+	);
 	$effect(() => {
 		if (tab === 'device' && hasNotifications) permission = Notification.permission;
 	});
+	// Whether "In 5 s" is on time: Android 14 and later ask the user for
+	// exact alarms; without them Android may show it minutes late.
+	let exact = $state(null);
+	$effect(() => {
+		if (tab === 'device') notifications.canScheduleExact().then((v) => (exact = v));
+	});
+	async function allowExact() {
+		exact = await notifications.requestScheduleExact();
+	}
 
 	// Crash reports of earlier runs (a Go panic, a crash in the host): an
 	// app would send them to its own server and remove them.
@@ -455,12 +531,26 @@
 			</section>
 			<section class="card">
 				<h2>Mitteilungen</h2>
-				<p class="note">Berechtigung: {{ granted: 'erlaubt', denied: 'abgelehnt', default: 'nicht gefragt', unsupported: 'nicht verfügbar' }[permission]}</p>
+				<p class="note">Berechtigung: {{ granted: 'erlaubt', denied: 'abgelehnt', default: 'nicht gefragt', unsupported: 'nicht verfügbar' }[permission]}{exact === null ? '' : exact ? ' · pünktlich' : ' · ungefähr pünktlich'}</p>
 				<div class="buttons">
 					<button class="action" disabled={permission !== 'default'} onclick={allow}>Erlauben</button>
 					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyNow}>Jetzt</button>
-					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyLater}>In 5 s</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={() => notifyLater(5)}>In 5 s</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={() => notifyLater(120)}>In 2 min</button>
 				</div>
+				<div class="buttons">
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyActions}>Mit Knöpfen</button>
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={notifyImage}>Mit Bild</button>
+				</div>
+				<div class="buttons">
+					<button class="action quiet" disabled={permission !== 'granted'} onclick={() => setBadge(badge + 1)}>Badge +1</button>
+					<button class="action quiet" disabled={permission !== 'granted' || badge === 0} onclick={() => setBadge(0)}>Badge löschen</button>
+				</div>
+				{#if exact === false && notifications.available}
+					<div class="buttons">
+						<button class="action quiet" onclick={allowExact}>Pünktlich erlauben</button>
+					</div>
+				{/if}
 				<div class="buttons">
 					<button class="action quiet" onclick={subscribe}>Push abonnieren</button>
 				</div>

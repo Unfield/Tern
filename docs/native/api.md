@@ -23,9 +23,9 @@ Every key of [App config](app-config.md) is stable, with its defaults and checks
 | `icon` (a path, or `image` and `background`), `splash` (`background`, `darkBackground`, `image`, `imageWidth`), `orientation`, `dir` | Keep. |
 | `tabs` (`path`, `title`, `icon`), `offlineBanner`, `crashReports` | Keep. |
 | `permissions` with the built-in `location`, `camera` and `notifications`, and modules' names | Keep. |
-| `modules`, `scheme`, `links`, `push` (`true`, or `environment`) | Keep. |
+| `modules`, `scheme`, `links`, `push` (`true`, or `environment` and `serviceExtension`) | Keep. |
 | `ios.team`, `ios.deploymentTarget`, `ios.sources`, `ios.info`, `ios.privacy` (`accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`) | Keep. `deploymentTarget` below 17.0 is now an error: the host is built and tested for iOS 17 and later. |
-| `android.applicationId`, `android.versionCode`, `android.certFingerprints`, `android.sources`, `android.permissions`, `android.manifest`, `android.application` | Keep. |
+| `android.applicationId`, `android.versionCode`, `android.certFingerprints`, `android.sources`, `android.permissions`, `android.exactAlarms`, `android.manifest`, `android.application` | Keep. |
 
 The Info.plist keys Tern writes itself, and refuses in `ios.info`, are stable as a list; their values (`TernSetup`, `TernModules`, `TernDevURL`, `TernPushEnvironment`) are internal, as is the manifest's `land.tern.module.<name>` meta-data.
 
@@ -71,11 +71,11 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 | `renderer`, `dispatch`, `drain`, `nodes`, `NativeNode`, and the types `NativeEvent`, `NativeHandler`, `NativeNodeType`, `NativeOp` | **Removed** from this entry: they are the renderer's internals, which no app calls. They stay in `@ternkit/tern/native/renderer`, which is internal. |
 | `stackURLs` | **Removed**: nothing called it; Go keeps the navigation stacks for a reload. |
 
-**`@ternkit/tern/device`**: all of it is stable: `native`, `haptics`, `pan`, `nativeModule`, `call`, `secureStorage`, `crashes`, `notifications`, `pushManager`, and their types (`NativeModules`, `NativeModuleBase`, `NativeModuleError`, `UntypedModule`, `Unlisten`, `SecureStorage`, `SecureStorageChange`, `Crashes`, `CrashReport`, `Haptics`, `ImpactStyle`, `NotificationType`, `PanEvent`, `PanHandler`, and the notification and push types). `call(name, fn, ...args)` is the untyped form of `nativeModule(name)[fn](...args)`.
+**`@ternkit/tern/device`**: all of it is stable: `native`, `haptics`, `pan`, `nativeModule`, `call`, `secureStorage`, `crashes`, `notifications`, `pushManager`, and their types (`NativeModules`, `NativeModuleBase`, `NativeModuleError`, `UntypedModule`, `Unlisten`, `SecureStorage`, `SecureStorageChange`, `Crashes`, `CrashReport`, `Haptics`, `ImpactStyle`, `NotificationType`, `PanEvent`, `PanHandler`, and the notification and push types, among them `NotificationAction`; the `actions`, `image` and `icon` options of `Notification` and `schedule`, `notifications.canScheduleExact` and `requestScheduleExact`, and `reply` and `waitUntil` on `notificationclick`). `call(name, fn, ...args)` is the untyped form of `nativeModule(name)[fn](...args)`.
 
 **`@ternkit/tern`**: `page.stale` and `page.cachedAt` (the page cache) are stable, as is the rest of `@ternkit/tern` under Tern's policy.
 
-**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
+**The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `navigator.setAppBadge`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
 
 **Internal:** `@ternkit/tern/native/build` (`buildNative`, `watchNative`, the rewrites and plugins: `tern native` drives it) and `@ternkit/tern/native/renderer` (the custom renderer and its operations).
 

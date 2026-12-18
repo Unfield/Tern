@@ -5,7 +5,7 @@ import { drain } from './renderer.js';
 import { fireTimer } from './timers.js';
 import { settleDevice } from './requests.js';
 import './webapis.js';
-import { notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
+import { badgeCount, imageURL, notifications, notify, pushManager, setNotificationOpener, TernNotification } from './notifications.js';
 import { notifications as webNotifications, pushManager as webPush } from '../device/notifications.js';
 
 // A fake host: Notification.permission comes from Go.
@@ -123,6 +123,114 @@ describe('native notifications', () => {
 		notifications.on('notificationclick', (e) => got.push(e.notification.title + ' ' + e.url));
 		tick();
 		expect(got).toEqual(['Launch /launch']);
+	});
+
+	it('asks whether scheduled notifications are exact', async () => {
+		const can = notifications.canScheduleExact();
+		const req = notifications.requestScheduleExact();
+		const [[a, api1], [b, api2]] = requests() as [Req, Req];
+		expect([api1, api2]).toEqual(['notify.exact', 'notify.requestExact']);
+		settleDevice(a, '{"value":false}');
+		settleDevice(b, '{"value":true}');
+		expect(await can).toBe(false);
+		expect(await req).toBe(true);
+		expect(await webNotifications.canScheduleExact()).toBe(false);
+	});
+
+	it('sets the app badge, as the Badging API does', async () => {
+		const nav = globalThis.navigator as unknown as { setAppBadge(n?: number): Promise<void>; clearAppBadge(): Promise<void> };
+		perm = 'denied';
+		await expect(nav.setAppBadge(3)).rejects.toMatchObject({ name: 'NotAllowedError' });
+		perm = 'granted';
+		const set = nav.setAppBadge(3.7);
+		const [[id, api, arg]] = requests() as [Req];
+		expect(api).toBe('notify.badge');
+		expect(JSON.parse(arg)).toEqual({ count: 3 });
+		settleDevice(id, '{"value":null}');
+		await set;
+		void nav.clearAppBadge();
+		void nav.setAppBadge();
+		expect(requests().map((r) => JSON.parse(r[2]).count)).toEqual([0, -1]);
+		expect(() => badgeCount(-1)).toThrow(TypeError);
+		expect(() => badgeCount(NaN)).toThrow(TypeError);
+		expect(() => badgeCount(Infinity)).toThrow(TypeError);
+		expect(badgeCount(undefined)).toBe(-1);
+	});
+
+	it('sends image and icon as absolute URLs', async () => {
+		perm = 'granted';
+		const base = (globalThis as { location?: { href: string } }).location?.href ?? 'http://localhost/';
+		new N('Picture', { image: '/img/cat.jpg', icon: 'https://cdn.example/i.png' });
+		const [[id, , arg]] = requests() as [Req];
+		const sent = JSON.parse(arg);
+		expect(sent.image).toBe(new URL('/img/cat.jpg', base).href);
+		expect(sent.icon).toBe('https://cdn.example/i.png');
+		settleDevice(id, '{"value":null}');
+		expect(imageURL('data:image/png;base64,AA')).toBe('data:image/png;base64,AA');
+		expect(imageURL(undefined)).toBe('');
+	});
+
+	it('shows actions, and a click on one has its action and reply', async () => {
+		perm = 'granted';
+		expect(N.maxActions).toBe(3);
+		const n = new N('Chat', {
+			tag: 'chat',
+			actions: [
+				{ action: 'done', title: 'Done' },
+				{ action: 'reply', title: 'Reply', type: 'text', placeholder: 'Message' },
+				{ action: 'open', title: 'Open', foreground: true },
+				{ action: 'fourth', title: 'Dropped' },
+			],
+		});
+		expect(n.actions.map((a) => a.action)).toEqual(['done', 'reply', 'open']);
+		const [[id, , arg]] = requests() as [Req];
+		expect(JSON.parse(arg).actions).toEqual([
+			{ action: 'done', title: 'Done', type: 'button', placeholder: '', foreground: false, destructive: false },
+			{ action: 'reply', title: 'Reply', type: 'text', placeholder: 'Message', foreground: false, destructive: false },
+			{ action: 'open', title: 'Open', type: 'button', placeholder: '', foreground: true, destructive: false },
+		]);
+		settleDevice(id, '{"value":null}');
+		expect(() => new N('Bad', { actions: [{ title: 'no id' } as never] })).toThrow(TypeError);
+		expect(() => new N('Bad', { actions: [{ action: 'a', title: 'A', type: 'slider' } as never] })).toThrow(TypeError);
+
+		// An action in the background: no click event on the Notification,
+		// no navigation, and notify.done once waitUntil's promise settles.
+		let clicked = false;
+		n.onclick = () => (clicked = true);
+		const opened: string[] = [];
+		setNotificationOpener((u) => opened.push(u));
+		let finish!: () => void;
+		const got: unknown[] = [];
+		const off = notifications.on('notificationclick', (e) => {
+			got.push([e.action, e.reply]);
+			e.waitUntil(new Promise<void>((r) => (finish = r)));
+		});
+		notify(JSON.stringify({ kind: 'click', id: JSON.parse(arg).id, action: 'reply', reply: 'On my way', wait: 7, tag: 'chat', url: '/chat' }));
+		expect(got).toEqual([['reply', 'On my way']]);
+		expect(clicked).toBe(false);
+		expect(opened).toEqual([]);
+		await settle();
+		expect(requests()).toEqual([]);
+		finish();
+		await settle();
+		expect(requests()).toEqual([[0, 'notify.done', '{"wait":7}']]);
+		// A tap on the notification itself has no reply.
+		notify(JSON.stringify({ kind: 'click', title: 'Chat' }));
+		expect(got[1]).toEqual(['', null]);
+		off();
+	});
+
+	it('keeps a push that woke the app for the first push listener', async () => {
+		notify(JSON.stringify({ kind: 'push', payload: '{"data":{"sync":1}}', wait: 3 }));
+		await settle();
+		expect(requests()).toEqual([]);
+		const got: unknown[] = [];
+		const off = notifications.on('push', (e) => got.push(e.data?.json()));
+		tick();
+		await settle();
+		expect(got).toEqual([{ data: { sync: 1 } }]);
+		expect(requests()).toEqual([[0, 'notify.done', '{"wait":3}']]);
+		off();
 	});
 
 	it('delivers pushes', () => {

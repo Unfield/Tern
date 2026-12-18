@@ -12,6 +12,7 @@ import UserNotifications
 //   notify.show, notify.close   a notification request (with a calendar
 //                               trigger for notifications.schedule)
 //   notify.pending, notify.cancel
+//   notify.badge                the app icon's badge (setBadgeCount)
 //   push.subscribe, push.get, push.unsubscribe
 //                               APNs: registerForRemoteNotifications; the
 //                               subscription's endpoint is APNs' URL for
@@ -22,6 +23,14 @@ import UserNotifications
 // event; a push that arrives while the app runs is a push event. The app
 // delegate (TernApp.swift) installs this at launch, so that a tap that
 // launches the app isn't lost: Go keeps it until the app has started.
+//
+// An image is an attachment (TernAttachments.swift), downloaded before
+// the notification is added. Actions are a category's
+// (TernCategories.swift). A tap on one with the foreground option opens
+// the app, as a tap on the notification does; any other runs the app's
+// listeners in the background (TernBackground), and the completion
+// handler waits for them. So does a push with content-available, which
+// iOS gives the app delegate (received) even when the app isn't running.
 
 public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate {
     public static let shared = TernNotifications()
@@ -79,12 +88,24 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
                 }
             }
         case "notify.show": show(id, args, answer: answer)
+        case "notify.done": TernBackground.shared.finish(args["wait"] as? Int ?? 0)
         case "notify.close":
             if let localID = args["id"] as? Int, let ident = identifiers.removeValue(forKey: localID) {
                 center.removeDeliveredNotifications(withIdentifiers: [ident])
                 center.removePendingNotificationRequests(withIdentifiers: [ident])
             }
         case "notify.pending": pending(answer)
+        case "notify.exact", "notify.requestExact":
+            // iOS's calendar triggers are on time; there is nothing to ask.
+            answer(["value": true])
+        case "notify.badge":
+            // A flag (-1) is 1: iOS shows only numbers.
+            let n = args["count"] as? Int ?? 0
+            center.setBadgeCount(n < 0 ? 1 : n) { err in
+                DispatchQueue.main.async {
+                    answer(err.map { ["error": "NotAllowedError", "message": $0.localizedDescription] } ?? ["value": NSNull()])
+                }
+            }
         case "notify.cancel":
             let tag = args["tag"] as? String ?? ""
             center.getPendingNotificationRequests { [weak self] reqs in
@@ -130,15 +151,38 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
             }
         }
         if localID > 0 { identifiers[localID] = ident }
-        center.add(UNNotificationRequest(identifier: ident, content: c, trigger: trigger)) { err in
-            DispatchQueue.main.async {
-                if let err {
-                    answer(["error": "TypeError", "message": err.localizedDescription])
-                } else {
-                    answer(["value": NSNull()])
+        let add = { [center] in
+            center.add(UNNotificationRequest(identifier: ident, content: c, trigger: trigger)) { err in
+                DispatchQueue.main.async {
+                    if let err {
+                        answer(["error": "TypeError", "message": err.localizedDescription])
+                    } else {
+                        answer(["value": NSNull()])
+                    }
                 }
             }
         }
+        // The category and the image first, then the request.
+        let group = DispatchGroup()
+        if let actions = args["actions"] as? [[String: Any]], !actions.isEmpty {
+            group.enter()
+            TernCategories.register(actions) { category in
+                DispatchQueue.main.async {
+                    c.categoryIdentifier = category
+                    group.leave()
+                }
+            }
+        }
+        if let image = args["image"] as? String, !image.isEmpty {
+            group.enter()
+            TernAttachments.load(image) { a in
+                DispatchQueue.main.async {
+                    if let a { c.attachments = [a] }
+                    group.leave()
+                }
+            }
+        }
+        group.notify(queue: .main) { add() }
     }
 
     private func pending(_ answer: @escaping ([String: Any]) -> Void) {
@@ -228,11 +272,15 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
 
     /// received is a push that came while the app ran in the background
     /// (content-available): a push event, if the app runs.
-    public func received(_ userInfo: [AnyHashable: Any]) {
+    /// received gives the app a push that reached the app delegate: one
+    /// with content-available, also when the app was suspended or not
+    /// running (TernBackground starts it then). done runs once the app's
+    /// push listeners are done, within iOS's 30 seconds.
+    public func received(_ userInfo: [AnyHashable: Any], done: @escaping () -> Void = {}) {
         let aps = userInfo["aps"] as? [String: Any]
         // In the foreground, willPresent has told the app of an alert.
-        if UIApplication.shared.applicationState == .active, aps?["alert"] != nil { return }
-        notify("push", ["userInfo": plain(userInfo), "shown": aps?["alert"] != nil])
+        if UIApplication.shared.applicationState == .active, aps?["alert"] != nil { return done() }
+        TernBackground.shared.deliver("push", ["userInfo": plain(userInfo), "shown": aps?["alert"] != nil], done: done)
     }
 
     // MARK: The notification center
@@ -253,13 +301,26 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
         withCompletionHandler done: @escaping () -> Void
     ) {
         let c = response.notification.request.content
-        if response.actionIdentifier != UNNotificationDismissActionIdentifier {
-            notify("click", ["title": c.title, "body": c.body, "action": response.actionIdentifier, "userInfo": plain(c.userInfo)])
+        let action = response.actionIdentifier
+        guard action != UNNotificationDismissActionIdentifier else { return done() }
+        var body: [String: Any] = ["title": c.title, "body": c.body, "action": action, "userInfo": plain(c.userInfo)]
+        if let t = response as? UNTextInputNotificationResponse { body["reply"] = t.userText }
+        if action == UNNotificationDefaultActionIdentifier {
+            notify("click", body)
+            return done()
         }
-        done()
+        TernCategories.foreground(c.categoryIdentifier, action) { fg in
+            if fg {
+                self.notify("click", body)
+                done()
+            } else {
+                // The app stays in the background: its listeners run there.
+                TernBackground.shared.deliver("click", body, done: done)
+            }
+        }
     }
 
-    private func notify(_ kind: String, _ body: [String: Any]) {
+    func notify(_ kind: String, _ body: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: body), let json = String(data: data, encoding: .utf8) else { return }
         var err: NSError?
         TernnativeNotice(kind, json, &err)

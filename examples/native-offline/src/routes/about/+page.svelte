@@ -40,6 +40,7 @@
 <div class="hero" data-native-navbar="transparent">
 	<p class="kicker">Offline Notes</p>
 	<button class="pill">Gradient pill</button>
+	<p class="docs"><a href="/document/1">A document without the tab bar</a></p>
 </div>
 
 <h1>About</h1>
@@ -76,6 +77,12 @@
 			margin: 0 0 12px;
 			color: #d8d3ff;
 			font-size: 15px;
+		}
+		.docs {
+			margin: 12px 0 0;
+		}
+		.docs a {
+			color: #d8d3ff;
 		}
 		.hero .pill {
 			display: block;

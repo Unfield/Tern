@@ -64,8 +64,8 @@
 	<title>Vault</title>
 </svelte:head>
 
-<!-- Natively, no navigation bar: the page starts under the status bar and shows its own heading. -->
-<h1 data-native-navbar="hidden">Vault</h1>
+<!-- Natively, no navigation bar: the page runs from the top of the display, under the status bar, and shows its own heading. -->
+<div class="top" data-native-navbar="hidden"><h1>Vault</h1></div>
 
 {#if status}
 	<p class="meta">
@@ -102,6 +102,17 @@
 {/if}
 
 <style>
+	@media (display-mode: native) {
+		.top {
+			margin: -1rem -1rem 1rem;
+			padding: calc(env(safe-area-inset-top) + 8px) 1rem 12px;
+			background: linear-gradient(180deg, #2c2550, #8b7cff);
+		}
+		.top h1 {
+			margin: 0;
+			color: white;
+		}
+	}
 	.meta {
 		color: #6e6e73;
 	}

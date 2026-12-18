@@ -147,7 +147,7 @@ Each platform gets it as follows:
 |---|---|
 | Web Push (browsers, UnifiedPush on Android) | Exactly this JSON, encrypted; a service worker reads it with `event.data.json()` and passes `actions`, `image`, `icon` to `showNotification`. Tern Native's Android host shows it itself |
 | APNs | `{"aps": {"alert": {"title", "body"}, "thread-id", "sound": "default", "badge", "category", "mutable-content": 1, "content-available": 1}, "tern": {"tag", "url", "data", "image", "actions"}}`, which Tern Native's iOS host turns back into the payload above. `mutable-content` is set when there are actions or an image, `content-available` for `Background` |
-| FCM | The payload as the data field `tern`, and for a message with a title a `notification` with `title`, `body`, `image` and Android's `tag` and `notification_count` (the badge). FCM has no actions: an app's own Firebase code reads them from `tern` |
+| FCM | A data message: the payload as the data field `tern`, with no FCM `notification`, so Tern Native's Android host gets every message, also in the background, and shows it with its image, actions and badge. `collapse_key` is the tag; priority is high for a message with a title, normal for a data-only one |
 
 A data-only message is `content-available` on APNs, sent with `apns-push-type: background` and priority 5, which iOS may delay or drop. Browsers require a service worker to show a notification for every push (`userVisibleOnly`), so data-only messages are for native apps.
 
@@ -160,10 +160,10 @@ The subscription's endpoint decides how a message goes:
 | Endpoint | Sent with |
 |---|---|
 | `https://api.push.apple.com/3/device/<token>`, `https://api.sandbox.push.apple.com/3/device/<token>` | APNs over HTTP/2, with token authentication: a JWT signed with the `.p8` key (ES256), renewed every 50 minutes. Tern Native's iOS app gives this endpoint; the sandbox for development builds |
-| `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>` | The FCM HTTP v1 API, with an OAuth token for the service account, for Android apps that register with Firebase themselves. The registration token is the fragment; the project must be the service account's |
+| `https://fcm.googleapis.com/v1/projects/<project>/messages:send#<token>` | The FCM HTTP v1 API, with an OAuth token for the service account. Tern Native's Android app gives this endpoint when it is built with `mobile.android.fcm` and the phone has Google Play services. The registration token is the fragment; the project must be the service account's |
 | any other `https` URL | Web Push (RFC 8030): browsers' push services and UnifiedPush distributors, with VAPID (RFC 8292) and the message encrypted for the subscription's keys (RFC 8291, `aes128gcm`) |
 
-Tern's Android host doesn't use Firebase: it receives push through [UnifiedPush](https://unifiedpush.org), whose endpoints are Web Push endpoints, so VAPID keys cover browsers and Android. Chrome's own endpoints on `fcm.googleapis.com/fcm/send/` are Web Push too.
+Without `mobile.android.fcm`, or on a phone without Google Play services, Tern's Android host receives push through [UnifiedPush](https://unifiedpush.org), whose endpoints are Web Push endpoints, so VAPID keys cover browsers and those phones. See [Android: FCM or UnifiedPush](native/notifications.md#android-fcm-or-unifiedpush). Chrome's own endpoints on `fcm.googleapis.com/fcm/send/` are Web Push too.
 
 Web Push endpoints come from browsers, so the server treats them as untrusted URLs: requests go through [safehttp](guide.md#requests-to-addresses-users-give), which connects only to public addresses on port 443 and follows no redirects. APNs and FCM requests go only to Apple's and Google's hosts.
 

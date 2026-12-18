@@ -64,16 +64,19 @@ import ternnative.Ternnative;
  *                               ntfy) gives the endpoint, a Web Push
  *                               endpoint; messages come encrypted (RFC
  *                               8291) to TernPushReceiver, and Go
- *                               decrypts them
+ *                               decrypts them; or, in builds with
+ *                               mobile.android.fcm and where Google Play
+ *                               services is, FCM (TernFcmClient), whose
+ *                               messages come to TernFcmService
  * </pre>
  *
  * A tap opens TernActivity with the notification in its intent, which
  * becomes a click event (Ternnative.notice). An action with foreground
  * does the same; any other action is a broadcast to
  * TernNotificationReceiver, which hands it to the app in the background
- * (TernBackground), with a text action's reply from RemoteInput. Android
- * has no Firebase here: the host builds without Play services, Gradle and
- * AndroidX (ADR 0035).
+ * (TernBackground), with a text action's reply from RemoteInput. The host
+ * builds without Play services, Gradle and AndroidX (ADR 0035); only
+ * builds with mobile.android.fcm add Firebase's client.
  */
 public final class TernNotifications {
     static final String CHANNEL = "tern";
@@ -684,7 +687,7 @@ public final class TernNotifications {
         post(c, tag.startsWith("tern-") ? tag : "tern.tag." + tag, found, done);
     }
 
-    // Push through UnifiedPush.
+    // Push through UnifiedPush, or FCM.
 
     /** The app's data directory, where Go keeps the Web Push keys. */
     static String dataDir(Context c) {
@@ -713,8 +716,32 @@ public final class TernNotifications {
         return out;
     }
 
-    /** subscription is the stored subscription's JSON, or JSONObject.NULL. */
+    /** FCM's endpoint for a registration token, which package push sends to. */
+    static final String FCM_ENDPOINT = "https://fcm.googleapis.com/v1/projects/%s/messages:send#%s";
+
+    /**
+     * subscription is the stored subscription's JSON, or JSONObject.NULL:
+     * FCM's when the app subscribed through FCM, else UnifiedPush's.
+     */
     static Object subscription(Context c) {
+        SharedPreferences p = prefs(c);
+        String token = p.getString("fcm.token", null);
+        if (token != null) {
+            JSONObject s = new JSONObject();
+            try {
+                s.put("endpoint", String.format(FCM_ENDPOINT, p.getString("fcm.project", ""), token));
+                s.put("expirationTime", JSONObject.NULL);
+                s.put("keys", new JSONObject());
+            } catch (JSONException e) {
+                return JSONObject.NULL;
+            }
+            return s;
+        }
+        return upSubscription(c);
+    }
+
+    /** upSubscription is UnifiedPush's subscription, or JSONObject.NULL. */
+    static Object upSubscription(Context c) {
         SharedPreferences p = prefs(c);
         String endpoint = p.getString("up.endpoint", null);
         if (endpoint == null) return JSONObject.NULL;
@@ -742,7 +769,15 @@ public final class TernNotifications {
             return;
         }
         SharedPreferences p = prefs(context);
-        Object have = subscription(context);
+        // FCM where Google Play services is (mobile.android.fcm), else
+        // UnifiedPush.
+        TernFcmClient fcm = TernFcmClient.get(context);
+        String noFCM = fcm == null ? null : fcm.unavailable(context);
+        if (fcm != null && noFCM == null) {
+            subscribeFCM(fcm, answer);
+            return;
+        }
+        Object have = upSubscription(context);
         if (have != JSONObject.NULL && p.getString("up.key", "").equals(key)) {
             answer.answer(TernDevice.value(have));
             return;
@@ -751,8 +786,9 @@ public final class TernNotifications {
         String saved = p.getString("up.distributor", "");
         String d = ds.contains(saved) ? saved : ds.isEmpty() ? null : ds.get(0);
         if (d == null) {
-            answer.answer(TernDevice.error("NotSupportedError",
-                    "No UnifiedPush distributor is installed (such as ntfy): Android push needs one"));
+            answer.answer(TernDevice.error("NotSupportedError", fcm != null
+                    ? "FCM can't be used (" + noFCM + "), and no UnifiedPush distributor is installed (such as ntfy): Android push needs one of them"
+                    : "No UnifiedPush distributor is installed (such as ntfy): Android push needs one"));
             return;
         }
         if (subscribing != null) {
@@ -779,6 +815,31 @@ public final class TernNotifications {
         main.postDelayed(subscribeTimeout, 30_000);
     }
 
+    /**
+     * subscribeFCM gets FCM's registration token. A UnifiedPush
+     * subscription from before ends: the app has one subscription.
+     */
+    private void subscribeFCM(TernFcmClient fcm, Answer answer) {
+        if (subscribing != null) {
+            subscribing.answer(TernDevice.error("AbortError", "Another subscribe came"));
+        }
+        subscribing = answer;
+        subscribeTimeout = () -> endpointFailed("FCM didn't give a token within 30 seconds: is the phone online?");
+        main.postDelayed(subscribeTimeout, 30_000);
+        fcm.token(context, (token, error) -> main.post(() -> {
+            if (subscribing != answer) return;
+            if (token == null || token.isEmpty()) {
+                endpointFailed("FCM gave no token (" + error + "): check that the phone is online and that mobile.android.fcm's "
+                        + "Firebase values (projectId, appId, apiKey, senderId, or google-services.json) are the Firebase project's");
+                return;
+            }
+            if (prefs(context).getString("up.endpoint", null) != null) unsubscribeUP(context);
+            String project = fcm.project(context);
+            prefs(context).edit().putString("fcm.token", token).putString("fcm.project", project).apply();
+            endpoint(subscription(context));
+        }));
+    }
+
     /** endpoint completes a subscribe (TernPushReceiver's NEW_ENDPOINT). */
     void endpoint(Object subscription) {
         if (subscribing == null) return;
@@ -797,6 +858,18 @@ public final class TernNotifications {
     }
 
     static boolean unsubscribe(Context c) {
+        SharedPreferences p = prefs(c);
+        boolean had = p.getString("fcm.token", null) != null;
+        if (had) {
+            TernFcmClient fcm = TernFcmClient.get(c);
+            if (fcm != null) fcm.delete(c);
+            p.edit().remove("fcm.token").remove("fcm.project").apply();
+        }
+        return unsubscribeUP(c) || had;
+    }
+
+    /** unsubscribeUP ends the UnifiedPush subscription. */
+    static boolean unsubscribeUP(Context c) {
         SharedPreferences p = prefs(c);
         String token = p.getString("up.token", null);
         String d = p.getString("up.distributor", null);

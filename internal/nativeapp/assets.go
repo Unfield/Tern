@@ -333,6 +333,10 @@ func (p *Project) androidRes(dir string) error {
 		v31 += "        <item name=\"android:windowSplashScreenAnimatedIcon\">@drawable/tern_splash_icon</item>\n"
 	}
 	files["values-v31/themes.xml"] = v31 + "    </style>\n</resources>\n"
+	if c.Android.FCM != nil && !p.Dev {
+		// The Firebase app, for FirebaseInitProvider (firebase.go).
+		files["values/tern_firebase.xml"] = firebaseValues(c.Android.FCM)
+	}
 	for name, body := range files {
 		path := filepath.Join(res, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

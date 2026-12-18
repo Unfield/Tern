@@ -43,6 +43,8 @@ func TestNotice(t *testing.T) {
 			`{"kind":"push","payload":"{\"title\":\"W\",\"url\":\"/w\"}","shown":true}`},
 		{"a new subscription", "pushsubscriptionchange", `{"oldSubscription":null,"newSubscription":{"endpoint":"https://e"}}`,
 			`{"kind":"pushsubscriptionchange","oldSubscription":null,"newSubscription":{"endpoint":"https://e"}}`},
+		{"a new FCM token that woke the app", "pushsubscriptionchange", `{"oldSubscription":{"endpoint":"https://a"},"newSubscription":{"endpoint":"https://b"},"wait":4}`,
+			`{"kind":"pushsubscriptionchange","wait":4,"oldSubscription":{"endpoint":"https://a"},"newSubscription":{"endpoint":"https://b"}}`},
 	} {
 		n, err := makeNotice(tc.kind, tc.body)
 		if err != nil {

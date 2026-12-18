@@ -301,8 +301,16 @@ func javaFiles(dir string) ([]string, error) {
 // androidBuild is what an APK and a bundle are made of: the dex, the
 // native libraries by ABI and the compiled resources, in work.
 type androidBuild struct {
-	work, dex, res string
-	libs           map[string]string
+	work, res string
+	// dexes are classes.dex, classes2.dex, …: more than one only with
+	// the Firebase libraries.
+	dexes []string
+	libs  map[string]string
+	// libRes are the Firebase libraries' compiled resources, linked as
+	// overlays, and ids the resource IDs their R classes were generated
+	// with, which every link keeps (FCM builds only).
+	libRes []string
+	ids    string
 }
 
 // compileAndroid compiles the Java host and the app's sources against the
@@ -346,9 +354,33 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 		}
 	}
 	env := sdk.env()
+	fb := p.firebase
+	b := &androidBuild{work: work, libs: libs, res: filepath.Join(work, "res.zip")}
+	classpath := jar
+	if fb != nil {
+		// FCM: Tern's FCM code, the libraries' classes, and the R classes
+		// their code reads, generated with the app's resources.
+		fs, err := FCMSources(p.Tern.Dir)
+		if err != nil {
+			return nil, fmt.Errorf("the Android host's FCM sources: %w", err)
+		}
+		srcs = append(srcs, fs...)
+		for _, j := range fb.Jars {
+			classpath += string(os.PathListSeparator) + j
+		}
+		gen, err := t.firebaseResources(p, sdk, b)
+		if err != nil {
+			return nil, err
+		}
+		rs, err := javaFiles(gen)
+		if err != nil {
+			return nil, err
+		}
+		srcs = append(srcs, rs...)
+	}
 	javac := filepath.Join(sdk.JavaHome, "bin", "javac")
 	args := []string{"-source", "8", "-target", "8", "-Xlint:-options", "-encoding", "UTF-8",
-		"-bootclasspath", sdk.Jar + string(os.PathListSeparator) + sdk.Tool("core-lambda-stubs.jar"), "-classpath", jar, "-d", classes}
+		"-bootclasspath", sdk.Jar + string(os.PathListSeparator) + sdk.Tool("core-lambda-stubs.jar"), "-classpath", classpath, "-d", classes}
 	if err := t.runEnv(env, work, javac, append(args, srcs...)...); err != nil {
 		return nil, err
 	}
@@ -360,20 +392,65 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 		return nil
 	})
 	d8 := append([]string{"--release", "--min-api", strconv.Itoa(androidMinSDK), "--lib", sdk.Jar, "--output", dex, jar}, classFiles...)
+	if fb != nil {
+		libDex, err := t.firebaseDex(sdk, fb, b, classes, jar)
+		if err != nil {
+			return nil, err
+		}
+		d8 = append(d8, libDex...)
+	}
 	if err := t.runEnv(env, work, sdk.Tool("d8"), d8...); err != nil {
 		return nil, err
 	}
-	// The resources Generate wrote (the icon, the launch theme), compiled.
-	compiled := filepath.Join(work, "res.zip")
-	if err := t.runEnv(env, work, sdk.Tool("aapt2"), "compile", "--dir", filepath.Join(p.Dir, "res"), "-o", compiled); err != nil {
+	if fb == nil {
+		// The resources Generate wrote (the icon, the launch theme), compiled.
+		if err := t.runEnv(env, work, sdk.Tool("aapt2"), "compile", "--dir", filepath.Join(p.Dir, "res"), "-o", b.res); err != nil {
+			return nil, err
+		}
+	}
+	if b.dexes, err = dexFiles(dex); err != nil {
 		return nil, err
 	}
-	return &androidBuild{work: work, dex: filepath.Join(dex, "classes.dex"), res: compiled, libs: libs}, nil
+	return b, nil
+}
+
+// dexFiles returns the dex files d8 wrote to dir in their order:
+// classes.dex, classes2.dex, …
+func dexFiles(dir string) ([]string, error) {
+	var out []string
+	for i := 1; ; i++ {
+		name := "classes.dex"
+		if i > 1 {
+			name = "classes" + strconv.Itoa(i) + ".dex"
+		}
+		path := filepath.Join(dir, name)
+		if !isFile(path) {
+			break
+		}
+		out = append(out, path)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("d8 wrote no classes.dex to %s", dir)
+	}
+	return out, nil
+}
+
+// dexName is the name of the i-th dex file (from 0) in an APK.
+func dexName(i int) string {
+	if i == 0 {
+		return "classes.dex"
+	}
+	return "classes" + strconv.Itoa(i+1) + ".dex"
 }
 
 // link runs aapt2 link: the manifest and the resources, in the binary
 // format of an APK or, with proto, the protobuf format of a bundle.
 func (t *Tools) link(p *Project, sdk *AndroidSDK, b *androidBuild, proto bool, out string) error {
+	return t.runEnv(sdk.env(), b.work, sdk.Tool("aapt2"), linkArgs(p, sdk, b, proto, out)...)
+}
+
+// linkArgs are aapt2 link's arguments for link.
+func linkArgs(p *Project, sdk *AndroidSDK, b *androidBuild, proto bool, out string) []string {
 	args := []string{"link", "-o", out, "-I", sdk.Jar,
 		"--manifest", filepath.Join(p.Dir, "AndroidManifest.xml"),
 		"--min-sdk-version", strconv.Itoa(androidMinSDK), "--target-sdk-version", strconv.Itoa(androidTargetSDK),
@@ -381,7 +458,17 @@ func (t *Tools) link(p *Project, sdk *AndroidSDK, b *androidBuild, proto bool, o
 	if proto {
 		args = append(args, "--proto-format")
 	}
-	return t.runEnv(sdk.env(), b.work, sdk.Tool("aapt2"), append(args, b.res)...)
+	args = append(args, b.res)
+	if len(b.libRes) > 0 {
+		args = append(args, "--auto-add-overlay")
+		if b.ids != "" {
+			args = append(args, "--stable-ids", b.ids)
+		}
+		for _, r := range b.libRes {
+			args = append(args, "-R", r)
+		}
+	}
+	return args
 }
 
 // alignedAPK links the APK, adds the dex and the libraries and aligns
@@ -392,7 +479,10 @@ func (t *Tools) alignedAPK(p *Project, sdk *AndroidSDK, b *androidBuild) (string
 		return "", err
 	}
 	unsigned := filepath.Join(b.work, "unsigned.apk")
-	files := map[string]string{"classes.dex": b.dex}
+	files := map[string]string{}
+	for i, d := range b.dexes {
+		files[dexName(i)] = d
+	}
 	for abi, path := range b.libs {
 		files["lib/"+abi+"/libgojni.so"] = path
 	}
@@ -467,7 +557,7 @@ func (t *Tools) ReleaseAndroid(p *Project, sdk *AndroidSDK, aar string, s Androi
 	}
 	aab = filepath.Join(out, name+".aab")
 	_ = os.Remove(aab)
-	if err := writeAAB(aab, proto, b.dex, b.libs); err != nil {
+	if err := writeAAB(aab, proto, b.dexes, b.libs); err != nil {
 		return "", "", err
 	}
 	if err := t.signAAB(sdk, s, aab); err != nil {
@@ -640,6 +730,10 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if !p.Dev {
 		perms = append(perms, c.Android.Permissions...)
 	}
+	fcm := c.Push.Enabled && c.Android.FCM != nil && !p.Dev
+	if fcm && p.firebase != nil {
+		perms = append(perms, p.firebase.Manifest.Permissions...)
+	}
 	// Notifications scheduled for later: rescheduled after a reboot, and
 	// exact where the app may (mobile.android.exactAlarms).
 	var maxSDK32 []string
@@ -679,6 +773,18 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if c.Push.Enabled {
 		// UnifiedPush: the distributors the app may register with.
 		manifest = append([]string{`<queries><intent><action android:name="org.unifiedpush.android.distributor.REGISTER" /></intent></queries>`}, manifest...)
+	}
+	var fcmApp []string
+	if fcm {
+		// FCM (mobile.android.fcm, firebase.go): Tern's service and the
+		// libraries' components.
+		m, a := fcmManifest()
+		manifest = append(manifest, m...)
+		fcmApp = a
+		if p.firebase != nil {
+			manifest = append(manifest, p.firebase.Manifest.Manifest...)
+			fcmApp = append(fcmApp, p.firebase.Manifest.Application...)
+		}
 	}
 	for _, e := range manifest {
 		fmt.Fprintf(&b, "    %s\n", strings.TrimSpace(e))
@@ -726,6 +832,9 @@ func (p *Project) androidManifest(icon bool) (string, error) {
         </receiver>
         <meta-data android:name="TernPush" android:value="true" />
 `)
+	}
+	for _, e := range fcmApp {
+		fmt.Fprintf(&b, "        %s\n", strings.TrimSpace(e))
 	}
 	for _, e := range application {
 		fmt.Fprintf(&b, "        %s\n", strings.TrimSpace(e))

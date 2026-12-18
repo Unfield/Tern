@@ -233,6 +233,33 @@ describe('native notifications', () => {
 		off();
 	});
 
+	it('waits for the listeners of a new FCM token that woke the app', async () => {
+		const sub = (endpoint: string) => ({ endpoint, expirationTime: null, keys: {} });
+		const fcm = 'https://fcm.googleapis.com/v1/projects/tern-test/messages:send#';
+		notify(JSON.stringify({ kind: 'pushsubscriptionchange', oldSubscription: sub(fcm + 'a'), newSubscription: sub(fcm + 'b'), wait: 5 }));
+		await settle();
+		expect(requests()).toEqual([]);
+		let finish = () => {};
+		const got: unknown[] = [];
+		const off = notifications.on('pushsubscriptionchange', (e) => {
+			got.push(e.oldSubscription?.endpoint, e.newSubscription?.endpoint);
+			e.waitUntil(new Promise<void>((r) => (finish = r)));
+		});
+		tick();
+		await settle();
+		expect(got).toEqual([fcm + 'a', fcm + 'b']);
+		expect(requests()).toEqual([]);
+		finish();
+		await settle();
+		expect(requests()).toEqual([[0, 'notify.done', '{"wait":5}']]);
+		// While the app runs, a change without wait needs no answer.
+		notify(JSON.stringify({ kind: 'pushsubscriptionchange', oldSubscription: null, newSubscription: sub(fcm + 'c') }));
+		await settle();
+		expect(got.length).toBe(4);
+		expect(requests()).toEqual([]);
+		off();
+	});
+
 	it('delivers pushes', () => {
 		const got: unknown[] = [];
 		const off = notifications.on('push', (e) => got.push(e.data?.json(), e.shown));

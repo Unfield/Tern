@@ -759,6 +759,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         apply(TernnativeScrollScreen(screen, node, Double(o.x), Double(o.y)))
     }
 
+    /// The screen each navigation controller showed last (didShow).
+    private var shownScreen: [ObjectIdentifier: Int] = [:]
+
     /// The keyboard's height over the top screen's page, as Go was told.
     private var keyboardShown: CGFloat = 0
 
@@ -777,11 +780,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     public func navigationController(_ nc: UINavigationController, didShow vc: UIViewController, animated: Bool) {
         // The user went back (the back button or swipe): tell the app,
-        // which closes the screens above.
+        // which closes the screens above. Only a pop from a screen above
+        // is the user's: UIKit reports a screen shown late too, such as a
+        // tab's first one after Go has already pushed the next (a quick
+        // tap), and its stack is shorter than Go's until the push runs.
+        let key = ObjectIdentifier(nc)
+        let before = shownScreen[key]
+        let shown = (vc as? TernScreen)?.id ?? 0
+        shownScreen[key] = shown
         let tab = modals.first(where: { $0.nav === nc })?.index ?? navs.firstIndex(of: nc) ?? 0
         let stack = order.filter { screens[$0]?.tabIndex == tab }
         let ids = nc.viewControllers.compactMap { ($0 as? TernScreen)?.id }.filter { $0 != 0 }
         guard !ids.isEmpty, ids.count < stack.count, Array(stack.prefix(ids.count)) == ids else { return }
+        guard let before, let from = stack.firstIndex(of: before), let to = stack.firstIndex(of: shown), from > to else { return }
         var err: NSError?
         let out = TernnativeBack(ids.last!, &err)
         if let err {
@@ -915,6 +926,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard let i = modals.firstIndex(where: { $0.index == index }) else { return }
         let nc = modals[i].nav
         modals.remove(at: i)
+        shownScreen[ObjectIdentifier(nc)] = nil
         if nc.presentingViewController != nil, !nc.isBeingDismissed { nc.dismiss(animated: animated) }
     }
 

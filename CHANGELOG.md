@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-12-18
+
 ### Added
 
 - Tern Native: notification actions. `new Notification(title, { actions })`, `notifications.schedule({ actions })` and pushes take up to three buttons, and `type: 'text'` makes a text field whose text comes with `notificationclick` as `reply`, as in Chrome. An action runs in the background by default (`foreground: true` opens the app); if the app isn't running, the host starts it without its screens, and `e.waitUntil` keeps it awake for up to 25 seconds. iOS uses notification categories, Android `Notification.Action` and `RemoteInput`. See [Actions](docs/native/notifications.md#actions).
@@ -1014,7 +1016,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.40.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.41.0...HEAD
+[1.41.0]: https://github.com/Unfield/Tern/releases/tag/v1.41.0
 [1.40.0]: https://github.com/Unfield/Tern/releases/tag/v1.40.0
 [1.39.0]: https://github.com/Unfield/Tern/releases/tag/v1.39.0
 [1.38.0]: https://github.com/Unfield/Tern/releases/tag/v1.38.0

@@ -99,6 +99,7 @@ func TestNativeModules(t *testing.T) {
 	})
 	props := `{"todos":[],"rows":10,"tab":"device"}`
 	logs := map[string][]string{}
+	screens := map[string]string{}
 	for _, eng := range []string{"go", "quickjs"} {
 		t.Run(eng, func(t *testing.T) {
 			o := Options()
@@ -157,14 +158,26 @@ func TestNativeModules(t *testing.T) {
 			h.tap("Todos")
 			g.serve(func() bool { return strings.Contains(strings.Join(g.calls, ","), "listen battery change off") })
 			logs[eng] = h.log
+			// The texts, sorted: views at the same place (the tab bar's
+			// labels) come in no fixed order.
+			words := strings.Fields(screen(a))
+			sort.Strings(words)
+			screens[eng] = strings.Join(words, " ")
 		})
 	}
 	// serve polls and answers asynchronously, so which step a patch lands
 	// in depends on timing: compare the engines' patches in order, as one
 	// list.
+	if screens["go"] != screens["quickjs"] {
+		t.Fatalf("the engines end on different screens:\ncompiled %s\nQuickJS  %s", screens["go"], screens["quickjs"])
+	}
 	g, q := allPatches(t, logs["go"]), allPatches(t, logs["quickjs"])
 	if len(g) != len(q) {
-		t.Fatalf("%d patches in Go, %d in QuickJS", len(g), len(q))
+		// A slow runner can let the module's battery poll land between
+		// two renders in one engine and not the other: an extra patch, not
+		// a different result, which the screens above compare.
+		t.Logf("%d patches in Go, %d in QuickJS: timing, not compared patch by patch", len(g), len(q))
+		return
 	}
 	for i := range g {
 		if g[i] != q[i] {

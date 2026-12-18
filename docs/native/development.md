@@ -124,6 +124,8 @@ The host reads these at launch, in the dev host and in release builds. On iOS th
 | `-TernDevURL URL` | `--es TernDevURL URL` | The dev host only: where `tern native dev` is. `tern native dev` passes it. |
 | any other argument | `--es args "-a -b"` | For the app's own `TernSetup` class (`ios.sources`, `android.sources`). |
 
+`TernServer`, `TernVerbose` and the app's own arguments are [stable](api.md#swift-and-java); `TernScript` and `TernDevURL` are how `tern native test` and `tern native dev` reach the host, and may change.
+
 ## Headless runs: tern native bundle
 
 `tern native bundle -o dir` compiles the native bundle to a Go package and stops: no Xcode, no Android SDK. The directory's name is the package's. It writes `bundle.go` (`New`), `css.go` (`CSS`, embedding `app.css`), `app.css` and `app.js`.

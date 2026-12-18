@@ -87,7 +87,7 @@ A project without a `mobile` section (or without `tern.json`) gets the defaults 
 | `links` | Web domains whose `https` links open the app at the same path, such as `["example.com", "*.example.com"]`: universal links on iOS (the Associated Domains entitlement) and App Links on Android. The server serves the files that allow it. See [Deep links](navigation.md#deep-links). |
 | `push` | `true` (APNs' development environment) or `{ "environment": "production" }`: push notifications. See [Notifications and push](notifications.md). Local notifications need no setting. |
 | `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
-| `ios.deploymentTarget` | The lowest iOS version. Default: `17.0`. |
+| `ios.deploymentTarget` | The lowest iOS version the app runs on. Default: `17.0`, which is also the lowest Tern supports: a lower one is an error (see [Supported versions](platforms.md#supported-versions)). |
 | `ios.sources` | Swift files or folders of the app's own, relative to the app. See [Setting up the host](#setting-up-the-host). |
 | `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). See [The escape hatch](#the-escape-hatch). |
 | `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](app-stores.md#the-privacy-manifest). |
@@ -268,6 +268,7 @@ tern.json: mobile.icon "assets/icon.png": 512×512 pixels: an icon must be at le
 tern.json: mobile.server "example.com": use an http or https URL, such as https://example.com
 tern.json: mobile.tabs[1]: give a "path" that starts with / and a "title", such as {"path": "/", "title": "Home", "icon": "house"}
 tern.json: mobile.orientation "up": use portrait, landscape or all
+tern.json: mobile.ios.deploymentTarget "16.4": Tern Native needs iOS 17.0 or newer; leave it out, or raise it
 tern.json: mobile.splash.background "blue": use a color such as #ffffff
 tern.json: mobile.ios.info.CFBundleVersion: Tern sets it; use mobile.build
 tern.json: mobile.android.manifest[0]: "uses-feature": give an XML element, such as <uses-feature android:name="android.hardware.camera" />

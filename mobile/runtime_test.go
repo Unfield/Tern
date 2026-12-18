@@ -114,7 +114,9 @@ func TestHostHTTP(t *testing.T) {
 
 func TestHostTimers(t *testing.T) {
 	r, wake := newTestRuntime(t, nil, "")
-	for _, c := range [][]any{{"timer", 1, 30}, {"timer", 2, 5}, {"timer", 3, 10}, {"clear", 3}} {
+	// Far apart: Windows' timers tick every 15.6 ms, so 5 ms and 30 ms
+	// could fire in one tick and come in ID order.
+	for _, c := range [][]any{{"timer", 1, 150}, {"timer", 2, 5}, {"timer", 3, 50}, {"clear", 3}} {
 		if _, err := r.call(c); err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +125,7 @@ func TestHostTimers(t *testing.T) {
 	if got[0].ID != 2 || got[1].ID != 1 || got[0].Kind != "timer" {
 		t.Fatalf("timers: %+v", got)
 	}
-	time.Sleep(30 * time.Millisecond)
+	time.Sleep(60 * time.Millisecond)
 	if r.pending() {
 		t.Fatalf("a cleared timer fired: %+v", r.drain())
 	}

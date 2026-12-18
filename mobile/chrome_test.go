@@ -273,3 +273,48 @@ func TestDark(t *testing.T) {
 		t.Error("hasDarkQuery")
 	}
 }
+
+// TestHiddenTabs: a screen with data-native-tabs="hidden" hides the tab
+// bar, and shows it again when the attribute goes or changes.
+func TestHiddenTabs(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	tr.insert(body, tr.el("p"), 0)
+	tr.op(11, 1, body, "http://x/")
+	body2 := tr.el("body")
+	root := tr.el("div", "data-native-tabs", "hidden")
+	tr.insert(body2, root, 0)
+	tr.op(11, 2, body2, "http://x/chat")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := patchesOf(p, "tabbar"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "hidden" {
+		t.Fatalf("tabbar patches %+v", ps)
+	}
+	step := func(op ...any) []Patch {
+		t.Helper()
+		tr.ops = nil
+		tr.op(op...)
+		if err := a.apply(parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		return patchesOf(a.update(), "tabbar")
+	}
+	if ps := step(7, root, "data-native-tabs", "shown"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "" {
+		t.Fatalf("changed to shown: %+v", ps)
+	}
+	if ps := step(7, root, "data-native-tabs", "hidden"); len(ps) != 1 || ps[0].Type != "hidden" {
+		t.Fatalf("hidden again: %+v", ps)
+	}
+	if ps := step(8, root, "data-native-tabs"); len(ps) != 1 || ps[0].Type != "" {
+		t.Fatalf("attribute removed: %+v", ps)
+	}
+	if ps := step(7, root, "class", "x"); len(ps) != 0 {
+		t.Fatalf("no change: %+v", ps)
+	}
+}

@@ -49,6 +49,10 @@ func nativeWalk(t *testing.T, n *nativeRun) {
 		t.Fatalf("the note's URL: %s", url)
 	}
 	id := url[strings.LastIndex(url, "/")+1:]
+	// The notes' layout hides the tab bar on a note's page.
+	if app := n.bridge.App(); !app.ScreenHidesTabs(n.top()) || app.ScreenHidesTabs(home) {
+		t.Fatal("the note's page should hide the tab bar, the list not")
+	}
 	n.shows("Milk")
 	n.shows("/notes/id.param")
 	n.shows(id)

@@ -98,6 +98,23 @@ Each tab has a navigation stack of its own (a `UITabBarController` tab on iOS, t
 - A tab whose stack a form action made stale loads again when it is shown.
 - In `tern native dev`, a reload keeps every tab's stack and the tab shown.
 
+### Hiding the tab bar
+
+A page that needs the whole screen, such as an editor or a chat, hides the tab bar with `data-native-tabs="hidden"` on any element of its screen, usually the root of a layout, so that every page under it does:
+
+```svelte
+<!-- src/routes/notes/+layout.svelte -->
+<script>
+  let { children } = $props();
+</script>
+
+<div data-native-tabs="hidden">
+  {@render children()}
+</div>
+```
+
+The bar slides away while such a screen is on top of its stack, together with the push, and comes back when the user goes back to a screen without it (on iOS once the pop has finished). The page gets the bar's room: `vh` and elements fixed at the bottom move down to the screen's bottom edge. Removing the attribute, or any other value, shows the bar again. Browsers ignore it, and an app without tabs has nothing to hide.
+
 The tabs are in `tern.json` rather than in a layout because they belong to the app, not to a page: the web has no tab bar to derive them from, the host needs them before the first page loads, and the `mobile` section is where the app's other native settings are. The web output doesn't change.
 
 ## Navigation bar items

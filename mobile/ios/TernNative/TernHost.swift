@@ -203,6 +203,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var tickObserver: CFRunLoopObserver?
     private let placeholder = TernScreen(id: 0)
     private(set) var viewport = CGSize.zero
+    /// Screens that hide the tab bar (data-native-tabs="hidden"), the
+    /// height the bar takes from the viewport, and whether it is hidden.
+    private var noTabs = Set<Int>()
+    private var tabRoom: CGFloat = 0
+    private var tabsHidden = false
     // The dev host loads the bundle off the main thread (see load).
     private var loading = false
     private var loadAgain = false
@@ -781,9 +786,39 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let bar = max(0, tb.tabBar.frame.height - view.safeAreaInsets.bottom)
         let area = CGSize(width: viewport.width, height: viewport.height - bar)
         if bar > 0, area.height > 0 {
+            tabRoom = bar
             viewport = area
             apply(TernnativeResize(Double(area.width), Double(area.height)))
         }
+    }
+
+    /// hideTabs hides the tab bar while the screen on top says so
+    /// (data-native-tabs="hidden"), sliding it out with the push, and
+    /// gives its room to the page. It comes back once a pop has finished:
+    /// UIKit doesn't show it in the middle of one.
+    private func hideTabs(_ hide: Bool, animated: Bool) {
+        guard let tb = tabBar, hide != tabsHidden else { return }
+        tabsHidden = hide
+        let set = { [weak self] in
+            guard let self, self.tabsHidden == hide else { return }
+            if #available(iOS 18.0, *) {
+                tb.setTabBarHidden(hide, animated: animated)
+            } else {
+                let bar = tb.tabBar
+                if !hide { bar.isHidden = false }
+                UIView.animate(withDuration: animated ? 0.3 : 0, animations: {
+                    bar.transform = hide ? CGAffineTransform(translationX: 0, y: bar.frame.height + 34) : .identity
+                }, completion: { _ in if self.tabsHidden == hide { bar.isHidden = hide } })
+            }
+        }
+        if !hide, let tc = currentNav.transitionCoordinator {
+            tc.animate(alongsideTransition: nil) { _ in set() }
+        } else {
+            set()
+        }
+        guard tabRoom > 0 else { return }
+        viewport.height += hide ? tabRoom : -tabRoom
+        apply(TernnativeResize(Double(viewport.width), Double(viewport.height)))
     }
 
     public func tabBarController(_ tb: UITabBarController, didSelect vc: UIViewController) {
@@ -821,6 +856,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 modules.reset()
                 screens.removeAll()
                 order.removeAll()
+                noTabs.removeAll()
                 reset = true
             case "screen":
                 guard let id = p.s, screens[id] == nil else { continue }
@@ -835,6 +871,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 stack = true
             case "close":
                 guard let id = p.s else { continue }
+                noTabs.remove(id)
                 screens.removeValue(forKey: id)
                 order.removeAll { $0 == id }
                 stack = true
@@ -859,6 +896,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 }
             case "bar":
                 if let id = p.s, let s = screens[id] { s.showBar(p.bar ?? []) }
+            case "tabbar":
+                guard let id = p.s else { continue }
+                if p.type == "hidden" { noTabs.insert(id) } else { noTabs.remove(id) }
             case "focus":
                 // A text field gets the keyboard (and VoiceOver's focus);
                 // anything else, and type a11y, VoiceOver's focus only.
@@ -903,6 +943,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if stack || reset {
             syncStack(animated: shown && !reset)
         }
+        hideTabs(topScreen.map { noTabs.contains($0.id) } ?? false, animated: shown && !reset)
         for s in screens.values { s.trapModal() }
         if !shown, !order.isEmpty {
             shown = true

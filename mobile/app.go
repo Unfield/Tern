@@ -191,6 +191,8 @@ type App struct {
 	titles    map[*html.Node]bool
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
+	tabHiders map[*html.Node]bool // elements with data-native-tabs
+	noTabs    bool                // a screen hid the tab bar, as last sent
 	// gestures are elements with data-native-swipe or
 	// data-native-contextmenu, refreshers elements that listen to
 	// refresh, and refreshOf the refresher of each scroll view's node
@@ -286,6 +288,9 @@ type screen struct {
 	h1    *html.Node
 	bar   string // the bar's items as last sent, JSON
 	items []BarItem
+	// noTabs: the screen hides the tab bar (data-native-tabs="hidden"),
+	// as last sent.
+	noTabs bool
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -349,7 +354,7 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
-		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
@@ -1085,6 +1090,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					a.bars[n] = true
+				case tabsAttr:
+					a.tabHiders[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
 				case modalAttr, popoverAttr:
@@ -1105,6 +1112,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					delete(a.bars, n)
+				case tabsAttr:
+					delete(a.tabHiders, n)
 				case swipeAttr, menuAttr:
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
@@ -1240,6 +1249,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.tabHiders, n)
 	delete(a.gestures, n)
 	delete(a.refreshers, n)
 	delete(a.live, n)

@@ -114,6 +114,9 @@ public final class TernHost {
     private final LinearLayout actions;
     private final FrameLayout content;
     private final LinearLayout tabBar;
+    /** Screens that hide the tab bar (data-native-tabs="hidden"), and whether it is hidden. */
+    private final java.util.Set<Integer> noTabs = new java.util.HashSet<>();
+    private boolean tabsHidden;
     private final View barLine, tabLine;
 
     /** The screens, by id, and their order in the stacks. */
@@ -945,8 +948,42 @@ public final class TernHost {
             if (old != null && old != top) old.setAccessibilityPaneTitle(null);
         }
         backCallback(st.size() > 1);
+        hideTabs(top != null && noTabs.contains(top.id), animated);
         keyboard();
         edges();
+    }
+
+    /**
+     * hideTabs hides the tab bar while the screen on top says so
+     * (data-native-tabs="hidden"): it slides down with the push and then
+     * leaves its room to the page, or comes back and slides up.
+     */
+    private void hideTabs(boolean hide, boolean animated) {
+        if (hide == tabsHidden || tabSpecs.isEmpty()) return;
+        tabsHidden = hide;
+        tabBar.animate().cancel();
+        float h = tabBar.getHeight() + navInset;
+        if (hide) {
+            Runnable gone = () -> {
+                if (!tabsHidden) return;
+                tabBar.setTranslationY(0);
+                tabBar.setVisibility(View.GONE);
+                tabLine.setVisibility(View.GONE);
+                keyboard();
+                edges();
+            };
+            if (animated && h > 0) tabBar.animate().translationY(h).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).withEndAction(gone).start();
+            else gone.run();
+        } else {
+            tabBar.setVisibility(View.VISIBLE);
+            tabLine.setVisibility(View.VISIBLE);
+            if (animated) {
+                tabBar.setTranslationY(px(68) + navInset);
+                tabBar.animate().translationY(0).setDuration(PUSH_MS).setInterpolator(EMPHASIZED).start();
+            } else {
+                tabBar.setTranslationY(0);
+            }
+        }
     }
 
     private void hide(TernScreen s) {
@@ -1205,7 +1242,7 @@ public final class TernHost {
         tabsKey = k.toString();
         tabSpecs = tabs;
         tabBar.removeAllViews();
-        int vis = tabs.isEmpty() ? View.GONE : View.VISIBLE;
+        int vis = tabs.isEmpty() || tabsHidden ? View.GONE : View.VISIBLE;
         tabBar.setVisibility(vis);
         tabLine.setVisibility(vis);
         for (int i = 0; i < tabs.size(); i++) {
@@ -1299,6 +1336,7 @@ public final class TernHost {
                     for (TernScreen s : screens.values()) content.removeView(s);
                     screens.clear();
                     order.clear();
+                    noTabs.clear();
                     shownScreen = null;
                     reset = true;
                     break;
@@ -1316,6 +1354,7 @@ public final class TernHost {
                 }
                 case "close":
                     if (!p.hasS) continue;
+                    noTabs.remove(p.s);
                     screens.remove(p.s);
                     order.remove(Integer.valueOf(p.s));
                     stack = true;
@@ -1356,6 +1395,12 @@ public final class TernHost {
                     }
                     break;
                 }
+                case "tabbar":
+                    if (!p.hasS) continue;
+                    if ("hidden".equals(p.type)) noTabs.add(p.s);
+                    else noTabs.remove(p.s);
+                    stack = true;
+                    break;
                 case "select": {
                     // setSelectionRange or select() on a text field.
                     TernScreen s = screens.get(p.s);

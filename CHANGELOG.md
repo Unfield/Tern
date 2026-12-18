@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: `data-native-tabs="hidden"` on an element of a page or layout hides the tab bar while that screen is on top: it slides away with the push and comes back on the way back, and the page gets its room. `examples/native-offline`'s note pages use it from a layout.
 - Tern Native: `openAuthSession(url, callbackScheme, { ephemeral })` in `@ternkit/tern/device` signs in with a page in the system's browser (OAuth, OpenID Connect) and resolves to the callback URL, or `null` when the user closes the page: `ASWebAuthenticationSession` on iOS, a Custom Tab or the default browser on Android. A built-in module, `mobile/modules/authsession`. A callback-scheme link while no sign-in waits opens its route as before.
 - Tern Native: `mobile.schemes` in tern.json, more URL schemes the app opens (`CFBundleURLTypes`, Android intent filters), such as an OAuth client's callback scheme.
 - `examples/native-offline`: signing in with a stand-in page (`go run ./signinpage`) on the About tab.

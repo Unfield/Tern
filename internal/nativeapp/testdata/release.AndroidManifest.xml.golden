@@ -18,6 +18,7 @@
     <application
         android:label="My Todos"
         android:theme="@style/TernTheme"
+        android:supportsRtl="true"
         android:icon="@mipmap/ic_launcher"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"

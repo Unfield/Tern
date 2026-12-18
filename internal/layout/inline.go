@@ -646,6 +646,30 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 	if justify {
 		extra = free / float64(gaps)
 	}
+	// Left-to-right words in a right-to-left line (a name, code) keep
+	// their order: each stretch of them moves as one block (rtl.go).
+	var segs []ltrSeg
+	var segOf []int
+	if rtl {
+		segs, segOf = ltrSegments(ln.pieces, x, justify, extra)
+	}
+	place := func(X, W float64) float64 {
+		if !rtl {
+			return X
+		}
+		for _, sg := range segs {
+			if X >= sg.x0-0.01 && X+W <= sg.x1+0.01 {
+				return 2*x0 + avail - sg.x1 + (X - sg.x0)
+			}
+		}
+		return mir(X, W)
+	}
+	pieceSeg := func(i int) int {
+		if segOf == nil {
+			return -1
+		}
+		return segOf[i]
+	}
 
 	var deco []Item
 	// fg reuses the layouter's slice: a layout draws many lines. A line
@@ -666,7 +690,9 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 		t := baseline - f.Ascent*bst.fontSize - pd[Top] - bd[Top]
 		bot := baseline + f.Descent*bst.fontSize + pd[Bottom] + bd[Bottom]
 		if rtl {
-			x0, x1 = mir(x1, 0), mir(x0, 0)
+			w := x1 - x0
+			x0 = place(x0, w)
+			x1 = x0 + w
 		}
 		if it := boxItem(bst, x0, t, x1-x0, bot-t); it.Kind != INone {
 			deco = append(deco, it)
@@ -676,18 +702,19 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 	var run Item // the text run being drawn, if hasRun
 	hasRun := false
 	runHref := ""
+	runSeg := -1
 	flush := func() {
 		if !hasRun {
 			return
 		}
-		run.X = mir(run.X, run.W)
+		run.X = place(run.X, run.W)
 		fg = append(fg, run)
 		if runHref != "" {
 			fg = append(fg, Item{Kind: ILink, X: run.X, Y: y, W: run.W, H: ln.above + ln.below, Href: runHref})
 		}
 		hasRun = false
 	}
-	for _, p := range ln.pieces {
+	for i, p := range ln.pieces {
 		switch p.kind {
 		case pOpen:
 			flush()
@@ -719,13 +746,14 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 				continue
 			}
 			f := l.face(p.st)
-			if hasRun && (run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
+			if hasRun && (pieceSeg(i) != runSeg || run.Face != f || run.Size != p.st.fontSize || run.Color != p.st.color || run.Spacing != p.st.letterSpacing || runHref != p.href || run.Deco != p.st.decoration) {
 				flush()
 			}
 			if !hasRun {
 				run = Item{Kind: IText, X: px, Y: baseline, Face: f, Size: p.st.fontSize, Color: p.st.color, Spacing: p.st.letterSpacing, Deco: p.st.decoration}
 				hasRun = true
 				runHref = p.href
+				runSeg = pieceSeg(i)
 			}
 			run.Text += p.text
 			run.W += p.w
@@ -743,9 +771,9 @@ func (l *layouter) drawLine(ln line, x, y, avail float64, st *style, open []*box
 			ty := baseline - above + m[Top]
 			saved := l.c.band
 			l.c.band = 0
-			ax := mir(px+m[Left], bw)
+			ax := px + m[Left]
 			if rtl {
-				ax = mir(px+m[Right], bw)
+				ax = place(px+m[Right], bw)
 			}
 			l.block(ab, ax, ty, avail, blockOpts{width: bw, noCollapse: true})
 			l.c.band = saved

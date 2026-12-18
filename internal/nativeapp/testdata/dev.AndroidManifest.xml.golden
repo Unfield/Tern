@@ -13,6 +13,7 @@
     <application
         android:label="Tern Dev"
         android:theme="@style/TernTheme"
+        android:supportsRtl="true"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">

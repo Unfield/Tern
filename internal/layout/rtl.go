@@ -1,6 +1,9 @@
 package layout
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Right-to-left layout. direction: rtl (or the dir attribute) is
 // inherited; a right-to-left box lays out its lines, flex rows and grid
@@ -137,4 +140,78 @@ func expandAll(ds []decl) []decl {
 		}
 	}
 	return out
+}
+
+// ltrSeg is a stretch of a right-to-left line, from x0 to x1 as laid out
+// left to right, that holds left-to-right text and stays in that order.
+type ltrSeg struct{ x0, x1 float64 }
+
+// ltrSegments finds a line's left-to-right stretches: from a piece of
+// left-to-right text to the last one before right-to-left text, with
+// what is neutral between them (spaces, punctuation, inline boxes). It
+// returns the stretches and, for each piece, its stretch or -1. This is
+// the part of the Unicode bidirectional algorithm a line needs when its
+// runs are drawn one by one; the order within a run is the host's.
+func ltrSegments(ps []piece, x float64, justify bool, extra float64) ([]ltrSeg, []int) {
+	of := make([]int, len(ps))
+	for i := range of {
+		of[i] = -1
+	}
+	var segs []ltrSeg
+	first, last := -1, -1 // the open stretch's pieces
+	var start, end float64
+	closeSeg := func() {
+		if first < 0 {
+			return
+		}
+		for k := first; k <= last; k++ {
+			of[k] = len(segs)
+		}
+		segs = append(segs, ltrSeg{start, end})
+		first, last = -1, -1
+	}
+	px := x
+	for i, p := range ps {
+		w := p.w
+		if (p.kind == pText || p.kind == pSpace) && p.hide {
+			w = 0
+		}
+		d := 0
+		if p.kind == pText && !p.hide {
+			d = strongDir(p.text)
+		}
+		switch d {
+		case 1:
+			if first < 0 {
+				first, start = i, px
+			}
+			last, end = i, px+w
+		case -1:
+			closeSeg()
+		}
+		px += w
+		if p.kind == pSpace && justify && !p.hide {
+			px += extra
+		}
+	}
+	closeSeg()
+	if len(segs) == 0 {
+		return nil, nil
+	}
+	return segs, of
+}
+
+// strongDir is 1 when text's first strong character is written left to
+// right, -1 when right to left, 0 when it has none. Digits count as left
+// to right here.
+func strongDir(text string) int {
+	for _, r := range text {
+		switch {
+		case unicode.In(r, unicode.Hebrew, unicode.Arabic, unicode.Syriac, unicode.Thaana, unicode.Nko):
+			return -1
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			return 1
+		}
+	}
+	return 0
 }

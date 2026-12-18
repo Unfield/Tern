@@ -185,8 +185,10 @@ public final class TernHost {
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titleView.setAccessibilityHeading(true);
+        // At the bar's start in either direction, whatever the title's language.
+        titleView.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
-        tp.leftMargin = px(12);
+        tp.setMarginStart(px(12));
         bar.addView(titleView, tp);
         actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -402,8 +404,6 @@ public final class TernHost {
         if (verbose) log.log(String.format(Locale.US, "scheme %s: %.2f ms, %d patches; go %s", dark ? "dark" : "light", ms(t0), n, Ternnative.stats()));
     }
 
-    /** useScheme shows the bars, the status bar and the controls in the
-     * scheme the app is laid out in. */
     /** rtl: the app is right to left (a dir patch). */
     private boolean rtl;
 
@@ -416,6 +416,8 @@ public final class TernHost {
         if (r == rtl) return;
         rtl = r;
         activity.getWindow().getDecorView().setLayoutDirection(r ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        // The back arrow points the way screens go back.
+        backButton.setScaleX(r ? -1 : 1);
     }
 
     /** side is 1, or -1 in a right-to-left app: the direction screens move in. */
@@ -423,6 +425,8 @@ public final class TernHost {
         return rtl ? -1 : 1;
     }
 
+    /** useScheme shows the bars, the status bar and the controls in the
+     * scheme the app is laid out in. */
     private void useScheme(String scheme) {
         boolean dark = "dark".equals(scheme);
         if (dark == appDark) return;
@@ -955,7 +959,7 @@ public final class TernHost {
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, largeBar ? 600 : 500, false));
         followTitle(top);
         backButton.setVisibility(depth > 1 ? View.VISIBLE : View.GONE);
-        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).leftMargin = depth > 1 ? px(4) : px(12);
+        ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMarginStart(depth > 1 ? px(4) : px(12));
         String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
         if (key.equals(shownBar)) return;
         shownBar = key;

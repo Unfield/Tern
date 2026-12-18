@@ -77,23 +77,34 @@ Left from this step:
 - `animate:flip` runs when the keyed list's order or membership changed in that update; a row that moves because something above it changed size jumps.
 - During a `slide` intro, siblings that move without their own animation follow the slide's progress, an approximation of the browser's per-frame layout.
 - Reduce Motion was checked in Go's tests, not on a device with the setting on.
-- `@keyframes` animations other than an infinite rotation still don't run (`Progress`'s indeterminate bar stands still).
+- `@keyframes` animations other than an infinite rotation still don't run (`Progress`'s indeterminate bar stands still). Done in step 4.
 - Sticky `bottom`, `left` and `right` don't stick.
 - Fonts: WOFF, WOFF2 and CFF-outline fonts, `unicode-range` and remote fonts aren't loaded; a variable font is used at one weight. `tern native dev` inlines fonts too, but was only checked in tests; the release builds were checked on both platforms.
 - Boxes: `inset` shadows, repeating and conic gradients, more than one gradient layer, outline styles other than solid; Android has no skew for views.
 - SVG: `textPath`, per-character positions, `letter-spacing` in SVG text, gradient strokes, `gradientTransform`, patterns, clip paths, masks, markers and dashes. A change to a `<symbol>` doesn't redraw the drawings that use it until they change.
-- Tern UI's charts are laid out at their default width and scaled to fit, because `bind:clientWidth` isn't measured natively.
+- Tern UI's charts are laid out at their default width and scaled to fit, because `bind:clientWidth` isn't measured natively. Done in step 4.
 
-## 4. Platform gaps
+## 4. Platform gaps (done)
 
-| Work | Why | Size |
-|---|---|---|
-| Passkeys | No WebAuthn natively, so passkey sign-in doesn't work. | M |
-| Sharing files | `navigator.share` shares text and URLs but not files. | S |
-| Missing controls | `<select multiple>` and `<input type="color">`. | S |
-| Right-to-left layout | Arabic and Hebrew apps can't be laid out. | L |
-| Accessibility | Landmark navigation with the rotor, and names from `aria-labelledby` that follow the named element. | S |
-| Secure storage on Android | Survives a reinstall like the iOS Keychain does, or documents clearly that it doesn't. | S |
+Done in the release after step 3:
+
+| Work | What was done |
+|---|---|
+| Passkeys | `navigator.credentials.create` and `get` with `publicKey`: AuthenticationServices on iOS, the platform's Credential Manager on Android 14 and later. kit serves `webcredentials` and `get_login_creds` in the app-link files, the iOS build adds `webcredentials:` domains, and the accounts package accepts the Android app's origin. Tern UI's `Passkeys` and `SignIn` work unchanged. |
+| Sharing files | `navigator.share` with `files`, `navigator.canShare`. |
+| Missing controls | `<select multiple>` and `<input type="color">`. |
+| Right-to-left layout | `dir` and `direction` in the layout engine (text, inline flow, flex, grid, logical properties); the direction from the phone's language, `mobile.dir` or `<html dir>`; mirrored navigation and back gestures. |
+| Accessibility | Landmarks for VoiceOver's rotor (container titles on Android 14 and later); `aria-labelledby` and `aria-describedby` follow the named element. |
+| Secure storage on Android | Kept as it is: values don't survive a reinstall, because the Keystore key that encrypts them never leaves the phone; values a backup restored are removed. Documented in [Native modules](modules.md). |
+| Leftovers | `@keyframes` of opacity and transforms; measured `bind:clientWidth` and the other size bindings; `selectionStart`/`selectionEnd`; a deep link opens in its tab. |
+
+Left from this step:
+
+- Passkeys were not made or used end to end: that needs a build signed for an App ID with Associated Domains, a public HTTPS domain serving the two files, and on Android a signed APK whose fingerprint the domain lists. What was checked: the JSON both ways (vitest), the served files and origins (Go tests), that both hosts compile, and the app on the simulator and emulator. No conditional mediation (autofill), no extensions (`prf`, `largeBlob`), nothing below Android 14 (the host doesn't bundle `androidx.credentials`).
+- TalkBack has no landmark navigation; Android 14 and later read the container title.
+- Right to left: tables, `float`, the start position of horizontal scroll views, and the static position of absolutely positioned boxes still lay out from the left. Left-to-right words in a right-to-left line keep their order, but `<bdi>`, `unicode-bidi` and right-to-left phrases in a left-to-right line rely on the platform's ordering within one run.
+- `@keyframes` animate `opacity` and transforms only; other properties (colors, sizes) jump to their end. More than 8 iterations of an `alternate` finite animation are baked as 8.
+- Landmarks, `<select multiple>`, the color picker and the share sheet with files were checked in Go's tests and on the simulator and emulator where noted in the pages, not with VoiceOver or TalkBack turned on.
 
 ## 5. Proof
 

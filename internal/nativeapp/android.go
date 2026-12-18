@@ -644,7 +644,7 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	for _, e := range manifest {
 		fmt.Fprintf(&b, "    %s\n", strings.TrimSpace(e))
 	}
-	fmt.Fprintf(&b, "    <application\n        android:label=\"%s\"\n        android:theme=\"@style/TernTheme\"\n", x(c.Name))
+	fmt.Fprintf(&b, "    <application\n        android:label=\"%s\"\n        android:theme=\"@style/TernTheme\"\n        android:supportsRtl=\"true\"\n", x(c.Name))
 	if icon {
 		b.WriteString("        android:icon=\"@mipmap/ic_launcher\"\n")
 	}

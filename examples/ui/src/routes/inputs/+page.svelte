@@ -37,6 +37,19 @@
 	];
 	let language = $state<string | null>(null);
 
+	// Plain HTML controls: native ones in the app (docs/native/controls.md).
+	let teams = $state<string[]>(['web']);
+	let accent = $state('#0f766e');
+	const csv = () => new File([`team\n${teams.join('\n')}\n`], 'teams.csv', { type: 'text/csv' });
+	const canShareFiles = typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [new File([''], 'x.csv', { type: 'text/csv' })] });
+	async function shareCSV() {
+		try {
+			await navigator.share({ files: [csv()], title: 'Teams' });
+		} catch (e) {
+			if ((e as Error).name !== 'AbortError') toast.error('Sharing failed');
+		}
+	}
+
 	let people = $state<Option[]>([]);
 	let owner = $state<string | null>(null);
 	async function search(q: string) {
@@ -235,6 +248,27 @@
 		<Input id="standalone" style="max-width: 14rem" />
 	</div>
 	<p data-testid="text">Code: {code || 'none'} · password length {password.length}</p>
+</section>
+
+<section aria-labelledby="html">
+	<h2 id="html">HTML controls</h2>
+	<div class="grid">
+		<Field label="Teams">
+			<select multiple bind:value={teams} data-testid="teams">
+				<option value="web">Web</option>
+				<option value="ios">iOS</option>
+				<option value="android">Android</option>
+				<option value="ops">Operations</option>
+			</select>
+		</Field>
+		<Field label="Accent color">
+			<input type="color" bind:value={accent} data-testid="accent" />
+		</Field>
+	</div>
+	<div class="row">
+		<Button variant="secondary" onclick={shareCSV} disabled={!canShareFiles}>Share as CSV</Button>
+	</div>
+	<p data-testid="html">Teams: {teams.join(', ') || 'none'} · accent {accent}</p>
 </section>
 
 <section aria-labelledby="command">

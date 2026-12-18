@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -94,5 +95,28 @@ func TestRTLText(t *testing.T) {
 	rs := runs(lay(`<p dir="rtl">אחת <b>שתיים</b></p>`))
 	if len(rs) != 2 || rs[0].X <= rs[1].X || rs[0].Text != "אחת " {
 		t.Errorf("runs %+v", rs)
+	}
+	// Left-to-right words keep their order in a right-to-left line, as
+	// one block: "see <code>x</code> here" reads left to right, at the
+	// right, and the Hebrew word before them is right of them.
+	rs = runs(lay(`<p dir="rtl">ראה see <code>dir</code> here</p>`))
+	byText := map[string]Draw{}
+	for _, r := range rs {
+		byText[strings.TrimSpace(r.Text)] = r
+	}
+	he, see, code, here := byText["ראה"], byText["see"], byText["dir"], byText["here"]
+	if see.Text == "" || code.Text == "" || here.Text == "" || he.Text == "" {
+		t.Fatalf("runs %+v", rs)
+	}
+	if !(see.X < code.X && code.X < here.X && here.X < he.X) {
+		t.Errorf("mixed line out of order: %+v", rs)
+	}
+	if he.X+he.W < 299 {
+		t.Errorf("the line doesn't start at the right: %+v", he)
+	}
+	// An English paragraph in a right-to-left box reads left to right.
+	rs = runs(lay(`<p dir="rtl">a <b>b</b> c</p>`))
+	if len(rs) != 3 || !(rs[0].X < rs[1].X && rs[1].X < rs[2].X) || rs[2].X+rs[2].W < 299 {
+		t.Errorf("English in rtl: %+v", rs)
 	}
 }

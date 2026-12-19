@@ -35,6 +35,9 @@ type Home struct {
 	Types      []Sample   `json:"types"`
 	Validation Sample     `json:"validation"`
 	Benchmarks []Scenario `json:"benchmarks"`
+	// Release is the latest released version, such as "1.46", from
+	// CHANGELOG.md: the hero's badge, never behind the last release.
+	Release string `json:"release"`
 }
 
 const loadGo = `package post
@@ -119,7 +122,34 @@ func Load(ctx *kit.Ctx) (Home, error) {
 		return h, err
 	}
 	h.Benchmarks = benchmarks(b)
+	cl, err := os.ReadFile(filepath.Join(docs.Root, "CHANGELOG.md"))
+	if err != nil {
+		return h, err
+	}
+	h.Release = release(cl)
 	return h, nil
+}
+
+// release is the first released version heading of a Keep a Changelog
+// file ("## [1.46.0] - 2026-12-18"), as major.minor: "1.46".
+func release(changelog []byte) string {
+	sc := bufio.NewScanner(bytes.NewReader(changelog))
+	for sc.Scan() {
+		line := sc.Text()
+		if !strings.HasPrefix(line, "## [") {
+			continue
+		}
+		v, _, ok := strings.Cut(strings.TrimPrefix(line, "## ["), "]")
+		parts := strings.Split(v, ".")
+		if !ok || len(parts) != 3 {
+			continue // [Unreleased]
+		}
+		if _, err := strconv.Atoi(parts[0]); err != nil {
+			continue
+		}
+		return parts[0] + "." + parts[1]
+	}
+	return ""
 }
 
 // benchmarks reads the "Compared with SvelteKit" table of

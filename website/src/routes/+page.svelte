@@ -78,7 +78,7 @@
 	<div class="backdrop" aria-hidden="true"></div>
 	<div class="container hero-inner">
 		<a class="announce" href="/docs/native">
-			<span class="pill">New in 1.33</span>
+			{#if data.release}<span class="pill">v{data.release}</span>{/if}
 			<span class="long">Tern Native: your Svelte app on iOS and Android, without a web view</span>
 			<span class="short">Tern Native for iOS and Android</span>
 			<Icon name="arrow-right" size={14} />

@@ -145,6 +145,7 @@ export const builtin: Record<string, string> = {
 	"tern.ui.chat.failed": "Not sent",
 	"tern.ui.chat.hint": "Enter sends, Shift+Enter starts a new line.",
 	"tern.ui.chat.inReplyTo": "In reply to {name}",
+	"tern.ui.chat.inReplyToMine": "In reply to your message",
 	"tern.ui.chat.label": "Messages",
 	"tern.ui.chat.latest": "Latest messages",
 	"tern.ui.chat.loadingNewer": "Loading later messages…",

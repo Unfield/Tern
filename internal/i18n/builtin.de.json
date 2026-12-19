@@ -142,6 +142,7 @@
 	"tern.ui.chat.failed": "Nicht gesendet",
 	"tern.ui.chat.hint": "Enter sendet, Umschalt+Enter beginnt eine neue Zeile.",
 	"tern.ui.chat.inReplyTo": "Antwort auf {name}",
+	"tern.ui.chat.inReplyToMine": "Antwort auf deine Nachricht",
 	"tern.ui.chat.label": "Nachrichten",
 	"tern.ui.chat.latest": "Neueste Nachrichten",
 	"tern.ui.chat.loadingNewer": "Neuere Nachrichten werden geladen…",

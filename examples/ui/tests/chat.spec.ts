@@ -122,6 +122,16 @@ test('a reply’s quote jumps to the original', async ({ page }) => {
 	await expect(thread(page).locator('.flash').locator('[tabindex="-1"]')).toBeFocused();
 });
 
+test('a reply to my own message is read out as one, not as “You”', async ({ page }) => {
+	await page.goto('/chat');
+	const composer = page.getByRole('textbox', { name: 'Message' });
+	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
+	await page.getByRole('menuitem', { name: 'Reply' }).click();
+	await composer.fill('And on the latency.');
+	await composer.press('Enter');
+	await expect(thread(page).getByRole('button', { name: /^In reply to your message: .*keep an eye on the error rate/ })).toBeVisible();
+});
+
 test('reply, react, edit and delete from a message’s menu', async ({ page }) => {
 	await page.goto('/chat');
 	const list = thread(page);

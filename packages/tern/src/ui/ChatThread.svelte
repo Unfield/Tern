@@ -296,9 +296,10 @@
 						<div class="stack" id="{uid}-m-{m.id}" tabindex="-1">
 							{#if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
 							{#if q && !m.deleted}
-								{@const who = q.author ? (me !== undefined && q.author.id === me ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
+								{@const ownQuote = !!q.author && me !== undefined && q.author.id === me}
+								{@const who = q.author ? (ownQuote ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
 								<button type="button" class="quote" aria-describedby="{uid}-show" onclick={() => scrollToMessage(q.id, { focus: true })}>
-									<span class="tern-sr-only">{tb('tern.ui.chat.inReplyTo', { name: who })}: </span>
+									<span class="tern-sr-only">{ownQuote ? tb('tern.ui.chat.inReplyToMine') : tb('tern.ui.chat.inReplyTo', { name: who })}: </span>
 									<span class="qauthor" aria-hidden="true">{who}</span>
 									{#if q.deleted}<span class="qtext">{tb('tern.ui.chat.deleted')}</span>{:else if q.text}<span class="qtext">{q.text}</span>{/if}
 								</button>

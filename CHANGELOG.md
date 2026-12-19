@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tern UI: a reply quoting your own message is read out as "In reply to your message" (German: "Antwort auf deine Nachricht"), from the new key `tern.ui.chat.inReplyToMine`, instead of "In reply to You".
+
 ## [1.49.0] - 2026-12-19
 
 ### Added

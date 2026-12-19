@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,6 +34,29 @@ func (g *generator) loadLocales() error {
 	return nil
 }
 
+// builtinLocales maps each app locale for which Tern ships its own texts
+// in another language than English to that language's locale ("de-AT" to
+// "de"), and writes those texts to .tern/generated/builtin/<locale>.json.
+// English is always in the client runtime; the others are loaded with
+// the app's own messages for a locale, so a page only downloads the
+// languages it shows.
+func (g *generator) builtinLocales() map[string]string {
+	out := map[string]string{}
+	for _, l := range g.locales.Locales {
+		b := i18n.BuiltinLocale(l)
+		if b == "" || b == "en" {
+			continue
+		}
+		out[l] = b
+		raw, err := json.MarshalIndent(i18n.Builtins[b], "", "\t")
+		if err != nil {
+			panic(err)
+		}
+		g.files[GenDir+"/generated/builtin/"+b+".json"] = append(raw, '\n')
+	}
+	return out
+}
+
 // i18nClient returns the client manifest's i18n export.
 func (g *generator) i18nClient() string {
 	if g.locales == nil {
@@ -43,7 +67,15 @@ func (g *generator) i18nClient() string {
 	for _, l := range g.locales.Locales {
 		fmt.Fprintf(&b, "\t\t%q: () => import(%q),\n", l, "../../"+LocalesDir+"/"+l+".json")
 	}
-	b.WriteString("\t}\n};\n")
+	b.WriteString("\t}")
+	if builtins := g.builtinLocales(); len(builtins) > 0 {
+		b.WriteString(",\n\tbuiltin: {\n")
+		for _, l := range sortedKeys(builtins) {
+			fmt.Fprintf(&b, "\t\t%q: () => import(%q),\n", l, "./builtin/"+builtins[l]+".json")
+		}
+		b.WriteString("\t}")
+	}
+	b.WriteString("\n};\n")
 	return b.String()
 }
 
@@ -58,7 +90,23 @@ func (g *generator) i18nServer() (imports, config string) {
 		fmt.Fprintf(&imp, "import L%d from %q;\n", i, "../../"+LocalesDir+"/"+l+".json")
 		fmt.Fprintf(&cfg, "%q: L%d, ", l, i)
 	}
-	cfg.WriteString("} }")
+	cfg.WriteString("}")
+	if builtins := g.builtinLocales(); len(builtins) > 0 {
+		names := map[string]string{}
+		for _, b := range builtins {
+			names[b] = ""
+		}
+		for i, b := range sortedKeys(names) {
+			names[b] = fmt.Sprintf("B%d", i)
+			fmt.Fprintf(&imp, "import B%d from %q;\n", i, "./builtin/"+b+".json")
+		}
+		cfg.WriteString(", builtinMessages: { ")
+		for _, l := range sortedKeys(builtins) {
+			fmt.Fprintf(&cfg, "%q: %s, ", l, names[builtins[l]])
+		}
+		cfg.WriteString("}")
+	}
+	cfg.WriteString(" }")
 	return imp.String(), cfg.String()
 }
 

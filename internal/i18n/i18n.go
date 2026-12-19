@@ -119,15 +119,21 @@ func (c *Catalog) Keys() []string {
 	return keys
 }
 
-// Missing returns, for each other locale, the default locale's keys it lacks.
+// Missing returns, for each other locale, the default locale's keys it
+// lacks. Tern's own texts (tern.*) that Tern translates into the locale
+// aren't missing.
 func (c *Catalog) Missing() map[string][]string {
 	out := map[string][]string{}
 	for _, l := range c.Locales {
 		if l == c.Default {
 			continue
 		}
+		builtin := builtinFor(l)
 		for _, k := range c.Keys() {
-			if _, ok := c.messages[l][k]; !ok {
+			if _, ok := c.messages[l][k]; ok {
+				continue
+			}
+			if _, ok := builtin[k]; !ok {
 				out[l] = append(out[l], k)
 			}
 		}

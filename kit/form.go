@@ -129,7 +129,7 @@ func checkForm(c *Ctx, fields []formrules.Field, form url.Values) map[string]str
 	}
 	errs := map[string]string{}
 	for _, f := range fields {
-		if m := formrules.Check(f, form[f.Name], form.Get, func(n string) string { return labels[n] }, c.tb); m != "" {
+		if m := formrules.Check(f, form[f.Name], form.Get, func(n string) string { return labels[n] }, c.lang(), c.tb); m != "" {
 			errs[f.Name] = m
 		}
 	}

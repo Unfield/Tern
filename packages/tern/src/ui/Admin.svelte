@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tb } from '../runtime/i18n.svelte.js';
+	import { lowerLabel, tb } from '../runtime/i18n.svelte.js';
 	import { enhance } from '../runtime/forms.js';
 	import Alert from './Alert.svelte';
 	import AlertDialog from './AlertDialog.svelte';
@@ -30,7 +30,7 @@
 	const res = $derived(data.resource);
 	const list = $derived(data.list);
 	const record = $derived(data.record);
-	const lower = (s: string) => s.toLowerCase();
+	const lower = lowerLabel;
 	const yes = $derived(tb('tern.admin.yes'));
 	const no = $derived(tb('tern.admin.no'));
 

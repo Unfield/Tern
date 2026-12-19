@@ -15,6 +15,13 @@ export interface I18nConfig {
 	load?: Record<string, () => Promise<{ default: Nested }>>;
 	/** Server: every locale's messages, eagerly imported. */
 	messages?: Record<string, Nested>;
+	/**
+	 * Client: lazy loaders of Tern's own texts in a locale's language, for
+	 * locales Tern translates (English is built in). The app's messages win.
+	 */
+	builtin?: Record<string, () => Promise<{ default: Flat }>>;
+	/** Server: the same texts, eagerly imported. */
+	builtinMessages?: Record<string, Flat>;
 }
 
 class I18nState {
@@ -40,7 +47,7 @@ function flatten(tree: Nested, prefix = '', out: Flat = {}): Flat {
 export function configureI18n(c: I18nConfig | null) {
 	config = c;
 	if (c?.messages) {
-		for (const [l, m] of Object.entries(c.messages)) loaded.set(l, flatten(m));
+		for (const [l, m] of Object.entries(c.messages)) loaded.set(l, { ...c.builtinMessages?.[l], ...flatten(m) });
 	}
 }
 
@@ -49,7 +56,9 @@ async function messagesFor(locale: string): Promise<Flat> {
 	if (hit) return hit;
 	const loader = config?.load?.[locale];
 	if (!loader) return {};
-	const flat = flatten((await loader()).default);
+	const builtin = config?.builtin?.[locale];
+	const [own, tern] = await Promise.all([loader(), builtin?.()]);
+	const flat = { ...tern?.default, ...flatten(own.default) };
 	loaded.set(locale, flat);
 	return flat;
 }
@@ -118,11 +127,22 @@ export function t(key: MessageKey, params?: Record<string, unknown>): string {
 /**
  * Translates one of Tern's own texts, such as Tern UI's labels and the
  * validation messages: the app's message for key in src/locales if it has
- * one, else Tern's English. Their keys start with "tern.".
+ * one, else Tern's own translation for the locale (German is built in),
+ * else Tern's English. Their keys start with "tern.".
  */
 export function tb(key: string, params?: Record<string, unknown>): string {
 	const message = state.messages[key] ?? state.fallback[key] ?? builtin[key] ?? key;
 	return format(state.locale || config?.defaultLocale || 'en', message, params);
+}
+
+/**
+ * Lowercases a label for use inside a sentence, as in {fieldLower} of the
+ * validation messages, except in German, which capitalizes nouns. Matches
+ * i18n.Lower in Go.
+ */
+export function lowerLabel(s: string): string {
+	const lang = (state.locale || config?.defaultLocale || '').toLowerCase().split(/[-_]/)[0];
+	return lang === 'de' || lang === 'lb' ? s : s.toLowerCase();
 }
 
 /** The current locale and the ones the app supports. */

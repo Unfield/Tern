@@ -368,8 +368,9 @@ var (
 
 // Check returns why the posted values of f are invalid, or "". values are
 // the field's posted values; other returns another field's first value,
-// for same=. t translates Tern's texts (i18n.Catalog.TB); nil uses English.
-func Check(f Field, values []string, other func(name string) string, labelOf func(name string) string, t func(key string, params map[string]any) string) string {
+// for same=. locale is the request's, for i18n.Lower; t translates Tern's
+// texts (i18n.Catalog.TB); nil uses English.
+func Check(f Field, values []string, other func(name string) string, labelOf func(name string) string, locale string, t func(key string, params map[string]any) string) string {
 	if t == nil {
 		var none *i18n.Catalog
 		t = func(key string, params map[string]any) string { return none.TB("en", key, params) }
@@ -382,7 +383,7 @@ func Check(f Field, values []string, other func(name string) string, labelOf fun
 			params = map[string]any{}
 		}
 		params["field"] = f.Label
-		params["fieldLower"] = strings.ToLower(f.Label)
+		params["fieldLower"] = i18n.Lower(locale, f.Label)
 		return t("tern.validate."+key, params)
 	}
 	var list []string
@@ -493,7 +494,7 @@ func Check(f Field, values []string, other func(name string) string, labelOf fun
 			}
 		case "same":
 			if other(r.Arg) != v {
-				return msg("same", map[string]any{"otherLower": strings.ToLower(labelOf(r.Arg))})
+				return msg("same", map[string]any{"otherLower": i18n.Lower(locale, labelOf(r.Arg))})
 			}
 		}
 	}

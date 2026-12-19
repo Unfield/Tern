@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.49.2] - 2026-12-19
+
 ### Fixed
 
 - On a client navigation, loads, actions and hooks see the page's URL: `ctx.URL()` and `ctx.Request.URL` no longer end in `/__data.json`, so a redirect built from the URL lands on the page instead of its raw data.
@@ -1189,7 +1191,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.2...HEAD
+[1.49.2]: https://github.com/Unfield/Tern/releases/tag/v1.49.2
 [1.49.1]: https://github.com/Unfield/Tern/releases/tag/v1.49.1
 [1.49.0]: https://github.com/Unfield/Tern/releases/tag/v1.49.0
 [1.48.1]: https://github.com/Unfield/Tern/releases/tag/v1.48.1

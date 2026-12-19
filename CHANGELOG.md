@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern UI: `ChatThread` takes `bind:draft` for the composer's text and `oninput(text)`, which `Composer` takes too. It is called when the user changes the text (typing, a picked suggestion), not when the app sets it, so a chat can send its own "is typing".
+
 ## [1.48.1] - 2026-12-19
 
 ### Fixed

@@ -143,7 +143,11 @@ A thread loads older messages as the reader scrolls up, and the messages around 
 />
 ```
 
-A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the actions button with a snippet of your own, `menu` changes its items, and `addReaction` replaces the add-reaction button, such as with an emoji picker.
+A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the actions button with a snippet of your own, `menu` changes its items, and `addReaction` replaces the add-reaction button, such as with an emoji picker. `bind:draft` holds the composer's text, to keep a draft per room or fill it in. `oninput(text)` is called each time the user changes that text, and not when your code sets it, so it can send your own "is typing":
+
+```svelte
+<ChatThread {messages} me={me.id} bind:draft={drafts[room]} oninput={(text) => typingNotice(room, text !== '')} onsend={send} />
+```
 
 `Composer` is the thread's field, and works alone. A trigger says what a character suggests, how a suggestion looks and what it inserts:
 

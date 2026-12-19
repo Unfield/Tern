@@ -1,27 +1,32 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
+	import { native } from '../device/index.js';
 	import Avatar from './Avatar.svelte';
-	import Textarea from './Textarea.svelte';
-	import { chatItems, relativeDay, type ChatID, type ChatMessage } from './chat.js';
+	import Composer from './Composer.svelte';
+	import MenuList from './MenuList.svelte';
+	import VirtualList from './VirtualList.svelte';
+	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
+	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
+	import type { MenuItem } from './menu.js';
 	import { toTime } from './time.js';
 
 	type Props = {
-		/** The messages, oldest first. Add new ones at the end, from a socket or a stream. */
+		/** The messages, oldest first. Add new ones at the end, from a socket or a stream; older ones at the start. */
 		messages: ChatMessage[];
 		/** The id of the user reading: their messages are on the end side. */
 		me?: ChatID;
 		/** Names the conversation for screen readers. */
 		label?: string;
-		/** Sends what was typed. The composer is shown when it is set; a rejected Promise puts the text back. */
-		onsend?: (text: string) => unknown;
+		/** Sends what was typed, with the message it replies to and attached files. The composer is shown when it is set; a rejected Promise puts the text back. */
+		onsend?: (text: string, context: ChatSend) => unknown;
 		placeholder?: string;
 		/** Turns the composer off, such as while offline. */
 		disabled?: boolean;
-		/** A line under the messages, such as "Ada is typing…". */
-		typing?: string;
+		/** Who is typing: names, or a line of your own such as "Ada is typing…". */
+		typing?: string | string[];
 		/** A message's content; its text by default. */
 		message?: Snippet<[ChatMessage]>;
 		/** Minutes between messages of one author that start a new group. */
@@ -29,19 +34,101 @@
 		locale?: string;
 		/** A 12-hour clock for the times; the locale's by default. */
 		hour12?: boolean;
+		/** How far others have read: their avatars show under the last message they read. */
+		reads?: ChatRead[];
+		/** Toggles my reaction on a message. Shows the reactions as buttons, and React in the message's menu. */
+		onreact?: (message: ChatMessage, key: string) => unknown;
+		/** The reactions offered by the add button and the menu. */
+		quickReactions?: string[];
+		/** Replaces the add-reaction button, such as with an emoji picker; call react with the chosen key. */
+		addReaction?: Snippet<[ChatMessage, (key: string) => void]>;
+		/** Saves an edit of my message. Shows Edit in my messages' menus; the composer then edits. */
+		onedit?: (message: ChatMessage, text: string) => unknown;
+		/** Deletes my message. Shows Delete in my messages' menus. */
+		ondelete?: (message: ChatMessage) => unknown;
+		/** Replaces each message's actions button and menu. */
+		actions?: Snippet<[ChatMessage]>;
+		/** Changes a message's menu items: add to or remove from the ones given. */
+		menu?: (message: ChatMessage, items: MenuItem[]) => MenuItem[];
+		/** Loads earlier messages when the reader scrolls near the top; prepend them to messages. Their place on screen stays. */
+		onloadolder?: () => unknown;
+		/** Whether there are earlier messages to load; true while onloadolder is set. */
+		hasOlder?: boolean;
+		/** Loads later messages near the bottom, after a jump into the past left newer ones out. */
+		onloadnewer?: () => unknown;
+		/** Whether later messages are left out, such as after a jump: the thread then doesn't follow new ones. */
+		hasNewer?: boolean;
+		/** Loads the messages around one that isn't loaded, for scrollToMessage and reply quotes. */
+		onjump?: (id: ChatID) => unknown;
+		/** Loads the newest messages again, for the "Latest messages" button after a jump. */
+		onlatest?: () => unknown;
+		/** The message being replied to; bind it. Reply in a message's menu sets it. */
+		replyingTo?: ChatMessage | null;
+		/** My message being edited; bind it. Edit in its menu sets it. */
+		editing?: ChatMessage | null;
+		/** The composer's suggestions, such as @ for people (see Composer). */
+		triggers?: ComposerTrigger[];
+		/** Shows the composer's attach button; return false to refuse the files. */
+		onattach?: (files: File[]) => unknown;
+		/** File types the attach button offers. */
+		accept?: string;
+		/** What Enter does in the composer. */
+		enter?: EnterMode;
 		class?: string;
 	};
-	let { messages, me, label, onsend, placeholder, disabled = false, typing, message: messageSnippet, gap = 5, locale, hour12, class: klass = '' }: Props = $props();
+	let {
+		messages,
+		me,
+		label,
+		onsend,
+		placeholder,
+		disabled = false,
+		typing,
+		message: messageSnippet,
+		gap = 5,
+		locale,
+		hour12,
+		reads,
+		onreact,
+		quickReactions = ['👍', '❤️', '😂', '🎉', '😮', '😢'],
+		addReaction,
+		onedit,
+		ondelete,
+		actions,
+		menu,
+		onloadolder,
+		hasOlder,
+		onloadnewer,
+		hasNewer = false,
+		onjump,
+		onlatest,
+		replyingTo = $bindable(null),
+		editing = $bindable(null),
+		triggers,
+		onattach,
+		accept,
+		enter,
+		class: klass = ''
+	}: Props = $props();
 
 	const uid = $props.id();
 	const items = $derived(chatItems(messages, me, gap));
-	let scroller = $state<HTMLDivElement>();
+	const byId = $derived(new Map(messages.map((m) => [m.id, m])));
+	const readers = $derived(readsByMessage(reads, me));
+	let list = $state<{ scrollToEnd(): void; scrollToKey(key: unknown, align?: 'start' | 'center' | 'end' | 'nearest'): boolean }>();
+	let atEnd = $state(true);
 	let draft = $state('');
-	// Whether the reader is at the newest message; new ones scroll into view only then.
-	let stuck = true;
 	let unseen = $state(0);
 	let lastKey = '';
+	let loadingOlder = $state(false);
+	let loadingNewer = $state(false);
+	let flash = $state<ChatID | null>(null);
+	let jumping = $state(false);
+	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	// New messages from others, for screen readers: the list itself only shows what is in view.
+	let heard = $state<{ key: string; text: string }[]>([]);
 
+	const older = $derived(hasOlder ?? !!onloadolder);
 	const timeOf = (m: ChatMessage) => {
 		const d = new Date(toTime(m.at));
 		return formatTime(d.getHours() * 60 + d.getMinutes(), locale, hour12);
@@ -50,129 +137,289 @@
 		const r = relativeDay(day, Date.now());
 		return r ? tb(`tern.ui.chat.${r}`) : format(day, locale, { weekday: 'long', month: 'long', day: 'numeric' });
 	};
+	const mine = (m: ChatMessage) => me !== undefined && m.author.id === me;
+	const nameOf = (m: ChatMessage) => (mine(m) ? tb('tern.ui.chat.you') : m.author.name);
+	const actionsLabel = (m: ChatMessage) => (mine(m) ? tb('tern.ui.chat.actionsMine') : tb('tern.ui.chat.actions', { name: m.author.name }));
+	const typingLine = $derived.by(() => {
+		if (!typing) return '';
+		if (typeof typing === 'string') return typing;
+		const t = typingText(typing);
+		return t ? tb(`tern.ui.chat.${t.key}`, t.params) : '';
+	});
 
-	function toEnd() {
-		if (scroller) scroller.scrollTop = scroller.scrollHeight;
+	/** Scrolls to the newest message. */
+	export function scrollToEnd() {
+		list?.scrollToEnd();
 		unseen = 0;
-		stuck = true;
 	}
 
+	/**
+	 * Scrolls to a message and highlights it for a moment. One that isn't
+	 * loaded is loaded with onjump first. False when it can't be found.
+	 */
+	export async function scrollToMessage(id: ChatID, options: { highlight?: boolean; focus?: boolean } = {}): Promise<boolean> {
+		if (!list) return false;
+		let ok = list.scrollToKey(`m-${id}`, 'center');
+		if (!ok && onjump) {
+			// No loading at the ends while the thread moves to the message.
+			jumping = true;
+			try {
+				await onjump(id);
+				await tick();
+				ok = !!list?.scrollToKey(`m-${id}`, 'center');
+			} finally {
+				setTimeout(() => (jumping = false), 700);
+			}
+		}
+		if (!ok) return false;
+		if (options.highlight ?? true) {
+			flash = id;
+			clearTimeout(flashTimer);
+			flashTimer = setTimeout(() => (flash = null), 1600);
+		}
+		if (options.focus) {
+			// After the list has rendered and measured the rows around it.
+			setTimeout(() => document.getElementById(`${uid}-m-${id}`)?.focus({ preventScroll: true }), 50);
+		}
+		return true;
+	}
+
+	async function latest() {
+		if (hasNewer && onlatest) await onlatest();
+		await tick();
+		scrollToEnd();
+	}
+
+	// New messages: mine scroll into view; others' are counted while the
+	// reader is up the thread, and read out to screen readers.
 	$effect(() => {
 		const last = messages[messages.length - 1];
 		const key = last ? String(last.id) : '';
 		untrack(() => {
-			if (!scroller || key === lastKey) return;
-			const first = lastKey === '';
+			if (key === lastKey) return;
+			// Added at the end: the previous last message is still there. Not
+			// the first messages, a jump or a reload.
+			const added = lastKey !== '' && messages.some((m) => String(m.id) === lastKey);
 			lastKey = key;
-			const own = !!last && me !== undefined && last.author.id === me;
-			if (first || stuck || own) toEnd();
-			else unseen += 1;
+			if (!added || !last || hasNewer) return;
+			const own = me !== undefined && last.author.id === me;
+			if (own) return scrollToEnd();
+			if (!last.deleted) heard = [...heard.slice(-2), { key, text: `${last.author.name}: ${last.text}` }];
+			if (!atEnd) unseen += 1;
 		});
 	});
-
-	// When the thread's box changes size (the typing line comes and goes,
-	// the window resizes), it keeps to the newest message if it was there.
 	$effect(() => {
-		const el = scroller;
-		if (!el || typeof ResizeObserver === 'undefined') return;
-		const ro = new ResizeObserver(() => {
-			if (stuck) el.scrollTop = el.scrollHeight;
-		});
-		ro.observe(el);
-		return () => ro.disconnect();
+		if (atEnd) unseen = 0;
 	});
 
-	async function send() {
-		const text = draft.trim();
-		if (!text || disabled || !onsend) return;
-		draft = '';
-		stuck = true;
-		try {
-			await onsend(text);
-		} catch {
-			if (!draft) draft = text;
+	// The menu of a message's actions, or of its add-reaction button.
+	let open = $state<{ m: ChatMessage; anchor: HTMLElement; kind: 'actions' | 'react' } | null>(null);
+	const reactItems = (m: ChatMessage): MenuItem[] => quickReactions.map((k) => ({ label: k, onselect: () => onreact?.(m, k) }));
+	function itemsFor(m: ChatMessage): MenuItem[] {
+		const mine = me !== undefined && m.author.id === me;
+		const out: MenuItem[] = [];
+		if (onsend && !m.deleted) out.push({ label: tb('tern.ui.chat.reply'), onselect: () => ((editing = null), (replyingTo = m)) });
+		if (onreact && !m.deleted && quickReactions.length) out.push({ label: tb('tern.ui.chat.react'), items: reactItems(m) });
+		if (onedit && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
+		if (ondelete && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
+		return menu ? menu(m, out) : out;
+	}
+
+	// The composer's banners: the messages as quotes.
+	const quote = (m: ChatMessage | null): ComposerQuote | null => (m ? { id: m.id, author: m.author.name, text: m.text } : null);
+	const fromQuote = (q: ComposerQuote | null) => (q && q.id !== undefined ? (byId.get(q.id) ?? null) : null);
+
+	async function send(text: string, ctx: { files: File[]; replying: ComposerQuote | null; editing: ComposerQuote | null }) {
+		if (ctx.editing) {
+			const m = fromQuote(ctx.editing);
+			if (m && onedit) await onedit(m, text);
+			return;
 		}
+		if (!onsend) return;
+		list?.scrollToEnd();
+		await onsend(text, { replyTo: fromQuote(ctx.replying) ?? undefined, files: ctx.files });
 	}
 </script>
 
-<div class="tern-chat {klass}">
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrolling region the keyboard can scroll) -->
-	<div
-		class="scroller"
-		bind:this={scroller}
-		role="log"
-		aria-label={label ?? tb('tern.ui.chat.label')}
-		tabindex="0"
-		onscroll={() => {
-			if (!scroller) return;
-			stuck = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
-			if (stuck) unseen = 0;
-		}}
-	>
-		<ol class="messages">
-			{#each items as it (it.key)}
+<div class="tern-chat {klass}" class:touch={native}>
+	<div class="thread">
+		<VirtualList
+			bind:this={list}
+			bind:atEnd
+			items={items}
+			key={(it) => it.key}
+			estimatedRowHeight={52}
+			height="auto"
+			label={label ?? tb('tern.ui.chat.label')}
+			follow={!hasNewer}
+			overscan={6}
+			class="tern-chat-list"
+			onreachstart={older && onloadolder && !jumping
+				? async () => {
+						loadingOlder = true;
+						try {
+							await onloadolder();
+						} finally {
+							loadingOlder = false;
+						}
+					}
+				: undefined}
+			onreachend={hasNewer && onloadnewer && !jumping
+				? async () => {
+						loadingNewer = true;
+						try {
+							await onloadnewer();
+						} finally {
+							loadingNewer = false;
+						}
+					}
+				: undefined}
+		>
+			{#snippet row(it, i)}
 				{#if it.kind === 'day'}
-					<li class="day"><span>{dayText(it.day)}</span></li>
+					<div class="item day" class:top={i === 0}><span>{dayText(it.day)}</span></div>
 				{:else}
 					{@const m = it.message}
-					<li class="message" class:own={it.own} class:first={it.first} class:last={it.last}>
+					{@const q = quoteOf(m, byId)}
+					{@const seen = readers.get(m.id)}
+					<div class="item message" class:own={it.own} class:first={it.first} class:last={it.last} class:end={i === items.length - 1} class:flash={flash === m.id}>
 						{#if !it.own}
 							<span class="avatar" aria-hidden="true">
 								{#if it.last}<Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" />{/if}
 							</span>
 						{/if}
-						<div class="stack">
+						<div class="stack" id="{uid}-m-{m.id}" tabindex="-1">
 							{#if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
-							<div class="bubble" class:failed={m.status === 'failed'}>
-								<span class="tern-sr-only">{it.own ? tb('tern.ui.chat.you') : m.author.name}, {timeOf(m)}: </span>{#if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}
+							{#if q && !m.deleted}
+								{@const who = q.author ? (me !== undefined && q.author.id === me ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
+								<button type="button" class="quote" aria-describedby="{uid}-show" onclick={() => scrollToMessage(q.id, { focus: true })}>
+									<span class="tern-sr-only">{tb('tern.ui.chat.inReplyTo', { name: who })}: </span>
+									<span class="qauthor" aria-hidden="true">{who}</span>
+									{#if q.deleted}<span class="qtext">{tb('tern.ui.chat.deleted')}</span>{:else if q.text}<span class="qtext">{q.text}</span>{/if}
+								</button>
+							{/if}
+							<div class="line">
+								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted}>
+									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited">({tb('tern.ui.chat.edited')})</span>{/if}
+								</div>
+								{#if !m.deleted}
+									{#if actions}
+										<div class="tools">{@render actions(m)}</div>
+									{:else if itemsFor(m).length}
+										<div class="tools">
+											<button
+												type="button"
+												class="more"
+												aria-label={actionsLabel(m)}
+												aria-haspopup="menu"
+												aria-expanded={open?.m.id === m.id && open.kind === 'actions'}
+												onclick={(e) => (open = open?.m.id === m.id && open.kind === 'actions' ? null : { m, anchor: e.currentTarget, kind: 'actions' })}
+											>
+												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
+											</button>
+										</div>
+									{/if}
+								{/if}
 							</div>
+							{#if m.reactions?.length && !m.deleted}
+								<div class="reactions">
+									{#each m.reactions as r (r.key)}
+										{#if onreact}
+											<button type="button" class="chip" class:mine={r.mine} aria-pressed={!!r.mine} aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by} onclick={() => onreact(m, r.key)}>
+												<span aria-hidden="true">{r.key}</span><span class="count" aria-hidden="true">{r.count}</span>
+											</button>
+										{:else}
+											<span class="chip" class:mine={r.mine} role="img" aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by}>
+												<span aria-hidden="true">{r.key}</span><span class="count" aria-hidden="true">{r.count}</span>
+											</span>
+										{/if}
+									{/each}
+									{#if onreact}
+										{#if addReaction}
+											{@render addReaction(m, (k) => onreact(m, k))}
+										{:else if quickReactions.length}
+											<button
+												type="button"
+												class="chip add"
+												aria-label={tb('tern.ui.chat.addReaction')}
+												aria-haspopup="menu"
+												aria-expanded={open?.m.id === m.id && open.kind === 'react'}
+												onclick={(e) => (open = open?.m.id === m.id && open.kind === 'react' ? null : { m, anchor: e.currentTarget, kind: 'react' })}
+											>
+												<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
+											</button>
+										{/if}
+									{/if}
+								</div>
+							{/if}
 							{#if it.last || m.status === 'sending' || m.status === 'failed'}
 								<span class="meta" aria-hidden={m.status === 'sending' || m.status === 'failed' ? undefined : 'true'}>
 									<time datetime={new Date(toTime(m.at)).toISOString()}>{timeOf(m)}</time>
 									{#if m.status === 'sending'}· {tb('tern.ui.chat.sending')}{:else if m.status === 'failed'}<span class="error">· {tb('tern.ui.chat.failed')}</span>{/if}
 								</span>
 							{/if}
+							{#if seen?.length}
+								<span class="reads">
+									<span class="faces" aria-hidden="true">
+										{#each seen.slice(0, 3) as a (a.id)}<Avatar name={a.name} src={a.avatar} size="1rem" />{/each}
+										{#if seen.length > 3}<span class="more-reads">+{seen.length - 3}</span>{/if}
+									</span>
+									<span class="tern-sr-only">{tb('tern.ui.chat.readBy', { names: seen.map((a) => a.name).join(', ') })}</span>
+								</span>
+							{/if}
 						</div>
-					</li>
+					</div>
 				{/if}
-			{/each}
-		</ol>
-	</div>
-	{#if unseen > 0}
-		<button type="button" class="jump" onclick={toEnd}>
-			<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
-			{tb('tern.ui.chat.newMessages', { n: unseen })}
-		</button>
-	{/if}
-	{#if typing}<p class="typing" role="status">{typing}</p>{/if}
-	{#if onsend}
-		<form
-			class="composer"
-			onsubmit={(e) => {
-				e.preventDefault();
-				send();
-			}}
-		>
-			<Textarea
-				bind:value={draft}
-				rows={1}
-				class="tern-chat-input"
-				aria-label={tb('tern.ui.chat.message')}
-				aria-describedby="tern-chat-{uid}-hint"
-				placeholder={placeholder ?? tb('tern.ui.chat.placeholder')}
-				{disabled}
-				onkeydown={(e: KeyboardEvent) => {
-					if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-						e.preventDefault();
-						send();
-					}
-				}}
-			/>
-			<span class="tern-sr-only" id="tern-chat-{uid}-hint">{tb('tern.ui.chat.hint')}</span>
-			<button type="submit" class="send" aria-label={tb('tern.ui.chat.send')} disabled={disabled || !draft.trim()}>
-				<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M2.2 2.3a.6.6 0 0 1 .66-.1l11 5.3a.6.6 0 0 1 0 1.08l-11 5.3a.6.6 0 0 1-.83-.71L3.4 8.6h5.1a.6.6 0 0 0 0-1.2H3.4L2.03 2.83a.6.6 0 0 1 .17-.53z" /></svg>
+			{/snippet}
+		</VirtualList>
+		{#if loadingOlder}<div class="loading top" role="status">{tb('tern.ui.chat.loadingOlder')}</div>{/if}
+		{#if loadingNewer}<div class="loading bottom" role="status">{tb('tern.ui.chat.loadingNewer')}</div>{/if}
+		{#if unseen > 0 || hasNewer || !atEnd}
+			<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
+				<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+				{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
 			</button>
-		</form>
+		{/if}
+	</div>
+	<span class="tern-sr-only" id="{uid}-show">{tb('tern.ui.chat.showOriginal')}</span>
+	<div class="tern-sr-only" role="log" aria-label={label ?? tb('tern.ui.chat.label')}>
+		{#each heard as h (h.key)}<p>{h.text}</p>{/each}
+	</div>
+	{#if typingLine}
+		<p class="typing" role="status">
+			{#if Array.isArray(typing)}<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>{/if}{typingLine}
+		</p>
+	{/if}
+	{#if onsend}
+		<Composer
+			bind:value={draft}
+			bind:replying={() => quote(replyingTo), (q) => (replyingTo = fromQuote(q))}
+			bind:editing={() => quote(editing), (q) => (editing = fromQuote(q))}
+			onsend={send}
+			{placeholder}
+			{disabled}
+			{triggers}
+			{onattach}
+			{accept}
+			{enter}
+			class="tern-chat-composer"
+		/>
+	{/if}
+	{#if open}
+		<!-- open is read through ?. as it can turn null while the menu closes. -->
+		<MenuList
+			items={open?.kind === 'react' ? reactItems(open.m) : open ? itemsFor(open.m) : []}
+			id="{uid}-menu"
+			label={open?.kind === 'react' ? tb('tern.ui.chat.addReaction') : open ? actionsLabel(open.m) : ''}
+			anchor={open?.anchor ?? { x: 0, y: 0 }}
+			align={open?.m.author.id === me ? 'end' : 'start'}
+			inside={() => [open?.anchor]}
+			onclose={(how) => {
+				const anchor = open?.anchor;
+				open = null;
+				if (how.returnFocus && anchor?.isConnected) anchor.focus();
+			}}
+		/>
 	{/if}
 </div>
 
@@ -189,32 +436,26 @@
 		border-radius: var(--tern-radius);
 		overflow: hidden;
 	}
-	.scroller {
+	.thread {
+		position: relative;
 		flex: 1;
 		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: 0.75rem;
 	}
-	.scroller:focus-visible {
-		outline: 2px solid var(--tern-ring);
-		outline-offset: -2px;
+	.thread :global(.tern-chat-list) {
+		position: absolute;
+		inset: 0;
 	}
-	.messages {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	.item {
+		padding: 0 0.75rem;
 	}
 	.day {
 		display: flex;
 		justify-content: center;
-		margin: 0.75rem 0 0.5rem;
+		padding-top: 0.75rem;
+		padding-bottom: 0.5rem;
 	}
-	.day:first-child {
-		margin-top: 0;
+	.day.top {
+		padding-top: 0.75rem;
 	}
 	.day span {
 		padding: 0.125rem 0.625rem;
@@ -228,13 +469,16 @@
 		display: flex;
 		align-items: flex-end;
 		gap: 0.5rem;
-		max-width: 85%;
+		padding-top: 1px;
+		padding-bottom: 1px;
 	}
 	.message.first {
-		margin-top: 0.5rem;
+		padding-top: 0.5rem;
+	}
+	.message.end {
+		padding-bottom: 0.75rem;
 	}
 	.message.own {
-		align-self: flex-end;
 		flex-direction: row-reverse;
 	}
 	.avatar {
@@ -251,6 +495,15 @@
 		align-items: flex-start;
 		gap: 2px;
 		min-width: 0;
+		max-width: 85%;
+		border-radius: 1rem;
+	}
+	.stack:focus {
+		outline: none;
+	}
+	.stack:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
 	}
 	.own .stack {
 		align-items: flex-end;
@@ -261,8 +514,18 @@
 		font-weight: 600;
 		color: var(--tern-muted);
 	}
+	.line {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		max-width: 100%;
+	}
+	.own .line {
+		flex-direction: row-reverse;
+	}
 	.bubble {
 		position: relative;
+		min-width: 0;
 		padding: 0.4375rem 0.75rem;
 		font-size: 0.875rem;
 		line-height: 1.4;
@@ -270,6 +533,7 @@
 		color: var(--tern-fg);
 		background: var(--tern-surface-2);
 		border-radius: 1rem;
+		transition: box-shadow 0.3s;
 	}
 	.message:not(.first):not(.own) .bubble {
 		border-top-left-radius: 0.375rem;
@@ -287,11 +551,138 @@
 	.own:not(.last) .bubble {
 		border-bottom-right-radius: 0.375rem;
 	}
+	.flash .bubble {
+		box-shadow: 0 0 0 3px var(--tern-ring);
+	}
 	.text {
 		white-space: pre-wrap;
 	}
+	.bubble.deleted {
+		font-style: italic;
+		color: var(--tern-muted);
+		background: transparent;
+		border: 1px dashed var(--tern-border-strong);
+	}
+	.edited {
+		margin-inline-start: 0.375rem;
+		font-size: 0.75rem;
+		opacity: 0.75;
+	}
 	.bubble.failed {
 		opacity: 0.6;
+	}
+	.quote {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		max-width: 100%;
+		margin: 0;
+		padding: 0.25rem 0.625rem;
+		font: inherit;
+		font-size: 0.75rem;
+		text-align: start;
+		color: var(--tern-muted);
+		background: transparent;
+		border: 0;
+		border-left: 3px solid var(--tern-border-strong);
+		border-radius: 0 var(--tern-radius-sm) var(--tern-radius-sm) 0;
+		cursor: pointer;
+	}
+	.quote:hover {
+		background: var(--tern-surface-2);
+	}
+	.quote:focus-visible,
+	.more:focus-visible,
+	.chip:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
+	}
+	.qauthor {
+		font-weight: 600;
+		color: var(--tern-fg);
+	}
+	.qtext {
+		display: -webkit-box;
+		max-width: 20rem;
+		overflow: hidden;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.tools {
+		flex: none;
+		opacity: 0;
+		transition: opacity var(--tern-duration);
+	}
+	.message:hover .tools,
+	.message:focus-within .tools,
+	.touch .tools {
+		opacity: 1;
+	}
+	@media (hover: none) {
+		.tools {
+			opacity: 1;
+		}
+	}
+	.more {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		padding: 0;
+		color: var(--tern-muted);
+		background: transparent;
+		border: 0;
+		border-radius: 50%;
+		cursor: pointer;
+	}
+	.more:hover,
+	.more[aria-expanded='true'] {
+		color: var(--tern-fg);
+		background: var(--tern-surface-2);
+	}
+	.reactions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		padding: 0 0.25rem;
+	}
+	.own .reactions {
+		justify-content: flex-end;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		min-height: 1.5rem;
+		margin: 0;
+		padding: 0 0.5rem;
+		font: inherit;
+		font-size: 0.75rem;
+		line-height: 1;
+		color: var(--tern-fg);
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+		border-radius: 999px;
+	}
+	button.chip {
+		cursor: pointer;
+	}
+	button.chip:hover {
+		border-color: var(--tern-border-strong);
+	}
+	.chip.mine {
+		color: var(--tern-fg);
+		background: var(--tern-accent-soft);
+		border-color: var(--tern-accent);
+	}
+	.chip .count {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.chip.add {
+		padding: 0 0.375rem;
+		color: var(--tern-muted);
 	}
 	.meta {
 		padding: 0 0.5rem;
@@ -301,10 +692,49 @@
 	.error {
 		color: var(--tern-danger);
 	}
+	.reads {
+		display: flex;
+		padding: 0 0.25rem;
+	}
+	.faces {
+		display: inline-flex;
+		align-items: center;
+	}
+	.faces > :global(*) {
+		box-shadow: 0 0 0 1.5px var(--tern-surface);
+		border-radius: 50%;
+	}
+	.faces > :global(* + *) {
+		margin-left: -0.25rem;
+	}
+	.more-reads {
+		margin-left: 0.25rem;
+		font-size: 0.625rem;
+		color: var(--tern-muted);
+		box-shadow: none;
+	}
+	.loading {
+		position: absolute;
+		left: 50%;
+		translate: -50% 0;
+		padding: 0.25rem 0.75rem;
+		font-size: 0.75rem;
+		color: var(--tern-muted);
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+		border-radius: 999px;
+		box-shadow: var(--tern-shadow);
+	}
+	.loading.top {
+		top: 0.5rem;
+	}
+	.loading.bottom {
+		bottom: 0.5rem;
+	}
 	.jump {
 		position: absolute;
 		left: 50%;
-		bottom: 4.25rem;
+		bottom: 0.75rem;
 		translate: -50% 0;
 		display: inline-flex;
 		align-items: center;
@@ -320,54 +750,58 @@
 		box-shadow: var(--tern-shadow-lg);
 		cursor: pointer;
 	}
+	.jump.quiet {
+		color: var(--tern-fg);
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+	}
 	.jump:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
 	}
 	.typing {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
 		margin: 0;
-		padding: 0 1rem 0.25rem;
+		padding: 0.25rem 1rem;
 		font-size: 0.75rem;
 		color: var(--tern-muted);
 	}
-	.composer {
-		display: flex;
-		align-items: flex-end;
-		gap: 0.5rem;
-		padding: 0.625rem;
-		border-top: 1px solid var(--tern-border);
+	.dots {
+		display: inline-flex;
+		gap: 2px;
 	}
-	.composer :global(.tern-chat-input) {
-		flex: 1;
-		min-height: 2.25rem;
-		max-height: 8rem;
-		resize: none;
-		field-sizing: content;
-		border-radius: 1.125rem;
-		padding: 0.4375rem 0.875rem;
-	}
-	.send {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 2.25rem;
-		height: 2.25rem;
-		padding: 0;
-		color: var(--tern-accent-fg);
-		background: var(--tern-accent);
-		border: 0;
+	.dots span {
+		width: 4px;
+		height: 4px;
+		background: currentColor;
 		border-radius: 50%;
-		cursor: pointer;
+		animation: tern-chat-dot 1.2s infinite ease-in-out;
 	}
-	.send:hover:not(:disabled) {
-		background: var(--tern-accent-hover);
+	.dots span:nth-child(2) {
+		animation-delay: 0.15s;
 	}
-	.send:disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
+	.dots span:nth-child(3) {
+		animation-delay: 0.3s;
 	}
-	.send:focus-visible {
-		outline: 2px solid var(--tern-ring);
-		outline-offset: 2px;
+	@keyframes tern-chat-dot {
+		0%,
+		60%,
+		100% {
+			opacity: 0.3;
+		}
+		30% {
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dots span {
+			animation: none;
+			opacity: 0.6;
+		}
+	}
+	.tern-chat :global(.tern-chat-composer) {
+		border-top: 1px solid var(--tern-border);
 	}
 </style>

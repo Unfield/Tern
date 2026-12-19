@@ -104,7 +104,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ## Support matrix
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 112. Works with gaps: 15. Broken: 0. Web-only: 2. Not checked: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 112. Works with gaps: 16. Broken: 0. Web-only: 2. Not checked: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -142,7 +142,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `TimePicker` | Works with gaps | it scrolls the chosen time into view with `scrollIntoView()`, which works natively now, but that hasn't been checked on a device yet |
 | `ColorPicker` | Works with gaps | a drag moves the thumb from where it is, so a tap alone doesn't jump to the finger |
 | `Kanban` | Works with gaps | cards drag by the handle (checked on both) and move by their menu; the drop place is estimated from the board's sizes, the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
-| `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, also when the keyboard opens; Return adds a line: the send button sends |
+| `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, also when the keyboard opens, as a `VirtualList` of rows measured with `ResizeObserver`; scrolling up loads older messages and keeps the place, and a jump loads the messages around one; Return adds a line: the send button sends; each message's actions button is always shown, as there is no hover |
+| `Composer` | Works with gaps | Return adds a line: the send button sends; suggestions after `@`, `#` or `:` are tapped, as there are no arrow keys; the attach button is the system's picker (`<input type="file">`); there is no drop or paste of files |
 | `EventCalendar` | Works | the three views on CSS grid, taps on events and empty half hours, the week view opens at `scrollToHour`, and long titles end with "…" |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |

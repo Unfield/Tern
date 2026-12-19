@@ -79,7 +79,8 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Stat`, `Sparkline` | a headline number with a signed change (whose color knows whether up is good) and a trend |
 | `Heatmap` | an activity calendar as an ARIA grid: a column per week, a row per weekday, a roving tabindex, and arrow keys by day and week (Home and End along the row, Ctrl+Home and Ctrl+End to the first and last day). Each day is named, such as "12 deploys on March 3, 2026", a tooltip shows it on hover and focus, Escape hides it, and "Show data" lists every day with activity. Five steps of one hue; each filled step is at least 3:1 against the surface in light and dark mode |
 | `Kanban` | columns of cards in labelled regions. A card moves by dragging its handle (Pointer Events, so it works natively too), by the keyboard (focus the handle, Space picks it up, arrow keys move it between positions and columns, Space drops it, Escape puts it back, each step announced) and by its menu ("Move up", "Move to Done"). `onmove` gets the card's id, the columns it left and entered, and its new index. A column's `limit` shows "3/4" and warns when exceeded |
-| `ChatThread` | a message list (`role="log"`, polite) with day separators, consecutive messages of an author grouped under one name and time, your own on the other side, and sending and failed states. It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. With `onsend`, a composer: Enter sends, Shift+Enter adds a line, and a rejected promise puts the text back. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
+| `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an actions menu (Reply, React, Edit, Delete, from the callbacks you pass, or your own). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
+| `Composer` | a message field that grows with its text: Enter sends and Shift+Enter adds a line (or `enter="newline"`: Ctrl or Cmd+Enter sends), and a rejected promise puts the text and files back. `triggers` suggest after characters such as `@`, `#` or `:`; the field keeps focus and points at the active suggestion with `aria-activedescendant`, arrow keys move, Enter or Tab inserts, Escape closes, and the count is announced. With `onattach`, files come from the attach button, a drop or a paste and show as removable chips. `replying` and `editing` show a banner that Escape or × cancels; editing fills the field and send becomes Save, and the draft comes back after |
 | `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
 | `EventCalendar` | events in a month, week or day view (`views`), with Today and previous and next buttons and the period as a heading that is announced as it changes. In the month view, events over several days span them as bars and "+3 more" opens the day; the days are buttons with arrow keys, Home, End and Page keys. The week and day views place events on a grid of 15 minutes, at least half an hour tall so they can be tapped, overlapping ones side by side (or, where that would make them narrower than a finger, overlapping with each one indented a little), with an all-day lane and a line at the time now; their half hours are buttons with a roving tabindex. An event's name is its title followed by when it is. `onevent` gets a clicked event, `onslot` an empty day or half hour |
 | `SwipeRow` | a list row with actions behind it: swiping toward the end reveals `leading`, toward the start `trailing`; a full swipe runs the first one. It isn't gesture-only: the row's menu has every action, and Escape closes revealed actions. Natively the platform's swipe actions draw them, with icons |
@@ -105,6 +106,72 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 </script>
 
 <ChatThread {messages} me={data.user.id} label="Support" onsend={(text) => chat.send({ text })} />
+```
+
+### Threads and feeds
+
+A thread loads older messages as the reader scrolls up, and the messages around one it jumps to. The app keeps a window of the conversation; `ChatThread` asks for more and keeps the reader's place:
+
+```svelte
+<script lang="ts">
+	import { ChatThread, type ChatMessage, type ChatRead } from '@ternkit/tern/ui';
+
+	let { data } = $props();
+	let messages = $state<ChatMessage[]>(data.messages);
+	let reads = $state<ChatRead[]>(data.reads);
+	let more = $state(true);
+
+	async function older() {
+		const page = await fetch(`/api/messages?before=${messages[0]!.id}`).then((r) => r.json());
+		more = page.length > 0;
+		messages.unshift(...page);
+	}
+</script>
+
+<ChatThread
+	{messages}
+	{reads}
+	me={data.user.id}
+	label="Support"
+	typing={['Ada']}
+	onloadolder={older}
+	hasOlder={more}
+	onsend={(text, { replyTo, files }) => send(text, replyTo?.id, files)}
+	onreact={(m, key) => toggle(m.id, key)}
+	onedit={(m, text) => edit(m.id, text)}
+	ondelete={(m) => remove(m.id)}
+/>
+```
+
+A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the actions button with a snippet of your own, `menu` changes its items, and `addReaction` replaces the add-reaction button, such as with an emoji picker.
+
+`Composer` is the thread's field, and works alone. A trigger says what a character suggests, how a suggestion looks and what it inserts:
+
+```svelte
+<script lang="ts">
+	import { Composer, type ComposerTrigger } from '@ternkit/tern/ui';
+
+	const triggers: ComposerTrigger[] = [
+		{
+			char: '@',
+			search: (q) => fetch(`/api/people?q=${encodeURIComponent(q)}`).then((r) => r.json()),
+			label: (p) => p.name,
+			insert: (p) => `@${p.handle}`
+		},
+		{ char: ':', minLength: 1, search: (q) => emoji.filter((e) => e.name.startsWith(q)), label: (e) => `${e.char} :${e.name}:`, insert: (e) => e.char }
+	];
+	let files = $state<File[]>([]);
+</script>
+
+<Composer {triggers} bind:files onattach={(added) => added.every((f) => f.size < 10_000_000)} onsend={(text, { files }) => post(text, files)} />
+```
+
+`VirtualList` alone is a feed of rows of any height. Give rows a `key`, and prepend older ones in `onreachstart`:
+
+```svelte
+<VirtualList items={posts} key={(p) => p.id} estimatedRowHeight={80} height="100%" label="Posts" onreachstart={loadOlder}>
+	{#snippet row(post)}<Post {post} />{/snippet}
+</VirtualList>
 ```
 
 Tables use `<table class="tern-table">`, and `.tern-sr-only` hides text visually while keeping it for screen readers.
@@ -189,7 +256,7 @@ For dashboards that show developers their own systems, such as deployments, logs
 | `TagsInput` | several values under one `name`, which Go reads as `[]string`. Enter or a comma adds one, Backspace takes the last one back, pasting a list adds each, and adds and removals are announced |
 | `FileUpload` | a drop zone around a native file input, so picking and dropping work without JavaScript. It lists the files with previews of images, checks `accept`, `maxSize` and `maxFiles`, and removes files from what posts. Check them again in Go with `storage.Receive` |
 | `KeyValueEditor` | pairs such as environment variables, posted as `name_key` and `name_value` in the same order. `masked` hides values behind a show button, keys are checked against `keyPattern`, and pasting a `.env` file into a key adds every line |
-| `VirtualList` | renders only the rows in view, for lists of thousands. Rows have one height, `rowHeight`. `follow` keeps it at the end as rows are added, until the user scrolls up |
+| `VirtualList` | renders only the rows in view, for lists of thousands. With `rowHeight` every row has that height, the fastest; without it rows are measured as they render (`ResizeObserver`) and their offsets kept in a Fenwick tree. `key` gives rows an identity: adding rows above keeps the row in view where it was, so a feed can load older items at the top. `onreachstart` and `onreachend` load more near either end (a returned promise holds the next call), `scrollToIndex` and `scrollToKey` align a row to the start, center, end or nearest edge, correcting as rows on the way are measured, and `follow` keeps it at the end as rows are added or the last row grows, until the user scrolls up |
 | `LogViewer` | a `VirtualList` of log lines with ANSI colors, line numbers, times, levels, a search that narrows the lines and marks matches, Follow, "Jump to latest" and copying |
 | `Tree` | the ARIA tree view: arrow keys, Home and End, type-ahead, `*` to open a level, and a roving tabindex. Items with `href` open their page; `meta` shows a size or count |
 | `JsonViewer` | a JSON `value` as an ARIA tree with the keys of `Tree`. Each row is named "key: value", objects and arrays by their count ("{ 4 keys }"), and values are colored by type with their text unchanged. The focused or hovered row has buttons that copy its value and its path (`$.items[0].id`). Long arrays and objects show `pageSize` entries, then a "Show N more" row |
@@ -358,7 +425,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 16. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -373,7 +440,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments, as native gradients show one color; dragging moves from where the thumb is rather than jumping to the finger |
 | `Rating` | Works | |
 | `Kanban` | Works with gaps | cards drag by their handle and move through their menu; the drop place is worked out from the board's sizes (no element measurements natively), the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
-| `ChatThread` | Works with gaps | it doesn't keep to the newest message, as scripts can't scroll yet; Return adds a line, so the send button sends |
+| `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, loads older messages and jumps to one; Return adds a line, so the send button sends; each message's actions button is always shown, as there is no hover |
+| `Composer` | Works with gaps | Return adds a line, so the send button sends; suggestions are tapped, as there are no arrow keys; the attach button is the system's picker (`<input type="file">`); there is no drop or paste of files |
 | `NotificationInbox`, `SwipeRow`, `PullToRefresh` | Works | the bell's list is a popover; swipe actions and pull to refresh are the platform's |
 | `EventCalendar` | Works with gaps | month, week and day views on CSS grid; the week view doesn't scroll to `scrollToHour` |
 | `Card`, `Stat`, `UsageMeter`, `Stepper`, `Checklist`, `KeyValueList`, `KeyValueItem` | Works | |

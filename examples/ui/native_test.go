@@ -206,6 +206,21 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.rec(n.bridge.Back(pages))
 	n.settle()
 
+	// Chat: the long thread, a VirtualList of measured rows, opens at its
+	// newest message and keeps to it as one is sent.
+	n.tap("Chat")
+	// The thread's end is below the fold of the page: scroll the page to it.
+	n.rec(n.bridge.Scroll(0, 0, 420), nil)
+	n.settle()
+	n.chat("Sounds good. Who is on call")
+	n.fill("textarea", 0, "Sent from the native thread")
+	n.event(n.labelled("Send"), "click", "")
+	n.rec(n.bridge.Scroll(0, 0, 420), nil)
+	n.settle()
+	n.chat("Sent from the native thread")
+	n.rec(n.bridge.Back(pages))
+	n.settle()
+
 	// Layout: the carousel's Next slide scrolls its track sideways.
 	n.selectTab(4)
 	n.tap("Layout")

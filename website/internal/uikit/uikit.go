@@ -166,7 +166,7 @@ var categories = []struct {
 		{"CopyButton", "Copies text and says so to screen readers.", "new"},
 		{"Diff", "The lines that changed between two texts.", "new"},
 		{"LogViewer", "Streaming logs with ANSI colors, search and following new lines.", "new"},
-		{"VirtualList", "Thousands of rows, rendering only those in view.", "new"},
+		{"VirtualList", "Thousands of rows of any height, rendering only those in view, keeping your place as rows are added above.", "new"},
 		{"Timeline", "The steps of a process, with the current one marked.", "new"},
 		{"Tree", "The ARIA tree view, for files and nested resources.", "new"},
 		{"CodeEditor", "Editing code, on CodeMirror, that posts like a textarea.", "new"},
@@ -177,7 +177,8 @@ var categories = []struct {
 	}},
 	{"Apps", "Larger parts of app screens: boards, chats, inboxes, calendars and mobile lists.", [][3]string{
 		{"Kanban", "Cards in columns, moved by dragging, by the keyboard or from their menu.", "new"},
-		{"ChatThread", "Messages grouped by author and day, with a composer, kept at the newest.", "new"},
+		{"ChatThread", "A long conversation with replies, reactions and read markers, loading older messages as you scroll up.", "new"},
+		{"Composer", "A message field with @mentions and other suggestions, attachments, and reply and edit modes.", "new"},
 		{"NotificationInbox", "Read and unread notifications, inline or behind a bell with a count.", "new"},
 		{"EventCalendar", "Events in month, week and day views, with overlaps side by side.", "new"},
 		{"SwipeRow", "A list row with actions behind it, also in its menu.", "new"},

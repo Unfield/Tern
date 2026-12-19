@@ -164,6 +164,20 @@ test('reply, react, edit and delete from a message’s menu', async ({ page }) =
 	await expect(list).not.toContainText('I am, until midnight.');
 });
 
+test('the thread’s draft binds, and oninput reports only the user’s typing', async ({ page }) => {
+	await page.goto('/chat?draft=Rolling%20back%20the%20canary.');
+	const field = page.getByRole('textbox', { name: 'Message' });
+	const status = page.getByTestId('window');
+	await expect(field).toHaveValue('Rolling back the canary.');
+	await expect(status).not.toContainText('you’re typing');
+	await field.click();
+	await field.press('End');
+	await field.pressSequentially(' Now');
+	await expect(status).toContainText('you’re typing');
+	await field.fill('');
+	await expect(status).not.toContainText('you’re typing');
+});
+
 test('the composer suggests after @, # and :, by keyboard', async ({ page }) => {
 	await page.goto('/chat');
 	const field = note(page);

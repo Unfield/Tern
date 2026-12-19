@@ -97,6 +97,14 @@
 		{ author: linus, message: total - 1 }
 	]);
 	let typing = $state<string[]>([]);
+	// What a client sends as its own "is typing": set by the user's input, not by the app filling the draft.
+	let threadDraft = $state('');
+	let meTyping = $state(false);
+	// ?draft=… fills the thread's composer, as an app restoring a room's draft would.
+	$effect(() => {
+		const d = new URLSearchParams(location.search).get('draft');
+		if (d) threadDraft = d;
+	});
 	let next = 1000;
 	let thread = $state<ReturnType<typeof ChatThread>>();
 
@@ -201,7 +209,9 @@
 		{reads}
 		{typing}
 		{triggers}
-		onsend={send}
+		bind:draft={threadDraft}
+		oninput={(text) => (meTyping = text.trim() !== '')}
+		onsend={(text, ctx) => ((meTyping = false), send(text, ctx))}
 		onreact={react}
 		onedit={edit}
 		ondelete={remove}
@@ -213,7 +223,7 @@
 		onjump={around}
 		onlatest={newest}
 	/>
-	<p class="muted" data-testid="window">Messages {from + 1} to {to} of {all.length} loaded · {loads} earlier pages</p>
+	<p class="muted" data-testid="window">Messages {from + 1} to {to} of {all.length} loaded · {loads} earlier pages{meTyping ? ' · you’re typing' : ''}</p>
 </section>
 
 <section aria-labelledby="composer">

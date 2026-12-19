@@ -9,6 +9,8 @@
 	type Props = {
 		/** The text; bind it to keep a draft. */
 		value?: string;
+		/** Called with the text each time the user changes it (typing, a picked suggestion), not when the app sets it: for a typing indicator. */
+		oninput?: (text: string) => void;
 		/** Sends the text with the attachments. The text and files clear at once; a rejected Promise puts them back. */
 		onsend?: (text: string, context: ComposerSend) => unknown;
 		/** Labels the text field; "Message" by default. */
@@ -45,6 +47,7 @@
 	};
 	let {
 		value = $bindable(''),
+		oninput,
 		onsend,
 		label,
 		placeholder,
@@ -186,6 +189,7 @@
 		const t = trigger;
 		const r = applyTrigger(value, match, t.insert(item));
 		value = r.text;
+		oninput?.(value);
 		close();
 		t.onselect?.(item);
 		await tick();
@@ -425,7 +429,10 @@
 				placeholder={placeholder ?? tb('tern.ui.chat.placeholder')}
 				{disabled}
 				enterkeyhint={enter === 'send' ? 'send' : 'enter'}
-				oninput={suggest}
+				oninput={(e) => {
+					oninput?.(e.currentTarget.value);
+					suggest();
+				}}
 				onclick={suggest}
 				onkeyup={(e) => {
 					if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') suggest();

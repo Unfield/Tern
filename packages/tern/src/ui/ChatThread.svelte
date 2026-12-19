@@ -74,6 +74,10 @@
 		accept?: string;
 		/** What Enter does in the composer. */
 		enter?: EnterMode;
+		/** The composer's text; bind it to keep a draft or to set it. */
+		draft?: string;
+		/** Called with the composer's text each time the user changes it, not when the app sets it: to send "is typing". */
+		oninput?: (text: string) => void;
 		class?: string;
 	};
 	let {
@@ -108,6 +112,8 @@
 		onattach,
 		accept,
 		enter,
+		draft = $bindable(''),
+		oninput,
 		class: klass = ''
 	}: Props = $props();
 
@@ -117,7 +123,6 @@
 	const readers = $derived(readsByMessage(reads, me));
 	let list = $state<{ scrollToEnd(): void; scrollToKey(key: unknown, align?: 'start' | 'center' | 'end' | 'nearest'): boolean }>();
 	let atEnd = $state(true);
-	let draft = $state('');
 	let unseen = $state(0);
 	let lastKey = '';
 	let loadingOlder = $state(false);
@@ -402,6 +407,7 @@
 			{onattach}
 			{accept}
 			{enter}
+			{oninput}
 			class="tern-chat-composer"
 		/>
 	{/if}

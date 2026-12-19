@@ -72,34 +72,48 @@ window.parent.postMessage({ text: 'ready' }, '*');
 	</section>
 	<section>
 		<h2>Web view</h2>
-		<iframe bind:this={frame} srcdoc={page} title="Echo page" onload={() => loads++}></iframe>
-		<p>{loads > 0 ? 'Frame loaded' : 'Frame loading'}</p>
+		<!-- The buttons and the replies first: the host tests tap and read
+		     them on small screens too. -->
 		<div class="buttons">
 			<button onclick={() => send('/')}>Send to the page</button>
 			<button onclick={() => send('https://other.example')}>Send elsewhere</button>
 		</div>
+		<p>{loads > 0 ? 'Frame loaded' : 'Frame loading'}</p>
 		{#each got as line, i (i)}
 			<p>App got {line}</p>
 		{/each}
+		<iframe bind:this={frame} srcdoc={page} title="Echo page" onload={() => loads++}></iframe>
 	</section>
 </main>
 
 <style>
 	main {
-		padding: 16px;
+		padding: 8px 16px;
 		font-family: system-ui, sans-serif;
 	}
+	h1 {
+		margin: 0 0 8px;
+		font-size: 24px;
+	}
+	h2 {
+		margin: 8px 0 4px;
+		font-size: 18px;
+	}
+	p {
+		margin: 4px 0;
+	}
 	section {
-		margin-bottom: 16px;
+		margin-bottom: 8px;
 	}
 	iframe {
 		width: 100%;
-		height: 120px;
+		height: 100px;
 		border: 1px solid #ccc;
 		border-radius: 8px;
 	}
 	.buttons {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 	}
 	button {

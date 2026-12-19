@@ -165,10 +165,9 @@ test('reply, react, edit and delete from a message’s menu', async ({ page }) =
 });
 
 test('the thread’s draft binds, and oninput reports only the user’s typing', async ({ page }) => {
-	await page.goto('/chat');
+	await page.goto('/chat?draft=Rolling%20back%20the%20canary.');
 	const field = page.getByRole('textbox', { name: 'Message' });
 	const status = page.getByTestId('window');
-	await page.getByRole('button', { name: 'Fill a draft' }).click();
 	await expect(field).toHaveValue('Rolling back the canary.');
 	await expect(status).not.toContainText('you’re typing');
 	await field.click();

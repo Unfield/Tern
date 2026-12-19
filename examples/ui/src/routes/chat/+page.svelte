@@ -100,6 +100,11 @@
 	// What a client sends as its own "is typing": set by the user's input, not by the app filling the draft.
 	let threadDraft = $state('');
 	let meTyping = $state(false);
+	// ?draft=… fills the thread's composer, as an app restoring a room's draft would.
+	$effect(() => {
+		const d = new URLSearchParams(location.search).get('draft');
+		if (d) threadDraft = d;
+	});
 	let next = 1000;
 	let thread = $state<ReturnType<typeof ChatThread>>();
 
@@ -194,7 +199,6 @@
 		<Button variant="secondary" onclick={() => thread?.scrollToMessage(1)}>Jump to the first message</Button>
 		<Button variant="secondary" onclick={receive}>Receive a message</Button>
 		<Button variant="secondary" aria-pressed={typing.length > 0} onclick={() => (typing = typing.length ? [] : ['Ada', 'Linus'])}>Others typing</Button>
-		<Button variant="secondary" onclick={() => (threadDraft = 'Rolling back the canary.')}>Fill a draft</Button>
 	</div>
 	<ChatThread
 		bind:this={thread}

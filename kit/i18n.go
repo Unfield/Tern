@@ -78,6 +78,15 @@ func (c *Ctx) tb(key string, params map[string]any) string {
 	return c.app.i18n.TB(c.Locale(), key, params)
 }
 
+// lang is the request's locale without recording a dependency on it, or
+// "" for a nil Ctx.
+func (c *Ctx) lang() string {
+	if c == nil {
+		return ""
+	}
+	return c.rootCtx().locale
+}
+
 // htmlLang is the value of %tern.lang%.
 func (a *App) htmlLang(c *Ctx) string {
 	if l := c.rootCtx().locale; l != "" {

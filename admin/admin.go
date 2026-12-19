@@ -51,6 +51,7 @@ import (
 	"strings"
 
 	"github.com/Unfield/Tern/internal/formrules"
+	"github.com/Unfield/Tern/internal/i18n"
 	"github.com/Unfield/Tern/kit"
 )
 
@@ -618,11 +619,11 @@ func save(c *kit.Ctx) (any, error) {
 	}
 	errs := map[string]string{}
 	for _, f := range edited {
-		if m := formrules.Check(f.rules, form[f.column], form.Get, func(n string) string { return labels[n] }, c.TB); m != "" {
+		if m := formrules.Check(f.rules, form[f.column], form.Get, func(n string) string { return labels[n] }, c.Locale(), c.TB); m != "" {
 			errs[f.column] = m
 		} else if err := f.set(v.FieldByIndex(f.index), form.Get(f.column)); err != nil {
 			// Such as a number too big for its type.
-			errs[f.column] = c.TB("tern.validate.number", map[string]any{"field": f.rules.Label, "fieldLower": strings.ToLower(f.rules.Label)})
+			errs[f.column] = c.TB("tern.validate.number", map[string]any{"field": f.rules.Label, "fieldLower": i18n.Lower(c.Locale(), f.rules.Label)})
 		}
 	}
 	if len(errs) == 0 {
@@ -659,7 +660,7 @@ func save(c *kit.Ctx) (any, error) {
 		return nil, kit.Fail(http.StatusBadRequest, invalid(r, form, fe, ""))
 	}
 	if unique(err) {
-		return nil, kit.Fail(http.StatusConflict, invalid(r, form, nil, c.TB("tern.admin.error.unique", map[string]any{"name": strings.ToLower(r.singular)})))
+		return nil, kit.Fail(http.StatusConflict, invalid(r, form, nil, c.TB("tern.admin.error.unique", map[string]any{"name": i18n.Lower(c.Locale(), r.singular)})))
 	}
 	if err != nil {
 		return nil, err
@@ -687,7 +688,7 @@ func remove(c *kit.Ctx) (any, error) {
 	case errors.Is(err, ErrNotFound):
 		return nil, kit.NotFound()
 	case foreign(err):
-		return nil, kit.Fail(http.StatusConflict, kit.Invalid{Errors: map[string]string{}, Values: map[string]any{}, Message: c.TB("tern.admin.error.referenced", map[string]any{"name": strings.ToLower(r.singular)})})
+		return nil, kit.Fail(http.StatusConflict, kit.Invalid{Errors: map[string]string{}, Values: map[string]any{}, Message: c.TB("tern.admin.error.referenced", map[string]any{"name": i18n.Lower(c.Locale(), r.singular)})})
 	case err != nil:
 		return nil, err
 	}

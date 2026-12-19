@@ -172,8 +172,8 @@ func TestFormActionTranslatesMessages(t *testing.T) {
 	if errs["email"] != "Email fehlt." {
 		t.Errorf("German: %v", errs["email"])
 	}
-	// What the locale leaves out stays English.
-	if errs["terms"] != "Terms must be checked." {
+	// What the locale leaves out is Tern's German.
+	if errs["terms"] != "Terms muss angehakt sein." {
 		t.Errorf("fallback: %v", errs["terms"])
 	}
 }

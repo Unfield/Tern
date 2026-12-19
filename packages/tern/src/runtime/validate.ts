@@ -3,7 +3,7 @@
 // internal/formrules in Go, which checks the same rules on the server;
 // internal/formrules/testdata/cases.json keeps the two in step.
 
-import { tb } from './i18n.svelte.js';
+import { lowerLabel, tb } from './i18n.svelte.js';
 
 /** A form field's rules, as tern gen writes them. */
 export interface FormField<Name extends string = string> {
@@ -63,7 +63,7 @@ function joinOr(list: string[], or: string) {
  */
 export function checkField(f: FormField, values: string[], other: (name: string) => string = () => '', labelOf: (name: string) => string = (n) => n): string {
 	const msg = (key: string, params: Record<string, unknown> = {}) =>
-		f.message || tb(`tern.validate.${key}`, { ...params, field: f.label, fieldLower: f.label.toLowerCase() });
+		f.message || tb(`tern.validate.${key}`, { ...params, field: f.label, fieldLower: lowerLabel(f.label) });
 	const list = values.filter((v) => v.trim() !== '');
 	const v = values[0] ?? '';
 	const empty = f.kind === 'strings' ? list.length === 0 : f.kind === 'bool' ? !truthy(v) : v.trim() === '';
@@ -132,7 +132,7 @@ export function checkField(f: FormField, values: string[], other: (name: string)
 				break;
 			}
 			case 'same':
-				if (other(arg) !== v) return msg('same', { otherLower: labelOf(arg).toLowerCase() });
+				if (other(arg) !== v) return msg('same', { otherLower: lowerLabel(labelOf(arg)) });
 				break;
 		}
 	}

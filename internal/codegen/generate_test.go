@@ -438,3 +438,45 @@ func TestGenerateAppLinks(t *testing.T) {
 		t.Fatalf("no %s in\n%s", want, b)
 	}
 }
+
+// Tern's own German comes with a German locale, as a separate import the
+// client loads with the locale's messages.
+func TestGenerateBuiltinLocales(t *testing.T) {
+	files := map[string]string{}
+	for k, v := range fixture {
+		files[k] = v
+	}
+	files["src/locales/en.json"] = `{"hi": "Hi", "tern": {"ui": {"password": {"show": "Reveal password"}}}}`
+	files["src/locales/de-AT.json"] = `{"hi": "Servus"}`
+	dir := writeFixture(t, files)
+	res, err := Generate(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "tern.") {
+			t.Errorf("warns about Tern's texts: %s", w)
+		}
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if m := read(".tern/generated/manifest.js"); !strings.Contains(m, `builtin: {
+		"de-AT": () => import("./builtin/de.json"),
+	}`) {
+		t.Errorf("client manifest:\n%s", m)
+	}
+	if s := read(ServerEntry); !strings.Contains(s, `import B0 from "./builtin/de.json";`) || !strings.Contains(s, `builtinMessages: { "de-AT": B0, }`) {
+		t.Errorf("server entry:\n%s", s)
+	}
+	if !strings.Contains(read(".tern/generated/builtin/de.json"), `"tern.ui.password.show": "Passwort anzeigen"`) {
+		t.Error("no German texts")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".tern/generated/builtin/en.json")); err == nil {
+		t.Error("English is in the runtime, not a file")
+	}
+}

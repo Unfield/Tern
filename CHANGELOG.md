@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.48.0] - 2026-12-19
+
 ### Added
 
 - Tern UI: `VirtualList` takes rows of their own heights. Without `rowHeight` it measures rows as they render (`ResizeObserver`, also in Tern Native) and keeps their offsets in a Fenwick tree (`estimatedRowHeight` until measured). `key` gives rows an identity, so rows added above keep the row in view where it was; `onreachstart` and `onreachend` (with `threshold`) load more near either end; `scrollToIndex` takes `'end'` and corrects as rows on the way are measured, `scrollToKey` and `scrollToStart` are new, `atStart` binds; `follow` also keeps to the end as the last row grows. A fixed `rowHeight` works as before.
@@ -1160,7 +1162,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.47.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.48.0...HEAD
+[1.48.0]: https://github.com/Unfield/Tern/releases/tag/v1.48.0
 [1.47.0]: https://github.com/Unfield/Tern/releases/tag/v1.47.0
 [1.46.0]: https://github.com/Unfield/Tern/releases/tag/v1.46.0
 [1.45.0]: https://github.com/Unfield/Tern/releases/tag/v1.45.0

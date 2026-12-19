@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Tern Native and PDFs: a logical property whose name ends in its axis, such as `scroll-padding-block`, `scroll-margin-inline` or `overscroll-behavior-block`, made the layout panic (slice bounds out of range), which stopped the app. It is now kept as it is.
 
+## [1.47.0] - 2026-12-19
+
+### Fixed
+
+- Tern Native: a `fetch` response whose body isn't UTF-8 text (`application/octet-stream`, an encrypted file, an image) lost its bytes: it went through a UTF-8 decoding, so `arrayBuffer()` returned something else and a checksum of a download never matched. The host now sends such a body as bytes; `arrayBuffer()`, the new `bytes()` and `blob()` return them as they came, and `text()` decodes UTF-8. A body is read once, as in browsers (`clone()` to read it twice).
+- Tern Native: under a transparent bar (`data-native-navbar="transparent"`), and under the status bar of a screen without one, a page that scrolled ran under the time and the back button with no background, so they sat on its text. They now have none while the page is at its top, as before, and the bar's background once content scrolls under them, as UIKit's scroll edge appearance does: on iOS 26 and later the system's top edge effect, before it the bar's material, and on Android the bar's color.
+
 ## [1.46.0] - 2026-12-18
 
 ### Added
@@ -1149,7 +1156,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.46.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.47.0...HEAD
+[1.47.0]: https://github.com/Unfield/Tern/releases/tag/v1.47.0
 [1.46.0]: https://github.com/Unfield/Tern/releases/tag/v1.46.0
 [1.45.0]: https://github.com/Unfield/Tern/releases/tag/v1.45.0
 [1.44.0]: https://github.com/Unfield/Tern/releases/tag/v1.44.0

@@ -42,6 +42,7 @@ React Native runs your JavaScript in an engine (Hermes) on the phone and draws w
 - [Controls and forms](controls.md): inputs, `bind:`, selects, text areas, switches, sliders and dates.
 - [Long lists](lists.md): windowed views and progressive rendering.
 - [Images](images.md): `<img>`, loading, caching and sizes.
+- [Web views](web-views.md): `<iframe>` as a native web view, messages with its page.
 - [Gestures and haptics](gestures.md): swipe actions, context menus, pull to refresh, drags and haptic feedback.
 - [Device APIs](device-apis.md): geolocation, clipboard, sharing, files and the camera, storage and the network.
 - [Notifications and push](notifications.md): local notifications, scheduling and push on both platforms.

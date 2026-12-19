@@ -13,6 +13,7 @@ targets:
       - path: "/Volumes/My Disk/tern/mobile/ios/TernNotificationService/TernCategories.swift"
       - path: "/Volumes/My Disk/tern/mobile/ios/TernNotificationService/TernAttachments.swift"
       - path: "/tern/mobile/modules/securestorage/ios"
+        excludes: ["**/*.xcframework"]
       - path: Assets.xcassets
     dependencies:
       - framework: Ternnative.xcframework
@@ -37,6 +38,7 @@ targets:
         UIApplicationSceneManifest: {"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Default","UISceneDelegateClassName":"$(PRODUCT_MODULE_NAME).TernSceneDelegate"}]}}
         NSLocationWhenInUseUsageDescription: "The app shows your location when you ask for it."
         NSCameraUsageDescription: "The app takes photos when you ask for it."
+        NSMicrophoneUsageDescription: "The app records audio when you ask for it."
         TernModules: {"secureStorage":"$(PRODUCT_MODULE_NAME).SecureStorageModule"}
         TernDevURL: "http://mac.local:8790"
         NSAppTransportSecurity: {"NSAllowsArbitraryLoads":true,"NSAllowsLocalNetworking":true}

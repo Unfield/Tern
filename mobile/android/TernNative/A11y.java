@@ -123,6 +123,8 @@ final class A11y {
     /** landmarks lists the container titles under v (Android 14 and later). */
     private static void landmarks(View v, List<String> out) {
         if (v.getVisibility() != View.VISIBLE) return;
+        // A web view's page is the page's own (TernWeb): not the app's.
+        if (v instanceof android.webkit.WebView) return;
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
             CharSequence t = info.getContainerTitle();
@@ -136,6 +138,8 @@ final class A11y {
 
     private static void dump(View v, StringBuilder b) {
         if (v.getVisibility() != View.VISIBLE) return;
+        // A web view's page is the page's own (TernWeb): not the app's.
+        if (v instanceof android.webkit.WebView) return;
         if (v.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return;
         if (v.isImportantForAccessibility() && v.isShown()) {
             AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
@@ -161,6 +165,8 @@ final class A11y {
      * absent). */
     static boolean reads(View v, String text) {
         if (v.getVisibility() != View.VISIBLE) return false;
+        // A web view's page is the page's own (TernWeb): not the app's.
+        if (v instanceof android.webkit.WebView) return false;
         if (v.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return false;
         if (v.isShown()) {
             AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
@@ -180,6 +186,8 @@ final class A11y {
     /** find returns the view under v TalkBack reads as label. */
     static View find(View v, String label) {
         if (v.getVisibility() != View.VISIBLE) return null;
+        // A web view's page is the page's own (TernWeb): not the app's.
+        if (v instanceof android.webkit.WebView) return null;
         AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
         CharSequence cd = info.getContentDescription();
         if (cd != null && cd.toString().equals(label) && v.isImportantForAccessibility()) return v;

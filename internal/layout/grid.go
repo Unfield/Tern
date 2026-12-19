@@ -938,7 +938,7 @@ func (l *layouter) colContrib(c *box, s gspan, tr []gtrack, gap float64) contrib
 // element: a form control or an image.
 func compressible(c *box) bool {
 	switch c.tag {
-	case "input", "select", "textarea", "button", "img":
+	case "input", "select", "textarea", "button", "img", "iframe":
 		return true
 	}
 	return c.kind == kImage

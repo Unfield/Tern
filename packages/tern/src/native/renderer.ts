@@ -51,6 +51,9 @@
 //                           "sheet" or "fullscreen"; its screens have stack
 //                           as their tab (17)
 //   [26, stack]             dismiss a presented stack, whose screens closed
+//   [27, id, target, data]  iframe id's contentWindow.postMessage: data is
+//                           JSON, {data, origin}; target "*" or the origin
+//                           the page must have (frames.ts)
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -84,7 +87,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1, 3];
 
 let ops: (string | number)[] = [];
 
@@ -195,6 +198,19 @@ export class NativeNode {
 		this.id = ++ids;
 		// Most nodes are text and anchors: objects for each would add up.
 		this.attrs = kind === 'element' ? {} : noAttrs;
+	}
+
+	/**
+	 * An <iframe>'s window, which the app posts messages to (frames.ts);
+	 * null for other elements and an iframe that isn't connected.
+	 */
+	get contentWindow(): unknown {
+		return this.tag === 'iframe' && this.isConnected ? (frameWindow?.(this) ?? null) : null;
+	}
+
+	/** An iframe's document: null, as for a page of another origin. */
+	get contentDocument(): null {
+		return null;
 	}
 
 	get tagName(): string {
@@ -1217,6 +1233,18 @@ export interface DefaultActions {
 
 let defaults: DefaultActions = {};
 
+let frameWindow: ((frame: NativeNode) => unknown) | null = null;
+let frameMessage: ((frame: NativeNode, detail: Record<string, unknown>) => void) | null = null;
+
+/**
+ * Sets what an iframe's contentWindow is and what a message from its page
+ * does (frames.ts). Experimental.
+ */
+export function setFrames(win: (frame: NativeNode) => unknown, message: (frame: NativeNode, detail: Record<string, unknown>) => void): void {
+	frameWindow = win;
+	frameMessage = message;
+}
+
 let picker: ((input: NativeNode) => void) | null = null;
 
 /** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
@@ -1356,6 +1384,11 @@ function submitsForm(n: NativeNode): boolean {
 export function dispatch(id: number, type: string, detail?: Record<string, unknown>): boolean {
 	const target = nodes.get(id);
 	if (!target) return false;
+	if (type === 'tern:message') {
+		// The iframe's page posted to window.parent (frames.ts).
+		frameMessage?.(target, detail ?? {});
+		return true;
+	}
 	if (detail && 'value' in detail) {
 		const v = detail.value;
 		const vals = target.tag === 'select' && truthy(target.attrs.multiple) ? multiValues(v) : null;

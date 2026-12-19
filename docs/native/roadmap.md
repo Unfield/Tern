@@ -113,6 +113,8 @@ Left from this step:
 - `openAuthSession` on Android was checked on the emulator up to the browser: the emulator's Chrome stops at its first-run screen, which asks to accept Google's terms, so the test page's redirect was sent to the app with `adb` instead. Ephemeral Custom Tabs depend on the browser version.
 - Landmarks, `<select multiple>`, the color picker and the share sheet with files were checked in Go's tests and on the simulator and emulator where noted in the pages, not with VoiceOver or TalkBack turned on.
 
+Done after v1.46.0: native modules with [prebuilt libraries](modules.md#prebuilt-libraries) (`.xcframework`s on iOS, `.aar`s and `.jar`s on Android, by path or by a URL pinned by SHA-256), and [`<iframe>` as a native web view](web-views.md) with messages both ways. Checked on the Simulator and the emulator with `examples/native-modules`; camera and microphone in a web view weren't tried with a real call, and the remote form of a library only with a local test server.
+
 ## 5. Proof
 
 None of this is a feature, and all of it is needed before the label goes.

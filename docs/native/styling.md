@@ -129,6 +129,7 @@ A header that stays put and a list that scrolls under it. Copy it into a compone
 | `<input type="file">` | Opens the platform's picker: see [Device APIs](device-apis.md) |
 | `<img>` | An image view the host loads: see [Images](images.md) |
 | `<svg>` | Native shapes: see [Inline SVG](#inline-svg) |
+| `<iframe>` | A web view (`WKWebView`, Android's `WebView`), 300 by 150 unless CSS says otherwise: see [Web views](web-views.md) |
 | `<table>` and friends | Table layout |
 | `<dialog>`, `[popover]` | The top layer: sheets, alerts and popovers (see [Tern UI on native](ui.md#the-top-layer)) |
 | `<svelte:head>` | Not drawn; its `<title>` names the screen (see [Pages and navigation](navigation.md)) |

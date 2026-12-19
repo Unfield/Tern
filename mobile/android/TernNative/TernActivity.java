@@ -130,6 +130,7 @@ public class TernActivity extends Activity {
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
         host.device.permissionsResult(request, permissions, results);
+        TernWeb.permissionsResult(this, request);
     }
 
     @Override

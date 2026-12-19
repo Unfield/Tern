@@ -13,7 +13,9 @@ targets:
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService/TernCategories.swift"
       - path: "/Users/me/go/pkg/mod/github.com/!unfield/tern@v1.30.0/mobile/ios/TernNotificationService/TernAttachments.swift"
       - path: "/tern/mobile/modules/securestorage/ios"
+        excludes: ["**/*.xcframework"]
       - path: "/app/native/scanner/ios"
+        excludes: ["**/*.xcframework"]
       - path: "/app/ios/Extra"
       - path: Assets.xcassets
       - path: PrivacyInfo.xcprivacy

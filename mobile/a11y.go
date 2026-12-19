@@ -319,6 +319,8 @@ func (vs *views) access(v *View, f *layout.Frame) {
 	switch {
 	case proxy:
 		element = true
+	case v.Kind == "web":
+		// A web view is a container: the screen reader reads its page.
 	case v.Kind != "box" && v.Kind != "scroll":
 		element = true // a native control or an image
 	case leafRoles[role]:

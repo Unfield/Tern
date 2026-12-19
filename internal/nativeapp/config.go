@@ -158,6 +158,10 @@ type Config struct {
 		// Privacy is what the app adds to its privacy manifest
 		// (PrivacyInfo.xcprivacy) besides Tern's and its modules'.
 		Privacy Privacy `json:"privacy"`
+		// Frameworks are prebuilt .xcframeworks the app's own Swift
+		// (Sources) uses: by path, relative to the app, or by URL and
+		// SHA-256 (binaries.go).
+		Frameworks []Binary `json:"frameworks"`
 	} `json:"ios"`
 	Android struct {
 		// Sources are Java files or folders of the app's own, relative
@@ -195,6 +199,10 @@ type Config struct {
 		// build adds Firebase's client libraries, which tern native
 		// downloads once (firebase.go).
 		FCM *FCM `json:"fcm"`
+		// Libraries are prebuilt .aar and .jar libraries the app's own
+		// Java (Sources) uses: by path, relative to the app, or by URL
+		// and SHA-256 (binaries.go, android_libs.go).
+		Libraries []Binary `json:"libraries"`
 	} `json:"android"`
 }
 
@@ -620,6 +628,9 @@ func (c *Config) check(dir string) error {
 			return fmt.Errorf("tern.json: mobile.modules[%d] %q: give a Go package's import path, such as example.com/app/native/battery", i, m)
 		}
 	}
+	if err := c.checkBinaries(); err != nil {
+		return err
+	}
 	for k := range c.IOS.Info {
 		if why, ok := reservedInfo[k]; ok {
 			return fmt.Errorf("tern.json: mobile.ios.info.%s: Tern sets it; %s", k, why)
@@ -758,6 +769,9 @@ func (p Permission) Text(def string) string {
 const (
 	defaultLocationReason = "The app shows your location when you ask for it."
 	defaultCameraReason   = "The app takes photos when you ask for it."
+	// The microphone is opt-in: an <iframe allow="microphone"> page's
+	// getUserMedia (docs/native/web-views.md).
+	defaultMicrophoneReason = "The app records audio when you ask for it."
 	// iOS's notification prompt shows no reason; the default documents
 	// the permission in tern.json.
 	defaultNotificationsReason = "The app shows notifications you allow."
@@ -772,7 +786,16 @@ var builtinPermissions = []module.Permission{
 	// Notification.requestPermission: Android 13's runtime permission;
 	// iOS asks without a usage description.
 	{Name: "notifications", Reason: defaultNotificationsReason, Android: []string{"android.permission.POST_NOTIFICATIONS"}},
+	{Name: "microphone", Reason: defaultMicrophoneReason, IOS: "NSMicrophoneUsageDescription",
+		Android: []string{"android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"}},
 }
+
+// optInPermissions are built-in permissions an app declares only when
+// mobile.permissions names them; the others it declares unless they are
+// false. Naming camera also declares Android's CAMERA, which an
+// <iframe allow="camera"> page's getUserMedia needs (Android's camera app
+// takes photos for <input capture> without it).
+var optInPermissions = map[string]bool{"microphone": true}
 
 // grant is a permission the app declares: its Info.plist key and reason,
 // and its manifest permissions.
@@ -799,11 +822,15 @@ func (p *Project) grants() ([]grant, error) {
 			continue // two modules ask for the same: one is enough
 		}
 		known[perm.Name] = true
-		set := p.Config.Permissions[perm.Name]
-		if set.Off && !p.Dev {
+		set, named := p.Config.Permissions[perm.Name]
+		if set.Off && !p.Dev || optInPermissions[perm.Name] && !named && !p.Dev {
 			continue
 		}
-		out = append(out, grant{Name: perm.Name, IOS: perm.IOS, Reason: set.Text(perm.Reason), Android: perm.Android})
+		g := grant{Name: perm.Name, IOS: perm.IOS, Reason: set.Text(perm.Reason), Android: perm.Android}
+		if perm.Name == "camera" && (named || p.Dev) {
+			g.Android = append(g.Android[:len(g.Android):len(g.Android)], "android.permission.CAMERA")
+		}
+		out = append(out, g)
 	}
 	var unknown []string
 	for name := range p.Config.Permissions {

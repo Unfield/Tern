@@ -364,6 +364,9 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	if err := tools.PrepareModules(proj, appDir); err != nil {
 		return "", err
 	}
+	if err := proj.PrepareBinaries(target, out); err != nil {
+		return "", err
+	}
 	if err := proj.GenerateNative(); err != nil {
 		return "", err
 	}
@@ -374,6 +377,13 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	stamp, err := sourceStamp(proj.Dir, tern.Dir, target, modDirs)
 	if err != nil {
 		return "", err
+	}
+	// The modules' prebuilt libraries: a new build of one rebuilds the
+	// dev host.
+	if bs, err := proj.binariesStamp(); err != nil {
+		return "", err
+	} else if bs != "" {
+		stamp += " " + bs
 	}
 	app := filepath.Join(proj.Dir, "products", target.config()+"-"+target.sdk(), proj.Config.ProjectName()+".app")
 	if target.Android {

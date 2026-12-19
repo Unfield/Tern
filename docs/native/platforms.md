@@ -49,6 +49,7 @@ Go decides what each element is and where it goes; the host only creates and upd
 | Checkbox, radio | Drawn by the host, as the layout describes them | The same |
 | `overflow: auto` or `scroll` | `UIScrollView`, with only the visible rows' views ([Long lists](lists.md)) | `ScrollView` or `HorizontalScrollView`, with the same windowing |
 | `<img>` | `UIImageView`, loaded through `URLSession` with a disk cache | `ImageView`, loaded in the background, cached in memory and on disk (`HttpResponseCache`) |
+| `<iframe>` | `WKWebView`, inspectable in Safari outside store builds ([Web views](web-views.md)) | `android.webkit.WebView`, inspectable in `chrome://inspect` outside store builds |
 | `<svg>` shapes | A view per shape, drawn by its `CAShapeLayer` | Views drawing `android.graphics.Path`s |
 | A screen | A view controller pushed on a `UINavigationController` | A view per route, pushed and popped with a slide; the system back button or gesture goes back (`OnBackInvokedCallback`) |
 | Navigation bar | `UINavigationBar`, with large titles on a stack's first screen | The host's own top bar: a back arrow, the title (large on a stack's first screen) and the bar items |

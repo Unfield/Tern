@@ -56,6 +56,9 @@ type box struct {
 	abs   []*box
 	outer bool
 	svg   *svgDoc // an inline <svg> (kImage; svg.go)
+	// noRatio: a replaced box without an intrinsic ratio (an <iframe>):
+	// a CSS width or height leaves the other size as it is.
+	noRatio bool
 }
 
 type heightKey struct {
@@ -325,6 +328,23 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 			bx.kind = kImage
 			bx.img = &Bitmap{W: w, H: h}
 			bx.svg = b.svg(n, st)
+			return bx
+		}
+	case "iframe":
+		if b.live != nil {
+			// A native web view (Tern Native): a replaced box of 300 by
+			// 150 pixels unless its attributes or CSS say otherwise, with
+			// no ratio of its own, as in browsers.
+			w, h := attrPixels(n, "width"), attrPixels(n, "height")
+			if w == 0 {
+				w = 300
+			}
+			if h == 0 {
+				h = 150
+			}
+			bx.kind = kImage
+			bx.img = &Bitmap{W: w, H: h}
+			bx.noRatio = true
 			return bx
 		}
 	case "img":
@@ -665,7 +685,7 @@ func attrPixels(n *html.Node, name string) int {
 // box without an element, so its background and text are drawn in its
 // element's view (a tab's underline, a check mark).
 func (b *builder) generated(bx *box, n *html.Node, el string) {
-	if n.Type != html.ElementNode || n.Data == "input" || n.Data == "select" || n.Data == "textarea" || n.Data == "img" {
+	if n.Type != html.ElementNode || n.Data == "input" || n.Data == "select" || n.Data == "textarea" || n.Data == "img" || n.Data == "iframe" {
 		return
 	}
 	st, text, ok := b.st.computePseudo(n, bx.st, el)

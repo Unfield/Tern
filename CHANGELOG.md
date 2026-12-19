@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: native modules can use prebuilt libraries: `.xcframework`s on iOS (static or dynamic; dynamic ones are embedded and signed), with the Swift bindings a generator ships beside them, and `.aar`s and `.jar`s on Android, whose classes, JNI libraries per ABI, resources, assets and manifest entries go into the app. A module lists them in `module.IOS.Frameworks` and `module.Android.Libraries`, an app in `mobile.ios.frameworks` and `mobile.android.libraries`, by path or by an `https` URL with its SHA-256, which the build downloads once into Tern's cache and checks. The build stops with a clear error for a missing slice (device or Simulator, architecture), a library Swift can't import, or an `.aar` without the build's ABIs. See [Prebuilt libraries](docs/native/modules.md#prebuilt-libraries).
+- Tern Native: `<iframe>` is a native web view (`WKWebView`, Android's `WebView`), laid out like any box (300 by 150 by default): `src`, `srcdoc`, `title`, `allow` (camera, microphone, autoplay, fullscreen), `sandbox`, `loading="lazy"` and `referrerpolicy`; `contentWindow.postMessage` and the page's `window.parent.postMessage` as message events with target origins checked as in a browser; `load`; new windows in the system browser; inspectable outside store builds. See [Web views](docs/native/web-views.md).
+- Tern Native: the opt-in `microphone` permission (`mobile.permissions.microphone`), and Android's `CAMERA` when `mobile.permissions` names `camera`, for a web view page's `getUserMedia`.
+- `examples/native-modules`: a module that calls C in an `.xcframework` and an `.aar` (built by its `build.sh`), and a web view whose page echoes messages, with host tests that CI runs.
+
 ## [1.46.0] - 2026-12-18
 
 ### Added

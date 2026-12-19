@@ -183,6 +183,14 @@ func Build(o BuildOptions) (*BuildResult, error) {
 			return nil, err
 		}
 	}
+	if len(p.binaryDecls()) > 0 {
+		err = step("prebuilt libraries (frameworks, AARs, jars)", func() error {
+			return p.PrepareBinaries(o.Target, o.Log)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	what := "the Xcode project and assets"
 	if o.Target.Android {
 		what = "the manifest and resources"

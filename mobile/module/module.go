@@ -100,6 +100,30 @@ type IOS struct {
 	// for it, such as E174.1. The App Store rejects apps that use these
 	// APIs without declaring them.
 	PrivacyAPIs map[string][]string `json:",omitempty"`
+	// Frameworks are prebuilt .xcframeworks the glue uses: the app links
+	// each, and embeds and signs those with a dynamic library. The glue
+	// imports a framework's module (its module map or Swift module).
+	Frameworks []Binary `json:",omitempty"`
+}
+
+// Binary is a prebuilt library a module ships or names: an iOS
+// .xcframework, or an Android .aar or .jar. Give Path, or URL and SHA256.
+type Binary struct {
+	// Path is the library's file (.aar, .jar) or folder (.xcframework),
+	// relative to the module's package directory, with forward slashes,
+	// such as "frameworks/Fixture.xcframework".
+	Path string `json:",omitempty"`
+	// URL is where tern native downloads the library from, once, into the
+	// user's cache: an .aar or .jar, or for iOS a .zip that holds one
+	// .xcframework at its top level (and the Swift files). SHA256 is the
+	// file's SHA-256, in hex: a download that doesn't match is an error.
+	URL    string `json:",omitempty"`
+	SHA256 string `json:",omitempty"`
+	// Swift are Swift files compiled into the app with an .xcframework,
+	// relative to the folder the .xcframework is in (or the root of the
+	// .zip): the bindings a generator such as UniFFI writes next to the
+	// library, which import its C module.
+	Swift []string `json:",omitempty"`
 }
 
 // Android is a module's Android side.
@@ -114,6 +138,60 @@ type Android struct {
 	// Manifest are XML elements for the manifest, Application for its
 	// <application> element.
 	Manifest, Application []string
+	// Libraries are prebuilt .aar and .jar libraries the glue uses: their
+	// classes are compiled against and dexed into the app, and an .aar's
+	// native libraries (jni/<abi>/*.so), resources, assets and manifest
+	// entries go into it.
+	Libraries []Binary `json:",omitempty"`
+}
+
+// Check reports what is wrong with b's form (not whether its file is
+// there): a relative Path with one of exts, or an https URL with a
+// SHA-256, and relative Swift files.
+func (b Binary) Check(exts ...string) error {
+	switch {
+	case b.Path != "" && b.URL != "":
+		return fmt.Errorf("give a path or a URL, not both")
+	case b.Path == "" && b.URL == "":
+		return fmt.Errorf("give the library's path, or its URL and SHA-256")
+	case b.Path != "":
+		if err := relPath(b.Path); err != nil {
+			return fmt.Errorf("path %q: %w", b.Path, err)
+		}
+		ok := false
+		for _, e := range exts {
+			ok = ok || strings.HasSuffix(strings.ToLower(strings.TrimSuffix(b.Path, "/")), e)
+		}
+		if !ok {
+			return fmt.Errorf("path %q: give a %s", b.Path, strings.Join(exts, " or "))
+		}
+		if b.SHA256 != "" {
+			return fmt.Errorf("a SHA-256 pins a URL's download; a path is used as it is")
+		}
+	default:
+		if !strings.HasPrefix(b.URL, "https://") || strings.ContainsAny(b.URL, " \t\n") {
+			return fmt.Errorf("URL %q: give an https URL", b.URL)
+		}
+		if !sha256Re.MatchString(b.SHA256) {
+			return fmt.Errorf("URL %s: give the file's SHA-256, 64 hex digits (shasum -a 256 FILE)", b.URL)
+		}
+	}
+	for _, s := range b.Swift {
+		if err := relPath(s); err != nil || !strings.HasSuffix(s, ".swift") {
+			return fmt.Errorf("the Swift file %q: give a .swift file relative to the folder the .xcframework is in", s)
+		}
+	}
+	return nil
+}
+
+var sha256Re = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+// relPath checks a relative, slash-separated path.
+func relPath(p string) error {
+	if p == "" || strings.HasPrefix(p, "/") || strings.Contains(p, "\\") || strings.Contains(p, ":") {
+		return fmt.Errorf("give a path relative to the package, with forward slashes")
+	}
+	return nil
 }
 
 // Error is an error a module function returns that JavaScript sees as a
@@ -406,6 +484,19 @@ func prepare(m *Module) (*Registered, error) {
 	}
 	if s.err != nil {
 		return nil, fmt.Errorf("native module %s: %w", m.Name, s.err)
+	}
+	for i, b := range m.IOS.Frameworks {
+		if err := b.Check(".xcframework"); err != nil {
+			return nil, fmt.Errorf("native module %s: IOS.Frameworks[%d]: %w", m.Name, i, err)
+		}
+	}
+	for i, b := range m.Android.Libraries {
+		if err := b.Check(".aar", ".jar"); err != nil {
+			return nil, fmt.Errorf("native module %s: Android.Libraries[%d]: %w", m.Name, i, err)
+		}
+		if len(b.Swift) > 0 {
+			return nil, fmt.Errorf("native module %s: Android.Libraries[%d]: Swift is for iOS frameworks", m.Name, i)
+		}
 	}
 	seen := map[string]bool{}
 	for _, p := range m.Permissions {

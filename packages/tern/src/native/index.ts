@@ -26,6 +26,7 @@ import './timers.js';
 import './web.js';
 import '../server/polyfills.js';
 import './webapis.js';
+import './frames.js';
 import { observed } from './observers.js';
 import { opened, setLinkNavigator } from './links.js';
 import { notify, setNotificationOpener } from './notifications.js';

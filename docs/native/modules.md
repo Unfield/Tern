@@ -438,6 +438,81 @@ var Module = &module.Module{
 | `Android.Permissions` | Permissions declared always, such as normal ones granted at install. |
 | `Android.Manifest`, `Android.Application` | XML elements for `<manifest>` and `<application>`, such as `<uses-feature>`, services or receivers. |
 
+## Prebuilt libraries
+
+A module's glue can call a library it doesn't compile: an `.xcframework` on iOS, an `.aar` or a `.jar` on Android, such as a Rust or C library with generated bindings. The module lists them in its manifest, with paths relative to its package's directory:
+
+```go
+var Module = &module.Module{
+	Name: "fixture",
+	IOS: module.IOS{
+		Class: "FixtureModule",
+		Frameworks: []module.Binary{
+			// A static library with a module map, and the Swift bindings
+			// generated beside it (relative to the .xcframework's folder).
+			{Path: "binaries/TernFixtureFFI.xcframework", Swift: []string{"ternfixture.swift"}},
+			// A dynamic framework: embedded in the app and signed.
+			{Path: "binaries/TernFixtureKit.xcframework"},
+		},
+	},
+	Android: module.Android{
+		Class: "land.tern.example.fixture.FixtureModule",
+		Libraries: []module.Binary{
+			{Path: "binaries/ternfixture.aar"},
+			{Path: "binaries/ternfixture-util.jar"},
+		},
+	},
+	Setup: func(s *module.Setup) { /* … */ },
+}
+```
+
+The glue then uses them as any Swift or Java code would: `import TernFixtureKit` (a framework's module) in Swift, and the `.aar`'s and the jar's classes in Java. `examples/native-modules` has this module, `native/fixture`, with the C and Java sources and the script that builds its libraries (`binaries/src/build.sh`), and host tests that call into them on both platforms.
+
+An app can add libraries of its own, for its `ios.sources` and `android.sources`, in tern.json; a path alone is the short form:
+
+```json
+{
+  "mobile": {
+    "ios": { "frameworks": ["vendor/Crypto.xcframework", { "path": "vendor/CryptoFFI.xcframework", "swift": ["crypto.swift"] }] },
+    "android": { "libraries": ["vendor/crypto.aar"] }
+  }
+}
+```
+
+The dev host (`tern native dev`) links the modules' libraries, not the app's, as it compiles the modules' glue but not the app's sources.
+
+### Downloading a library
+
+Instead of a path, a library can be a URL with its SHA-256, in the manifest (`URL`, `SHA256`) or in tern.json (`url`, `sha256`):
+
+```go
+{URL: "https://example.com/releases/1.4.0/Crypto.xcframework.zip", SHA256: "3f2a…", Swift: []string{"crypto.swift"}}
+```
+
+The build downloads it once into Tern's cache (`tern/native/binaries` in the user's cache directory, the one Firebase's libraries go to) and checks its SHA-256 every time; a file that doesn't match is an error and isn't used, and a cached file that no longer matches is downloaded again. On iOS the URL is a `.zip` with one `.xcframework` at its top level (and its Swift files, relative to the zip's top), as release pages ship them; on Android it is the `.aar` or `.jar` itself. Only `https` URLs are taken. `shasum -a 256 FILE` prints the hash.
+
+### iOS
+
+Every `.xcframework` is linked into the app. The build looks at its `Info.plist` and the slice it needs (the iPhone's `ios-arm64`, or the Simulator's `ios-arm64-simulator`, also within a combined `ios-arm64_x86_64-simulator`) before Xcode runs, and stops with an error that names what is missing:
+
+- no slice for the platform or the architecture (a framework built only for the device, or only for an Intel Simulator);
+- a static library whose headers have no `module.modulemap`, or a framework with neither `Modules/module.modulemap` nor a Swift module: Swift can't import it;
+- a bare `.dylib` (Xcode embeds dynamic libraries only as frameworks).
+
+A framework whose binary is a dynamic library is embedded in the app (its `Frameworks` folder) and signed with it; a static one is only linked. The Swift files listed with a framework, such as the bindings a generator like UniFFI writes beside the library, are compiled with the glue, so the glue calls their functions directly. Two libraries with the same framework name are an error.
+
+### Android
+
+A `.jar`'s classes are compiled against and dexed into the app. An `.aar` brings:
+
+- `classes.jar` and `libs/*.jar`: compiled against and dexed (with d8; not shrunk);
+- `jni/<abi>/*.so`: native libraries for the ABIs the build makes (`arm64-v8a` by default, `-abi` for more), packed as `lib/<abi>/` in the APK and the App Bundle. An `.aar` without one of the build's ABIs is an error that says which it has;
+- `res/`: resources, linked with the app's; an `R` class is generated for the library's package when its code reads one;
+- `assets/`: merged into the app's assets (two libraries with the same asset are an error);
+- `AndroidManifest.xml`: its `<uses-permission>`, `<permission>`, `<queries>` and `<uses-feature>` elements and its `<application>`'s children (activities, services, receivers, providers, `<meta-data>`) are merged into the app's manifest, with `${applicationId}` filled in. Elements of the same tag and name merge into one. The `<application>`'s own attributes and `<uses-sdk>` aren't taken.
+
+Not supported: `.aar`s that need a newer `minSdkVersion` than the app's (an error), `proguard.txt` rules (the app isn't shrunk), manifest merge rules (`tools:` attributes) and class names relative to the library's package (`android:name=".Service"`: write them in full), data binding, Kotlin libraries that need the Kotlin standard library (add it as a `.jar`), and a Maven dependency tree: each library is listed on its own, its dependencies too.
+
 ## Sharing a module
 
 A module in a Go module of its own works the same: publish the package with its `ios/` and `android/` folders, add it to the app with `go get`, and list its import path in `mobile.modules`. The build finds the glue in the package's directory in the module cache. Use a Java package of your own for the Android class, so two modules' classes can't collide.
@@ -499,6 +574,6 @@ Screenshots: `examples/native-todo/screenshots/modules-ios-device.png`, `modules
 
 ## Limits
 
-- The Android glue is Java source, compiled with `javac` against the platform's `android.jar`: no Kotlin, and no Gradle or Maven dependencies (or AndroidX). The iOS project is generated by XcodeGen with Tern's framework as its only dependency, so there is no way to add CocoaPods or Swift packages. A library has to come as source in the module's folders.
+- The Android glue is Java source, compiled with `javac` against the platform's `android.jar`: no Kotlin, and no Gradle or Maven dependency resolution (or AndroidX unless added as libraries). The iOS project is generated by XcodeGen, so there is no way to add CocoaPods or Swift packages. A library comes as source in the module's folders or prebuilt (an `.xcframework`, `.aar` or `.jar`: see [Prebuilt libraries](#prebuilt-libraries)).
 - Values cross between Go and the glue as JSON; there is no shared memory or binary channel.
 - Changing a module needs a restart of `tern native dev`, which rebuilds the dev host.

@@ -1,0 +1,5 @@
+# The fixture module's glue calls its prebuilt libraries: C in an
+# .xcframework (iOS) or an .aar's JNI library (Android), and the rest.
+expect:Sum: 42
+expect:Library: fixture-c 1.0
+expect:Extras: ok

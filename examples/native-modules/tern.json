@@ -1,0 +1,10 @@
+{
+  "mobile": {
+    "name": "Modules",
+    "bundleId": "land.tern.example.nativemodules",
+    "entry": "src/native.js",
+    "version": "1.0.0",
+    "build": "1",
+    "modules": ["nativemodules/native/fixture"]
+  }
+}

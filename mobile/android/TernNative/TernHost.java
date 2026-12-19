@@ -1743,6 +1743,13 @@ public final class TernHost {
                     if (v instanceof EditText) TernKeys.select((EditText) v, p.arg);
                     break;
                 }
+                case "post": {
+                    // iframe.contentWindow.postMessage (mobile/frames.go).
+                    TernScreen s = screens.get(p.s);
+                    View v = s == null || p.k == null ? null : s.views.get(p.k);
+                    if (v instanceof TernWeb) ((TernWeb) v).post(p.arg, p.title);
+                    break;
+                }
                 case "focus": {
                     TernScreen s = screens.get(p.s);
                     View v = s == null || p.k == null ? null : s.views.get(p.k);

@@ -83,7 +83,7 @@ func TestPermissions(t *testing.T) {
 	}
 	p.Config.Permissions["nfc"] = Permission{Reason: "x"}
 	_, err = p.grants()
-	if err == nil || !strings.Contains(err.Error(), "no permission nfc; the app's are bluetooth, camera, location, notifications") {
+	if err == nil || !strings.Contains(err.Error(), "no permission nfc; the app's are bluetooth, camera, location, microphone, notifications") {
 		t.Errorf("unknown permission: %v", err)
 	}
 }

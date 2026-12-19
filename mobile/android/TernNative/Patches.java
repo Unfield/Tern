@@ -46,6 +46,9 @@ final class Spec {
     int ax, lv;
     String u, fit, o, rg;
     boolean off;
+    /** Web views (an <iframe>, mobile/frames.go): srcdoc, flags, Referer. */
+    String doc, rp;
+    int wf;
     /** Text fields (mobile/keyboard.go): keyboard, return key, autofill,
      * read only. */
     String kb, ek, ac;
@@ -227,6 +230,9 @@ final class Patch {
                 case "as": s.as = r.nextString(); break;
                 case "u": s.u = r.nextString(); break;
                 case "fit": s.fit = r.nextString(); break;
+                case "doc": s.doc = r.nextString(); break;
+                case "wf": s.wf = r.nextInt(); break;
+                case "rp": s.rp = r.nextString(); break;
                 case "o": s.o = r.nextString(); break;
                 case "rg": s.rg = r.nextString(); break;
                 case "off": s.off = r.nextBoolean(); break;

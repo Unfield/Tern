@@ -1,0 +1,11 @@
+# An <iframe> is a native web view: it loads, its page posts to the app,
+# the app posts to it, and target origins hold both ways.
+expect:Frame loaded
+expect:App got ready from its frame, this origin
+tap:Send to the page
+expect:App got echo hello 1 from its frame, this origin
+tap:Send elsewhere
+tap:Send to the page
+expect:App got echo hello 3 from its frame, this origin
+absent:echo hello 2
+absent:secret

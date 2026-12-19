@@ -56,6 +56,10 @@ public struct ViewSpec: Decodable, Equatable {
     public let tap: Bool?
     public let u: String?
     public let fit: String?
+    // Web views (an <iframe>, mobile/frames.go): srcdoc, flags, Referer.
+    public let doc: String?
+    public let wf: Int?
+    public let rp: String?
     public let o: String?
     public let rg: String?
     public let off: Bool?
@@ -1227,6 +1231,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 } else {
                     device.handle(p.n ?? 0, p.title ?? "", p.arg ?? "")
                 }
+            case "post":
+                // iframe.contentWindow.postMessage (mobile/frames.go).
+                guard let id = p.s, let s = screens[id], let k = p.k, let w = s.views[k] as? TernWebView else { continue }
+                w.post(p.arg ?? "null", target: p.title ?? "*")
             case "refreshed":
                 let all = p.s.flatMap { screens[$0] }.map { [$0] } ?? Array(screens.values)
                 for s in all { s.endRefresh(p.n ?? 0) }
@@ -1836,6 +1844,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     public func scrollViewDidScroll(_ sv: UIScrollView) {
         guard !applying else { return }
         restick(sv)
+        TernWebView.reveal()
         let node = (sv as? TernScroll)?.node ?? 0
         let o = offset(sv)
         let last = reported[node] ?? .zero
@@ -2092,6 +2101,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case is TernLabel: return "text"
         case is TernShape: return "shape"
         case is TernImage: return "image"
+        case is TernWebView: return "web"
         case is TernFileButton: return "file"
         case is TernColor: return "color"
         default: return ""
@@ -2165,6 +2175,17 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 self.host?.send(img.node, ok ? "load" : "error")
             }
             return img
+        case "web":
+            let w = TernWebView(frame: .zero)
+            w.loaded = { [weak self, weak w] in
+                guard let self, let w, w.node != 0 else { return }
+                self.host?.send(w.node, "load")
+            }
+            w.message = { [weak self, weak w] detail in
+                guard let self, let w, w.node != 0 else { return }
+                self.host?.send(w.node, "tern:message", detail)
+            }
+            return w
         case "file":
             let f = TernFileButton(frame: .zero)
             f.addTarget(self, action: #selector(pressedFile(_:)), for: .touchUpInside)
@@ -2353,6 +2374,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             img.fit(s.fit)
             img.clipsToBounds = true
             tappable(img, &img.tap, s.tap ?? false)
+        case let w as TernWebView:
+            w.set(src: s.u ?? "", doc: s.doc, flags: s.wf ?? 0, referrer: s.rp ?? "")
         case let b as TernBox:
             tappable(b, &b.tap, s.tap ?? false)
         default:

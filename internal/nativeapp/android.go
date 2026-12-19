@@ -306,11 +306,15 @@ type androidBuild struct {
 	// the Firebase libraries.
 	dexes []string
 	libs  map[string]string
-	// libRes are the Firebase libraries' compiled resources, linked as
-	// overlays, and ids the resource IDs their R classes were generated
-	// with, which every link keeps (FCM builds only).
+	// libRes are the Firebase libraries' and the prebuilt AARs' compiled
+	// resources, linked as overlays, and ids the resource IDs their R
+	// classes were generated with, which every link keeps.
 	libRes []string
 	ids    string
+	// native are the prebuilt libraries' native libraries by their name
+	// in the APK (lib/<abi>/x.so), and assets their assets' folder.
+	native map[string]string
+	assets string
 }
 
 // compileAndroid compiles the Java host and the app's sources against the
@@ -355,11 +359,11 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 	}
 	env := sdk.env()
 	fb := p.firebase
+	lb := p.libraries
 	b := &androidBuild{work: work, libs: libs, res: filepath.Join(work, "res.zip")}
 	classpath := jar
 	if fb != nil {
-		// FCM: Tern's FCM code, the libraries' classes, and the R classes
-		// their code reads, generated with the app's resources.
+		// FCM: Tern's FCM code and the libraries' classes.
 		fs, err := FCMSources(p.Tern.Dir)
 		if err != nil {
 			return nil, fmt.Errorf("the Android host's FCM sources: %w", err)
@@ -368,7 +372,19 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 		for _, j := range fb.Jars {
 			classpath += string(os.PathListSeparator) + j
 		}
-		gen, err := t.firebaseResources(p, sdk, b)
+	}
+	if lb != nil {
+		// Prebuilt libraries (android_libs.go): their classes, native
+		// libraries and assets.
+		for _, j := range lb.Jars {
+			classpath += string(os.PathListSeparator) + j
+		}
+		b.native, b.assets = lb.Native, lb.Assets
+	}
+	if res, rpkgs := p.libraryResources(); fb != nil || len(res) > 0 || len(rpkgs) > 0 {
+		// The R classes the libraries' code reads, generated with the
+		// app's resources.
+		gen, err := t.linkLibraryResources(p, sdk, b, res, rpkgs)
 		if err != nil {
 			return nil, err
 		}
@@ -392,6 +408,9 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 		return nil
 	})
 	d8 := append([]string{"--release", "--min-api", strconv.Itoa(androidMinSDK), "--lib", sdk.Jar, "--output", dex, jar}, classFiles...)
+	if lb != nil {
+		d8 = append(d8, lb.Jars...)
+	}
 	if fb != nil {
 		libDex, err := t.firebaseDex(sdk, fb, b, classes, jar)
 		if err != nil {
@@ -402,7 +421,7 @@ func (t *Tools) compileAndroid(p *Project, sdk *AndroidSDK, aar string) (*androi
 	if err := t.runEnv(env, work, sdk.Tool("d8"), d8...); err != nil {
 		return nil, err
 	}
-	if fb == nil {
+	if b.ids == "" {
 		// The resources Generate wrote (the icon, the launch theme), compiled.
 		if err := t.runEnv(env, work, sdk.Tool("aapt2"), "compile", "--dir", filepath.Join(p.Dir, "res"), "-o", b.res); err != nil {
 			return nil, err
@@ -459,6 +478,9 @@ func linkArgs(p *Project, sdk *AndroidSDK, b *androidBuild, proto bool, out stri
 		args = append(args, "--proto-format")
 	}
 	args = append(args, b.res)
+	if b.assets != "" {
+		args = append(args, "-A", b.assets)
+	}
 	if len(b.libRes) > 0 {
 		args = append(args, "--auto-add-overlay")
 		if b.ids != "" {
@@ -485,6 +507,9 @@ func (t *Tools) alignedAPK(p *Project, sdk *AndroidSDK, b *androidBuild) (string
 	}
 	for abi, path := range b.libs {
 		files["lib/"+abi+"/libgojni.so"] = path
+	}
+	for name, path := range b.native {
+		files[name] = path
 	}
 	if err := addToZip(base, unsigned, files); err != nil {
 		return "", err
@@ -557,7 +582,7 @@ func (t *Tools) ReleaseAndroid(p *Project, sdk *AndroidSDK, aar string, s Androi
 	}
 	aab = filepath.Join(out, name+".aab")
 	_ = os.Remove(aab)
-	if err := writeAAB(aab, proto, b.dexes, b.libs); err != nil {
+	if err := writeAAB(aab, proto, b.dexes, b.libs, b.native); err != nil {
 		return "", "", err
 	}
 	if err := t.signAAB(sdk, s, aab); err != nil {
@@ -734,6 +759,9 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if fcm && p.firebase != nil {
 		perms = append(perms, p.firebase.Manifest.Permissions...)
 	}
+	if p.libraries != nil {
+		perms = append(perms, p.libraries.Manifest.Permissions...)
+	}
 	// Notifications scheduled for later: rescheduled after a reboot, and
 	// exact where the app may (mobile.android.exactAlarms).
 	var maxSDK32 []string
@@ -765,6 +793,11 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	for _, m := range p.Modules {
 		manifest = append(manifest, m.Describe.Android.Manifest...)
 		application = append(application, m.Describe.Android.Application...)
+	}
+	if p.libraries != nil {
+		// The prebuilt AARs' components, meta-data and queries.
+		manifest = append(manifest, p.libraries.Manifest.Manifest...)
+		application = append(application, p.libraries.Manifest.Application...)
 	}
 	if !p.Dev {
 		manifest = append(manifest, c.Android.Manifest...)

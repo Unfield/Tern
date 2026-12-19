@@ -102,11 +102,14 @@ func logicalDecl(d decl, start, end string) []decl {
 	// margin-inline-start, padding-block-end, border-inline-start(-width)
 	// and the like.
 	for _, axis := range []string{"-inline-", "-block-"} {
-		i := strings.Index(name+"-", axis)
+		// A name that ends in the axis, such as scroll-padding-block or
+		// overscroll-behavior-inline, has no edge: it is kept as it is.
+		padded := name + "-"
+		i := strings.Index(padded, axis)
 		if i < 0 {
 			continue
 		}
-		head, tail := name[:i], name[i+len(axis):]
+		head, tail := name[:i], padded[i+len(axis):]
 		edge, rest, _ := strings.Cut(tail, "-")
 		var side string
 		switch {

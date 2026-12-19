@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 // Controls side by side in one row must be the same height and share a
 // center line: a small button next to a default one looks like a mistake.
 // A row that shows sizes on purpose carries data-mixed-sizes.
-const pages = ['/', '/inputs', '/sizes', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/pages', '/account', '/auth/signin', '/form', '/editor'];
+const pages = ['/', '/inputs', '/sizes', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/chat', '/pages', '/account', '/auth/signin', '/form', '/editor'];
 
 function mismatches() {
 	const control =

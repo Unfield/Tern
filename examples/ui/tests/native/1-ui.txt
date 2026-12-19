@@ -19,3 +19,10 @@ tap:Apply
 absent:Narrow down what the list shows.
 tab:4
 expect:Layout
+# Chat: a long thread on VirtualList's measured rows. It opens at the
+# newest message (only rows near the view are rendered), and jumps to the
+# first one, which isn't loaded.
+tap:Chat
+expect:Sounds good. Who is on call
+tap:Jump to the first message
+expect:This is where the conversation starts.

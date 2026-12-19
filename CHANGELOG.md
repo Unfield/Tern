@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern UI: `VirtualList` takes rows of their own heights. Without `rowHeight` it measures rows as they render (`ResizeObserver`, also in Tern Native) and keeps their offsets in a Fenwick tree (`estimatedRowHeight` until measured). `key` gives rows an identity, so rows added above keep the row in view where it was; `onreachstart` and `onreachend` (with `threshold`) load more near either end; `scrollToIndex` takes `'end'` and corrects as rows on the way are measured, `scrollToKey` and `scrollToStart` are new, `atStart` binds; `follow` also keeps to the end as the last row grows. A fixed `rowHeight` works as before.
+- Tern UI: `Composer`, a message field on its own: it grows with its text, Enter sends (or `enter="newline"`), suggestions after trigger characters such as `@`, `#` and `:` (`triggers`, with the keyboard and `aria-activedescendant`), attachments from a button, a drop or a paste (`onattach`, `files`), and a reply or edit banner (`replying`, `editing`) that Escape cancels. `findTrigger` and `applyTrigger` are exported.
+- Tern UI: `ChatThread` runs on the new `VirtualList` and loads older messages as the reader scrolls up, keeping their place (`onloadolder`, `hasOlder`), jumps to a message with `scrollToMessage(id)`, loading the ones around it with `onjump` when it isn't loaded (`hasNewer`, `onloadnewer`, `onlatest`), and shows replies (`replyTo`, a quote that jumps to the original), reactions (`reactions`, `onreact`, `quickReactions`, `addReaction`), read markers (`reads`), edited and deleted messages, who is typing (`typing` takes names) and a menu of actions per message (Reply, React, Edit, Delete from `onsend`, `onreact`, `onedit`, `ondelete`; `actions` and `menu` to change it). Its composer is `Composer`, with `triggers`, `onattach`, `accept` and `enter`; `onsend` gets the message replied to and the files as a second argument. The `ChatMessage` fields and props it had work as before.
+- The UI gallery has a Chat page (`examples/ui`, `/chat`): a long thread, the composer on its own and a list of rows of their own heights, with end-to-end, screenshot and host tests.
+
+### Changed
+
+- Tern UI: `ChatThread`'s list is a labelled region of the messages in view, and new messages from others are read out by a polite log of their own, so scrolling through a long thread doesn't announce it. When the reader has scrolled up, a "Latest messages" button goes back to the newest message.
+
+### Fixed
+
+- Tern Native and PDFs: a logical property whose name ends in its axis, such as `scroll-padding-block`, `scroll-margin-inline` or `overscroll-behavior-block`, made the layout panic (slice bounds out of range), which stopped the app. It is now kept as it is.
+
 ## [1.47.0] - 2026-12-19
 
 ### Fixed

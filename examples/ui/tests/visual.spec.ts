@@ -41,6 +41,7 @@ const pages: { path: string; name: string; extra?: Target[]; mask?: (page: Page)
 	{ path: '/flows', name: 'flows', extra: [{ name: 'banner', at: (p) => p.locator('main > :first-child') }] },
 	{ path: '/dashboards', name: 'dashboards' },
 	{ path: '/inspect', name: 'inspect' },
+	{ path: '/chat', name: 'chat' },
 	// "Page opened" counts from the real time the page loaded.
 	{ path: '/time', name: 'time', mask: (p) => [p.getByTestId('relative').locator('li').last()] },
 	{

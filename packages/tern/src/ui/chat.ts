@@ -14,7 +14,30 @@ export type ChatMessage = {
 	at: Date | number | string;
 	/** sending while it's on its way, failed if it didn't arrive. */
 	status?: 'sending' | 'sent' | 'failed';
+	/** The message it answers: its id, or its id with its author and text for when it isn't loaded. */
+	replyTo?: ChatID | ChatQuote;
+	/** Reactions under the message, in the order shown. */
+	reactions?: ChatReaction[];
+	/** Changed after it was sent: true, or when. */
+	edited?: boolean | Date | number | string;
+	/** Deleted: shown as a placeholder, without its text, reactions or actions. */
+	deleted?: boolean;
 };
+
+/** A message another one answers, as far as the app knows it. */
+export type ChatQuote = { id: ChatID; author?: ChatAuthor; text?: string };
+
+/** A reaction: an emoji or a short text, how many gave it, and whether I did. */
+export type ChatReaction = {
+	key: string;
+	count: number;
+	mine?: boolean;
+	/** Who reacted, for the chip's label, such as "Ada, Grace". */
+	by?: string;
+};
+
+/** How far a reader has read: up to and including message. */
+export type ChatRead = { author: ChatAuthor; message: ChatID };
 
 /** A row of a chat: a day's separator, or a message with its place in its group. */
 export type ChatItem =
@@ -65,6 +88,46 @@ export function chatItems(messages: ChatMessage[], me: ChatID | undefined, gap =
 	return out;
 }
 
+/** The id a reply points at. */
+export function replyId(m: ChatMessage): ChatID | undefined {
+	const r = m.replyTo;
+	return r === undefined || r === null ? undefined : typeof r === 'object' ? r.id : r;
+}
+
+/**
+ * The quote a reply shows: the original from the loaded messages, else
+ * what the reply carries about it.
+ */
+export function quoteOf(m: ChatMessage, byId: Map<ChatID, ChatMessage>): { id: ChatID; author?: ChatAuthor; text?: string; deleted?: boolean } | null {
+	const id = replyId(m);
+	if (id === undefined) return null;
+	const o = byId.get(id);
+	if (o) return { id, author: o.author, text: o.text, deleted: o.deleted };
+	return typeof m.replyTo === 'object' && m.replyTo ? { ...m.replyTo } : { id };
+}
+
+/** The readers to show under each message: each reader once, at the last message they read, without me. */
+export function readsByMessage(reads: ChatRead[] | undefined, me: ChatID | undefined): Map<ChatID, ChatAuthor[]> {
+	const out = new Map<ChatID, ChatAuthor[]>();
+	const seen = new Set<ChatID>();
+	for (const r of reads ?? []) {
+		if (r.author.id === me || seen.has(r.author.id)) continue;
+		seen.add(r.author.id);
+		const list = out.get(r.message);
+		if (list) list.push(r.author);
+		else out.set(r.message, [r.author]);
+	}
+	return out;
+}
+
+/** Which text says who is typing, with its parameters: one, two, or two and n others. */
+export function typingText(names: string[]): { key: 'typingOne' | 'typingTwo' | 'typingMany'; params: Record<string, string | number> } | null {
+	if (names.length === 0) return null;
+	if (names.length === 1) return { key: 'typingOne', params: { name: names[0]! } };
+	if (names.length === 2) return { key: 'typingTwo', params: { a: names[0]!, b: names[1]! } };
+	return { key: 'typingMany', params: { a: names[0]!, b: names[1]!, n: names.length - 2 } };
+}
+
 /** Groups things by their local day, newest day first, keeping their order within a day. */
 export function byDay<T>(items: T[], at: (item: T) => Date | number | string): { day: string; items: T[] }[] {
 	const groups: { day: string; items: T[] }[] = [];
@@ -81,3 +144,11 @@ export function byDay<T>(items: T[], at: (item: T) => Date | number | string): {
 	}
 	return groups.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 }
+
+/** What ChatThread's onsend gets besides the text. */
+export type ChatSend = {
+	/** The message this one answers, when the reader chose Reply. */
+	replyTo?: ChatMessage;
+	/** Files from the composer's attach button, a drop or a paste. */
+	files: File[];
+};

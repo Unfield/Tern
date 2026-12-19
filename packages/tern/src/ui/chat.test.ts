@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byDay, chatItems, localDay, relativeDay, type ChatMessage } from './chat.js';
+import { byDay, chatItems, localDay, quoteOf, readsByMessage, relativeDay, replyId, typingText, type ChatMessage } from './chat.js';
 
 const ada = { id: 'ada', name: 'Ada' };
 const bo = { id: 'bo', name: 'Bo' };
@@ -35,5 +35,36 @@ describe('chat', () => {
 			['2026-12-17', 2],
 			['2026-12-15', 1]
 		]);
+	});
+});
+
+describe('chat extensions', () => {
+	it('quotes the original, or what the reply knows of it', () => {
+		const orig = msg(1, ada, at(16, 9, 0));
+		const byId = new Map([[orig.id, orig]]);
+		expect(quoteOf({ ...msg(2, bo, at(16, 9, 1)), replyTo: 1 }, byId)).toEqual({ id: 1, author: ada, text: 'm1', deleted: undefined });
+		expect(quoteOf({ ...msg(3, bo, at(16, 9, 1)), replyTo: { id: 9, author: ada, text: 'old' } }, byId)).toEqual({ id: 9, author: ada, text: 'old' });
+		expect(quoteOf({ ...msg(4, bo, at(16, 9, 1)), replyTo: 'x' }, byId)).toEqual({ id: 'x' });
+		expect(quoteOf(msg(5, bo, at(16, 9, 1)), byId)).toBeNull();
+		expect(replyId({ ...msg(6, bo, 0), replyTo: { id: 0 } })).toBe(0);
+	});
+	it('puts each reader at their message, once, without me', () => {
+		const m = readsByMessage(
+			[
+				{ author: ada, message: 3 },
+				{ author: bo, message: 3 },
+				{ author: ada, message: 1 },
+				{ author: { id: 'me', name: 'Me' }, message: 3 }
+			],
+			'me'
+		);
+		expect([...m.entries()].map(([k, v]) => [k, v.map((a) => a.id)])).toEqual([[3, ['ada', 'bo']]]);
+		expect(readsByMessage(undefined, 'me').size).toBe(0);
+	});
+	it('says who is typing', () => {
+		expect(typingText([])).toBeNull();
+		expect(typingText(['Ada'])).toEqual({ key: 'typingOne', params: { name: 'Ada' } });
+		expect(typingText(['Ada', 'Bo'])).toEqual({ key: 'typingTwo', params: { a: 'Ada', b: 'Bo' } });
+		expect(typingText(['Ada', 'Bo', 'Cy', 'Di'])).toEqual({ key: 'typingMany', params: { a: 'Ada', b: 'Bo', n: 2 } });
 	});
 });

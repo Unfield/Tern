@@ -123,6 +123,7 @@ export { default as ColorPicker, type Swatch } from './ColorPicker.svelte';
 export { default as Rating } from './Rating.svelte';
 export { default as Kanban } from './Kanban.svelte';
 export { default as ChatThread } from './ChatThread.svelte';
+export { default as Composer } from './Composer.svelte';
 export { default as NotificationInbox, type InboxNotification } from './NotificationInbox.svelte';
 export { default as EventCalendar, type CalendarView } from './EventCalendar.svelte';
 export { default as SwipeRow, type SwipeAction } from './SwipeRow.svelte';
@@ -166,5 +167,7 @@ export { parseCron, describeCron, nextRun, nextRuns, cronErrorMessage, type Cron
 export { formatTime, parseTime, readTime, type ISOTime } from './clock.js';
 export { normalizeHex, hexToHsv, hsvToHex, type HSV } from './color.js';
 export { moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type KanbanMove } from './kanban.js';
-export type { ChatAuthor, ChatID, ChatMessage } from './chat.js';
+export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend } from './chat.js';
+export { findTrigger, applyTrigger, type ComposerTrigger, type ComposerQuote, type ComposerSend, type EnterMode, type TriggerMatch } from './composer.js';
+export { Heights } from './virtual.js';
 export type { CalendarEvent } from './events.js';

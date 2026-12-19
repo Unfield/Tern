@@ -28,6 +28,7 @@
 		<a href="/inspect" aria-current={page.url.pathname === '/inspect' ? 'page' : undefined}>Inspect</a>
 		<a href="/time" aria-current={page.url.pathname === '/time' ? 'page' : undefined}>Time</a>
 		<a href="/apps" aria-current={page.url.pathname === '/apps' ? 'page' : undefined}>Apps</a>
+		<a href="/chat" aria-current={page.url.pathname === '/chat' ? 'page' : undefined}>Chat</a>
 		<a href="/sizes" aria-current={page.url.pathname === '/sizes' ? 'page' : undefined}>Sizes</a>
 		<a href="/pages" aria-current={page.url.pathname === '/pages' ? 'page' : undefined}>Pages</a>
 		<a href="/auth/signin" aria-current={page.url.pathname.startsWith('/auth') ? 'page' : undefined}>Auth</a>

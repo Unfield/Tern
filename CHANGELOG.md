@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On a client navigation, loads, actions and hooks see the page's URL: `ctx.URL()` and `ctx.Request.URL` no longer end in `/__data.json`, so a redirect built from the URL lands on the page instead of its raw data.
+
 ## [1.49.1] - 2026-12-19
 
 ### Fixed

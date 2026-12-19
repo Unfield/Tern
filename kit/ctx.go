@@ -101,8 +101,9 @@ func (c *Ctx) Err() error { return c.Request.Context().Err() }
 // Value implements context.Context.
 func (c *Ctx) Value(key any) any { return c.Request.Context().Value(key) }
 
-// URL returns the request URL. A load that reads it runs again on every
-// client navigation that changes the URL.
+// URL returns the page's URL. On a client navigation it is the page's own
+// path and query, without Tern's /__data.json and reuse parameter. A load
+// that reads it runs again on every client navigation that changes the URL.
 func (c *Ctx) URL() *url.URL {
 	if c.uses != nil {
 		c.uses.set(func(u *nodeUses) { u.URL = true })

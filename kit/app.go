@@ -389,13 +389,27 @@ func (a *App) serve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var reuse string
-	if isData && strings.Contains(r.URL.RawQuery, reuseParam) {
-		// The reuse list is for Tern; loads see the URL without it.
-		q := r.URL.Query()
-		reuse = q.Get(reuseParam)
-		q.Del(reuseParam)
+	if isData {
+		// /__data.json and the reuse list are for Tern: loads, actions and
+		// hooks see the page's own URL, so a redirect built from it lands on
+		// the page and not on its data.
 		u := *r.URL
-		u.RawQuery = q.Encode()
+		u.Path = strings.TrimSuffix(u.Path, dataSuffix)
+		if u.Path == "" {
+			u.Path = "/"
+		}
+		if u.RawPath != "" {
+			u.RawPath = strings.TrimSuffix(u.RawPath, dataSuffix)
+			if u.RawPath == "" {
+				u.RawPath = "/"
+			}
+		}
+		if strings.Contains(u.RawQuery, reuseParam) {
+			q := u.Query()
+			reuse = q.Get(reuseParam)
+			q.Del(reuseParam)
+			u.RawQuery = q.Encode()
+		}
 		r = r.Clone(r.Context())
 		r.URL = &u
 	}

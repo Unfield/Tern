@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Tern UI: `ChatThread`'s list is a labelled region of the messages in view, and new messages from others are read out by a polite log of their own, so scrolling through a long thread doesn't announce it. When the reader has scrolled up, a "Latest messages" button goes back to the newest message.
 
+### Fixed
+
+- Tern Native and PDFs: a logical property whose name ends in its axis, such as `scroll-padding-block`, `scroll-margin-inline` or `overscroll-behavior-block`, made the layout panic (slice bounds out of range), which stopped the app. It is now kept as it is.
+
 ## [1.46.0] - 2026-12-18
 
 ### Added

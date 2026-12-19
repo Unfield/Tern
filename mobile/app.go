@@ -31,6 +31,7 @@ input[type=radio] { border-radius: 50% }
 textarea { white-space: pre-wrap }
 tern-head, input[type=hidden], [hidden] { display: none }
 img { display: inline-block }
+iframe { display: inline-block; border: 2px inset #767676 }
 a[href] { display: inline-block }
 textarea { min-height: 2.4em }
 option, optgroup { display: none }
@@ -1387,6 +1388,9 @@ func (a *App) apply(ops []op) error {
 				a.modals = slices.Delete(a.modals, i, i+1)
 			}
 			a.out = append(a.out, Patch{Op: "dismiss", Tab: id})
+		case 27:
+			// iframe.contentWindow.postMessage (frames.go).
+			a.postToFrame(id, str(2), str(3))
 		}
 	}
 	return nil

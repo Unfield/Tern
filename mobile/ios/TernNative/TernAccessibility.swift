@@ -79,6 +79,10 @@ extension TernScreen {
             img.accessibilityLabel = label
             img.accessibilityHint = hint
             img.accessibilityTraits = s.tap == true ? [.image, .link] : .image
+        case let w as TernWebView:
+            // A container named by the iframe's title: VoiceOver reads
+            // the page inside it.
+            w.accessibilityLabel = label
         case is TernField, is TernTextArea:
             // UIKit reads the value and the kind; the label is the name.
             v.accessibilityLabel = label

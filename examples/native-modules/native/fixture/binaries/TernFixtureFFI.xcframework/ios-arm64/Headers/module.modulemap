@@ -1,0 +1,4 @@
+module TernFixtureFFI {
+    header "ternfixture.h"
+    export *
+}

@@ -184,7 +184,7 @@ func (p *Project) iosChecks(grants []grant, env doctorEnv) []Finding {
 	}
 	// Usage descriptions: every permission the app declares needs its
 	// reason, and Apple asks for reasons that say what the app does.
-	defaults := map[string]bool{defaultLocationReason: true, defaultCameraReason: true}
+	defaults := map[string]bool{defaultLocationReason: true, defaultCameraReason: true, defaultMicrophoneReason: true}
 	for _, m := range p.Modules {
 		for _, perm := range m.Describe.Permissions {
 			if perm.Reason != "" {

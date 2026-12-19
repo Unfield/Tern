@@ -505,6 +505,7 @@ public final class TernScreen extends FrameLayout {
             String key = ((TernView) v).key();
             if (views.get(key) == v) views.remove(key);
         }
+        if (v instanceof TernWeb) ((TernWeb) v).destroy();
         if (stickies.remove(v)) v.setTranslationY(0);
         String k = kindOf(v);
         // A view TalkBack has its focus on isn't reused for another
@@ -624,6 +625,7 @@ public final class TernScreen extends FrameLayout {
         else if (v instanceof TernSelect) ((TernSelect) v).key = key;
         else if (v instanceof TernDate) ((TernDate) v).key = key;
         else if (v instanceof TernImage) ((TernImage) v).key = key;
+        else if (v instanceof TernWeb) ((TernWeb) v).key = key;
         else if (v instanceof TernShape) ((TernShape) v).key = key;
         else if (v instanceof TernScroll) ((TernScroll) v).key = key;
         else if (v instanceof TernHScroll) ((TernHScroll) v).key = key;
@@ -640,6 +642,7 @@ public final class TernScreen extends FrameLayout {
         else if (v instanceof TernSelect) ((TernSelect) v).node = n;
         else if (v instanceof TernDate) ((TernDate) v).node = n;
         else if (v instanceof TernImage) ((TernImage) v).node = n;
+        else if (v instanceof TernWeb) ((TernWeb) v).node = n;
         else if (v instanceof TernShape) ((TernShape) v).node = n;
         else if (v instanceof TernScroll) ((TernScroll) v).node = n;
         else if (v instanceof TernHScroll) ((TernHScroll) v).node = n;
@@ -797,6 +800,12 @@ public final class TernScreen extends FrameLayout {
                     if (img.node != 0) send(img.node, ok ? "load" : "error");
                 };
                 return img;
+            }
+            case "web": {
+                TernWeb w = new TernWeb(host.activity);
+                w.loaded = () -> send(w.node, "load");
+                w.message = detail -> host.send(w.node, "tern:message", detail);
+                return w;
             }
             case "shape":
                 return new TernShape(c);
@@ -983,7 +992,7 @@ public final class TernScreen extends FrameLayout {
             AbsLayout a = (AbsLayout) v;
             if (a.clip != s.cl) a.setClip(s.cl);
             a.noHit = s.nh;
-        } else if (!(v instanceof Scroller) && !(v instanceof TernImage)) {
+        } else if (!(v instanceof Scroller) && !(v instanceof TernImage) && !(v instanceof TernWeb)) {
             v.setClipToOutline(s.cl);
         }
         if (v instanceof TernButton) {
@@ -1117,6 +1126,12 @@ public final class TernScreen extends FrameLayout {
             img.fit(s.fit);
             img.alt = s.a11y == null ? "" : s.a11y;
             tappable(img, s.tap);
+        } else if (v instanceof TernWeb) {
+            // A container: TalkBack reads the page inside it.
+            TernWeb w = (TernWeb) v;
+            w.title = s.a11y == null ? "" : s.a11y;
+            w.set(s.u, s.doc, s.wf, s.rp, (int) Math.round(s.bw * d));
+            return;
         } else if (v instanceof AbsLayout) {
             AbsLayout b = (AbsLayout) v;
             if (!b.kind.equals("rect")) tappable(b, s.tap);
@@ -1244,6 +1259,7 @@ public final class TernScreen extends FrameLayout {
         if (v instanceof TernTextArea) return ((TernTextArea) v).box;
         if (v instanceof TernSelect) return ((TernSelect) v).box;
         if (v instanceof TernImage) return ((TernImage) v).box;
+        if (v instanceof TernWeb) return ((TernWeb) v).box;
         if (v instanceof TernScroll) return ((TernScroll) v).box;
         if (v instanceof TernHScroll) return ((TernHScroll) v).box;
         if (v instanceof AbsLayout) {

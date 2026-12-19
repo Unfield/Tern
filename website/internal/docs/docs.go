@@ -177,6 +177,7 @@ func list() ([]*Page, error) {
 			{Source: "docs/native/controls.md", Slug: "native/controls", Title: "Controls and forms", Section: "Building apps", Summary: "Form fields as the platforms' own controls."},
 			{Source: "docs/native/lists.md", Slug: "native/lists", Title: "Long lists", Section: "Building apps", Summary: "Only the visible rows get views; long arrays render progressively."},
 			{Source: "docs/native/images.md", Slug: "native/images", Title: "Images", Section: "Building apps"},
+			{Source: "docs/native/web-views.md", Slug: "native/web-views", Title: "Web views", Section: "Building apps"},
 			{Source: "docs/native/gestures.md", Slug: "native/gestures", Title: "Gestures and haptics", Section: "Building apps", Summary: "Swipe actions, context menus, pull to refresh, drags and haptics, in markup."},
 			{Source: "docs/native/device-apis.md", Slug: "native/device-apis", Title: "Device APIs", Section: "Building apps", Summary: "The web's APIs for location, files, sharing and storage, on the platforms' own."},
 			{Source: "docs/native/notifications.md", Slug: "native/notifications", Title: "Notifications and push", Section: "Building apps"},

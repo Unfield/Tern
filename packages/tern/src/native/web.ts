@@ -532,6 +532,7 @@ for (const [name, tag] of [
 	['HTMLFormElement', 'form'],
 	['HTMLDialogElement', 'dialog'],
 	['HTMLImageElement', 'img'],
+	['HTMLIFrameElement', 'iframe'],
 	['HTMLLabelElement', 'label']
 ] as const) {
 	domClass(name, (n) => n.tag === tag);

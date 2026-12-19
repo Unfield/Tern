@@ -365,7 +365,7 @@ func TestAAB(t *testing.T) {
 	_ = os.WriteFile(dex, []byte("dex"), 0o644)
 	_ = os.WriteFile(lib, []byte("elf"), 0o644)
 	aab := filepath.Join(dir, "Todos.aab")
-	if err := writeAAB(aab, proto, []string{dex}, map[string]string{"arm64-v8a": lib}); err != nil {
+	if err := writeAAB(aab, proto, []string{dex}, map[string]string{"arm64-v8a": lib}, nil); err != nil {
 		t.Fatal(err)
 	}
 	r, err := zip.OpenReader(aab)
@@ -407,7 +407,7 @@ func TestAAB(t *testing.T) {
 	if _, err := ReadBundle(filepath.Join(dir, "x.apk")); err == nil || !strings.Contains(err.Error(), "BundleConfig.pb") {
 		t.Errorf("an APK: %v", err)
 	}
-	if err := writeAAB(filepath.Join(dir, "bad.aab"), filepath.Join(dir, "x.apk"), []string{dex}, map[string]string{"mips": lib}); err == nil {
+	if err := writeAAB(filepath.Join(dir, "bad.aab"), filepath.Join(dir, "x.apk"), []string{dex}, map[string]string{"mips": lib}, nil); err == nil {
 		t.Error("an unknown ABI: no error")
 	}
 }
@@ -446,7 +446,7 @@ func TestAABWithSDK(t *testing.T) {
 	_ = os.WriteFile(dex, []byte("dex"), 0o644)
 	_ = os.WriteFile(lib, []byte("elf"), 0o644)
 	aab := filepath.Join(dir, "Todos.aab")
-	if err := writeAAB(aab, proto, []string{dex}, map[string]string{"arm64-v8a": lib}); err != nil {
+	if err := writeAAB(aab, proto, []string{dex}, map[string]string{"arm64-v8a": lib}, nil); err != nil {
 		t.Fatal(err)
 	}
 	pass := settings.Secret("test-only-" + strings.Repeat("x", 8))

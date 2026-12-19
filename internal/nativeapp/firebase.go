@@ -443,19 +443,42 @@ func FCMSources(ternDir string) ([]string, error) {
 	return javaFiles(filepath.Join(ternDir, "mobile", "android-fcm"))
 }
 
-// firebaseResources compiles the app's resources and the libraries' into
-// b, and links them once to generate the R classes (into the returned
-// directory) of the app and of the packages whose R class the libraries
-// read, keeping the resource IDs (b.ids) for the APK's and the bundle's
-// links.
-func (t *Tools) firebaseResources(p *Project, sdk *AndroidSDK, b *androidBuild) (string, error) {
+// libraryResources are the res directories of the Firebase libraries and
+// the prebuilt AARs, and the packages whose R class their code reads.
+func (p *Project) libraryResources() (res, rpkgs []string) {
+	seen := map[string]bool{}
+	add := func(pkgs []string) {
+		for _, r := range pkgs {
+			if !seen[r] {
+				seen[r] = true
+				rpkgs = append(rpkgs, r)
+			}
+		}
+	}
+	if fb := p.firebase; fb != nil {
+		res = append(res, fb.Res...)
+		add(fb.RPackages)
+	}
+	if lb := p.libraries; lb != nil {
+		res = append(res, lb.Res...)
+		add(lb.RPackages)
+	}
+	return res, rpkgs
+}
+
+// linkLibraryResources compiles the app's resources and the libraries'
+// (res) into b, and links them once to generate the R classes (into the
+// returned directory) of the app and of the packages whose R class the
+// libraries read (rpkgs), keeping the resource IDs (b.ids) for the APK's
+// and the bundle's links.
+func (t *Tools) linkLibraryResources(p *Project, sdk *AndroidSDK, b *androidBuild, res, rpkgs []string) (string, error) {
 	env := sdk.env()
 	aapt2 := sdk.Tool("aapt2")
 	if err := t.runEnv(env, b.work, aapt2, "compile", "--dir", filepath.Join(p.Dir, "res"), "-o", b.res); err != nil {
 		return "", err
 	}
-	for i, dir := range p.firebase.Res {
-		out := filepath.Join(b.work, fmt.Sprintf("firebase-res-%02d.zip", i))
+	for i, dir := range res {
+		out := filepath.Join(b.work, fmt.Sprintf("library-res-%02d.zip", i))
 		if err := t.runEnv(env, b.work, aapt2, "compile", "--dir", dir, "-o", out); err != nil {
 			return "", err
 		}
@@ -466,8 +489,8 @@ func (t *Tools) firebaseResources(p *Project, sdk *AndroidSDK, b *androidBuild) 
 	args := linkArgs(p, sdk, b, false, filepath.Join(b.work, "r.apk"))
 	// --proguard: keep rules for the classes the manifest names.
 	args = append(args, "--java", gen, "--emit-ids", ids, "--proguard", filepath.Join(b.work, "manifest-rules.txt"))
-	if len(p.firebase.RPackages) > 0 {
-		args = append(args, "--extra-packages", strings.Join(p.firebase.RPackages, ":"))
+	if len(rpkgs) > 0 {
+		args = append(args, "--extra-packages", strings.Join(rpkgs, ":"))
 	}
 	if err := t.runEnv(env, b.work, aapt2, args...); err != nil {
 		return "", err

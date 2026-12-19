@@ -58,6 +58,11 @@ type Project struct {
 	// firebase is what an FCM build takes from the Firebase libraries
 	// (PrepareFirebase).
 	firebase *firebaseBuild
+	// frameworks and libraries are the prebuilt libraries the app and its
+	// modules name (PrepareBinaries): the iOS build's .xcframeworks, the
+	// Android build's .aars and .jars.
+	frameworks []xcframework
+	libraries  *libraryBuild
 }
 
 // Module is a Go module as go list -m reports it.
@@ -786,7 +791,15 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	}
 	for _, m := range p.Modules {
 		if d := filepath.Join(m.Dir, "ios"); m.Describe.IOS.Class != "" || isDir(d) {
-			fmt.Fprintf(&b, "      - path: %s\n", q(d))
+			// A framework in the glue's folder is linked as a dependency
+			// (IOS.Frameworks), not as a source.
+			fmt.Fprintf(&b, "      - path: %s\n        excludes: [\"**/*.xcframework\"]\n", q(d))
+		}
+	}
+	// The prebuilt frameworks' Swift (UniFFI's bindings).
+	for _, f := range p.frameworks {
+		for _, s := range f.Swift {
+			fmt.Fprintf(&b, "      - path: %s\n", q(s))
 		}
 	}
 	if !p.Dev {
@@ -801,6 +814,14 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	}
 	ext := p.Config.HasServiceExtension() && !p.Dev
 	b.WriteString("    dependencies:\n      - framework: Ternnative.xcframework\n")
+	// Prebuilt frameworks (binaries.go): linked; a dynamic one embedded
+	// in the app and signed with it.
+	for _, f := range p.frameworks {
+		fmt.Fprintf(&b, "      - framework: %s\n        embed: %t\n", q(f.Path), f.Dynamic)
+		if f.Dynamic {
+			b.WriteString("        codeSign: true\n")
+		}
+	}
 	if ext {
 		b.WriteString("      - target: NotificationService\n")
 	}

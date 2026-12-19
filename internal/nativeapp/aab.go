@@ -79,8 +79,9 @@ func nativeConfig(abis []string) ([]byte, error) {
 }
 
 // writeAAB writes the bundle at dst from aapt2's proto-format link
-// output (protoAPK), the dex and the native libraries (ABI to path).
-func writeAAB(dst, protoAPK string, dexes []string, libs map[string]string) error {
+// output (protoAPK), the dex, the native libraries (ABI to path) and the
+// prebuilt libraries' native libraries (name in the APK to path).
+func writeAAB(dst, protoAPK string, dexes []string, libs, native map[string]string) error {
 	r, err := zip.OpenReader(protoAPK)
 	if err != nil {
 		return err
@@ -155,6 +156,12 @@ func writeAAB(dst, protoAPK string, dexes []string, libs map[string]string) erro
 	sort.Strings(abis)
 	for _, abi := range abis {
 		if err := addFile(path.Join("base/lib", abi, filepath.Base(libs[abi])), libs[abi]); err != nil {
+			return fail(err)
+		}
+	}
+	// The prebuilt libraries' native libraries (lib/<abi>/x.so).
+	for _, name := range sortedKeys(native) {
+		if err := addFile("base/"+name, native[name]); err != nil {
 			return fail(err)
 		}
 	}

@@ -753,7 +753,7 @@ func hints(n *html.Node, svg bool) []decl {
 		}
 	}
 	switch n.Data {
-	case "img", "table", "td", "th", "col":
+	case "img", "iframe", "table", "td", "th", "col":
 		for _, a := range []string{"width", "height"} {
 			if v, ok := attrOK(n, a); ok && v != "" {
 				if isNumber(v) {

@@ -96,12 +96,14 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `ios.team` | The Apple developer team that signs builds for an iPhone. The `-team` flag overrides it. |
 | `ios.deploymentTarget` | The lowest iOS version the app runs on. Default: `17.0`, which is also the lowest Tern supports: a lower one is an error (see [Supported versions](platforms.md#supported-versions)). |
 | `ios.sources` | Swift files or folders of the app's own, relative to the app. See [Setting up the host](#setting-up-the-host). |
+| `ios.frameworks` | Prebuilt `.xcframework`s the app's own Swift uses: a path relative to the app, or `{ "path" }` or `{ "url", "sha256" }`, with `"swift"`, Swift files shipped beside it. Release builds only. See [Prebuilt libraries](modules.md#prebuilt-libraries). |
 | `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). See [The escape hatch](#the-escape-hatch). |
 | `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](app-stores.md#the-privacy-manifest). |
 | `android.applicationId` | The application ID, if not `bundleId`. Parts of letters, digits and underscores, each starting with a letter. |
 | `android.certFingerprints` | The SHA-256 fingerprints of the certificates that sign the app, such as `14:6D:…:E5`, for App Links: the server lists them in `/.well-known/assetlinks.json`. |
 | `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |
 | `android.sources` | Java files or folders of the app's own. |
+| `android.libraries` | Prebuilt `.aar`s and `.jar`s the app's own Java uses: a path relative to the app, or `{ "path" }` or `{ "url", "sha256" }`. Release builds only. See [Prebuilt libraries](modules.md#prebuilt-libraries). |
 | `android.permissions` | Manifest permissions of the app's own, by full name, such as `android.permission.RECORD_AUDIO`. |
 | `android.exactAlarms` | How scheduled notifications get exact alarms: `"schedule"` (`SCHEDULE_EXACT_ALARM`, which the user allows in the settings on Android 14 and later), `"use"` (`USE_EXACT_ALARM`, granted at install; Google Play allows it only for alarm clocks, timers and calendars) or `"none"` (inexact). Default: `"schedule"`. Left out with `"notifications": false` in `permissions`. See [Scheduling](notifications.md#scheduling). |
 | `android.manifest` | XML elements for `<manifest>`, such as `<uses-feature>` and `<queries>`. |
@@ -181,7 +183,8 @@ The built-in permissions, used by the [device APIs](device-apis.md), [biometrics
 | Permission | Default reason | iOS | Android |
 |---|---|---|---|
 | `location` | "The app shows your location when you ask for it." | `NSLocationWhenInUseUsageDescription` | `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION`, asked for at first use; the user may give only the approximate location |
-| `camera` | "The app takes photos when you ask for it." | `NSCameraUsageDescription` | none: the system camera app takes the photo |
+| `camera` | "The app takes photos when you ask for it." | `NSCameraUsageDescription` | none: the system camera app takes the photo. When `mobile.permissions` names `camera`, `CAMERA` too, which a [web view](web-views.md#camera-microphone-and-media) page's `getUserMedia` needs |
+| `microphone` | "The app records audio when you ask for it." | `NSMicrophoneUsageDescription` | `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`. Only when `mobile.permissions` names it: a [web view](web-views.md#camera-microphone-and-media) page's `getUserMedia` |
 | `notifications` | "The app shows notifications you allow." | none: iOS asks without a reason | `POST_NOTIFICATIONS`, asked for by `Notification.requestPermission()` (Android 13 and later) |
 | `biometrics` | "The app uses Face ID to confirm it's you." | `NSFaceIDUsageDescription`, shown the first time the app asks for Face ID | `USE_BIOMETRIC`, granted at install |
 
@@ -192,7 +195,7 @@ A [native module](modules.md) declares its own permissions (`module.Permission`,
 A name that is neither built in nor a module's is an error that lists the known ones:
 
 ```
-tern.json: mobile.permissions: no permission bluetoth; the app's are bluetooth, camera, location, notifications (a module adds its own)
+tern.json: mobile.permissions: no permission bluetoth; the app's are bluetooth, camera, location, microphone, notifications (a module adds its own)
 ```
 
 The dev host declares every permission, whatever `mobile.permissions` says, since it runs every app.

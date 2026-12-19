@@ -1,0 +1,17 @@
+{
+  "name": "native-modules",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "build:native": "go tool tern native build",
+    "dev:native": "go tool tern native dev"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@ternkit/tern": "workspace:*",
+    "svelte": "^5.60.2",
+    "vite": "^8.4.1"
+  }
+}

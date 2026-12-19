@@ -667,6 +667,8 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	if hasH {
 		sh = st.height.v - frame
 	}
+	// free: no ratio ties the sizes (an iframe without aspect-ratio).
+	free := b.noRatio && st.aspect == 0
 	if st.aspect > 0 {
 		// aspect-ratio wins over the image's own ratio.
 		switch {
@@ -683,6 +685,10 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 		// No intrinsic size (a native image without width and height
 		// attributes): what CSS gives, else nothing.
 		w, h = sw, sh
+	case hasW && free:
+		w, h = sw, nh
+	case hasH && free:
+		w, h = nw, sh
 	case hasW:
 		w, h = sw, sw*nh/nw
 	case hasH:
@@ -692,7 +698,7 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	}
 	if mw, ok := st.maxW(); ok {
 		if m := mw.of(cw) - frame; w > m {
-			if !hasH {
+			if !hasH && !free {
 				h *= m / w
 			}
 			w = m
@@ -700,7 +706,7 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	}
 	if mh, ok := st.maxH(); ok && mh.fixed() {
 		if m := mh.v - frame; h > m {
-			if !hasW {
+			if !hasW && !free {
 				w *= m / h
 			}
 			h = m

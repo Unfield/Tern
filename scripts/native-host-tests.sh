@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the host tests of Tern Native's examples (tern native test) on the
 # booted iOS Simulator or the one Android emulator adb lists: native-todo
-# on its own, shelf and ui against their servers, which this script builds
-# and starts on ports 5181 and 5182. CI runs it (.github/workflows/
+# and native-modules on their own, shelf and ui against their servers,
+# which this script builds and starts on ports 5181 and 5182. CI runs it (.github/workflows/
 # native-hosts.yml); it runs the same on a Mac.
 #
 #   scripts/native-host-tests.sh ios [-sim NAME|UDID]
@@ -65,6 +65,7 @@ run() { # run example [server]
 	(cd "$repo/examples/$ex" && go tool tern native test ${args[@]+"${args[@]}"}) || failed=1
 }
 run native-todo
+run native-modules
 run shelf http://127.0.0.1:5181
 run ui http://127.0.0.1:5182
 exit "$failed"

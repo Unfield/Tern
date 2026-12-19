@@ -29,6 +29,9 @@ import (
 //	text    a run of text on a baseline (UILabel)
 //	rect    a filled rectangle: a line-through, an inline background
 //	image   an <img> (UIImageView), which the host loads from Src
+//	web     an <iframe>: a web view (WKWebView, android.webkit.WebView)
+//	        that loads Src, or Doc (srcdoc) with Src as its base URL;
+//	        Web its flags and Ref its first request's Referer (frames.go)
 //	shape   a shape of an inline <svg> (CAShapeLayer): Text is its outline
 //	        in absolute M, L, C and Z commands from the view's top left,
 //	        Fill its fill, Fg and BorderW its stroke, Type the stroke's
@@ -103,6 +106,12 @@ type View struct {
 	// box (object-fit: fill, contain, cover, none or scale-down).
 	Src string `json:"u,omitempty"`
 	Fit string `json:"fit,omitempty"`
+	// Web views (an <iframe>, frames.go): the srcdoc document (Src is
+	// then its base URL, "" for an opaque origin), the flags (web*), and
+	// the Referer of the first request, from referrerpolicy.
+	Doc string `json:"doc,omitempty"`
+	Web int    `json:"wf,omitempty"`
+	Ref string `json:"rp,omitempty"`
 	// Controls: a select's options, one per line, label and value
 	// separated by a tab, and the selected one's index in Range (a
 	// multiple select's indexes, separated by spaces); a
@@ -209,6 +218,8 @@ type View struct {
 //	       popover), in P ("" is the screen) (see layers.go)
 //	unlayer remove layer K
 //	anim   play An on view K, which keeps its last frame (motion.go)
+//	post   deliver Arg, a message as JSON, to web view K's page if its
+//	       origin is Title (or Title is "*") (frames.go)
 //
 // A screen patch's Tab is the tab whose stack the screen is pushed on.
 // Every patch but reset is for screen S: each screen has its own views
@@ -752,6 +763,8 @@ func (vs *views) frameView(f *layout.Frame) View {
 			c := labeledControl(vs.a, n)
 			v.Tap = labelsFile(n) || c != nil && isToggle(c)
 		}
+	case "iframe":
+		vs.a.frameView(&v, n)
 	case "img":
 		v.Kind = "image"
 		src, _ := attr(n, "src")

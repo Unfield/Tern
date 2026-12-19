@@ -76,6 +76,11 @@
 	$effect.pre(() => {
 		const e = editing;
 		if (e === shownEditing) return;
+		// The same message again, as a new object: keep what is being typed.
+		if (e && shownEditing && e.id !== undefined && e.id === shownEditing.id) {
+			shownEditing = e;
+			return;
+		}
 		if (e && !shownEditing) draft = value;
 		shownEditing = e;
 		value = e ? e.text : draft;

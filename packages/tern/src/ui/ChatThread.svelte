@@ -444,6 +444,8 @@
 	.thread :global(.tern-chat-list) {
 		position: absolute;
 		inset: 0;
+		/* A message's buttons scrolled into view by focus keep their ring. */
+		scroll-padding-block: 0.5rem;
 	}
 	.item {
 		padding: 0 0.75rem;

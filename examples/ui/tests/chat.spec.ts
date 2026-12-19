@@ -9,13 +9,14 @@ async function audit(page: Page) {
 }
 
 // The rows of a VirtualList in its viewport: their text and how far their
-// top is from the list's top.
+// top is from the list's top. A row showing less than a pixel, from
+// fractional heights and a scroll position in whole pixels, isn't counted.
 async function inView(list: Locator) {
 	return list.evaluate((el) => {
 		const box = el.getBoundingClientRect();
 		return [...el.querySelectorAll('[role=listitem]')]
 			.map((r) => ({ text: (r as HTMLElement).innerText.replace(/\s+/g, ' ').trim(), top: Math.round(r.getBoundingClientRect().top - box.top), bottom: r.getBoundingClientRect().bottom - box.top }))
-			.filter((r) => r.bottom > 0 && r.top < box.height);
+			.filter((r) => r.bottom > 1 && r.top < box.height - 1);
 	});
 }
 
@@ -37,7 +38,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.getByRole('menu')).toBeVisible();
 		await audit(page);
 		await page.keyboard.press('Escape');
-		await page.getByRole('button', { name: 'Reply to Grace' }).click();
+		await page.getByRole('button', { name: 'Reply to Grace', exact: true }).click();
 		await note(page).fill('hi @');
 		await expect(page.getByRole('option', { name: 'Grace Hopper' })).toBeVisible();
 		await audit(page);
@@ -152,6 +153,7 @@ test('reply, react, edit and delete from a message’s menu', async ({ page }) =
 	await expect(composer).toHaveValue('');
 	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
 	await page.getByRole('menuitem', { name: 'Edit' }).click();
+	await expect(composer).toHaveValue('I am, tonight.');
 	await composer.fill('I am, until midnight.');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(list).toContainText('I am, until midnight.(edited)');
@@ -205,16 +207,16 @@ test('the composer’s reply and edit modes', async ({ page }) => {
 	await page.goto('/chat');
 	const field = note(page);
 	await field.fill('a draft');
-	await page.getByRole('button', { name: 'Reply to Grace' }).click();
+	await page.getByRole('button', { name: 'Reply to Grace', exact: true }).click();
 	await expect(page.getByText('Replying to Grace Hopper')).toBeVisible();
 	await field.press('Escape');
 	await expect(page.getByText('Replying to Grace Hopper')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Reply to Grace' }).click();
+	await page.getByRole('button', { name: 'Reply to Grace', exact: true }).click();
 	await page.getByRole('button', { name: 'Cancel: Replying to Grace Hopper' }).click();
 	await expect(page.getByText('Replying to Grace Hopper')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Reply to Grace' }).click();
+	await page.getByRole('button', { name: 'Reply to Grace', exact: true }).click();
 	await field.press('Enter');
 	await expect(page.getByTestId('sent')).toHaveText('Replied to Grace Hopper: a draft');
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Avatar, Button, ChatThread, Composer, VirtualList, toast, type ChatAuthor, type ChatMessage, type ChatRead, type ComposerQuote, type ComposerTrigger } from '@ternkit/tern/ui';
+	import { Avatar, Button, ChatThread, Composer, Input, VirtualList, toast, type ChatAuthor, type ChatMessage, type ChatRead, type ComposerQuote, type ComposerTrigger } from '@ternkit/tern/ui';
 
 	// People, channels and emoji for the composers' suggestions.
 	const me: ChatAuthor = { id: 'me', name: 'You' };
@@ -236,7 +236,7 @@
 	<div class="toolbar tern-size-sm">
 		<Button variant="secondary" onclick={() => prepend()}>Add 20 above</Button>
 		<Button variant="secondary" onclick={grow}>Grow the last row</Button>
-		<label class="check">Row <input class="num" type="number" min="0" max={posts.length - 1} bind:value={goTo} /></label>
+		<label class="check">Row <Input class="num" type="number" min="0" max={posts.length - 1} bind:value={goTo} /></label>
 		<Button variant="secondary" onclick={() => feed?.scrollToIndex(goTo, 'start')}>Go</Button>
 		<label class="check"><input type="checkbox" bind:checked={follow} /> Follow the end</label>
 	</div>
@@ -276,14 +276,8 @@
 		gap: 0.375rem;
 		font-size: 0.875rem;
 	}
-	.num {
+	.check :global(.num) {
 		width: 4.5rem;
-		padding: 0.25rem 0.5rem;
-		font: inherit;
-		color: var(--tern-fg);
-		background: var(--tern-bg);
-		border: 1px solid var(--tern-border-strong);
-		border-radius: var(--tern-radius-sm);
 	}
 	.composer {
 		max-width: 40rem;

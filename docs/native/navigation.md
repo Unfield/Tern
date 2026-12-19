@@ -126,7 +126,7 @@ A screen has a navigation bar with its title, its back button and its [bar items
 |---|---|
 | `visible` | Has the bar, as by default. |
 | `hidden` | Has no bar. The page runs up to the top of the display, under the status bar (and the Dynamic Island), as in an app without a bar, and its first `<h1>` stays in the page. Going back still works: the edge swipe on iOS, the Back gesture and button on Android, and `history.back()`. |
-| `transparent` | Has a bar without a background or a title: only the back button and the bar items, over the page, which runs underneath it up to the top of the display. The bar stays transparent when the page scrolls. The page's first `<h1>` stays in the page. |
+| `transparent` | Has a bar without a background or a title: only the back button and the bar items, over the page, which runs underneath it up to the top of the display. It has no background while the page is at its top and gets the bar's once content scrolls under it (iOS 26 and later: the system's top edge effect), as UIKit's scroll edge appearance does; the status bar above a hidden screen does the same. The page's first `<h1>` stays in the page. |
 
 ```svelte
 <!-- src/routes/profile/+page.svelte -->

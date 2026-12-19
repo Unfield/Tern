@@ -402,9 +402,29 @@ public final class TernHost {
         return id;
     }
 
+    /** topEdge is called when screen s scrolls off its top or back to it:
+     * a transparent bar, and the status bar above a page without a bar,
+     * have no background while the page is at its top and the bar's once
+     * content scrolls under them, as a scroll edge appearance does. */
+    void topEdge(TernScreen s) {
+        if (s != topScreen()) return;
+        bar.setBackgroundColor(barBackground());
+        edges();
+    }
+
+    /** Whether the top screen's page is scrolled off its top. */
+    private boolean topScrolled() {
+        TernScreen s = topScreen();
+        return s != null && s.pageScroll.getScrollY() > 0;
+    }
+
+    private int barBackground() {
+        return "transparent".equals(navbarShown) && !topScrolled() ? 0 : barColor();
+    }
+
     private void colors() {
         int barBg = barColor();
-        bar.setBackgroundColor("transparent".equals(navbarShown) ? 0 : barBg);
+        bar.setBackgroundColor(barBackground());
         tabBar.setBackgroundColor(barBg);
         barLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
         tabLine.setBackgroundColor(appDark ? 0x33ffffff : 0x1f000000);
@@ -431,7 +451,8 @@ public final class TernHost {
     /** edges colors the areas under the status bar and the navigation bar
      * as what is next to them. */
     private void edges() {
-        int top = "transparent".equals(navbarShown) || "hidden".equals(navbarShown) ? 0 : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        boolean bare = "transparent".equals(navbarShown) || "hidden".equals(navbarShown);
+        int top = bare ? (topScrolled() ? barColor() : 0) : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
@@ -1331,7 +1352,7 @@ public final class TernHost {
         }
         bar.setTranslationZ(clear ? 1 : 0);
         topSpace.setTranslationZ(bleed ? 1 : 0);
-        bar.setBackgroundColor(clear ? 0 : barColor());
+        bar.setBackgroundColor(barBackground());
         titleView.setVisibility(clear ? View.INVISIBLE : View.VISIBLE);
         edges();
     }

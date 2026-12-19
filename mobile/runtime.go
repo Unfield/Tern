@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // HostFunc is a function the app's JavaScript calls in Go, as both
@@ -80,7 +81,10 @@ type hostEvent struct {
 	URL     string      `json:"url,omitempty"`
 	Headers [][2]string `json:"headers,omitempty"`
 	Body    string      `json:"body,omitempty"`
-	Error   string      `json:"error,omitempty"`
+	// Body64 is a response body that isn't UTF-8 text, in base64, in
+	// place of Body: bytes must reach the app as they came.
+	Body64 string `json:"body64,omitempty"`
+	Error  string `json:"error,omitempty"`
 	// Cached is when a page's data that came from the page cache was
 	// fetched (Unix milliseconds); Done ends a page's response
 	// (pagedata.go).
@@ -413,7 +417,14 @@ func (r *runtime) request(in httpRequest) error {
 			r.push(hostEvent{Kind: "http", ID: in.ID, Error: err.Error()})
 			return
 		}
-		e := hostEvent{Kind: "http", ID: in.ID, Status: res.StatusCode, URL: res.Request.URL.String(), Body: string(b)}
+		e := hostEvent{Kind: "http", ID: in.ID, Status: res.StatusCode, URL: res.Request.URL.String()}
+		// UTF-8 goes as text; anything else (an encrypted blob, an image)
+		// as base64, which JSON would otherwise mangle into U+FFFD.
+		if utf8.Valid(b) {
+			e.Body = string(b)
+		} else {
+			e.Body64 = base64.StdEncoding.EncodeToString(b)
+		}
 		for k, vs := range res.Header {
 			for _, v := range vs {
 				e.Headers = append(e.Headers, [2]string{strings.ToLower(k), v})

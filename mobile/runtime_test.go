@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -56,6 +57,13 @@ func TestHostHTTP(t *testing.T) {
 			w.Header().Set("X-Method", r.Method)
 			w.Header().Set("X-Got", r.Header.Get("X-Tern-Action"))
 			_, _ = w.Write(b)
+		case "/bytes":
+			all := make([]byte, 256)
+			for i := range all {
+				all[i] = byte(i)
+			}
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(all)
 		case "/moved":
 			http.Redirect(w, r, "/echo", http.StatusSeeOther)
 		default:
@@ -84,6 +92,14 @@ func TestHostHTTP(t *testing.T) {
 	}
 	if !has(e, "x-method", "POST") || !has(e, "x-got", "true") {
 		t.Fatalf("headers: %v", e.Headers)
+	}
+
+	// Bytes that aren't UTF-8 come as base64, every value intact.
+	request(t, r, httpRequest{ID: 9, URL: "/bytes"})
+	if e := wait(t, r, wake, 1)[0]; e.Body != "" || e.Body64 == "" {
+		t.Fatalf("bytes: %+v", e)
+	} else if b, err := base64.StdEncoding.DecodeString(e.Body64); err != nil || len(b) != 256 || b[0] != 0 || b[200] != 200 || b[255] != 255 {
+		t.Fatalf("bytes: %d %v", len(b), err)
 	}
 
 	// Redirects: followed by default, given to the app with manual.

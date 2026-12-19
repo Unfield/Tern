@@ -226,7 +226,7 @@ The app's JavaScript has `fetch`, with `Headers`, `Request`, `Response`, `FormDa
 - **Bodies.** A string (sent as `text/plain` unless you set a type), `URLSearchParams` and `FormData` without files (`application/x-www-form-urlencoded`), `FormData` with files (`multipart/form-data`, picked files streamed from disk), a `Blob` or `File`, an `ArrayBuffer` or a typed array.
 - **Redirects.** `redirect: "follow"` (the default) follows them; `"manual"` returns the redirect response itself; `"error"` rejects with a `TypeError`.
 - **Errors.** A connection error rejects with `TypeError: fetch failed: …`. `abort()` rejects with an `AbortError`; the request itself still finishes in the background, and its answer is dropped.
-- **Responses** are read whole, up to 32 MB (more is cut off), as text. `text()` and `json()` work; `arrayBuffer()` returns the text's UTF-8 bytes, so binary downloads don't come through intact. `body` is `null` (no streams), `redirected` is always `false`, and `url` is the final URL after redirects.
+- **Responses** are read whole, up to 32 MB (more is cut off). A body that is UTF-8 text comes as text, any other (an image, an encrypted file) as bytes, unchanged: `text()` and `json()` decode UTF-8, `arrayBuffer()`, `bytes()` and `blob()` give the bytes as they came. A body is read once, as in browsers; `clone()` it first to read it twice. `body` is `null` (no streams), `redirected` is always `false`, and `url` is the final URL after redirects.
 - The `credentials`, `cache`, `mode` and `keepalive` options are accepted and have no effect: every request uses the app's cookie jar.
 
 ## Timers

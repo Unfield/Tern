@@ -1561,6 +1561,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
         if isViewLoaded {
             insets()
+            updateTopBackdrop()
             if navbar == "transparent", view.window != nil { host?.safeAreaChanged(view.safeAreaInsets.top) }
         }
     }
@@ -1590,7 +1591,6 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 scroll.contentInsetAdjustmentBehavior = .never
                 if atTop { scroll.contentOffset.y = 0 }
             }
-            if #available(iOS 26.0, *) { scroll.topEdgeEffect.isHidden = true }
             let bottom = view.safeAreaInsets.bottom + keyboardOverlap
             scroll.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
             scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: bottom, right: 0)
@@ -1600,9 +1600,44 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 scroll.contentInsetAdjustmentBehavior = .always
                 if atTop { scroll.contentOffset.y = -scroll.adjustedContentInset.top }
             }
-            if #available(iOS 26.0, *) { scroll.topEdgeEffect.isHidden = false }
             scroll.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: keyboardOverlap, right: 0)
             scroll.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0, left: 0, bottom: keyboardOverlap, right: 0)
+        }
+    }
+
+    /// topBackdrop is the bar's background under a transparent bar, or
+    /// the status bar's without one, before iOS 26: it fades in once the
+    /// page scrolls under it, as a scroll edge appearance does.
+    lazy var topBackdrop: UIVisualEffectView = {
+        let v = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        v.isUserInteractionEnabled = false
+        v.alpha = 0
+        return v
+    }()
+
+    /// updateTopBackdrop shows the top edge's background as UIKit does for
+    /// a bar with a transparent scroll edge appearance: none while the page
+    /// is at its top (its own header shows under the bar and the status
+    /// bar), the system's once content scrolls under them, so the time and
+    /// the back button never sit on bare text.
+    func updateTopBackdrop() {
+        guard isViewLoaded else { return }
+        let scrolled = scroll.contentOffset.y > 0.5
+        if #available(iOS 26.0, *) {
+            scroll.topEdgeEffect.isHidden = fullBleed && !scrolled
+            return
+        }
+        guard fullBleed else {
+            topBackdrop.removeFromSuperview()
+            return
+        }
+        if topBackdrop.superview == nil {
+            view.insertSubview(topBackdrop, aboveSubview: scroll)
+        }
+        topBackdrop.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top)
+        let alpha: CGFloat = scrolled ? 1 : 0
+        if topBackdrop.alpha != alpha {
+            UIView.animate(withDuration: 0.15) { self.topBackdrop.alpha = alpha }
         }
     }
 
@@ -1625,6 +1660,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutOverlay()
+        updateTopBackdrop()
     }
 
     // MARK: Events
@@ -1834,6 +1870,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// Scrolling tells Go when a scroll view has moved far enough that
     /// other rows come into view.
     public func scrollViewDidScroll(_ sv: UIScrollView) {
+        if sv === scroll { updateTopBackdrop() }
         guard !applying else { return }
         restick(sv)
         let node = (sv as? TernScroll)?.node ?? 0

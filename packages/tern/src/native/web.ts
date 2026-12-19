@@ -8,7 +8,7 @@
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
 import { activeElement, byId, createElement, documentListeners, documentNode, NativeNode, record, type NativeEvent } from './renderer.js';
-import { Blob, File, toBase64 } from './blob.js';
+import { Blob, File, fromBase64, toBase64 } from './blob.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
 
@@ -233,7 +233,7 @@ export class Request {
 	}
 }
 
-/** fetch's Response: the body is text, read whole. */
+/** fetch's Response: the body is read whole, as text or as bytes. */
 export class Response {
 	readonly status: number;
 	readonly statusText: string;
@@ -244,10 +244,20 @@ export class Response {
 	/** The body as a stream isn't supported: readers fall back to text(). */
 	readonly body = null;
 	bodyUsed = false;
-	#text: string;
+	// The body as it came: text, or bytes that aren't UTF-8 (or were
+	// given as bytes). Each is made from the other only when asked for.
+	#text: string | null;
+	#bytes: Uint8Array | null;
 
-	constructor(body?: string | null, init: { status?: number; statusText?: string; headers?: HeadersInit; url?: string } = {}) {
-		this.#text = body ?? '';
+	constructor(body?: string | Uint8Array | ArrayBuffer | Blob | null, init: { status?: number; statusText?: string; headers?: HeadersInit; url?: string } = {}) {
+		this.#text = null;
+		this.#bytes = null;
+		if (body == null) this.#text = '';
+		else if (typeof body === 'string') this.#text = body;
+		else if (body instanceof Uint8Array) this.#bytes = body;
+		else if (body instanceof ArrayBuffer) this.#bytes = new Uint8Array(body);
+		else if (body instanceof Blob) this.#bytes = body._bytes();
+		else this.#text = String(body);
 		this.status = init.status ?? 200;
 		this.statusText = init.statusText ?? '';
 		this.headers = new Headers(init.headers);
@@ -256,18 +266,36 @@ export class Response {
 	get ok(): boolean {
 		return this.status >= 200 && this.status < 300;
 	}
-	async text(): Promise<string> {
+	#take(): void {
+		if (this.bodyUsed) throw new TypeError('Body has already been consumed.');
 		this.bodyUsed = true;
-		return this.#text;
+	}
+	#asBytes(): Uint8Array {
+		return this.#bytes ?? new TextEncoder().encode(this.#text ?? '');
+	}
+	async text(): Promise<string> {
+		this.#take();
+		return this.#text ?? new TextDecoder().decode(this.#bytes!);
 	}
 	async json(): Promise<unknown> {
 		return JSON.parse(await this.text());
 	}
 	async arrayBuffer(): Promise<ArrayBuffer> {
-		return new TextEncoder().encode(await this.text()).buffer as ArrayBuffer;
+		this.#take();
+		const b = this.#asBytes();
+		return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+	}
+	async bytes(): Promise<Uint8Array> {
+		return new Uint8Array(await this.arrayBuffer());
+	}
+	async blob(): Promise<Blob> {
+		this.#take();
+		return new Blob([this.#asBytes()], { type: this.headers.get('content-type') ?? '' });
 	}
 	clone(): Response {
-		return new Response(this.#text, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url });
+		if (this.bodyUsed) throw new TypeError('Body has already been consumed.');
+		const init = { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url };
+		return new Response(this.#bytes ? this.#bytes.slice() : this.#text, init);
 	}
 	static json(data: unknown, init: { status?: number; headers?: HeadersInit } = {}): Response {
 		const headers = new Headers(init.headers);
@@ -292,6 +320,8 @@ export interface HttpEvent {
 	url?: string;
 	headers?: [string, string][];
 	body?: string;
+	/** A body that isn't UTF-8 text, in base64. */
+	body64?: string;
 	error?: string;
 }
 
@@ -301,7 +331,7 @@ export function settleFetch(e: HttpEvent): void {
 	if (!p) return; // aborted
 	pending.delete(e.id);
 	if (e.error) p.reject(new TypeError(`fetch failed: ${e.error}`));
-	else p.resolve(new Response(e.body ?? '', { status: e.status ?? 0, headers: e.headers ?? [], url: e.url }));
+	else p.resolve(new Response(e.body64 !== undefined ? fromBase64(e.body64) : (e.body ?? ''), { status: e.status ?? 0, headers: e.headers ?? [], url: e.url }));
 }
 
 function abortError(): Error {

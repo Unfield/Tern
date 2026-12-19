@@ -78,6 +78,7 @@ public final class TernScreen extends FrameLayout {
         pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             followHeader();
             scrolled(0, v);
+            if ((y > 0) != (oy > 0)) host.topEdge(this);
         });
         setBackgroundColor(host.background());
         layers = new Layers(this);

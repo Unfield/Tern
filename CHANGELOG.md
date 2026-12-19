@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern's own texts in German: every `tern.` text (Tern UI's labels, the validation messages, the accounts emails and errors, the admin) is built in in German as well as English. An app with a `de` or `de-*` locale gets them without copying them; its own entries for any key still win. The server reads them from `internal/i18n/builtin.de.json`, and the browser loads them with the app's messages for a German locale only, so other pages don't download them. `tern gen` no longer warns about `tern.` keys that a German locale leaves out. A test checks that the German has every English key, with the same placeholders and plural and select options; further languages are a `builtin.<locale>.json` each.
+
+### Changed
+
+- `{fieldLower}` and `{otherLower}` in validation messages, and the admin's resource names in its texts, keep their capitals in German, which capitalizes nouns. Other languages get them lowercased as before.
+
 ## [1.48.1] - 2026-12-19
 
 ### Fixed

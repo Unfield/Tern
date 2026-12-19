@@ -1565,7 +1565,7 @@ return nil, kit.Fail(400, Invalid{Error: ctx.T("login.invalid", map[string]any{"
 
 **Switching languages.** `setLocale('de')` stores the choice in the `locale` cookie and reloads the page's data without a full page load. `i18n.locale` and `i18n.locales` list the current and available locales for a switcher. If the locale is in the URL instead, link to the other URL.
 
-**Tern's own texts.** Tern UI's labels ("Show password", "Next page", …) and the validation messages of `kit.FormAction` and `validate()` are messages too, under keys that start with `tern.`, with English built in. Translate them in your locale files like your own; whatever a locale leaves out stays English:
+**Tern's own texts.** Tern UI's labels ("Show password", "Next page", …), the validation messages of `kit.FormAction` and `validate()`, the [accounts](accounts.md) emails and the [admin](admin.md) are messages too, under keys that start with `tern.`. English and German are built in: with a `de.json` (or `de-AT.json`, any `de-*`), every `tern.` text is German without copying anything. Your locale files can still translate or reword any of them, and their entries always win:
 
 ```json
 {
@@ -1576,7 +1576,9 @@ return nil, kit.Fail(400, Invalid{Error: ctx.T("login.invalid", map[string]any{"
 }
 ```
 
-The same keys translate on the server and in the browser, so translated validation messages match wherever they are checked. A label you pass a component as a prop, such as `<Pagination label="Seiten">`, wins over the built-in text. The validation messages get `{field}` (the field's label), `{fieldLower}`, and per rule `{count}`, `{n}`, `{date}`, `{options}` or `{otherLower}`.
+For a text in another locale, Tern takes the first of: your locale file, Tern's built-in translation for that language, your default locale's file, Tern's built-in text in the default locale, and English. `tern gen` doesn't warn about `tern.` keys a locale leaves out when Tern translates them. The browser loads the built-in German with your `de.json`, only on German pages; English is in the client runtime. A language Tern doesn't ship stays English for whatever its file leaves out.
+
+The same keys translate on the server and in the browser, so translated validation messages match wherever they are checked. A label you pass a component as a prop, such as `<Pagination label="Seiten">`, wins over the built-in text. The validation messages get `{field}` (the field's label), `{fieldLower}`, and per rule `{count}`, `{n}`, `{date}`, `{options}` or `{otherLower}`. `{fieldLower}` and `{otherLower}` are the labels lowercased for use inside a sentence, except in German, which capitalizes nouns: there they are the labels as they are.
 
 <details>
 <summary>Every built-in text</summary>

@@ -337,3 +337,35 @@ for (const width of [1280, 375])
 		}
 		expect(found).toEqual([]);
 	});
+
+test("a menu in the header's brand keeps its own link and text styles", async ({ page }) => {
+	await page.goto('/layout');
+	const header = page.locator('.header-demo .tern-header');
+	// A menu opens in the top layer but stays a DOM descendant of the brand,
+	// so the brand's styles for its own link must not reach the menu's links.
+	const styles = await header.evaluate((h) => {
+		const brand = h.querySelector('.brand')!;
+		const menu = document.createElement('div');
+		menu.setAttribute('popover', 'manual');
+		menu.innerHTML = '<a href="/data">Data</a><a href="/form">Form</a>';
+		brand.append(menu);
+		menu.showPopover();
+		const link = menu.querySelector('a')!;
+		const own = brand.querySelector(':scope > a')!;
+		const pick = (el: Element) => {
+			const s = getComputedStyle(el);
+			return { display: s.display, alignItems: s.alignItems, fontWeight: s.fontWeight, lineHeight: s.lineHeight, decoration: s.textDecorationLine };
+		};
+		const out = { menu: pick(menu), link: pick(link), own: pick(own) };
+		menu.remove();
+		return out;
+	});
+	// The brand's own link: a flex row of logo and name, not underlined.
+	expect(styles.own.alignItems).toBe('center');
+	expect(styles.own.decoration).toBe('none');
+	expect(styles.link.display).toBe('inline');
+	expect(styles.link.alignItems).toBe('normal');
+	expect(styles.link.decoration).toBe('underline');
+	expect(styles.menu.fontWeight).toBe('400');
+	expect(styles.link.fontWeight).toBe('400');
+});

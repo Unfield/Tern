@@ -82,7 +82,14 @@
 		line-height: 24px;
 		font-weight: 650;
 	}
-	.brand :global(a) {
+	/* Menus, popovers and tooltips inside the bar are DOM descendants, though
+	   they open in the top layer: the bar's link styles skip them, and they
+	   get back the page's weight and line height. */
+	:global(.tern-header :where([popover])) {
+		font-weight: 400;
+		line-height: 1.5;
+	}
+	.brand :global(a:not(:where([popover] a))) {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
@@ -100,7 +107,7 @@
 	nav::-webkit-scrollbar {
 		display: none;
 	}
-	nav :global(a) {
+	nav :global(a:not(:where([popover] a))) {
 		flex: none;
 		padding: 6px 12px;
 		border-radius: var(--tern-radius-sm);
@@ -111,15 +118,15 @@
 			color var(--tern-duration),
 			background-color var(--tern-duration);
 	}
-	nav :global(a:hover) {
+	nav :global(a:hover:not(:where([popover] a))) {
 		color: var(--tern-fg);
 		background: var(--tern-surface-2);
 	}
-	nav :global(a[aria-current='page']) {
+	nav :global(a[aria-current='page']:not(:where([popover] a))) {
 		color: var(--tern-fg);
 		font-weight: 550;
 	}
-	nav :global(a:focus-visible) {
+	nav :global(a:focus-visible:not(:where([popover] a))) {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: -2px;
 	}
@@ -135,7 +142,7 @@
 			gap: 12px;
 			padding: 0 16px;
 		}
-		nav :global(a) {
+		nav :global(a:not(:where([popover] a))) {
 			padding: 6px 8px;
 		}
 	}

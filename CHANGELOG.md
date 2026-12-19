@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tern UI: a `Menu`, `Popover` or other floating content placed in a `Header`'s brand or navigation no longer takes on the bar's link styles and the brand's bold text. Its link items were laid out side by side and its text was bold. Links of the bar itself look as before.
+
 ## [1.48.0] - 2026-12-19
 
 ### Added

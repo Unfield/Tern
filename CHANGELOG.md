@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.49.4] - 2026-12-20
+
 ### Fixed
 
 - A `VirtualList` (and so a `ChatThread`) whose `onreachstart` or `onreachend` resolved at once without adding rows froze the page. The list called the loader again as soon as its promise settled, in a loop of microtasks that left the browser no time to render, run timers or answer a network response. A chat app showed it on a room with a short first page right after sign-in, while its loader still had nothing to add. The list now calls a loader again only once the rows at that end have changed or the reader has left that end and come back.
@@ -1202,7 +1204,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.3...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.4...HEAD
+[1.49.4]: https://github.com/Unfield/Tern/releases/tag/v1.49.4
 [1.49.3]: https://github.com/Unfield/Tern/releases/tag/v1.49.3
 [1.49.2]: https://github.com/Unfield/Tern/releases/tag/v1.49.2
 [1.49.1]: https://github.com/Unfield/Tern/releases/tag/v1.49.1

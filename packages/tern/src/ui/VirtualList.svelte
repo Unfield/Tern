@@ -26,9 +26,9 @@
 		atStart?: boolean;
 		/** Keeps the list at its end as items are added and as its last rows grow, until the user scrolls up. */
 		follow?: boolean;
-		/** Called when the reader comes within threshold pixels of the start, to load earlier items. A returned Promise holds the next call until it settles. */
+		/** Called when the reader comes within threshold pixels of the start, to load earlier items. A returned Promise holds the next call until it settles; after that, the next call waits for the first row to change or for the reader to leave the start and come back. */
 		onreachstart?: () => unknown;
-		/** Called when the reader comes within threshold pixels of the end, to load more. */
+		/** Called when the reader comes within threshold pixels of the end, to load more. Like onreachstart, the next call waits for the returned Promise and then for the last row to change or the reader to come back. */
 		onreachend?: () => unknown;
 		/** How close to an end, in pixels, calls onreachstart and onreachend. */
 		threshold?: number;
@@ -128,6 +128,11 @@
 	function reach(which: 'start' | 'end', fn: () => unknown) {
 		if (which === 'start') armStart = false;
 		else armEnd = false;
+		// The row at that end now: the next call waits for it to change, or for
+		// the reader to leave and come back. A loader that resolves at once
+		// with nothing new would otherwise be called again in a loop of
+		// microtasks that leaves the page no time for anything else.
+		const edge = which === 'start' ? keys[0] : keys[keys.length - 1];
 		const r = fn();
 		if (r && typeof (r as Promise<unknown>).then === 'function') {
 			if (which === 'start') busyStart = true;
@@ -135,10 +140,10 @@
 			const done = () => {
 				if (which === 'start') {
 					busyStart = false;
-					armStart = true;
+					if (keys[0] !== edge) armStart = true;
 				} else {
 					busyEnd = false;
-					armEnd = true;
+					if (keys[keys.length - 1] !== edge) armEnd = true;
 				}
 				tick().then(() => measure());
 			};

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A `VirtualList` (and so a `ChatThread`) whose `onreachstart` or `onreachend` resolved at once without adding rows froze the page. The list called the loader again as soon as its promise settled, in a loop of microtasks that left the browser no time to render, run timers or answer a network response. A chat app showed it on a room with a short first page right after sign-in, while its loader still had nothing to add. The list now calls a loader again only once the rows at that end have changed or the reader has left that end and come back.
+
 ## [1.49.3] - 2026-12-20
 
 ### Fixed

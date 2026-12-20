@@ -276,3 +276,15 @@ test('the composer takes files from a paste and removes them', async ({ page }) 
 	await page.getByRole('button', { name: 'Remove a.png' }).click();
 	await expect(files).toHaveCount(0);
 });
+
+test('a loader that resolves at once with nothing new is not called again until the rows change', async ({ page }) => {
+	await page.goto('/chat/short');
+	await expect(page.getByRole('region', { name: 'Short' })).toContainText('Third of three.');
+	// A page stuck in a loop of calls never answers this.
+	const alive = await Promise.race([page.evaluate(() => 1 + 1), new Promise((r) => setTimeout(() => r('hung'), 5000))]);
+	expect(alive).toBe(2);
+	await page.waitForTimeout(500);
+	const calls = Number(await page.getByTestId('calls').innerText());
+	expect(calls).toBeGreaterThanOrEqual(1);
+	expect(calls).toBeLessThan(10);
+});

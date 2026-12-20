@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.49.3] - 2026-12-20
+
 ### Fixed
 
 - A `goto()` to the URL the router is already navigating to joins that navigation instead of starting another. One click handled twice, by a capturing listener and the link's own handler, used to load the page's data twice and race two navigations to the same place. It now loads once and adds one history entry. Reloads (`invalidate`, `invalidateAll`) and back and forward still start their own.
@@ -1196,7 +1198,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.2...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.49.3...HEAD
+[1.49.3]: https://github.com/Unfield/Tern/releases/tag/v1.49.3
 [1.49.2]: https://github.com/Unfield/Tern/releases/tag/v1.49.2
 [1.49.1]: https://github.com/Unfield/Tern/releases/tag/v1.49.1
 [1.49.0]: https://github.com/Unfield/Tern/releases/tag/v1.49.0

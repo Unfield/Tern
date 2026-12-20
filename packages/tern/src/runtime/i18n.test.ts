@@ -42,4 +42,40 @@ describe("Tern's own texts in German", () => {
 		expect(tb('tern.ui.dialog.close')).toBe('Schließen');
 		expect(tb('tern.ui.spinner.label')).toBe('Lädt');
 	});
+
+	it('follows the current locale, not the default, for English', async () => {
+		// An app whose default is German shows English pages in English,
+		// Tern's texts included: they used to come from the German default.
+		configureI18n({
+			defaultLocale: 'de',
+			locales: ['de', 'en', 'en-GB', 'fr'],
+			load: {
+				de: async () => ({ default: { tern: { ui: { spinner: { label: 'Lädt gerade' } } } } }),
+				en: async () => ({ default: {} }),
+				'en-GB': async () => ({ default: {} }),
+				fr: async () => ({ default: {} })
+			},
+			builtin: { de: async () => ({ default: de }) }
+		});
+		await useLocale('en');
+		expect(tb('tern.ui.toaster.label')).toBe('Notifications');
+		expect(tb('tern.ui.relativeTime.now')).toBe('just now');
+		expect(tb('tern.ui.spinner.label')).toBe('Loading'); // the default locale's override is German
+		await useLocale('en-GB');
+		expect(tb('tern.ui.toaster.label')).toBe('Notifications');
+		await useLocale('de');
+		expect(tb('tern.ui.toaster.label')).toBe('Benachrichtigungen');
+		expect(tb('tern.ui.spinner.label')).toBe('Lädt gerade');
+		// A language Tern doesn't speak gets the default locale's, as on the server.
+		await useLocale('fr');
+		expect(tb('tern.ui.toaster.label')).toBe('Benachrichtigungen');
+	});
+
+	it('follows the current locale on the server too', () => {
+		configureI18n({ defaultLocale: 'de', messages: { de: {}, en: {} }, builtinMessages: { de } });
+		useLocaleSync('en');
+		expect(tb('tern.ui.dialog.close')).toBe('Close');
+		useLocaleSync('de');
+		expect(tb('tern.ui.dialog.close')).toBe('Schließen');
+	});
 });

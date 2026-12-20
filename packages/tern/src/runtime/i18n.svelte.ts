@@ -46,6 +46,7 @@ function flatten(tree: Nested, prefix = '', out: Flat = {}): Flat {
 
 export function configureI18n(c: I18nConfig | null) {
 	config = c;
+	loaded.clear(); // another app's, or another test's
 	if (c?.messages) {
 		for (const [l, m] of Object.entries(c.messages)) loaded.set(l, { ...c.builtinMessages?.[l], ...flatten(m) });
 	}
@@ -126,12 +127,17 @@ export function t(key: MessageKey, params?: Record<string, unknown>): string {
 
 /**
  * Translates one of Tern's own texts, such as Tern UI's labels and the
- * validation messages: the app's message for key in src/locales if it has
- * one, else Tern's own translation for the locale (German is built in),
- * else Tern's English. Their keys start with "tern.".
+ * validation messages, into the current locale, as the server's TB does:
+ * the app's message for key in src/locales, else Tern's own text in the
+ * locale's language (English is always there, German loads with the
+ * locale), else the app's message in the default locale, else Tern's text
+ * in that, else Tern's English. Their keys start with "tern.".
  */
 export function tb(key: string, params?: Record<string, unknown>): string {
-	const message = state.messages[key] ?? state.fallback[key] ?? builtin[key] ?? key;
+	// Tern's English is in the runtime rather than in the locale's messages,
+	// so an English locale has to look there before the default locale's.
+	const english = (state.locale || 'en').toLowerCase().split(/[-_]/)[0] === 'en';
+	const message = state.messages[key] ?? (english ? builtin[key] : undefined) ?? state.fallback[key] ?? builtin[key] ?? key;
 	return format(state.locale || config?.defaultLocale || 'en', message, params);
 }
 

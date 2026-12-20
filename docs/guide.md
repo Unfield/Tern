@@ -1576,7 +1576,7 @@ return nil, kit.Fail(400, Invalid{Error: ctx.T("login.invalid", map[string]any{"
 }
 ```
 
-For a text in another locale, Tern takes the first of: your locale file, Tern's built-in translation for that language, your default locale's file, Tern's built-in text in the default locale, and English. `tern gen` doesn't warn about `tern.` keys a locale leaves out when Tern translates them. The browser loads the built-in German with your `de.json`, only on German pages; English is in the client runtime. A language Tern doesn't ship stays English for whatever its file leaves out.
+For a text in another locale, Tern takes the first of: your locale file, Tern's built-in translation for that language (English included), your default locale's file, Tern's built-in text in the default locale, and English. `tern gen` doesn't warn about `tern.` keys a locale leaves out when Tern translates them. The browser loads the built-in German with your `de.json`, only on German pages; English is in the client runtime. A language Tern doesn't ship stays English for whatever its file leaves out.
 
 The same keys translate on the server and in the browser, so translated validation messages match wherever they are checked. A label you pass a component as a prop, such as `<Pagination label="Seiten">`, wins over the built-in text. The validation messages get `{field}` (the field's label), `{fieldLower}`, and per rule `{count}`, `{n}`, `{date}`, `{options}` or `{otherLower}`. `{fieldLower}` and `{otherLower}` are the labels lowercased for use inside a sentence, except in German, which capitalizes nouns: there they are the labels as they are.
 

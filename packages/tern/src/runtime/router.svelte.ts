@@ -56,6 +56,13 @@ let ignoreNextPop = false;
 const RELOAD = Symbol('reload');
 type NavigateOptions = GotoOptions & { [RELOAD]?: boolean };
 
+/**
+ * The navigation in flight, by its URL. A second goto() to the same URL
+ * while it loads, as a click handled twice makes (a capturing listener and
+ * the link's own handler), joins it instead of starting another.
+ */
+let pending: { href: string; promise: Promise<void> } | null = null;
+
 /** Starts the client. Called by the generated entry module. */
 export async function start(m: ClientManifest): Promise<void> {
 	manifest = m;
@@ -300,7 +307,31 @@ function takePreload(url: URL): Promise<Payload | null> | undefined {
 	return undefined;
 }
 
-async function navigate(
+function navigate(
+	url: URL,
+	opts: NavigateOptions,
+	type: NavigationType,
+	redirects: number,
+	popIndex?: number,
+	fromIndex?: number
+): Promise<void> {
+	const joinable = type !== 'popstate' && redirects === 0 && opts[RELOAD] !== true && !opts.invalidateAll;
+	if (joinable && pending?.href === url.href) return pending.promise;
+	const promise = run(url, opts, type, redirects, popIndex, fromIndex);
+	if (!joinable) {
+		if (redirects === 0) pending = null;
+		return promise;
+	}
+	const mine = { href: url.href, promise };
+	pending = mine;
+	const clear = () => {
+		if (pending === mine) pending = null;
+	};
+	promise.then(clear, clear);
+	return promise;
+}
+
+async function run(
 	url: URL,
 	opts: NavigateOptions,
 	type: NavigationType,

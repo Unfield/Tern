@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A `goto()` to the URL the router is already navigating to joins that navigation instead of starting another. One click handled twice, by a capturing listener and the link's own handler, used to load the page's data twice and race two navigations to the same place. It now loads once and adds one history entry. Reloads (`invalidate`, `invalidateAll`) and back and forward still start their own.
+
 ## [1.49.2] - 2026-12-19
 
 ### Fixed

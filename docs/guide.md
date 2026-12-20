@@ -731,7 +731,7 @@ Import from `@ternkit/tern` in your components:
 | `page` | reactive state for the current page: `url`, `params`, `route.id`, `status`, `error`, `data`, `form`, `state` |
 | `env` | the server's `PUBLIC_` environment variables, such as `env.PUBLIC_API_URL`; other variables never reach the browser |
 | `navigating.current` | the navigation in progress, or `null` |
-| `goto(href, opts)` | navigate; options: `replaceState`, `noScroll`, `keepFocus`, `invalidateAll`, `state` |
+| `goto(href, opts)` | navigate; options: `replaceState`, `noScroll`, `keepFocus`, `invalidateAll`, `state`. A `goto` to the URL already being loaded joins that navigation and returns its promise |
 | `invalidate(key)` | rerun the loads that called `ctx.Depends(key)`, and the page's load |
 | `invalidateAll()` | rerun every load for the current page |
 | `beforeNavigate(fn)` | run before each navigation; `nav.cancel()` stops it (for example with unsaved changes) |

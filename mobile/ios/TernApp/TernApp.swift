@@ -43,6 +43,12 @@ final class TernAppDelegate: UIResponder, UIApplicationDelegate {
         // the background if need be, and iOS hears when they are done.
         TernNotifications.shared.received(userInfo) { done(.newData) }
     }
+
+    /// The menu bar, on a Mac (TernMac.swift).
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        TernMac.buildMenu(builder)
+    }
 }
 
 final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -50,6 +56,8 @@ final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
+        // On a Mac: the window's smallest size.
+        TernMac.setUp(scene)
         let window = UIWindow(windowScene: scene)
         let host = TernHostController()
         if let name = Bundle.main.object(forInfoDictionaryKey: "TernSetup") as? String,

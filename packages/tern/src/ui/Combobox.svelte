@@ -3,8 +3,8 @@
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
-	import { float } from './floating.js';
-	import { grouped, matches, type Option } from './options.js';
+	import { dropdown } from './floating.js';
+	import { debounced, filterOptions, grouped, step, type Option } from './options.js';
 	import Spinner from './Spinner.svelte';
 
 	type Props = {
@@ -56,7 +56,12 @@
 	let typing = $state(false);
 	let active = $state<string | null>(null);
 	let searching = $state(false);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const searcher = debounced(
+		(q) => onsearch?.(q),
+		() => debounce,
+		(b) => (searching = b)
+	);
+	$effect(() => () => searcher.cancel());
 	// Options the user has seen, so the chosen one's label survives a new search.
 	const known = new Map<string, Option>();
 
@@ -64,7 +69,7 @@
 		for (const o of options) known.set(o.value, o);
 	});
 	const selected = $derived(value === null ? null : (options.find((o) => o.value === value) ?? known.get(value) ?? null));
-	const shown = $derived(onsearch || !typing || !query ? options : options.filter((o) => matches(`${o.label} ${o.description ?? ''}`, query)));
+	const shown = $derived(onsearch || !typing ? options : filterOptions(options, query));
 	const enabled = $derived(shown.filter((o) => !o.disabled));
 	const text = $derived(typing ? query : (selected?.label ?? ''));
 
@@ -90,8 +95,11 @@
 		if (!open) return show();
 		const list = enabled;
 		if (list.length === 0) return;
-		const i = list.findIndex((o) => o.value === active);
-		const next = by === 'first' ? 0 : by === 'last' ? list.length - 1 : i < 0 ? (by > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, i + by));
+		const next = step(
+			list.length,
+			list.findIndex((o) => o.value === active),
+			by
+		);
 		active = list[next]!.value;
 		document.getElementById(`${id}-opt-${next}`)?.scrollIntoView?.({ block: 'nearest' });
 	}
@@ -104,18 +112,7 @@
 			value = null;
 			onchange?.(null, null);
 		}
-		if (onsearch) {
-			searching = true; // until the results arrive, don't claim there are none
-			clearTimeout(timer);
-			timer = setTimeout(async () => {
-				searching = true;
-				try {
-					await onsearch(query);
-				} finally {
-					searching = false;
-				}
-			}, debounce);
-		}
+		if (onsearch) searcher.search(query);
 	}
 	$effect(() => {
 		// Keep the active option valid as the list changes.
@@ -163,17 +160,7 @@
 
 	$effect(() => {
 		if (!open || !list || !input) return;
-		list.showPopover?.();
-		const stop = float(list, input.parentElement ?? input, { side: 'bottom', align: 'start', offset: 4, matchWidth: true });
-		const away = (e: PointerEvent) => {
-			const t = e.target as Node;
-			if (!list?.contains(t) && !input?.parentElement?.contains(t)) hide();
-		};
-		document.addEventListener('pointerdown', away, true);
-		return () => {
-			stop();
-			document.removeEventListener('pointerdown', away, true);
-		};
+		return dropdown(list, input.parentElement ?? input, hide);
 	});
 
 	const activeIndex = $derived(shown.findIndex((o) => o.value === active));

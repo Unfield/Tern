@@ -285,8 +285,9 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.selectTab(4)
 	n.title("More")
 	more := n.top()
-	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
-		n.tap(link)
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "People picker", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+		// The last links are below the fold.
+		n.tapScrolling(link)
 		top := n.top()
 		if top == more {
 			t.Fatalf("%s didn't open a screen", link)
@@ -636,6 +637,13 @@ func (n *nativeRun) offsetX(is func(mobile.View) bool) float64 {
 // tap taps the tappable view (a button or a link) around text.
 func (n *nativeRun) tap(text string) {
 	n.t.Helper()
+	if !n.tryTap(text) {
+		n.t.Fatalf("nothing tappable shows %q: %s", text, n.texts())
+	}
+}
+
+// tryTap taps what shows text, if something on screen does.
+func (n *nativeRun) tryTap(text string) bool {
 	a := n.bridge.App()
 	vs := a.ScreenViews(n.top())
 	for _, k := range n.keys() {
@@ -645,11 +653,25 @@ func (n *nativeRun) tap(text string) {
 		for p := a.Parent(k); p != ""; p = a.Parent(p) {
 			if v, ok := vs[p]; ok && v.Tap {
 				n.event(v.Node, "click", "")
-				return
+				return true
 			}
 		}
 	}
-	n.t.Fatalf("nothing tappable shows %q: %s", text, n.texts())
+	return false
+}
+
+// tapScrolling scrolls the top screen's page down until something
+// tappable shows text, and taps it.
+func (n *nativeRun) tapScrolling(text string) {
+	n.t.Helper()
+	for y := 0.0; y < 20000; y += 300 {
+		n.rec(n.bridge.Scroll(0, 0, y), nil)
+		n.settle()
+		if n.tryTap(text) {
+			return
+		}
+	}
+	n.t.Fatalf("nothing tappable shows %q, scrolled to the end: %s", text, n.texts())
 }
 
 // layer returns the top screen's last layer of a kind.

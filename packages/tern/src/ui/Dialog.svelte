@@ -262,6 +262,20 @@
 	.tern-dialog.right footer {
 		margin-top: auto;
 	}
+	/* Something that fills a sheet, such as an inline MultiCombobox's
+	   list: the body takes the panel's free height, and a bottom sheet is
+	   as tall as it may be, so the list doesn't grow and shrink as it
+	   filters. */
+	.tern-dialog:not(.center) .body:has(> :global(.tern-fill)) {
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
+		min-height: 0;
+	}
+	.tern-dialog.bottom .panel:has(> .body > :global(.tern-fill)) {
+		height: 85vh;
+		height: 85dvh;
+	}
 	.left .panel {
 		border-width: 0 1px 0 0;
 	}

@@ -130,6 +130,7 @@ export { default as EventCalendar, type CalendarView } from './EventCalendar.sve
 export { default as SwipeRow, type SwipeAction } from './SwipeRow.svelte';
 export { default as PullToRefresh } from './PullToRefresh.svelte';
 export { default as SortableList } from './SortableList.svelte';
+export { default as MultiCombobox } from './MultiCombobox.svelte';
 export { dismiss, toast, toasts, type Toast, type Tone } from './toast.svelte.js';
 export { sizeClass, type ControlSize } from './size.js';
 export type { MenuItem } from './menu.js';
@@ -189,3 +190,4 @@ export {
 export { Heights } from './virtual.js';
 export { orderBetween, evenOrders, moveOrder, reorder, type SortableKey, type SortableMove } from './sortable.js';
 export type { CalendarEvent } from './events.js';
+export { hotkey, parseHotkey, matchesHotkey, isEditable, type HotkeyOptions, type HotkeyCombo } from './hotkey.js';

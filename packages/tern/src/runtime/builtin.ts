@@ -434,6 +434,8 @@ export const builtin: Record<string, string> = {
 	"tern.ui.log.matches": "{count, plural, one {# match} other {# matches}}",
 	"tern.ui.log.nomatch": "No lines match.",
 	"tern.ui.log.search": "Search the log",
+	"tern.ui.multiCombobox.chosen": "Chosen",
+	"tern.ui.multiCombobox.max": "{max, plural, one {You can choose only one.} other {You can choose up to #.}}",
 	"tern.ui.navigationMenu.label": "Main",
 	"tern.ui.number.decrease": "Decrease",
 	"tern.ui.number.increase": "Increase",

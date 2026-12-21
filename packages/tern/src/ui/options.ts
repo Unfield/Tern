@@ -7,6 +7,8 @@ export type Option = {
 	disabled?: boolean;
 	/** Groups options under this heading. */
 	group?: string;
+	/** MultiCombobox shows an Avatar before the label: this image, or the label's initials when it is empty. */
+	avatar?: string | null;
 };
 
 /** Matches when every word of the query starts a word of the text, or, from three letters, appears anywhere in it. Ignores case and accents. */
@@ -29,4 +31,48 @@ export function grouped(options: Option[]): { group?: string; options: Option[] 
 		else out.push({ group: o.group, options: [o] });
 	}
 	return out;
+}
+
+/** The options a typed query keeps, as Combobox and MultiCombobox filter without onsearch. */
+export function filterOptions(options: Option[], query: string): Option[] {
+	return query ? options.filter((o) => matches(`${o.label} ${o.description ?? ''}`, query)) : options;
+}
+
+/**
+ * The index of the option to make active after a key: by a number of rows
+ * (clamped to the list), or to the first or last. With no active option,
+ * down starts at the first and up at the last. -1 for an empty list.
+ */
+export function step(count: number, index: number, by: number | 'first' | 'last'): number {
+	if (count === 0) return -1;
+	if (by === 'first') return 0;
+	if (by === 'last') return count - 1;
+	if (index < 0) return by > 0 ? 0 : count - 1;
+	return Math.max(0, Math.min(count - 1, index + by));
+}
+
+/**
+ * Runs onsearch a while after the last call, for a combobox's typing.
+ * busy(true) comes at once, so the list says "Searching…" rather than
+ * "No results" until the results arrive, and busy(false) after the search.
+ */
+export function debounced(run: (query: string) => void | Promise<unknown>, wait: () => number, busy: (searching: boolean) => void) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return {
+		search(query: string) {
+			busy(true);
+			clearTimeout(timer);
+			timer = setTimeout(async () => {
+				busy(true);
+				try {
+					await run(query);
+				} finally {
+					busy(false);
+				}
+			}, wait());
+		},
+		cancel() {
+			clearTimeout(timer);
+		}
+	};
 }

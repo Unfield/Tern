@@ -8,9 +8,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Tern Native (experimental): `tern native build -mac` builds the app as a Mac app with Mac Catalyst, into `dist/macos`, signed to run on this Mac. Itself experimental: the layout follows the window's size, clicks, scrolling, text input and dark mode work; hover, push, universal links, secure storage and a store build don't yet. See [Mac apps](docs/native/macos.md).
-- Tern Native's iOS host lays a page out again when its window changes size without changing its safe area, as a Mac window (and an iPad's in Split View) does, and goes back a screen on ⌘[ with a hardware keyboard.
-
 ## [1.53.1] - 2026-12-21
 
 ### Added

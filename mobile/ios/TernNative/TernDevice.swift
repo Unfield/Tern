@@ -369,7 +369,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     private var pendingPick: Int?
 
     private var filesDir: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("tern-files")
+        TernMac.directory(.cachesDirectory)!.appendingPathComponent("tern-files")
     }
 
     /// The types accept allows: MIME types (image/png), wildcards

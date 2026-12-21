@@ -60,6 +60,8 @@
 	"tern.admin.sortBy": "Nach {field} sortieren",
 	"tern.admin.yes": "Ja",
 	"tern.billing.limit": "Der Tarif {plan} erlaubt {max} {limit}. Mach ein Upgrade, um mehr hinzuzufügen.",
+	"tern.native.file.button": "Datei auswählen",
+	"tern.native.file.count": "{count} Dateien",
 	"tern.native.file.library": "Fotomediathek",
 	"tern.native.file.camera": "Foto aufnehmen",
 	"tern.native.file.cameraVideo": "Foto oder Video aufnehmen",

@@ -99,6 +99,9 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `ios.frameworks` | Prebuilt `.xcframework`s the app's own Swift uses: a path relative to the app, or `{ "path" }` or `{ "url", "sha256" }`, with `"swift"`, Swift files shipped beside it. Release builds only. See [Prebuilt libraries](modules.md#prebuilt-libraries). |
 | `ios.info` | Info.plist entries of the app's own, as JSON values (strings, numbers, booleans, lists, objects). See [The escape hatch](#the-escape-hatch). |
 | `ios.privacy` | What the app adds to its privacy manifest: `accessedAPIs`, `collectedDataTypes`, `tracking`, `trackingDomains`. See [The privacy manifest](app-stores.md#the-privacy-manifest). |
+| `mac.windowSize`, `mac.minWindowSize` | The Mac app's first window size and smallest size in points, such as `[900, 640]` (experimental). See [Mac apps](macos.md#settings). |
+| `mac.category` | The Mac app's `LSApplicationCategoryType`, such as `public.app-category.productivity`. |
+| `mac.files` | What a sandboxed Mac build may open of the user's files: `readwrite` (the default), `read` or `none`. |
 | `android.applicationId` | The application ID, if not `bundleId`. Parts of letters, digits and underscores, each starting with a letter. |
 | `android.certFingerprints` | The SHA-256 fingerprints of the certificates that sign the app, such as `14:6D:…:E5`, for App Links: the server lists them in `/.well-known/assetlinks.json`. |
 | `android.versionCode` | The `versionCode`, if not `build`. A positive integer. |

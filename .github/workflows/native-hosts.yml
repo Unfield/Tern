@@ -68,12 +68,12 @@ jobs:
           xcrun simctl bootstatus "$udid"
       - name: Host tests
         run: scripts/native-host-tests.sh ios -sim ${{ steps.sim.outputs.udid }}
-      # The iOS host built for the Mac (tern native build -mac, Mac
-      # Catalyst; docs/native/macos.md): a build only, no run. A few
+      # The iOS host built for the Mac (Mac Catalyst; docs/native/macos.md)
+      # and native-todo's scripts run on the runner's own macOS. A few
       # minutes, most of them gomobile bind for maccatalyst.
-      - name: Mac Catalyst build
+      - name: Mac Catalyst host tests
         working-directory: examples/native-todo
-        run: go tool tern native build -mac -debug
+        run: go tool tern native test -mac -o .tern/native/test/mac
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -81,6 +81,8 @@ jobs:
           path: |
             examples/*/.tern/native/test/*.log
             examples/*/.tern/native/test/*.png
+            examples/*/.tern/native/test/mac/*.log
+            examples/*/.tern/native/test/mac/*.png
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

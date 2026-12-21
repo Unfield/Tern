@@ -50,7 +50,7 @@ React Native runs your JavaScript in an engine (Hermes) on the phone and draws w
 - [Tern UI on native](ui.md): which components map to what.
 - [Accessibility](accessibility.md): roles, names, states, focus and live regions for VoiceOver and TalkBack.
 - [iOS and Android](platforms.md): where the platforms differ, and native variants of components.
-- [Mac apps](macos.md): the app on macOS with Mac Catalyst (`tern native build -mac`), what works and the gaps.
+- [Mac apps](macos.md): the app on macOS with Mac Catalyst (`tern native dev -mac`, `tern native build -mac -sign`): hover, keys and menus, signing and notarization, and the gaps.
 
 **Shipping**
 

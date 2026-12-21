@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Runs the host tests of Tern Native's examples (tern native test) on the
-# booted iOS Simulator or the one Android emulator adb lists: native-todo
+# booted iOS Simulator, the one Android emulator adb lists, or this Mac
+# (Mac Catalyst, experimental): native-todo
 # and native-modules on their own, shelf and ui against their servers,
 # which this script builds and starts on ports 5181 and 5182. CI runs it (.github/workflows/
 # native-hosts.yml); it runs the same on a Mac.
 #
 #   scripts/native-host-tests.sh ios [-sim NAME|UDID]
 #   scripts/native-host-tests.sh android [-serial SERIAL]
+#   scripts/native-host-tests.sh mac
 #
 # Each example's logs and screenshots go to examples/<name>/.tern/native/test.
 set -euo pipefail
 
-platform="${1:?usage: native-host-tests.sh ios|android [flags for tern native test]}"
+platform="${1:?usage: native-host-tests.sh ios|android|mac [flags for tern native test]}"
 shift
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 flags=()
-if [ "$platform" = android ]; then flags=(-android); fi
+case "$platform" in
+android) flags=(-android) ;;
+mac) flags=(-mac) ;;
+esac
 flags+=("$@")
 work="$(mktemp -d "${TMPDIR:-/tmp}/tern-hosts.XXXXXX")"
 pids=()
@@ -65,7 +70,8 @@ run() { # run example [server]
 	(cd "$repo/examples/$ex" && go tool tern native test ${args[@]+"${args[@]}"}) || failed=1
 }
 run native-todo
-run native-modules
+# native-modules' prebuilt fixture framework has no Mac Catalyst slice.
+if [ "$platform" != mac ]; then run native-modules; fi
 run shelf http://127.0.0.1:5181
 run ui http://127.0.0.1:5182
 exit "$failed"

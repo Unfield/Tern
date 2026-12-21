@@ -36,6 +36,7 @@ Starts the dev server, builds the bundle with Vite in watch mode, builds the dev
 | `-lan host` | the Mac's local network address | The address the iPhone reaches this Mac at. |
 | `-android` | off | Run on an Android emulator or phone (adb) instead. |
 | `-serial s` | the only device adb lists | With `-android`: the device's adb serial. |
+| `-mac` | off | Run as a Mac app on this Mac instead (Mac Catalyst, experimental). See [Mac apps](macos.md#develop). |
 | `-server url` | `mobile.server`, else `tern dev`'s address | The app's server, such as `http://127.0.0.1:5173`. |
 | `-port n` | `8790` | The dev server's port. The dev host looks for it there when opened from the home screen. |
 | `-host-id id` | `land.tern.devhost`, plus `.<team>` for a device | The dev host's bundle identifier. |
@@ -56,7 +57,7 @@ Builds the app. Without flags: a Release `.app` for the Simulator. See [Release 
 | `-device` | off | Build for iPhones, signed with `-team`: an `.app` and an `.ipa`. |
 | `-team id` | `mobile.ios.team` | The Apple developer team that signs it. |
 | `-android` | off | Build an Android APK (arm64 unless `-abi` says otherwise, signed with a debug key) instead. |
-| `-mac` | off | Build a Mac app with Mac Catalyst (experimental), signed to run on this Mac. Not with `-device`, `-android` or `-release`. See [Mac apps](macos.md). |
+| `-mac` | off | Build a Mac app with Mac Catalyst (experimental), signed to run on this Mac unless `-sign` says otherwise. Not with `-device`, `-android` or `-release`. See [Mac apps](macos.md). |
 | `-debug` | off | Build the Debug configuration. Not with `-release`. |
 | `-o dir` | see below | Where the output goes. |
 | `-release` | off | A store build: an `.xcarchive` and an exported `.ipa`, or with `-android` a signed `.aab` and `.apk`. |
@@ -75,6 +76,16 @@ iOS store builds (`-release`):
 | `-unsigned` | off | Archive without signing and don't export: a check that the app archives. |
 | `-allow-provisioning-updates` | off | Let `xcodebuild` create and download certificates and profiles with the account in Xcode. |
 
+Signed Mac builds (`-mac -sign`, see [Mac apps](macos.md#build-and-hand-out)):
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-sign mode` | | `development` (Apple Development, for the team's Macs) or `developer-id` (Developer ID with the hardened runtime, for any Mac). Both are sandboxed. |
+| `-identity name` | the keychain's only one | The certificate, by name or SHA-1, when the keychain has several of the kind. |
+| `-team id` | the certificate's | The team, to pick a certificate. |
+| `-allow-provisioning-updates` | off | With `-sign development`: sign automatically, letting `xcodebuild` create profiles, for push and associated domains. |
+| `-notary-profile name` | | With `-sign developer-id`: notarize with this `notarytool` keychain profile, then staple. |
+
 Android store builds (`-android -release`):
 
 | Flag | Default | Meaning |
@@ -89,7 +100,7 @@ Output, unless `-o` says otherwise:
 | Simulator | `dist/ios/iphonesimulator/<Name>.app` |
 | `-device` | `dist/ios/iphoneos/<Name>.app` and `<Name>.ipa` |
 | `-android` | `dist/android/<Name>.apk` |
-| `-mac` | `dist/macos/<Name>.app` |
+| `-mac` | `dist/macos/<Name>.app`, with `-notary-profile` also `<Name>.zip` |
 | `-release` | `dist/ios/release/<Name>.xcarchive` and `<Name>.ipa` |
 | `-android -release` | `dist/android/release/<Name>.aab` and `<Name>.apk` |
 
@@ -107,6 +118,7 @@ Checks the app against what the stores reject, without building: identifiers, ic
 |---|---|---|
 | `-ios` | both stores | Check for the App Store only. |
 | `-android` | both stores | Check for Google Play only. |
+| `-mac` | off | Check the Mac app instead: its icon sizes, category, sandbox and certificates. |
 | `-method m` | `app-store-connect` | The iOS export method the build will use. |
 
 ## tern native submit
@@ -158,13 +170,14 @@ Builds the native bundle with Vite and compiles it to a Go package in `dir`, who
 go tool tern native test [flags] [script.txt ...]
 ```
 
-Builds the app as `tern native build` does, installs it fresh on the Simulator (or an Android emulator or phone) and runs each script, `tests/native/*.txt` unless files are named, through the host. See [Host tests](development.md#host-tests).
+Builds the app as `tern native build` does, installs it fresh on the Simulator (or an Android emulator or phone, or runs it on this Mac) and runs each script, `tests/native/*.txt` unless files are named, through the host. See [Host tests](development.md#host-tests).
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `-sim name` | the booted iPhone | The Simulator's name or UDID; booted if it isn't. |
 | `-android` | off | Run on an Android emulator or phone (adb) instead. |
 | `-serial s` | the only device | With `-android`: the device's adb serial. |
+| `-mac` | off | Run on this Mac instead (Mac Catalyst, experimental). |
 | `-app path` | build one | A built `.app` or `.apk` to test. Not a store build: those run no scripts. |
 | `-server url` | `mobile.server` | The app's server. On Android, a server on this machine's loopback is reached from the emulator at `10.0.2.2`, from a phone through `adb reverse`. |
 | `-o dir` | `.tern/native/test` | Where each script's log and screenshot go. |

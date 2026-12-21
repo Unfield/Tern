@@ -47,6 +47,8 @@ type BuildResult struct {
 	App, IPA string
 	// Archive is a store build's .xcarchive, AAB its App Bundle.
 	Archive, AAB string
+	// Zip is a notarized Mac app, zipped to hand out.
+	Zip string
 	// Findings are the store checks' warnings (tern native doctor).
 	Findings []Finding
 	Bundle   *BundleResult
@@ -83,7 +85,11 @@ func checkTarget(t Target, release bool) error {
 	case n > 1:
 		return errors.New("build for one platform: -device, -android or -mac")
 	case t.Mac && release:
-		return errors.New("-mac makes a development build only (Mac Catalyst is experimental): leave out -release")
+		return errors.New("-mac doesn't make a Mac App Store build yet: -sign developer-id makes one to hand out, -sign development one for the team's Macs")
+	case t.MacSign != nil && !t.Mac:
+		return errors.New("-sign signs a Mac build: add -mac")
+	case t.MacSign != nil:
+		return t.MacSign.check()
 	}
 	return nil
 }
@@ -120,6 +126,18 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	for _, a := range o.ABIs {
 		if _, ok := androidABIs[a]; !ok {
 			return nil, fmt.Errorf("-abi %s: use arm64-v8a or x86_64", a)
+		}
+	}
+	if s := o.Target.MacSign; s != nil {
+		if s.Team == "" {
+			s.Team = o.Target.Team
+		}
+		ids, err := Identities()
+		if err != nil {
+			return nil, err
+		}
+		if err := s.resolve(ids); err != nil {
+			return nil, err
 		}
 	}
 	var signing *iosSigning
@@ -165,7 +183,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		fmt.Fprintf(o.Log, " %s\n", ui.Duration(d))
 		return err
 	}
-	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android, Mac: o.Target.Mac, Store: o.Release, ABIs: o.ABIs}
+	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android, Mac: o.Target.Mac, MacSign: o.Target.MacSign, Store: o.Release || o.Target.MacSign != nil, ABIs: o.ABIs}
 	switch {
 	case o.Target.Android:
 		p.Dir = filepath.Join(o.AppDir, AndroidWorkDir)
@@ -317,6 +335,19 @@ func Build(o BuildOptions) (*BuildResult, error) {
 	}
 	if o.Target.Device {
 		res.IPA = filepath.Join(o.Out, c.ProjectName()+".ipa")
+	}
+	if s := o.Target.MacSign; s != nil {
+		if err := step("codesign --verify", func() error { return verifyMacSignature(res.App, s, o.Log) }); err != nil {
+			return nil, err
+		}
+		if s.NotaryProfile != "" {
+			res.Zip = filepath.Join(o.Out, c.ProjectName()+".zip")
+			if err := step("notarize (notarytool, profile "+s.NotaryProfile+") and staple", func() error {
+				return tools.notarize(res.App, res.Zip, s.NotaryProfile)
+			}); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return res, nil
 }

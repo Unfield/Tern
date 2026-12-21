@@ -57,6 +57,9 @@ type Project struct {
 	// signature can't carry (push, associated domains, the notification
 	// service extension).
 	Mac bool
+	// MacSign, for a signed Mac build, adds the App Sandbox's
+	// entitlements (mac_sign.go).
+	MacSign *MacSign
 	// Store makes a store build (tern native build -release): the host
 	// runs no -TernScript steps.
 	Store bool
@@ -877,6 +880,24 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	// profile: macOS refuses to launch an app whose signature claims
 	// push or associated domains without one.
 	push, links := p.Config.Push.Enabled && !p.Mac, len(p.Config.Links) > 0 && !p.Dev && !p.Mac
+	if p.Mac && p.MacSign != nil {
+		grants, err := p.grants()
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
+		for _, e := range p.macEntitlements(grants) {
+			switch v := e.val.(type) {
+			case []string:
+				fmt.Fprintf(&b, "        %s:\n", e.key)
+				for _, s := range v {
+					fmt.Fprintf(&b, "          - %s\n", q(s))
+				}
+			default:
+				fmt.Fprintf(&b, "        %s: %s\n", e.key, q(v))
+			}
+		}
+	}
 	if push || links {
 		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
 	}

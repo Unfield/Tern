@@ -121,3 +121,40 @@ func TestDesktopMedia(t *testing.T) {
 		}
 	}
 }
+
+// TestPointerViews: cursor (inherited) and title reach the views, a link
+// shows the pointing hand, and pointermove listeners ask the host for
+// moves.
+func TestPointerViews(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	card := tr.el("div", "style", "cursor: pointer; height: 40px", "title", " Open the card ")
+	tr.insert(body, card, 0)
+	inner := tr.el("div", "style", "height: 10px")
+	tr.insert(card, inner, 0)
+	link := tr.el("a", "href", "/x", "style", "display: block; height: 10px")
+	tr.insert(link, tr.text("x"), 0)
+	tr.insert(body, link, 0)
+	pad := tr.el("div", "style", "height: 30px; cursor: url(hand.png), grab")
+	tr.op(9, pad, "pointermove")
+	tr.insert(body, pad, 0)
+	plain := tr.el("div", "style", "height: 10px")
+	tr.insert(body, plain, 0)
+	a, p := buildApp(t, tr, body, false, 1e6)
+	newHost().apply(t, p)
+	if v := viewOf(t, a, card); v.Cursor != "pointer" || v.Tip != "Open the card" {
+		t.Errorf("card: cursor %q, tip %q", v.Cursor, v.Tip)
+	}
+	if v := viewOf(t, a, inner); v.Cursor != "pointer" || v.Tip != "" {
+		t.Errorf("inside the card: cursor %q, tip %q", v.Cursor, v.Tip)
+	}
+	if v := viewOf(t, a, link); v.Cursor != "pointer" {
+		t.Errorf("link: cursor %q", v.Cursor)
+	}
+	if v := viewOf(t, a, pad); v.Cursor != "grab" || !v.Moves {
+		t.Errorf("pad: cursor %q, moves %v", v.Cursor, v.Moves)
+	}
+	if v := viewOf(t, a, plain); v.Cursor != "" || v.Moves {
+		t.Errorf("plain: cursor %q, moves %v", v.Cursor, v.Moves)
+	}
+}

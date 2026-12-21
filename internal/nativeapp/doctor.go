@@ -355,8 +355,9 @@ func checkIconFile(file string, px int, opaqueOnly bool) error {
 // DoctorOptions configure Doctor.
 type DoctorOptions struct {
 	AppDir string
-	// IOS and Android pick the platforms; neither means both.
-	IOS, Android bool
+	// IOS and Android pick the platforms; neither means both. Mac checks
+	// the Mac app (-mac) instead.
+	IOS, Android, Mac bool
 	// Method is the iOS export method the app will be built for
 	// (default app-store-connect).
 	Method string
@@ -398,6 +399,22 @@ func Doctor(o DoctorOptions) ([]Finding, error) {
 	if err := tools.describeOnly(p, abs); err != nil {
 		return nil, err
 	}
+	if o.Mac {
+		q := *p
+		q.Dir, q.Mac, q.MacSign = filepath.Join(root, "macos"), true, &MacSign{Mode: "developer-id"}
+		if err := os.MkdirAll(q.Dir, 0o755); err != nil {
+			return nil, err
+		}
+		if err := q.GenerateNative(); err != nil {
+			return nil, err
+		}
+		out = q.macChecks(apisUsed(abs))
+		if runtime.GOOS == "darwin" {
+			out = append(out, macSigningFindings()...)
+		}
+		sort.SliceStable(out, func(i, j int) bool { return levelRank(out[i].Level) < levelRank(out[j].Level) })
+		return out, nil
+	}
 	for _, plat := range []struct {
 		on      bool
 		android bool
@@ -436,6 +453,110 @@ func Doctor(o DoctorOptions) ([]Finding, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return levelRank(out[i].Level) < levelRank(out[j].Level) })
 	return out, nil
+}
+
+// macChecks are the Mac app's checks (tern native doctor -mac), on a
+// project generated for a signed Mac build: the icon's Mac sizes, the
+// store's category, and what the App Sandbox lets the app do.
+func (p *Project) macChecks(used []string) []Finding {
+	var out []Finding
+	add := func(level, rule, format string, args ...any) {
+		out = append(out, Finding{Level: level, Platform: "mac", Rule: rule, Message: fmt.Sprintf(format, args...)})
+	}
+	c := p.Config
+	if c.Icon.Image == "" {
+		add(LevelError, "icon", "no app icon (mobile.icon): the Mac shows a blank one in the Dock and Finder")
+	} else {
+		set := filepath.Join(p.Dir, "Assets.xcassets", "AppIcon.appiconset")
+		for _, pt := range macIcons {
+			for _, scale := range []int{1, 2} {
+				px := int(pt) * scale
+				if err := checkIconFile(filepath.Join(set, fmt.Sprintf("mac-%d.png", px)), px, false); err != nil {
+					add(LevelError, "icon", "mac %gpt@%dx: %v", pt, scale, err)
+				}
+			}
+		}
+	}
+	if c.Mac.Category == "" {
+		add(LevelWarning, "category", "no mobile.mac.category: the Mac App Store needs one (LSApplicationCategoryType, such as public.app-category.productivity), and Finder sorts apps by it")
+	}
+	if len(c.Mac.WindowSize) == 0 {
+		add(LevelInfo, "window", "no mobile.mac.windowSize: the first window is UIKit's 1024 by 768 points")
+	}
+	grants, _ := p.grants()
+	es := p.macEntitlements(grants)
+	var names []string
+	for _, e := range es {
+		names = append(names, strings.TrimPrefix(e.key, "com.apple.security."))
+	}
+	add(LevelInfo, "sandbox", "a signed build (-sign) runs in the App Sandbox with %s", strings.Join(names, ", "))
+	if c.Mac.Files == "none" && fileInputs(p.AppDir) {
+		add(LevelWarning, "sandbox", "the app has a file input, but mobile.mac.files is none: the sandbox doesn't let it read what the user picks")
+	}
+	if c.Push.Enabled {
+		add(LevelWarning, "push", "push (mobile.push) reaches a Mac build only with -sign development -allow-provisioning-updates: the entitlement needs a provisioning profile")
+	}
+	for _, name := range used {
+		if c.Permissions[name].Off {
+			add(LevelWarning, "sandbox", "the app uses %s, but mobile.permissions turns it off: the sandbox doesn't allow it", name)
+		}
+	}
+	if len(c.Links) > 0 {
+		add(LevelWarning, "links", "universal links and passkeys (mobile.links) reach a Mac build only with -sign development -allow-provisioning-updates: associated domains need a provisioning profile")
+	}
+	return out
+}
+
+// fileInputs reports whether the app's source has a file input.
+func fileInputs(appDir string) bool {
+	found := false
+	_ = filepath.WalkDir(filepath.Join(appDir, "src"), func(path string, e fs.DirEntry, err error) error {
+		if err != nil || found {
+			return nil //nolint:nilerr // a missing src is no finding
+		}
+		if e.IsDir() {
+			if e.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".svelte" {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err == nil && strings.Contains(string(b), `type="file"`) {
+			found = true
+		}
+		return nil
+	})
+	return found
+}
+
+// macSigningFindings say which signed Mac builds the keychain's
+// certificates allow.
+func macSigningFindings() []Finding {
+	ids, err := Identities()
+	if err != nil {
+		return []Finding{{Level: LevelWarning, Platform: "mac", Rule: "signing", Message: err.Error()}}
+	}
+	has := map[string]bool{}
+	for _, i := range ids {
+		if i.Kind() == "development" || strings.HasPrefix(i.Name, "Developer ID Application:") {
+			has[i.Kind()] = true
+		}
+	}
+	var out []Finding
+	for _, m := range []struct{ kind, mode, what string }{
+		{"development", "development", "an Apple Development"},
+		{"developer-id", "developer-id", "a Developer ID Application"},
+	} {
+		if has[m.kind] {
+			out = append(out, Finding{Level: LevelInfo, Platform: "mac", Rule: "signing", Message: fmt.Sprintf("-sign %s: the keychain has %s certificate", m.mode, m.what)})
+		} else {
+			out = append(out, Finding{Level: LevelWarning, Platform: "mac", Rule: "signing", Message: fmt.Sprintf("-sign %s needs %s certificate; the keychain has none (Xcode → Settings → Accounts → Manage Certificates)", m.mode, m.what)})
+		}
+	}
+	return out
 }
 
 func dedupe(in []Finding) []Finding {

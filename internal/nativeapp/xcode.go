@@ -23,8 +23,10 @@ type Target struct {
 	// Android builds an APK for Android (arm64) instead.
 	Android bool
 	// Mac builds a Mac app with Mac Catalyst (experimental): the iOS host
-	// on macOS, for this Mac's architecture, signed to run locally.
-	Mac bool
+	// on macOS, for this Mac's architecture, signed to run locally
+	// unless MacSign says how it is signed.
+	Mac     bool
+	MacSign *MacSign
 }
 
 func (t Target) sdk() string {
@@ -307,8 +309,12 @@ func xcodeArgs(dir string, target Target) []string {
 		// destination, not by -sdk. Signed to run locally ("-"), as the
 		// Simulator's build: no team, and no entitlement that needs a
 		// provisioning profile (projectYML leaves those out).
-		args = append(args, "-destination", "generic/platform=macOS,variant=Mac Catalyst", "ARCHS="+xcodeArch(),
-			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
+		args = append(args, "-destination", "generic/platform=macOS,variant=Mac Catalyst", "ARCHS="+xcodeArch())
+		if target.MacSign != nil {
+			args = append(args, target.MacSign.xcodeSettings()...)
+		} else {
+			args = append(args, "CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
+		}
 	case target.Device:
 		args = append([]string{"-sdk", target.sdk()}, args...)
 		args = append(args, "-destination", "generic/platform=iOS", "-allowProvisioningUpdates",

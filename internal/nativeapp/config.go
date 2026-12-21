@@ -963,6 +963,9 @@ func (m MacConfig) check() error {
 	if m.Category != "" && !macCategoryRe.MatchString(m.Category) {
 		return fmt.Errorf("tern.json: mobile.mac.category %q: use an LSApplicationCategoryType, such as public.app-category.productivity", m.Category)
 	}
+	if len(m.WindowSize) == 2 && len(m.MinWindowSize) == 2 && (m.WindowSize[0] < m.MinWindowSize[0] || m.WindowSize[1] < m.MinWindowSize[1]) {
+		return fmt.Errorf("tern.json: mobile.mac.windowSize %v is smaller than minWindowSize %v", m.WindowSize, m.MinWindowSize)
+	}
 	switch m.Files {
 	case "", "read", "readwrite", "none":
 	default:

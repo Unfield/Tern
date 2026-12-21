@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-21
+
 ### Added
 
 - `EmojiPicker`: system emoji, drawn as text, with names and search in English and German by the page's locale. English words, shortcodes (`:+1:`) and emoticons (`:D`) match on German pages too. It has category tabs, a "Recently used" tab, optional skin tones (`skinTones`), and full keyboard control: arrow keys in the grid, Enter picks, Escape clears the search and then closes. It works embedded, as a popover from a `trigger` or next to an `anchor`, and as a bottom sheet on phones. Recents and the skin tone are kept in localStorage, or by the app with `bind:recent` and `bind:skinTone`. Emoji the system's font can't draw are left out. The data comes from [emojibase-data](https://github.com/milesj/emojibase) 18.0.0 (MIT), trimmed to English and German, and loads only when a picker first opens, in chunks of their own: 57 kB gzipped for English, 36 kB more on German pages. The picker's own code is 7 kB gzipped, in apps that use it.
@@ -1224,7 +1226,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.50.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.51.0...HEAD
+[1.51.0]: https://github.com/Unfield/Tern/compare/v1.50.0...v1.51.0
 [1.50.0]: https://github.com/Unfield/Tern/releases/tag/v1.50.0
 [1.49.4]: https://github.com/Unfield/Tern/releases/tag/v1.49.4
 [1.49.3]: https://github.com/Unfield/Tern/releases/tag/v1.49.3

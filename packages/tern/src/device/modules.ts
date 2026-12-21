@@ -230,3 +230,30 @@ export interface AuthSessionOptions {
 export interface AuthSession extends NativeModuleBase {
 	open(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null>;
 }
+
+/** scanQR's options: the scanner's texts. */
+export interface ScanQROptions {
+	/** The line under the viewfinder. Default: "Point the camera at a QR code." */
+	prompt?: string;
+	/** The close button's accessible name. Default: "Cancel". */
+	cancel?: string;
+}
+
+/** What scanQRAvailability says. */
+export interface QRScanAvailability {
+	/** Whether scanQR can open the scanner now; the first scan may still ask for the camera. */
+	available: boolean;
+	/**
+	 * Why not, when available is false: the device has no camera (the iOS
+	 * Simulator), the app may not use it (the user said no, or tern.json's
+	 * mobile.permissions.camera is false), or there is no scanner here
+	 * (Android, a browser).
+	 */
+	reason?: 'noCamera' | 'notAllowed' | 'notSupported';
+}
+
+/** The QR scanner module (mobile/modules/qrscanner), behind scanQR. */
+export interface QRScanModule extends NativeModuleBase {
+	scan(options?: ScanQROptions): Promise<string | null>;
+	availability(): Promise<QRScanAvailability>;
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -300,6 +301,43 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 		if n.top() != more {
 			t.Fatalf("back from %s", link)
 		}
+	}
+
+	// QR codes, opened by a link as an invite would open the app: its
+	// query reaches the page (page.url.searchParams), and each code is
+	// drawn as native shapes in a view that screen readers name.
+	invite := "https://chat.keel.run/?server=native.example.org"
+	if err := n.bridge.OpenURL("https://ui.example.com/qr?invite=" + url.QueryEscape(invite) + "&x=1#top"); err != nil {
+		t.Fatal(err)
+	}
+	n.settle()
+	n.title("QR codes")
+	got := ""
+	for _, v := range n.views() {
+		if v.Kind == "input" {
+			got = v.Text
+			break
+		}
+	}
+	if got != invite {
+		t.Errorf("the link's query didn't reach the page: the field has %q", got)
+	}
+	var codes, named int
+	for _, v := range n.allViews() {
+		if v.Kind == "shape" && strings.Count(v.Text, "M") > 50 {
+			codes++
+		}
+		if v.Role == "image" && v.Label == "QR code for joining Acme" {
+			named++
+		}
+	}
+	if codes < 2 || named != 1 {
+		t.Errorf("QR codes: %d code shapes, %d named views", codes, named)
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
+	if n.top() != more {
+		t.Error("back from the linked QR page")
 	}
 }
 

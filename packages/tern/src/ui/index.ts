@@ -129,6 +129,10 @@ export { default as NotificationInbox, type InboxNotification } from './Notifica
 export { default as EventCalendar, type CalendarView } from './EventCalendar.svelte';
 export { default as SwipeRow, type SwipeAction } from './SwipeRow.svelte';
 export { default as PullToRefresh } from './PullToRefresh.svelte';
+export { default as QRCode } from './QRCode.svelte';
+export { default as QRScanner } from './QRScanner.svelte';
+export { encodeQR, maxBytes as qrMaxBytes, type QRLevel, type QRMatrix, type QROptions } from './qr.js';
+export { scanProblem, type ScanProblem } from './qrscan.js';
 export { default as SortableList } from './SortableList.svelte';
 export { dismiss, toast, toasts, type Toast, type Tone } from './toast.svelte.js';
 export { sizeClass, type ControlSize } from './size.js';

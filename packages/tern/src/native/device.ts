@@ -2,7 +2,7 @@
 // resolves the web's module to this one. The API is the same.
 import { record } from './renderer.js';
 import type { CrashReport, Crashes, Haptics, ImpactStyle, NotificationType } from '../device/types.js';
-import type { AuthSession, AuthSessionOptions, Biometrics, SecureStorage } from '../device/modules.js';
+import type { AuthSession, AuthSessionOptions, Biometrics, QRScanAvailability, QRScanModule, ScanQROptions, SecureStorage } from '../device/modules.js';
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
 
@@ -36,6 +36,9 @@ export type {
 	NativeModuleBase,
 	NativeModuleError,
 	NativeModules,
+	QRScanAvailability,
+	QRScanModule,
+	ScanQROptions,
 	SecureStorage,
 	SecureStorageChange,
 	SecureStorageGetOptions,
@@ -79,6 +82,30 @@ export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
  */
 export function openAuthSession(url: string, callbackScheme: string, options?: AuthSessionOptions): Promise<string | null> {
 	return nativeModule<AuthSession>('authsession').open(url, callbackScheme, options);
+}
+
+/**
+ * Opens a full-screen camera view and resolves to the text of the first
+ * QR code it reads, such as an invite link, or null when the user closed
+ * it. iOS: AVFoundation's metadata output; the first scan asks for the
+ * camera (tern.json's mobile.permissions.camera is the reason). It
+ * rejects with NotFoundError when the device has no camera (the iOS
+ * Simulator), NotAllowedError when the user or tern.json said no,
+ * InvalidStateError while another scanner is open, and NotSupportedError
+ * on Android and in a browser: Tern UI's QRScanner then uses the
+ * browser's camera with BarcodeDetector, or a field to paste the link.
+ */
+export function scanQR(options?: ScanQROptions): Promise<string | null> {
+	return nativeModule<QRScanModule>('qrscanner').scan(options);
+}
+
+/**
+ * Whether scanQR can open the scanner: { available: true }, or a reason
+ * why not (noCamera, notAllowed, notSupported). In a browser and on
+ * Android: notSupported.
+ */
+export function scanQRAvailability(): Promise<QRScanAvailability> {
+	return nativeModule<QRScanModule>('qrscanner').availability();
 }
 
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */

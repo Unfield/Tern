@@ -1,0 +1,13 @@
+# QR codes: drawn as native shapes, named for screen readers, and the
+# scanner says what the device can do: the iOS Simulator has no camera
+# (noCamera, NotFoundError), Android no scanner yet (notSupported,
+# NotSupportedError). QRScanner then shows its paste field.
+tab:4
+scroll:end
+tap:QR codes
+expect:QR code for joining Acme
+expect:QR code for tern.land
+scroll:end
+expect:scanQRAvailability(): not available
+tap:Call scanQR()
+expect:Rejected:

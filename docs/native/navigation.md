@@ -424,6 +424,63 @@ onOpenURL(({ url, path }) => {
 
 A link that came before any listener was registered (the one that launched the app) is delivered to the first listener too.
 
+### Invite links and QR codes
+
+An invite or sign-in link that another device scans needs no typing of server addresses, and the same link works in a browser, in the app, and as a QR code. The pattern, with a chat app at `chat.example.com`:
+
+1. **The server makes the link.** A route creates an invite and returns its URL, such as `https://chat.example.com/join/3f6c1b0e` or `https://chat.example.com/?server=matrix.example.org`. Use the app's own `https` domain, listed in `mobile.links`, rather than its scheme: a phone without the app opens it in the browser, and the server can answer there.
+2. **A page shows it.** `<QRCode value={data.invite} label="QR code for joining Acme" />` from [Tern UI](../ui.md#qr-codes) draws it in the page, in a browser and in the app, with no server round trip. Show the link as text too, with a `CopyButton`, for the device that can't scan.
+3. **Another device reads it.**
+   - Its camera app scans the code and opens the link: with the app installed and the domain associated (universal links on iOS, App Links on Android), it opens the app; otherwise the browser.
+   - Or the app scans it itself, with Tern UI's `QRScanner` or [`scanQR()`](device-apis.md#scanning-qr-codes), and gets the text. Check that it is your own link before following it.
+   - Or the user pastes it: `QRScanner` has a field for that, which is all there is on Android and in browsers without `BarcodeDetector`.
+4. **The app opens it.** A link that opens the app goes to its route with the path, query and fragment intact: `https://chat.example.com/?server=matrix.example.org` opens `/?server=matrix.example.org`, and the page reads `page.url.searchParams.get('server')`, as its `load` functions read the query in Go. To handle it in script instead, `onOpenURL` gets `url` (the whole link) and `path` (`/?server=matrix.example.org`).
+
+```svelte
+<!-- src/routes/invite/+page.svelte: shows an invite -->
+<script lang="ts">
+	import { CopyButton, QRCode } from '@ternkit/tern/ui';
+	let { data } = $props(); // data.link from the page's load
+</script>
+
+<QRCode value={data.link} label="QR code for joining {data.team}" />
+<p>{data.link} <CopyButton text={data.link} /></p>
+```
+
+```svelte
+<!-- src/routes/join/+page.svelte: on the other device -->
+<script lang="ts">
+	import { goto } from '@ternkit/tern';
+	import { QRScanner } from '@ternkit/tern/ui';
+
+	function scanned(text: string) {
+		const url = URL.canParse(text) ? new URL(text) : null;
+		if (url?.origin !== 'https://chat.example.com') return; // not an invite
+		goto(url.pathname + url.search);
+	}
+</script>
+
+<QRScanner onscan={scanned} />
+```
+
+```ts
+// Or in script, for every link that opens the app:
+import { onOpenURL } from '@ternkit/tern/native';
+
+onOpenURL(({ path }) => {
+	const url = new URL(path, 'https://chat.example.com');
+	const server = url.searchParams.get('server');
+	if (url.pathname === '/' && server) {
+		connect(server);
+		return true;
+	}
+});
+```
+
+The query reaches the page in every case: the iOS host passes the whole universal link (`webpageURL`) or scheme link, the Android host the intent's whole URI, and Go keeps the query and fragment when it turns the link into a route path. The `apple-app-site-association` that a Tern server serves matches every path with any query (`components: [{"/": "*"}]`), and the App Links intent filter has no path or query rule, so `/?server=…` and `/join/<token>` both open the app. A tab whose path is `/` takes `/?server=…` as its own page and loads it again with the query.
+
+A link carries what anyone may read: put a single-use token in it rather than a secret that lasts, and let the server check and expire it.
+
 ### In development
 
 `tern native dev` registers the app's schemes on the dev host, so `xcrun simctl openurl booted shelf://books/3` or `adb shell am start -a android.intent.action.VIEW -d shelf://books/3` opens the route. Universal links and App Links need a release build with the entitlement and a domain that serves the files above.

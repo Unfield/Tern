@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `QRCode` in Tern UI draws a QR code for `value`, such as an invite link, as one SVG path with a quiet zone: in the page, with no server round trip, and as native shapes in Tern Native. It takes `label` (its accessible name), `size`, `level` (`L`, `M`, `Q`, `H`; default `M`), `color` and `background` (black on white, also in dark mode, which scanners need), `quietZone` and a `logo` snippet, which raises the level to `H`. The encoder, `encodeQR`, does byte mode, every level and versions 1 to 40, and picks the mask with the lowest penalty; its matrices are checked module by module against rsc.io/qr's.
+- `QRScanner` in Tern UI reads a QR code: in Tern Native on iOS with `scanQR()`, in a browser with the camera and `BarcodeDetector` (and "Choose a picture"), and everywhere with a field to paste the link. It says when the camera is refused, missing or busy, and stops the camera when it is done.
+- `scanQR()` in `@ternkit/tern/device` opens a full-screen camera scanner on iOS (AVFoundation) and resolves to the code's text, or `null` when closed; `NotFoundError` without a camera, `NotAllowedError` when the camera is refused. `scanQRAvailability()` says beforehand whether it can. Android and browsers answer `NotSupportedError`, and `QRScanner` offers its paste field there. Every app has the module (`mobile/modules/qrscanner`).
+- Docs: "Invite links and QR codes" in Tern Native's navigation guide: a server makes the link, a page shows it as a `QRCode`, another device scans or opens it, and the app gets it with its path and query through universal links, App Links or `onOpenURL`. Tests check that links such as `https://chat.example.com/?server=matrix.example.org` and `/join/<token>` keep their query on the way to the page.
+
+### Changed
+
+- The default camera usage description is "The app uses the camera when you ask it to take a photo or scan a code."
+
 ## [1.53.1] - 2026-12-21
 
 ### Added

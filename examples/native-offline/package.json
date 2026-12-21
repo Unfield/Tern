@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "@ternkit/tern": "workspace:*",
-    "svelte": "^5.60.2",
-    "vite": "^8.4.1"
+    "svelte": "^5.61.1",
+    "vite": "^8.4.4"
   }
 }

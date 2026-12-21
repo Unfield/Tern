@@ -54,6 +54,7 @@ export { default as Menubar } from './Menubar.svelte';
 export { default as NavigationMenu } from './NavigationMenu.svelte';
 export { default as Pagination } from './Pagination.svelte';
 export { default as PasswordInput } from './PasswordInput.svelte';
+export { default as PersonCard } from './PersonCard.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as Progress } from './Progress.svelte';
 export { default as RadioGroup } from './RadioGroup.svelte';
@@ -169,6 +170,8 @@ export { parseCron, describeCron, nextRun, nextRuns, cronErrorMessage, type Cron
 export { formatTime, parseTime, readTime, type ISOTime } from './clock.js';
 export { normalizeHex, hexToHsv, hsvToHex, type HSV } from './color.js';
 export { moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type KanbanMove } from './kanban.js';
+export type { PersonCardData, Presence } from './person.js';
+export { presences } from './person.js';
 export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend } from './chat.js';
 export { findTrigger, applyTrigger, type ComposerTrigger, type ComposerQuote, type ComposerSend, type EnterMode, type TriggerMatch } from './composer.js';
 export {

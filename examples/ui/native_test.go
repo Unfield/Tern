@@ -122,6 +122,15 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.event(n.layer("sheet").N, "dismiss", "")
 	n.noLayers()
 
+	// A tap on a hover card's link opens the card as a sheet, rather than
+	// following the link.
+	n.tap("@ternkit")
+	n.layer("sheet")
+	n.shows("Svelte on the client, Go on the server.")
+	n.event(n.layer("sheet").N, "dismiss", "")
+	n.noLayers()
+	n.title("Overlays")
+
 	// A confirmation without fields is the system's alert.
 	n.tap("Remove member")
 	l = n.layer("alert")
@@ -285,7 +294,15 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.selectTab(4)
 	n.title("More")
 	more := n.top()
-	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "People", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+		// The list is longer than the screen, and only the rows near the
+		// visible area have views: scroll down to the later ones.
+		n.rec(n.bridge.Scroll(0, 0, 0), nil)
+		n.settle()
+		if !n.showsExactly(link) {
+			n.rec(n.bridge.Scroll(0, 0, 800), nil)
+			n.settle()
+		}
 		n.tap(link)
 		top := n.top()
 		if top == more {
@@ -532,6 +549,16 @@ func (n *nativeRun) title(want string) {
 	if got := n.bridge.App().ScreenTitle(n.top()); got != want {
 		n.t.Fatalf("title %q, want %q", got, want)
 	}
+}
+
+// showsExactly reports whether a view of the top screen has exactly text.
+func (n *nativeRun) showsExactly(text string) bool {
+	for _, v := range n.views() {
+		if strings.TrimSpace(v.Text) == text {
+			return true
+		}
+	}
+	return false
 }
 
 func (n *nativeRun) has(text string) bool { return strings.Contains(n.texts(), text) }

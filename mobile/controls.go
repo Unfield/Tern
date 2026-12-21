@@ -292,17 +292,46 @@ func controlView(v *View, n *html.Node, typ string) bool {
 	return false
 }
 
+// The file input's texts, in the app's locale or the phone's language,
+// from Tern's tern.native.file.button and .count: @ternkit/tern/native
+// sets Choose File on document.documentElement (every screen's <html>),
+// and "{count} files" on an input where the user picked several.
+const (
+	fileChooseAttr = "tern-file-choose"
+	fileCountAttr  = "tern-files"
+)
+
 // fileLabel is what a file input shows: the chosen file's name (its value
-// is C:\fakepath\name, as in browsers), or Choose File.
+// is C:\fakepath\name, as in browsers), "{count} files" when the user
+// picked several, or Choose File.
 func fileLabel(n *html.Node) string {
 	v, _ := attr(n, "value")
 	if i := strings.LastIndexAny(v, `\/`); i >= 0 {
 		v = v[i+1:]
 	}
 	if v == "" {
-		return "Choose File"
+		return docText(n, fileChooseAttr, "Choose File")
+	}
+	if c, _ := attr(n, fileCountAttr); c != "" {
+		return c
 	}
 	return v
+}
+
+// docText is attribute k of n's <html>, or def.
+func docText(n *html.Node, k, def string) string {
+	for n.Parent != nil {
+		n = n.Parent
+	}
+	for c := n; c != nil; c = c.FirstChild {
+		if c.Type == html.ElementNode && c.Data == "html" {
+			if v, ok := attr(c, k); ok && v != "" {
+				return v
+			}
+			break
+		}
+	}
+	return def
 }
 
 // labelsFile reports whether a <label> holds a file input: a tap on it

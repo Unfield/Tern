@@ -44,6 +44,10 @@ public final class TernFileButton: UIControl, TernView {
         accessibilityTraits = .button
         label.textColor = tintColor
         label.lineBreakMode = .byTruncatingMiddle
+        // Tern measures the text with its own metrics: shrink a little
+        // rather than cut off a text a point wider in UIKit.
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.9
         addSubview(label)
     }
     required init?(coder: NSCoder) { fatalError() }

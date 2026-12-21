@@ -26,6 +26,7 @@ import { resolve } from './web.js';
 import { setIntlDefaults } from '../server/intl.js';
 import { i18n, tb } from '../runtime/i18n.svelte.js';
 import { nativeTexts } from './texts.js';
+import { format } from '../runtime/format.js';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -707,13 +708,27 @@ g.PublicKeyCredential ??= PublicKeyCredential;
  * the key wins), else in the first of the phone's languages Tern ships.
  * @internal
  */
-export function nativeText(key: string): string {
-	if (i18n.locale) return tb(key);
+export function nativeText(key: string, params?: Record<string, unknown>): string {
+	if (i18n.locale) return tb(key, params);
 	for (const l of phone().languages) {
-		const t = nativeTexts[l.split(/[-_]/)[0]!.toLowerCase()]?.[key];
-		if (t !== undefined) return t;
+		const lang = l.split(/[-_]/)[0]!.toLowerCase();
+		const t = nativeTexts[lang]?.[key];
+		if (t !== undefined) return format(lang, t, params);
 	}
-	return nativeTexts.en?.[key] ?? key;
+	return format('en', nativeTexts.en?.[key] ?? key, params);
+}
+
+/**
+ * Tells Go the file input's Choose File text, in the app's locale or the
+ * phone's language, on document.documentElement (every screen's <html>).
+ * @internal
+ */
+let fileChoose = '';
+export function fileTexts(): void {
+	const t = nativeText('tern.native.file.button');
+	if (t === fileChoose) return;
+	fileChoose = t;
+	record([7, documentNode().id, 'tern-file-choose', t]);
 }
 
 async function pick(input: NativeNode): Promise<void> {
@@ -737,6 +752,8 @@ async function pick(input: NativeNode): Promise<void> {
 	}
 	input.files = fileList(picked.map(pickedFile));
 	input.setAttribute('value', 'C:\\fakepath\\' + picked[0]!.name);
+	// Several files: the input shows "{count} files", as browsers do.
+	record([7, input.id, 'tern-files', picked.length > 1 ? nativeText('tern.native.file.count', { count: picked.length }) : '']);
 	dispatch(input.id, 'input');
 	dispatch(input.id, 'change');
 }

@@ -43,6 +43,7 @@ import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
 import NativeScreen from './Screen.svelte';
 import { setBase } from '../runtime/base.js';
+import { fileTexts } from './webapis.js';
 import { configureI18n, deviceLocale, useLocale } from '../runtime/i18n.svelte.js';
 import { runAfter, runBefore, runOn } from '../runtime/navigation.js';
 import { plan } from '../runtime/select.js';
@@ -689,6 +690,7 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 			data = [{}];
 	}
 	await ready;
+	fileTexts(); // in the locale just loaded
 	s.url = url;
 	s.payload = p;
 	s.data = data;

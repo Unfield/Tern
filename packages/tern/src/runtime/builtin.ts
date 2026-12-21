@@ -63,6 +63,8 @@ export const builtin: Record<string, string> = {
 	"tern.admin.sortBy": "Sort by {field}",
 	"tern.admin.yes": "Yes",
 	"tern.billing.limit": "The {plan} plan allows {max} {limit}. Upgrade to add more.",
+	"tern.native.file.button": "Choose File",
+	"tern.native.file.count": "{count} files",
 	"tern.native.file.library": "Photo Library",
 	"tern.native.file.camera": "Take Photo",
 	"tern.native.file.cameraVideo": "Take Photo or Video",

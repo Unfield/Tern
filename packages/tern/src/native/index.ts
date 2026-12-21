@@ -35,7 +35,7 @@ import renderer, { dispatch, drain, record, screenRoot, scrolled } from './rende
 import { fireTimer } from './timers.js';
 import { settleFetch, type HttpEvent } from './web.js';
 import { settlePage, type PageEvent } from './pages.js';
-import { mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
+import { fileTexts, mediaChanged, setOnline, settleDevice, windowScrolled } from './webapis.js';
 import { moduleEvent } from './modules.js';
 import { back, goto, open, openLink, selectTab, startRouter, type NativeTab } from './router.svelte.js';
 import type { ClientManifest } from '../runtime/types.js';
@@ -172,6 +172,7 @@ export function createNativeApp(App: Component<any>, options: NativeAppOptions =
 			screenRoot(root, true);
 			// The screen opens first, so that the app's effects can measure it.
 			record([11, 1, root.id, '']);
+			fileTexts();
 			inst = mount(App, { target: root, renderer, props: props ? JSON.parse(props) : {} });
 			flushSync();
 			return JSON.stringify({ root: root.id, ops: drain() });

@@ -6,7 +6,7 @@ vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
 import { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
 import { FormData as NFormData, fetch as nfetch } from './web.js';
-import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
+import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, fileTexts, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
 import { passkeysSupported, toBase64url } from '../runtime/passkeys.js';
 import { configureI18n, useLocaleSync } from '../runtime/i18n.svelte.js';
 
@@ -299,7 +299,7 @@ describe('native web APIs', () => {
 		expect(req.headers.find((h: string[]) => h[0] === 'content-type')).toBeUndefined();
 	});
 
-	it('opens the picker from a label around the input', () => {
+	it('opens the picker from a label around the input', async () => {
 		const label = new NativeNode('element', 'label');
 		const span = new NativeNode('element', 'span');
 		const input = new NativeNode('element', 'input');
@@ -311,9 +311,24 @@ describe('native web APIs', () => {
 		span.parent = input.parent = label;
 		drain();
 		dispatch(span.id, 'click');
-		const [[, api, args]] = requests();
+		const [[id, api, args]] = requests();
 		expect(api).toBe('file.pick');
 		expect(JSON.parse(args)).toMatchObject({ accept: '', multiple: true, capture: null });
+
+		// Two files: the input shows their count, in the phone's language (de-DE).
+		const two = [1, 2].map((i) => ({ path: `/tmp/tern/f${i}.txt`, name: `f${i}.txt`, type: 'text/plain', size: 1 }));
+		settleDevice(id, JSON.stringify({ value: two }));
+		await settle();
+		expect(drain()).toEqual(expect.arrayContaining([7, input.id, 'tern-files', '2 Dateien']));
+	});
+
+	it("gives Go the file input's Choose File text once", () => {
+		drain();
+		fileTexts();
+		const ops = drain();
+		expect(ops.slice(-2)).toEqual(['tern-file-choose', 'Datei auswählen']);
+		fileTexts();
+		expect(drain()).toEqual([]);
 	});
 
 	it('makes blobs, files and data URLs; FileReader reads them', async () => {

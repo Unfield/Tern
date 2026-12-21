@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: scripts have native variants, as components do: `crypto.native.ts` (or `.native.js`) replaces `crypto.ts` in the native build wherever the app imports it, by a relative path or through `$lib`, and `store.native.svelte.ts` replaces `store.svelte.ts`. Only the app's own files have them, not those under `node_modules`.
+- Tern Native: the native build resolves the export condition `tern-native`, for a package's or the app's `"exports"` and `"imports"`. It's documented and stable, unlike `svelte-custom-renderer`, which is Svelte's.
+
 - `SortableList` takes `gap`, the space between rows (`0.25rem` by default; rows touched before), and `handle={false}` to hide the drag handles: the whole row then drags with the mouse and after a hold on touch, and a row's handle shows only while the keyboard focuses it. Rows have rounded corners.
 
 ### Fixed

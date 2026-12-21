@@ -56,7 +56,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 | `data-native-role` with `destructive` and `cancel` | Keep. |
 | The `refresh` event (`onrefresh`, `event.waitUntil`) | Keep. |
 | `@media (display-mode: native)`, and `display-mode: standalone` matching | Keep ([Styling](styling.md#display-mode-native)). |
-| `.native.svelte` variants, `+page.native.svelte` | Keep ([Native variants](platforms.md#native-variants)). |
+| `.native.svelte` variants, `+page.native.svelte`, `.native.ts` and `.native.js` variants, the `tern-native` export condition | Keep ([Native variants](platforms.md#native-variants)). |
 | `<title>` as the screen's title, the first `<h1>` as its large title | Keep. |
 | `data-tern-preload` (with `off`), `data-tern-replacestate` and the router's other attributes | Tern's web API, stable there; natively they mean the same. |
 | `data-tern-title` | Internal: Go sets it on the `<h1>` that became the large title. |

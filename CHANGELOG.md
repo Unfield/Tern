@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native (experimental): `tern native build -mac` builds the app as a Mac app with Mac Catalyst, into `dist/macos`, signed to run on this Mac. Itself experimental: the layout follows the window's size, clicks, scrolling, text input and dark mode work; hover, push, universal links, secure storage and a store build don't yet. See [Mac apps](docs/native/macos.md).
+- Tern Native's iOS host lays a page out again when its window changes size without changing its safe area, as a Mac window (and an iPad's in Split View) does, and goes back a screen on ⌘[ with a hardware keyboard.
+- `MultiCombobox` picks several values, such as people for a new chat: chips inside the field with "Remove …" buttons, async search with `onsearch` and `debounce` or local filtering, `avatar` or a `leading` snippet before each option, `max`, `name` for forms, and `selected` or `labelOf` for the labels of an initial value. Backspace in the empty field focuses the last chip and a second Backspace removes it; Left and Right move among chips. `inline` shows the list in the flow under the field, filling a `Sheet` on a phone.
+- `hotkey(combo, handler, options)` for page-wide shortcuts such as `mod+k`, `mod+alt+n` or `c`. `mod` is ⌘ on Apple devices and Ctrl elsewhere; single keys don't fire while typing in a field; composition and held-down repeats are ignored. `parseHotkey`, `matchesHotkey` and `isEditable` are exported too. `Command`'s `hotkey` uses it.
+- `Option` takes `avatar`, shown by `MultiCombobox`.
+- Tern Native: scripts have native variants, as components do: `crypto.native.ts` (or `.native.js`) replaces `crypto.ts` in the native build wherever the app imports it, by a relative path or through `$lib`, and `store.native.svelte.ts` replaces `store.svelte.ts`. Only the app's own files have them, not those under `node_modules`.
+- Tern Native: forms check `required`, `minlength`, `maxlength`, `pattern`, `type="email"`, `type="url"`, and `min` and `max` of numbers before they submit, as in a browser. A form with an invalid field doesn't submit: its fields get `invalid` events, the first gets the keyboard, and the invalid ones match `:user-invalid` and read as invalid to VoiceOver and TalkBack until they're fixed. Before, an empty `required` field didn't stop a submit button. `novalidate` and `formnovalidate` skip the checks.
+- Tern Native: a file input without `accept`, or one that accepts images or videos, opens a menu as mobile browsers do: on iOS Photo Library, Take Photo (where there is a camera) and Choose File, on Android a chooser of the photo picker, the camera app and the files. Before, iOS opened the Files app for such a field without `accept`, and both opened only the photo picker for `accept="image/*"`. An `accept` of other types still opens the document picker, and `capture` the camera. The iOS menu's texts are `tern.native.file.*` messages, in the app's locale or, without `src/locales`, the phone's language.
+- Tern Native: the native build resolves the export condition `tern-native`, for a package's or the app's `"exports"` and `"imports"`. It's documented and stable, unlike `svelte-custom-renderer`, which is Svelte's.
+
+### Fixed
+
+- Tern Native: `flex-direction: row-reverse` and `column-reverse` are laid out reversed. They were laid out as `row` and `column`, so `ChatThread` showed your own messages on the left.
+- Tern Native: in a flex column of a definite height, `flex-basis` wins over `height`, as in a browser: a `flex: 1` item with its own `height` (such as a `ChatThread`) takes the room that's left instead of keeping its height. Items with `flex-shrink` shrink down to their minimum size (their content, or `min-height`); before, only scroll containers shrank.
+- Tern Native: a percentage height resolves against a flex item's flexed size, and against a stretched item's height in a row of a definite height (CSS Flexbox 9.8): `height: 100%` in a `flex: 1` child of a `height: 100dvh` column fills it. It counted as `auto`. The item's own flex items flex in its flexed size too.
+- Tern Native: `autocapitalize` (on a field or its form), `autocorrect` and `spellcheck` reach the platform's text fields and text areas: `autocapitalize="off"` on iOS no longer leaves Shift on.
+
 ## [1.53.1] - 2026-12-21
 
 ### Added

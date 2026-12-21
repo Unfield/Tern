@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: a menu item in the navigation bar can be destructive (`data-native-role="destructive"`, red), and Android draws icons for the SF Symbols `phone`, `video` and `info.circle`, so a chat's call, video and "…" buttons can go into the bar on both platforms.
 - Tern Native: the screen's area below the viewport (the home indicator's on iOS, the navigation bar's on Android) takes the color of an element fixed at the viewport's bottom, such as a composer, so it reaches down to the screen's edge as a native toolbar does.
 - Tern Native host tests: `focus:N` focuses a text field, which shows the keyboard.
-- The UI gallery has a Chat room page: a room on the whole screen with the composer at the bottom, its call, video and menu buttons in the navigation bar. The HTML controls page opens a file and has a download link, and the Chat page has a message with a long link and many reactions.
+- The UI gallery has a Chat room page: a room on the whole screen with the composer at the bottom, its call, video and menu buttons in the navigation bar. The room has a long link that wraps in its bubble, and the HTML controls page opens a file and has a download link.
 
 ### Changed
 

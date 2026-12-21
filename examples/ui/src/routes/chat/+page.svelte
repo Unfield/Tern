@@ -58,20 +58,6 @@
 	);
 	// A reply, reactions, an edit and a deletion near the end.
 	Object.assign(all[total - 6]!, { reactions: [{ key: '🎉', count: 3, mine: true, by: 'You, Ada, Grace' }, { key: '👀', count: 1, by: 'Linus' }] });
-	// A long link and many reactions: they wrap inside the bubble's width.
-	Object.assign(all[total - 8]!, {
-		author: linus,
-		text: 'The dashboard: https://grafana.example.com/d/checkout-latency/checkout-p99-by-region?orgId=1&from=now-24h&to=now&var-region=eu-central-1',
-		reactions: [
-			{ key: '👍', count: 4, by: 'Ada, Grace, Margaret, Barbara' },
-			{ key: '🎉', count: 2, by: 'Ada, Grace' },
-			{ key: '🚀', count: 3, by: 'You, Ada, Grace' },
-			{ key: '👀', count: 1, by: 'Grace' },
-			{ key: '❤️', count: 2, by: 'Ada, Margaret' },
-			{ key: '🔥', count: 1, by: 'Barbara' },
-			{ key: '🤔', count: 1, by: 'Grace' }
-		]
-	});
 	Object.assign(all[total - 4]!, { author: grace, replyTo: total - 6, text: 'Agreed, that was the slow part.', edited: true });
 	Object.assign(all[total - 3]!, { author: linus, deleted: true });
 	Object.assign(all[total - 2]!, { author: me, text: 'I’ll keep an eye on the error rate.', replyTo: { id: 2, author: grace, text: lines[1] } });

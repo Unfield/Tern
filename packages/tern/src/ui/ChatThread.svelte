@@ -480,8 +480,10 @@
 <div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'}>
 	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (screen readers hear each message's time) -->
+	<!-- In the app a box that listens to click and has no role is read as one button, which would hide the messages from the screen reader: a group is read as what it holds. -->
 	<div
 		class="thread"
+		role={native ? 'group' : undefined}
 		oncontextmenu={(e) => {
 			if (inMenu(e.target)) return;
 			const m = messageOf(e.target);

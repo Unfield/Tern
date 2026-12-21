@@ -296,6 +296,9 @@ public final class TernScreen extends FrameLayout {
         }
     }
 
+    /** The color below the viewport, from the "fill" patch; 0: none. */
+    int fill;
+
     private void apply1(Patch p) {
         switch (p.op) {
             case "page": {
@@ -312,6 +315,11 @@ public final class TernScreen extends FrameLayout {
                 pageScroll.setOverScrollMode("none".equals(p.type) || pageScroll.locked ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
                 break;
             }
+            case "fill":
+                // What is fixed at the viewport's bottom (a composer):
+                // the host paints the navigation bar's area with it.
+                fill = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
+                break;
             case "refreshed": {
                 if (pageScroll.refresher.refreshing == p.n) pageScroll.refresher.end();
                 for (View v : views.values()) {

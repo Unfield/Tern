@@ -138,7 +138,8 @@ type Options struct {
 	Tint string
 	// Navbar is tern.json's mobile.navbar, every screen's navigation bar
 	// unless an element data-native-navbar says otherwise: "" or visible
-	// (a bar with the title), hidden or transparent (chrome.go).
+	// (a bar with the title), inline (a small title on every screen),
+	// hidden or transparent (chrome.go).
 	Navbar string
 	// SafeArea is env(safe-area-inset-top, -right, -bottom, -left) on a
 	// screen whose page runs under a transparent navigation bar
@@ -440,7 +441,10 @@ func build(o Options) (*App, error) {
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.cacheDir = o.CacheDir
-	a.rt.env = &env{languages: o.Languages, locale: o.Locale, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
+	a.rt.env = &env{languages: o.Languages, locale: o.Locale, app: readAppLanguage(o.DataDir), offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
+	// The app's own language, which setLocale kept, comes first, for
+	// mobile.dir auto too.
+	a.opts.Languages = withFirst(a.rt.env.app, o.Languages)
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall

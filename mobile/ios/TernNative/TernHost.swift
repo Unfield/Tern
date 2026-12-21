@@ -116,6 +116,7 @@ public struct BarSpec: Decodable, Equatable {
     public let i: String?
     public let lead: Bool?
     public let off: Bool?
+    public let bad: Bool?
     public let items: [BarSpec]?
 }
 
@@ -411,6 +412,18 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// area, and the height under a large title.
     func screenResized(_ s: TernScreen) {
         guard started, s === topScreen else { return }
+        // A small bar's height, from the screen on top once UIKit has laid
+        // it out under one (not in the middle of a push or a pop).
+        if !s.fullBleed, s.navigationItem.largeTitleDisplayMode != .always, s.view.window != nil,
+           let nc = s.navigationController, !nc.isNavigationBarHidden, nc.transitionCoordinator == nil,
+           !modals.contains(where: { $0.nav === nc })
+        {
+            let top = s.view.safeAreaInsets.top
+            if top > view.safeAreaInsets.top, abs(top - smallBarTop) > 0.5 {
+                smallBarTop = top
+                if verbose { log(String(format: "small bar top %.0f (large %.0f)", top, largeBarTop)) }
+            }
+        }
         let area = s.contentArea
         if abs(area.width - viewport.width) > 0.5 {
             viewport = CGSize(width: area.width, height: viewport.height)
@@ -898,6 +911,30 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The screen on top's navigation bar, as navRoom was last told.
     private var topNavbar = ""
 
+    /// The height of the status bar and a navigation bar with a small
+    /// title (a pushed screen's, or data-native-navbar="inline"), as a
+    /// screen with one was last laid out; until then, UIKit's usual 44
+    /// points under the status bar.
+    private var smallBarTop: CGFloat = 0
+
+    /// barTop is how far down the page of a screen with a bar starts: under
+    /// the large title on a stack's first screen (and in a presented stack,
+    /// whose sheet starts lower), under the small bar elsewhere. Subtracting
+    /// the large title's height everywhere made pushed screens' viewport a
+    /// large title's height (52 points) too short: a strip under elements
+    /// fixed at the bottom, and as much between a composer and the keyboard.
+    private func barTop(_ s: TernScreen?) -> CGFloat {
+        // A stack's only screen with nothing to show in a bar has none
+        // (barHidden): its page starts under the status bar.
+        if let s, let nc = s.navigationController, nc.isNavigationBarHidden, nc.topViewController === s {
+            return view.safeAreaInsets.top
+        }
+        guard let s, !modals.contains(where: { $0.index == s.tabIndex }),
+              s.navigationItem.largeTitleDisplayMode != .always
+        else { return largeBarTop }
+        return smallBarTop > 0 ? smallBarTop : view.safeAreaInsets.top + 44
+    }
+
     /// fitViewport sets the viewport's height to the page's visible height
     /// on the screen on top: from below the large title's bar (or from the
     /// display's top under a transparent bar or none) to the tab bar, or
@@ -908,7 +945,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard started, largeBarTop > 0 else { return }
         let ins = view.safeAreaInsets
         var h = view.bounds.height - ins.bottom
-        if topNavbar != "hidden" && topNavbar != "transparent" { h -= largeBarTop }
+        if topNavbar != "hidden" && topNavbar != "transparent" { h -= barTop(topScreen) }
         if tabBar != nil && !tabsHidden { h -= tabRoom }
         guard h > 0, abs(h - viewport.height) > 0.5 else { return }
         viewport.height = h
@@ -1352,6 +1389,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 missing = "no field for \(step)"
             }
+        case "focus":
+            // focus:N: the Nth field takes focus and the keyboard.
+            let fields = topScreen?.ordered(TernField.self) ?? []
+            if let i = Int(arg), i < fields.count {
+                fields[i].becomeFirstResponder()
+            } else {
+                missing = "no field for \(step)"
+            }
         case "tap":
             // tap:Text@N: the Nth (from 0) of several.
             var text = arg, nth = 0
@@ -1555,6 +1600,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         insets()
         scroll.addSubview(page)
         view.addSubview(scroll)
+        fill.isHidden = true
+        fill.isUserInteractionEnabled = false
+        view.addSubview(fill)
         setContentScrollView(scroll, for: .top)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
@@ -1679,8 +1727,19 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         host?.screenResized(self)
     }
 
+    /// fill paints the screen below the viewport (the home indicator's
+    /// area) in the color of what is fixed at the viewport's bottom, such
+    /// as a composer: the "fill" patch.
+    let fill = UIView()
+
+    private func layoutFill() {
+        let b = view.safeAreaInsets.bottom
+        fill.frame = CGRect(x: 0, y: view.bounds.height - b, width: view.bounds.width, height: b)
+    }
+
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        layoutFill()
         layoutOverlay()
         updateTopBackdrop()
         // A Mac window (or an iPad's) changes size without changing its
@@ -1845,7 +1904,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let node = it.n ?? 0
             if let t = it.s, node != 0 { barNodes[t] = node }
             let a = UIAction(title: it.s ?? "", image: image(it.i)) { [weak self] _ in self?.host?.send(node, "click") }
-            if it.off == true { a.attributes = .disabled }
+            if it.off == true { a.attributes.insert(.disabled) }
+            if it.bad == true { a.attributes.insert(.destructive) }
             return a
         }
         func button(_ it: BarSpec) -> UIBarButtonItem {
@@ -2013,6 +2073,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
             pageScrolls = p.type ?? ""
             refreshPage(p.n ?? 0)
+        case "fill":
+            if let bg = p.bg, bg[3] > 0 {
+                fill.backgroundColor = color(bg)
+                fill.isHidden = false
+                layoutFill()
+            } else {
+                fill.isHidden = true
+            }
         case "offset":
             // A reload's offsets, and scrolls from script and for the
             // keyboard ("smooth" ones animate).

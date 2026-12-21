@@ -202,3 +202,40 @@ func TestPercentInFlexedItemIncremental(t *testing.T) {
 		t.Errorf("after the head grew: body %v (was %v), wrap %v", b1, b0, w1)
 	}
 }
+
+// TestFlexItemBreaksAnywhere: a flex item's automatic minimum width is its
+// min-content width, which overflow-wrap: anywhere and word-break:
+// break-all or break-word make a letter's: a long link in a chat bubble
+// wraps inside the row, as in a browser, instead of widening the item
+// past the row (to the left, in an own message's row-reverse). With
+// overflow-wrap: break-word or normal the word's width stays the
+// minimum, and the item overflows in browsers too.
+func TestFlexItemBreaksAnywhere(t *testing.T) {
+	const text = `See https://example.com/a/very/long/path/that/does/not/break/anywhere/at/all ok`
+	for _, tc := range []struct {
+		css  string
+		fits bool
+	}{
+		{"overflow-wrap:anywhere", true},
+		{"word-break:break-all", true},
+		{"word-break:break-word", true},
+		{"overflow-wrap:break-word", false},
+		{"", false},
+	} {
+		_, f := layPos(t, `#c{display:flex;flex-direction:row-reverse;width:300px} #i{padding:0 10px} #c{`+tc.css+`}`,
+			`<div id="c"><div id="i"><span>`+text+`</span></div></div>`)
+		i := f["i"]
+		if fits := i.X >= 0 && i.W <= 300+eps; fits != tc.fits {
+			t.Errorf("%q: item at %v, %v wide; fits %v, want %v", tc.css, i.X, i.W, fits, tc.fits)
+		}
+		if tc.fits {
+			wantBox(t, tc.css, i, 0, 0, 300, i.H)
+		}
+	}
+	// An element inside that sets it back to normal keeps its words whole.
+	_, f := layPos(t, `#c{display:flex;width:300px;overflow-wrap:anywhere} #n{overflow-wrap:normal}`,
+		`<div id="c"><div id="i"><span id="n">`+text+`</span></div></div>`)
+	if f["i"].W <= 300 {
+		t.Errorf("overflow-wrap: normal inside: %v wide", f["i"].W)
+	}
+}

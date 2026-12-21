@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: the build lists the app's languages, from `src/locales` or the new `mobile.locales`: iOS gets `CFBundleLocalizations`, `CFBundleDevelopmentRegion` and an `.lproj` folder per language, Android a `locales_config`. The system's own views in the app (the text menu, the camera, alerts) now speak the phone's language instead of English, and the phone's settings offer a language for the app.
+- Tern Native: `setLocale('de')` from `@ternkit/tern` sets the app's own language, also without `src/locales`, and keeps it across restarts; `setLocale('')` goes back to the phone's. `navigator.languages`, `Intl`'s default locale, Tern's own texts, `src/locales` and the server's locale (through `Accept-Language`) follow at once; the system's views follow on Android 13 and later at once, on iOS from the next launch.
+- Tern Native: requests to the app's server and `fetch` send `Accept-Language` with the app's and the phone's languages, as a browser does.
+- Tern Native: `data-native-navbar="inline"` and `mobile.navbar: "inline"` give a screen a navigation bar with a small title, also on a stack's first screen, for a page whose header is its own. The navigation docs show how to drop the bar for a page that draws its whole header.
+- Tern Native: `openFile(blob or url, { name, type })` in `@ternkit/tern/device` shows a file in the system's preview: Quick Look on iOS (the share sheet for other types), the app for its type on Android (else the share sheet). In a browser it downloads the file. A link with `download` to the app's server or an object URL now opens the file the same way instead of in the system browser.
+- Tern Native: a menu item in the navigation bar can be destructive (`data-native-role="destructive"`, red), and Android draws icons for the SF Symbols `phone`, `video` and `info.circle`, so a chat's call, video and "…" buttons can go into the bar on both platforms.
+- Tern Native: the screen's area below the viewport (the home indicator's on iOS, the navigation bar's on Android) takes the color of an element fixed at the viewport's bottom, such as a composer, so it reaches down to the screen's edge as a native toolbar does.
+- Tern Native host tests: `focus:N` focuses a text field, which shows the keyboard.
+- The UI gallery has a Chat room page: a room on the whole screen with the composer at the bottom, its call, video and menu buttons in the navigation bar. The HTML controls page opens a file and has a download link, and the Chat page has a message with a long link and many reactions.
+
+### Changed
+
+- Tern Native: a file input's menu on Android is a sheet from the bottom with Photo Library, Take Photo, Choose File and Cancel in the app's language, instead of the system's chooser.
+
+### Fixed
+
+- Tern Native on iOS: a pushed screen's viewport was a large title's height (52 points) too short, which left an empty strip under elements fixed at the bottom of the screen and the same gap between a composer at the bottom and the keyboard. A stack's only screen without a bar no longer loses that height either.
+- Tern Native: `overflow-wrap: anywhere` and `word-break: break-all` or `break-word` make a long word as narrow as a letter for sizing, as in a browser. A chat bubble with a long link no longer widened its row past the screen, which cut it off (on the left for one's own messages) and let the list scroll sideways.
+- Tern Native on iOS 26 and later: a file input's menu showed as a box in the middle of the screen; it now opens from the input's button.
+
 ## [1.54.1] - 2026-12-21
 
 ### Added

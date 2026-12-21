@@ -84,6 +84,12 @@ type style struct {
 	// are right and left. Inherited.
 	rtl        bool
 	whiteSpace string // normal, nowrap, pre, pre-wrap, pre-line
+	// anywhere is overflow-wrap: anywhere, and breakAll word-break:
+	// break-all or break-word: a word may break between any two letters
+	// to fit, so it adds nothing wider than a letter to the min-content
+	// width (CSS Text 5.2, 5.5). overflow-wrap: break-word breaks a word
+	// that overflows too, but keeps its width there. Both inherited.
+	anywhere, breakAll bool
 	// ellipsis is text-overflow: ellipsis; lineClamp is line-clamp
 	// (-webkit-line-clamp), 0 for none. Neither is inherited.
 	ellipsis      bool
@@ -293,6 +299,7 @@ func inherit(parent *style) *style {
 	s := initialStyle()
 	s.families, s.fontSize, s.weight, s.italic = parent.families, parent.fontSize, parent.weight, parent.italic
 	s.color, s.lineHeight, s.textAlign, s.whiteSpace = parent.color, parent.lineHeight, parent.textAlign, parent.whiteSpace
+	s.anywhere, s.breakAll = parent.anywhere, parent.breakAll
 	s.rtl = parent.rtl
 	s.transform, s.listType, s.listInside = parent.transform, parent.listType, parent.listInside
 	s.collapse, s.spacing, s.letterSpacing, s.vars, s.hidden = parent.collapse, parent.spacing, parent.letterSpacing, parent.vars, parent.hidden
@@ -1035,6 +1042,20 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else {
 			s.lineClamp = 0
 		}
+	case "overflow-wrap", "word-wrap":
+		switch lower {
+		case "normal", "break-word":
+			s.anywhere = false
+		case "anywhere":
+			s.anywhere = true
+		}
+	case "word-break":
+		switch lower {
+		case "normal", "keep-all":
+			s.breakAll = false
+		case "break-all", "break-word":
+			s.breakAll = true
+		}
 	case "white-space":
 		switch lower {
 		case "normal", "nowrap", "pre", "pre-wrap", "pre-line":
@@ -1436,7 +1457,7 @@ func (s *style) clips() bool { return s.overflowX != "visible" || s.overflowY !=
 // inherit.
 var inheritedProp = map[string]bool{
 	"color": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true, "line-height": true,
-	"text-align": true, "white-space": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
+	"text-align": true, "white-space": true, "overflow-wrap": true, "word-wrap": true, "word-break": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
 	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true, "direction": true,
 }
 
@@ -1463,6 +1484,10 @@ func (s *style) copyProp(name string, src *style) {
 		s.transform = src.transform
 	case "white-space":
 		s.whiteSpace = src.whiteSpace
+	case "overflow-wrap", "word-wrap":
+		s.anywhere = src.anywhere
+	case "word-break":
+		s.breakAll = src.breakAll
 	case "letter-spacing":
 		s.letterSpacing = src.letterSpacing
 	case "list-style-type":

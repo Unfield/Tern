@@ -86,7 +86,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `navigator.clipboard.writeText`, `readText`, `read`, `write` | `UIPasteboard`; reading what another app copied shows a Paste button (`UIPasteControl`) by the element tapped, as Safari does, and a tap elsewhere is `NotAllowedError` | `ClipboardManager`; Android 13 and later show a toast when the app reads what another app copied |
 | `navigator.share({ title, text, url, files })`, `navigator.canShare` | `UIActivityViewController`, files as file URLs; dismissed is `AbortError` | The share sheet (an `ACTION_SEND` or `ACTION_SEND_MULTIPLE` chooser), files as `content:` URIs of the host's own provider; without a chosen target, `AbortError` |
 | `navigator.credentials.create`, `get` with `publicKey` (passkeys), `PublicKeyCredential` | AuthenticationServices (`ASAuthorizationPlatformPublicKeyCredentialProvider`); cancelled is `NotAllowedError` | Credential Manager (`android.credentials.CredentialManager`) on Android 14 and later; older versions have no `navigator.credentials` |
-| `<input type="file">` with `accept`, `multiple`, `capture` | Without `accept`, or with images or videos in it, a menu as Safari's: Photo Library (`PHPickerViewController`), Take Photo (`UIImagePickerController`, where there is a camera) and Choose File (the document picker). Other types: the document picker. `capture`: the camera | Without `accept`, or with images or videos in it, a chooser of the photo picker (`ACTION_PICK_IMAGES`, Android 13 and later), the camera app (`ACTION_IMAGE_CAPTURE`) and the files (`ACTION_GET_CONTENT`). Other types: `ACTION_GET_CONTENT`. `capture`: the camera app |
+| `<input type="file">` with `accept`, `multiple`, `capture` | Without `accept`, or with images or videos in it, a menu as Safari's: Photo Library (`PHPickerViewController`), Take Photo (`UIImagePickerController`, where there is a camera) and Choose File (the document picker). Other types: the document picker. `capture`: the camera | Without `accept`, or with images or videos in it, a sheet from the bottom with the photo picker (`ACTION_PICK_IMAGES`, Android 13 and later), the camera app (`ACTION_IMAGE_CAPTURE`) and the files (`ACTION_OPEN_DOCUMENT`). Other types: `ACTION_GET_CONTENT`. `capture`: the camera app |
 | `navigator.setAppBadge`, `clearAppBadge` | The app icon's number (see [The badge](notifications.md#the-badge)) | The number of notifications shown afterwards; launchers show a dot or that number |
 | `crypto.getRandomValues`, `crypto.randomUUID` | Go's `crypto/rand` (the system's secure source) | The same |
 | `openAuthSession` (`@ternkit/tern/device`) | `ASWebAuthenticationSession` | A Custom Tab of the default browser, or the browser itself |
@@ -156,12 +156,12 @@ What has been checked: the JSON both ways, the requests the hosts build, and tha
 A tap on a file input, on its `<label>`, or `input.click()` opens the picker. The chosen files become the input's `files`, then `input` and `change` fire, as in a browser. Canceling fires `cancel`. `bind:files` works.
 
 - **Which picker.** `accept` (MIME types such as `image/png`, wildcards such as `image/*`, extensions such as `.pdf`) chooses it, as in a mobile browser:
-  - Without `accept`, or when it names images or videos (`image/*`, `image/png, .pdf`), a menu offers the photo library, the camera and the files. On iOS it's an action sheet with Photo Library, Take Photo (Take Photo or Video when videos are allowed and the app declares the `microphone` permission) and Choose File. On Android it's the system's chooser with the photo picker (Android 13 and later), the camera app and the file picker. The photo library offers what `accept` allows: images, videos or both.
+  - Without `accept`, or when it names images or videos (`image/*`, `image/png, .pdf`), a menu offers the photo library, the camera and the files: Photo Library, Take Photo (Take Photo or Video when videos are allowed and the app declares the `microphone` permission) and Choose File. On iOS it's an action sheet from the input's button: iOS 26 and later show it over the button, earlier versions at the bottom of the screen with Cancel, and an iPad or a Mac as a popover. On Android it's a sheet from the bottom of the screen with Cancel, which opens the photo picker (Android 13 and later), the camera app or the file picker. The photo library offers what `accept` allows: images, videos or both.
   - When `accept` names only other types (`.pdf`, `text/csv`), the document picker opens (`ACTION_GET_CONTENT` on Android).
   - `capture` (`environment` or `user`) with an `accept` of only images or videos opens the camera directly.
   - The camera is left out where the system reports no camera, on iOS when the `camera` permission is turned off, and on Android when the app declares `CAMERA` and the user hasn't granted it. Without a camera, `capture` shows the menu instead.
   - `multiple` allows more than one file, in the photo library and in the files.
-  - The texts are Tern's own `tern.native.file.*` messages: the input's `button` (Choose File) and `count` ("{count} files", shown when the user picked several), and the iOS menu's `library`, `camera`, `cameraVideo`, `files` and `cancel`. In an app with `src/locales` they follow the app's locale, and the app can override them in its messages like any `tern.*` text. Without `src/locales` they follow the phone's language (English and German ship). Android's chooser shows the system's and the apps' own names, in the phone's language.
+  - The texts are Tern's own `tern.native.file.*` messages: the input's `button` (Choose File) and `count` ("{count} files", shown when the user picked several), and the menu's `library`, `camera`, `cameraVideo`, `files` and `cancel`. In an app with `src/locales` they follow the app's locale, and the app can override them in its messages like any `tern.*` text. Without `src/locales` they follow the [app's language](#the-apps-language) if it set one, else the phone's (English and German ship). The pickers themselves are the system's, in the system's language (see [The app's language](#the-apps-language)).
 - **The files.** Each is a `File` with `name`, `type`, `size`, `lastModified`, `arrayBuffer()`, `text()` and `slice()`; `FileReader` works too. On iOS a photo keeps its format if it is JPEG, PNG, GIF or WebP, and anything else (HEIC) is converted to JPEG, as Safari does; a camera photo is JPEG on both platforms.
 - **Where they live.** The host copies picked files into the app's cache directory, which is emptied at the next launch. JavaScript reads a file's bytes only when it asks (`arrayBuffer()`, `text()`, `FileReader`), up to 64 MB per file; a larger file fails to read.
 - **Showing a photo.** `URL.createObjectURL(file)` returns a `file://` URL that `<img>` decodes at about the screen's size, so a 48-megapixel photo doesn't take hundreds of megabytes. `URL.revokeObjectURL` does nothing.
@@ -343,9 +343,54 @@ An app has one window, so the `storage` event, which reports changes made in oth
 
 For secrets such as tokens, use [secure storage](modules.md#secure-storage) instead: `localStorage` is a plain file in the app's container.
 
+## Opening a file
+
+`openFile` from `@ternkit/tern/device` shows a file the app has, such as an attachment or an export, in the system's preview, from which the user can share, print or save it:
+
+```ts
+import { openFile } from '@ternkit/tern/device';
+
+await openFile(blob, { name: 'invoice.pdf', type: 'application/pdf' }); // a Blob or File
+await openFile('/files/42/invoice.pdf'); // a URL: fetched with the app's cookies, as fetch does
+```
+
+| | |
+|---|---|
+| iOS | Quick Look (`QLPreviewController`), with its share button; the share sheet for a type Quick Look can't show. |
+| Android | The app that opens the type (`ACTION_VIEW` with a read-only `content:` URI), or the share sheet when none does. |
+| Browser | A download, as a link with `download` does; a URL of another origin opens in a new tab. |
+
+The file is written to the app's cache directory first, under its name: `options.name`, else the File's name, else the URL's last segment. `options.type` picks the app on Android; by default the Blob's type, else the response's `Content-Type`. The promise resolves when the user closes the preview (natively), and rejects with `InvalidStateError` while another file is open, `NotFoundError` when the file is gone, `NetworkError` when the URL doesn't load, and `NotSupportedError` when Android has no app and no share sheet for it.
+
+A link with `download` to the app's server, or to an object URL (`URL.createObjectURL`), does the same: `<a href="/files/42/invoice.pdf" download>` opens the file in the preview instead of the system's browser. A `download` link to another site still opens in the browser.
+
 ## Network and language
 
-`navigator.onLine` follows the phone's network, and `online` and `offline` fire on `window` when it changes. `navigator.language` and `navigator.languages` are the phone's preferred languages, as BCP 47 tags.
+`navigator.onLine` follows the phone's network, and `online` and `offline` fire on `window` when it changes. `navigator.language` and `navigator.languages` are the phone's preferred languages, as BCP 47 tags, with the [app's language](#the-apps-language) first if it set one. Requests to the app's server and `fetch` send them as `Accept-Language`, as a browser does, unless the app sets the header itself.
+
+### The app's language
+
+An app that knows its user's language, such as the language of their account, sets it with `setLocale` from `@ternkit/tern`, the same call that switches the locale on the web. It overrides the phone's language until the app sets another one, also after a restart; `setLocale('')` goes back to the phone's.
+
+```ts
+import { setLocale } from '@ternkit/tern';
+
+await setLocale(account.language); // 'de', 'pt-BR', …
+```
+
+It works with or without `src/locales`. What follows it:
+
+| | At once | From the next launch |
+|---|---|---|
+| `navigator.language`, `navigator.languages` | It comes first | |
+| `Intl`'s default locale, `toLocaleString()` | The language with the phone's region (`de` on a phone set to the US region formats as `de-US`: 24-hour times, German month names); a tag with a region (`en-GB`) as it is | |
+| `src/locales`' messages and `t()` | The closest locale the app has; the page's data loads again | |
+| Tern's own texts (the file input's button and menu) | Yes | |
+| The app's server | `Accept-Language` asks for it, so kit's locale follows it (a `locale` cookie the server set still wins) | |
+| The system's own views in the app (the text menu's Copy and Paste, AutoFill, the camera, the document picker) | Android 13 and later: yes, as the per-app language setting does | iOS: yes. iOS reads the app's language (`AppleLanguages` in its defaults, which the Settings app's per-app language sets too) when the app starts |
+| `mobile.dir: "auto"` | | Yes |
+
+The app's languages, `mobile.locales` or `src/locales` (see [App configuration](app-config.md#languages)), are what iOS and Android offer in the phone's settings for the app; `setLocale` can set another one, but the system's views fall back to the app's first language for it.
 
 ## Numbers and dates: Intl
 
@@ -358,7 +403,7 @@ new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 
 new Intl.DateTimeFormat().resolvedOptions(); // { locale: 'de-DE', timeZone: 'Europe/Berlin', … }
 ```
 
-The default locale is the phone's region format, which can differ from its language: English with the region Germany formats numbers and dates the German way, as Safari and Chrome on the phone do. iOS takes it from the Language & Region setting (`AppleLocale`), Android from the format locale. The time zone is the phone's, with its daylight saving rules.
+The default locale is the phone's region format (or the [app's language](#the-apps-language) with the phone's region, once the app set one), which can differ from its language: English with the region Germany formats numbers and dates the German way, as Safari and Chrome on the phone do. iOS takes it from the Language & Region setting (`AppleLocale`), Android from the format locale. The time zone is the phone's, with its daylight saving rules.
 
 Neither engine has the platform's `Intl` (QuickJS has none, and a release build has no JavaScript engine), so Tern brings its own, the one Tern's server renderer uses: CLDR 47's data for these locales, taken from Node's ICU when Tern was built, and checked against Node in Tern's tests.
 

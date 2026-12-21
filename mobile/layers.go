@@ -210,6 +210,57 @@ func (vs *views) syncLayers(root *layout.Frame) {
 			vs.out = append(vs.out, Patch{Op: "focus", Key: elemKey(id), Type: "a11y"})
 		}
 	}
+	vs.syncFill(found)
+}
+
+// syncFill sends the color of what an element fixed at the bottom of the
+// viewport shows at its bottom edge (a chat's composer, a toolbar), as a
+// "fill" patch: the host paints the screen below the viewport (the home
+// indicator's area) with it, as a native toolbar reaches down to the
+// screen's edge. Without one, a fill patch with no color.
+func (vs *views) syncFill(found map[*html.Node]placed) {
+	var fill [4]float64
+	best := -1
+	w, h := vs.a.width, vs.a.viewH()
+	for n := range vs.fixed {
+		pl, ok := found[n]
+		id := vs.a.ids[n]
+		if !ok || id < best || pl.y+pl.f.H < h-1 || pl.x > w/2 || pl.x+pl.f.W < w/2 {
+			continue
+		}
+		if c, ok := colorAt(pl.f, w/2-pl.x, h-0.5-pl.y); ok {
+			fill, best = c, id
+		}
+	}
+	if fill != vs.fill {
+		vs.fill = fill
+		p := Patch{Op: "fill"}
+		if fill[3] > 0 {
+			p.BG = &fill
+		}
+		vs.out = append(vs.out, p)
+	}
+}
+
+// colorAt returns the background f's subtree paints at x, y (from f's
+// top left): the last painted frame's there that has one.
+func colorAt(f *layout.Frame, x, y float64) ([4]float64, bool) {
+	if x < 0 || y < 0 || x > f.W || y > f.H || f.Look != nil && f.Hidden {
+		return [4]float64{}, false
+	}
+	var c [4]float64
+	found := false
+	if f.Look != nil && f.Background[3] > 0 {
+		c, found = f.Background, true
+	}
+	for _, k := range f.Kids {
+		if k.Frame != nil {
+			if kc, ok := colorAt(k.Frame, x-k.Frame.X, y-k.Frame.Y); ok {
+				c, found = kc, true
+			}
+		}
+	}
+	return c, found
 }
 
 // place finds the frames of want and of the anchors' nodes under f, at

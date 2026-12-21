@@ -28,7 +28,8 @@ import (
 //	                           data-native-icon its SF Symbol
 //
 // A link or button is labeled by its aria-label, else its text; with
-// data-native-icon="name" it shows that SF Symbol instead. A tap on an
+// data-native-icon="name" it shows that SF Symbol instead, and
+// data-native-role="destructive" makes a menu's item red. A tap on an
 // item is a click on its element: a link navigates, a submit button
 // submits its form.
 //
@@ -38,15 +39,17 @@ import (
 // while it is on top: a "tabbar" patch with type "hidden" or "".
 //
 // Navigation bar. tern.json's mobile.navbar is every screen's (Options.
-// Navbar), and an element data-native-navbar="visible", "hidden" or
-// "transparent" overrides it for its screen. A screen with "hidden"
+// Navbar), and an element data-native-navbar="visible", "inline",
+// "hidden" or "transparent" overrides it for its screen. "inline" is a
+// bar with a small title on a stack's first screen too, from the page's
+// <title> as a pushed screen's. A screen with "hidden"
 // has no navigation bar: its page starts at the top of the display,
 // under the status bar, whose height is env(safe-area-inset-top). With
 // "transparent" the bar has no background and no title, only the back
 // button and the bar items, and the page runs under it and the status
 // bar: env(safe-area-inset-top) is how much of it they cover. Either way
 // the page's first <h1> stays in the page (no large title). A "navbar"
-// patch with type "hidden", "transparent" or "" tells the host.
+// patch with type "inline", "hidden", "transparent" or "" tells the host.
 
 const (
 	barAttr    = "data-native-bar"
@@ -65,11 +68,14 @@ type Tab struct {
 // BarItem is an item of a screen's navigation bar: a button that taps
 // node N, or, with Items, a menu (Text its title).
 type BarItem struct {
-	Node  int       `json:"n,omitempty"`
-	Text  string    `json:"s,omitempty"`
-	Icon  string    `json:"i,omitempty"`
-	Lead  bool      `json:"lead,omitempty"`
-	Off   bool      `json:"off,omitempty"`
+	Node int    `json:"n,omitempty"`
+	Text string `json:"s,omitempty"`
+	Icon string `json:"i,omitempty"`
+	Lead bool   `json:"lead,omitempty"`
+	Off  bool   `json:"off,omitempty"`
+	// Bad is a destructive item (data-native-role="destructive"), red
+	// in a menu.
+	Bad   bool      `json:"bad,omitempty"`
 	Items []BarItem `json:"items,omitempty"`
 }
 
@@ -116,7 +122,8 @@ func (a *App) ScreenHidesTabs(id int) bool {
 }
 
 // ScreenNavbar returns a screen's navigation bar: "" (a bar with its
-// title), hidden or transparent (data-native-navbar).
+// title), inline (a small title), hidden or transparent
+// (data-native-navbar).
 func (a *App) ScreenNavbar(id int) string {
 	if sc := a.screens[id]; sc != nil {
 		return sc.navbar
@@ -252,7 +259,7 @@ func (a *App) chromePatches() []Patch {
 	byScreen := map[*screen][]*html.Node{}
 	for n := range a.navbars {
 		v, _ := attr(n, navbarAttr)
-		if v != "visible" && v != "hidden" && v != "transparent" {
+		if v != "visible" && v != "inline" && v != "hidden" && v != "transparent" {
 			continue
 		}
 		if sc := a.screenOf(n); sc != nil {
@@ -357,7 +364,7 @@ func (a *App) barItems(c *html.Node) []BarItem {
 				}
 			case k.Type != html.ElementNode || k.Data == "tern-head" || k.Data == "svg":
 			case a.actionable(k):
-				it := BarItem{Node: a.ids[k], Lead: lead, Off: hasAttr(k, "disabled")}
+				it := BarItem{Node: a.ids[k], Lead: lead, Off: hasAttr(k, "disabled"), Bad: attrOr(k, "data-native-role") == "destructive"}
 				it.Icon, _ = attr(k, "data-native-icon")
 				it.Text, _ = attr(k, "aria-label")
 				if it.Text == "" {

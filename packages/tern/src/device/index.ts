@@ -97,6 +97,41 @@ export const secureStorage: SecureStorage = nativeModule<SecureStorage>('secureS
  */
 export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
 
+/** OpenFileOptions name the file and its type: the preview shows the name, and the type picks the app. */
+export interface OpenFileOptions {
+	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else "file". */
+	name?: string;
+	/** Its MIME type. Default: the Blob's, else the response's Content-Type. */
+	type?: string;
+}
+
+/**
+ * Shows a file in the system's preview. Natively: Quick Look on iOS, where
+ * the user can share, print or save it to Files (the share sheet for a
+ * type Quick Look can't show); on Android the app that opens its type, or
+ * the share sheet when there is none. source is a Blob or File, or a URL
+ * the app fetches as fetch does, with its cookies. In a browser it
+ * downloads the file, as a link with download does: a URL of the same
+ * origin downloads under options.name, another opens in a new tab.
+ */
+export async function openFile(source: Blob | string | URL, options: OpenFileOptions = {}): Promise<void> {
+	if (typeof document === 'undefined') throw new DOMException('openFile runs in a browser', 'NotSupportedError');
+	const blob = source instanceof Blob;
+	const href = blob ? URL.createObjectURL(options.type && options.type !== source.type ? new Blob([source], { type: options.type }) : source) : String(source);
+	const a = document.createElement('a');
+	a.href = href;
+	a.download = options.name ?? (source instanceof File ? source.name : '');
+	if (!blob && new URL(href, location.href).origin !== location.origin) {
+		a.target = '_blank';
+		a.rel = 'noopener';
+	}
+	a.style.display = 'none';
+	document.body.append(a);
+	a.click();
+	a.remove();
+	if (blob) setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
 /**
  * Opens url, a sign-in page such as an OAuth authorization URL, in the
  * system's browser and resolves to the URL it redirected to with

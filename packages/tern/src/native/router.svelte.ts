@@ -43,7 +43,7 @@ import DefaultError from '../runtime/DefaultError.svelte';
 import Passthrough from '../runtime/Passthrough.svelte';
 import NativeScreen from './Screen.svelte';
 import { setBase } from '../runtime/base.js';
-import { fileTexts } from './webapis.js';
+import { fileTexts, openFile } from './webapis.js';
 import { configureI18n, deviceLocale, useLocale } from '../runtime/i18n.svelte.js';
 import { runAfter, runBefore, runOn } from '../runtime/navigation.js';
 import { plan } from '../runtime/select.js';
@@ -215,6 +215,13 @@ export function startRouter(m: ClientManifest, tabList: NativeTab[] = [], opts: 
 			const target = String(a.attrs.target ?? '');
 			if (!href || href.startsWith('#')) return;
 			const url = new URL(href, here());
+			if (a.attrs.download != null && (inApp(url) || url.protocol === 'file:' || url.protocol === 'data:')) {
+				// A download: the app fetches it (with its cookies) and the
+				// system previews it, as openFile does.
+				const name = String(a.attrs.download ?? '');
+				openFile(url.href, name ? { name } : {}).catch((e: unknown) => console.error(`<a download>: ${e instanceof Error ? e.message : String(e)}`));
+				return;
+			}
 			if (!inApp(url) || (target && target !== '_self') || a.attrs.download != null || String(a.attrs.rel ?? '').split(/\s+/).includes('external')) {
 				openExternal(url);
 				return;

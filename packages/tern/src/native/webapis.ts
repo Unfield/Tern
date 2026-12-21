@@ -24,7 +24,7 @@ import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
 import { setIntlDefaults } from '../server/intl.js';
-import { i18n, tb } from '../runtime/i18n.svelte.js';
+import { i18n, setNativeLocale, tb } from '../runtime/i18n.svelte.js';
 import { nativeTexts } from './texts.js';
 import { format } from '../runtime/format.js';
 
@@ -162,6 +162,19 @@ getter('onLine', () => phone().online);
 // Intl (the server's shim, which the engines need) formats with the
 // phone's locale and zone when an app names none.
 setIntlDefaults({ locale: () => phone().locale || phone().languages[0] || 'en-US', timeZone: () => phone().timeZone || undefined });
+
+// setLocale from @ternkit/tern: Go makes the tag the app's language and
+// keeps it (navigator.languages, Intl's default, Accept-Language), and the
+// host makes the system's sheets follow it. Tern's own texts follow at once.
+setNativeLocale(async (locale) => {
+	const next = JSON.parse(String(host('language', locale))) as Env;
+	Object.freeze(next.languages);
+	env = next;
+	const a = await ask('locale.set', { locale: locale ? next.languages[0] : '' });
+	if (a.error && a.error !== 'NotSupportedError') console.error(`setLocale: ${a.message ?? a.error}`);
+	fileTexts();
+	return next.languages;
+});
 
 // matchMedia, evaluated by Go with the phone's screen, dark mode and
 // reduced motion. Lists with listeners hear changes (dark mode).
@@ -542,6 +555,83 @@ async function share(d: ShareData): Promise<void> {
 		if (a.error) throw failure(a);
 	} finally {
 		sharing = false;
+	}
+}
+
+// Opening a file: @ternkit/tern/device's openFile, and <a download>.
+// The file goes to disk as for a share, then the host previews it
+// (Quick Look on iOS) or hands it to the app that opens its type
+// (ACTION_VIEW on Android).
+
+/** OpenFileOptions name the file and its type: the preview shows the name, and the type picks the app. */
+export interface OpenFileOptions {
+	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else "file". */
+	name?: string;
+	/** Its MIME type. Default: the Blob's, else the response's Content-Type. */
+	type?: string;
+}
+
+let opening = false;
+
+/** source under another name, without reading a picked file into memory. */
+function onDisk(source: Blob, name: string, type: string): File {
+	if (!source._data && source._path) return pickedFile({ path: source._path, name, type, size: source.size });
+	return new File([source], name, { type });
+}
+
+/** A URL's last path segment, decoded: a file's name. */
+function urlName(u: string): string {
+	try {
+		const seg = new URL(u).pathname.split('/').filter(Boolean).pop() ?? '';
+		return decodeURIComponent(seg);
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * Shows a file in the system's preview, from which the user can share or
+ * save it (see @ternkit/tern/device's openFile). source is a Blob or File,
+ * or a URL, which is fetched as fetch does (with the app's cookies).
+ */
+export async function openFile(source: Blob | globalThis.Blob | string | URL, options: OpenFileOptions = {}): Promise<void> {
+	if (opening) throw domError('InvalidStateError', 'A file is already open');
+	opening = true;
+	try {
+		let file: File;
+		let name = options.name ? String(options.name) : '';
+		let type = options.type ? String(options.type) : '';
+		if (source instanceof Blob) {
+			name ||= source instanceof File ? source.name : '';
+			type ||= source.type;
+			file = source instanceof File && name === source.name ? source : onDisk(source, name || 'file', type);
+		} else {
+			const href = resolve(String(source));
+			name ||= urlName(href);
+			if (href.startsWith('data:')) {
+				// An object URL of a blob in memory.
+				const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
+				if (!m) throw new TypeError('openFile: a malformed data: URL');
+				type ||= m[1]!;
+				const bytes = m[2] ? fromBase64(m[3]!) : new TextEncoder().encode(decodeURIComponent(m[3]!));
+				file = new File([bytes], name || 'file', { type });
+			} else if (href.startsWith('file:')) {
+				// An object URL of a picked file.
+				const path = decodeURI(href.slice('file://'.length));
+				file = pickedFile({ path, name: name || 'file', type, size: 0 });
+			} else {
+				const r = await fetch(href);
+				if (!r.ok) throw domError('NetworkError', `openFile: ${href}: ${r.status}`);
+				const b = (await r.blob()) as unknown as Blob;
+				type ||= (b.type || r.headers.get('content-type') || '').split(';')[0]!.trim();
+				file = new File([b], name || 'file', { type });
+			}
+		}
+		const f = shareFile(file);
+		const a = await ask('file.open', { path: f.path, name: f.name, type: type || f.type });
+		if (a.error) throw failure(a);
+	} finally {
+		opening = false;
 	}
 }
 

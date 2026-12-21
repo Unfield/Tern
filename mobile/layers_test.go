@@ -244,3 +244,50 @@ func TestLayerScheme(t *testing.T) {
 		})
 	}
 }
+
+// TestFill: an element fixed at the viewport's bottom gives the host the
+// color it shows at its bottom edge, for the home indicator's area below
+// the viewport; it changes with it, and goes when the element is no
+// longer at the bottom.
+func TestFill(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	room := tr.el("div", "style", "position: fixed; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; background-color: black")
+	list := tr.el("div", "style", "flex: 1")
+	composer := tr.el("form", "style", "height: 50px; background-color: rgb(255, 0, 0)")
+	tr.insert(room, list, 0)
+	tr.insert(room, composer, 0)
+	tr.insert(body, room, 0)
+	a, p := buildApp(t, tr, body, false, 1e6)
+	fills := func(ps []Patch) []Patch {
+		var out []Patch
+		for _, p := range ps {
+			if p.Op == "fill" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if f := fills(p); len(f) != 1 || f[0].BG == nil || *f[0].BG != [4]float64{1, 0, 0, 1} {
+		t.Fatalf("fill %+v", f)
+	}
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return fills(a.update())
+	}
+	// The composer's color changes: so does the fill.
+	if f := step([]any{7, composer, "style", "height: 50px; background-color: rgb(0, 0, 255)"}); len(f) != 1 || *f[0].BG != [4]float64{0, 0, 1, 1} {
+		t.Fatalf("after a change: %+v", f)
+	}
+	// Not at the bottom: no fill.
+	if f := step([]any{7, room, "style", "position: fixed; left: 0; right: 0; top: 0; height: 100px; background-color: black"}); len(f) != 1 || f[0].BG != nil {
+		t.Fatalf("not at the bottom: %+v", f)
+	}
+}

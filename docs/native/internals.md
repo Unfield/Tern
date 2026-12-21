@@ -10,7 +10,7 @@ This page is for working on Tern Native itself, or for debugging an app at the l
 | `packages/tern/src/device/` | `@ternkit/tern/device` as the browser sees it: `haptics`, `pan`, `notifications`, `pushManager`, `nativeModule`, `secureStorage`, and the types of the native-only events. |
 | `internal/native/`, `native/js/` | Tern's JS→Go compiler and the runtime its output runs on; the same pair renders Tern's web pages on the server. Conformance tests against Node are in `internal/native/testdata/conformance/`. |
 | `internal/layout/` | The CSS layout engine: cascade, box tree, block, inline, flex, grid and table layout, positioning, SVG shapes, and the incremental layout (`live.go`) that `mobile` uses. `pdf` uses the same package for pages. |
-| `mobile/` | The Go side of an app: `App` (operations, element tree, layout, views, screens, events, `app.go`, `views.go`), the navigation chrome (`chrome.go`), controls (`controls.go`), gestures (`gestures.go`), the top layer (`layers.go`), accessibility and live regions (`a11y.go`, `live.go`), the host function behind `fetch` and timers (`runtime.go`), page data and the page cache (`pagedata.go`), device requests and storage (`device.go`), native modules' calls (`modules.go`), notifications and Android's Web Push keys (`notify.go`), the cookie jar and image cookies (`cookies.go`), the keyboard and scrolling and measuring from script (`scroll.go`), `<iframe>` web views and their messages (`frames.go`), resize and intersection observers (`observe.go`), `:active` and `:focus` (`states.go`), text fields' keyboard hints (`keyboard.go`), deep links (`links.go`), memory tuning (`memory.go`), crash reports (`crash.go`), the app's log (`log.go`), and `Bridge` (`bridge.go`), the string-and-number API gomobile binds. |
+| `mobile/` | The Go side of an app: `App` (operations, element tree, layout, views, screens, events, `app.go`, `views.go`), the navigation chrome (`chrome.go`), controls (`controls.go`), gestures (`gestures.go`), the top layer (`layers.go`), accessibility and live regions (`a11y.go`, `live.go`), the host function behind `fetch` and timers (`runtime.go`), page data and the page cache (`pagedata.go`), device requests and storage (`device.go`), the app's own language (`language.go`), native modules' calls (`modules.go`), notifications and Android's Web Push keys (`notify.go`), the cookie jar and image cookies (`cookies.go`), the keyboard and scrolling and measuring from script (`scroll.go`), `<iframe>` web views and their messages (`frames.go`), resize and intersection observers (`observe.go`), `:active` and `:focus` (`states.go`), text fields' keyboard hints (`keyboard.go`), deep links (`links.go`), memory tuning (`memory.go`), crash reports (`crash.go`), the app's log (`log.go`), and `Bridge` (`bridge.go`), the string-and-number API gomobile binds. |
 | `mobile/module/` | The native module API: `Module`, `Setup`, `Ctx` and the registry. Standard library only. |
 | `mobile/modules/` | Tern's own native modules: `securestorage` (Go, `ios/` Swift, `android/` Java). |
 | `mobile/dev/` | Development: the QuickJS engine, the dev protocol's client and the dev host's Go side. |
@@ -73,7 +73,7 @@ The host holds a `Bridge` (`mobile/bridge.go`), whose methods take and return st
 | `SetDark`, `Resize` | The appearance or the viewport changed. |
 | `SetSafeArea(top, right, bottom, left)` | How far the status bar and a transparent navigation bar reach into the page, for `env(safe-area-inset-*)`. |
 | `SetStatusBar(top)` | The status bar's height, for `env(safe-area-inset-top)` on a screen whose navigation bar is hidden. |
-| `Keyboard(h)` | The keyboard covers the bottom `h` points of the page (0: it closed): Go lays the page out above it and scrolls the focused field into view. |
+| `Keyboard(h)` | The keyboard covers the bottom `h` points of the page (0: it closed), measured from the viewport's bottom (the tab bar's top, or the bottom safe area's): Go lays the page out above it and scrolls the focused field into view. |
 | `OpenURL(url)` | A link opened the app (its scheme, a universal link or an App Link); before `Start`, it is kept until the app mounts. |
 | `ImageCookies(url)` | The `Cookie` header for an image request: the jar's cookies for the URL if it is on the app's server, else empty. The hosts ask on every request and every redirect hop. |
 | `Answer(id, json)`, `Emit(module, event, json)` | A device API or module glue answered a request, or a module's glue sent an event. |
@@ -145,6 +145,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `move` | Puts view `k` above sibling `after` in `p`. |
 | `shift` | Moves `p`'s children `from` through `to` by `dx`, `dy`: a deleted row moves the rows below it in one patch. |
 | `page` | The page's content size and background, and `n`, the node a pull to refresh of the page fires on. |
+| `fill` | The color the host paints the screen below the viewport with (the home indicator's area, under the tab bar): what an element fixed at the viewport's bottom, such as a composer, shows at its bottom edge. No `bg`: none. |
 | `reset` | Removes every screen and view: a reload in the dev host, after which the app opens its screens again. |
 | `offset` | Scrolls a scroll view, or the page, to `dx`, `dy`: after a reload, from script, or for the keyboard. Type `smooth` animates. |
 | `screen` | Opens screen `s` for `url`, pushed on tab `tab`'s stack. |
@@ -155,7 +156,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `tabs`, `tab` | Shows the tab bar; shows a tab. |
 | `scheme` | The app is laid out light or dark now; the bars and controls follow. |
 | `look` | The app's appearance (type `system`, `dark` or `light`) and tint (title, `#rrggbbaa` or empty), from `mobile.appearance` and `mobile.tint`. |
-| `navbar` | Screen `s`'s navigation bar: type empty (visible), `hidden` or `transparent`. |
+| `navbar` | Screen `s`'s navigation bar: type empty (visible), `inline` (a small title), `hidden` or `transparent`. |
 | `post` | Delivers `arg`, a message as JSON (`{data, origin}`), to web view `k`'s page if its origin is `title` (or `title` is `*`): `iframe.contentWindow.postMessage`, renderer operation 27. The page's `window.parent.postMessage` comes back as the event `tern:message` on the iframe, with `{data, origin, target}`. |
 | `focus` | Gives a text field the keyboard, or with type `a11y` moves only the screen reader's focus. |
 | `select` | Selects text field `k`'s text: `arg` is `start end` in UTF-16 offsets, end −1 for its end. |

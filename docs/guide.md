@@ -1563,7 +1563,7 @@ return nil, kit.Fail(400, Invalid{Error: ctx.T("login.invalid", map[string]any{"
 
 `ctx.SetLocale` overrides the locale for the rest of the request.
 
-**Switching languages.** `setLocale('de')` stores the choice in the `locale` cookie and reloads the page's data without a full page load. `i18n.locale` and `i18n.locales` list the current and available locales for a switcher. If the locale is in the URL instead, link to the other URL.
+**Switching languages.** `setLocale('de')` stores the choice in the `locale` cookie and reloads the page's data without a full page load; `setLocale('')` forgets it. `i18n.locale` and `i18n.locales` list the current and available locales for a switcher. If the locale is in the URL instead, link to the other URL. In a Tern Native app `setLocale` makes the language the app's own, also for `Intl` and the system's views: see [The app's language](native/device-apis.md#the-apps-language).
 
 **Tern's own texts.** Tern UI's labels ("Show password", "Next page", …), the validation messages of `kit.FormAction` and `validate()`, the [accounts](accounts.md) emails and the [admin](admin.md) are messages too, under keys that start with `tern.`. English and German are built in: with a `de.json` (or `de-AT.json`, any `de-*`), every `tern.` text is German without copying anything. Your locale files can still translate or reword any of them, and their entries always win:
 

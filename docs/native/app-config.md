@@ -83,7 +83,8 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `dir` | The app's direction: `ltr` (the default), `rtl`, or `auto`, right to left when the phone's first language is written right to left (Arabic, Hebrew, Persian, Urdu and others). Every screen's `<html>` gets `dir="rtl"`, and the host mirrors its bars. See [Right to left](styling.md#right-to-left). |
 | `appearance` | `system` (the default) follows the phone's light or dark setting; `dark` or `light` keeps the app in that one whatever the phone says. The bars, the status bar, alerts, sheets, menus and the controls take it, and `prefers-color-scheme` in the app's CSS always answers it. See [Dark mode](styling.md#dark-mode). |
 | `tint` | The app's accent color, a CSS hex color (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), such as `#8b7cff`: bar buttons, the back arrow, the selected tab, and the accent of the system's controls: switches (on iOS too, where a `UISwitch` is green unless told), sliders, checkboxes and radio buttons, the date and time pickers, the text fields' cursor, selection and handles, alerts' and dialogs' buttons, and Android's menus. iOS 26 draws a menu's checkmark and the date picker's selected day in the label color, whatever the tint. Default: the platform's (blue on iOS, the host's accent on Android). |
-| `navbar` | An app with pages only: the navigation bar's default for every screen, `visible` (the default), `hidden` or `transparent`. A screen changes it with `data-native-navbar`. See [The navigation bar](navigation.md#the-navigation-bar). |
+| `navbar` | An app with pages only: the navigation bar's default for every screen, `visible` (the default), `inline` (a small title, also on a stack's first screen), `hidden` (the page draws its own header) or `transparent`. A screen changes it with `data-native-navbar`. See [The navigation bar](navigation.md#the-navigation-bar). |
+| `locales` | The languages the app is in, as BCP 47 tags such as `["de", "en", "pt-BR"]`. Default: the locales of `src/locales`. See [Languages](#languages). |
 | `tabs` | An app with pages only: a tab bar, as a list of `{ "path", "title", "icon" }`. See [Tabs](navigation.md#tabs). |
 | `offlineBanner` | An app with pages only: `false` leaves out the banner a screen shows when its data came from the cache because the server couldn't be reached. Default: `true`. See [When the server can't be reached](data.md#when-the-server-cant-be-reached). |
 | `crashReports` | A path on the app's server, such as `/native/crashes`: every start posts the reports of earlier crashes there as JSON, and removes those the server took. Default: none; the app reads them with `crashes.pending()`. See [Crash reports](device-apis.md#crash-reports). |
@@ -111,6 +112,21 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `android.fcm` | Push through Firebase Cloud Messaging, besides UnifiedPush: the path of the Firebase app's `google-services.json` (relative to the app, also as `{"googleServices": path}`), or its values `{"projectId", "appId", "apiKey", "senderId"}`. The file must list the app's application ID. Needs `push`. The first build with it downloads the Firebase libraries into Tern's cache. Release builds only: the dev host has no Firebase. See [Android: FCM or UnifiedPush](notifications.md#android-fcm-or-unifiedpush). |
 
 Android's application ID is `bundleId` with `-` replaced by `_`, since Java package names don't allow hyphens. A bundle ID whose parts start with a digit, such as `com.example.2do`, isn't a valid application ID; the build then asks for `android.applicationId`.
+
+## Languages
+
+iOS and Android need to know which languages an app is in. Without that, iOS takes the app for English only: the system's views inside it (the text menu's Copy, Paste and AutoFill, the camera, alerts' default buttons) are in English on a German phone, and the Settings app offers no language for it.
+
+The build lists the app's languages: the locales of `src/locales` (see [Translations](../guide.md#translations)), or `mobile.locales` for an app that translates its texts another way:
+
+```json
+{ "mobile": { "locales": ["de", "en"] } }
+```
+
+- **iOS.** `CFBundleLocalizations` in Info.plist, and an `.lproj` folder for each language with the app's name in `InfoPlist.strings`: iOS counts an app's languages by these folders. `CFBundleDevelopmentRegion`, the language iOS falls back to, is `i18n.defaultLocale` in tern.json, else `src/locales`' default (`en` if it has one), else the first of `mobile.locales`.
+- **Android.** `res/xml/locales_config.xml`, which the manifest names as `android:localeConfig`: Android 13 and later offer the languages in the app's language setting.
+
+The dev host serves every app, so it lists none. The app can also choose its language itself, such as its user's account's: see [The app's language](device-apis.md#the-apps-language).
 
 ## The app's server
 

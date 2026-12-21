@@ -140,7 +140,9 @@ Every element that is laid out as a box (a block, a flex or grid item, a table c
 
 ### Block, inline and tables
 
-Block and inline layout, line breaking, `text-align` (including `justify`), `text-indent`, `vertical-align`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `letter-spacing`, `text-transform`, `text-decoration`, lists (`list-style-type`, `list-style-position`, `<ol>` numbering), and table layout with `border-collapse` and `border-spacing`.
+Block and inline layout, line breaking, `text-align` (including `justify`), `text-indent`, `vertical-align`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `letter-spacing`, `text-transform`, `text-decoration`, `overflow-wrap` and `word-break`, lists (`list-style-type`, `list-style-position`, `<ol>` numbering), and table layout with `border-collapse` and `border-spacing`.
+
+Long words: a word wider than its line breaks between letters, whatever `overflow-wrap` says, so text never runs out of its box. `overflow-wrap: anywhere` and `word-break: break-all` (or `break-word`) also make a word as narrow as a letter for sizing, as in a browser: a flex item with a long link (a chat bubble) shrinks to its row instead of widening it, and a scroll view doesn't scroll sideways. With `overflow-wrap: break-word` or `normal`, the word's width stays the item's smallest, so give the item `min-width: 0`. `word-break: break-all` doesn't yet fill lines letter by letter, and `keep-all` is `normal`.
 
 Truncating text: `text-overflow: ellipsis` on a block whose `overflow` isn't `visible` ends a line that doesn't fit with "…" (with `white-space: nowrap`, the one line). `-webkit-line-clamp` (or `line-clamp`) with `display: -webkit-box` keeps that many lines and ends the last with "…". Go does this in layout, so both platforms truncate at the same character.
 
@@ -358,7 +360,7 @@ What the layout engine doesn't do yet in an app. Unsupported properties are skip
 - **Grid:** subgrid, masonry and named lines.
 - **Flexbox:** `order`.
 - **Boxes:** background images, repeating and conic gradients, more than one gradient, `inset` shadows, outline styles other than solid, `filter`, `backdrop-filter`, `clip-path`, `mask`, `object-position`.
-- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `word-break`, `overflow-wrap`, `text-shadow`, `font-variant`, `hyphens`, and writing modes. Right to left: tables keep their columns left to right, a horizontal scroll view starts at its left, absolutely positioned elements without `left` or `right` are placed from the left, and `float` is physical (see [Right to left](#right-to-left)).
+- **Text:** `@font-face` fonts that aren't bundled TrueType files (remote URLs, WOFF, WOFF2, CFF outlines), `unicode-range`, `text-overflow` other than `ellipsis` (a string), `text-shadow`, `font-variant`, `hyphens`, and writing modes. Right to left: tables keep their columns left to right, a horizontal scroll view starts at its left, absolutely positioned elements without `left` or `right` are placed from the left, and `float` is physical (see [Right to left](#right-to-left)).
 - **SVG:** patterns, clip paths, masks, markers, dashes, filters, `textPath` and per-character text positions, gradient strokes and `gradientTransform`.
 - **Conditions:** `@supports` and `@container` conditions aren't checked (their rules always apply).
 - **Measuring from script:** `getComputedStyle()` returns the element's inline style, bindings of the window and media such as `bind:scrollY` are dropped (size bindings such as `bind:clientWidth` work), and `MutationObserver` never calls back. Sizes and positions themselves work: see [Measuring and scrolling](how-it-works.md#measuring-and-scrolling).

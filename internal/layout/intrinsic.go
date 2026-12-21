@@ -100,6 +100,15 @@ func (l *layouter) inlineIntrinsic(b *box) (minW, maxW float64) {
 			if p.kind == pSpace && start && collapsible(p.st) {
 				continue
 			}
+			if p.kind == pText && (p.st.anywhere || p.st.breakAll) && wraps(p.st) {
+				// It may break after every letter: only the widest one
+				// (with what comes before it) can't be narrower.
+				minW = math.Max(minW, chunk-trail+l.widestLetter(p))
+				chunk, trail = 0, 0
+				lineW += w
+				start = false
+				continue
+			}
 			chunk += w
 		}
 		if p.kind == pSpace {
@@ -127,6 +136,16 @@ func (st *style) clampIntrinsic(w float64) float64 {
 	}
 	if !st.minWidth.isAuto() && st.minWidth.u != uPct {
 		w = math.Max(w, st.minWidth.of(0)+frame)
+	}
+	return w
+}
+
+// widestLetter returns the width of p's widest letter.
+func (l *layouter) widestLetter(p piece) float64 {
+	f := l.face(p.st)
+	var w float64
+	for _, r := range p.text {
+		w = math.Max(w, l.d.Fonts.width(f, p.st.fontSize, string(r))+p.st.letterSpacing)
 	}
 	return w
 }

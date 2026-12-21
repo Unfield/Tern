@@ -5,6 +5,7 @@ import type { CrashReport, Crashes, Haptics, ImpactStyle, NotificationType } fro
 import type { AuthSession, AuthSessionOptions, Biometrics, QRScanAvailability, QRScanModule, ScanQROptions, SecureStorage } from '../device/modules.js';
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
+import { openFile as open, type OpenFileOptions } from './webapis.js';
 
 export { pan } from '../device/pan.js';
 export type { PanEvent, PanHandler } from '../device/pan.js';
@@ -106,6 +107,20 @@ export function scanQR(options?: ScanQROptions): Promise<string | null> {
  */
 export function scanQRAvailability(): Promise<QRScanAvailability> {
 	return nativeModule<QRScanModule>('qrscanner').availability();
+}
+
+export type { OpenFileOptions } from './webapis.js';
+
+/**
+ * Shows a file in the system's preview: Quick Look on iOS, where the
+ * user can share, print or save it to Files (the share sheet for a type
+ * Quick Look can't show); on Android the app that opens its type, or the
+ * share sheet when there is none. source is a Blob or File, or a URL the
+ * app fetches as fetch does, with its cookies. In a browser it downloads
+ * the file (see @ternkit/tern/device).
+ */
+export function openFile(source: Blob | string | URL, options?: OpenFileOptions): Promise<void> {
+	return open(source, options);
 }
 
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */

@@ -191,6 +191,9 @@ type View struct {
 //	       Type is how it scrolls: "" when it is taller than the screen,
 //	       bouncing; none without bouncing; contain as ""; hidden not
 //	       at all (overflow-y: hidden on <html> or <body>)
+//	fill   the color BG to paint the screen below the viewport with (the
+//	       home indicator's area): what an element fixed at the
+//	       viewport's bottom shows at its bottom edge; no BG: none
 //	reset  remove every screen and view (a reload)
 //	offset scroll scroll view K (or the page, K "") to DX, DY
 //	screen open screen S, for URL, on top of the others
@@ -209,8 +212,9 @@ type View struct {
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
-//	navbar screen S's navigation bar is Type: "" (with its title), hidden
-//	       or transparent (no background or title, the page under it)
+//	navbar screen S's navigation bar is Type: "" (with its title), inline
+//	       (a small title, never a large one), hidden or transparent (no
+//	       background or title, the page under it)
 //	tabbar screen S hides the tab bar (Type hidden) or not ("")
 //	refreshed  the refresh that fired on node N is done: the host ends
 //	       its spinner
@@ -305,6 +309,8 @@ type views struct {
 	// fixed the elements with position: fixed, which are layers too.
 	layers map[int]*layer
 	fixed  map[*html.Node]bool
+	// fill is the color below the viewport the host was told (syncFill).
+	fill [4]float64
 	// layered is the layout the layers were last synced with, layeredN
 	// the scroll count then, and scrollN the scrolls so far.
 	layered           *layout.Frame

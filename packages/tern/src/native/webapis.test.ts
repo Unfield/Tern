@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Svelte's renderer needs the svelte-custom-renderer condition, which a
 // test of the nodes doesn't: the renderer is its options here.
 vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
+const invalidated = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../runtime/router.svelte.js', () => ({ invalidateAll: async () => void invalidated.n++ }));
 import { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
 import { FormData as NFormData, fetch as nfetch } from './web.js';
-import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, fileTexts, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
+import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, openFile, fileTexts, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
 import { passkeysSupported, toBase64url } from '../runtime/passkeys.js';
-import { configureI18n, useLocaleSync } from '../runtime/i18n.svelte.js';
+import { configureI18n, i18n, setLocale, useLocaleSync } from '../runtime/i18n.svelte.js';
 
 // A fake host: what package mobile answers through __tern_host.
 const store = new Map<string, string>();
@@ -45,6 +47,12 @@ const calls: unknown[][] = [];
 		}
 		case 'http':
 			return undefined;
+		case 'language': {
+			// Go's answer: the app's language first, Intl's locale with the phone's region.
+			const tag = String(args[0]);
+			const phone = ['de-DE', 'en-US'];
+			return JSON.stringify({ languages: tag ? [tag, ...phone.filter((l) => l !== tag)] : phone, online: true, passkeys: true, locale: tag ? `${tag}-DE` : 'de-DE' });
+		}
 	}
 	return undefined;
 };
@@ -197,6 +205,43 @@ describe('native web APIs', () => {
 		settleDevice(sid, JSON.stringify({ value: null }));
 		await expect(s).resolves.toBeUndefined();
 		await expect(g.navigator.share({ files: [{ name: 'x' }] as unknown as File[] })).rejects.toMatchObject({ name: 'NotAllowedError' });
+	});
+
+	it('opens files: written to disk as for a share, then file.open', async () => {
+		calls.length = 0;
+		// A file made in memory, under another name.
+		const o = openFile(new NFile(['a,b\n'], 'x.csv', { type: 'text/csv' }) as unknown as Blob, { name: 'teams.csv' });
+		await settle();
+		expect(calls.filter((c) => c[0] === 'file')).toEqual([['file', 'share', 'teams.csv', '', toBase64(new TextEncoder().encode('a,b\n'))]]);
+		const [[id, api, args]] = requests();
+		expect([api, JSON.parse(args)]).toEqual(['file.open', { path: '/shared/teams.csv', name: 'teams.csv', type: 'text/csv' }]);
+		// One at a time.
+		await expect(openFile(new NBlob(['x']) as unknown as Blob)).rejects.toMatchObject({ name: 'InvalidStateError' });
+		settleDevice(id, JSON.stringify({ value: null }));
+		await expect(o).resolves.toBeUndefined();
+
+		// A picked file is copied by Go, not read into memory; its object URL works too.
+		const picked = pickedFile({ path: '/cache/tern-files/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 1234 });
+		for (const src of [picked, createObjectURL(picked)]) {
+			calls.length = 0;
+			const p = openFile(src as unknown as Blob);
+			await settle();
+			expect(calls.filter((c) => c[0] === 'file')).toEqual([['file', 'share', 'IMG_1.jpg', '/cache/tern-files/IMG_1.jpg', '']]);
+			const [[pid, , pargs]] = requests();
+			expect(JSON.parse(pargs)).toMatchObject({ path: '/shared/IMG_1.jpg', name: 'IMG_1.jpg' });
+			settleDevice(pid, JSON.stringify({ value: null }));
+			await p;
+		}
+
+		// A blob's data: URL, with a name; the host's error rejects.
+		calls.length = 0;
+		const d = openFile(createObjectURL(new NBlob(['%PDF'], { type: 'application/pdf' })), { name: 'a.pdf' });
+		await settle();
+		expect(calls.filter((c) => c[0] === 'file')).toEqual([['file', 'share', 'a.pdf', '', toBase64(new TextEncoder().encode('%PDF'))]]);
+		const [[did, , dargs]] = requests();
+		expect(JSON.parse(dargs).type).toBe('application/pdf');
+		settleDevice(did, JSON.stringify({ error: 'NotSupportedError', message: 'No app opens this file' }));
+		await expect(d).rejects.toMatchObject({ name: 'NotSupportedError' });
 	});
 
 	it('keeps localStorage through the host', () => {
@@ -434,6 +479,35 @@ describe('window', () => {
 	});
 });
 
+describe('setLocale', () => {
+	it("makes a language the app's: navigator, Tern's texts, the host's sheets, then the phone's again", async () => {
+		drain();
+		const before = invalidated.n;
+		const done = setLocale('en');
+		await settle();
+		expect(calls).toContainEqual(['language', 'en']);
+		expect(g.navigator.language).toBe('en');
+		expect(g.navigator.languages).toEqual(['en', 'de-DE', 'en-US']);
+		const [[id, api, arg]] = requests();
+		expect(api).toBe('locale.set');
+		expect(JSON.parse(arg)).toEqual({ locale: 'en' });
+		settleDevice(id, JSON.stringify({ value: null }));
+		await done;
+		expect(nativeText('tern.native.file.cancel')).toBe('Cancel');
+		expect(invalidated.n).toBe(before + 1);
+
+		const back = setLocale('');
+		await settle();
+		const [[id2, , arg2]] = requests();
+		expect(JSON.parse(arg2)).toEqual({ locale: '' });
+		settleDevice(id2, JSON.stringify({ error: 'NotSupportedError', message: 'old host' }));
+		await back;
+		expect(g.navigator.language).toBe('de-DE');
+		expect(nativeText('tern.native.file.cancel')).toBe('Abbrechen');
+	});
+
+});
+
 // Last: it leaves a locale set.
 describe('nativeText', () => {
 	it("follows the phone's languages without src/locales, the app's locale with them", () => {
@@ -443,6 +517,27 @@ describe('nativeText', () => {
 		expect(nativeText('tern.native.file.files')).toBe('Choose File');
 		useLocaleSync('fr');
 		expect(nativeText('tern.native.file.files')).toBe('Choisir un fichier');
+		configureI18n(null);
+	});
+});
+
+// After nativeText's, as it leaves a locale set too.
+describe('setLocale with src/locales', () => {
+	it('switches src/locales at once, to the closest locale the app has', async () => {
+		configureI18n({ defaultLocale: 'en', locales: ['en', 'de'], messages: { en: { hi: 'Hello' }, de: { hi: 'Hallo' } } });
+		useLocaleSync('de');
+		const done = setLocale('en-GB');
+		await settle();
+		const [[id]] = requests();
+		settleDevice(id, JSON.stringify({ value: null }));
+		await done;
+		expect(i18n.locale).toBe('en');
+		const back = setLocale('');
+		await settle();
+		const [[id2]] = requests();
+		settleDevice(id2, JSON.stringify({ value: null }));
+		await back;
+		expect(i18n.locale).toBe('de');
 		configureI18n(null);
 	});
 });

@@ -93,7 +93,7 @@ func TestBarItems(t *testing.T) {
 	who := tr.el("span")
 	tr.insert(who, tr.text("Ada"), 0)
 	form := tr.el("form")
-	out := tr.el("button", "type", "submit")
+	out := tr.el("button", "type", "submit", "data-native-role", "destructive")
 	tr.insert(out, tr.text("Sign out"), 0)
 	tr.insert(form, out, 0)
 	for _, n := range []int{admin, who, form} {
@@ -124,7 +124,7 @@ func TestBarItems(t *testing.T) {
 	}
 	m := got[0]
 	if m.Text != "Ada" || m.Icon != "person.crop.circle" || len(m.Items) != 2 ||
-		m.Items[0].Node != admin || m.Items[0].Text != "Admin" || m.Items[1].Node != out || m.Items[1].Text != "Sign out" {
+		m.Items[0].Node != admin || m.Items[0].Text != "Admin" || m.Items[1].Node != out || m.Items[1].Text != "Sign out" || m.Items[0].Bad || !m.Items[1].Bad {
 		t.Errorf("menu %+v", m)
 	}
 	if got[1].Node != add || got[1].Text != "Add" || got[1].Icon != "plus" || got[1].Lead {
@@ -511,6 +511,54 @@ func TestNavbarDefault(t *testing.T) {
 	}
 	if ps := patchesOf(a.update(), "navbar"); len(ps) != 1 || ps[0].S != 2 || ps[0].Type != "transparent" {
 		t.Fatalf("after the inner one went: %+v", ps)
+	}
+}
+
+// TestNavbarInline: data-native-navbar="inline", or mobile.navbar
+// "inline", gives a stack's first screen a bar with a small title: its
+// <title>, as a pushed screen's, while its first <h1> stays in the page.
+func TestNavbarInline(t *testing.T) {
+	for _, app := range []string{"", "inline"} {
+		a, err := build(Options{CSS: testCSS, Width: 390, Height: 600, AppName: "Shelf", Navbar: app})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := newTree()
+		body := tr.el("body")
+		th := tr.el("tern-head")
+		tt := tr.el("title")
+		tr.insert(tt, tr.text("Chats · Shelf"), 0)
+		tr.insert(th, tt, 0)
+		tr.insert(body, th, 0)
+		root := tr.el("div")
+		if app == "" {
+			root = tr.el("div", "data-native-navbar", "inline")
+		}
+		h1 := tr.el("h1")
+		tr.insert(h1, tr.text("Chats header"), 0)
+		tr.insert(root, h1, 0)
+		tr.insert(body, root, 0)
+		tr.op(11, 1, body, "http://x/")
+		p, err := a.mount(0, parsed(t, tr.ops))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps := patchesOf(p, "navbar"); len(ps) != 1 || ps[0].S != 1 || ps[0].Type != "inline" {
+			t.Fatalf("navbar %q: navbar patches %+v", app, ps)
+		}
+		if _, ok := attr(a.nodes[h1], "data-tern-title"); ok {
+			t.Fatalf("navbar %q: the <h1> became a large title", app)
+		}
+		if ts := patchesOf(p, "title"); len(ts) != 1 || ts[0].Title != "Chats" {
+			t.Fatalf("navbar %q: title patches %+v", app, ts)
+		}
+		if a.ScreenNavbar(1) != "inline" {
+			t.Fatalf("navbar %q: ScreenNavbar %q", app, a.ScreenNavbar(1))
+		}
+		// The page starts below the bar: no safe area inset.
+		if sa := a.safeArea(a.ScreenNavbar(1)); sa != [4]float64{} {
+			t.Fatalf("navbar %q: safe area %v", app, sa)
+		}
 	}
 }
 

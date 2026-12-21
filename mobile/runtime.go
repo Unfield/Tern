@@ -393,6 +393,13 @@ func (r *runtime) request(in httpRequest) error {
 	for _, h := range in.Headers {
 		req.Header.Add(h[0], h[1])
 	}
+	// As a browser does: the app's language and the phone's, unless the
+	// app set the header.
+	if req.Header.Get("Accept-Language") == "" {
+		if al := acceptLanguage(r.env.langs()); al != "" {
+			req.Header.Set("Accept-Language", al)
+		}
+	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

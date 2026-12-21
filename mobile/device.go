@@ -111,8 +111,11 @@ type env struct {
 	mu        sync.Mutex
 	languages []string
 	locale    string
-	offline   bool
-	reduced   bool
+	// app is the app's own language (setLocale, language.go), "" for
+	// the phone's.
+	app     string
+	offline bool
+	reduced bool
 	// notifications is Notification.permission (notify.go).
 	notifications string
 	// passkeys: the host can make and use passkeys (navigator.credentials).
@@ -143,7 +146,8 @@ func (e *env) json() string {
 		if len(e.languages) > 0 {
 			langs = e.languages
 		}
-		online, passkeys, locale = !e.offline, e.passkeys, e.locale
+		langs = withFirst(e.app, langs)
+		online, passkeys, locale = !e.offline, e.passkeys, appLocale(e.app, e.locale)
 		e.mu.Unlock()
 	}
 	m := map[string]any{"languages": langs, "online": online, "passkeys": passkeys}
@@ -170,6 +174,8 @@ func (e *env) json() string {
 //	                                  written, under name; returns its path
 //	"env"                             {"languages": [...], "online": bool, "passkeys": bool,
 //	                                  "locale": tag, "timeZone": IANA name}
+//	"language", tag                   makes tag the app's language ("" the
+//	                                  phone's, language.go); returns "env"'s
 //	"media", query                    whether a media query matches
 //	"notify", "permission"            Notification.permission (notify.go)
 //	"crash", "list"                   the pending crash reports, as JSON (crash.go)
@@ -214,6 +220,12 @@ func (r *runtime) deviceCall(kind string, args []any) (any, bool, error) {
 		v, err := r.readFile(op, path)
 		return v, true, err
 	case "env":
+		return r.env.json(), true, nil
+	case "language":
+		tag, _ := arg(args, 1).(string)
+		if err := r.setAppLanguage(tag); err != nil {
+			return nil, true, err
+		}
 		return r.env.json(), true, nil
 	case "media":
 		q, _ := arg(args, 1).(string)

@@ -86,7 +86,7 @@ final class TabSpec {
 final class BarSpec {
     int n;
     String s, i;
-    boolean lead, off;
+    boolean lead, off, bad;
     List<BarSpec> items;
 }
 
@@ -310,6 +310,7 @@ final class Patch {
                     case "i": b.i = r.nextString(); key.append(b.i); break;
                     case "lead": b.lead = r.nextBoolean(); key.append(b.lead); break;
                     case "off": b.off = r.nextBoolean(); key.append(b.off); break;
+                    case "bad": b.bad = r.nextBoolean(); key.append(b.bad); break;
                     case "items": b.items = bar(r, key); break;
                     default: r.skipValue();
                 }

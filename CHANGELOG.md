@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `HoverCard` opens on a tap on touch screens and in Tern Native, where it didn't open at all: as a popover next to the trigger, and as a bottom sheet on narrow screens. The tap doesn't follow a link trigger. A card that doesn't fit above or below its trigger goes on the side with more room and scrolls, rather than covering the trigger. The trigger's props now include `onclick` and `onpointerdown`: spread them after the trigger's own handlers.
 
+### Fixed
+
+- `ChatThread`'s "Latest messages" button has a smaller shadow, which the thread's frame no longer cuts off at the bottom.
+
 ## [1.53.1] - 2026-12-21
 
 ### Added

@@ -1223,7 +1223,8 @@
 		background: var(--tern-accent);
 		border: 0;
 		border-radius: 999px;
-		box-shadow: var(--tern-shadow-lg);
+		/* Within the 0.75rem under it: the thread's frame would cut off a larger one. */
+		box-shadow: 0 4px 12px -4px oklch(0 0 0 / 0.3), var(--tern-shadow);
 		cursor: pointer;
 	}
 	.jump.quiet {

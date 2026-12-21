@@ -169,7 +169,8 @@
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
 	}
-	section :global(.people-chat) {
-		height: 22rem;
+	/* Shorter than the thread, so it scrolls on every platform. */
+	section :global(.tern-chat.people-chat) {
+		height: 16rem;
 	}
 </style>

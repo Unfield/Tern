@@ -47,7 +47,7 @@ import (
 //	                                  the share sheet; AbortError if dismissed.
 //	                                  files are [{path, name, type}], written
 //	                                  by "file", "share" (below)
-//	file.pick  {accept, multiple, capture}
+//	file.pick  {accept, multiple, capture, labels}
 //	                                  {"value": [{path, name, type, size, lastModified}]};
 //	                                  [] when the user cancels
 //	passkey.create  PublicKeyCredentialCreationOptionsJSON

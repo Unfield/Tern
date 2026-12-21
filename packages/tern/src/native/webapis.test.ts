@@ -6,8 +6,9 @@ vi.mock('svelte/renderer', () => ({ createRenderer: (o: unknown) => o }));
 import { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
 import { FormData as NFormData, fetch as nfetch } from './web.js';
-import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, mediaChanged, requestJSON, setOnline, settleDevice } from './webapis.js';
+import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
 import { passkeysSupported, toBase64url } from '../runtime/passkeys.js';
+import { configureI18n, useLocaleSync } from '../runtime/i18n.svelte.js';
 
 // A fake host: what package mobile answers through __tern_host.
 const store = new Map<string, string>();
@@ -257,7 +258,13 @@ describe('native web APIs', () => {
 		dispatch(input.id, 'click');
 		const [[id, api, args]] = requests();
 		expect(api).toBe('file.pick');
-		expect(JSON.parse(args)).toEqual({ accept: 'image/*', multiple: false, capture: 'environment' });
+		// The menu's texts in the phone's language (de-DE): the app has no src/locales.
+		expect(JSON.parse(args)).toEqual({
+			accept: 'image/*',
+			multiple: false,
+			capture: 'environment',
+			labels: { library: 'Fotomediathek', camera: 'Foto aufnehmen', cameraVideo: 'Foto oder Video aufnehmen', files: 'Datei auswählen', cancel: 'Abbrechen' },
+		});
 		settleDevice(id, JSON.stringify({ value: [{ path: '/tmp/tern/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 4 }] }));
 		await settle();
 		expect(seen).toEqual(['change:1']);
@@ -306,7 +313,7 @@ describe('native web APIs', () => {
 		dispatch(span.id, 'click');
 		const [[, api, args]] = requests();
 		expect(api).toBe('file.pick');
-		expect(JSON.parse(args)).toEqual({ accept: '', multiple: true, capture: null });
+		expect(JSON.parse(args)).toMatchObject({ accept: '', multiple: true, capture: null });
 	});
 
 	it('makes blobs, files and data URLs; FileReader reads them', async () => {
@@ -409,5 +416,18 @@ describe('window', () => {
 		await expect(g.navigator.credentials.get({} as CredentialRequestOptions)).rejects.toMatchObject({ name: 'NotSupportedError' });
 		expect(creationJSON({ rp: { name: 'x' }, user: { id: bytes(1) }, challenge: bytes(2) }).rp).toHaveProperty('id');
 		expect(requestJSON({ challenge: bytes(2), allowCredentials: [{ type: 'public-key', id: bytes(7) }] }).allowCredentials).toEqual([{ type: 'public-key', id: 'Bw' }]);
+	});
+});
+
+// Last: it leaves a locale set.
+describe('nativeText', () => {
+	it("follows the phone's languages without src/locales, the app's locale with them", () => {
+		expect(nativeText('tern.native.file.files')).toBe('Datei auswählen');
+		configureI18n({ defaultLocale: 'en', locales: ['en', 'fr'], messages: { en: {}, fr: { tern: { native: { file: { files: 'Choisir un fichier' } } } } } });
+		useLocaleSync('en');
+		expect(nativeText('tern.native.file.files')).toBe('Choose File');
+		useLocaleSync('fr');
+		expect(nativeText('tern.native.file.files')).toBe('Choisir un fichier');
+		configureI18n(null);
 	});
 });

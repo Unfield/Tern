@@ -141,7 +141,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         case "passkey.create", "passkey.get": passkeys.handle(id, api, args)
         case "file.pick":
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
-                 capture: args["capture"] as? String)
+                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:])
         default:
             if api.hasPrefix("notify.") || api.hasPrefix("push.") {
                 // Notifications and push (TernNotifications.swift).
@@ -380,7 +380,11 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         return out
     }
 
-    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?) {
+    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String]) {
+        // The menu's texts come from Tern's i18n (tern.native.file.*); else UIKit's own.
+        let label = { (key: String, english: String) -> String in
+            labels[key] ?? Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
+        }
         guard let top = presenter() else { return answer(id, ["value": []]) }
         let ts = types(accept)
         let images = ts.isEmpty || ts.contains { $0.conforms(to: .image) }
@@ -398,22 +402,22 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             return presentDocuments(top, ts, multiple: multiple)
         }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Photo Library", style: .default) { [weak self, weak top] _ in
+        sheet.addAction(UIAlertAction(title: label("library", "Photo Library"), style: .default) { [weak self, weak top] _ in
             guard let self, let top else { return }
             self.presentPhotos(top, images: images, videos: videos, multiple: multiple)
         })
         if !camera.isEmpty {
-            let title = camera.contains(UTType.movie.identifier) ? "Take Photo or Video" : "Take Photo"
+            let title = camera.contains(UTType.movie.identifier) ? label("cameraVideo", "Take Photo or Video") : label("camera", "Take Photo")
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self, weak top] _ in
                 guard let self, let top else { return }
                 self.presentCamera(top, types: camera, front: capture == "user")
             })
         }
-        sheet.addAction(UIAlertAction(title: "Choose File", style: .default) { [weak self, weak top] _ in
+        sheet.addAction(UIAlertAction(title: label("files", "Choose File"), style: .default) { [weak self, weak top] _ in
             guard let self, let top else { return }
             self.presentDocuments(top, ts, multiple: multiple)
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: label("cancel", "Cancel"), style: .cancel) { [weak self] _ in
             guard let self else { return }
             self.finishPick([], generation: self.generation)
         })

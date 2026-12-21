@@ -108,6 +108,7 @@ type style struct {
 	borderBox                                bool
 	bg                                       Rgba
 	direction                                string // row, column (flex)
+	reverse                                  bool   // row-reverse, column-reverse
 	wrap                                     bool
 	justify, alignItems, alignSelf           string
 	rowGap, colGap                           length
@@ -1099,6 +1100,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else {
 			s.direction = "row"
 		}
+		s.reverse = strings.HasSuffix(lower, "-reverse")
 	case "flex-wrap":
 		s.wrap = strings.HasPrefix(lower, "wrap")
 	case "justify-content":

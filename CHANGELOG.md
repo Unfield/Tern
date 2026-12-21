@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native: `flex-direction: row-reverse` and `column-reverse` are laid out reversed. They were laid out as `row` and `column`, so `ChatThread` showed your own messages on the left.
+- Tern Native: in a flex column of a definite height, `flex-basis` wins over `height`, as in a browser: a `flex: 1` item with its own `height` (such as a `ChatThread`) takes the room that's left instead of keeping its height. Items with `flex-shrink` shrink down to their minimum size (their content, or `min-height`); before, only scroll containers shrank.
+- Tern Native: a percentage height resolves against a flex item's flexed size, and against a stretched item's height in a row of a definite height (CSS Flexbox 9.8): `height: 100%` in a `flex: 1` child of a `height: 100dvh` column fills it. It counted as `auto`. The item's own flex items flex in its flexed size too.
 - `SortableList`: a row dragged to the end of the list lands last, and one dragged to the start lands first. With rows of the same height it landed one place too high, as the dragged row's middle never passed the last row's.
 - `ChatThread`'s action bar sits on the top edge of the message's bubble, at the bubble's outer side: the end for your own messages, the start for others'. It was at the far other side of the row, so on a wide window it showed far from your own messages. The context menu from Shift+F10 or the menu key, and the picker from it, open at the same side of the bubble.
 

@@ -82,3 +82,42 @@ body { margin: 0 }
 		t.Error("states without CSS for them")
 	}
 }
+
+// TestUserInvalid: a field the renderer marked invalid (a blocked
+// submit) matches :user-invalid and reads as invalid, until the mark
+// goes.
+func TestUserInvalid(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	field := tr.el("input", "class", "field", "required", "")
+	tr.insert(body, field, 0)
+	a, err := build(Options{CSS: `
+body { margin: 0 }
+.field { display: block; box-sizing: border-box; padding: 0; height: 20px }
+.field:user-invalid { height: 30px }
+`, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.mount(body, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(h float64, invalid bool) {
+		t.Helper()
+		a.update()
+		m, _ := a.metrics(a.nodes[field])
+		v := a.Views()[elemKey(field)]
+		if m.H != h || (v.AX&axInvalid != 0) != invalid {
+			t.Errorf("field %v high, ax %b; want %v high, invalid %v", m.H, v.AX, h, invalid)
+		}
+	}
+	check(20, false)
+	if err := a.apply(parsed(t, opsOf([]any{7, field, "tern-user-invalid", ""}))); err != nil {
+		t.Fatal(err)
+	}
+	check(30, true)
+	if err := a.apply(parsed(t, opsOf([]any{8, field, "tern-user-invalid"}))); err != nil {
+		t.Fatal(err)
+	}
+	check(20, false)
+}

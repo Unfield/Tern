@@ -626,7 +626,7 @@ var knownPseudo = map[string]bool{
 	"first-of-type": true, "last-of-type": true, "only-of-type": true,
 	"root": true, "empty": true,
 	"hover": true, "focus": true, "active": true, "visited": true, "focus-visible": true, "focus-within": true,
-	"link": true, "any-link": true, "checked": true, "disabled": true,
+	"link": true, "any-link": true, "checked": true, "disabled": true, "user-invalid": true,
 }
 
 // livePseudo lists the state pseudo-classes that match in a live
@@ -641,6 +641,8 @@ var livePseudo = map[string]bool{
 	// pressed element, and the focused one and its ancestors. :hover
 	// never matches on a touch screen.
 	"active": true, "focus": true, "focus-visible": true, "focus-within": true,
+	// A field a blocked submit found invalid (the renderer's submit).
+	"user-invalid": true,
 }
 
 // State attributes the live pseudo-classes match: package mobile sets
@@ -650,6 +652,7 @@ const (
 	FocusAttr        = "tern-focus"
 	FocusVisibleAttr = "tern-focus-visible"
 	FocusWithinAttr  = "tern-focus-within"
+	UserInvalidAttr  = "tern-user-invalid"
 )
 
 func matchParen(s string, open int) int {
@@ -886,6 +889,8 @@ func (p pseudo) matches(n *html.Node) bool {
 		return hasAttrKey(n, FocusVisibleAttr)
 	case "live:focus-within":
 		return hasAttrKey(n, FocusWithinAttr)
+	case "live:user-invalid":
+		return hasAttrKey(n, UserInvalidAttr)
 	case "live:open":
 		_, ok := attrOK(n, "open")
 		return ok && (n.Data == "details" || n.Data == "dialog")

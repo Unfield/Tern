@@ -73,9 +73,22 @@ Forms work as they do with `use:enhance` on the web: a post goes to the page's a
 
 ### Validation
 
-The constraint validation API is there for an app's own checks: `setCustomValidity`, `validity` (`valid`, `customError`, `valueMissing`), `validationMessage`, `willValidate`, `checkValidity()` and `reportValidity()`, which fire `invalid` on fields that fail. `required` is the only built-in constraint; `minlength`, `pattern`, `min` and `max` aren't checked.
+Forms check their fields before they submit, as in a browser. The built-in constraints are `required` (on text fields, selects, checkboxes, and radio groups: one of the group's radios checked), `minlength` and `maxlength`, `pattern` (the whole value has to match), `type="email"` (with `multiple`, a comma-separated list) and `type="url"`, and `min` and `max` on `type="number"` and `type="range"`. Empty fields are only checked for `required`. Disabled and read-only fields, fields in a disabled `<fieldset>`, and hidden inputs aren't checked.
 
-Unlike a browser, a native form doesn't stop a submit with invalid fields, and there are no validation bubbles. Check on the server (a `kit.FormAction`'s `validate` tags do), and show errors in the page: [Tern UI](ui.md)'s `Form` checks the same rules as the user types and shows its own messages, natively too.
+When a submit button is tapped, the return key is pressed in a field, or `form.requestSubmit()` is called, and a field fails:
+
+- the form doesn't submit, and no `submit` event fires;
+- each invalid field gets an `invalid` event;
+- the first invalid field gets the keyboard (unless its `invalid` handler calls `preventDefault()`);
+- the invalid fields match `:user-invalid` in CSS, and VoiceOver and TalkBack read them as invalid, until the user changes them into valid values.
+
+```css
+input:user-invalid { border-color: #d33; }
+```
+
+There are no browser bubbles with the message. `novalidate` on the form, or `formnovalidate` on the submit button, skips the checks. [Tern UI](ui.md)'s `Form` sets `novalidate` when it has rules, and shows its own messages as the user types.
+
+The constraint validation API works for an app's own checks too: `setCustomValidity`, `validity` (`valid`, `customError`, `valueMissing`, `typeMismatch`, `patternMismatch`, `tooShort`, `tooLong`, `rangeUnderflow`, `rangeOverflow`), `validationMessage`, `willValidate`, `checkValidity()` and `reportValidity()`. Check on the server as well (a `kit.FormAction`'s `validate` tags do).
 
 ## A complete form
 
@@ -154,5 +167,5 @@ The page's CSS styles the control's box: size, margin, padding, border, `border-
 
 - `<input type="color">`'s `list` (suggested colors) and `alpha`; Android's color dialog is the host's own palette, not a full color picker.
 - `<select multiple>` with `size` (a list box drawn in the page): it is always a button with a menu.
-- Built-in validation beyond `required`, and blocking a submit on invalid fields.
+- Validation bubbles, `:invalid` and `:valid` (only `:user-invalid` matches), `step`, and `min` and `max` on dates.
 - `setSelectionRange()`'s `direction` is ignored, and `selectionDirection` isn't there; no `selectionchange` event fires.

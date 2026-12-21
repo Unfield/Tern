@@ -713,7 +713,7 @@ func structural(rules []rule) bool {
 				// What depends on the element alone (its attributes, which
 				// the shared styles' key holds) or never matches here.
 				case "hover", "focus", "active", "visited", "focus-visible", "focus-within",
-					"link", "any-link", "checked", "disabled":
+					"link", "any-link", "checked", "disabled", "user-invalid":
 				default:
 					return true
 				}

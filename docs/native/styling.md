@@ -246,7 +246,7 @@ Hex (3, 4, 6 and 8 digits), `rgb()`, `rgba()`, `hsl()`, `hsla()`, color names, `
 
 Type, class, ID and attribute selectors (`=`, `~=`, `|=`, `^=`, `$=`, `*=`), the descendant, child, `+` and `~` combinators, `:is()`, `:where()`, `:not()`, and the structural pseudo-classes `:first-child`, `:last-child`, `:only-child`, `:nth-child()`, `:nth-last-child()`, the `-of-type` variants, `:root` and `:empty`.
 
-State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`) and `:popover-open`. `:link` and `:any-link` match links.
+State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`) and `:popover-open`, and `:user-invalid` (a field a blocked submit found invalid, see [Validation](controls.md#validation)). `:link` and `:any-link` match links.
 
 Interactive pseudo-classes:
 

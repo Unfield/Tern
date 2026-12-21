@@ -482,6 +482,106 @@ describe('native renderer: top layer and DOM helpers', () => {
 		expect(f.checkValidity()).toBe(true);
 		expect(invalid).toBe(2);
 	});
+
+	it('checks minlength, maxlength, pattern, email, url and a number range', () => {
+		const i = element('input');
+		const check = (attrs: Record<string, string>, value: string) => {
+			for (const k of Object.keys(i.attrs)) i.removeAttribute(k);
+			for (const [k, v] of Object.entries(attrs)) i.setAttribute(k, v);
+			i.value = value;
+			return i.validity;
+		};
+		expect(check({ minlength: '3' }, 'ab').tooShort).toBe(true);
+		expect(check({ minlength: '3' }, '').valid).toBe(true);
+		expect(check({ maxlength: '3' }, 'abcd').tooLong).toBe(true);
+		expect(check({ pattern: '[a-z]+' }, 'abc').valid).toBe(true);
+		expect(check({ pattern: '[a-z]+' }, 'abc1').patternMismatch).toBe(true);
+		expect(check({ pattern: '[' }, 'x').valid).toBe(true);
+		expect(check({ type: 'email' }, 'ada@example.org').valid).toBe(true);
+		expect(check({ type: 'email' }, 'ada').typeMismatch).toBe(true);
+		expect(check({ type: 'email', multiple: '' }, 'a@b.c, d@e.f').valid).toBe(true);
+		expect(check({ type: 'url' }, 'https://tern.land').valid).toBe(true);
+		expect(check({ type: 'url' }, 'tern.land').typeMismatch).toBe(true);
+		expect(check({ type: 'number', min: '1', max: '5' }, '0').rangeUnderflow).toBe(true);
+		expect(check({ type: 'number', min: '1', max: '5' }, '6').rangeOverflow).toBe(true);
+		expect(check({ type: 'number', min: '1', max: '5' }, '3').valid).toBe(true);
+		// Read-only and hidden fields aren't checked.
+		expect(check({ required: '', readonly: '' }, '').valid).toBe(true);
+		expect(check({ required: '', type: 'hidden' }, '').valid).toBe(true);
+	});
+
+	it('a required radio group is missing until one is checked', () => {
+		const f = element('form');
+		const a = element('input');
+		const b = element('input');
+		for (const r of [a, b]) {
+			r.setAttribute('type', 'radio');
+			r.setAttribute('name', 'size');
+			f.appendChild(r);
+		}
+		a.setAttribute('required', '');
+		expect(a.validity.valueMissing).toBe(true);
+		b.checked = true;
+		expect(a.validity.valid).toBe(true);
+	});
+
+	it('a submit button does not submit a form with an empty required field', () => {
+		const f = element('form');
+		const i = element('input');
+		const b = element('button');
+		i.setAttribute('required', '');
+		f.appendChild(i);
+		f.appendChild(b);
+		let submits = 0;
+		let invalid = 0;
+		f.addEventListener('submit', (e) => {
+			submits++;
+			e.preventDefault();
+		});
+		i.addEventListener('invalid', () => invalid++);
+		drain();
+		dispatch(b.id, 'click');
+		expect(submits).toBe(0);
+		expect(invalid).toBe(1);
+		// The field gets the keyboard and :user-invalid.
+		const sent = ops();
+		expect(sent).toContainEqual([7, i.id, 'tern-user-invalid', '']);
+		expect(sent).toContainEqual([14, i.id]);
+		// The return key in the field doesn't submit either.
+		dispatch(i.id, 'keydown', { key: 'Enter' });
+		expect(submits).toBe(0);
+		// Typing makes it valid: the mark goes, and the form submits.
+		drain();
+		dispatch(i.id, 'input', { value: 'Ada' });
+		expect(ops()).toContainEqual([8, i.id, 'tern-user-invalid']);
+		dispatch(b.id, 'click');
+		expect(submits).toBe(1);
+	});
+
+	it('novalidate and formnovalidate skip the checks', () => {
+		const f = element('form');
+		const i = element('input');
+		const b = element('button');
+		i.setAttribute('required', '');
+		f.appendChild(i);
+		f.appendChild(b);
+		let submits = 0;
+		f.addEventListener('submit', (e) => {
+			submits++;
+			e.preventDefault();
+		});
+		b.setAttribute('formnovalidate', '');
+		dispatch(b.id, 'click');
+		expect(submits).toBe(1);
+		b.removeAttribute('formnovalidate');
+		f.setAttribute('novalidate', true);
+		dispatch(b.id, 'click');
+		expect(submits).toBe(2);
+		// requestSubmit checks too.
+		f.removeAttribute('novalidate');
+		f.requestSubmit();
+		expect(submits).toBe(2);
+	});
 });
 
 describe('handler errors', () => {

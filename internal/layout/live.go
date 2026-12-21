@@ -70,6 +70,9 @@ type Look struct {
 	NoHit bool
 	// Plain is appearance: none: a control draws no arrow of its own.
 	Plain bool
+	// Cursor is the cursor keyword (pointer, text, not-allowed, …), ""
+	// for auto: where a mouse shows one (a Mac).
+	Cursor string
 	// The element's font, for controls that draw their own text.
 	Font     string
 	FontSize float64
@@ -223,6 +226,10 @@ type Media struct {
 	// -left are, in CSS pixels: the parts of the viewport that bars or
 	// the screen's edges cover. Zero is none, as in most browsers.
 	SafeArea [4]float64
+	// Pointer is a mouse or trackpad, which hovers (a Mac): hover:
+	// hover and pointer: fine match, rather than a touch screen's none
+	// and coarse.
+	Pointer bool
 }
 
 // MatchMedia reports whether a media query list, such as
@@ -563,6 +570,7 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	}
 	lk.NoHit = st.noHit
 	lk.Plain = st.plain
+	lk.Cursor = st.cursor
 	if dx, dy := relShift(st, fb.cw); dx != 0 || dy != 0 {
 		f.X, f.Y = f.X+dx*ptToPx, f.Y+dy*ptToPx
 	}

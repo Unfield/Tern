@@ -202,8 +202,14 @@ func screenFeature(f string, m Media) bool {
 		}
 		return val == "landscape"
 	case "pointer", "any-pointer":
-		return val == "coarse"
+		if m.Pointer {
+			return val == "fine" || val == ""
+		}
+		return val == "coarse" || val == ""
 	case "hover", "any-hover":
+		if m.Pointer {
+			return val == "hover" || val == ""
+		}
 		return val == "none"
 	case "prefers-color-scheme":
 		if m.Dark {
@@ -638,9 +644,10 @@ var livePseudo = map[string]bool{
 	"checked": true, "disabled": true, "enabled": true,
 	"popover-open": true, "modal": true, "open": true,
 	// Interaction, from attributes package mobile sets (states.go): the
-	// pressed element, and the focused one and its ancestors. :hover
-	// never matches on a touch screen.
-	"active": true, "focus": true, "focus-visible": true, "focus-within": true,
+	// pressed element, the focused one and its ancestors, and the one
+	// under a mouse pointer and its ancestors (a Mac; never on a touch
+	// screen).
+	"active": true, "focus": true, "focus-visible": true, "focus-within": true, "hover": true,
 	// A field a blocked submit found invalid (the renderer's submit).
 	"user-invalid": true,
 }
@@ -652,6 +659,7 @@ const (
 	FocusAttr        = "tern-focus"
 	FocusVisibleAttr = "tern-focus-visible"
 	FocusWithinAttr  = "tern-focus-within"
+	HoverAttr        = "tern-hover"
 	UserInvalidAttr  = "tern-user-invalid"
 )
 
@@ -889,6 +897,8 @@ func (p pseudo) matches(n *html.Node) bool {
 		return hasAttrKey(n, FocusVisibleAttr)
 	case "live:focus-within":
 		return hasAttrKey(n, FocusWithinAttr)
+	case "live:hover":
+		return hasAttrKey(n, HoverAttr)
 	case "live:user-invalid":
 		return hasAttrKey(n, UserInvalidAttr)
 	case "live:open":

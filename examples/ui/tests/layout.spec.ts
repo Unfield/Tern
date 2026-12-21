@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // Layout quality across every demo page: nothing wider than a phone, targets
 // big enough to tap, a visible focus ring on everything the keyboard reaches,
 // and no text spilling out of its box.
-const pages = ['/', '/inputs', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/sortable', '/people', '/chat', '/sizes', '/pages', '/account', '/auth/signin', '/auth/signup', '/auth/consent', '/form', '/editor', '/more'];
+const pages = ['/', '/inputs', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/sortable', '/people', '/profiles', '/chat', '/sizes', '/pages', '/account', '/auth/signin', '/auth/signup', '/auth/consent', '/form', '/editor', '/more'];
 
 // Each check runs inside the page, so its helpers live inside it too.
 
@@ -286,6 +286,8 @@ async function open(page: Page, path: string, theme: 'light' | 'dark' = 'light')
 }
 
 test('no page is wider than a phone', async ({ page }) => {
+	// Every page in turn: more than the default 30 s when the whole suite runs in parallel.
+	test.setTimeout(90_000);
 	await page.setViewportSize({ width: 375, height: 800 });
 	const found: string[] = [];
 	for (const path of pages) {
@@ -296,6 +298,8 @@ test('no page is wider than a phone', async ({ page }) => {
 });
 
 test('tap targets are at least 24px on a phone', async ({ page }) => {
+	// Every page in turn: more than the default 30 s when the whole suite runs in parallel.
+	test.setTimeout(90_000);
 	await page.setViewportSize({ width: 375, height: 800 });
 	const found: string[] = [];
 	for (const path of pages) {
@@ -336,6 +340,7 @@ for (const theme of ['light', 'dark'] as const)
 
 for (const width of [1280, 375])
 	test(`no text spills out of its box at ${width}px`, async ({ page }) => {
+		test.setTimeout(90_000);
 		await page.setViewportSize({ width, height: 900 });
 		const found: string[] = [];
 		for (const path of pages) {

@@ -27,7 +27,8 @@ Screenshots, light and dark, are in [examples/ui/screenshots](../../examples/ui/
 | `PullToRefresh` | `UIRefreshControl` on iOS and the host's circular indicator on Android, on the list's own scroll view (`onrefresh`); the component's indicator is hidden |
 | `Select` | The platform's menu of options, as for any `<select>` |
 | `Tabs` | The component's segmented tabs |
-| `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
+| `Tooltip` | Not shown: it opens on hover, which phones don't have. Its text stays in the trigger's accessible description |
+| `HoverCard` | A tap on the trigger opens it: a bottom sheet on a phone, the component's popover on a wider screen |
 
 ## The top layer
 
@@ -95,7 +96,7 @@ Some components have native-only code, in markup and CSS that browsers ignore:
 
 - Menus (`Menu`, `DropdownMenu`, `ContextMenu`) stay the component's popover rather than `UIMenu` or `PopupMenu`: their items are markup, with checkboxes, radios, separators, shortcuts and submenus, which the platform menus can't hold. For a menu in the navigation bar, use `data-native-bar="menu"` (see [Pages and navigation](navigation.md)); for a long-press menu on a row, `data-native-contextmenu` (see [Gestures and haptics](gestures.md)).
 - `Tabs` stay the component's segmented tabs rather than `UISegmentedControl`: the panels and keyboard handling are the component's.
-- `Tooltip` and `HoverCard` open on hover, so they never open on a phone.
+- `Tooltip` opens on hover, so it never opens on a phone. `HoverCard` opens on a tap instead, as a sheet or popover.
 - Toasts are the component's own, as neither platform has an in-app banner.
 
 ## Accessibility
@@ -104,7 +105,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ## Support matrix
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 113. Works with gaps: 17. Broken: 0. Web-only: 2. Not checked: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 113. Works with gaps: 17. Broken: 0. Web-only: 1. Not checked: 3.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -147,7 +148,9 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `EventCalendar` | Works | the three views on CSS grid, taps on events and empty half hours, the week view opens at `scrollToHour`, and long titles end with "…" |
 | `QRCode` | Works | one native shape per code, black on white in dark mode too; checked on the iOS Simulator and in `TestNative` |
 | `QRScanner` | Works with gaps | on iOS "Scan QR code" opens `scanQR()`'s full-screen scanner (the Simulator has no camera, which it reports); on Android only the paste field, as Android has no scanner yet (see [Scanning QR codes](device-apis.md#scanning-qr-codes)) |
-| `Tooltip`, `HoverCard` | Web-only | open on hover |
+| `Tooltip` | Web-only | opens on hover |
+| `HoverCard` | Not checked | a tap opens it as a bottom sheet on a phone and a popover on a tablet; `TestNative` taps the Overlays page's card open as a sheet, but it wasn't tried on a simulator or emulator |
+| `PersonCard` | Not checked | `TestNative` opens the Profile cards page; not yet tried on a simulator or emulator |
 | `Admin` | Not checked | not in the gallery |
 
 `Timeline` and `TraceWaterfall` need grid columns, which native layout has (see [Styling and layout](styling.md#grid)). Screenshots: `examples/ui/screenshots/native-grid-*.png`.

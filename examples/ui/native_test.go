@@ -123,6 +123,15 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.event(n.layer("sheet").N, "dismiss", "")
 	n.noLayers()
 
+	// A tap on a hover card's link opens the card as a sheet, rather than
+	// following the link.
+	n.tap("@ternkit")
+	n.layer("sheet")
+	n.shows("Svelte on the client, Go on the server.")
+	n.event(n.layer("sheet").N, "dismiss", "")
+	n.noLayers()
+	n.title("Overlays")
+
 	// A confirmation without fields is the system's alert.
 	n.tap("Remove member")
 	l = n.layer("alert")
@@ -286,7 +295,7 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.selectTab(4)
 	n.title("More")
 	more := n.top()
-	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "People picker", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
+	for _, link := range []string{"Layout", "Data", "Developer tools", "Flows", "Dashboards", "Inspect", "Time", "Apps", "People picker", "Profile cards", "Sizes", "Right to left", "Pages", "Account", "Sign in", "Sign up", "Consent", "Editor"} {
 		// The last links are below the fold.
 		n.tapScrolling(link)
 		top := n.top()

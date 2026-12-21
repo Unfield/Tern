@@ -58,7 +58,8 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Menubar` | the ARIA menubar pattern: arrow keys move along the bar and between open menus, with a roving tabindex |
 | `ContextMenu` | opens on right-click, a long press, Shift+F10 or the menu key, at the pointer or the focused element, and returns focus. An item with `row` puts items side by side, such as quick reactions: a labelled group that ArrowLeft and ArrowRight move along, and ArrowUp and ArrowDown leave |
 | `Popover` | a non-modal `role="dialog"` labelled by its title, opened by a trigger with `aria-expanded`. Focus moves in; Escape, clicks outside and tabbing away close it |
-| `HoverCard` | a preview on hover or focus, linked as the trigger's description; Escape hides it |
+| `HoverCard` | a preview on hover or focus, linked as the trigger's description; Escape hides it. With `interactive`, a non-modal `role="dialog"` named by `label`, and the trigger gets `aria-haspopup="dialog"` and `aria-expanded`: Tab from the trigger moves into the card, Escape closes it and gives focus back to the trigger, and leaving it by Tab closes it. On a touch screen a tap opens it as a popover, or a bottom sheet on a phone |
+| `PersonCard` | a `group` named by the person's name. The avatar and its presence dot are hidden from screen readers; the presence is read from its text ("Busy"). Contact rows are a list named "Contact", each with a visible label; email, phone and mobile are `mailto:` and `tel:` links. The manager row is a button when `onperson` is set. While `loading`, it is `aria-busy` with a "Loading profile…" status |
 | `AlertDialog` | `role="alertdialog"` for confirmations. Focus starts on Cancel, so Enter doesn't confirm by accident; Enter in a text field inside it confirms once `confirmDisabled` is false, as in a form. The confirm button waits for an async `onconfirm`. What you put inside, such as a field and an alert, stacks with the panel's gap |
 | `Sheet`, `Drawer` | modal dialogs against an edge, with `Dialog`'s `dismissable`. A `Drawer` is a bottom sheet that closes when dragged down, edited or not |
 | `Tooltip` | `role="tooltip"`, linked to its trigger with `aria-describedby`. It shows on hover and focus, Escape hides it, and it can sit on any `side` |
@@ -81,7 +82,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Heatmap` | an activity calendar as an ARIA grid: a column per week, a row per weekday, a roving tabindex, and arrow keys by day and week (Home and End along the row, Ctrl+Home and Ctrl+End to the first and last day). Each day is named, such as "12 deploys on March 3, 2026", a tooltip shows it on hover and focus, Escape hides it, and "Show data" lists every day with activity. Five steps of one hue; each filled step is at least 3:1 against the surface in light and dark mode |
 | `Kanban` | columns of cards in labelled regions. A card moves by dragging its handle (Pointer Events, so it works natively too), by the keyboard (focus the handle, Space picks it up, arrow keys move it between positions and columns, Space drops it, Escape puts it back, each step announced) and by its menu ("Move up", "Move to Done"). `onmove` gets the card's id, the columns it left and entered, and its new index. A column's `limit` shows "3/4" and warns when exceeded |
 | `SortableList` | a labelled list whose rows you reorder. Each row has a handle, a button named with the row and its place ("Move Design, position 2 of 5"): Space or Enter picks the row up, the arrow keys, Home and End move it, Space or Enter drops it and Escape puts it back, each step announced. A mouse drags a row from anywhere once it moves a few pixels, so a click still reaches the row's links and buttons, and the drop clicks nothing. On a touch screen the handle drags at once; elsewhere a row is held and then moved, so a swipe still scrolls. A row wrapped in `ContextMenu` opens its menu on a long press that doesn't move; moving after the hold drags the row and closes the menu. Dragging near the edge of the scrolling container or the window scrolls it. The list never reorders `items`: it shows the move while dragging and calls `onreorder` on the drop |
-| `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an action bar, a `toolbar` named "Actions for Ada's message" that shows at the top of the message's bubble, on the bubble's outer side (the end for yours, the start for others'), when the message is hovered or has focus: a button per quick reaction ("React with 👍", pressed when you gave it), a button for the emoji picker, Reply, and More (`Menu` with `icon`) with "Add reaction…", Edit, Copy text and Delete. The bar is one tab stop; the arrow keys, Home and End move along it. Right-click, Shift+F10 or the menu key opens the same actions as a context menu, with a row of the quick reactions and the picker at the top. Touch screens get no bar: a long press opens the context menu, and the picker opens as a bottom sheet (the bar stays for screen readers). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
+| `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an action bar, a `toolbar` named "Actions for Ada's message" that shows at the top of the message's bubble, on the bubble's outer side (the end for yours, the start for others'), when the message is hovered or has focus: a button per quick reaction ("React with 👍", pressed when you gave it), a button for the emoji picker, Reply, and More (`Menu` with `icon`) with "Add reaction…", Edit, Copy text and Delete. The bar is one tab stop; the arrow keys, Home and End move along it. Right-click, Shift+F10 or the menu key opens the same actions as a context menu, with a row of the quick reactions and the picker at the top. Touch screens get no bar: a long press opens the context menu, and the picker opens as a bottom sheet (the bar stays for screen readers). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. With `authorCard`, others' avatars and names open a card about the author, and the name is a button (see [Profile cards](#profile-cards)). It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
 | `Composer` | a message field that grows with its text: Enter sends and Shift+Enter adds a line (or `enter="newline"`: Ctrl or Cmd+Enter sends), and a rejected promise puts the text and files back. `triggers` suggest after characters such as `@`, `#` or `:`; the field keeps focus and points at the active suggestion with `aria-activedescendant`, arrow keys move, Enter or Tab inserts, Escape closes, and the count is announced. With `onattach`, files come from the attach button, a drop or a paste and show as removable chips. `replying` and `editing` show a banner that Escape or × cancels; editing fills the field and send becomes Save, and the draft comes back after |
 | `EmojiPicker` | a search box ("Search emoji"), category tabs (`tablist`: arrow keys, Home and End) and a `grid` of emoji buttons named by their localized names, with one tab stop each: arrow keys move in the grid, Home and End go to the row's ends, Page Up and Down jump four rows, Enter or Space picks, and typing in the grid searches. Down in the search box enters the grid, Enter there picks the first match, and Escape clears the search, then closes the popover or sheet and gives focus back. The number of matches is announced. The skin tones are a `radiogroup`. Names and search follow the page's locale (German or English), and English words always match |
 | `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
@@ -396,6 +397,64 @@ The code stays black on white in dark mode on purpose: many phone cameras and sc
 
 When the camera is refused, missing or busy, a message says so in a status region, and the paste field ("Or paste the link") stays. `paste={false}` leaves the field out; `label`, `pasteLabel`, `placeholder` and `prompt` (the native scanner's line) change the texts. `scanProblem(error)` maps a camera or `scanQR` error to `denied`, `noCamera`, `busy`, `unsupported` or `failed` for UI of your own.
 
+### Profile cards
+
+`PersonCard` shows a person: their avatar with a presence dot, name, "Title · Department", company, presence and a status line, buttons of your own, contact rows and who they report to. It takes a `PersonCardData`; only `id` and `name` are needed, and a field that is missing or empty leaves its row out:
+
+```svelte
+<script lang="ts">
+	import { Button, PersonCard, type PersonCardData } from '@ternkit/tern/ui';
+
+	const ada: PersonCardData = {
+		id: 'ada',
+		name: 'Ada Lovelace',
+		avatar: '/avatars/ada.jpg',
+		presence: 'busy',
+		title: 'Staff Engineer',
+		department: 'Platform',
+		company: 'Analytical Engines',
+		status: 'In a meeting until 14:00',
+		email: 'ada@example.com',
+		phone: '+49 30 1234-567',
+		mobile: '+49 170 555 0101',
+		office: 'Berlin, 3rd floor',
+		manager: { id: 'grace', name: 'Grace Hopper', title: 'Engineering Manager' }
+	};
+</script>
+
+<PersonCard person={ada} onperson={(p) => goto(`/people/${p.id}`)}>
+	{#snippet actions(p)}
+		<Button size="sm" onclick={() => message(p)}>Send message</Button>
+		<Button size="sm" variant="secondary" href="tel:+49301234567">Call</Button>
+	{/snippet}
+</PersonCard>
+```
+
+- **Presence:** one of `available` (green), `busy` (red: in a call or a meeting), `do-not-disturb` (red with a bar: notifications muted), `away` (amber: idle or stepped out) and `offline` (a hollow ring). The dot on the avatar is decoration; the presence is also written out under the name. `presences` lists them.
+- **Contact rows:** email is a `mailto:` link; phone and mobile are `tel:` links that dial the digits with a leading `+` (`+49 (30) 1234-567` dials `+49301234567`), showing the number as written; the office is text.
+- **Manager:** a row with their avatar, name and title. With `onperson`, it is a button that calls `onperson(manager)`, such as to show their card; without it, plain text.
+- **Loading:** `loading` shows placeholders in the card's shape, marked `aria-busy`.
+- **Frame:** on its own it is a card with a border. Inside a `HoverCard` it leaves the frame to the hover card; `frame` sets it either way.
+
+On a name or an avatar, put it in an interactive `HoverCard`:
+
+```svelte
+<HoverCard interactive label={ada.name}>
+	{#snippet trigger(props)}<a href="/people/ada" {...props}>Ada Lovelace</a>{/snippet}
+	<PersonCard person={ada} />
+</HoverCard>
+```
+
+`ChatThread` takes `authorCard`, a snippet of a message's author and the message, and shows it as an interactive hover card on others' avatars and names. The name becomes a button that opens it, for the keyboard; without `authorCard` the thread looks and reads as before:
+
+```svelte
+<ChatThread {messages} me={me.id} onsend={send}>
+	{#snippet authorCard(author)}<PersonCard person={profiles[author.id] ?? author} onperson={openProfile} />{/snippet}
+</ChatThread>
+```
+
+A tap on the avatar or name opens the card; a long press on the message, the name included, still opens the message's context menu instead.
+
 ### Overlays
 
 Popovers, menus, tooltips and hover cards open in the browser's top layer, through the Popover API. A scrolling container or a `z-index` never clips them, and they flip and shift to stay on screen. Choose where they go with `side` (`top`, `bottom`, `left`, `right`) and `align` (`start`, `center`, `end`).
@@ -421,6 +480,13 @@ const items: MenuItem[] = [
 	{ label: 'Delete', danger: true, onselect: remove }
 ];
 ```
+
+A `HoverCard` opens after `openDelay` (500 ms) of hovering, at once on focus, and closes `closeDelay` (200 ms) after the pointer leaves it and its trigger; Escape closes it. It goes on `side` if it fits there, else on the other side, and a card taller than the room it has scrolls, so it never covers its trigger.
+
+- **Plain** (the default): a short preview, linked as the trigger's description, so a screen reader reads it with the trigger. Keep links and buttons out of it.
+- **`interactive`:** for a card with links or buttons, such as a `PersonCard`. It stays open while the pointer moves from the trigger to it, across the gap between them. The trigger is marked `aria-haspopup="dialog"` and `aria-expanded`, and the card is a non-modal `role="dialog"` named by `label`. The keyboard way in: focus on the trigger opens the card, and Tab moves into it, as it comes next in the page; Escape in it closes it and puts focus back on the trigger, and tabbing out of it closes it. A click on a trigger that isn't a link, such as a button, opens it at once.
+- **Touch:** on a touch screen (a touch press, or a device without hover) and in Tern Native, a tap on the trigger opens the card as a `Popover` next to it, and on a narrow screen (under 40rem) as a bottom `Sheet` titled `label`; a second tap, a tap outside or Escape closes it. The tap doesn't follow a link trigger, so put the link inside the card as well. `sheet` is `'auto'` by default; `true` always uses the sheet, `false` never.
+- **Triggers:** spread the props onto a link or a button, after its own attributes, as they include `onclick` and pointer handlers. The card is a `<div>` next to the trigger: put the `HoverCard` in a `<div>` or `<span>`, not inside a `<p>`.
 
 An item can have an `icon` (a snippet) before its label, and an `ariaLabel` when its label says too little. `row` puts items side by side on one line, each showing its icon or label, such as reactions: `{ label: 'Reactions', row: [{ label: '👍', ariaLabel: 'React with 👍', type: 'checkbox', checked: mine, onselect }] }`.
 
@@ -639,7 +705,8 @@ Where a platform has its own control, the component becomes it (see [Tern UI on 
 | `PullToRefresh` | `UIRefreshControl` on iOS, Android's circular indicator, on the list's scroll view (`onrefresh`) |
 | `Select` | The platform's menu of options, as for any `<select>` |
 | `Tabs` | The component's segmented tabs, not `UISegmentedControl`: the panels and keyboard handling are the component's |
-| `Tooltip`, `HoverCard` | Not shown: they open on hover, which phones don't have. Their text stays in the trigger's accessible description |
+| `Tooltip` | Not shown: it opens on hover, which phones don't have. Its text stays in the trigger's accessible description |
+| `HoverCard` | A tap on the trigger opens it: a bottom sheet on a phone, the component's popover on a wider screen |
 
 The theme's custom properties and dark mode resolve natively: an app follows the phone's appearance, as `prefers-color-scheme` does in a browser.
 
@@ -647,7 +714,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 112. **Works with gaps**: 18. **Broken**: 0. **Web-only**: 2. **Not checked**: 4.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 112. **Works with gaps**: 18. **Broken**: 0. **Web-only**: 1. **Not checked**: 6.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -690,7 +757,9 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
 | `QRCode` | Works | one native shape per code, checked on the iOS Simulator and in `TestNative`; a `logo` sits on it as a view |
 | `QRScanner` | Works with gaps | on iOS "Scan QR code" opens `scanQR()`'s scanner (the Simulator has no camera: it says so); on Android it shows the paste field only, as there is no scanner yet |
-| `Tooltip`, `HoverCard` | Web-only | open on hover |
+| `Tooltip` | Web-only | opens on hover |
+| `HoverCard` | Not checked | a tap opens it as a bottom sheet on a phone and a popover on a tablet; `TestNative` taps the Overlays page's card open as a sheet in the native router, but it wasn't tried on a simulator or emulator |
+| `PersonCard` | Not checked | `TestNative` opens the Profile cards page; not yet tried on a simulator or emulator |
 | `Admin` | Not checked | not in the gallery |
 | `MultiCombobox` | Not checked | not yet opened natively; the gallery's People picker page opens in `TestNative` |
 | `EmojiPicker` | Not checked | `TestNative` opens its page in both engines; not yet tried on a simulator or emulator |

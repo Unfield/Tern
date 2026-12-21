@@ -15,6 +15,7 @@
 		{ href: '/sortable', title: 'Sortable list', description: 'Rows reordered by dragging, the keyboard or a long press, with menus' },
 		{ href: '/chat', title: 'Chat', description: 'A long thread, replies, reactions, a composer and rows of their own heights' },
 		{ href: '/people', title: 'People picker', description: 'Several people as chips, searched on a Go endpoint, in a sheet, and keyboard shortcuts' },
+		{ href: '/profiles', title: 'Profile cards', description: 'Profile cards with presence and contacts, in a hover card and on a chat’s authors' },
 		{ href: '/emoji', title: 'Emoji picker', description: 'A popover, a sheet, a composer, chat reactions and a context menu, in English and German' },
 		{ href: '/motion', title: 'Look and motion', description: 'Gradients, shadows, transforms and transitions' },
 		{ href: '/sizes', title: 'Sizes', description: 'Every control in every size' },

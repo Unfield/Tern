@@ -6,12 +6,13 @@
 	import Avatar from './Avatar.svelte';
 	import Composer from './Composer.svelte';
 	import Field from './Field.svelte';
+	import HoverCard from './HoverCard.svelte';
 	import Input from './Input.svelte';
 	import { pickerOf, quickReactions as pickerReactions, type ComposerEmoji } from './emoji.js';
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
-	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
+	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
@@ -34,6 +35,11 @@
 		typing?: string | string[];
 		/** A message's content; its text by default. */
 		message?: Snippet<[ChatMessage]>;
+		/**
+		 * A card about a message's author, such as a PersonCard, shown by others' avatars and names: on hover or
+		 * focus, and on a tap on touch screens (a bottom sheet on phones). The name becomes a button that opens it.
+		 */
+		authorCard?: Snippet<[ChatAuthor, ChatMessage]>;
 		/** Minutes between messages of one author that start a new group. */
 		gap?: number;
 		locale?: string;
@@ -111,6 +117,7 @@
 		disabled = false,
 		typing,
 		message: messageSnippet,
+		authorCard,
 		gap = 5,
 		locale,
 		hour12,
@@ -451,7 +458,7 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 {/snippet}
 
-<div class="tern-chat {klass}" class:touch={native}>
+<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard}>
 	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -547,12 +554,32 @@
 						data-tern-chat={String(m.id)}
 					>
 						{#if !it.own}
-							<span class="avatar" aria-hidden="true">
-								{#if it.last}<Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" />{/if}
-							</span>
+							{#if authorCard && it.last}
+								<span class="avatar">
+									<HoverCard interactive label={m.author.name} align="start">
+										{#snippet trigger(props)}
+											<!-- The name, a button, opens the card for the keyboard; the avatar is for the pointer. -->
+											<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+											<span class="face" aria-hidden="true" data-tern-author={String(m.author.id)} {...props} aria-describedby={undefined} aria-haspopup={undefined} aria-expanded={undefined}><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
+										{/snippet}
+										{@render authorCard(m.author, m)}
+									</HoverCard>
+								</span>
+							{:else}
+								<span class="avatar" aria-hidden="true">
+									{#if it.last}<Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" />{/if}
+								</span>
+							{/if}
 						{/if}
 						<div class="stack" id="{uid}-m-{m.id}" tabindex="-1">
-							{#if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
+							{#if it.first && !it.own && authorCard}
+								<HoverCard interactive label={m.author.name} align="start">
+									{#snippet trigger(props)}
+										<button type="button" class="author author-button" data-tern-author={String(m.author.id)} {...props}>{m.author.name}</button>
+									{/snippet}
+									{@render authorCard(m.author, m)}
+								</HoverCard>
+							{:else if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
 							{#if q && !m.deleted}
 								{@const ownQuote = !!q.author && me !== undefined && q.author.id === me}
 								{@const who = q.author ? (ownQuote ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
@@ -854,6 +881,34 @@
 		font-weight: 600;
 		color: var(--tern-muted);
 	}
+	/* With authorCard: the name is a button that looks like the name. */
+	/* A 24px target over the name's line, which stays as tall as before. */
+	.author-button {
+		margin: -3px 0;
+		padding-block: 3px;
+		font: inherit;
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: inherit;
+		color: var(--tern-muted);
+		text-align: start;
+		background: none;
+		border: 0;
+		border-radius: var(--tern-radius-sm);
+		cursor: pointer;
+	}
+	.author-button:hover {
+		color: var(--tern-fg);
+		text-decoration: underline;
+	}
+	.author-button:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 1px;
+	}
+	.face {
+		display: flex;
+		cursor: pointer;
+	}
 	.line {
 		position: relative;
 		display: flex;
@@ -988,6 +1043,10 @@
 	.own .bar {
 		inset-inline-start: auto;
 		inset-inline-end: 0.5rem;
+	}
+	/* With author cards the name is a button: the bar sits above it rather than over it. */
+	.cards .message.first:not(.own) .bar {
+		translate: 0 calc(-80% - 1.25rem);
 	}
 	/* Also while its menu or picker is open. */
 	.message:hover .bar,
@@ -1164,7 +1223,8 @@
 		background: var(--tern-accent);
 		border: 0;
 		border-radius: 999px;
-		box-shadow: var(--tern-shadow-lg);
+		/* Within the 0.75rem under it: the thread's frame would cut off a larger one. */
+		box-shadow: 0 4px 12px -4px oklch(0 0 0 / 0.3), var(--tern-shadow);
 		cursor: pointer;
 	}
 	.jump.quiet {

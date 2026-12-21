@@ -290,6 +290,17 @@
 		max-width: 40rem;
 		height: 32rem;
 	}
+	/* On a phone the thread and the composer go from one edge of the screen to the other. */
+	@media (max-width: 40rem) {
+		section :global(.chat) {
+			margin-inline: -1rem;
+		}
+		.composer {
+			margin-inline: -1rem;
+			border-inline: 0;
+			border-radius: 0;
+		}
+	}
 	.toolbar {
 		display: flex;
 		flex-wrap: wrap;

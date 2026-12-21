@@ -657,9 +657,9 @@ test('hovering a bubble shows its time beside it', async ({ page }) => {
 	await page.goto('/chat');
 	const row = rowOf(page, 'Agreed, that was the slow part.');
 	const when = row.locator('.when');
-	await expect(when).toHaveCSS('opacity', '0');
+	await expect(when).toBeHidden();
 	await row.locator('.bubble').hover();
-	await expect(when).toHaveCSS('opacity', '1');
+	await expect(when).toBeVisible();
 	await expect(when).toHaveText(/^\d{1,2}:\d{2}/);
 	// Beside the bubble, at its inner side, not over it.
 	const w = (await when.boundingBox())!;
@@ -724,7 +724,7 @@ test.describe('touch: times and reactions', () => {
 		await expect(add).toHaveCount(1);
 		expect((await add.boundingBox())!.width).toBeLessThanOrEqual(1);
 		// No hover time on touch screens.
-		await expect(row.locator('.when')).toHaveCSS('opacity', '0');
+		await expect(row.locator('.when')).toBeHidden();
 	});
 });
 
@@ -734,3 +734,58 @@ test('a pointer keeps the add-reaction button by the reactions', async ({ page }
 	await expect(add).toBeVisible();
 	expect((await add.boundingBox())!.width).toBeGreaterThan(20);
 });
+
+for (const width of [375, 1000]) {
+	test.describe(`hard cases at ${width}px`, () => {
+		test.use({ viewport: { width, height: 900 } });
+
+		test('long words, a URL, code, a file and many reactions don’t make the thread scroll sideways', async ({ page }) => {
+			await page.goto('/chat/edge');
+			const list = page.getByRole('region', { name: 'Edge cases' });
+			await expect(list.locator('[data-tern-chat]').first()).toBeVisible();
+			const w = await list.evaluate((el) => {
+				const box = el.getBoundingClientRect();
+				const out = [...el.querySelectorAll('.stack, .bubble, .quote, .reactions, .author')].filter((e) => {
+					const r = e.getBoundingClientRect();
+					return r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5);
+				});
+				return { scroll: el.scrollWidth, client: el.clientWidth, out: out.map((e) => e.className) };
+			});
+			expect(w.scroll).toBe(w.client);
+			expect(w.out).toEqual([]);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		});
+
+		test('the Latest messages button is above the bubbles', async ({ page }) => {
+			await page.goto('/chat/edge');
+			await page.getByRole('button', { name: 'Show the Latest button' }).click();
+			const jump = page.getByRole('button', { name: 'Latest messages' });
+			await expect(jump).toBeVisible();
+			const b = (await jump.boundingBox())!;
+			// What a tap at the button's points reaches: the button, not a bubble under it.
+			for (const [x, y] of [
+				[b.x + 4, b.y + b.height / 2],
+				[b.x + b.width / 2, b.y + 3],
+				[b.x + b.width - 4, b.y + b.height / 2]
+			]) {
+				expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.jump'), [x, y])).toBe(true);
+			}
+		});
+
+		test(width < 640 ? 'is edge to edge on a phone' : 'has its border and corners on a wider screen', async ({ page }) => {
+			await page.goto('/chat/edge');
+			const chat = page.locator('.tern-chat');
+			const s = await chat.evaluate((el) => {
+				const c = getComputedStyle(el);
+				const r = el.getBoundingClientRect();
+				return { border: c.borderLeftWidth, radius: c.borderTopLeftRadius, left: r.left, right: r.right };
+			});
+			if (width < 640) {
+				expect(s).toEqual({ border: '0px', radius: '0px', left: 0, right: width });
+			} else {
+				expect(s.border).toBe('1px');
+				expect(s.radius).not.toBe('0px');
+			}
+		});
+	});
+}

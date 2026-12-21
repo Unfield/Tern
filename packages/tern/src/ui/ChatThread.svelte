@@ -49,6 +49,11 @@
 		 * screen readers hear each message's time.
 		 */
 		times?: ChatTimes;
+		/**
+		 * Edge to edge, without the outer border and rounded corners, as a phone's chat app: 'phone' (default) on
+		 * screens narrower than 40rem, true always, false never. Place it at the screen's edges yourself.
+		 */
+		flush?: boolean | 'phone';
 		locale?: string;
 		/** A 12-hour clock for the times; the locale's by default. */
 		hour12?: boolean;
@@ -127,6 +132,7 @@
 		authorCard,
 		gap = 5,
 		times = 'pause',
+		flush = 'phone',
 		locale,
 		hour12,
 		reads,
@@ -471,7 +477,7 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 {/snippet}
 
-<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard}>
+<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'}>
 	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (screen readers hear each message's time) -->
 	<div
@@ -828,6 +834,16 @@
 		border-radius: var(--tern-radius);
 		overflow: hidden;
 	}
+	.tern-chat.flush {
+		border: 0;
+		border-radius: 0;
+	}
+	@media (max-width: 40rem) {
+		.tern-chat.flush-phone {
+			border: 0;
+			border-radius: 0;
+		}
+	}
 	.thread {
 		position: relative;
 		flex: 1;
@@ -836,8 +852,16 @@
 	.thread :global(.tern-chat-list) {
 		position: absolute;
 		inset: 0;
+		/* The messages' layers (a bubble, its bar) stay inside the list, under the buttons over it. */
+		isolation: isolate;
 		/* A message's buttons scrolled into view by focus keep their ring. */
 		scroll-padding-block: 0.5rem;
+	}
+	/* The list's rows are as wide as the list (a VirtualList's rows can be
+	   as wide as their content, for tables): a message wraps instead. */
+	.thread :global(.tern-chat-list .space),
+	.thread :global(.tern-chat-list .rows) {
+		min-width: 0;
 	}
 	.item {
 		padding: 0 0.75rem;
@@ -903,7 +927,16 @@
 	.own .stack {
 		align-items: flex-end;
 	}
+	/* Everything in a message wraps or shrinks inside its column: nothing
+	   makes the thread wider than its box. */
+	.stack > :global(*) {
+		min-width: 0;
+		max-width: 100%;
+	}
 	.author {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		padding: 0 0.75rem;
 		font-size: 0.75rem;
 		font-weight: 600;
@@ -950,6 +983,8 @@
 	.bubble {
 		position: relative;
 		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
 		padding: 0.4375rem 0.75rem;
 		font-size: 0.875rem;
 		line-height: 1.4;
@@ -981,6 +1016,16 @@
 	.text {
 		white-space: pre-wrap;
 	}
+	/* A message's own content, such as code or a file's card, stays in its bubble. */
+	.bubble :global(pre) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	.bubble :global(img),
+	.bubble :global(video) {
+		max-width: 100%;
+		height: auto;
+	}
 	.bubble.deleted {
 		font-style: italic;
 		color: var(--tern-muted);
@@ -1010,6 +1055,7 @@
 		border: 0;
 		border-left: 3px solid var(--tern-border-strong);
 		border-radius: 0 var(--tern-radius-sm) var(--tern-radius-sm) 0;
+		overflow: hidden;
 		cursor: pointer;
 	}
 	.quote:hover {
@@ -1026,7 +1072,8 @@
 	}
 	.qtext {
 		display: -webkit-box;
-		max-width: 20rem;
+		max-width: min(20rem, 100%);
+		overflow-wrap: anywhere;
 		overflow: hidden;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
@@ -1150,6 +1197,8 @@
 	.reactions {
 		display: flex;
 		flex-wrap: wrap;
+		min-width: 0;
+		max-width: 100%;
 		gap: 0.25rem;
 		padding: 0 0.25rem;
 	}
@@ -1207,9 +1256,9 @@
 		white-space: nowrap;
 		color: var(--tern-muted);
 		translate: 0 -50%;
-		opacity: 0;
+		/* Out of the layout until shown: beside a wide bubble it would make the list wider. */
+		display: none;
 		pointer-events: none;
-		transition: opacity var(--tern-duration);
 	}
 	.own .when {
 		inset-inline-start: auto;
@@ -1217,7 +1266,7 @@
 	}
 	@media (hover: hover) {
 		.line:hover .when {
-			opacity: 1;
+			display: block;
 		}
 	}
 	.touch .when {
@@ -1277,6 +1326,11 @@
 		font-size: 0.625rem;
 		color: var(--tern-muted);
 		box-shadow: none;
+	}
+	/* Over the messages, whatever layers they make. */
+	.loading,
+	.jump {
+		z-index: 3;
 	}
 	.loading {
 		position: absolute;

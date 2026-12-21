@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `ChatThread` takes `times`: which messages show their time under them. The default, `'pause'`, shows a time under the last message before the conversation pauses for more than `gap` minutes, so a quick back-and-forth shows one time instead of one per message; `'group'` keeps the old behaviour (one per author's group) and `'every'` shows each message's time. A message's time also shows beside its bubble while a pointer hovers it, and under it after a tap on a touch screen. Screen readers still hear every message's author and time.
+- `ChatThread` takes `flush`: edge to edge, without its outer border and rounded corners. The default, `'phone'`, does this on screens narrower than 40rem, as a phone's chat app; `true` always, `false` never. The gallery's Chat page and the new Chat edge cases page (long words and URLs, code, a file, many reactions) show it.
 - `EmojiPicker` leaves out emoji the system can't draw in Tern Native too, where there is no canvas: it measures one emoji per Emoji version with the system's fonts, once. Before, newer emoji showed as "?" boxes on iPhones.
 
 ### Changed
@@ -19,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `ChatThread` no longer grows wider than its box: a long word or URL made the list's rows as wide as the text, so the thread scrolled sideways. Messages, quotes, files and reaction rows now wrap or shrink within the message's column, and code in a message scrolls inside its bubble.
+- `ChatThread`'s "Latest messages" and loading buttons are drawn above the messages; a bubble could cover them.
 - `ChatThread`'s reaction chips leave room for the emoji's glyph above the text, so it isn't cut off at the top where text is drawn in a box of the line's height.
 
 ## [1.54.1] - 2026-12-21

@@ -1,7 +1,13 @@
+import type { Snippet } from 'svelte';
+
 /** An entry in a Menu, ContextMenu or Menubar. */
 export type MenuItem = {
 	/** The text; also what typing a letter jumps to. */
 	label?: string;
+	/** Names the item for screen readers when its label says too little, such as an emoji: "React with 👍". */
+	ariaLabel?: string;
+	/** An icon before the label. In a row, the icon alone, named by the label. */
+	icon?: Snippet;
 	onselect?: () => void;
 	/** Makes the item a link. */
 	href?: string;
@@ -14,6 +20,12 @@ export type MenuItem = {
 	type?: 'checkbox' | 'radio';
 	/** Items of a submenu, opened with ArrowRight, Enter or by hovering. */
 	items?: MenuItem[];
+	/**
+	 * Items side by side on one line, such as quick reactions, named by label. Each shows its
+	 * icon, or its label when it has none. ArrowLeft and ArrowRight move along the row, and
+	 * ArrowUp and ArrowDown leave it. Its items have no submenus.
+	 */
+	row?: MenuItem[];
 	/** Draws a line instead of an item. */
 	separator?: boolean;
 	/** Starts a labelled group of the items after it. */

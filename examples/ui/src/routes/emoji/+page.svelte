@@ -32,25 +32,29 @@
 		}
 	}
 
-	// A context menu with the quick reactions and the whole picker.
+	// A context menu with a row of quick reactions and the whole picker.
 	let reaction = $state('');
 	let area = $state<HTMLElement>();
 	let menuPicker = $state(false);
 	const items: MenuItem[] = [
-		{ label: 'Copy text', onselect: () => (reaction = 'copied') },
 		{
-			label: 'React',
-			items: [
-				...quickReactions.map((k) => ({ label: k, onselect: () => (reaction = k) })),
-				{ separator: true },
+			label: 'Reactions',
+			row: [
+				...quickReactions.map((k) => ({ label: k, ariaLabel: `React with ${k}`, onselect: () => (reaction = k) })),
 				// After the menu has closed and given focus back.
-				{ label: 'More reactions…', onselect: () => setTimeout(() => (menuPicker = true)) }
+				{ label: 'More reactions…', icon: smile, onselect: () => setTimeout(() => (menuPicker = true)) }
 			]
-		}
+		},
+		{ separator: true },
+		{ label: 'Copy text', onselect: () => (reaction = 'copied') }
 	];
 
 	const german = $derived(i18n.locale === 'de');
 </script>
+
+{#snippet smile()}
+	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
+{/snippet}
 
 <svelte:head><title>Emoji picker · Tern UI</title></svelte:head>
 
@@ -106,7 +110,7 @@
 
 <section aria-labelledby="reactions">
 	<h2 id="reactions">Chat reactions</h2>
-	<p>The add-reaction button opens the picker; the message menu has the quick reactions and More reactions.</p>
+	<p>A message's action bar has the quick reactions and a button for the picker, and so does its context menu; the add-reaction button under the reactions opens the picker too.</p>
 	<div class="frame thread">
 		<ChatThread {messages} me="me" label="Release" onreact={react} emoji={EmojiPicker} />
 	</div>

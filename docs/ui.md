@@ -55,7 +55,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Tabs` | the ARIA tabs pattern: arrow keys, Home and End, roving tabindex, and disabled tabs skipped |
 | `Menu` | the ARIA menu button pattern: Enter, Space and the arrow keys open it, type-ahead jumps, Escape returns focus, and Tab and clicks outside close it. Items can have submenus, checkboxes, radio items, shortcuts and labelled groups. With `icon` the button is a square for an icon alone, such as `…`, without the chevron and as tall as buttons of its size; give it a `label` |
 | `Menubar` | the ARIA menubar pattern: arrow keys move along the bar and between open menus, with a roving tabindex |
-| `ContextMenu` | opens on right-click, a long press, Shift+F10 or the menu key, at the pointer or the focused element, and returns focus |
+| `ContextMenu` | opens on right-click, a long press, Shift+F10 or the menu key, at the pointer or the focused element, and returns focus. An item with `row` puts items side by side, such as quick reactions: a labelled group that ArrowLeft and ArrowRight move along, and ArrowUp and ArrowDown leave |
 | `Popover` | a non-modal `role="dialog"` labelled by its title, opened by a trigger with `aria-expanded`. Focus moves in; Escape, clicks outside and tabbing away close it |
 | `HoverCard` | a preview on hover or focus, linked as the trigger's description; Escape hides it |
 | `AlertDialog` | `role="alertdialog"` for confirmations. Focus starts on Cancel, so Enter doesn't confirm by accident; Enter in a text field inside it confirms once `confirmDisabled` is false, as in a form. The confirm button waits for an async `onconfirm`. What you put inside, such as a field and an alert, stacks with the panel's gap |
@@ -80,7 +80,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Heatmap` | an activity calendar as an ARIA grid: a column per week, a row per weekday, a roving tabindex, and arrow keys by day and week (Home and End along the row, Ctrl+Home and Ctrl+End to the first and last day). Each day is named, such as "12 deploys on March 3, 2026", a tooltip shows it on hover and focus, Escape hides it, and "Show data" lists every day with activity. Five steps of one hue; each filled step is at least 3:1 against the surface in light and dark mode |
 | `Kanban` | columns of cards in labelled regions. A card moves by dragging its handle (Pointer Events, so it works natively too), by the keyboard (focus the handle, Space picks it up, arrow keys move it between positions and columns, Space drops it, Escape puts it back, each step announced) and by its menu ("Move up", "Move to Done"). `onmove` gets the card's id, the columns it left and entered, and its new index. A column's `limit` shows "3/4" and warns when exceeded |
 | `SortableList` | a labelled list whose rows you reorder. Each row has a handle, a button named with the row and its place ("Move Design, position 2 of 5"): Space or Enter picks the row up, the arrow keys, Home and End move it, Space or Enter drops it and Escape puts it back, each step announced. A mouse drags a row from anywhere once it moves a few pixels, so a click still reaches the row's links and buttons, and the drop clicks nothing. On a touch screen the handle drags at once; elsewhere a row is held and then moved, so a swipe still scrolls. A row wrapped in `ContextMenu` opens its menu on a long press that doesn't move; moving after the hold drags the row and closes the menu. Dragging near the edge of the scrolling container or the window scrolls it. The list never reorders `items`: it shows the move while dragging and calls `onreorder` on the drop |
-| `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an actions menu (Reply, React, Edit, Delete, from the callbacks you pass, or your own). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
+| `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an action bar, a `toolbar` named "Actions for Ada's message" that shows at the message's top edge, on the side away from its author, when the message is hovered or has focus: a button per quick reaction ("React with 👍", pressed when you gave it), a button for the emoji picker, Reply, and More (`Menu` with `icon`) with "Add reaction…", Edit, Copy text and Delete. The bar is one tab stop; the arrow keys, Home and End move along it. Right-click, Shift+F10 or the menu key opens the same actions as a context menu, with a row of the quick reactions and the picker at the top. Touch screens get no bar: a long press opens the context menu, and the picker opens as a bottom sheet (the bar stays for screen readers). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
 | `Composer` | a message field that grows with its text: Enter sends and Shift+Enter adds a line (or `enter="newline"`: Ctrl or Cmd+Enter sends), and a rejected promise puts the text and files back. `triggers` suggest after characters such as `@`, `#` or `:`; the field keeps focus and points at the active suggestion with `aria-activedescendant`, arrow keys move, Enter or Tab inserts, Escape closes, and the count is announced. With `onattach`, files come from the attach button, a drop or a paste and show as removable chips. `replying` and `editing` show a banner that Escape or × cancels; editing fills the field and send becomes Save, and the draft comes back after |
 | `EmojiPicker` | a search box ("Search emoji"), category tabs (`tablist`: arrow keys, Home and End) and a `grid` of emoji buttons named by their localized names, with one tab stop each: arrow keys move in the grid, Home and End go to the row's ends, Page Up and Down jump four rows, Enter or Space picks, and typing in the grid searches. Down in the search box enters the grid, Enter there picks the first match, and Escape clears the search, then closes the popover or sheet and gives focus back. The number of matches is announced. The skin tones are a `radiogroup`. Names and search follow the page's locale (German or English), and English words always match |
 | `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
@@ -145,7 +145,7 @@ A thread loads older messages as the reader scrolls up, and the messages around 
 />
 ```
 
-A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the actions button with a snippet of your own, `menu` changes its items, and `addReaction` replaces the add-reaction button, such as with an emoji picker. `bind:draft` holds the composer's text, to keep a draft per room or fill it in. `oninput(text)` is called each time the user changes that text, and not when your code sets it, so it can send your own "is typing":
+A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the action bar with a snippet of your own (the context menu stays), `menu(message, items, where)` changes the items of More (`where` is `'more'`) and of the context menu (`'context'`), `quickReactions` sets the bar's reactions (👍 ❤️ 😂 🎉 😮 🙏 with `emoji`, else 👍 ❤️ 😂 🎉 😮 😢), `onreply` is called on Reply besides setting `replyingTo`, and `addReaction` replaces the add-reaction button under the reactions. `bind:draft` holds the composer's text, to keep a draft per room or fill it in. `oninput(text)` is called each time the user changes that text, and not when your code sets it, so it can send your own "is typing":
 
 ```svelte
 <ChatThread {messages} me={me.id} bind:draft={drafts[room]} oninput={(text) => typingNotice(room, text !== '')} onsend={send} />
@@ -209,7 +209,7 @@ The data loads when a picker first opens, or when an embedded one scrolls into v
 - **Skin tones:** `skinTones` shows the choice: default, then light to dark. Emoji without tones stay as they are.
 - **Quick reactions:** `quickReactions` is 👍 ❤️ 😂 🎉 😮 🙏, for a row of buttons or a menu.
 
-`Composer` and `ChatThread` take the picker as `emoji={EmojiPicker}`, or `emoji={{ picker: EmojiPicker, skinTones: true }}` with its props. The composer gets an emoji button that inserts at the caret; the thread's add-reaction button opens the picker, a message's React menu gets "More reactions…", and its composer gets the button. They take the component rather than importing it, so an app that doesn't pass it doesn't load it:
+`Composer` and `ChatThread` take the picker as `emoji={EmojiPicker}`, or `emoji={{ picker: EmojiPicker, skinTones: true }}` with its props. The composer gets an emoji button that inserts at the caret; in the thread, the action bar's picker button, "Add reaction…" in More and in the context menu, and the add-reaction button open the picker, and its composer gets the button. They take the component rather than importing it, so an app that doesn't pass it doesn't load it:
 
 ```svelte
 <script lang="ts">
@@ -219,7 +219,7 @@ The data loads when a picker first opens, or when an embedded one scrolls into v
 <ChatThread {messages} me={me.id} onsend={send} onreact={(m, key) => toggle(m.id, key)} emoji={EmojiPicker} />
 ```
 
-In a `ContextMenu`, open it from an item with `anchor` set to the menu's target:
+In a `ContextMenu`, put the quick reactions in a `row` and open the picker from an item with `anchor` set to the menu's target:
 
 ```svelte
 <script lang="ts">
@@ -228,16 +228,19 @@ In a `ContextMenu`, open it from an item with `anchor` set to the menu's target:
 	let picking = $state(false);
 	const items: MenuItem[] = [
 		{
-			label: 'React',
-			items: [
-				...quickReactions.map((k) => ({ label: k, onselect: () => react(k) })),
-				{ separator: true },
+			label: 'Reactions',
+			row: [
+				...quickReactions.map((k) => ({ label: k, ariaLabel: `React with ${k}`, onselect: () => react(k) })),
 				// After the menu has closed and given focus back.
-				{ label: 'More reactions…', onselect: () => setTimeout(() => (picking = true)) }
+				{ label: 'More reactions…', icon: smile, onselect: () => setTimeout(() => (picking = true)) }
 			]
-		}
+		},
+		{ separator: true },
+		{ label: 'Copy text', onselect: copy }
 	];
 </script>
+
+{#snippet smile()}<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">…</svg>{/snippet}
 
 <ContextMenu label="Message actions" {items}><div bind:this={target} tabindex="-1">…</div></ContextMenu>
 {#if target}<EmojiPicker anchor={target} bind:open={picking} onpick={react} />{/if}
@@ -308,6 +311,8 @@ const items: MenuItem[] = [
 	{ label: 'Delete', danger: true, onselect: remove }
 ];
 ```
+
+An item can have an `icon` (a snippet) before its label, and an `ariaLabel` when its label says too little. `row` puts items side by side on one line, each showing its icon or label, such as reactions: `{ label: 'Reactions', row: [{ label: '👍', ariaLabel: 'React with 👍', type: 'checkbox', checked: mine, onselect }] }`.
 
 ### Charts
 

@@ -4,14 +4,15 @@
 	import { native } from '../device/index.js';
 	import Avatar from './Avatar.svelte';
 	import Composer from './Composer.svelte';
-	import { pickerOf, type ComposerEmoji } from './emoji.js';
+	import { pickerOf, quickReactions as pickerReactions, type ComposerEmoji } from './emoji.js';
+	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
 	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
-	import type { MenuItem } from './menu.js';
+	import { LONG_PRESS, onPressTaken, type MenuItem } from './menu.js';
 	import { toTime } from './time.js';
 
 	type Props = {
@@ -37,26 +38,28 @@
 		hour12?: boolean;
 		/** How far others have read: their avatars show under the last message they read. */
 		reads?: ChatRead[];
-		/** Toggles my reaction on a message. Shows the reactions as buttons, and React in the message's menu. */
+		/** Toggles my reaction on a message. Shows the reactions as buttons, and the quick reactions in each message's action bar and context menu. */
 		onreact?: (message: ChatMessage, key: string) => unknown;
-		/** The reactions offered by the add button and the menu. */
+		/** The quick reactions of the action bar, the context menu and the add button: 👍 ❤️ 😂 🎉 😮 🙏 with emoji, else 👍 ❤️ 😂 🎉 😮 😢. */
 		quickReactions?: string[];
 		/** Replaces the add-reaction button, such as with an emoji picker; call react with the chosen key. */
 		addReaction?: Snippet<[ChatMessage, (key: string) => void]>;
 		/**
-		 * An emoji picker for reactions (the add button, and More reactions in a message's menu) and in the composer:
+		 * An emoji picker for reactions (the action bar's button, "Add reaction…" in the menus, the add button) and in the composer:
 		 * emoji={EmojiPicker}, or { picker: EmojiPicker, skinTones: true } to set its props. Passed in rather than
 		 * imported here, so apps without it don't load it.
 		 */
 		emoji?: ComposerEmoji;
+		/** Called when the reader chooses Reply; with a composer, the thread also sets replyingTo. Reply shows with either. */
+		onreply?: (message: ChatMessage) => unknown;
 		/** Saves an edit of my message. Shows Edit in my messages' menus; the composer then edits. */
 		onedit?: (message: ChatMessage, text: string) => unknown;
 		/** Deletes my message. Shows Delete in my messages' menus. */
 		ondelete?: (message: ChatMessage) => unknown;
-		/** Replaces each message's actions button and menu. */
+		/** Replaces each message's action bar. The context menu stays. */
 		actions?: Snippet<[ChatMessage]>;
-		/** Changes a message's menu items: add to or remove from the ones given. */
-		menu?: (message: ChatMessage, items: MenuItem[]) => MenuItem[];
+		/** Changes a message's menu items, of the bar's More menu or of the context menu: add to or remove from the ones given. */
+		menu?: (message: ChatMessage, items: MenuItem[], where: 'more' | 'context') => MenuItem[];
 		/** Loads earlier messages when the reader scrolls near the top; prepend them to messages. Their place on screen stays. */
 		onloadolder?: () => unknown;
 		/** Whether there are earlier messages to load; true while onloadolder is set. */
@@ -101,9 +104,10 @@
 		hour12,
 		reads,
 		onreact,
-		quickReactions = ['👍', '❤️', '😂', '🎉', '😮', '😢'],
+		quickReactions,
 		addReaction,
 		emoji,
+		onreply,
 		onedit,
 		ondelete,
 		actions,
@@ -225,30 +229,176 @@
 		if (atEnd) unseen = 0;
 	});
 
-	// The menu of a message's actions, or of its add-reaction button.
-	let open = $state<{ m: ChatMessage; anchor: HTMLElement; kind: 'actions' | 'react' } | null>(null);
-	const reactItems = (m: ChatMessage): MenuItem[] => {
-		const items: MenuItem[] = quickReactions.map((k) => ({ label: k, onselect: () => onreact?.(m, k) }));
-		if (picker) {
-			const anchor = open?.anchor;
-			// After the menu has closed and given focus back.
-			const more = () => setTimeout(() => anchor?.isConnected && (picking = { m, anchor }));
-			items.push({ separator: true }, { label: tb('tern.ui.chat.moreReactions'), onselect: more });
-		}
-		return items;
-	};
-
-	// The emoji picker for a message's reactions, loaded when first opened.
-	let picking = $state<{ m: ChatMessage; anchor: HTMLElement } | null>(null);
+	// The emoji picker for a message's reactions, loaded when first opened:
+	// next to an element, or where a context menu was, or as a bottom sheet
+	// after a long press.
 	const picker = $derived(pickerOf(emoji));
-	function itemsFor(m: ChatMessage): MenuItem[] {
-		const mine = me !== undefined && m.author.id === me;
+	const quick = $derived(quickReactions ?? (picker ? [...pickerReactions] : ['👍', '❤️', '😂', '🎉', '😮', '😢']));
+	type Picking = { m: ChatMessage; anchor: HTMLElement | { x: number; y: number }; sheet: boolean; align: 'start' | 'end'; back: HTMLElement | null; from: 'bar' | 'add' | 'menu' };
+	let picking = $state<Picking | null>(null);
+	// Where focus goes back to when the picker closes, kept as picking turns null.
+	let pickReturn: HTMLElement | null = null;
+	function pick(p: Picking | null) {
+		if (p) pickReturn = p.back;
+		picking = p;
+	}
+	// The bar's button is on the side away from the author, the add button on theirs.
+	const barAlign = (m: ChatMessage) => (mine(m) ? 'start' : 'end');
+	const authorAlign = (m: ChatMessage) => (mine(m) ? 'end' : 'start');
+	const reacted = (m: ChatMessage, key: string) => !!m.reactions?.some((r) => r.key === key && r.mine);
+	const canReply = $derived(!!onsend || !!onreply);
+	// Runs after a menu has closed and given focus back.
+	const later = (fn: () => void) => setTimeout(fn);
+
+	function reply(m: ChatMessage) {
+		if (onsend) {
+			editing = null;
+			replyingTo = m;
+		}
+		onreply?.(m);
+	}
+
+	let copied = $state('');
+	async function copy(m: ChatMessage) {
+		try {
+			await navigator.clipboard.writeText(m.text);
+			copied = tb('tern.ui.copy.done');
+		} catch {
+			copied = tb('tern.ui.copy.failed');
+		}
+		setTimeout(() => (copied = ''), 1500);
+	}
+
+	// A context menu (right-click, a long press, Shift+F10 or the menu key)
+	// at a point, or the add button's menu of quick reactions without a picker.
+	let open = $state<{ m: ChatMessage; anchor: HTMLElement | { x: number; y: number }; kind: 'context' | 'react'; touch: boolean; back: HTMLElement | null } | null>(null);
+	const reactItems = (m: ChatMessage): MenuItem[] => quick.map((k) => ({ label: k, ariaLabel: tb('tern.ui.chat.reactWith', { emoji: k }), onselect: () => onreact?.(m, k) }));
+
+	/**
+	 * A message's items: of the action bar's More menu, which leaves out what
+	 * the bar shows, or of its context menu, which starts with a row of quick
+	 * reactions.
+	 */
+	function itemsFor(m: ChatMessage, where: 'more' | 'context'): MenuItem[] {
+		if (m.deleted) return [];
+		const own = mine(m);
 		const out: MenuItem[] = [];
-		if (onsend && !m.deleted) out.push({ label: tb('tern.ui.chat.reply'), onselect: () => ((editing = null), (replyingTo = m)) });
-		if (onreact && !m.deleted && (quickReactions.length || picker)) out.push({ label: tb('tern.ui.chat.react'), items: reactItems(m) });
-		if (onedit && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
-		if (ondelete && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
-		return menu ? menu(m, out) : out;
+		if (where === 'context' && onreact && (quick.length || picker)) {
+			const row: MenuItem[] = quick.map((k) => ({ label: k, ariaLabel: tb('tern.ui.chat.reactWith', { emoji: k }), type: 'checkbox', checked: reacted(m, k), onselect: () => onreact(m, k) }));
+			// The menu as it is now: it has closed by the time the item runs.
+			const menuNow = open;
+			if (picker && menuNow) row.push({ label: tb('tern.ui.chat.addReactionMore'), icon: smileIcon, onselect: () => pickFromMenu(m, menuNow) });
+			out.push({ label: tb('tern.ui.chat.reactions'), row }, { separator: true });
+		}
+		if (where === 'context' && canReply) out.push({ label: tb('tern.ui.chat.reply'), onselect: () => reply(m) });
+		if (where === 'more' && onreact && picker) {
+			out.push({
+				label: tb('tern.ui.chat.addReactionMore'),
+				onselect: () => {
+					// The bar's picker button: More gave focus back to its button, in the same bar.
+					const bar = (document.activeElement as HTMLElement | null)?.closest('[role="toolbar"]');
+					later(() => {
+						const at = bar?.querySelector<HTMLElement>('[data-tern-pick]');
+						if (at?.isConnected) pick({ m, anchor: at, sheet: false, align: barAlign(m), back: at, from: 'bar' });
+					});
+				}
+			});
+		}
+		if (onedit && own) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
+		if (m.text) out.push({ label: tb('tern.ui.chat.copy'), onselect: () => copy(m) });
+		if (ondelete && own) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
+		const items = menu ? menu(m, out, where) : out;
+		// No separator at either end.
+		return items.filter((it, i) => !it.separator || (i > 0 && i < items.length - 1 && !items[i + 1]?.separator));
+	}
+
+	// "Add reaction…" in a context menu: the picker opens where the menu was,
+	// or as a sheet after a long press.
+	function pickFromMenu(m: ChatMessage, o: NonNullable<typeof open>) {
+		later(() => {
+			pick({ m, anchor: o.anchor, sheet: o.touch, align: 'start', back: o.back, from: 'menu' });
+		});
+	}
+
+	const byKey = $derived(new Map(messages.map((m) => [String(m.id), m])));
+	const messageOf = (t: EventTarget | null) => {
+		const row = (t as Element | null)?.closest?.<HTMLElement>('[data-tern-chat]');
+		return row ? byKey.get(row.dataset.ternChat!) : undefined;
+	};
+	function contextAt(m: ChatMessage, x: number, y: number, touch: boolean) {
+		if (!itemsFor(m, 'context').length) return false;
+		open = { m, anchor: { x, y }, kind: 'context', touch, back: document.activeElement as HTMLElement | null };
+		return true;
+	}
+
+	// A long press on a touch screen opens the context menu, as ContextMenu does.
+	let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number; id: number } | null = null;
+	let openedBy: number | null = null;
+	function cancelPress() {
+		if (press) clearTimeout(press.timer);
+		press = null;
+	}
+	$effect(() =>
+		onPressTaken((id) => {
+			if (press?.id === id) cancelPress();
+			if (openedBy === id) {
+				openedBy = null;
+				open = null;
+			}
+		})
+	);
+	function release(e: PointerEvent) {
+		cancelPress();
+		if (openedBy !== e.pointerId) return;
+		openedBy = null;
+		// The press that opened the menu doesn't also click what it was on.
+		const stop = (c: Event) => {
+			c.preventDefault();
+			c.stopPropagation();
+		};
+		document.addEventListener('click', stop, { capture: true, once: true });
+		setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 400);
+	}
+	const inMenu = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('[role="menu"], [role="dialog"]');
+
+	// The action bar's buttons are one tab stop: arrow keys, Home and End
+	// move between them.
+	function roving(bar: HTMLElement) {
+		const buttons = () => Array.from(bar.querySelectorAll<HTMLElement>('button')).filter((b) => !inMenu(b));
+		const reset = (current?: HTMLElement | null) => {
+			const list = buttons();
+			const stop = current && list.includes(current) ? current : (list.find((b) => b.tabIndex === 0) ?? list[0]);
+			for (const b of list) b.tabIndex = b === stop ? 0 : -1;
+		};
+		reset();
+		const onfocusin = (e: FocusEvent) => reset(e.target as HTMLElement);
+		const onkeydown = (e: KeyboardEvent) => {
+			if (inMenu(e.target)) return;
+			const list = buttons();
+			const i = list.indexOf(document.activeElement as HTMLElement);
+			if (i < 0) return;
+			const rtl = getComputedStyle(bar).direction === 'rtl';
+			let j: number;
+			if (e.key === 'ArrowRight') j = rtl ? i - 1 : i + 1;
+			else if (e.key === 'ArrowLeft') j = rtl ? i + 1 : i - 1;
+			else if (e.key === 'Home') j = 0;
+			else if (e.key === 'End') j = list.length - 1;
+			else return;
+			e.preventDefault();
+			list[(j + list.length) % list.length]?.focus();
+		};
+		// Buttons come and go with the props: keep one tab stop.
+		const mo = new MutationObserver(() => reset());
+		mo.observe(bar, { childList: true, subtree: true });
+		bar.addEventListener('focusin', onfocusin);
+		bar.addEventListener('keydown', onkeydown);
+		return {
+			destroy() {
+				mo.disconnect();
+				bar.removeEventListener('focusin', onfocusin);
+				bar.removeEventListener('keydown', onkeydown);
+			}
+		};
 	}
 
 	// The composer's banners: the messages as quotes.
@@ -267,8 +417,55 @@
 	}
 </script>
 
+{#snippet smileIcon()}
+	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
+{/snippet}
+
 <div class="tern-chat {klass}" class:touch={native}>
-	<div class="thread">
+	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="thread"
+		oncontextmenu={(e) => {
+			if (inMenu(e.target)) return;
+			const m = messageOf(e.target);
+			// Android fires contextmenu on a long press, before the timer below.
+			const by = press?.id ?? null;
+			cancelPress();
+			if (m && contextAt(m, e.clientX, e.clientY, by !== null)) {
+				e.preventDefault();
+				openedBy = by;
+			}
+		}}
+		onkeydown={(e) => {
+			if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') || inMenu(e.target)) return;
+			const m = messageOf(e.target);
+			const r = (e.target as HTMLElement).getBoundingClientRect();
+			if (m && contextAt(m, r.left + 8, r.bottom, false)) e.preventDefault();
+		}}
+		onpointerdown={(e) => {
+			// iOS doesn't fire contextmenu on a long press.
+			if (e.pointerType !== 'touch' || inMenu(e.target)) return;
+			cancelPress();
+			const m = messageOf(e.target);
+			if (!m) return;
+			const { clientX: x, clientY: y, pointerId: id } = e;
+			press = {
+				x,
+				y,
+				id,
+				timer: setTimeout(() => {
+					press = null;
+					if (contextAt(m, x, y, true)) openedBy = id;
+				}, LONG_PRESS)
+			};
+		}}
+		onpointermove={(e) => {
+			if (press && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
+		}}
+		onpointerup={release}
+		onpointercancel={release}
+	>
 		<VirtualList
 			bind:this={list}
 			bind:atEnd
@@ -308,7 +505,15 @@
 					{@const m = it.message}
 					{@const q = quoteOf(m, byId)}
 					{@const seen = readers.get(m.id)}
-					<div class="item message" class:own={it.own} class:first={it.first} class:last={it.last} class:end={i === items.length - 1} class:flash={flash === m.id}>
+					<div
+						class="item message"
+						class:own={it.own}
+						class:first={it.first}
+						class:last={it.last}
+						class:end={i === items.length - 1}
+						class:flash={flash === m.id}
+						data-tern-chat={String(m.id)}
+					>
 						{#if !it.own}
 							<span class="avatar" aria-hidden="true">
 								{#if it.last}<Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" />{/if}
@@ -329,25 +534,46 @@
 								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted}>
 									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited">({tb('tern.ui.chat.edited')})</span>{/if}
 								</div>
-								{#if !m.deleted}
-									{#if actions}
-										<div class="tools">{@render actions(m)}</div>
-									{:else if itemsFor(m).length}
-										<div class="tools">
-											<button
-												type="button"
-												class="more"
-												aria-label={actionsLabel(m)}
-												aria-haspopup="menu"
-												aria-expanded={open?.m.id === m.id && open.kind === 'actions'}
-												onclick={(e) => (open = open?.m.id === m.id && open.kind === 'actions' ? null : { m, anchor: e.currentTarget, kind: 'actions' })}
-											>
-												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
-											</button>
-										</div>
-									{/if}
+								{#if actions && !m.deleted}
+									<div class="tools">{@render actions(m)}</div>
 								{/if}
 							</div>
+							{#if !actions && !m.deleted}
+								{@const more = itemsFor(m, 'more')}
+								{#if (onreact && (quick.length || picker)) || canReply || more.length}
+									<div class="bar tern-size-sm" role="toolbar" aria-label={actionsLabel(m)} use:roving>
+										{#if onreact}
+											{#each quick as k (k)}
+												<button type="button" class="act emoji" aria-label={tb('tern.ui.chat.reactWith', { emoji: k })} aria-pressed={reacted(m, k)} onclick={() => onreact(m, k)}><span aria-hidden="true">{k}</span></button>
+											{/each}
+											{#if picker}
+												<button
+													type="button"
+													class="act"
+													data-tern-pick
+													aria-label={tb('tern.ui.chat.addReactionMore')}
+													title={tb('tern.ui.chat.addReactionMore')}
+													aria-haspopup="dialog"
+													aria-expanded={picking?.m.id === m.id && picking.from === 'bar'}
+													onclick={(e) => pick(picking?.m.id === m.id ? null : { m, anchor: e.currentTarget, sheet: false, align: barAlign(m), back: e.currentTarget, from: 'bar' })}
+												>
+													{@render smileIcon()}
+												</button>
+											{/if}
+										{/if}
+										{#if canReply}
+											<button type="button" class="act" aria-label={tb('tern.ui.chat.reply')} title={tb('tern.ui.chat.reply')} onclick={() => reply(m)}>
+												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.5 7.5l4 4" /><path d="M2.5 7.5h6.5a4.5 4.5 0 0 1 4.5 4.5v.5" /></svg>
+											</button>
+										{/if}
+										{#if more.length}
+											<Menu items={more} icon variant="ghost" label={tb('tern.ui.chat.moreActions')} align={it.own ? 'start' : 'end'}>
+												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
+											</Menu>
+										{/if}
+									</div>
+								{/if}
+							{/if}
 							{#if m.reactions?.length && !m.deleted}
 								<div class="reactions">
 									{#each m.reactions as r (r.key)}
@@ -370,19 +596,19 @@
 												class="chip add"
 												aria-label={tb('tern.ui.chat.addReaction')}
 												aria-haspopup="dialog"
-												aria-expanded={picking?.m.id === m.id}
-												onclick={(e) => (picking = picking?.m.id === m.id ? null : { m, anchor: e.currentTarget })}
+												aria-expanded={picking?.m.id === m.id && picking.from === 'add'}
+												onclick={(e) => pick(picking?.m.id === m.id ? null : { m, anchor: e.currentTarget, sheet: false, align: authorAlign(m), back: e.currentTarget, from: 'add' })}
 											>
 												<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 											</button>
-										{:else if quickReactions.length}
+										{:else if quick.length}
 											<button
 												type="button"
 												class="chip add"
 												aria-label={tb('tern.ui.chat.addReaction')}
 												aria-haspopup="menu"
 												aria-expanded={open?.m.id === m.id && open.kind === 'react'}
-												onclick={(e) => (open = open?.m.id === m.id && open.kind === 'react' ? null : { m, anchor: e.currentTarget, kind: 'react' })}
+												onclick={(e) => (open = open?.m.id === m.id && open.kind === 'react' ? null : { m, anchor: e.currentTarget, kind: 'react', touch: false, back: e.currentTarget })}
 											>
 												<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 											</button>
@@ -445,33 +671,43 @@
 			class="tern-chat-composer"
 		/>
 	{/if}
+	<span class="tern-sr-only" role="status">{copied}</span>
 	{#if picker && picking}
 		{@const Picker = picker.component}
 		<Picker
 			{...picker.props}
 			anchor={picking?.anchor}
+			sheet={picking?.sheet ? true : (picker.props.sheet ?? 'auto')}
 			bind:open={() => !!picking, (v) => !v && (picking = null)}
-			align={picking?.m.author.id === me ? 'end' : 'start'}
+			align={picking?.align ?? 'start'}
 			onpick={(e, pick) => {
 				const m = picking?.m;
 				if (m) onreact?.(m, e);
 				picker.props.onpick?.(e, pick);
+			}}
+			onclose={() => {
+				// Focus goes back to what opened it, also from a point, where the picker has no element.
+				const back = pickReturn;
+				pickReturn = null;
+				setTimeout(() => {
+					if (back?.isConnected && (!document.activeElement || document.activeElement === document.body)) back.focus();
+				});
 			}}
 		/>
 	{/if}
 	{#if open}
 		<!-- open is read through ?. as it can turn null while the menu closes. -->
 		<MenuList
-			items={open?.kind === 'react' ? reactItems(open.m) : open ? itemsFor(open.m) : []}
+			items={open?.kind === 'react' ? reactItems(open.m) : open ? itemsFor(open.m, 'context') : []}
 			id="{uid}-menu"
 			label={open?.kind === 'react' ? tb('tern.ui.chat.addReaction') : open ? actionsLabel(open.m) : ''}
 			anchor={open?.anchor ?? { x: 0, y: 0 }}
-			align={open?.m.author.id === me ? 'end' : 'start'}
-			inside={() => [open?.anchor]}
+			align={open?.kind === 'react' && open.m.author.id === me ? 'end' : 'start'}
+			inside={() => [open?.anchor instanceof Element ? open.anchor : null]}
 			onclose={(how) => {
-				const anchor = open?.anchor;
+				const back = open?.back;
 				open = null;
-				if (how.returnFocus && anchor?.isConnected) anchor.focus();
+				if (how.returnFocus && back?.isConnected) back.focus();
 			}}
 		/>
 	{/if}
@@ -522,6 +758,7 @@
 		border-radius: 999px;
 	}
 	.message {
+		position: relative;
 		display: flex;
 		align-items: flex-end;
 		gap: 0.5rem;
@@ -648,7 +885,6 @@
 		background: var(--tern-surface-2);
 	}
 	.quote:focus-visible,
-	.more:focus-visible,
 	.chip:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
@@ -680,22 +916,97 @@
 			opacity: 1;
 		}
 	}
-	.more {
+	/* The action bar: at the message's top edge, on the side away from its
+	   author, while the message is hovered or has focus. */
+	.bar {
+		position: absolute;
+		top: 0;
+		inset-inline-end: 0.75rem;
+		z-index: 1;
+		display: flex;
+		gap: 1px;
+		padding: 2px;
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+		border-radius: calc(var(--tern-radius-sm) + 3px);
+		box-shadow: var(--tern-shadow);
+		translate: 0 -45%;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--tern-duration);
+	}
+	.own .bar {
+		inset-inline-end: auto;
+		inset-inline-start: 0.75rem;
+	}
+	/* Also while its menu or picker is open. */
+	.message:hover .bar,
+	.message:focus-within .bar,
+	.bar:has([aria-expanded='true']) {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	/* The More menu is inside the bar, and doesn't inherit its pointer-events. */
+	.bar :global([role='menu']) {
+		pointer-events: auto;
+	}
+	/* Touch screens open the context menu by a long press instead. The bar
+	   stays for screen readers, and shows when a keyboard focuses it. */
+	@media (hover: none) {
+		.bar:not(:focus-within) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+			border: 0;
+		}
+		.message {
+			-webkit-touch-callout: none;
+		}
+	}
+	.touch .bar:not(:focus-within) {
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+	.act {
 		display: grid;
 		place-items: center;
-		width: 1.75rem;
-		height: 1.75rem;
+		width: var(--tern-control-height);
+		height: var(--tern-control-height);
+		margin: 0;
 		padding: 0;
-		color: var(--tern-muted);
+		font: inherit;
+		color: var(--tern-fg);
 		background: transparent;
-		border: 0;
-		border-radius: 50%;
+		border: 1px solid transparent;
+		border-radius: var(--tern-radius-sm);
 		cursor: pointer;
 	}
-	.more:hover,
-	.more[aria-expanded='true'] {
-		color: var(--tern-fg);
+	.act.emoji {
+		font-size: 1rem;
+		line-height: 1;
+	}
+	.act:hover,
+	.act[aria-expanded='true'] {
 		background: var(--tern-surface-2);
+	}
+	.act[aria-pressed='true'] {
+		background: var(--tern-accent-soft);
+		border-color: var(--tern-accent);
+	}
+	.act:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 0;
 	}
 	.reactions {
 		display: flex;

@@ -159,7 +159,7 @@ test('inserts at the caret in a composer', async ({ page }) => {
 	await expect(field).toHaveValue('Hello👋! world');
 });
 
-test('adds a reaction in a chat thread, from the add button and from the menu', async ({ page }) => {
+test('adds a reaction in a chat thread, from the add button and from the More menu', async ({ page }) => {
 	await page.goto('/emoji');
 	const thread = page.getByRole('region', { name: 'Release' });
 	const add = thread.getByRole('button', { name: 'Add a reaction' }).first();
@@ -171,9 +171,12 @@ test('adds a reaction in a chat thread, from the add button and from the menu', 
 	await expect(add).toBeFocused();
 	await expect(thread.getByRole('button', { name: /🚀/ })).toHaveAttribute('aria-pressed', 'true');
 
-	await thread.getByRole('button', { name: 'Actions for Ada Lovelace’s message' }).click();
-	await page.getByRole('menuitem', { name: 'React' }).press('ArrowRight');
-	await page.getByRole('menuitem', { name: 'More reactions…' }).click();
+	// More in the message's action bar: no list of emoji, Add reaction… opens the picker.
+	const row = thread.locator('[data-tern-chat]').first();
+	await row.hover();
+	await row.getByRole('toolbar', { name: 'Actions for Ada Lovelace’s message' }).getByRole('button', { name: 'More actions' }).click();
+	await expect(page.getByRole('menuitem', { name: 'React', exact: true })).toHaveCount(0);
+	await page.getByRole('menuitem', { name: 'Add reaction…' }).click();
 	await dialog.getByRole('searchbox', { name: 'Search emoji' }).fill('pizza');
 	await dialog.getByRole('button', { name: 'pizza' }).click();
 	await expect(thread.getByRole('button', { name: /🍕/ })).toHaveAttribute('aria-pressed', 'true');
@@ -183,7 +186,9 @@ test('opens from a context menu', async ({ page }) => {
 	await page.goto('/emoji');
 	await page.getByTestId('emoji-context').focus();
 	await page.keyboard.press('Shift+F10');
-	await page.getByRole('menuitem', { name: 'React' }).press('ArrowRight');
+	// The row of reactions: ArrowLeft from the first wraps to More reactions….
+	await expect(page.getByRole('group', { name: 'Reactions' }).getByRole('menuitem', { name: 'React with 👍' })).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
 	await page.getByRole('menuitem', { name: 'More reactions…' }).press('Enter');
 	const dialog = page.getByRole('dialog', { name: 'React to the message' });
 	await expect(dialog.getByRole('searchbox', { name: 'Search emoji' })).toBeFocused();

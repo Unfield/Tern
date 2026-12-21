@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `ChatThread`: each message has an action bar instead of the "…" button and its menu with a long list of emoji. The bar is a `toolbar` ("Actions for Ada Lovelace’s message") at the message's top edge, on the side away from its author, shown on hover and when focus is in the message. It has a button per quick reaction ("React with 👍", pressed when it's yours), a button for the emoji picker with `emoji`, Reply, and More, a `Menu` with `icon` holding "Add reaction…" (with `emoji`), Edit, Copy text, Delete and the app's items, but no list of emoji. The bar is one tab stop, and the arrow keys, Home and End move along it. `actions` replaces the bar.
+- `ChatThread`'s `quickReactions` are 👍 ❤️ 😂 🎉 😮 🙏 when it has an emoji picker, as `quickReactions` from the picker's module; without one they stay 👍 ❤️ 😂 🎉 😮 😢.
+- `ChatThread`'s `menu` callback gets a third argument, `'more'` or `'context'`, for which menu it changes. More leaves out Reply and the reactions, which the bar shows.
+
+### Added
+
+- `ChatThread` messages have a context menu: right-click, Shift+F10 or the menu key, and a long press on touch screens. It starts with a row of the quick reactions and the picker button, then Reply, Edit, Copy text and Delete. "Add reaction…" opens the picker where the menu was, and as a bottom sheet after a long press. Touch screens show no action bar; it stays for screen readers.
+- `ChatThread` takes `onreply`, called when the reader chooses Reply; Reply shows when it or `onsend` is set.
+- `MenuItem` takes `row`, items side by side on one line with ArrowLeft and ArrowRight moving along it, `icon`, a snippet before the label (alone in a row), and `ariaLabel`.
+
 ## [1.51.0] - 2026-12-21
 
 ### Added

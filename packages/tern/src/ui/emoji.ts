@@ -282,7 +282,7 @@ export type EmojiPickerOptions = {
 	sheet?: boolean | 'auto';
 	class?: string;
 };
-type PickerComponent = Component<EmojiPickerOptions & { anchor?: Element | { x: number; y: number }; open?: boolean; side?: 'top' | 'bottom' | 'left' | 'right'; align?: 'start' | 'center' | 'end' }, {}, 'open' | 'recent' | 'skinTone'>;
+type PickerComponent = Component<EmojiPickerOptions & { anchor?: Element | { x: number; y: number }; open?: boolean; side?: 'top' | 'bottom' | 'left' | 'right'; align?: 'start' | 'center' | 'end'; onclose?: () => void }, {}, 'open' | 'recent' | 'skinTone'>;
 
 /**
  * Composer's and ChatThread's emoji prop: the EmojiPicker component, or it

@@ -47,6 +47,21 @@
 
 	const entries = () =>
 		Array.from(menu?.querySelectorAll<HTMLElement>('[data-tern-menuitem]:not([aria-disabled="true"])') ?? []).filter((el) => el.closest('[role="menu"]') === menu);
+	// ArrowUp and ArrowDown stop once at a row: at its focused item, else its first.
+	const stops = (list: HTMLElement[], current: HTMLElement | null) =>
+		list.filter((el) => {
+			if (el.dataset.ternCell === undefined) return true;
+			const row = el.dataset.ternMenuitem;
+			if (current?.dataset.ternCell !== undefined && current.dataset.ternMenuitem === row) return el === current;
+			return el === list.find((x) => x.dataset.ternMenuitem === row);
+		});
+	// The item of an element: an item of the list, or of one of its rows.
+	const itemOf = (el: HTMLElement | null): MenuItem | undefined => {
+		const index = Number(el?.dataset.ternMenuitem);
+		if (!el || Number.isNaN(index)) return undefined;
+		const cell = el.dataset.ternCell;
+		return cell === undefined ? items[index] : items[index]?.row?.[Number(cell)];
+	};
 
 	$effect(() => {
 		if (!menu) return;
@@ -72,7 +87,8 @@
 
 	function activate(item: MenuItem, index: number, how: 'key' | 'pointer') {
 		if (item.disabled) return;
-		if (item.items) {
+		// A row's items have no submenus.
+		if (item.items && items[index] === item) {
 			subFocus = how === 'key' ? 'first' : 'none';
 			openSub = index;
 			return;
@@ -83,14 +99,26 @@
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.target instanceof Node && (e.target as HTMLElement).closest?.('[role="menu"]') !== menu) return; // a submenu's key
-		const list = entries();
-		const current = list.indexOf(document.activeElement as HTMLElement);
+		const all = entries();
+		const active = document.activeElement as HTMLElement | null;
+		const list = stops(all, active);
+		const current = list.indexOf(active as HTMLElement);
 		const move = (j: number) => {
 			e.preventDefault();
 			list[(j + list.length) % list.length]?.focus();
 		};
-		const index = Number((document.activeElement as HTMLElement | null)?.dataset.ternMenuitem);
-		const item = Number.isNaN(index) ? undefined : items[index];
+		const index = Number(active?.dataset.ternMenuitem);
+		const item = itemOf(active);
+		const cell = active?.dataset.ternCell !== undefined;
+		if (cell && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+			// Along the row, in the reading direction.
+			e.preventDefault();
+			const row = all.filter((el) => el.dataset.ternCell !== undefined && el.dataset.ternMenuitem === active!.dataset.ternMenuitem);
+			const rtl = getComputedStyle(active!).direction === 'rtl';
+			const step = (e.key === 'ArrowRight') !== rtl ? 1 : -1;
+			row[(row.indexOf(active!) + step + row.length) % row.length]?.focus();
+			return;
+		}
 		switch (e.key) {
 			case 'ArrowDown':
 				return move(current + 1);
@@ -111,7 +139,7 @@
 				}
 				return;
 			case 'ArrowRight':
-				if (item?.items && !item.disabled) {
+				if (item?.items && !cell && !item.disabled) {
 					e.preventDefault();
 					return activate(item, index, 'key');
 				}
@@ -168,6 +196,30 @@
 			{#each group.entries as { item, index } (index)}
 				{#if item.separator}
 					<div class="separator" role="separator"></div>
+				{:else if item.row}
+					<div class="row" role="group" aria-label={item.label}>
+						{#each item.row as cellItem, j (j)}
+							<div
+								role={role(cellItem)}
+								tabindex="-1"
+								class="item cell"
+								class:danger={cellItem.danger}
+								data-tern-menuitem={index}
+								data-tern-cell={j}
+								data-label={cellItem.label}
+								aria-label={cellItem.ariaLabel ?? (cellItem.icon ? cellItem.label : undefined)}
+								aria-disabled={cellItem.disabled || undefined}
+								aria-checked={cellItem.type ? !!cellItem.checked : undefined}
+								onclick={(e: MouseEvent) => {
+									e.preventDefault();
+									activate(cellItem, index, 'pointer');
+								}}
+								onpointerenter={(e: PointerEvent) => hover(cellItem, index, e.currentTarget as HTMLElement)}
+							>
+								{#if cellItem.icon}{@render cellItem.icon()}{:else}<span aria-hidden={cellItem.ariaLabel ? 'true' : undefined}>{cellItem.label}</span>{/if}
+							</div>
+						{/each}
+					</div>
 				{:else}
 					<svelte:element
 						this={item.href && !item.disabled && !item.items ? 'a' : 'div'}
@@ -179,6 +231,7 @@
 						class:danger={item.danger}
 						data-tern-menuitem={index}
 						data-label={item.label}
+						aria-label={item.ariaLabel}
 						aria-disabled={item.disabled || undefined}
 						aria-checked={item.type ? !!item.checked : undefined}
 						aria-haspopup={item.items ? 'menu' : undefined}
@@ -199,6 +252,7 @@
 								<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3" fill="currentColor" /></svg>
 							{/if}
 						</span>{/if}
+						{#if item.icon}<span class="icon" aria-hidden="true">{@render item.icon()}</span>{/if}
 						<span class="label">{item.label}</span>
 						{#if item.shortcut}<kbd class="shortcut">{item.shortcut}</kbd>{/if}
 						{#if item.items}
@@ -307,6 +361,31 @@
 		font-size: 0.75rem;
 		font-weight: 600;
 		color: var(--tern-muted);
+	}
+	.icon {
+		display: inline-flex;
+		color: var(--tern-muted);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px;
+	}
+	.cell {
+		justify-content: center;
+		width: var(--tern-control-height-sm);
+		height: var(--tern-control-height-sm);
+		padding: 0;
+		font-size: 1.0625rem;
+		line-height: 1;
+	}
+	.cell[aria-checked='true'] {
+		box-shadow: inset 0 0 0 1px var(--tern-accent);
+		background: var(--tern-accent-soft);
+	}
+	.cell:focus {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: -2px;
 	}
 	.separator {
 		height: 1px;

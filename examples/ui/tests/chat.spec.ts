@@ -23,6 +23,15 @@ async function inView(list: Locator) {
 const thread = (page: Page) => page.getByRole('region', { name: 'Deploys' });
 const feed = (page: Page) => page.getByRole('region', { name: 'Posts' });
 const note = (page: Page) => page.getByRole('textbox', { name: 'Note' });
+const ada = 'Actions for Ada Lovelace’s message';
+const mine = 'Actions for your message';
+
+// The last message whose action bar is named name, and the bar, shown by hovering the message.
+async function bar(page: Page, name: string) {
+	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name }) }).last();
+	await row.hover();
+	return { row, bar: row.getByRole('toolbar', { name }) };
+}
 
 for (const theme of ['light', 'dark'] as const) {
 	test(`chat passes axe in ${theme} mode, with menus and suggestions open`, async ({ page }) => {
@@ -34,8 +43,20 @@ for (const theme of ['light', 'dark'] as const) {
 		if (theme === 'dark') await page.getByTestId('theme').click();
 		await expect(thread(page)).toContainText('Sounds good. Who is on call tonight?');
 		await audit(page);
-		await page.getByRole('button', { name: 'Actions for Ada Lovelace’s message' }).last().click();
+		const { row, bar: tools } = await bar(page, ada);
+		await expect(tools).toHaveCSS('opacity', '1');
+		await audit(page);
+		await tools.getByRole('button', { name: 'More actions' }).click();
 		await expect(page.getByRole('menu')).toBeVisible();
+		await audit(page);
+		await page.keyboard.press('Escape');
+		await row.getByText('Sounds good. Who is on call tonight?').click({ button: 'right' });
+		await expect(page.getByRole('menu', { name: ada })).toBeVisible();
+		await audit(page);
+		await page.keyboard.press('Escape');
+		await row.hover();
+		await tools.getByRole('button', { name: 'Add reaction…' }).click();
+		await expect(page.getByRole('dialog', { name: 'Emoji' }).getByRole('grid')).toBeVisible();
 		await audit(page);
 		await page.keyboard.press('Escape');
 		await page.getByRole('button', { name: 'Reply to Grace', exact: true }).click();
@@ -119,26 +140,24 @@ test('a reply’s quote jumps to the original', async ({ page }) => {
 	await thread(page).getByRole('button', { name: /In reply to Grace Hopper: .*p99 is down/ }).click();
 	await expect(page.getByTestId('window')).toContainText('Messages 1 to');
 	await expect(thread(page).locator('.flash')).toContainText('p99 is down to 41 ms');
-	await expect(thread(page).locator('.flash').locator('[tabindex="-1"]')).toBeFocused();
+	await expect(thread(page).locator('.flash').locator('[id$="-m-2"]')).toBeFocused();
 });
 
 test('a reply to my own message is read out as one, not as “You”', async ({ page }) => {
 	await page.goto('/chat');
 	const composer = page.getByRole('textbox', { name: 'Message' });
-	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
-	await page.getByRole('menuitem', { name: 'Reply' }).click();
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'Reply' }).click();
 	await composer.fill('And on the latency.');
 	await composer.press('Enter');
 	await expect(thread(page).getByRole('button', { name: /^In reply to your message: .*keep an eye on the error rate/ })).toBeVisible();
 });
 
-test('reply, react, edit and delete from a message’s menu', async ({ page }) => {
+test('reply, react, edit and delete from a message’s action bar', async ({ page }) => {
 	await page.goto('/chat');
 	const list = thread(page);
 	const composer = page.getByRole('textbox', { name: 'Message' });
 
-	await page.getByRole('button', { name: 'Actions for Ada Lovelace’s message' }).last().click();
-	await page.getByRole('menuitem', { name: 'Reply' }).click();
+	await (await bar(page, ada)).bar.getByRole('button', { name: 'Reply' }).click();
 	await expect(page.getByText('Replying to Ada Lovelace')).toBeVisible();
 	await expect(composer).toBeFocused();
 	await composer.fill('I am, tonight.');
@@ -154,24 +173,224 @@ test('reply, react, edit and delete from a message’s menu', async ({ page }) =
 	await expect(list.getByRole('button', { name: '👍, 3 reactions' })).toHaveAttribute('aria-pressed', 'true');
 
 	// Edit my last message: the composer fills, Enter saves, Escape had cancelled.
-	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Edit' }).click();
 	await expect(page.getByText('Editing your message')).toBeVisible();
 	await expect(composer).toHaveValue('I am, tonight.');
 	await composer.press('Escape');
 	await expect(page.getByText('Editing your message')).toHaveCount(0);
 	await expect(composer).toHaveValue('');
-	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Edit' }).click();
 	await expect(composer).toHaveValue('I am, tonight.');
 	await composer.fill('I am, until midnight.');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(list).toContainText('I am, until midnight.(edited)');
 
-	await page.getByRole('button', { name: 'Actions for your message' }).last().click();
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Delete' }).click();
 	await expect(list.getByText('This message was deleted.').last()).toBeVisible();
 	await expect(list).not.toContainText('I am, until midnight.');
+});
+
+test('hovering a message shows its action bar, at the top on the side away from the author', async ({ page }) => {
+	await page.goto('/chat');
+	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+	const tools = row.getByRole('toolbar', { name: ada });
+	await expect(row).toContainText('Sounds good. Who is on call tonight?');
+	await expect(tools).toHaveCSS('opacity', '0');
+	await row.hover();
+	await expect(tools).toHaveCSS('opacity', '1');
+	expect(await tools.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual([
+		'React with 👍',
+		'React with ❤️',
+		'React with 😂',
+		'React with 🎉',
+		'React with 😮',
+		'React with 🙏',
+		'Add reaction…',
+		'Reply',
+		'More actions'
+	]);
+	const r = (await row.boundingBox())!;
+	const b = (await tools.boundingBox())!;
+	// Ada's message is on the start side; the bar is at the end, across the row's top edge.
+	expect(b.x + b.width).toBeGreaterThan(r.x + r.width - 20);
+	expect(b.y).toBeLessThan(r.y);
+	expect(b.y + b.height).toBeGreaterThan(r.y);
+	// Mine are on the end side, and their bar at the start.
+	const own = await bar(page, mine);
+	const or = (await own.row.boundingBox())!;
+	const ob = (await own.bar.boundingBox())!;
+	expect(ob.x).toBeLessThan(or.x + 20);
+	// The bar's buttons are as small as a Menu's icon button in a small toolbar.
+	expect(Math.round(ob.height)).toBeLessThanOrEqual(36);
+	await page.mouse.move(0, 0);
+	await expect(tools).toHaveCSS('opacity', '0');
+});
+
+test('the action bar shows with focus, as one tab stop with arrow keys', async ({ page }) => {
+	await page.goto('/chat');
+	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+	const tools = row.getByRole('toolbar', { name: ada });
+	const chip = row.getByRole('button', { name: '👍, 2 reactions' });
+	await chip.focus();
+	await page.keyboard.press('Shift+Tab');
+	await expect(tools.getByRole('button', { name: 'React with 👍' })).toBeFocused();
+	await expect(tools).toHaveCSS('opacity', '1');
+	await page.keyboard.press('ArrowRight');
+	await expect(tools.getByRole('button', { name: 'React with ❤️' })).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(tools.getByRole('button', { name: 'More actions' })).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(tools.getByRole('button', { name: 'React with 👍' })).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tools.getByRole('button', { name: 'More actions' })).toBeFocused();
+	// One tab stop: the one last focused, and Tab leaves the bar.
+	await page.keyboard.press('Tab');
+	await expect(chip).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(tools.getByRole('button', { name: 'More actions' })).toBeFocused();
+	await expect(tools.locator('button[tabindex="0"]')).toHaveCount(1);
+	// ArrowDown opens More, which has no emoji list but has Add reaction….
+	await page.keyboard.press('ArrowDown');
+	const more = page.getByRole('menu', { name: 'More actions' });
+	await expect(more.getByRole('menuitem')).toHaveText(['Add reaction…', 'Copy text']);
+	await expect(more.getByRole('menuitem', { name: 'React', exact: true })).toHaveCount(0);
+	await expect(more.getByRole('menuitemcheckbox')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(tools.getByRole('button', { name: 'More actions' })).toBeFocused();
+});
+
+test('a quick reaction in the bar toggles mine', async ({ page }) => {
+	await page.goto('/chat');
+	const { row, bar: tools } = await bar(page, ada);
+	const party = tools.getByRole('button', { name: 'React with 🎉' });
+	await expect(party).toHaveAttribute('aria-pressed', 'false');
+	await party.click();
+	await expect(row.getByRole('button', { name: '🎉, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(party).toHaveAttribute('aria-pressed', 'true');
+	await party.click();
+	await expect(row.getByRole('button', { name: /^🎉/ })).toHaveCount(0);
+	await expect(party).toHaveAttribute('aria-pressed', 'false');
+	// A reaction others gave: mine is added to theirs.
+	await tools.getByRole('button', { name: 'React with 👍' }).click();
+	await expect(row.getByRole('button', { name: '👍, 3 reactions' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the bar’s picker button and More’s Add reaction… open the emoji picker', async ({ page }) => {
+	await page.goto('/chat');
+	const { row, bar: tools } = await bar(page, ada);
+	const button = tools.getByRole('button', { name: 'Add reaction…' });
+	await button.click();
+	const dialog = page.getByRole('dialog', { name: 'Emoji' });
+	await expect(button).toHaveAttribute('aria-expanded', 'true');
+	await dialog.getByRole('searchbox', { name: 'Search emoji' }).fill('rocket');
+	await dialog.getByRole('button', { name: 'rocket' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(button).toBeFocused();
+	await expect(row.getByRole('button', { name: '🚀, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+
+	await row.hover();
+	await tools.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Add reaction…' }).click();
+	await dialog.getByRole('searchbox', { name: 'Search emoji' }).fill('pizza');
+	await dialog.getByRole('button', { name: 'pizza' }).click();
+	await expect(row.getByRole('button', { name: '🍕, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('right-click opens the context menu, with a row of reactions', async ({ page }) => {
+	await page.goto('/chat');
+	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+	await row.getByText('Sounds good. Who is on call tonight?').click({ button: 'right' });
+	const menu = page.getByRole('menu', { name: ada });
+	const reactions = menu.getByRole('group', { name: 'Reactions' });
+	await expect(reactions.getByRole('menuitemcheckbox')).toHaveCount(6);
+	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toBeFocused();
+	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toHaveAttribute('aria-checked', 'false');
+	await expect(menu.getByRole('menuitem')).toHaveText(['', 'Reply', 'Copy text']);
+	await page.keyboard.press('ArrowRight');
+	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with ❤️' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(menu).toBeHidden();
+	await expect(row.getByRole('button', { name: '❤️, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+	// Mine shows as checked the next time.
+	await row.getByText('Sounds good. Who is on call tonight?').click({ button: 'right' });
+	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with ❤️' })).toHaveAttribute('aria-checked', 'true');
+	// Add reaction… opens the picker where the menu was.
+	const box = (await menu.boundingBox())!;
+	await menu.getByRole('menuitem', { name: 'Add reaction…' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Emoji' });
+	await expect(dialog.getByRole('searchbox', { name: 'Search emoji' })).toBeFocused();
+	const at = (await dialog.boundingBox())!;
+	expect(Math.abs(at.x - box.x)).toBeLessThan(12);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	// Not on a deleted message, which has no actions: the browser's own menu stays.
+	await expect(thread(page).locator('[data-tern-chat]').filter({ hasText: 'This message was deleted.' }).getByRole('toolbar')).toHaveCount(0);
+});
+
+test('Shift+F10 opens the context menu by keyboard, and focus comes back', async ({ page }) => {
+	await page.goto('/chat');
+	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+	const chip = row.getByRole('button', { name: '👍, 2 reactions' });
+	await chip.focus();
+	await page.keyboard.press('Shift+F10');
+	const menu = page.getByRole('menu', { name: ada });
+	await expect(menu.getByRole('group', { name: 'Reactions' })).toBeVisible();
+	await expect(menu.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(chip).toBeFocused();
+	// The picker from the row, at the menu, gives focus back too.
+	await page.keyboard.press('Shift+F10');
+	await page.keyboard.press('ArrowLeft');
+	await expect(menu.getByRole('menuitem', { name: 'Add reaction…' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	const dialog = page.getByRole('dialog', { name: 'Emoji' });
+	await expect(dialog.getByRole('searchbox', { name: 'Search emoji' })).toBeFocused();
+	await dialog.getByRole('searchbox', { name: 'Search emoji' }).fill('tada');
+	await page.keyboard.press('Enter');
+	await expect(dialog).toBeHidden();
+	await expect(row.getByRole('button', { name: '🎉, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(chip).toBeFocused();
+});
+
+test.describe('touch', () => {
+	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
+
+	/** Touches with a real touch point through Chrome's DevTools protocol, so the page gets touch pointer events. */
+	async function finger(page: Page) {
+		const cdp = await page.context().newCDPSession(page);
+		const at = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+		return { down: (x: number, y: number) => at('touchStart', x, y), up: () => at('touchEnd', 0, 0) };
+	}
+
+	test('no bar; a long press opens the context menu, and the picker as a sheet', async ({ page }) => {
+		await page.goto('/chat');
+		const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+		const text = row.getByText('Sounds good. Who is on call tonight?');
+		await text.scrollIntoViewIfNeeded();
+		// Kept for screen readers, not drawn.
+		expect((await row.getByRole('toolbar', { name: ada }).boundingBox())!.width).toBeLessThanOrEqual(1);
+		const b = (await text.boundingBox())!;
+		const f = await finger(page);
+		await f.down(b.x + b.width / 2, b.y + b.height / 2);
+		await page.waitForTimeout(800);
+		await f.up();
+		const menu = page.getByRole('menu', { name: ada });
+		await expect(menu.getByRole('group', { name: 'Reactions' })).toBeVisible();
+		await expect(row.getByRole('button', { name: /^👍/ })).toHaveAttribute('aria-pressed', 'false');
+		await menu.getByRole('menuitem', { name: 'Add reaction…' }).click();
+		const sheet = page.getByRole('dialog', { name: 'Emoji' });
+		await expect(sheet.getByRole('grid')).toBeVisible();
+		const box = (await sheet.locator('.panel').boundingBox())!;
+		expect(Math.round(box.y + box.height)).toBe(740);
+		await sheet.getByRole('button', { name: 'grinning face', exact: true }).click();
+		await expect(sheet).toBeHidden();
+		await expect(row.getByRole('button', { name: '😀, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
+	});
 });
 
 test('the thread’s draft binds, and oninput reports only the user’s typing', async ({ page }) => {

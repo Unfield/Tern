@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Avatar, Button, ChatThread, Composer, Input, VirtualList, toast, type ChatAuthor, type ChatMessage, type ChatRead, type ComposerQuote, type ComposerTrigger } from '@ternkit/tern/ui';
+	import { Avatar, Button, ChatThread, Composer, EmojiPicker, Input, VirtualList, toast, type ChatAuthor, type ChatMessage, type ChatRead, type ComposerQuote, type ComposerTrigger } from '@ternkit/tern/ui';
 
 	// People, channels and emoji for the composers' suggestions.
 	const me: ChatAuthor = { id: 'me', name: 'You' };
@@ -194,7 +194,7 @@
 
 <section aria-labelledby="thread">
 	<h2 id="thread">Thread</h2>
-	<p class="muted">Scroll up to load earlier messages; the one you were reading stays where it was. Hover a message, or focus it, for its menu. Type @, # or : in the composer.</p>
+	<p class="muted">Scroll up to load earlier messages; the one you were reading stays where it was. Hover a message, or Tab to it, for its action bar: quick reactions, the emoji picker, Reply and More. Right-click a message, press Shift+F10 or long-press it on a touch screen for the same actions in a menu. Type @, # or : in the composer.</p>
 	<div class="toolbar tern-size-sm">
 		<Button variant="secondary" onclick={() => thread?.scrollToMessage(1)}>Jump to the first message</Button>
 		<Button variant="secondary" onclick={receive}>Receive a message</Button>
@@ -213,6 +213,7 @@
 		oninput={(text) => (meTyping = text.trim() !== '')}
 		onsend={(text, ctx) => ((meTyping = false), send(text, ctx))}
 		onreact={react}
+		emoji={EmojiPicker}
 		onedit={edit}
 		ondelete={remove}
 		onattach={() => {}}

@@ -41,7 +41,14 @@ function smallTargets() {
 		if (e.closest('[hidden], [inert], [aria-hidden=true]') || (e as HTMLButtonElement).disabled) return false;
 		const s = getComputedStyle(e);
 		const r = e.getBoundingClientRect();
-		return s.visibility !== 'hidden' && r.width > 2 && r.height > 2;
+		if (s.visibility === 'hidden' || r.width <= 2 || r.height <= 2) return false;
+		// Not when a scrolling ancestor clips it away, such as a list's rows scrolled out of view.
+		for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+			if (getComputedStyle(p).overflow === 'visible') continue;
+			const q = p.getBoundingClientRect();
+			if (r.bottom <= q.top || r.top >= q.bottom || r.right <= q.left || r.left >= q.right) return false;
+		}
+		return true;
 	};
 	// A control's target is the larger of itself and its label: a styled
 	// checkbox hides the native input and lets the label take the click.

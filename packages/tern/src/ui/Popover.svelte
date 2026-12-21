@@ -20,26 +20,30 @@
 		side?: Side;
 		align?: Align;
 		/** The button that opens it. Spread the props onto it: {#snippet trigger(props)}<Button {...props}>…</Button>{/snippet} */
-		trigger: Snippet<[PopoverTrigger]>;
+		trigger?: Snippet<[PopoverTrigger]>;
+		/** What it opens next to instead of a trigger, with open bound: an element, or a point such as where a context menu was. */
+		anchor?: Element | { x: number; y: number };
 		children: Snippet;
 		class?: string;
 		/** The trigger's id, when it needs a particular one, such as a Field's. */
 		triggerId?: string;
 		onclose?: () => void;
 	};
-	let { open = $bindable(false), title, label, side = 'bottom', align = 'center', trigger, children, class: klass = '', triggerId, onclose }: Props = $props();
+	let { open = $bindable(false), title, label, side = 'bottom', align = 'center', trigger, anchor: at, children, class: klass = '', triggerId, onclose }: Props = $props();
 
 	const uid = $props.id();
 	const id = `tern-popover-${uid}`;
 	let panel = $state<HTMLDivElement>();
 	const tid = $derived(triggerId ?? `${id}-trigger`);
-	const anchor = () => document.getElementById(tid);
+	const anchor = () => at ?? document.getElementById(tid);
+	const holds = (a: ReturnType<typeof anchor>, n: Node | null) => a instanceof Element && !!n && a.contains(n);
 
 	function close(returnFocus: boolean) {
 		if (!open) return;
 		open = false;
 		onclose?.();
-		if (returnFocus) anchor()?.focus();
+		const a = anchor();
+		if (returnFocus && a instanceof HTMLElement) a.focus();
 	}
 
 	$effect(() => {
@@ -51,7 +55,7 @@
 		(focusables(panel)[0] ?? panel).focus({ preventScroll: true });
 		const away = (e: PointerEvent) => {
 			const t = e.target as Node;
-			if (!panel?.contains(t) && !a.contains(t)) close(false);
+			if (!panel?.contains(t) && !holds(a, t)) close(false);
 		};
 		document.addEventListener('pointerdown', away, true);
 		return () => {
@@ -61,7 +65,7 @@
 	});
 </script>
 
-{@render trigger({
+{@render trigger?.({
 	id: tid,
 	'aria-haspopup': 'dialog',
 	'aria-expanded': open,
@@ -86,7 +90,7 @@
 		}}
 		onfocusout={(e) => {
 			const to = e.relatedTarget as Node | null;
-			if (to && !panel?.contains(to) && !anchor()?.contains(to)) close(false);
+			if (to && !panel?.contains(to) && !holds(anchor(), to)) close(false);
 		}}
 	>
 		{#if title}<h2 class="title" id="{id}-title">{title}</h2>{/if}

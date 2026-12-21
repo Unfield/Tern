@@ -4,6 +4,7 @@
 	import { native } from '../device/index.js';
 	import Avatar from './Avatar.svelte';
 	import Composer from './Composer.svelte';
+	import { pickerOf, type ComposerEmoji } from './emoji.js';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
 	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
@@ -42,6 +43,12 @@
 		quickReactions?: string[];
 		/** Replaces the add-reaction button, such as with an emoji picker; call react with the chosen key. */
 		addReaction?: Snippet<[ChatMessage, (key: string) => void]>;
+		/**
+		 * An emoji picker for reactions (the add button, and More reactions in a message's menu) and in the composer:
+		 * emoji={EmojiPicker}, or { picker: EmojiPicker, skinTones: true } to set its props. Passed in rather than
+		 * imported here, so apps without it don't load it.
+		 */
+		emoji?: ComposerEmoji;
 		/** Saves an edit of my message. Shows Edit in my messages' menus; the composer then edits. */
 		onedit?: (message: ChatMessage, text: string) => unknown;
 		/** Deletes my message. Shows Delete in my messages' menus. */
@@ -96,6 +103,7 @@
 		onreact,
 		quickReactions = ['👍', '❤️', '😂', '🎉', '😮', '😢'],
 		addReaction,
+		emoji,
 		onedit,
 		ondelete,
 		actions,
@@ -219,12 +227,25 @@
 
 	// The menu of a message's actions, or of its add-reaction button.
 	let open = $state<{ m: ChatMessage; anchor: HTMLElement; kind: 'actions' | 'react' } | null>(null);
-	const reactItems = (m: ChatMessage): MenuItem[] => quickReactions.map((k) => ({ label: k, onselect: () => onreact?.(m, k) }));
+	const reactItems = (m: ChatMessage): MenuItem[] => {
+		const items: MenuItem[] = quickReactions.map((k) => ({ label: k, onselect: () => onreact?.(m, k) }));
+		if (picker) {
+			const anchor = open?.anchor;
+			// After the menu has closed and given focus back.
+			const more = () => setTimeout(() => anchor?.isConnected && (picking = { m, anchor }));
+			items.push({ separator: true }, { label: tb('tern.ui.chat.moreReactions'), onselect: more });
+		}
+		return items;
+	};
+
+	// The emoji picker for a message's reactions, loaded when first opened.
+	let picking = $state<{ m: ChatMessage; anchor: HTMLElement } | null>(null);
+	const picker = $derived(pickerOf(emoji));
 	function itemsFor(m: ChatMessage): MenuItem[] {
 		const mine = me !== undefined && m.author.id === me;
 		const out: MenuItem[] = [];
 		if (onsend && !m.deleted) out.push({ label: tb('tern.ui.chat.reply'), onselect: () => ((editing = null), (replyingTo = m)) });
-		if (onreact && !m.deleted && quickReactions.length) out.push({ label: tb('tern.ui.chat.react'), items: reactItems(m) });
+		if (onreact && !m.deleted && (quickReactions.length || picker)) out.push({ label: tb('tern.ui.chat.react'), items: reactItems(m) });
 		if (onedit && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
 		if (ondelete && mine && !m.deleted) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
 		return menu ? menu(m, out) : out;
@@ -343,6 +364,17 @@
 									{#if onreact}
 										{#if addReaction}
 											{@render addReaction(m, (k) => onreact(m, k))}
+										{:else if picker}
+											<button
+												type="button"
+												class="chip add"
+												aria-label={tb('tern.ui.chat.addReaction')}
+												aria-haspopup="dialog"
+												aria-expanded={picking?.m.id === m.id}
+												onclick={(e) => (picking = picking?.m.id === m.id ? null : { m, anchor: e.currentTarget })}
+											>
+												<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
+											</button>
 										{:else if quickReactions.length}
 											<button
 												type="button"
@@ -409,7 +441,22 @@
 			{accept}
 			{enter}
 			{oninput}
+			{emoji}
 			class="tern-chat-composer"
+		/>
+	{/if}
+	{#if picker && picking}
+		{@const Picker = picker.component}
+		<Picker
+			{...picker.props}
+			anchor={picking?.anchor}
+			bind:open={() => !!picking, (v) => !v && (picking = null)}
+			align={picking?.m.author.id === me ? 'end' : 'start'}
+			onpick={(e, pick) => {
+				const m = picking?.m;
+				if (m) onreact?.(m, e);
+				picker.props.onpick?.(e, pick);
+			}}
 		/>
 	{/if}
 	{#if open}

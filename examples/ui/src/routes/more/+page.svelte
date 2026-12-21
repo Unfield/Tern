@@ -13,6 +13,7 @@
 		{ href: '/time', title: 'Time', description: 'An event calendar, durations, relative times, cron and date ranges' },
 		{ href: '/apps', title: 'Apps', description: 'Kanban, chat, notifications, swipe rows and pull to refresh' },
 		{ href: '/chat', title: 'Chat', description: 'A long thread, replies, reactions, a composer and rows of their own heights' },
+		{ href: '/emoji', title: 'Emoji picker', description: 'A popover, a sheet, a composer, chat reactions and a context menu, in English and German' },
 		{ href: '/motion', title: 'Look and motion', description: 'Gradients, shadows, transforms and transitions' },
 		{ href: '/sizes', title: 'Sizes', description: 'Every control in every size' },
 		{ href: '/rtl', title: 'Right to left', description: 'Hebrew and Arabic sections, and the app mirrored' },

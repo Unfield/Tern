@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `EmojiPicker`: system emoji, drawn as text, with names and search in English and German by the page's locale. English words, shortcodes (`:+1:`) and emoticons (`:D`) match on German pages too. It has category tabs, a "Recently used" tab, optional skin tones (`skinTones`), and full keyboard control: arrow keys in the grid, Enter picks, Escape clears the search and then closes. It works embedded, as a popover from a `trigger` or next to an `anchor`, and as a bottom sheet on phones. Recents and the skin tone are kept in localStorage, or by the app with `bind:recent` and `bind:skinTone`. Emoji the system's font can't draw are left out. The data comes from [emojibase-data](https://github.com/milesj/emojibase) 18.0.0 (MIT), trimmed to English and German, and loads only when a picker first opens, in chunks of their own: 57 kB gzipped for English, 36 kB more on German pages. The picker's own code is 7 kB gzipped, in apps that use it.
+- `quickReactions` (👍 ❤️ 😂 🎉 😮 🙏), `searchEmoji`, `loadEmojiData`, `withSkinTone` and `pushRecent` for apps that build their own emoji UI.
+- `Composer` and `ChatThread` take `emoji={EmojiPicker}` (or `{ picker: EmojiPicker, skinTones: true }` with the picker's props). The composer gets an emoji button that inserts at the caret; the thread adds reactions with the picker, from the add button and from "More reactions…" in a message's menu, and shows that button in its composer. The picker is passed in rather than imported by them, so apps that don't use it don't load it.
+- `Popover` takes `anchor` instead of a `trigger`, to open next to any element or a point, such as where a context menu was. `Sheet` takes `draggable` and `initialFocus`, as `Dialog` does.
+
 ## [1.50.0] - 2026-12-21
 
 ### Added

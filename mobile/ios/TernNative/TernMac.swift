@@ -154,9 +154,20 @@ public enum TernMac {
         builder.remove(menu: .toolbar)
         builder.remove(menu: .sidebar)
         let standard: [String: UIMenu.Identifier] = ["file": .file, "edit": .edit, "view": .view, "window": .window, "help": .help]
+        // A key equivalent the menu bar has already (⌘Q, ⌘C, ...) or an
+        // earlier item took stays with that one: UIKit refuses a menu bar
+        // with two commands on the same keys.
+        var taken = Set<String>()
+        func collect(_ e: UIMenuElement) {
+            if let k = e as? UIKeyCommand, let input = k.input { taken.insert(keyName(input, k.modifierFlags)) }
+            if let m = e as? UIMenu { m.children.forEach(collect) }
+        }
+        for id in [UIMenu.Identifier.application, .file, .edit, .view, .window, .help] {
+            if let m = builder.menu(for: id) { collect(m) }
+        }
         var after: UIMenu.Identifier = .view
         for (i, m) in menus.enumerated() {
-            let items = m.items.map(command)
+            let items = m.items.map { command($0, &taken) }
             if let id = standard[m.t.lowercased()] {
                 builder.insertChild(UIMenu(options: .displayInline, children: items), atStartOfMenu: id)
             } else {
@@ -170,10 +181,10 @@ public enum TernMac {
     /// command makes a menu item, with its shortcut as a key command. Its
     /// action goes up the responder chain to the app delegate
     /// (TernApp.swift), which calls perform.
-    private static func command(_ it: Menu.Item) -> UIMenuElement {
+    private static func command(_ it: Menu.Item, _ taken: inout Set<String>) -> UIMenuElement {
         let image = it.i.flatMap { $0.isEmpty ? nil : UIImage(systemName: $0) }
         let attrs: UIMenuElement.Attributes = it.off == true ? [.disabled] : []
-        if let k = it.k, let (input, mods) = shortcut(k) {
+        if let k = it.k, let (input, mods) = shortcut(k), taken.insert(keyName(input, mods)).inserted {
             let c = UIKeyCommand(title: it.s, image: image, action: #selector(TernMenuTarget.ternMenuCommand(_:)), input: input, modifierFlags: mods, propertyList: it.n)
             c.attributes = attrs
             if #available(iOS 15.0, *) { c.wantsPriorityOverSystemBehavior = true }
@@ -182,6 +193,12 @@ public enum TernMac {
         let c = UICommand(title: it.s, image: image, action: #selector(TernMenuTarget.ternMenuCommand(_:)), propertyList: it.n)
         c.attributes = attrs
         return c
+    }
+
+    /// keyName names a key equivalent, the same for the same keys.
+    private static func keyName(_ input: String, _ mods: UIKeyModifierFlags) -> String {
+        let m = mods.intersection([.command, .control, .alternate, .shift])
+        return "\(m.rawValue)-\(input.lowercased())"
     }
 
     /// perform clicks the element of a menu item.

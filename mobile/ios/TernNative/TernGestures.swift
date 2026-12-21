@@ -480,7 +480,10 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     private func refresh(_ sc: UIScrollView, _ node: Int) {
         if let t = sc as? TernScroll { t.refreshNode = node }
         if node != 0 {
-            if sc.refreshControl == nil {
+            // A Mac refreshes with ⌘R (TernHostController's key commands):
+            // UIKit throws for a UIRefreshControl in the Mac idiom.
+            if TernMac.isMac {
+            } else if sc.refreshControl == nil {
                 let rc = UIRefreshControl()
                 rc.addTarget(self, action: #selector(pulled(_:)), for: .valueChanged)
                 sc.refreshControl = rc
@@ -505,6 +508,17 @@ extension TernScreen: UIContextMenuInteractionDelegate {
         scroll.bounces = pageScrolls != "none" || pageRefresh != 0
         scroll.alwaysBounceVertical = pageRefresh != 0 && pageScrolls != "hidden"
         scroll.alwaysBounceHorizontal = false
+    }
+
+    /// canRefresh reports whether the page or a scroll view in it has pull
+    /// to refresh.
+    var canRefresh: Bool { refreshTarget != nil }
+
+    /// refreshTarget is the node the page's refresh fires on, else the
+    /// first scroll view's with one.
+    private var refreshTarget: Int? {
+        if pageRefresh != 0 { return pageRefresh }
+        return ordered(TernScroll.self).first { $0.refreshNode != 0 }?.refreshNode
     }
 
     /// refreshPage gives the page pull to refresh, firing on node.
@@ -539,6 +553,13 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     /// pullToRefresh starts the first refresh control, as a pull would:
     /// for scripts.
     func pullToRefresh() -> Bool {
+        if TernMac.isMac {
+            // No refresh control: the refresh fires at once (⌘R).
+            guard let node = refreshTarget, refreshing[node] == nil else { return false }
+            closeSwipes()
+            host?.send(node, "refresh")
+            return true
+        }
         let all: [UIScrollView] = [scroll] + ordered(TernScroll.self)
         guard let sv = all.first(where: { $0.refreshControl != nil }), let rc = sv.refreshControl else { return false }
         rc.beginRefreshing()

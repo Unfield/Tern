@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Tern Native on the Mac: an app without the sandbox keeps its data, crash reports and caches in folders named by its bundle identifier. Every Mac build shared `~/Library/Application Support/tern` before.
+- Tern Native on the Mac: a page with pull to refresh no longer stops the app on macOS 26, where UIKit throws for a refresh control in the Mac idiom. ⌘R refreshes instead.
 - Tern Native on the Mac: a run of text, such as the words after a button in a paragraph, reads to VoiceOver; it read as nothing.
 - Tern Native: `flex-direction: row-reverse` and `column-reverse` are laid out reversed. They were laid out as `row` and `column`, so `ChatThread` showed your own messages on the left.
 - Tern Native: in a flex column of a definite height, `flex-basis` wins over `height`, as in a browser: a `flex: 1` item with its own `height` (such as a `ChatThread`) takes the room that's left instead of keeping its height. Items with `flex-shrink` shrink down to their minimum size (their content, or `min-height`); before, only scroll containers shrank.

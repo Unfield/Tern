@@ -601,8 +601,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let next = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(nextField))
         let previous = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(previousField))
         for c in [next, previous] { c.wantsPriorityOverSystemBehavior = true }
-        return [next, previous]
+        var all = [next, previous]
+        // Pull to refresh is ⌘R on a Mac (TernScreen.refresh).
+        if let s = topScreen, s.canRefresh { all.append(UIKeyCommand(input: "r", modifierFlags: .command, action: #selector(refreshKey))) }
+        return all
     }
+
+    @objc private func refreshKey() { _ = topScreen?.pullToRefresh() }
 
     @objc private func nextField() { moveFocus(1) }
     @objc private func previousField() { moveFocus(-1) }
@@ -1611,8 +1616,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 return true
             }
         }
-        if input == "\t" {
-            moveFocus(mods.contains(.shift) ? -1 : 1)
+        // The host's own commands (Tab, ⌘R, ⌘[), as the menu bar runs them.
+        if let c = fieldCommands.first(where: { $0.input == input && $0.modifierFlags == mods }), let action = c.action {
+            perform(action)
             return true
         }
         if typing && input != UIKeyCommand.inputEscape && mods.isDisjoint(with: [.command, .control]) { return true }

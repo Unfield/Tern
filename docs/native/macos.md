@@ -92,7 +92,7 @@ Prebuilt frameworks (`binaries` in a module's manifest) need a `ios-arm64-maccat
 
 **Right-click** sends `contextmenu` to an element that listens for it, and opens the element's context menu (`data-native-contextmenu`, see [Gestures](gestures.md#context-menus)) when it has one, as a long press does on a phone.
 
-**Keys.** `keydown` and `keyup` reach the focused element, else the screen, and then `window`'s listeners, so `hotkey()` from `@ternkit/tern/ui` works: `mod` is ⌘ on a Mac (`navigator.platform` is `MacIntel`). Keys reach JavaScript when they have ⌘ or ⌃, or are Escape, or when no field has focus. Typing in a field stays in the field. **Tab** and **Shift-Tab** move between fields and text areas in reading order.
+**Keys.** `keydown` and `keyup` reach the focused element, else the screen, and then `window`'s listeners, so `hotkey()` from `@ternkit/tern/ui` works: `mod` is ⌘ on a Mac (`navigator.platform` is `MacIntel`). Keys reach JavaScript when they have ⌘ or ⌃, or are Escape, or when no field has focus. Typing in a field stays in the field. **Tab** and **Shift-Tab** move between fields and text areas in reading order. **⌘R** refreshes a page or list that has pull to refresh (`onrefresh`): UIKit has no pull to refresh in the Mac idiom.
 
 **Menu bar.** An element with `data-native-menu="Title"` puts its buttons into the menu bar, under that title. A button's `data-native-shortcut` is its key equivalent, in `hotkey()`'s form. Its `aria-label` or text is the item's title, `data-native-icon` its SF Symbol, and choosing the item clicks the button. The element itself isn't shown, so it can be a hidden list of the screen's commands:
 

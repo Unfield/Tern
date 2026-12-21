@@ -135,6 +135,14 @@ type View struct {
 	Press   bool   `json:"lp,omitempty"`
 	Refresh int    `json:"rf,omitempty"`
 	Pan     bool   `json:"pan,omitempty"`
+	// The pointer (hover.go), where a mouse points: Cursor is the
+	// cursor over the element (pointer: a link's, or CSS cursor:
+	// pointer; "" the arrow), Tip its title attribute, a tooltip, and
+	// Moves that it listens for pointermove or mousemove while the
+	// pointer hovers.
+	Cursor string `json:"cu,omitempty"`
+	Tip    string `json:"tt,omitempty"`
+	Moves  bool   `json:"hm,omitempty"`
 	// Anim is a CSS animation (@keyframes) the host plays: "@ repeat
 	// fill" then channels, see layout.Animation.Spec; it restarts when
 	// it changes.
@@ -716,6 +724,11 @@ func (vs *views) frameView(f *layout.Frame) View {
 	v.Shadow, v.Transform, v.Gradient, v.Outline = f.Shadows, f.Transform, f.Gradient, f.Outline
 	if ls := vs.a.listens[id]; ls != nil {
 		v.Tap, v.Press, v.Pan = ls["click"], ls["contextmenu"], ls["pointermove"]
+		v.Moves = ls["pointermove"] || ls["mousemove"]
+	}
+	v.Cursor = cursorOf(f.Cursor)
+	if t, ok := attr(n, "title"); ok && n.Data != "svg" {
+		v.Tip = strings.TrimSpace(t)
 	}
 	if len(vs.a.gestures) > 0 {
 		vs.a.gestureItems(&v, n)
@@ -724,6 +737,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 		// A link's default action is to follow it.
 		_, href := attr(n, "href")
 		v.Tap = v.Tap || href
+		if href && f.Cursor == "" {
+			v.Cursor = "pointer" // a browser's for a link
+		}
 	}
 	switch n.Data {
 	case "button":
@@ -913,4 +929,15 @@ func (a *App) Children(key string) []string {
 		return append([]string(nil), s.kids...)
 	}
 	return nil
+}
+
+// cursorOf is the cursor a host shows for CSS cursor c: pointer, text,
+// not-allowed, grab, grabbing, crosshair, the resize cursors, or ""
+// (the arrow) for the others.
+func cursorOf(c string) string {
+	switch c {
+	case "pointer", "text", "not-allowed", "grab", "grabbing", "crosshair", "col-resize", "row-resize", "ew-resize", "ns-resize":
+		return c
+	}
+	return ""
 }

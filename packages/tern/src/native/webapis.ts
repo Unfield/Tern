@@ -21,7 +21,7 @@
 // that URL, TextEncoder and DOMException's stand-ins exist.
 import { Blob, File, FileReader, createObjectURL, fileList, fromBase64, pickedFile, toBase64, type PickedFile } from './blob.js';
 import { host } from './timers.js';
-import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
+import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, setWindowPhase, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
 import { setIntlDefaults } from '../server/intl.js';
 import { i18n, tb } from '../runtime/i18n.svelte.js';
@@ -101,6 +101,15 @@ g.removeEventListener = (type: string, fn: Listener) => {
 	const list = windowListeners.get(type);
 	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
 };
+// Events that bubbled through a screen reach window's listeners last
+// (renderer.ts), with window as currentTarget.
+setWindowPhase((e: NativeEvent) => {
+	const ev = e as unknown as Record<string, unknown>;
+	ev.currentTarget = g;
+	const on = g['on' + e.type];
+	if (typeof on === 'function') (on as Listener)(ev);
+	for (const f of [...(windowListeners.get(e.type) ?? [])]) f(ev);
+});
 g.dispatchEvent = (e: { type: string } & Record<string, unknown>) => {
 	fireWindow(e.type, e);
 	return true;
@@ -132,7 +141,7 @@ export function windowScrolled(): void {
 
 // locale is the phone's region format (iOS's Locale.current, Android's
 // format locale), timeZone its IANA zone: Intl's defaults.
-type Env = { languages: string[]; online: boolean; passkeys?: boolean; locale?: string; timeZone?: string };
+type Env = { languages: string[]; online: boolean; passkeys?: boolean; locale?: string; timeZone?: string; platform?: string };
 let env: Env | null = null;
 
 function phone(): Env {
@@ -158,6 +167,8 @@ const getter = (name: string, get: () => unknown) => Object.defineProperty(nav, 
 getter('language', () => phone().languages[0] ?? 'en-US');
 getter('languages', () => phone().languages);
 getter('onLine', () => phone().online);
+// MacIntel on a Mac, as Safari says there (hotkey's mod is ⌘); "" elsewhere.
+getter('platform', () => phone().platform ?? '');
 
 // Intl (the server's shim, which the engines need) formats with the
 // phone's locale and zone when an app names none.

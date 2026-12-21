@@ -170,6 +170,10 @@ func (b *Bridge) SetLocale(tag string) { b.opts.Locale = localeTag(tag) }
 // before Start.
 func (b *Bridge) SetPasskeys(on bool) { b.opts.Passkeys = on }
 
+// SetDesktop says that the app runs on a desktop (a Mac): a mouse or
+// trackpad that hovers, and a keyboard (Options.Desktop). Before Start.
+func (b *Bridge) SetDesktop(on bool) { b.opts.Desktop = on }
+
 // SetReducedMotion says that the user asked for less motion
 // (prefers-reduced-motion: reduce). Call it before Start.
 func (b *Bridge) SetReducedMotion(on bool) { b.opts.ReducedMotion = on }

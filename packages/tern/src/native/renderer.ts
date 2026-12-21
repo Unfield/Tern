@@ -1366,17 +1366,90 @@ function fire(target: NativeNode, type: string, detail?: Record<string, unknown>
 		waitUntil: wait,
 	};
 	// A detail's own preventDefault (an Event passed to dispatchEvent) is replaced.
-	documentPhase(event, type, true);
+	const bubbles = !noBubble.has(type);
+	if (bubbles) documentPhase(event, type, true);
 	for (let n: NativeNode | null = target; n && !stopped; n = n.parent) {
 		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
-		if (!h && !more) continue;
-		event.currentTarget = n;
-		if (h) wait(h.call(n, event));
-		if (more) for (const f of [...more]) wait(f.call(n, event));
+		if (h || more) {
+			event.currentTarget = n;
+			if (h) wait(h.call(n, event));
+			if (more) for (const f of [...more]) wait(f.call(n, event));
+		}
+		if (!bubbles) break;
 	}
-	if (!stopped) documentPhase(event, type, false);
+	if (!stopped && bubbles) documentPhase(event, type, false);
+	// Then window's listeners, as in a browser: keys, clicks and the
+	// pointer's events (a component's hotkey listens on window).
+	if (!stopped && windowPhase && windowTypes.has(type)) {
+		const current = event.currentTarget;
+		windowPhase(event);
+		event.currentTarget = current;
+	}
 	return event;
+}
+
+// Events that don't bubble: the pointer entering and leaving an element.
+const noBubble = new Set(['pointerenter', 'pointerleave', 'mouseenter', 'mouseleave']);
+
+// Events that reach window's listeners after the document's.
+const windowTypes = new Set([
+	'keydown',
+	'keyup',
+	'click',
+	'contextmenu',
+	'pointerdown',
+	'pointerup',
+	'pointermove',
+	'pointerover',
+	'pointerout',
+	'mousedown',
+	'mouseup',
+	'mousemove',
+	'mouseover',
+	'mouseout',
+]);
+
+let windowPhase: ((event: NativeEvent) => void) | null = null;
+
+/** Sets what runs window's listeners for an event that bubbled (webapis.ts). Experimental. */
+export function setWindowPhase(fn: (event: NativeEvent) => void): void {
+	windowPhase = fn;
+}
+
+// hover fires what a browser does when the element under a mouse pointer
+// changes from from to to (either null): Go's tern:hover, on a Mac.
+function hover(from: NativeNode | null, to: NativeNode | null, x: unknown, y: unknown): void {
+	const chain = (n: NativeNode | null) => {
+		const out: NativeNode[] = [];
+		for (let p = n; p; p = p.parent) if (p.kind === 'element') out.push(p);
+		return out;
+	};
+	const left = chain(from);
+	const entered = chain(to);
+	const inTo = new Set(entered);
+	const inFrom = new Set(left);
+	const base = {
+		clientX: x,
+		clientY: y,
+		pointerType: 'mouse',
+		pointerId: 1,
+		isPrimary: true,
+		button: -1,
+		buttons: 0,
+	};
+	for (const kind of ['pointer', 'mouse']) {
+		if (from) {
+			fire(from, kind + 'out', { ...base, relatedTarget: to });
+			for (const n of left) if (!inTo.has(n)) fire(n, kind + 'leave', { ...base, relatedTarget: to });
+		}
+	}
+	for (const kind of ['pointer', 'mouse']) {
+		if (to) {
+			fire(to, kind + 'over', { ...base, relatedTarget: from });
+			for (const n of [...entered].reverse()) if (!inFrom.has(n)) fire(n, kind + 'enter', { ...base, relatedTarget: from });
+		}
+	}
 }
 
 /** A listener added with document.addEventListener. */
@@ -1461,6 +1534,12 @@ function submitsForm(n: NativeNode): boolean {
 export function dispatch(id: number, type: string, detail?: Record<string, unknown>): boolean {
 	const target = nodes.get(id);
 	if (!target) return false;
+	if (type === 'tern:hover') {
+		// Go's: the element under a mouse pointer changed (mobile/hover.go).
+		const d = detail ?? {};
+		hover(nodes.get(Number(d.from)) ?? null, nodes.get(Number(d.to)) ?? null, d.x, d.y);
+		return true;
+	}
 	if (type === 'tern:message') {
 		// The iframe's page posted to window.parent (frames.ts).
 		frameMessage?.(target, detail ?? {});

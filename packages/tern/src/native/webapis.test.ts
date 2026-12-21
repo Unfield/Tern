@@ -446,3 +446,21 @@ describe('nativeText', () => {
 		configureI18n(null);
 	});
 });
+
+describe('window hears what bubbled', () => {
+	it("sends key events on to window's listeners after the document's", () => {
+		const box = new NativeNode('element', 'div');
+		nodes.set(box.id, box);
+		const heard: string[] = [];
+		const g = globalThis as unknown as {
+			addEventListener(t: string, f: (e: { key: string; currentTarget: unknown }) => void): void;
+			removeEventListener(t: string, f: unknown): void;
+		};
+		const onWindow = (e: { key: string; currentTarget: unknown }) => heard.push(`window ${e.key} ${e.currentTarget === globalThis}`);
+		g.addEventListener('keydown', onWindow);
+		box.addEventListener('keydown', (e) => heard.push(`box ${(e as unknown as { key: string }).key}`));
+		dispatch(box.id, 'keydown', { key: 'k', metaKey: true });
+		g.removeEventListener('keydown', onWindow);
+		expect(heard).toEqual(['box k', 'window k true']);
+	});
+});

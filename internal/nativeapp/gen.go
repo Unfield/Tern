@@ -518,6 +518,10 @@ func SetLocale(tag string) { bridge.SetLocale(tag) }
 // (navigator.credentials). Call it before Start.
 func SetPasskeys(on bool) { bridge.SetPasskeys(on) }
 
+// SetDesktop says that the app runs on a desktop (a Mac): a pointer that
+// hovers and a keyboard. Before Start.
+func SetDesktop(on bool) { bridge.SetDesktop(on) }
+
 // SetReducedMotion says that the user asked for less motion. Call it
 // before Start.
 func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
@@ -693,6 +697,18 @@ func (p *Project) info(launch bool) (*plist, error) {
 		l.set("UIUserInterfaceStyle", "Light")
 	}
 	l.set("TernSetup", "$(PRODUCT_MODULE_NAME).TernSetup")
+	if p.Mac {
+		// The window's sizes and the store's category (mobile.mac).
+		if m := c.Mac; len(m.WindowSize) == 2 {
+			l.set("TernMacWindowSize", sizeString(m.WindowSize))
+		}
+		if m := c.Mac; len(m.MinWindowSize) == 2 {
+			l.set("TernMacMinWindowSize", sizeString(m.MinWindowSize))
+		}
+		if c.Mac.Category != "" {
+			l.set("LSApplicationCategoryType", c.Mac.Category)
+		}
+	}
 	l.set("UIApplicationSceneManifest", map[string]any{
 		"UIApplicationSupportsMultipleScenes": false,
 		"UISceneConfigurations": map[string]any{"UIWindowSceneSessionRoleApplication": []map[string]string{{

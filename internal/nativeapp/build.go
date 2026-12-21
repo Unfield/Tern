@@ -337,7 +337,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		res.IPA = filepath.Join(o.Out, c.ProjectName()+".ipa")
 	}
 	if s := o.Target.MacSign; s != nil {
-		if err := step("codesign --verify", func() error { return verifyMacSignature(res.App, s, o.Log) }); err != nil {
+		if err := step("codesign --verify", func() error { return verifyMacSignature(res.App, s) }); err != nil {
 			return nil, err
 		}
 		if s.NotaryProfile != "" {

@@ -151,9 +151,10 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 	if o.Mac && (o.Android || o.Simulator != "" || o.Serial != "") {
 		return nil, errors.New("-mac runs the app on this Mac: leave out -android, -sim and -serial")
 	}
-	if o.Mac {
+	switch {
+	case o.Mac:
 		target = &macHost{}
-	} else if o.Android {
+	case o.Android:
 		at, err := findAndroidTarget(o.Serial, false)
 		if err != nil {
 			return nil, err
@@ -168,7 +169,7 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 			}
 		}
 		target = &androidHost{t: at, id: c.ApplicationID()}
-	} else {
+	default:
 		sim, err := findSimulator(o.Simulator, p)
 		if err != nil {
 			return nil, err
@@ -525,7 +526,7 @@ func (m *macHost) launch(ctx context.Context, script, server string, lines chan<
 	select {
 	case <-ctx.Done():
 		m.stop()
-		<-exited
+		_ = <-exited
 		return false, ctx.Err()
 	case err := <-exited:
 		m.cmd = nil

@@ -3,7 +3,6 @@ package nativeapp
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -217,7 +216,7 @@ func notarizeArgs(zip, profile string) []string {
 
 // verifyMacSignature checks the built app's signature (codesign --verify)
 // and, for Developer ID, that it has the hardened runtime.
-func verifyMacSignature(app string, s *MacSign, log io.Writer) error {
+func verifyMacSignature(app string, s *MacSign) error {
 	out, err := exec.Command("/usr/bin/codesign", "--verify", "--deep", "--strict", app).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("codesign --verify: %s", strings.TrimSpace(string(out)))

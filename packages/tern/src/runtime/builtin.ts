@@ -104,6 +104,7 @@ export const builtin: Record<string, string> = {
 	"tern.ui.activity.user.two_step_on": "Turned on two-step sign-in",
 	"tern.ui.alertDialog.cancel": "Cancel",
 	"tern.ui.alertDialog.confirm": "Continue",
+	"tern.ui.avatargroup.more": "{names} and {count} more",
 	"tern.ui.banner.dismiss": "Dismiss",
 	"tern.ui.barChart.total": "Total",
 	"tern.ui.billing.cancelAnytime": "Cancel anytime.",

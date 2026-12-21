@@ -101,6 +101,7 @@
 	"tern.ui.activity.user.two_step_on": "Anmeldung in zwei Schritten aktiviert",
 	"tern.ui.alertDialog.cancel": "Abbrechen",
 	"tern.ui.alertDialog.confirm": "Weiter",
+	"tern.ui.avatargroup.more": "{names} und {count} weitere",
 	"tern.ui.banner.dismiss": "Ausblenden",
 	"tern.ui.barChart.total": "Gesamt",
 	"tern.ui.billing.cancelAnytime": "Jederzeit kündbar.",

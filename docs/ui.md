@@ -93,6 +93,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Carousel` | `aria-roledescription` carousel and slides, previous and next buttons, slides out of view made inert, and a stop button when it plays by itself. It pauses on hover and focus |
 | `Collapsible`, `ScrollArea`, `AspectRatio`, `Empty`, `Item` | a disclosure; a focusable, labelled scroll region; a fixed ratio box; an empty state; a list row whose whole area is its link |
 | `Card`, `Badge`, `Avatar`, `Skeleton`, `Separator`, `Kbd` | semantic elements. `Card` takes a heading `level` and `as` (section, article). `Avatar` falls back to initials labelled with the name |
+| `AvatarGroup` | a group chat's picture: up to `max` (1 to 4, default 2) of `people` (`{ name, src? }`) overlapping in one circle of `size`. With `more`, the last circle is "+N" for the rest. A missing or broken `src` shows the initials. One image for screen readers, named by `label` or the people's names. The ring between faces is the page colour; set `--tern-avatar-group-ring` when the group sits on a card |
 | `Page`, `Section`, `KeyValueList` | the frame of an app's pages, so pages don't each repeat their own spacing. `Page` has the h1, a `lead`, `crumbs` (the pages above; the title follows as the current one), `actions` that wrap under the title on narrow screens, and a `width`: `narrow` (48rem) for settings and forms, `default` (72rem) or `full`. Its children stack with one gap. `Section` is a named region (`aria-labelledby` its heading, `level` 2 by default) with a `description`, `actions` beside the heading that wrap under it when there's no room, a `footer` aligned to the end for Save, `tone="danger"` for destructive actions, and `flush` for a table edge to edge. `KeyValueList` is a `<dl>`: labels beside values, or above them on phones and with `layout="stacked"`. Pass `items`, or `KeyValueItem`s with `value` or any content; `mono` for IDs and URLs, which wrap anywhere, and `copy` adds a copy button named "Copy Project ID" |
 
 `ChatThread` takes messages and calls `onsend`; where they come from is up to the app. Over a WebSocket ([Realtime](guide.md#realtime)), a page keeps the list and sends what the composer gives it:
@@ -714,7 +715,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 112. **Works with gaps**: 18. **Broken**: 0. **Web-only**: 1. **Not checked**: 6.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 112. **Works with gaps**: 18. **Broken**: 0. **Web-only**: 1. **Not checked**: 7.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -723,6 +724,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `AlertDialog` | Works | the system alert without fields, a sheet with them |
 | `AspectRatio`, `ScrollArea`, `Header`, `Sidebar`, `NavigationMenu`, `Breadcrumb`, `Pagination`, `Item`, `Page`, `Section` | Works | |
 | `Avatar` | Works | the initials when the image fails |
+| `AvatarGroup` | Not checked | opens the Profile cards page |
 | `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
 | `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
 | `TimePicker` | Works with gaps | a popover of columns; the chosen hour isn't scrolled into view when it opens, as scripts can't scroll yet |

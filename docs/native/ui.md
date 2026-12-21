@@ -105,7 +105,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ## Support matrix
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 113. Works with gaps: 17. Broken: 0. Web-only: 1. Not checked: 3.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 113. Works with gaps: 17. Broken: 0. Web-only: 1. Not checked: 4.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -114,6 +114,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `AlertDialog` | Works | the system alert without fields, a sheet with them |
 | `AspectRatio`, `ScrollArea`, `Header`, `Sidebar`, `NavigationMenu`, `Breadcrumb`, `Pagination`, `Item`, `Page`, `Section` | Works | |
 | `Avatar` | Works | the initials when the image fails |
+| `AvatarGroup` | Not checked | opens the Profile cards page |
 | `Button`, `ButtonGroup`, `CopyButton`, `Toggle`, `ToggleGroup` | Works | `loading` shows the spinner; copying uses the clipboard |
 | `Calendar`, `DatePicker`, `DateRangePicker`, `CronInput`, `Duration`, `RelativeTime` | Works | the pickers are popovers |
 | `Rating`, `NotificationInbox` | Works | the bell's list is a popover |

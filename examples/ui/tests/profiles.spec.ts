@@ -294,3 +294,34 @@ test.describe('chat', () => {
 		await expect(page.locator('.tern-chat .author').first()).toHaveAttribute('aria-hidden', 'true');
 	});
 });
+
+test.describe('group pictures', () => {
+	test('a group is one image named after its people, with initials where a picture is missing', async ({ page }) => {
+		await page.goto('/profiles');
+		const groups = section(page, 'Group pictures');
+		const img = (name: string) => groups.getByRole('img', { name, exact: true });
+		// Three people, two circles: the third is named but not drawn.
+		await expect(img('Ada Lovelace, Grace Hopper and 1 more')).toBeVisible();
+		await expect(img('Ada Lovelace, Grace Hopper and 1 more').locator('img')).toHaveCount(1);
+		// The broken picture falls back to initials.
+		await expect(img('Grace Hopper and Linus Torvalds')).toHaveText('GHLT');
+		await expect(img('Ada Lovelace, Grace Hopper, Linus Torvalds and 3 more')).toHaveText('ALGHLT');
+		await expect(img('Ada Lovelace, Grace Hopper and 4 more').nth(1)).toHaveText(/^ALGH\s*\+4$/);
+		await expect(img('Everyone in the company')).toHaveText(/^ALGHLT\s*\+3$/);
+	});
+
+	test('faces overlap inside the group size', async ({ page }) => {
+		await page.goto('/profiles');
+		const group = section(page, 'Group pictures').locator('.tern-avatar-group').first();
+		const box = (await group.boundingBox())!;
+		const faces = group.locator('.face');
+		await expect(faces).toHaveCount(2);
+		for (const f of await faces.all()) {
+			const b = (await f.boundingBox())!;
+			expect(b.x).toBeGreaterThanOrEqual(box.x - 0.5);
+			expect(b.y).toBeGreaterThanOrEqual(box.y - 0.5);
+			expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+			expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+		}
+	});
+});

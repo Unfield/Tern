@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, ChatThread, HoverCard, PersonCard, presences, type ChatMessage, type PersonCardData } from '@ternkit/tern/ui';
+	import { AvatarGroup, Button, ChatThread, HoverCard, PersonCard, presences, type ChatMessage, type PersonCardData } from '@ternkit/tern/ui';
 
 	// A small company: who reports to whom, and how to reach them.
 	const grace: PersonCardData = {
@@ -57,6 +57,14 @@
 		{ id: 3, author: { id: 'me', name: 'You' }, text: 'Nice. Ship it?', at: at(9, 5) },
 		{ id: 4, author: { id: 'linus', name: 'Linus Torvalds' }, text: 'Not before the trace is in.', at: at(9, 7) },
 		{ id: 5, author: { id: 'grace', name: 'Grace Hopper' }, text: 'Let’s talk about it at standup.', at: at(9, 9) }
+	];
+
+	// Group chats, each with its group picture.
+	const face = (bg: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${bg}"/><circle cx="4" cy="3" r="1.6" fill="#fff"/><path d="M1 8a3 3 0 0 1 6 0" fill="#fff"/></svg>`)}`;
+	const groups = [
+		{ name: 'Platform team', people: [{ name: 'Ada Lovelace', src: face('#0f766e') }, { name: 'Grace Hopper' }, { name: 'Linus Torvalds' }] },
+		{ name: 'Release', people: [{ name: 'Grace Hopper' }, { name: 'Linus Torvalds', src: '/missing-face.png' }] },
+		{ name: 'Everyone', people: ['Ada Lovelace', 'Grace Hopper', 'Linus Torvalds', 'Margaret Hamilton', 'Alan Turing', 'Barbara Liskov'].map((name) => ({ name })) }
 	];
 </script>
 
@@ -123,6 +131,19 @@
 	</div>
 </section>
 
+<section aria-labelledby="groups">
+	<h2 id="groups">Group pictures</h2>
+	<p class="muted">AvatarGroup draws a group chat's picture from its people: two or three faces in one circle, or "+N" for the rest.</p>
+	<ul class="groups">
+		{#each groups as g (g.name)}
+			<li><AvatarGroup people={g.people} size="2.75rem" /><span>{g.name}</span></li>
+		{/each}
+		<li><AvatarGroup people={groups[2]!.people} size="2.75rem" max={3} /><span>Everyone, three faces</span></li>
+		<li><AvatarGroup people={groups[2]!.people} size="2.75rem" max={3} more /><span>Everyone, with +N</span></li>
+		<li><AvatarGroup people={groups[2]!.people} size="2.75rem" max={4} more label="Everyone in the company" /><span>Four circles</span></li>
+	</ul>
+</section>
+
 <section aria-labelledby="chat">
 	<h2 id="chat">In a chat</h2>
 	<p class="muted">Hover an avatar or a name, or tap it on a phone. A long press on a message still opens its menu.</p>
@@ -168,6 +189,19 @@
 	.name:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
+	}
+	.groups {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+	.groups li {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
 	}
 	/* Shorter than the thread, so it scrolls on every platform. */
 	section :global(.tern-chat.people-chat) {

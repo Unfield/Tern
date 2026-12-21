@@ -2,8 +2,11 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native } from '../device/index.js';
+	import AlertDialog from './AlertDialog.svelte';
 	import Avatar from './Avatar.svelte';
 	import Composer from './Composer.svelte';
+	import Field from './Field.svelte';
+	import Input from './Input.svelte';
 	import { pickerOf, quickReactions as pickerReactions, type ComposerEmoji } from './emoji.js';
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
@@ -54,8 +57,17 @@
 		onreply?: (message: ChatMessage) => unknown;
 		/** Saves an edit of my message. Shows Edit in my messages' menus; the composer then edits. */
 		onedit?: (message: ChatMessage, text: string) => unknown;
-		/** Deletes my message. Shows Delete in my messages' menus. */
-		ondelete?: (message: ChatMessage) => unknown;
+		/**
+		 * Deletes a message. Shows Delete in the menus of the messages canDelete allows, by default my own. Another's
+		 * message is confirmed first ("Remove Ada's message?") with an optional reason, passed as reason.
+		 */
+		ondelete?: (message: ChatMessage, reason?: string) => unknown;
+		/** Which messages can be deleted, such as others' for a moderator. By default my own. */
+		canDelete?: (message: ChatMessage) => boolean;
+		/** Pins or unpins a message (its pinned field says which). Shows Pin or Unpin in the menus of the messages canPin allows. */
+		onpin?: (message: ChatMessage) => unknown;
+		/** Which messages can be pinned. By default all. */
+		canPin?: (message: ChatMessage) => boolean;
 		/** Replaces each message's action bar. The context menu stays. */
 		actions?: Snippet<[ChatMessage]>;
 		/** Changes a message's menu items, of the bar's More menu or of the context menu: add to or remove from the ones given. */
@@ -110,6 +122,9 @@
 		onreply,
 		onedit,
 		ondelete,
+		canDelete,
+		onpin,
+		canPin,
 		actions,
 		menu,
 		onloadolder,
@@ -306,10 +321,25 @@
 		}
 		if (onedit && own) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
 		if (m.text) out.push({ label: tb('tern.ui.chat.copy'), onselect: () => copy(m) });
-		if (ondelete && own) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
+		if (onpin && (canPin ? canPin(m) : true)) out.push({ label: tb(m.pinned ? 'tern.ui.chat.unpin' : 'tern.ui.chat.pin'), onselect: () => onpin(m) });
+		if (ondelete && (canDelete ? canDelete(m) : own)) {
+			if (own) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
+			else out.push({ label: tb('tern.ui.chat.remove'), danger: true, onselect: () => askRemove(m) });
+		}
 		const items = menu ? menu(m, out, where) : out;
 		// No separator at either end.
 		return items.filter((it, i) => !it.separator || (i > 0 && i < items.length - 1 && !items[i + 1]?.separator));
+	}
+
+	// Removing another's message, such as by a moderator, is confirmed first,
+	// with an optional reason.
+	let removing = $state<ChatMessage | null>(null);
+	let removeOpen = $state(false);
+	let removeReason = $state('');
+	function askRemove(m: ChatMessage) {
+		removing = m;
+		removeReason = '';
+		later(() => (removeOpen = true));
 	}
 
 	// "Add reaction…" in a context menu: the picker opens where the menu was,
@@ -710,6 +740,21 @@
 				if (how.returnFocus && back?.isConnected) back.focus();
 			}}
 		/>
+	{/if}
+	{#if removing}
+		<AlertDialog
+			bind:open={removeOpen}
+			title={tb('tern.ui.chat.removeTitle', { name: removing.author.name })}
+			description={tb('tern.ui.chat.removeText')}
+			confirmLabel={tb('tern.ui.chat.removeConfirm')}
+			danger
+			onconfirm={async () => {
+				const m = removing;
+				if (m && ondelete) await ondelete(m, removeReason.trim() || undefined);
+			}}
+		>
+			<Field label={tb('tern.ui.chat.removeReason')}><Input bind:value={removeReason} autocomplete="off" /></Field>
+		</AlertDialog>
 	{/if}
 </div>
 

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `ChatThread` takes `canDelete(message)`, so a moderator can delete others' messages too: on another's message the menus show "Remove…", which asks "Remove Ada's message?" with an optional reason, passed to `ondelete(message, reason)`. Your own messages still delete at once.
+- `ChatThread` takes `onpin(message)` and `canPin(message)` for Pin and Unpin in the menus, and a message's `pinned` says which.
+
 ### Fixed
 
 - A dialog's buttons wrap onto another line when they don't fit on one, such as an `AlertDialog` with a long `confirmLabel`, instead of sticking out past the dialog's edge.

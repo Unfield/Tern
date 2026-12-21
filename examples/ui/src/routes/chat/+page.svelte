@@ -104,7 +104,10 @@
 	$effect(() => {
 		const d = new URLSearchParams(location.search).get('draft');
 		if (d) threadDraft = d;
+		// ?moderator lets you remove others' messages too.
+		moderator = new URLSearchParams(location.search).has('moderator');
 	});
+	let moderator = $state(false);
 	let next = 1000;
 	let thread = $state<ReturnType<typeof ChatThread>>();
 
@@ -144,10 +147,15 @@
 		const target = all.find((x) => x.id === m.id);
 		if (target) Object.assign(target, { text, edited: true });
 	}
-	function remove(m: ChatMessage) {
+	function remove(m: ChatMessage, reason?: string) {
 		const target = all.find((x) => x.id === m.id);
 		if (target) target.deleted = true;
-		toast('Message deleted');
+		toast(reason ? `Message removed: ${reason}` : 'Message deleted');
+	}
+	function pin(m: ChatMessage) {
+		const target = all.find((x) => x.id === m.id);
+		if (target) target.pinned = !target.pinned;
+		toast(target?.pinned ? 'Message pinned' : 'Message unpinned');
 	}
 
 	// The composer on its own.
@@ -216,6 +224,8 @@
 		emoji={EmojiPicker}
 		onedit={edit}
 		ondelete={remove}
+		canDelete={(m) => moderator || m.author.id === 'me'}
+		onpin={pin}
 		onattach={() => {}}
 		onloadolder={older}
 		hasOlder={from > 0}

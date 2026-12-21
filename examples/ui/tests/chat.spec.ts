@@ -193,6 +193,39 @@ test('reply, react, edit and delete from a message’s action bar', async ({ pag
 	await expect(list).not.toContainText('I am, until midnight.');
 });
 
+test('others’ messages offer no Delete, unless canDelete allows them, and removing one is confirmed with a reason', async ({ page }) => {
+	await page.goto('/chat');
+	const list = thread(page);
+	await (await bar(page, ada)).bar.getByRole('button', { name: 'More actions' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Pin' })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: /^(Delete|Remove…)$/ })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+
+	await page.goto('/chat?moderator');
+	await expect(list).toContainText('Sounds good. Who is on call tonight?');
+	await (await bar(page, ada)).bar.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Remove…' }).click();
+	const dialog = page.getByRole('alertdialog', { name: 'Remove Ada Lovelace’s message?' });
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(list).toContainText('Sounds good. Who is on call tonight?');
+
+	await (await bar(page, ada)).bar.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Remove…' }).click();
+	await dialog.getByLabel('Reason (optional)').fill('Off topic');
+	await dialog.getByRole('button', { name: 'Remove' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('Message removed: Off topic')).toBeVisible();
+	await expect(list).not.toContainText('Sounds good. Who is on call tonight?');
+
+	// Pinning toggles the item's label.
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Pin' }).click();
+	await (await bar(page, mine)).bar.getByRole('button', { name: 'More actions' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Unpin' })).toBeVisible();
+});
+
 test('hovering a message shows its action bar, at the top on the side away from the author', async ({ page }) => {
 	await page.goto('/chat');
 	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();

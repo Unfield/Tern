@@ -22,6 +22,8 @@ export type ChatMessage = {
 	edited?: boolean | Date | number | string;
 	/** Deleted: shown as a placeholder, without its text, reactions or actions. */
 	deleted?: boolean;
+	/** Pinned to the conversation: the menus then offer Unpin. */
+	pinned?: boolean;
 };
 
 /** A message another one answers, as far as the app knows it. */

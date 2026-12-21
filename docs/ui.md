@@ -145,10 +145,16 @@ A thread loads older messages as the reader scrolls up, and the messages around 
 />
 ```
 
-A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited` and `deleted`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the action bar with a snippet of your own (the context menu stays), `menu(message, items, where)` changes the items of More (`where` is `'more'`) and of the context menu (`'context'`), `quickReactions` sets the bar's reactions (👍 ❤️ 😂 🎉 😮 🙏 with `emoji`, else 👍 ❤️ 😂 🎉 😮 😢), `onreply` is called on Reply besides setting `replyingTo`, and `addReaction` replaces the add-reaction button under the reactions. `bind:draft` holds the composer's text, to keep a draft per room or fill it in. `oninput(text)` is called each time the user changes that text, and not when your code sets it, so it can send your own "is typing":
+A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn't loaded), `reactions` (`{ key, count, mine, by }`), `edited`, `deleted` and `pinned`. `scrollToMessage(id)` (with `bind:this`) scrolls to a message and highlights it; for one that isn't loaded it calls `onjump(id)`, which loads the messages around it and sets `hasNewer`, and `onloadnewer` and `onlatest` walk back to the present. `actions` replaces the action bar with a snippet of your own (the context menu stays), `menu(message, items, where)` changes the items of More (`where` is `'more'`) and of the context menu (`'context'`), `quickReactions` sets the bar's reactions (👍 ❤️ 😂 🎉 😮 🙏 with `emoji`, else 👍 ❤️ 😂 🎉 😮 😢), `onreply` is called on Reply besides setting `replyingTo`, and `addReaction` replaces the add-reaction button under the reactions. `bind:draft` holds the composer's text, to keep a draft per room or fill it in. `oninput(text)` is called each time the user changes that text, and not when your code sets it, so it can send your own "is typing":
 
 ```svelte
 <ChatThread {messages} me={me.id} bind:draft={drafts[room]} oninput={(text) => typingNotice(room, text !== '')} onsend={send} />
+```
+
+Delete shows on your own messages and deletes at once. `canDelete(message)` widens it, such as to others' messages for a moderator; on another's message the item is "Remove…", which asks "Remove Ada's message?" with an optional reason, and `ondelete(message, reason)` gets the reason, or `undefined` when none was given. `onpin(message)` adds Pin, or Unpin for a message whose `pinned` is true, to the messages `canPin(message)` allows (all by default):
+
+```svelte
+<ChatThread {messages} me={me.id} canDelete={(m) => m.author.id === me.id || isModerator} ondelete={(m, reason) => redact(m.id, reason)} onpin={(m) => togglePin(m.id)} />
 ```
 
 `Composer` is the thread's field, and works alone. A trigger says what a character suggests, how a suggestion looks and what it inserts:

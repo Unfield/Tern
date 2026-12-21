@@ -288,7 +288,7 @@ test('the action bar shows with focus, as one tab stop with arrow keys', async (
 	// ArrowDown opens More, which has no emoji list but has Add reaction….
 	await page.keyboard.press('ArrowDown');
 	const more = page.getByRole('menu', { name: 'More actions' });
-	await expect(more.getByRole('menuitem')).toHaveText(['Add reaction…', 'Copy text']);
+	await expect(more.getByRole('menuitem')).toHaveText(['Add reaction…', 'Copy text', 'Pin']);
 	await expect(more.getByRole('menuitem', { name: 'React', exact: true })).toHaveCount(0);
 	await expect(more.getByRole('menuitemcheckbox')).toHaveCount(0);
 	await page.keyboard.press('Escape');
@@ -341,7 +341,7 @@ test('right-click opens the context menu, with a row of reactions', async ({ pag
 	await expect(reactions.getByRole('menuitemcheckbox')).toHaveCount(6);
 	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toBeFocused();
 	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toHaveAttribute('aria-checked', 'false');
-	await expect(menu.getByRole('menuitem')).toHaveText(['', 'Reply', 'Copy text']);
+	await expect(menu.getByRole('menuitem')).toHaveText(['', 'Reply', 'Copy text', 'Pin']);
 	await page.keyboard.press('ArrowRight');
 	await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with ❤️' })).toBeFocused();
 	await page.keyboard.press('Enter');

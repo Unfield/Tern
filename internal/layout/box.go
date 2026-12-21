@@ -59,11 +59,19 @@ type box struct {
 	// noRatio: a replaced box without an intrinsic ratio (an <iframe>):
 	// a CSS width or height leaves the other size as it is.
 	noRatio bool
+	// pctSt is the style of a box with a percentage height, as the
+	// builder made it: live layout resolves it against the parent's
+	// definite height each time the parent lays the box out
+	// (resolvePct), and st is the result.
+	pctSt *style
 }
 
 type heightKey struct {
 	cw float64
 	o  blockOpts
+	// st is the box's style: a percentage height resolved against a
+	// flexed or stretched parent (pctSt) gives the box another one.
+	st *style
 }
 
 // heightMemo is a measured height and the constraints it was measured
@@ -292,9 +300,7 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 	if st.display == dNone {
 		return nil
 	}
-	if b.live != nil && st.height.u == uPct && parent != nil && parent.height.fixed() {
-		st = b.live.pctHeight(st, parent)
-	}
+
 	if b.live != nil && st.outOfFlow() && st.isInlineLevel() {
 		st = b.blockified(st) // absolute boxes are blocks
 	}

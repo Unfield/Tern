@@ -211,10 +211,48 @@ export function nativeEach(): PluginOption {
 }
 
 /**
+ * NATIVE_CONDITION is the export condition a native build resolves, in
+ * package.json "exports" and "imports": "tern-native". Stable.
+ */
+export const NATIVE_CONDITION = 'tern-native';
+
+const scriptExt = /(\.svelte)?\.(ts|js|mts|mjs)$/;
+
+/**
+ * nativeVariant returns the native variant of a resolved module, if there
+ * is one next to it: Card.native.svelte for Card.svelte (anywhere), and
+ * for the app's own scripts (outside node_modules) crypto.native.ts or
+ * crypto.native.js for crypto.ts or crypto.js, store.native.svelte.ts for
+ * store.svelte.ts.
+ */
+export function nativeVariant(id: string): string | null {
+	if (id.endsWith('.svelte')) {
+		if (id.endsWith('.native.svelte')) return null;
+		const variant = id.slice(0, -'.svelte'.length) + '.native.svelte';
+		return fs.existsSync(variant) ? variant : null;
+	}
+	const m = scriptExt.exec(id);
+	// Packages may ship React Native's .native.js files: only the app's
+	// own modules have variants.
+	if (!m || /[\\/]node_modules[\\/]/.test(id)) return null;
+	const base = id.slice(0, -m[0].length);
+	if (base.endsWith('.native')) return null;
+	const svelte = m[1] ?? '';
+	const exts = m[2] === 'ts' || m[2] === 'js' ? ['ts', 'js'] : m[2] === 'mts' ? ['mts', 'mjs'] : ['mjs', 'mts'];
+	if (m[2] === 'js') exts.reverse();
+	for (const ext of exts) {
+		const variant = `${base}.native${svelte}.${ext}`;
+		if (fs.existsSync(variant)) return variant;
+	}
+	return null;
+}
+
+/**
  * nativeModules makes a native build use Tern's native router, forms and
  * device APIs wherever the web's would be imported (by @ternkit/tern, its
- * UI components and the app), and a component's native variant where there
- * is one: Card.native.svelte instead of Card.svelte. Experimental.
+ * UI components and the app), and a module's native variant where there
+ * is one: Card.native.svelte instead of Card.svelte, crypto.native.ts
+ * instead of crypto.ts (nativeVariant). Experimental.
  */
 export function nativeModules(root: string): PluginOption {
 	const swaps: [RegExp, string][] = [
@@ -242,10 +280,9 @@ export function nativeModules(root: string): PluginOption {
 					if (f) return f;
 				}
 			}
-			if (id.endsWith('.svelte') && !id.endsWith('.native.svelte')) {
-				const variant = id.slice(0, -'.svelte'.length) + '.native.svelte';
-				if (fs.existsSync(variant)) return variant;
-			}
+			const variant = nativeVariant(id);
+			// A variant may import the module it replaces, to wrap it.
+			if (variant && !(importer && path.resolve(importer.split('?')[0]!) === variant)) return { ...r, id: variant };
 			return r;
 		},
 	};
@@ -270,7 +307,9 @@ function viteConfig(options: BuildNativeOptions, out: string, watch: boolean): I
 		resolve: {
 			// production: esm-env's DEV is false at build time, so Svelte's
 			// development code is left out, not compiled and skipped.
-			conditions: ['svelte-custom-renderer', 'production'],
+			// tern-native (NATIVE_CONDITION): a package's or the app's
+			// own native entry points ("exports" and "imports").
+			conditions: [NATIVE_CONDITION, 'svelte-custom-renderer', 'production'],
 			dedupe: ['svelte'],
 			// What the tern Vite plugin gives a Tern app's components.
 			alias: {

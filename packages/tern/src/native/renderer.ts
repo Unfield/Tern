@@ -169,6 +169,8 @@ export class NativeNode {
 	declare checked: boolean;
 	/** setCustomValidity's message. */
 	declare customError: string;
+	/** A blocked submit found the control invalid: :user-invalid matches until it's valid. */
+	declare userInvalid: boolean;
 	/** A form's value as it was first rendered, for reset(). */
 	declare defaultValue: string | undefined;
 	/** A dialog's return value, which close() sets. */
@@ -470,23 +472,82 @@ export class NativeNode {
 		setAttr(this, 'value', truthy(this.attrs.multiple) ? (o ? [optionValue(o)] : []) : o ? optionValue(o) : '');
 	}
 
-	// Constraint validation, as far as an app's own checks use it: a
-	// custom error, required, and the form's checkValidity. The native
-	// controls show no browser bubbles; Tern UI shows its own errors.
+	// Constraint validation, as in a browser: a custom error, required,
+	// minlength and maxlength, pattern, type email and url, and min and
+	// max of a number. Submitting a form checks it (submit); the native
+	// controls show no browser bubbles, but the first invalid field gets
+	// the keyboard and :user-invalid matches the invalid ones.
 	setCustomValidity(message: string): void {
 		this.customError = String(message ?? '');
 	}
 	get validationMessage(): string {
-		return this.validity.valid ? '' : this.customError || 'Please fill out this field.';
+		const v = this.validity;
+		if (v.valid) return '';
+		if (v.customError) return this.customError;
+		if (v.valueMissing) return this.type === 'checkbox' ? 'Please check this box.' : this.type === 'radio' ? 'Please select one of these options.' : 'Please fill out this field.';
+		if (v.typeMismatch) return this.type === 'email' ? 'Please enter an email address.' : 'Please enter a URL.';
+		if (v.tooShort) return `Please use at least ${this.attrs.minlength} characters.`;
+		if (v.tooLong) return `Please use no more than ${this.attrs.maxlength} characters.`;
+		if (v.rangeUnderflow) return `Value must be ${this.attrs.min} or more.`;
+		if (v.rangeOverflow) return `Value must be ${this.attrs.max} or less.`;
+		return 'Please match the requested format.';
 	}
-	get validity(): { valid: boolean; customError: boolean; valueMissing: boolean } {
-		const custom = !!this.customError;
-		const control = this.tag === 'input' || this.tag === 'textarea' || this.tag === 'select';
-		const missing = control && !this.disabled && truthy(this.attrs.required) && (this.type === 'checkbox' || this.type === 'radio' ? !this.checked : this.value === '');
-		return { valid: !custom && !missing, customError: custom, valueMissing: missing };
+	get validity(): NativeValidity {
+		const v: NativeValidity = {
+			valid: true,
+			customError: !!this.customError,
+			valueMissing: false,
+			typeMismatch: false,
+			patternMismatch: false,
+			tooShort: false,
+			tooLong: false,
+			rangeUnderflow: false,
+			rangeOverflow: false,
+		};
+		if (this.willValidate) {
+			const t = this.type;
+			const value = this.value;
+			if (truthy(this.attrs.required)) {
+				if (t === 'checkbox') v.valueMissing = !this.checked;
+				else if (t === 'radio') v.valueMissing = !radioGroup(this).some((r) => r.checked);
+				else v.valueMissing = value === '';
+			}
+			if (value !== '' && t !== 'checkbox' && t !== 'radio' && this.tag !== 'select') {
+				if (t === 'email') v.typeMismatch = !value.split(truthy(this.attrs.multiple) ? ',' : '\u0000').every((e) => emailRe.test(e.trim()));
+				else if (t === 'url') v.typeMismatch = !urlRe.test(value);
+				const len = [...value].length;
+				const min = intAttr(this.attrs.minlength);
+				const max = intAttr(this.attrs.maxlength);
+				v.tooShort = min !== null && len < min;
+				v.tooLong = max !== null && len > max;
+				const pattern = this.attrs.pattern;
+				if (pattern != null && pattern !== false && this.tag === 'input') {
+					try {
+						v.patternMismatch = !new RegExp(`^(?:${String(pattern)})$`, 'u').test(value);
+					} catch {
+						// An invalid pattern is ignored, as in a browser.
+					}
+				}
+				if (t === 'number' || t === 'range') {
+					const n = Number(value);
+					const lo = numAttr(this.attrs.min);
+					const hi = numAttr(this.attrs.max);
+					v.rangeUnderflow = lo !== null && n < lo;
+					v.rangeOverflow = hi !== null && n > hi;
+				}
+			}
+		}
+		v.valid = !(v.customError || v.valueMissing || v.typeMismatch || v.patternMismatch || v.tooShort || v.tooLong || v.rangeUnderflow || v.rangeOverflow);
+		return v;
 	}
+	/** Whether the control is checked: not disabled, read-only, hidden or a button. */
 	get willValidate(): boolean {
-		return (this.tag === 'input' || this.tag === 'textarea' || this.tag === 'select') && !this.disabled;
+		if (this.tag !== 'input' && this.tag !== 'textarea' && this.tag !== 'select') return false;
+		if (this.disabled || this.closest('fieldset[disabled]')) return false;
+		if (this.tag === 'select') return true;
+		if (truthy(this.attrs.readonly)) return false;
+		const t = this.type;
+		return t !== 'hidden' && t !== 'submit' && t !== 'reset' && t !== 'button' && t !== 'image';
 	}
 	checkValidity(): boolean {
 		if (this.tag === 'form') {
@@ -498,8 +559,18 @@ export class NativeNode {
 		fire(this, 'invalid');
 		return false;
 	}
+	/** checkValidity, and marks what's invalid for :user-invalid; the first invalid field gets the keyboard. */
 	reportValidity(): boolean {
-		return this.checkValidity();
+		const fields = this.tag === 'form' ? this.querySelectorAll('input, textarea, select') : [this];
+		let first: NativeNode | null = null;
+		for (const f of fields) {
+			if (!f.willValidate || f.validity.valid) continue;
+			const e = fire(f, 'invalid');
+			markInvalid(f, true);
+			if (!first && !e.defaultPrevented) first = f;
+		}
+		if (first) first.focus();
+		return fields.every((f) => !f.willValidate || f.validity.valid);
 	}
 	/** A form's reset: its fields get their first values back. */
 	/** A form's requestSubmit: the submit event, then the default action. */
@@ -735,6 +806,7 @@ Object.assign(NativeNode.prototype, {
 	value: '',
 	checked: false,
 	customError: '',
+	userInvalid: false,
 	defaultValue: undefined,
 	returnValue: '',
 	files: null,
@@ -1357,8 +1429,13 @@ function refresh(target: NativeNode, detail?: Record<string, unknown>): void {
 	void Promise.all(waits.map((p) => Promise.resolve(p).catch((err) => console.error(err)))).then(done);
 }
 
-/** Submits a form as a browser would: a submit event, then the default action. Experimental. */
+/**
+ * Submits a form as a browser would: its fields' constraints are checked
+ * first (unless the form has novalidate or the submitter formnovalidate),
+ * then a submit event, then the default action. Experimental.
+ */
 export function submit(form: NativeNode, submitter: NativeNode | null): void {
+	if (!truthy(form.attrs.novalidate) && !truthy(submitter?.attrs.formnovalidate) && !form.reportValidity()) return;
 	const e = fire(form, 'submit', { submitter });
 	if (!e.defaultPrevented) defaults.submit?.(form, submitter);
 }
@@ -1404,6 +1481,11 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 	if (detail && typeof detail.checked === 'boolean') {
 		target.checked = detail.checked;
 		target.attrs.checked = detail.checked;
+	}
+	if (target.userInvalid && (type === 'input' || type === 'change')) {
+		// Fixed: :user-invalid stops matching. (A group's other radios
+		// change with it.)
+		for (const f of target.type === 'radio' ? radioGroup(target) : [target]) if (f.userInvalid && f.validity.valid) markInvalid(f, false);
 	}
 	if (type === 'focus') focused = target;
 	if (type === 'refresh') {
@@ -1469,6 +1551,59 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		if (form) submit(form, form.querySelectorAll('button, input').find((b) => submitsForm(b) && !b.disabled) ?? null);
 	}
 	return true;
+}
+
+/** The validity state of a control, as the DOM's ValidityState. */
+export interface NativeValidity {
+	valid: boolean;
+	customError: boolean;
+	valueMissing: boolean;
+	typeMismatch: boolean;
+	patternMismatch: boolean;
+	tooShort: boolean;
+	tooLong: boolean;
+	rangeUnderflow: boolean;
+	rangeOverflow: boolean;
+}
+
+// The HTML standard's valid email address, and an absolute URL.
+const emailRe = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+const urlRe = /^[a-zA-Z][a-zA-Z0-9+.-]*:\S*$/;
+
+function intAttr(v: unknown): number | null {
+	if (v == null || v === false || v === '') return null;
+	const n = Number(v);
+	return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function numAttr(v: unknown): number | null {
+	if (v == null || v === false || v === '') return null;
+	const n = Number(v);
+	return Number.isFinite(n) ? n : null;
+}
+
+// radioGroup is a radio button's group: the radios of its form (or
+// screen) with its name.
+function radioGroup(r: NativeNode): NativeNode[] {
+	if (!r.name) return [r];
+	let root: NativeNode = r;
+	const form = r.closest('form');
+	if (form) root = form;
+	else while (root.parent) root = root.parent;
+	return root.querySelectorAll('input').filter((i) => i.type === 'radio' && i.name === r.name);
+}
+
+/** The attribute :user-invalid matches (internal/layout). */
+const userInvalidAttr = 'tern-user-invalid';
+
+// markInvalid sets or clears a control's :user-invalid mark in Go's tree,
+// which also tells VoiceOver and TalkBack that it's invalid. The app's
+// attributes don't show it.
+function markInvalid(n: NativeNode, on: boolean): void {
+	if (on === !!n.userInvalid) return;
+	n.userInvalid = on;
+	if (on) ops.push(7, n.id, userInvalidAttr, '');
+	else ops.push(8, n.id, userInvalidAttr);
 }
 
 function isToggle(n: NativeNode): boolean {

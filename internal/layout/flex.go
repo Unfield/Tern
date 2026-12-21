@@ -86,7 +86,7 @@ func (l *layouter) flexItems(b *box, w float64) []*flexItem {
 		it := &buf[i]
 		*it = flexItem{b: c, m: st.marginsOf(w), grow: st.grow, shrink: st.shrink,
 			autoL: st.margin[Left].isAuto(), autoR: st.margin[Right].isAuto()}
-		if b.st.rtl {
+		if b.st.mirrored() {
 			// Laid out left to right with the sides swapped, then
 			// mirrored (flexRow).
 			it.m[Left], it.m[Right] = it.m[Right], it.m[Left]
@@ -262,7 +262,17 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 				}
 			}
 		} else if free > 0 {
-			start, between = justify(st.justify, free, len(ln))
+			mode := st.justify
+			if st.reverse {
+				// Laid out mirrored: start and end are the other way.
+				switch mode {
+				case "start", "left":
+					mode = "flex-end"
+				case "end", "right":
+					mode = "flex-start"
+				}
+			}
+			start, between = justify(mode, free, len(ln))
 		}
 		// Cross sizes. Items aligned on the baseline (live layout only:
 		// pages place them at the start, as they always have) line up
@@ -323,6 +333,9 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 			case "stretch":
 				if !specH {
 					o.minH = lineCross - it.m[Top] - it.m[Bottom]
+					// In a single line of a definite height, the
+					// stretched size is definite (CSS Flexbox 9.8).
+					o.definite = definite && len(lines) == 1
 				}
 			case "center":
 				off = (lineCross - it.cross - it.m[Top] - it.m[Bottom]) / 2
@@ -339,7 +352,7 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 				}
 			}
 			ex := ix + it.m[Left]
-			if st.rtl {
+			if st.mirrored() {
 				ex = 2*x + w - ex - it.main
 			}
 			h := l.block(it.b, ex, ly+it.m[Top]+off, w, o)
@@ -357,6 +370,11 @@ func (l *layouter) flexRow(b *box, x, y, w, cb float64) float64 {
 	}
 	return h
 }
+
+// mirrored reports whether a flex row is laid out left to right and then
+// mirrored: its main axis runs from the right (direction: rtl, or
+// row-reverse, but not both).
+func (s *style) mirrored() bool { return s.rtl != s.reverse }
 
 // justify returns the offset of the first item and the extra space
 // between items for justify-content.
@@ -398,11 +416,9 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb, minH float64) float64 {
 		m     edges
 		width float64
 		off   float64
-		h     float64
-		minH  float64
-		// fixed is a live scroll container's height: its content
-		// doesn't size it, and it shrinks to fit (live.go).
-		fixed bool
+		// h is the flexed border-box height; 0 lays the item out at its
+		// own height.
+		h float64
 	}
 	var items []colItem
 	for _, c := range b.children {
@@ -429,62 +445,62 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb, minH float64) float64 {
 		}
 		items = append(items, colItem{b: c, m: m, width: bw, off: off})
 	}
+	if st.reverse {
+		// column-reverse: the first item at the bottom.
+		for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+			items[i], items[j] = items[j], items[i]
+		}
+	}
 	start, between := 0.0, 0.0
 	if definite || atLeast {
-		// Grow, shrink and justify within the container's height.
-		used := gap * float64(max(0, len(items)-1))
-		grow := 0.0
+		// Grow, shrink and justify within the container's height (CSS
+		// Flexbox 9.7), as flexRow does across its width.
+		space := innerH - gap*float64(max(0, len(items)-1))
+		fl := make([]flexItem, len(items))
+		line := make([]*flexItem, len(items))
 		for i := range items {
 			it := &items[i]
-			it.h = l.measure(func() float64 {
-				return l.block(it.b, 0, 0, w, blockOpts{width: it.width, noCollapse: true})
-			})
-			if bs := it.b.st.basis; bs.fixed() {
-				it.h = math.Max(it.h, bs.v)
-			}
-			if _, sized := it.b.st.specHeight(w); l.live != nil && definite && it.b.st.clips() && !sized {
-				// A scroll container's minimum height is 0, not its
-				// content's.
-				it.fixed = true
-				it.h = 0
-				if bs := it.b.st.basis; bs.fixed() {
-					it.h = bs.v
-				}
-			}
-			used += it.h + it.m[Top] + it.m[Bottom]
-			grow += it.b.st.grow
+			space -= it.m[Top] + it.m[Bottom]
+			fl[i] = l.columnItem(it.b, it.width, w, innerH, definite)
+			line[i] = &fl[i]
 		}
-		free := innerH - used
-		if free < 0 {
-			// Shrink what can shrink: scroll containers.
-			total := 0.0
-			for _, it := range items {
-				if it.fixed {
-					total += it.h * it.b.st.shrink
-				}
-			}
-			for i := range items {
-				if it := &items[i]; it.fixed && total > 0 {
-					it.h = math.Max(0, it.h+free*it.h*it.b.st.shrink/total)
-				}
+		used := 0.0
+		for _, f := range line {
+			used += f.hyp
+		}
+		free := space - used
+		if definite || free > 0 {
+			free = resolve(line, space)
+		} else {
+			// Only at least a height: the container grows instead of
+			// its items shrinking.
+			for _, f := range line {
+				f.main = f.hyp
 			}
 		}
-		if free > 0 && grow > 0 {
-			for i := range items {
-				it := &items[i]
-				it.minH = it.h + free*it.b.st.grow/math.Max(grow, 1)
+		for i := range items {
+			items[i].h = math.Max(line[i].main, eps/10)
+		}
+		if free > 0 {
+			mode := st.justify
+			if st.reverse {
+				// Stacked from the top in reverse: the main axis's start
+				// is the bottom.
+				switch mode {
+				case "flex-end":
+					mode = "flex-start"
+				case "start", "end", "center", "space-between", "space-around", "space-evenly":
+				default:
+					mode = "flex-end"
+				}
 			}
-		} else if free > 0 {
-			start, between = justify(st.justify, free, len(items))
+			start, between = justify(mode, free, len(items))
 		}
 	}
 	cur := y + start
 	for i, it := range items {
 		cur += it.m[Top]
-		o := blockOpts{width: it.width, minH: it.minH, noCollapse: true}
-		if it.fixed {
-			o.height, o.minH = math.Max(math.Max(it.h, it.minH), eps/10), 0
-		}
+		o := blockOpts{width: it.width, height: it.h, noCollapse: true}
 		ex := x + it.off + it.m[Left]
 		if st.rtl {
 			ex = 2*x + w - ex - it.width
@@ -500,4 +516,82 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb, minH float64) float64 {
 		h = math.Max(h, innerH)
 	}
 	return h
+}
+
+// columnItem measures an item of a flex column for resolve: its flex
+// base size, its hypothetical main size and its limits, as border-box
+// heights. width is its border-box width, w the column's content width
+// and innerH its content height (definite: a height, else a min-height).
+func (l *layouter) columnItem(c *box, width, w, innerH float64, definite bool) flexItem {
+	st := c.st
+	natural := l.measure(func() float64 {
+		return l.block(c, 0, 0, w, blockOpts{width: width, noCollapse: true})
+	})
+	sh, sized := st.specHeight(w)
+	// A live scroll container: its content doesn't size it, and its
+	// minimum height is 0 (live.go clips and scrolls it).
+	scroller := l.live != nil && st.clips()
+	it := flexItem{b: c, grow: st.grow, shrink: st.shrink}
+	frame := st.frameY(w)
+	switch {
+	case !st.basis.isAuto() && (st.basis.u != uPct || definite):
+		it.base = st.basis.of(innerH)
+		if !st.borderBox {
+			it.base += frame
+		}
+	case scroller && definite && !sized:
+		it.base = 0
+	case sized:
+		it.base = st.clampHeight(sh, w)
+	default:
+		it.base = natural
+	}
+	switch {
+	case !st.minHeight.isAuto():
+		it.minMain = math.Max(frame, st.clampHeight(0, w))
+	case scroller:
+		it.minMain = frame
+	case sized:
+		// The automatic minimum size: the content's height, but no more
+		// than the item's height.
+		it.minMain = math.Min(natural, l.contentHeight(c, width, w))
+	default:
+		it.minMain = natural
+	}
+	it.maxMain = math.Inf(1)
+	if mh, ok := st.maxH(); ok && mh.fixed() {
+		it.maxMain = math.Max(it.minMain, st.clampHeight(math.Inf(1), w))
+	}
+	it.hyp = math.Max(it.minMain, math.Min(it.base, it.maxMain))
+	return it
+}
+
+// contentHeight is the border-box height a box's content gives it, as if
+// its height were auto.
+func (l *layouter) contentHeight(c *box, width, w float64) float64 {
+	unsized := func(st *style) *style {
+		cp := *st
+		cp.height = auto
+		return &cp
+	}
+	var a *style
+	if l.live != nil {
+		// One copy per style across layouts, so the measured heights are
+		// kept.
+		a = l.live.lv.derived(&l.live.lv.autoH, c.st, unsized)
+	} else {
+		if l.autoH == nil {
+			l.autoH = map[*style]*style{}
+		}
+		if a = l.autoH[c.st]; a == nil {
+			a = unsized(c.st)
+			l.autoH[c.st] = a
+		}
+	}
+	st := c.st
+	c.st = a
+	defer func() { c.st = st }()
+	return l.measure(func() float64 {
+		return l.block(c, 0, 0, w, blockOpts{width: width, noCollapse: true})
+	})
 }

@@ -50,8 +50,8 @@ final class Spec {
     String doc, rp;
     int wf;
     /** Text fields (mobile/keyboard.go): keyboard, return key, autofill,
-     * read only. */
-    String kb, ek, ac;
+     * read only; autocapitalize, autocorrect and spellcheck. */
+    String kb, ek, ac, cp, cr, sc;
     boolean ro;
     /** Swipe actions and context menu items (mobile.View.Swipe, Menu);
      * lp: a contextmenu listener; rf: the node pull to refresh fires on;
@@ -239,6 +239,9 @@ final class Patch {
                 case "kb": s.kb = r.nextString(); break;
                 case "ek": s.ek = r.nextString(); break;
                 case "ac": s.ac = r.nextString(); break;
+                case "cp": s.cp = r.nextString(); break;
+                case "cr": s.cr = r.nextString(); break;
+                case "sc": s.sc = r.nextString(); break;
                 case "ro": s.ro = r.nextBoolean(); break;
                 case "sw": s.sw = r.nextString(); break;
                 case "cm": s.cm = r.nextString(); break;

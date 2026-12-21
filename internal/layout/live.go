@@ -172,11 +172,12 @@ type Live struct {
 	structural bool
 	faces      map[*style]*Face
 	// blocked and anon share the styles derived from a computed style:
-	// blockified (flex items) and anonymous blocks'.
-	blocked, anon map[*style]*style
-	pcts          map[pctKey]*style
-	pseudo        map[pseudoKey]pseudoStyle
-	looks         map[Look]*Look
+	// blockified (flex items) and anonymous blocks'; autoH, a style with
+	// height: auto (contentHeight).
+	blocked, anon, autoH map[*style]*style
+	pcts                 map[pctKey]*style
+	pseudo               map[pseudoKey]pseudoStyle
+	looks                map[Look]*Look
 
 	boxes map[*html.Node]*box
 	dirty map[*html.Node]uint8
@@ -385,14 +386,10 @@ func (lv *Live) derived(m *map[*style]*style, st *style, fn func(*style) *style)
 	return d
 }
 
-// pctHeight resolves a percentage height against the parent's height,
-// when the parent sets one in points (a progress bar's fill in its
-// track). Pages count a percentage height as auto, as before.
-func (lv *Live) pctHeight(st, parent *style) *style {
-	h := parent.height.v
-	if parent.borderBox {
-		h -= parent.frameY(0)
-	}
+// pctHeight is st with its percentage height resolved against h, the
+// parent's definite content height: one copy per style and height.
+// Pages count a percentage height as auto, as before.
+func (lv *Live) pctHeight(st *style, h float64) *style {
 	key := pctKey{st, h}
 	if d, ok := lv.pcts[key]; ok {
 		return d
@@ -463,7 +460,7 @@ func (c *liveCtx) reuse(b *box, x, y, cw float64, o blockOpts, marker bool) (flo
 	if marker || len(c.stack) == 0 || b.outer {
 		return 0, false
 	}
-	m := b.memo(heightKey{cw, o})
+	m := b.memo(heightKey{cw, o, b.st})
 	if m == nil || m.frame.pass == c.pass {
 		return 0, false
 	}
@@ -619,7 +616,7 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	if len(c.stack) > 0 {
 		c.top().add(f.X+f.Extent[0], f.Y+f.Extent[1], f.X+f.Extent[2], f.Y+f.Extent[3])
 	}
-	b.remember(liveMemo{key: heightKey{fb.cw, fb.o}, frame: f, dx: fb.bx - fb.x, ret: fb.by - fb.y + fb.h})
+	b.remember(liveMemo{key: heightKey{fb.cw, fb.o, b.st}, frame: f, dx: fb.bx - fb.x, ret: fb.by - fb.y + fb.h})
 }
 
 // maxMemos is how many layouts a box remembers, for different
@@ -716,7 +713,7 @@ func structural(rules []rule) bool {
 				// What depends on the element alone (its attributes, which
 				// the shared styles' key holds) or never matches here.
 				case "hover", "focus", "active", "visited", "focus-visible", "focus-within",
-					"link", "any-link", "checked", "disabled":
+					"link", "any-link", "checked", "disabled", "user-invalid":
 				default:
 					return true
 				}

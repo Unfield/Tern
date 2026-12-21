@@ -167,3 +167,36 @@ func shapeOf(nodes []node) string {
 	sort.Strings(parts)
 	return strings.Join(parts, " ")
 }
+
+// TestNativeTextsMatchJSON: Tern Native's copy of its own texts
+// (packages/tern/src/native/texts.ts, from scripts/builtin.mjs) has every
+// tern.native.* key of every language, as in the JSON files.
+func TestNativeTextsMatchJSON(t *testing.T) {
+	src, err := os.ReadFile("../../packages/tern/src/native/texts.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, obj, ok := strings.Cut(string(src), "= ")
+	if !ok {
+		t.Fatal("no object in texts.ts")
+	}
+	var ts map[string]map[string]string
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimSpace(obj), ";")), &ts); err != nil {
+		t.Fatal(err)
+	}
+	for locale, texts := range Builtins {
+		n := 0
+		for k, v := range texts {
+			if !strings.HasPrefix(k, "tern.native.") {
+				continue
+			}
+			n++
+			if ts[locale][k] != v {
+				t.Errorf("%s %s: %q in texts.ts, %q in the JSON", locale, k, ts[locale][k], v)
+			}
+		}
+		if len(ts[locale]) != n {
+			t.Errorf("%s: texts.ts has %d texts, the JSON %d: run node packages/tern/scripts/builtin.mjs", locale, len(ts[locale]), n)
+		}
+	}
+}

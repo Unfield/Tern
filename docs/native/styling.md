@@ -150,7 +150,11 @@ Truncating text: `text-overflow: ellipsis` on a block whose `overflow` isn't `vi
 
 ### Flexbox
 
-`flex-direction`, `flex-wrap`, `flex-flow`, `flex` (with `none`, `auto` and `initial`), `flex-grow`, `flex-shrink`, `flex-basis`, `justify-content`, `align-items`, `align-self`, `align-content`, `gap`, `row-gap` and `column-gap`. `order` is not supported: items are laid out in document order.
+`flex-direction` (`row-reverse` and `column-reverse` included), `flex-wrap`, `flex-flow`, `flex` (with `none`, `auto` and `initial`), `flex-grow`, `flex-shrink`, `flex-basis`, `justify-content`, `align-items`, `align-self`, `align-content`, `gap`, `row-gap` and `column-gap`. `order` is not supported: items are laid out in document order. `row-reverse` places the first item at the end of the row: the right, or the left in a right-to-left row.
+
+In a column of a definite height (a `height`, or one the column gets as a flex item), items grow and shrink as in a browser. `flex-basis` wins over `height` on the main axis: a `flex: 1` item with `height: 28rem` takes the room that's left, more or less than 28rem. An item shrinks no further than its content unless it has `min-height: 0` or is a scroll container (`overflow: auto`, `hidden`).
+
+A flex item's size after flexing is definite, as in CSS Flexbox 9.8: a child's `height: 100%` resolves against a `flex: 1` item's flexed height, and against a stretched item's height in a row of a definite height. The item's own flex items flex within that size too.
 
 `align-items: baseline` (and `align-self: baseline`) in a row lines up the items' first baselines, so text of different sizes side by side shares a baseline. An item without text uses its bottom margin edge.
 
@@ -224,7 +228,7 @@ Script scrolls as in a browser: `scrollTo()`, `scrollBy()` and setting `scrollTo
 
 ## Boxes
 
-- `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height.
+- `margin`, `padding`, `border` (with per-side widths, styles and colors), `box-sizing`, `width`, `height` and their `min-`/`max-` limits. Percentage heights resolve against a definite height: the parent's `height`, or the size a flex container gave the parent (see [Flexbox](#flexbox)).
 - `border-radius` per corner, in lengths or percentages.
 - `background-color`, and `background` or `background-image` with one `linear-gradient()` or `radial-gradient()` (angles, `to` sides and corners, color stops with positions, `circle`/`ellipse` with sizes and `at` positions), drawn over the color. A linear gradient's angle is measured as in a browser, whatever the box's shape: `135deg` on a wide, flat pill runs from the left end to the right one. A repeating gradient or one with a `background-size` (a pattern, such as hairline grid lines) isn't drawn; with several layers, the first gradient is. Background images (`url()`) are not supported.
 - `outline`, `outline-width`, `outline-style`, `outline-color` and `outline-offset`: a solid line outside the border that follows its corners, whatever the style.
@@ -242,7 +246,7 @@ Hex (3, 4, 6 and 8 digits), `rgb()`, `rgba()`, `hsl()`, `hsla()`, color names, `
 
 Type, class, ID and attribute selectors (`=`, `~=`, `|=`, `^=`, `$=`, `*=`), the descendant, child, `+` and `~` combinators, `:is()`, `:where()`, `:not()`, and the structural pseudo-classes `:first-child`, `:last-child`, `:only-child`, `:nth-child()`, `:nth-last-child()`, the `-of-type` variants, `:root` and `:empty`.
 
-State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`) and `:popover-open`. `:link` and `:any-link` match links.
+State pseudo-classes that match from the elements' attributes: `:checked`, `:disabled`, `:enabled`, `:open` (an open `<details>` or `<dialog>`), `:modal` (a dialog opened with `showModal()`), `:popover-open` and `:user-invalid` (a field a blocked submit found invalid, see [Validation](controls.md#validation)). `:link` and `:any-link` match links.
 
 Interactive pseudo-classes:
 

@@ -115,6 +115,7 @@ Coordinates are CSS pixels (points) from the parent view's top left; a scroll vi
 | `ls` | Text's `letter-spacing`, after each character, which `w` includes. |
 | `fg`, `p`, `ph`, `it`, `on` | An input's text color, padding, placeholder, type, and whether a checkbox is checked. |
 | `kb`, `ek`, `ac`, `ro` | A text field's keyboard (from `inputmode` or the type), return key (`enterkeyhint`), autofill field name (`autocomplete`), and `readonly`. |
+| `cp`, `cr`, `sc` | A text field's `autocapitalize` (`none`, `sentences`, `words`, `characters`), `autocorrect` and `spellcheck` (`on`, `off`); absent for the type's default. |
 | `tap` | The element listens for `click`. |
 | `u`, `fit` | An image's URL and `object-fit`. |
 | `o`, `rg`, `off` | A select's options and selected index, a range's `min max step`, a date's `min max`; a disabled control. |

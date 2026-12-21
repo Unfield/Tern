@@ -137,7 +137,7 @@ Release signing, App Bundles and haptics work on Android as on iOS: see [Release
 
 ## Native variants
 
-When a component can't work natively as it is, give it a native variant next to it: `Card.native.svelte` replaces `Card.svelte` in the native build wherever `Card.svelte` is imported, and `+page.native.svelte` replaces a route's `+page.svelte`. The web build never sees the variants.
+When a component or a module can't work natively as it is, give it a native variant next to it: `Card.native.svelte` replaces `Card.svelte` in the native build wherever `Card.svelte` is imported, and `+page.native.svelte` replaces a route's `+page.svelte`. The web build never sees the variants.
 
 ```
 src/lib/Map.svelte           a web map (a canvas library)
@@ -157,7 +157,29 @@ src/lib/Map.native.svelte    natively: a list of the places, with links
 </ul>
 ```
 
-The variant takes the same props as the original, since the same parent imports it. Most apps need no variants: hide or reshape web-only parts with `@media (display-mode: native)` in CSS first (see [Styling and layout](styling.md)), and keep variants for components whose code, not just their look, doesn't fit.
+The variant takes the same props as the original, since the same parent imports it.
+
+Scripts have variants too: `crypto.native.ts` (or `crypto.native.js`) replaces `crypto.ts` (or `crypto.js`) wherever the app imports it, by a relative path or through `$lib`, and `store.native.svelte.ts` replaces `store.svelte.ts`. Use one for a module the native build can't compile or run, such as one that loads WebAssembly with `import.meta.url`. The variant should export the same names. It may import the module it replaces, to wrap it. Only the app's own files have script variants: files under `node_modules` keep their `.native.js` files to themselves, as packages for React Native ship such files.
+
+```ts
+// src/lib/crypto.ts             the web: a WebAssembly build
+// src/lib/crypto.native.ts      natively: a native module, or pure JavaScript
+export { encrypt, decrypt } from './crypto-js.js';
+```
+
+A package, or the app's `package.json` `"imports"`, can choose its native entry point by the export condition `tern-native`, which the native build resolves (the web build doesn't):
+
+```json
+{
+  "imports": {
+    "#crypto": { "tern-native": "./src/lib/crypto-js.ts", "default": "./src/lib/crypto-wasm.ts" }
+  }
+}
+```
+
+The native build resolves `svelte-custom-renderer` and `production` as well; those are Svelte's and Vite's, and may change. Use `tern-native` for your own entry points.
+
+Most apps need no variants: hide or reshape web-only parts with `@media (display-mode: native)` in CSS first (see [Styling and layout](styling.md)), and keep variants for components whose code, not just their look, doesn't fit.
 
 ## What the native build rewrites
 

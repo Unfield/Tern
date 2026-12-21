@@ -63,7 +63,7 @@ A control named by its label and itself (`aria-labelledby="label self"`, as a da
 
 ## States and values
 
-- **States:** `aria-checked` (with `mixed`), `checked`, `aria-selected` (also on a grid cell around a button), `aria-expanded`, `aria-pressed` (a toggle button), `disabled` and `aria-disabled` (also from a disabled `<fieldset>`), `aria-invalid`, `required` and `aria-required`, and `aria-current`.
+- **States:** `aria-checked` (with `mixed`), `checked`, `aria-selected` (also on a grid cell around a button), `aria-expanded`, `aria-pressed` (a toggle button), `disabled` and `aria-disabled` (also from a disabled `<fieldset>`), `aria-invalid` (and a field a blocked submit found invalid, see [Validation](controls.md#validation)), `required` and `aria-required`, and `aria-current`.
 - **Values:** sliders and progress bars read `aria-valuetext`, or their value (a progress bar as a percentage), with their range. A combobox reads the choice it shows.
 - **Adjusting:** a slider (a range input, or `role="slider"`) is adjustable. VoiceOver's swipe up and down and TalkBack's scroll actions send the arrow keys a keyboard would (`ArrowRight`/`ArrowLeft`, or `ArrowUp`/`ArrowDown` with `aria-orientation="vertical"`), so a custom slider's own key handler moves it. On Android, a slider without a native seek bar (Tern UI's range slider) also takes TalkBack's set-progress action, by stepping with arrow keys, and reports its new value.
 - **Position in a set:** list items, tabs, options, menu items and radio buttons are read with their position ("3 of 7"), and lists, tab lists, listboxes, menus and radio groups with their size.
@@ -137,7 +137,8 @@ Both update while the app runs, and `matchMedia` fires `change`.
 ## Platform differences
 
 - **Heading levels.** iOS has the header trait (VoiceOver's headings rotor), with the level as the value ("level 2") and as `accessibilityTextHeadingLevel`. Android's accessibility API has no heading level, so the level is in the state description.
-- **Required.** iOS has no "required" state: "Required" starts the hint.
+- **Required, invalid.** iOS has no "required" or "invalid" state: "Required" starts the hint, and "Invalid" before it. Android marks an invalid field's content invalid, and reads `aria-errormessage`'s text as its error.
+- **Editing a text area.** A `<textarea>` is a `UITextView`, whose accessibility traits are UIKit's own, as an `<input>`'s `UITextField`'s are: the host sets only their name and hint. Testing tools that look for an "is editing" state may not find it on a `UITextView` that has the keyboard.
 - **Expanded.** iOS 18 and newer use the expanded status; Android reads expanded or collapsed in the state description and offers the expand and collapse actions.
 - On Android, a view TalkBack's focus is on isn't reused for another row while the list scrolls.
 

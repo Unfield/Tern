@@ -64,8 +64,9 @@ public struct ViewSpec: Decodable, Equatable {
     public let rg: String?
     public let off: Bool?
     // Text fields (mobile/keyboard.go): keyboard, return key, autofill,
-    // read only.
+    // read only; autocapitalize, autocorrect and spellcheck.
     public let kb, ek, ac: String?
+    public let cp, cr, sc: String?
     public let ro: Bool?
     // Gestures (TernGestures.swift): swipe actions, context menu, long
     // press, pull to refresh, drag.
@@ -2344,15 +2345,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             f.placeholder = s.ph
             f.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
             f.keyboardType = TernKeys.keyboard(s.kb)
-            switch s.it {
-            case "email", "url", "password":
-                f.autocapitalizationType = .none
-                f.autocorrectionType = .no
-            default:
-                let plain = s.kb == "numeric" || s.kb == "decimal" || s.kb == "tel"
-                f.autocapitalizationType = plain ? .none : .sentences
-                f.autocorrectionType = plain || s.ac == "off" ? .no : .default
-            }
+            TernKeys.traits(f, s)
             // autocomplete first; the type's guess without one.
             if s.ac != nil {
                 f.textContentType = TernKeys.content(s.ac)
@@ -2378,6 +2371,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             if a.text != value && a.markedTextRange == nil { a.text = value }
             a.isEditable = s.off != true && s.ro != true
             a.keyboardType = TernKeys.keyboard(s.kb)
+            TernKeys.traits(a, s)
             a.returnKeyType = TernKeys.returnKey(s.ek, .default)
             if s.ac != nil { a.textContentType = TernKeys.content(s.ac) }
             a.updateHint()

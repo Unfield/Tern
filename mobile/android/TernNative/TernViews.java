@@ -161,25 +161,28 @@ final class TernField extends EditText implements TernView {
     @Override public String label() { return getHint() == null ? "" : getHint().toString(); }
     @Override public boolean checked() { return false; }
 
-    /** The keyboard (View.kb) and autofill (View.ac) the field has. */
-    String keys = "", auto = "";
+    /** The keyboard (View.kb), autofill (View.ac) and text traits
+     * (View.cp, cr, sc) the field has. */
+    String keys = "", auto = "", traits = "";
 
     void setType(String t) {
-        setType(t, "", "");
+        setType(t, "", "", null, null, null);
     }
 
-    void setType(String t, String kb, String ac) {
+    void setType(String t, String kb, String ac, String cp, String cr, String sc) {
         if (t == null) t = "";
         if (kb == null) kb = "";
         if (ac == null) ac = "";
-        if (t.equals(type) && kb.equals(keys) && ac.equals(auto)) return;
+        String tr = cp + " " + cr + " " + sc;
+        if (t.equals(type) && kb.equals(keys) && ac.equals(auto) && tr.equals(traits)) return;
         type = t;
         keys = kb;
         auto = ac;
+        traits = tr;
         int in;
         switch (t) {
             case "password": in = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD; break;
-            default: in = TernKeys.inputType(kb, t, ac);
+            default: in = TernKeys.traits(TernKeys.inputType(kb, t, ac), cp, cr, sc);
         }
         // setSingleLine replaces the transformation method, so it goes
         // first: after it, setInputType's password masking would be lost
@@ -218,6 +221,30 @@ final class TernKeys {
                 if ("one-time-code".equals(ac)) return InputType.TYPE_CLASS_NUMBER;
                 return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
         }
+    }
+
+    /**
+     * A text input type with autocapitalize (cp: none, sentences, words,
+     * characters), autocorrect (cr) and spellcheck (sc: on, off) applied;
+     * null or empty keeps what the type gave. Other classes (numbers,
+     * phone) are left alone.
+     */
+    static int traits(int in, String cp, String cr, String sc) {
+        if ((in & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return in;
+        if (cp != null && !cp.isEmpty()) {
+            in &= ~(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+            switch (cp) {
+                case "sentences": in |= InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; break;
+                case "words": in |= InputType.TYPE_TEXT_FLAG_CAP_WORDS; break;
+                case "characters": in |= InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS; break;
+                default: break;
+            }
+        }
+        if ("off".equals(cr)) in &= ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+        else if ("on".equals(cr)) in = (in | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT) & ~InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        if ("off".equals(sc)) in = (in | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT;
+        else if ("on".equals(sc)) in &= ~InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        return in;
     }
 
     /** The IME action for enterkeyhint; fallback without one. */
@@ -290,6 +317,23 @@ final class TernTextArea extends EditText implements TernView {
         setMinWidth(0);
         setMinimumWidth(0);
         setHorizontallyScrolling(false);
+    }
+
+    private String traits = "";
+
+    /** autocapitalize, autocorrect and spellcheck (View.cp, cr, sc). */
+    void setTraits(String cp, String cr, String sc) {
+        String tr = cp + " " + cr + " " + sc;
+        if (tr.equals(traits)) return;
+        traits = tr;
+        int base = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        Typeface face = getTypeface();
+        int start = getSelectionStart(), end = getSelectionEnd();
+        setInputType(TernKeys.traits(base, cp, cr, sc));
+        setSingleLine(false);
+        setHorizontallyScrolling(false);
+        if (face != null) setTypeface(face);
+        if (start >= 0 && end >= 0 && end <= length()) setSelection(start, end);
     }
 
     /** Hears the user's selection (selectionStart and selectionEnd). */

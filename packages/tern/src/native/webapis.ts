@@ -24,6 +24,8 @@ import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
 import { resolve } from './web.js';
 import { setIntlDefaults } from '../server/intl.js';
+import { i18n, tb } from '../runtime/i18n.svelte.js';
+import { nativeTexts } from './texts.js';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -699,12 +701,30 @@ g.PublicKeyCredential ??= PublicKeyCredential;
 // opens the picker; the chosen files become the input's files, and input
 // and change fire, as in a browser. Cancel fires cancel.
 
+/**
+ * One of Tern Native's own texts (a tern.native.* key), for a menu the host
+ * shows: in the app's locale when it has src/locales (its own message for
+ * the key wins), else in the first of the phone's languages Tern ships.
+ * @internal
+ */
+export function nativeText(key: string): string {
+	if (i18n.locale) return tb(key);
+	for (const l of phone().languages) {
+		const t = nativeTexts[l.split(/[-_]/)[0]!.toLowerCase()]?.[key];
+		if (t !== undefined) return t;
+	}
+	return nativeTexts.en?.[key] ?? key;
+}
+
 async function pick(input: NativeNode): Promise<void> {
 	const capture = input.getAttribute('capture');
+	const labels: Record<string, string> = {};
+	for (const k of ['library', 'camera', 'cameraVideo', 'files', 'cancel']) labels[k] = nativeText(`tern.native.file.${k}`);
 	const a = await ask('file.pick', {
 		accept: input.getAttribute('accept') ?? '',
 		multiple: input.hasAttribute('multiple'),
 		capture: capture === null ? null : capture || 'environment',
+		labels,
 	});
 	if (a.error) {
 		console.error(`file picker: ${a.message ?? a.error}`);

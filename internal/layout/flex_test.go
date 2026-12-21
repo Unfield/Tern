@@ -1,0 +1,204 @@
+package layout
+
+import "testing"
+
+// TestFlexBasisOverHeight: in a column, flex: 1 (a flex-basis of 0)
+// sizes an item on the main axis, not its height (keel Chat's thread:
+// ChatThread's .tern-chat has a height of 28rem, the app flexes it).
+func TestFlexBasisOverHeight(t *testing.T) {
+	_, f := layPos(t, `
+		#c{display:flex;flex-direction:column;height:300px}
+		#head{height:50px}
+		#t{flex:1;min-height:0;height:448px;display:flex;flex-direction:column}
+		#in{flex:1;min-height:0}
+		#foot{height:30px}`,
+		`<div id="c"><div id="head"></div><div id="t"><div id="in"></div><div id="foot"></div></div></div>`)
+	wantBox(t, "t", f["t"], 0, 50, 400, 250)
+	// The item's own items flex in its flexed height, not in its height.
+	wantBox(t, "in", f["in"], 0, 0, 400, 220)
+	wantBox(t, "foot", f["foot"], 0, 220, 400, 30)
+
+	// Taller than the container's free space, it grows past its height
+	// too.
+	_, f = layPos(t, `
+		#c{display:flex;flex-direction:column;height:600px}
+		#t{flex:1;height:100px}`,
+		`<div id="c"><div id="t"></div></div>`)
+	wantBox(t, "t", f["t"], 0, 0, 400, 600)
+
+	// Without min-height: 0 the item shrinks no further than its content
+	// (its automatic minimum size), but below its height.
+	_, f = layPos(t, `
+		#c{display:flex;flex-direction:column;height:300px}
+		#t{flex:1;height:448px}
+		#t div{height:100px}`,
+		`<div id="c"><div id="t"><div></div></div></div>`)
+	wantBox(t, "t", f["t"], 0, 0, 400, 300)
+	_, f = layPos(t, `
+		#c{display:flex;flex-direction:column;height:300px}
+		#t{flex:1;height:448px}
+		#t div{height:400px}`,
+		`<div id="c"><div id="t"><div></div></div></div>`)
+	wantBox(t, "t", f["t"], 0, 0, 400, 400)
+}
+
+// TestFlexColumnShrinks: items shrink to fit a column's height, by
+// flex-shrink and down to their minimum sizes.
+func TestFlexColumnShrinks(t *testing.T) {
+	_, f := layPos(t, `
+		#c{display:flex;flex-direction:column;height:300px}
+		#a{height:200px;min-height:0}
+		#b{height:200px;min-height:0;flex-shrink:3}`,
+		`<div id="c"><div id="a"></div><div id="b"></div></div>`)
+	// 100px too much: a gives 1/4 of it, b 3/4.
+	wantBox(t, "a", f["a"], 0, 0, 400, 175)
+	wantBox(t, "b", f["b"], 0, 175, 400, 125)
+}
+
+// TestPercentInFlexedItem: a percentage height resolves against a flex
+// item's flexed size (CSS Flexbox 9.8), on both axes.
+func TestPercentInFlexedItem(t *testing.T) {
+	_, f := layPos(t, `
+		.shell{height:600px;display:flex;flex-direction:column}
+		.head{height:100px}
+		.body{flex:1}
+		.wrap{height:100%}
+		.half{height:50%}`,
+		`<div class="shell"><div class="head"></div><div class="body" id="body"><div class="wrap" id="wrap"><div class="half" id="half"></div></div></div></div>`)
+	wantBox(t, "body", f["body"], 0, 100, 400, 500)
+	wantBox(t, "wrap", f["wrap"], 0, 0, 400, 500)
+	wantBox(t, "half", f["half"], 0, 0, 400, 250)
+
+	// 100dvh, as keel Chat's shell has it.
+	_, f = layPos(t, `
+		.shell{height:100dvh;display:flex;flex-direction:column}
+		.head{height:100px}
+		.body{flex:1}
+		.wrap{height:100%}`,
+		`<div class="shell"><div class="head"></div><div class="body"><div class="wrap" id="wrap"></div></div></div>`)
+	wantBox(t, "wrap", f["wrap"], 0, 0, 400, 700)
+
+	// A stretched item in a row of a definite height is definite too.
+	_, f = layPos(t, `
+		.row{display:flex;height:200px}
+		.item{width:100px}
+		.in{height:50%}`,
+		`<div class="row"><div class="item" id="item"><div class="in" id="in"></div></div></div>`)
+	wantBox(t, "item", f["item"], 0, 0, 100, 200)
+	wantBox(t, "in", f["in"], 0, 0, 100, 100)
+
+	// Without a definite height, a percentage is auto.
+	_, f = layPos(t, `
+		.col{display:flex;flex-direction:column}
+		.body{flex:1}
+		.wrap{height:100%}
+		.wrap div{height:40px}`,
+		`<div class="col"><div class="body"><div class="wrap" id="wrap"><div></div></div></div></div>`)
+	wantBox(t, "wrap", f["wrap"], 0, 0, 400, 40)
+}
+
+// TestFlexReverse: row-reverse and column-reverse start at the main
+// axis's end (ChatThread's own messages: .message.own).
+func TestFlexReverse(t *testing.T) {
+	_, f := layPos(t, `
+		#m{display:flex;flex-direction:row-reverse;gap:10px;height:40px}
+		#a{width:50px;margin-left:5px}
+		#b{width:30px}`,
+		`<div id="m"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "a", f["a"], 350, 0, 50, 40)
+	wantBox(t, "b", f["b"], 350-5-10-30, 0, 30, 40)
+
+	// justify-content: flex-end packs them at the left.
+	_, f = layPos(t, `
+		#m{display:flex;flex-direction:row-reverse;justify-content:flex-end;height:40px}
+		#a{width:50px}
+		#b{width:30px}`,
+		`<div id="m"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "b", f["b"], 0, 0, 30, 40)
+	wantBox(t, "a", f["a"], 30, 0, 50, 40)
+
+	// Right to left, row-reverse runs from the left.
+	_, f = layPos(t, `
+		#m{display:flex;flex-direction:row-reverse;direction:rtl;height:40px}
+		#a{width:50px}
+		#b{width:30px}`,
+		`<div id="m"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "a", f["a"], 0, 0, 50, 40)
+	wantBox(t, "b", f["b"], 50, 0, 30, 40)
+
+	// column-reverse: the first item at the bottom.
+	_, f = layPos(t, `
+		#m{display:flex;flex-direction:column-reverse;height:100px}
+		#a{height:20px}
+		#b{height:30px}`,
+		`<div id="m"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "a", f["a"], 0, 80, 400, 20)
+	wantBox(t, "b", f["b"], 0, 50, 400, 30)
+	// Without a height, in reverse order from the top.
+	_, f = layPos(t, `
+		#m{display:flex;flex-direction:column-reverse}
+		#a{height:20px}
+		#b{height:30px}`,
+		`<div id="m"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "b", f["b"], 0, 0, 400, 30)
+	wantBox(t, "a", f["a"], 0, 30, 400, 20)
+}
+
+// TestChatOwnMessage: ChatThread's own message, with its CSS: the stack
+// at the right, its bubble at the stack's end.
+func TestChatOwnMessage(t *testing.T) {
+	_, f := layPos(t, `
+		.message{position:relative;display:flex;align-items:flex-end;gap:8px}
+		.message.own{flex-direction:row-reverse}
+		.avatar{flex:none;width:28px;height:28px}
+		.stack{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;max-width:85%}
+		.own .stack{align-items:flex-end}
+		.line{position:relative;display:flex;align-items:center;gap:4px;max-width:100%}
+		.own .line{flex-direction:row-reverse}
+		.bubble{width:120px;height:30px}
+		.bar{position:absolute;top:0;inset-inline-start:8px;width:60px;height:20px}
+		.own .bar{inset-inline-start:auto;inset-inline-end:8px}`,
+		`<div class="message own" id="m"><div class="stack" id="stack"><div class="line" id="line"><div class="bubble" id="bubble"></div><div class="bar" id="bar"></div></div><div class="bubble" style="width:60px" id="small"></div></div></div>`)
+	wantBox(t, "stack", f["stack"], 400-120, 0, 120, 62)
+	wantBox(t, "line", f["line"], 0, 0, 120, 30)
+	wantBox(t, "small", f["small"], 60, 32, 60, 30)
+	wantBox(t, "bar", f["bar"], 120-8-60, 0, 60, 20)
+}
+
+// TestPercentInFlexedItemIncremental: when the flexed size changes, a
+// percentage height under the item follows it in an incremental layout.
+func TestPercentInFlexedItemIncremental(t *testing.T) {
+	css := `html,body{margin:0} .shell{height:600px;display:flex;flex-direction:column} .head{width:40px} .body{flex:1} .wrap{height:100%}`
+	src := `<html><body><div class="shell"><div class="head">a</div><div class="body" id="body"><div class="wrap" id="wrap">w</div></div></div></body></html>`
+	lv := NewLive(css, "", mustFonts(t))
+	doc := liveDoc(t, src)
+	heights := func(root *Frame) (body, wrap float64) {
+		byID := map[string]*Frame{}
+		var walk func(f *Frame)
+		walk = func(f *Frame) {
+			for _, a := range f.Node.Attr {
+				if a.Key == "id" {
+					byID[a.Val] = f
+				}
+			}
+			for _, k := range f.Kids {
+				if k.Frame != nil {
+					walk(k.Frame)
+				}
+			}
+		}
+		walk(root)
+		return byID["body"].H, byID["wrap"].H
+	}
+	b0, w0 := heights(lv.Lay(doc, 400, 800))
+	if !close2(b0, w0) {
+		t.Fatalf("wrap %v, body %v", w0, b0)
+	}
+	head := doc.LastChild.FirstChild.FirstChild
+	head.FirstChild.Data = "many words that wrap over several lines here"
+	lv.Changed(head)
+	b1, w1 := heights(lv.Lay(doc, 400, 800))
+	if b1 >= b0 || !close2(b1, w1) {
+		t.Errorf("after the head grew: body %v (was %v), wrap %v", b1, b0, w1)
+	}
+}

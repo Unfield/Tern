@@ -54,6 +54,9 @@ type layouter struct {
 	// ratioH are the heights aspect-ratio gives the flex and grid boxes
 	// being laid out, which their content aligns in.
 	ratioH map[*box]float64
+	// autoH are styles with height: auto, for flex items' automatic
+	// minimum sizes (contentHeight).
+	autoH  map[*style]*style
 	d      *Document
 	c      *canvas
 	faces  map[*style]*Face
@@ -278,9 +281,12 @@ type blockOpts struct {
 	// noCollapse keeps the margins of the first and last child inside:
 	// the box is the root of its own layout, such as a flex item.
 	noCollapse bool
-	// height is the border-box height the parent chose (live layout: a
-	// scroll container in a flex column); 0 computes it.
+	// height is the border-box height the parent chose (a flex item's
+	// flexed size in a column); 0 computes it.
 	height float64
+	// definite: minH is the box's height, definite for percentages and
+	// its own flex items (a stretched flex item, CSS Flexbox 9.8).
+	definite bool
 }
 
 // usedWidth returns a block's border-box width and its left margin.
@@ -335,7 +341,7 @@ func (l *layouter) block(b *box, x, y, cw float64, o blockOpts) float64 {
 		return l.blockAt(b, x, y, cw, o)
 	}
 	// Measuring doesn't depend on where the box is.
-	key := heightKey{cw, o}
+	key := heightKey{cw, o, b.st}
 	for _, m := range b.heights {
 		if m.key == key {
 			if l.bl != nil && m.bl.set {
@@ -411,7 +417,29 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 	}
 	mine := l.marker
 	var ch float64
-	if ah := st.ratioHeight(w, cw); ah > 0 && b.kind != kImage && o.height == 0 && (st.isFlex() || st.isGrid()) {
+	// The height the parent gave the box (flexed or stretched) is
+	// definite: percentages of its children's heights resolve against
+	// it, and its own flex items flex in it rather than in its height.
+	given := o.height
+	if given == 0 && o.definite {
+		given = o.minH
+	}
+	if l.live != nil {
+		if given > 0 {
+			l.resolvePct(b, math.Max(0, given-st.frameY(cw)), true)
+		} else if sh, ok := st.specHeight(cw); ok {
+			l.resolvePct(b, math.Max(0, st.clampHeight(sh, cw)-st.frameY(cw)), true)
+		} else {
+			l.resolvePct(b, 0, false)
+		}
+	}
+	if given > 0 && st.isFlex() {
+		if l.ratioH == nil {
+			l.ratioH = map[*box]float64{}
+		}
+		l.ratioH[b] = given
+		defer delete(l.ratioH, b)
+	} else if ah := st.ratioHeight(w, cw); ah > 0 && b.kind != kImage && o.height == 0 && (st.isFlex() || st.isGrid()) {
 		if _, ok := st.specHeight(cw); !ok {
 			if st.isGrid() {
 				o.height = ah
@@ -498,6 +526,25 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		l.fill(deco, boxItem(st, bx, by, w, h))
 	}
 	return by - y + h
+}
+
+// resolvePct gives b's children with a percentage height their style
+// for b's definite content height h, or (ok false) their style as built,
+// whose percentage height counts as auto.
+func (l *layouter) resolvePct(b *box, h float64, ok bool) {
+	for _, c := range b.children {
+		if c.pctSt == nil {
+			if c.st.height.u != uPct || c.st.outOfFlow() {
+				continue
+			}
+			c.pctSt = c.st
+		}
+		if ok {
+			c.st = l.live.lv.pctHeight(c.pctSt, h)
+		} else {
+			c.st = c.pctSt
+		}
+	}
 }
 
 // buttonShift is how far a <button> taller than its content (a height,

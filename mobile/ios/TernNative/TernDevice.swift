@@ -19,10 +19,14 @@ import UniformTypeIdentifiers
 //                                  app copied shows a Paste button
 //                                  (UIPasteControl), as Safari does
 //   share                          UIActivityViewController
-//   file.pick                      PHPickerViewController for images and
-//                                  videos (no permission), the camera
-//                                  (UIImagePickerController) for capture,
-//                                  the document picker for other files
+//   file.pick                      a menu for a field that takes images,
+//                                  videos or any file, as Safari's: the
+//                                  photo picker (PHPickerViewController,
+//                                  no permission), the camera
+//                                  (UIImagePickerController) where there
+//                                  is one, the document picker; capture
+//                                  opens the camera, other types the
+//                                  document picker
 //
 // Picked files are copied into Caches/tern-files, which the app may read
 // and upload; each launch empties it. The host also tells Go the phone's
@@ -137,7 +141,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         case "passkey.create", "passkey.get": passkeys.handle(id, api, args)
         case "file.pick":
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
-                 capture: args["capture"] as? String)
+                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:])
         default:
             if api.hasPrefix("notify.") || api.hasPrefix("push.") {
                 // Notifications and push (TernNotifications.swift).
@@ -386,33 +390,95 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         return out
     }
 
-    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?) {
+    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String]) {
+        // The menu's texts come from Tern's i18n (tern.native.file.*); else UIKit's own.
+        let label = { (key: String, english: String) -> String in
+            labels[key] ?? Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
+        }
         guard let top = presenter() else { return answer(id, ["value": []]) }
         let ts = types(accept)
-        let media = !ts.isEmpty && ts.allSatisfy { $0.conforms(to: .image) || $0.conforms(to: .movie) }
+        let images = ts.isEmpty || ts.contains { $0.conforms(to: .image) }
+        let videos = ts.isEmpty || ts.contains { $0.conforms(to: .movie) }
+        let mediaOnly = !ts.isEmpty && ts.allSatisfy { $0.conforms(to: .image) || $0.conforms(to: .movie) }
+        let camera = cameraTypes(images: images, videos: videos)
         pendingPick = id
-        if capture != nil, media, UIImagePickerController.isSourceTypeAvailable(.camera) {
-            let cam = UIImagePickerController()
-            cam.sourceType = .camera
-            cam.mediaTypes = ts.contains { $0.conforms(to: .movie) } && !ts.contains { $0.conforms(to: .image) }
-                ? [UTType.movie.identifier] : [UTType.image.identifier]
-            cam.cameraDevice = capture == "user" ? .front : .rear
-            cam.delegate = self
-            top.present(cam, animated: true)
-            return
+        // capture: straight to the camera, as in a browser.
+        if capture != nil, mediaOnly, !camera.isEmpty {
+            return presentCamera(top, types: camera, front: capture == "user")
         }
-        if media {
-            // The photo picker runs out of process: it needs no permission.
-            var conf = PHPickerConfiguration()
-            let images = ts.contains { $0.conforms(to: .image) }, videos = ts.contains { $0.conforms(to: .movie) }
-            conf.filter = images && videos ? .any(of: [.images, .videos]) : videos ? .videos : .images
-            conf.selectionLimit = multiple ? 0 : 1
-            conf.preferredAssetRepresentationMode = .compatible
-            let picker = PHPickerViewController(configuration: conf)
-            picker.delegate = self
-            top.present(picker, animated: true)
-            return
+        // A field that takes any file, or images or videos: a menu, as
+        // Safari shows. Only other types: the document picker.
+        guard images || videos else {
+            return presentDocuments(top, ts, multiple: multiple)
         }
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: label("library", "Photo Library"), style: .default) { [weak self, weak top] _ in
+            guard let self, let top else { return }
+            self.presentPhotos(top, images: images, videos: videos, multiple: multiple)
+        })
+        if !camera.isEmpty {
+            let title = camera.contains(UTType.movie.identifier) ? label("cameraVideo", "Take Photo or Video") : label("camera", "Take Photo")
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self, weak top] _ in
+                guard let self, let top else { return }
+                self.presentCamera(top, types: camera, front: capture == "user")
+            })
+        }
+        sheet.addAction(UIAlertAction(title: label("files", "Choose File"), style: .default) { [weak self, weak top] _ in
+            guard let self, let top else { return }
+            self.presentDocuments(top, ts, multiple: multiple)
+        })
+        sheet.addAction(UIAlertAction(title: label("cancel", "Cancel"), style: .cancel) { [weak self] _ in
+            guard let self else { return }
+            self.finishPick([], generation: self.generation)
+        })
+        if let pop = sheet.popoverPresentationController {
+            // iPad: a popover from the middle of the screen.
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            pop.permittedArrowDirections = []
+        }
+        top.present(sheet, animated: true)
+    }
+
+    /// cameraTypes is what the camera may take for the field: photos, and
+    /// videos when the app may record sound; none without a camera or
+    /// without NSCameraUsageDescription (presenting it would crash).
+    private func cameraTypes(images: Bool, videos: Bool) -> [String] {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera),
+              Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil
+        else { return [] }
+        let available = UIImagePickerController.availableMediaTypes(for: .camera) ?? []
+        var out: [String] = []
+        if images, available.contains(UTType.image.identifier) { out.append(UTType.image.identifier) }
+        if videos, available.contains(UTType.movie.identifier),
+           Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil
+        {
+            out.append(UTType.movie.identifier)
+        }
+        return out
+    }
+
+    private func presentCamera(_ top: UIViewController, types: [String], front: Bool) {
+        let cam = UIImagePickerController()
+        cam.sourceType = .camera
+        cam.mediaTypes = types
+        if front, UIImagePickerController.isCameraDeviceAvailable(.front) { cam.cameraDevice = .front }
+        cam.delegate = self
+        top.present(cam, animated: true)
+    }
+
+    private func presentPhotos(_ top: UIViewController, images: Bool, videos: Bool, multiple: Bool) {
+        // The photo picker runs out of process: it needs no permission.
+        var conf = PHPickerConfiguration()
+        conf.filter = images && videos ? .any(of: [.images, .videos]) : videos ? .videos : .images
+        conf.selectionLimit = multiple ? 0 : 1
+        conf.preferredAssetRepresentationMode = .compatible
+        let picker = PHPickerViewController(configuration: conf)
+        picker.delegate = self
+        top.present(picker, animated: true)
+    }
+
+    private func presentDocuments(_ top: UIViewController, _ ts: [UTType], multiple: Bool) {
         let doc = UIDocumentPickerViewController(forOpeningContentTypes: ts.isEmpty ? [.item] : ts, asCopy: true)
         doc.allowsMultipleSelection = multiple
         doc.delegate = self

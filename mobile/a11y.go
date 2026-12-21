@@ -395,7 +395,7 @@ func (vs *views) access(v *View, f *layout.Frame) {
 	if attrOr(n, "aria-disabled") == "true" || disabled(n) {
 		v.AX |= axDisabled
 	}
-	if iv, ok := attr(n, "aria-invalid"); ok && iv != "false" && iv != "" {
+	if iv, ok := attr(n, "aria-invalid"); ok && iv != "false" && iv != "" || hasAttr(n, layout.UserInvalidAttr) {
 		v.AX |= axInvalid
 	}
 	if attrOr(n, "aria-required") == "true" || isField(n) && hasAttr(n, "required") {

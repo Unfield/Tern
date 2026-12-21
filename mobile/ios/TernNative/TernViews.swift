@@ -680,6 +680,45 @@ enum TernKeys {
         }
     }
 
+    /// Autocapitalization, autocorrection and spell checking: the
+    /// type's defaults (none of them for email, url and password, nor
+    /// capitals and corrections on a number or phone keyboard), then
+    /// autocapitalize, autocorrect, spellcheck and autocomplete="off".
+    static func traits(_ t: UITextInputTraits, _ s: ViewSpec) {
+        let plainType = s.it == "email" || s.it == "url" || s.it == "password"
+        let plainKeys = s.kb == "numeric" || s.kb == "decimal" || s.kb == "tel" || s.kb == "email" || s.kb == "url"
+        var caps: UITextAutocapitalizationType = plainType || plainKeys ? .none : .sentences
+        switch s.cp {
+        case "none": caps = .none
+        case "sentences": caps = .sentences
+        case "words": caps = .words
+        case "characters": caps = .allCharacters
+        default: break
+        }
+        var correct: UITextAutocorrectionType = plainType || plainKeys || s.ac == "off" ? .no : .default
+        switch s.cr {
+        case "off": correct = .no
+        case "on": correct = .yes
+        default: break
+        }
+        var spell: UITextSpellCheckingType = plainType ? .no : .default
+        switch s.sc {
+        case "off": spell = .no
+        case "on": spell = .yes
+        default: break
+        }
+        // UITextField and UITextView both adopt these as settable.
+        if let f = t as? UITextField {
+            f.autocapitalizationType = caps
+            f.autocorrectionType = correct
+            f.spellCheckingType = spell
+        } else if let v = t as? UITextView {
+            v.autocapitalizationType = caps
+            v.autocorrectionType = correct
+            v.spellCheckingType = spell
+        }
+    }
+
     static func returnKey(_ ek: String?, _ fallback: UIReturnKeyType) -> UIReturnKeyType {
         switch ek {
         case "enter": return .default

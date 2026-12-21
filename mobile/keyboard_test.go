@@ -15,6 +15,14 @@ func TestFieldKeys(t *testing.T) {
 	for _, id := range []int{code, mail, find, note} {
 		tr.insert(body, id, 0)
 	}
+	form := tr.el("form", "autocapitalize", "words", "spellcheck", "false")
+	user := tr.el("input", "autocapitalize", "off", "autocorrect", "off")
+	named := tr.el("input")
+	chat := tr.el("textarea", "autocapitalize", "characters", "autocorrect", "on", "spellcheck", "")
+	for _, id := range []int{user, named, chat} {
+		tr.insert(form, id, 0)
+	}
+	tr.insert(body, form, 0)
 	a, _ := buildApp(t, tr, body, false, 0)
 	views := map[int]View{}
 	for _, v := range a.Views() {
@@ -29,6 +37,20 @@ func TestFieldKeys(t *testing.T) {
 		v := views[id]
 		if v.Keys != want.Keys || v.Enter != want.Enter || v.Auto != want.Auto || v.ReadOnly != want.ReadOnly {
 			t.Errorf("%s: %q %q %q %v, want %+v", v.Kind, v.Keys, v.Enter, v.Auto, v.ReadOnly, want)
+		}
+	}
+
+	// autocapitalize (the form's too), autocorrect and spellcheck (from
+	// an ancestor).
+	for id, want := range map[int][3]string{
+		user:  {"none", "off", "off"},
+		named: {"words", "", "off"},
+		chat:  {"characters", "on", "on"},
+		mail:  {"", "", ""},
+	} {
+		v := views[id]
+		if got := [3]string{v.Caps, v.Correct, v.Spell}; got != want {
+			t.Errorf("%s %d: caps, correct, spell %q, want %q", v.Kind, id, got, want)
 		}
 	}
 

@@ -48,6 +48,9 @@ extension TernScreen {
         // after the name, the value and the traits.
         var hint = (s.ad ?? "").isEmpty ? nil : s.ad
         if ax.contains(.required) { hint = hint.map { "Required. " + $0 } ?? "Required" }
+        // Nor an invalid state (aria-invalid, or a field a blocked
+        // submit marked): read first in the hint.
+        if ax.contains(.invalid) { hint = hint.map { "Invalid. " + $0 } ?? "Invalid" }
         switch v {
         case let b as TernBox:
             b.screen = self

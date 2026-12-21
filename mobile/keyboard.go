@@ -7,9 +7,9 @@ import (
 	"golang.org/x/net/html"
 )
 
-// What a text field asks of the keyboard: its inputmode, enterkeyhint
-// and autocomplete attributes, its type where they say nothing, and
-// readonly. The hosts map the results to UIKit's keyboard types, return
+// What a text field asks of the keyboard: its inputmode, enterkeyhint,
+// autocomplete, autocapitalize, autocorrect and spellcheck attributes,
+// its type where they say nothing, and readonly. The hosts map the results to UIKit's keyboard types, return
 // keys and text content types, and Android's input types, IME actions
 // and autofill hints.
 
@@ -41,6 +41,59 @@ func fieldKeys(v *View, n *html.Node, typ string) {
 	if r, ok := attr(n, "readonly"); ok && r != "false" {
 		v.ReadOnly = true
 	}
+	v.Caps = autocapitalize(n)
+	if c, ok := attr(n, "autocorrect"); ok {
+		v.Correct = onOff(c, "on")
+	}
+	// spellcheck is inherited, as in HTML.
+	for p := n; p != nil; p = p.Parent {
+		if p.Type != html.ElementNode {
+			continue
+		}
+		if sp, ok := attr(p, "spellcheck"); ok {
+			v.Spell = onOff(sp, "true")
+			break
+		}
+	}
+}
+
+// autocapitalize is a field's autocapitalize, or its form's: none,
+// sentences, words or characters, or empty for the default.
+func autocapitalize(n *html.Node) string {
+	for p := n; p != nil; p = p.Parent {
+		if p.Type != html.ElementNode || p != n && p.Data != "form" {
+			continue
+		}
+		c, ok := attr(p, "autocapitalize")
+		if !ok {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(c)) {
+		case "off", "none":
+			return "none"
+		case "on", "sentences":
+			return "sentences"
+		case "words":
+			return "words"
+		case "characters":
+			return "characters"
+		}
+		// An invalid value is the default.
+		return ""
+	}
+	return ""
+}
+
+// onOff reads an enumerated on/off attribute: "off" for off or false,
+// "on" for on, true, the empty string, or yes (what turns it on).
+func onOff(v, yes string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "off", "false":
+		return "off"
+	case "", "on", "true", yes:
+		return "on"
+	}
+	return ""
 }
 
 // autofillToken is the field name of an autocomplete attribute, such as

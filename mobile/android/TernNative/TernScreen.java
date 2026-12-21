@@ -1009,7 +1009,7 @@ public final class TernScreen extends FrameLayout {
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(f.label())) f.setHint(hint);
             pad(f, s);
-            f.setType(s.it, s.kb, s.ac);
+            f.setType(s.it, s.kb, s.ac, s.cp, s.cr, s.sc);
             f.setImeOptions(TernKeys.imeAction(s.ek, EditorInfo.IME_ACTION_DONE));
             f.setEnabled(!s.off);
             // readonly: it shows its text, takes no focus and no typing.
@@ -1047,6 +1047,7 @@ public final class TernScreen extends FrameLayout {
             a.setFocusable(!s.ro);
             a.setFocusableInTouchMode(!s.ro);
             a.setImeOptions(TernKeys.imeAction(s.ek, EditorInfo.IME_ACTION_UNSPECIFIED));
+            a.setTraits(s.cp, s.cr, s.sc);
             if (s.ac != null) {
                 String fill = TernKeys.autofill(s.ac);
                 if (fill != null) a.setAutofillHints(fill);

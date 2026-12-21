@@ -100,6 +100,12 @@ type View struct {
 	Enter    string `json:"ek,omitempty"`
 	Auto     string `json:"ac,omitempty"`
 	ReadOnly bool   `json:"ro,omitempty"`
+	// Caps, Correct and Spell are a text field's autocapitalize (none,
+	// sentences, words, characters), autocorrect and spellcheck (on,
+	// off); empty leaves the type's default.
+	Caps    string `json:"cp,omitempty"`
+	Correct string `json:"cr,omitempty"`
+	Spell   string `json:"sc,omitempty"`
 	// Tap: the element listens to click.
 	Tap bool `json:"tap,omitempty"`
 	// Image: the image's URL, absolute or data:, and how it fits its

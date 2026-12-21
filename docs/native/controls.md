@@ -15,12 +15,12 @@ Form fields are written as ordinary HTML and become the platform's own controls:
 | `<input type="checkbox">`, `type="radio"` | Drawn by the host as a box or a circle, from the page's CSS | The same | `change` | `bind:checked`, `bind:group` |
 | `<input type="range">` with `min`, `max`, `step` | `UISlider` | `SeekBar`, the width of its box | `input` while sliding, `change` at the end | `bind:value` (a number) |
 | `<input type="date">`, `time`, `datetime-local` with `min`, `max` | A compact `UIDatePicker` | A pill with the value; a tap opens `DatePickerDialog` and `TimePickerDialog` | `input` and `change` | `bind:value` |
-| `<input type="file">` | A button with the chosen file's name or "Choose File"; a tap opens the picker | The same | `input`, `change`, `cancel` | `bind:files` |
+| `<input type="file">` | A button with the chosen file's name or "Choose File"; a tap opens a menu of Photo Library, Take Photo and Choose File for images or any file, the document picker for other types | A button; a tap opens a chooser of the photo picker, the camera and the files for images or any file, the file picker for other types | `input`, `change`, `cancel` | `bind:files` |
 | `<button>` | A view with the button's content | The same | `click` | |
 
 Values are strings, as on the web: a color is `#rrggbb` in lower case (`#000000` when the value isn't one), dates are `YYYY-MM-DD`, times `HH:MM` and `datetime-local` values `YYYY-MM-DDTHH:MM`. A range without a value starts in the middle of its range, as in browsers; `step="any"` slides freely. `<optgroup>`s are flattened into one list of options. A `<select multiple>`'s selection is its options' `selected` attributes, or the array `bind:value` sets; `selectedOptions`, `options` and `selectedIndex` work on selects.
 
-The file input and the pickers it opens are covered in [Device APIs](device-apis.md).
+The file input and the pickers it opens, `accept` and `capture`, are covered in [Device APIs](device-apis.md#files-and-the-camera).
 
 ### Text field types
 
@@ -35,13 +35,16 @@ The file input and the pickers it opens are covered in [Device APIs](device-apis
 | `password` | Secure entry, no autocapitalization or autocorrection, password autofill | Hidden text, autofill hint "password" |
 | `tel` | Default keyboard | Phone keypad |
 
-`placeholder` and `disabled` work on every control. These attributes refine what `type` picks:
+`placeholder` and `disabled` work on every control. These attributes refine what `type` picks, on `<input>` and `<textarea>`:
 
 | Attribute | What it does |
 |---|---|
 | `inputmode` | The keyboard, over the one `type` picks: `numeric` (a number pad), `decimal`, `tel`, `email`, `url`, `search`, `text`, or `none`. On iOS, `numeric`, `decimal` and `tel` also turn off autocapitalization and autocorrection. |
 | `enterkeyhint` | The return key's label: `enter`, `done`, `go`, `next`, `previous` (Android only; iOS shows its default), `search` or `send`. Without it a single-line field shows "Done" (`search` fields show "Search"). |
 | `autocomplete` | What autofill offers: the field name (the last token, such as `current-password` in `section-login current-password`) becomes iOS's text content type and Android's autofill hint, for the common names (`username`, `current-password`, `new-password`, `one-time-code`, `email`, `name` and its parts, addresses, `postal-code`, `tel`, `url`, card fields, `bday`). `off` turns autocorrection off and, on Android, autofill. Names a platform has no type for are ignored. |
+| `autocapitalize` | Capital letters as the user types: `off` or `none`, `on` or `sentences`, `words`, `characters`. On a field, or on its `<form>` for all its fields. Without it, text fields and text areas capitalize sentences on iOS and Android capitalizes only in text areas; `email`, `url` and `password` fields, and number, phone, email and URL keyboards, don't capitalize. iOS's `UITextAutocapitalizationType`, Android's `TYPE_TEXT_FLAG_CAP_*`. |
+| `autocorrect` | `off` turns autocorrection off, `on` turns it on even where the type turns it off. |
+| `spellcheck` | `false` turns spell checking off (on Android, the keyboard's suggestions too), `true` turns it on. Inherited from the field's ancestors, as in HTML. |
 | `readonly` | The field shows its text and doesn't edit: no keyboard comes up. Its value is still posted. |
 
 Script can select a field's text: `setSelectionRange(start, end)` and `select()` (which also focuses it) select on the platform's field. `selectionStart` and `selectionEnd` read the field's selection, or its caret, as the user left it or script set it last, in UTF-16 offsets as in browsers. The hosts tell Go about every move of the selection; Go keeps it and answers when script asks, so moving the caret doesn't run the app's JavaScript. A value set by script puts them at the end of the new text. A field Go fills shows the start of its text when it isn't being edited.

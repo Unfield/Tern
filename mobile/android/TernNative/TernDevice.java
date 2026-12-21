@@ -62,9 +62,13 @@ import ternnative.Ternnative;
  *                                  permission is asked for at first use
  *   clip.write, clip.read          ClipboardManager
  *   share                          the share sheet (ACTION_SEND chooser)
- *   file.pick                      the photo picker (API 33+) or
- *                                  ACTION_GET_CONTENT; the camera app
- *                                  (ACTION_IMAGE_CAPTURE) for capture
+ *   file.pick                      for images, videos or any file, a
+ *                                  chooser of the photo picker (API 33+),
+ *                                  the camera app (ACTION_IMAGE_CAPTURE)
+ *                                  and the files (ACTION_OPEN_DOCUMENT);
+ *                                  capture opens
+ *                                  the camera, other types
+ *                                  ACTION_GET_CONTENT
  *   passkey.create, passkey.get    Credential Manager, Android 14 and later
  *                                  (TernPasskeys.java)
  * </pre>
@@ -526,52 +530,116 @@ public final class TernDevice {
 
     private void pick(int id, String accept, boolean multiple, String capture) {
         List<String> ts = types(accept);
-        boolean media = !ts.isEmpty();
-        for (String t : ts) media &= t.startsWith("image/") || t.startsWith("video/");
-        boolean images = false, videos = false;
+        boolean mediaOnly = !ts.isEmpty();
+        for (String t : ts) mediaOnly &= t.startsWith("image/") || t.startsWith("video/");
+        boolean images = ts.isEmpty(), videos = ts.isEmpty();
         for (String t : ts) {
-            images |= t.startsWith("image/");
-            videos |= t.startsWith("video/");
+            images |= t.startsWith("image/") || t.equals("*/*");
+            videos |= t.startsWith("video/") || t.equals("*/*");
         }
         pendingPick = id;
         try {
-            if (capture != null && media) {
-                // The camera app writes the photo into a MediaStore entry
-                // of this app's (no permission), copied and removed after.
-                // (Not a pending entry: only its owner may write that.)
-                ContentValues cv = new ContentValues();
-                String stamp = String.valueOf(System.currentTimeMillis() / 1000);
-                boolean video = videos && !images;
-                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, (video ? "VID_" : "IMG_") + stamp + (video ? ".mp4" : ".jpg"));
-                cv.put(MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : "image/jpeg");
-                Uri collection = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                cameraUri = activity.getContentResolver().insert(collection, cv);
-                Intent cam = new Intent(video ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
-                cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-                cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                if ("user".equals(capture)) cam.putExtra("android.intent.extras.CAMERA_FACING", 1);
+            boolean camera = cameraAllowed();
+            if (capture != null && mediaOnly && camera) {
+                Intent cam = cameraIntent(videos && !images, capture);
                 activity.startActivityForResult(cam, REQ_CAMERA);
                 return;
             }
-            Intent in;
-            if (media && Build.VERSION.SDK_INT >= 33) {
-                // The photo picker: no permission.
-                in = new Intent(MediaStore.ACTION_PICK_IMAGES);
-                if (images != videos) in.setType(images ? "image/*" : "video/*");
-                if (multiple) in.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
-            } else {
-                in = new Intent(Intent.ACTION_GET_CONTENT);
-                in.addCategory(Intent.CATEGORY_OPENABLE);
-                in.setType(ts.size() == 1 ? ts.get(0) : "*/*");
-                if (ts.size() > 1) in.putExtra(Intent.EXTRA_MIME_TYPES, ts.toArray(new String[0]));
-                in.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            Intent files = new Intent(Intent.ACTION_GET_CONTENT);
+            files.addCategory(Intent.CATEGORY_OPENABLE);
+            files.setType(ts.size() == 1 ? ts.get(0) : "*/*");
+            if (ts.size() > 1) files.putExtra(Intent.EXTRA_MIME_TYPES, ts.toArray(new String[0]));
+            files.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            if (!images && !videos) {
+                activity.startActivityForResult(files, REQ_PICK);
+                return;
             }
-            activity.startActivityForResult(in, REQ_PICK);
+            // A field that takes any file, or images or videos: a chooser
+            // of the photo picker, the camera and the files, as Chrome
+            // shows. The files are ACTION_OPEN_DOCUMENT: the photo picker
+            // takes over ACTION_GET_CONTENT for images.
+            List<Intent> extra = new ArrayList<>();
+            Intent photos;
+            if (Build.VERSION.SDK_INT >= 33) {
+                // The photo picker: no permission.
+                photos = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                if (images != videos) photos.setType(images ? "image/*" : "video/*");
+                if (multiple) photos.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
+            } else {
+                photos = new Intent(Intent.ACTION_GET_CONTENT);
+                photos.addCategory(Intent.CATEGORY_OPENABLE);
+                photos.setType(images && videos ? "*/*" : images ? "image/*" : "video/*");
+                if (images && videos) photos.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "video/*"});
+                photos.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            }
+            extra.add(photos);
+            if (camera) extra.add(cameraIntent(videos && !images, capture));
+            Intent docs = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            docs.addCategory(Intent.CATEGORY_OPENABLE);
+            docs.setType(ts.size() == 1 ? ts.get(0) : "*/*");
+            if (ts.size() > 1) docs.putExtra(Intent.EXTRA_MIME_TYPES, ts.toArray(new String[0]));
+            docs.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+            Intent chooser = Intent.createChooser(docs, null);
+            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toArray(new Intent[0]));
+            activity.startActivityForResult(chooser, REQ_PICK);
         } catch (Exception e) {
             pendingPick = 0;
+            dropCameraUri();
             host.log.log("file.pick: " + e);
             answer(id, value(new JSONArray()));
         }
+    }
+
+    /**
+     * cameraAllowed reports whether the camera app can take a photo for
+     * the app: there is a camera, and the app doesn't declare CAMERA
+     * without having it (ACTION_IMAGE_CAPTURE fails then).
+     */
+    private boolean cameraAllowed() {
+        PackageManager pm = activity.getPackageManager();
+        if (!pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return false;
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            String[] declared = pm.getPackageInfo(activity.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if (declared != null) for (String p : declared) if (Manifest.permission.CAMERA.equals(p)) return false;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return true;
+    }
+
+    /**
+     * cameraIntent asks the camera app for a photo (or a video) written
+     * into a MediaStore entry of this app's (no permission), which
+     * activityResult copies and removes. (Not a pending entry: only its
+     * owner may write that.)
+     */
+    private Intent cameraIntent(boolean video, String capture) {
+        dropCameraUri();
+        ContentValues cv = new ContentValues();
+        String stamp = String.valueOf(System.currentTimeMillis() / 1000);
+        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, (video ? "VID_" : "IMG_") + stamp + (video ? ".mp4" : ".jpg"));
+        cv.put(MediaStore.MediaColumns.MIME_TYPE, video ? "video/mp4" : "image/jpeg");
+        Uri collection = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+        cameraUri = activity.getContentResolver().insert(collection, cv);
+        Intent cam = new Intent(video ? MediaStore.ACTION_VIDEO_CAPTURE : MediaStore.ACTION_IMAGE_CAPTURE);
+        cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+        cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if ("user".equals(capture)) cam.putExtra("android.intent.extras.CAMERA_FACING", 1);
+        return cam;
+    }
+
+    /** dropCameraUri removes the camera's MediaStore entry, unused. */
+    private void dropCameraUri() {
+        Uri u = cameraUri;
+        cameraUri = null;
+        if (u == null) return;
+        ContentResolver cr = activity.getContentResolver();
+        io.execute(() -> {
+            try {
+                cr.delete(u, null, null);
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     void activityResult(int request, int result, Intent data) {
@@ -585,14 +653,19 @@ public final class TernDevice {
         if (id == 0) return;
         int gen = generation;
         List<Uri> uris = new ArrayList<>();
-        Uri cam = request == REQ_CAMERA ? cameraUri : null;
+        // The camera's entry: from capture, or the camera in the chooser,
+        // which answers without data.
+        Uri cam = cameraUri;
         cameraUri = null;
         if (result == Activity.RESULT_OK) {
-            if (cam != null) uris.add(cam);
-            else if (data != null && data.getClipData() != null) {
+            if (data != null && data.getClipData() != null) {
                 ClipData c = data.getClipData();
                 for (int i = 0; i < c.getItemCount(); i++) uris.add(c.getItemAt(i).getUri());
             } else if (data != null && data.getData() != null) uris.add(data.getData());
+            if (cam != null && (request == REQ_CAMERA || uris.isEmpty())) {
+                uris.clear();
+                uris.add(cam);
+            }
         }
         if (host.verbose) host.log.log("file.pick #" + id + ": result " + result + ", " + uris.size() + " files");
         ContentResolver cr = activity.getContentResolver();

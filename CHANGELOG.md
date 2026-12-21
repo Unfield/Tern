@@ -24,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `PersonCard`, a profile card: the avatar with a presence dot (available, busy, do-not-disturb, away, offline), name, "Title · Department", company, a status line such as "In a meeting until 14:00", an `actions` snippet for buttons, contact rows (email as a `mailto:` link, phone and mobile as `tel:` links, the office) and the manager as a row that calls `onperson(manager)`. Missing fields leave their rows out; `loading` shows placeholders. It takes a `PersonCardData`; `presences` lists the presences. Its texts are in English and German (`tern.ui.person.*`).
 - `HoverCard` takes `interactive`, for cards with links and buttons: the card stays open while the pointer moves from the trigger to it, Tab from the trigger moves into it, Escape closes it and gives focus back to the trigger, and the trigger is marked `aria-haspopup="dialog"` and `aria-expanded`. A click on a button trigger opens it at once. It also takes `open` (bindable), `label` and `sheet`.
 - `ChatThread` takes `authorCard`, a snippet of a message's author and the message, such as a `PersonCard`: others' avatars and names open it as an interactive hover card, and the name becomes a button for the keyboard. A tap opens it on touch screens; a long press still opens the message's context menu. Without it the thread is unchanged.
-- The UI gallery has a People page.
+- The UI gallery has a People picker page and a Profile cards page.
 
 ### Changed
 

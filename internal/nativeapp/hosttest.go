@@ -521,19 +521,21 @@ func (m *macHost) launch(ctx context.Context, script, server string, lines chan<
 			}
 		}
 	}()
-	exited := make(chan error, 1)
-	go func() { <-read; exited <- cmd.Wait() }()
+	var werr error
+	exited := make(chan struct{})
+	go func() { <-read; werr = cmd.Wait(); close(exited) }()
 	select {
 	case <-ctx.Done():
+		// Stopped: the exit status after the signal says nothing more.
 		m.stop()
-		_ = <-exited
+		<-exited
 		return false, ctx.Err()
-	case err := <-exited:
+	case <-exited:
 		m.cmd = nil
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		return true, err
+		return true, werr
 	}
 }
 

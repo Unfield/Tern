@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-21
+
 ### Added
 
 - Tern Native (experimental): `tern native build -mac` builds the app as a Mac app with Mac Catalyst, into `dist/macos`, signed to run on this Mac. Itself experimental: the layout follows the window's size, clicks, scrolling, text input and dark mode work; hover, push, universal links, secure storage and a store build don't yet. See [Mac apps](docs/native/macos.md).
@@ -1299,7 +1301,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.53.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.54.0...HEAD
+[1.54.0]: https://github.com/Unfield/Tern/compare/v1.53.1...v1.54.0
 [1.53.1]: https://github.com/Unfield/Tern/compare/v1.53.0...v1.53.1
 [1.53.0]: https://github.com/Unfield/Tern/compare/v1.52.0...v1.53.0
 [1.52.0]: https://github.com/Unfield/Tern/compare/v1.51.0...v1.52.0

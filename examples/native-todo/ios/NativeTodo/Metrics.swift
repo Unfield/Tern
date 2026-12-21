@@ -62,6 +62,8 @@ enum Metrics {
     static func ms(_ s: Double) -> String { String(format: "%.2f", s * 1000) }
 
     private static let file: FileHandle? = {
+        // Not on a Mac, where Documents is the user's own folder.
+        if ProcessInfo.processInfo.isMacCatalystApp { return nil }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let url = dir.appendingPathComponent("tern.log")
         FileManager.default.createFile(atPath: url.path, contents: nil)

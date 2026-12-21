@@ -74,6 +74,15 @@ jobs:
       - name: Mac Catalyst host tests
         working-directory: examples/native-todo
         run: go tool tern native test -mac -o .tern/native/test/mac
+      - name: Mac crash reports
+        if: failure()
+        run: |
+          d=examples/native-todo/.tern/native/test/mac/reports
+          mkdir -p "$d"
+          cp ~/Library/Logs/DiagnosticReports/Todos* "$d"/ 2>/dev/null || true
+          cp -R ~/Library/Application\ Support/land.tern.spike.nativetodo/tern/crashes "$d"/ 2>/dev/null || true
+          ls -la "$d" "$d"/crashes 2>/dev/null || true
+          cat "$d"/crashes/*.json 2>/dev/null | head -c 20000 || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -81,8 +90,7 @@ jobs:
           path: |
             examples/*/.tern/native/test/*.log
             examples/*/.tern/native/test/*.png
-            examples/*/.tern/native/test/mac/*.log
-            examples/*/.tern/native/test/mac/*.png
+            examples/*/.tern/native/test/mac/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

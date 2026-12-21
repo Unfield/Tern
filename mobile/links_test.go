@@ -18,6 +18,12 @@ func TestLinkPath(t *testing.T) {
 		"shelf://a%20b/c":                     "/a%20b/c",
 		"HTTPS://Example.com/Books":           "/Books",
 		"https://example.com/app/books#about": "/app/books#about",
+		// Invite links keep their query as it came, encoding included.
+		"https://chat.keel.run/?server=matrix.example.org":            "/?server=matrix.example.org",
+		"https://chat.keel.run?server=matrix.example.org":             "/?server=matrix.example.org",
+		"https://chat.keel.run/?server=https%3A%2F%2Fm.example.org&x": "/?server=https%3A%2F%2Fm.example.org&x",
+		"https://chat.keel.run/join/3f6c1b0e?via=a+b&via=c":           "/join/3f6c1b0e?via=a+b&via=c",
+		"keelchat://join/3f6c1b0e?server=m.example.org":               "/join/3f6c1b0e?server=m.example.org",
 	} {
 		got, err := linkPath(raw)
 		if err != nil || got != want {

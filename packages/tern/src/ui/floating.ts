@@ -98,6 +98,25 @@ export function float(el: HTMLElement, anchor: Element | { x: number; y: number 
 	};
 }
 
+/**
+ * Shows a combobox's listbox as a popover under its field, as wide as the
+ * field at least, and calls away on a press outside both. Returns a
+ * function that stops.
+ */
+export function dropdown(list: HTMLElement, field: Element, away: () => void): () => void {
+	list.showPopover?.();
+	const stop = float(list, field, { side: 'bottom', align: 'start', offset: 4, matchWidth: true });
+	const down = (e: PointerEvent) => {
+		const t = e.target as Node;
+		if (!list.contains(t) && !field.contains(t)) away();
+	};
+	document.addEventListener('pointerdown', down, true);
+	return () => {
+		stop();
+		document.removeEventListener('pointerdown', down, true);
+	};
+}
+
 /** The elements inside root that can take focus, in order. */
 export function focusables(root: Element): HTMLElement[] {
 	return Array.from(

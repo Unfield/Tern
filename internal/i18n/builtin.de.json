@@ -431,6 +431,8 @@
 	"tern.ui.log.matches": "{count, plural, one {# Treffer} other {# Treffer}}",
 	"tern.ui.log.nomatch": "Keine passenden Zeilen.",
 	"tern.ui.log.search": "Log durchsuchen",
+	"tern.ui.multiCombobox.chosen": "Ausgewählt",
+	"tern.ui.multiCombobox.max": "{max, plural, one {Du kannst nur eins auswählen.} other {Du kannst bis zu # auswählen.}}",
 	"tern.ui.navigationMenu.label": "Hauptnavigation",
 	"tern.ui.number.decrease": "Verringern",
 	"tern.ui.number.increase": "Erhöhen",

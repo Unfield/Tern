@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `MultiCombobox` picks several values, such as people for a new chat: chips inside the field with "Remove …" buttons, async search with `onsearch` and `debounce` or local filtering, `avatar` or a `leading` snippet before each option, `max`, `name` for forms, and `selected` or `labelOf` for the labels of an initial value. Backspace in the empty field focuses the last chip and a second Backspace removes it; Left and Right move among chips. `inline` shows the list in the flow under the field, filling a `Sheet` on a phone.
+- `hotkey(combo, handler, options)` for page-wide shortcuts such as `mod+k`, `mod+alt+n` or `c`. `mod` is ⌘ on Apple devices and Ctrl elsewhere; single keys don't fire while typing in a field; composition and held-down repeats are ignored. `parseHotkey`, `matchesHotkey` and `isEditable` are exported too. `Command`'s `hotkey` uses it.
+- `Option` takes `avatar`, shown by `MultiCombobox`.
 - `SortableList` takes `gap`, the space between rows (`0.25rem` by default; rows touched before), and `handle={false}` to hide the drag handles: the whole row then drags with the mouse and after a hold on touch, and a row's handle shows only while the keyboard focuses it. Rows have rounded corners.
 
 ### Fixed

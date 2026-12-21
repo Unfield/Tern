@@ -37,6 +37,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Checkbox`, `RadioGroup`, `Select` | native inputs, styled: arrow keys and screen readers behave as users expect. `RadioGroup` is a `fieldset` with a `legend` |
 | `Switch` | `role="switch"` with `aria-checked`. It posts `on`/`off` with `name` |
 | `Combobox` | the ARIA combobox with a list: typing filters (or calls `onsearch` for server results), arrow keys move, Enter picks, Escape closes and then clears. Leaving it with other text keeps the chosen option |
+| `MultiCombobox` | the ARIA combobox for several values, such as people: chosen ones show as chips in the field, each with a "Remove Ada Lovelace" button. Picking an option adds it, clears the text and keeps the list open; chosen options are left out of the list. Backspace or Left in the empty field focuses the last chip's remove button, and a second Backspace removes it. Adds and removals are announced |
 | `FilterBar` | faceted filters as chips ("Status: Failed, Error"), each with a "Remove filter Status" button. "Add filter" is a menu button; a filter's values are a listbox, multi-select with `multiple`, with arrow keys, type-ahead and Escape back to the chip. Each value posts as a field named by its filter's key, so a `method="get"` form yields `?status=failed&region=fra`, and `filtersFromQuery` reads it back. Changes are announced |
 | `SearchBox`, `Highlight` | a `role="search"` GET form that works without JavaScript; with `search`, an ARIA combobox whose results are links: arrow keys move, Enter opens, Escape closes and then clears, and the number of results is announced. `Highlight` marks matches with `<mark>` ([Search](search.md)) |
 | `SelectMenu` | the ARIA select-only combobox, for options with descriptions and groups: type-ahead open or closed, Home, End and Page keys |
@@ -253,6 +254,64 @@ In a `ContextMenu`, put the quick reactions in a `row` and open the picker from 
 ```
 
 `searchEmoji(data, query)` and `loadEmojiData(locale)` search the same data for UI of your own, such as a `:` trigger in a `Composer`.
+
+### People pickers
+
+`MultiCombobox` picks several values, such as the people for a new chat. Chosen ones show as chips inside the field, before the text, and wrap onto more lines; `bind:value` is a `string[]` in the order they were picked. With `name`, each value posts as a hidden input, which Go reads as `[]string`. In a `Field` it takes the label, description, error and `required`, as `Combobox` does.
+
+```svelte
+<script lang="ts">
+	import { api } from '$api';
+	import { Field, MultiCombobox, type Option } from '@ternkit/tern/ui';
+
+	let found = $state<Option[]>([]);
+	let to = $state<string[]>([]);
+	async function search(q: string) {
+		const people = await api('GET /api/people', { query: { q } });
+		found = people.map((p) => ({ value: p.id, label: p.name, description: p.address, avatar: p.avatarURL ?? '' }));
+	}
+</script>
+
+<Field label="To">
+	<MultiCombobox options={found} bind:value={to} onsearch={search} placeholder="Search people" name="to" />
+</Field>
+```
+
+- **Options:** the `Option` type of `Combobox`: `label`, a `description` line (such as a Matrix address), `group` and `disabled`. `avatar` shows an `Avatar` before the label, in the list and on the chip: an image URL, or `''` for the label's initials. The `leading` snippet, `Snippet<[Option]>`, draws something else before an option in the list instead, such as a presence dot.
+- **Searching:** without `onsearch` it filters `options` as you type. With `onsearch(query)`, it calls it `debounce` milliseconds (200) after typing stops, and you set `options` from the results; it says "Searching…" until they arrive. Opening the list while `options` is empty calls it too, and after a pick the text clears and `onsearch('')` runs: return suggestions for an empty query, or none.
+- **Chosen options are left out of the list,** rather than shown as selected, so the list only offers people you can still add.
+- **Labels of chosen values:** a chip keeps its option's label after a new search drops the option. For values the component hasn't seen, such as an initial value, pass their options as `selected`, or a `labelOf(value)` function; without either, the chip shows the value.
+- **Keyboard:** ArrowUp and ArrowDown move in the list, Enter adds the active option, Escape closes the list and then clears the text. In the empty field, Backspace or Left focuses the last chip's remove button (the chip is ringed and a screen reader reads "Remove Ada Lovelace"); a second Backspace or Delete removes it and goes back to the field. Left and Right move among the chips, Home goes to the first, Right from the last, End or Escape go back to the field, and typing a letter on a chip types it into the field. The remove buttons are out of the Tab order, so Tab leaves the control in one step.
+- **`max`:** once that many are chosen, the field is read-only and the list says "You can choose up to 2." instead of offering options.
+- **Other props:** `placeholder` (shown while nothing is chosen), `empty` (the text when nothing matches), `disabled`, `size`, `label` outside a Field, `id` for the text input, and `onchange(value, selected)` with the chosen options.
+
+**On a phone, in a sheet,** `inline` puts the list in the flow under the field instead of in a popover. It is always shown, and in a `Sheet` it fills the sheet's free height, with the field above it and the footer below; a bottom sheet then opens at its full height, so it doesn't grow and shrink as the list filters. Escape clears the text first, then closes the sheet.
+
+```svelte
+<Sheet bind:open side="bottom" title="New chat" initialFocus={() => document.getElementById('new-chat-to')}>
+	<MultiCombobox id="new-chat-to" label="People" options={found} bind:value={to} onsearch={search} inline />
+	{#snippet footer()}<Button disabled={to.length === 0} onclick={start}>Start chat</Button>{/snippet}
+</Sheet>
+```
+
+### Keyboard shortcuts
+
+`hotkey(combo, handler, options?)` listens for a shortcut on the whole page and returns a function that stops, for `$effect`:
+
+```svelte
+<script lang="ts">
+	import { hotkey } from '@ternkit/tern/ui';
+	$effect(() => hotkey('mod+alt+n', () => (newChat = true)));
+	$effect(() => hotkey('c', () => (newChat = true)));
+</script>
+```
+
+- **Combos:** modifiers and a key joined by `+`, in any case. `mod` is ⌘ on Apple devices and Ctrl elsewhere; `ctrl`, `alt`, `shift` and `meta` are themselves. The key is `e.key`'s name: `k`, `/`, `?`, `Escape`, `ArrowUp`, `+` (or `plus`). A combo needs exactly its modifiers. Shift counts for letters and named keys; a symbol such as `?` matches whether or not the layout needs Shift for it. With `alt`, on a Mac the physical key (`e.code`) matches too, as Option changes `e.key` (Option+N is a dead key).
+- **While typing:** a combo without `mod`, `ctrl`, `meta` or `alt`, such as `c` or `/`, doesn't fire while focus is in an input, textarea, select or contenteditable, so it can be typed. `whileTyping: true` fires there anyway, `false` never does.
+- It ignores keys while an input method composes text (`e.isComposing`), and repeats while a key is held unless `repeat: true`. It calls `preventDefault` when it fires, unless `preventDefault: false`. `target` listens somewhere other than `window`.
+- **Combos the page never gets:** browsers keep some for themselves, such as Ctrl/⌘+N, ⌘T, ⌘W, ⌘Q, Ctrl+Tab and Ctrl+Shift+T, and some systems take others. For a new chat, use `mod+alt+n`, or a single key such as `c` that is ignored while typing.
+
+`parseHotkey(combo)`, `matchesHotkey(event, parsed)` and `isEditable(target)` are the same checks, for a handler of your own. `Command`'s `hotkey` prop uses it: ⌘ or Ctrl with the key.
 
 ### Sortable lists
 
@@ -545,7 +604,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 3.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 4.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -588,6 +647,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
+| `MultiCombobox` | Not checked | not yet opened natively; the gallery's People picker page opens in `TestNative` |
 | `EmojiPicker` | Not checked | `TestNative` opens its page in both engines; not yet tried on a simulator or emulator |
 
 Native layout has CSS grid (see [Tern Native: styling and layout](native/styling.md)): `Timeline` and `TraceWaterfall`, which need grid columns, work since it does. Screenshots: `examples/ui/screenshots/native-grid-*.png`.

@@ -2,6 +2,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { matches } from './options.js';
 	import { trapTab } from './floating.js';
+	import { hotkey as listen } from './hotkey.js';
 
 	export type CommandItem = {
 		label: string;
@@ -33,6 +34,8 @@
 	const empty = $derived(emptyProp ?? tb('tern.ui.command.empty'));
 	const placeholder = $derived(placeholderProp ?? tb('tern.ui.command.placeholder'));
 	const label = $derived(labelProp ?? tb('tern.ui.command.label'));
+	// "+" would read as a separator in a combo.
+	const key = $derived(hotkey === '+' ? 'plus' : hotkey);
 
 	const uid = $props.id();
 	const id = `tern-command-${uid}`;
@@ -86,16 +89,12 @@
 	}
 
 	// The hotkey toggles the palette from anywhere on the page.
+	// Both ⌘ and Ctrl, on every platform, as before hotkey() existed.
 	$effect(() => {
-		if (!dialog || !hotkey) return;
-		const key = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === hotkey.toLowerCase()) {
-				e.preventDefault();
-				open = !open;
-			}
-		};
-		window.addEventListener('keydown', key);
-		return () => window.removeEventListener('keydown', key);
+		if (!dialog || !key) return;
+		const toggle = () => (open = !open);
+		const stops = [listen(`meta+${key}`, toggle, { repeat: true }), listen(`ctrl+${key}`, toggle, { repeat: true })];
+		return () => stops.forEach((stop) => stop());
 	});
 
 	$effect(() => {

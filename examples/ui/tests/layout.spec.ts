@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // Layout quality across every demo page: nothing wider than a phone, targets
 // big enough to tap, a visible focus ring on everything the keyboard reaches,
 // and no text spilling out of its box.
-const pages = ['/', '/inputs', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/chat', '/sizes', '/pages', '/account', '/auth/signin', '/auth/signup', '/auth/consent', '/form', '/editor', '/more'];
+const pages = ['/', '/inputs', '/layout', '/data', '/overlays', '/devtools', '/flows', '/dashboards', '/inspect', '/time', '/apps', '/sortable', '/chat', '/sizes', '/pages', '/account', '/auth/signin', '/auth/signup', '/auth/consent', '/form', '/editor', '/more'];
 
 // Each check runs inside the page, so its helpers live inside it too.
 

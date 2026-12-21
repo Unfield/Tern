@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `SortableList`, a list whose rows are reordered by dragging, by the keyboard and on touch screens. A mouse drags a row once it moves a few pixels, so links and buttons in the row keep working and the drop doesn't click them. Each row's handle picks the row up with Space or Enter, moves it with the arrow keys, Home and End, drops it with Space or Enter and puts it back with Escape, and each step is announced. On a touch screen a row is held and then moved (the handle drags at once), so a swipe still scrolls. Dragging near the edge of the scrolling container or the window scrolls it. The list is controlled: it calls `onreorder({ key, from, to })` and the app moves the row, with `reorder`.
+- `orderBetween(prev, next)`, `moveOrder(orders, from, to)` and `evenOrders(count)` compute orders from 0 to 1 such as Matrix's `m.tag` order, so a moved room gets an order between its neighbours'. When none is left between them they throw a `RangeError`, and `evenOrders` renumbers the list.
+- A `ContextMenu` and a `SortableList` share a long press: holding a row without moving opens the row's menu, and moving after the hold drags the row and closes the menu.
+
 ## [1.50.0] - 2026-12-21
 
 ### Added

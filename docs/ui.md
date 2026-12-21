@@ -79,6 +79,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Stat`, `Sparkline` | a headline number with a signed change (whose color knows whether up is good) and a trend |
 | `Heatmap` | an activity calendar as an ARIA grid: a column per week, a row per weekday, a roving tabindex, and arrow keys by day and week (Home and End along the row, Ctrl+Home and Ctrl+End to the first and last day). Each day is named, such as "12 deploys on March 3, 2026", a tooltip shows it on hover and focus, Escape hides it, and "Show data" lists every day with activity. Five steps of one hue; each filled step is at least 3:1 against the surface in light and dark mode |
 | `Kanban` | columns of cards in labelled regions. A card moves by dragging its handle (Pointer Events, so it works natively too), by the keyboard (focus the handle, Space picks it up, arrow keys move it between positions and columns, Space drops it, Escape puts it back, each step announced) and by its menu ("Move up", "Move to Done"). `onmove` gets the card's id, the columns it left and entered, and its new index. A column's `limit` shows "3/4" and warns when exceeded |
+| `SortableList` | a labelled list whose rows you reorder. Each row has a handle, a button named with the row and its place ("Move Design, position 2 of 5"): Space or Enter picks the row up, the arrow keys, Home and End move it, Space or Enter drops it and Escape puts it back, each step announced. A mouse drags a row from anywhere once it moves a few pixels, so a click still reaches the row's links and buttons, and the drop clicks nothing. On a touch screen the handle drags at once; elsewhere a row is held and then moved, so a swipe still scrolls. A row wrapped in `ContextMenu` opens its menu on a long press that doesn't move; moving after the hold drags the row and closes the menu. Dragging near the edge of the scrolling container or the window scrolls it. The list never reorders `items`: it shows the move while dragging and calls `onreorder` on the drop |
 | `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an actions menu (Reply, React, Edit, Delete, from the callbacks you pass, or your own). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
 | `Composer` | a message field that grows with its text: Enter sends and Shift+Enter adds a line (or `enter="newline"`: Ctrl or Cmd+Enter sends), and a rejected promise puts the text and files back. `triggers` suggest after characters such as `@`, `#` or `:`; the field keeps focus and points at the active suggestion with `aria-activedescendant`, arrow keys move, Enter or Tab inserts, Escape closes, and the count is announced. With `onattach`, files come from the attach button, a drop or a paste and show as removable chips. `replying` and `editing` show a banner that Escape or × cancels; editing fills the field and send becomes Save, and the draft comes back after |
 | `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
@@ -179,6 +180,44 @@ A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn
 ```
 
 Tables use `<table class="tern-table">`, and `.tern-sr-only` hides text visually while keeping it for screen readers.
+
+### Sortable lists
+
+`SortableList` shows `items` in their order and calls `onreorder({ key, from, to })` when a row is dropped somewhere else: `to` is the row's index in the reordered list. Move the row in `onreorder` right away, with `reorder`; until `items` changes, the row goes back to where it was. `key` is a field's name (`key="id"`) or a function, and `itemLabel` names a row in its handle and the announcements:
+
+```svelte
+<script lang="ts">
+	import { SortableList, reorder } from '@ternkit/tern/ui';
+
+	let { data } = $props();
+	let rooms = $state(data.rooms);
+</script>
+
+<SortableList items={rooms} key="id" label="Favourites" itemLabel={(r) => r.name} onreorder={({ from, to }) => (rooms = reorder(rooms, from, to))}>
+	{#snippet row(room)}<a href="/rooms/{room.id}">{room.name}</a>{/snippet}
+</SortableList>
+```
+
+Matrix keeps a room's place under a tag such as `m.favourite` as an `order` from 0 to 1. `moveOrder(orders, from, to)` gives the moved room an order between its new neighbours', so a move writes one room's tag; `orderBetween(prev, next)` is the same for two orders (a missing `prev` is 0, a missing `next` 1). When no number lies between, such as two rooms with the same order or about fifty moves into the same gap, both throw a `RangeError`: write fresh orders for the whole list from `evenOrders(count)`.
+
+```ts
+import { evenOrders, moveOrder, reorder, type SortableMove } from '@ternkit/tern/ui';
+
+function moved({ from, to }: SortableMove) {
+	const next = reorder(rooms, from, to);
+	try {
+		const order = moveOrder(rooms.map((r) => r.order), from, to);
+		next[to] = { ...next[to], order };
+		setTag(next[to].id, 'm.favourite', order);
+	} catch {
+		const orders = evenOrders(next.length);
+		next.forEach((r, i) => setTag(r.id, 'm.favourite', orders[i]));
+	}
+	rooms = next;
+}
+```
+
+`disabled` turns reordering off, such as while a move is saved. With reduced motion the other rows jump to their places instead of sliding.
 
 ### Overlays
 
@@ -429,7 +468,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 2.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -444,6 +483,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments, as native gradients show one color; dragging moves from where the thumb is rather than jumping to the finger |
 | `Rating` | Works | |
 | `Kanban` | Works with gaps | cards drag by their handle and move through their menu; the drop place is worked out from the board's sizes (no element measurements natively), the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
+| `SortableList` | Not checked | the gallery's Sortable list page opens in `TestNative`; dragging needs element measurements, which native views don't have, so moving a row natively isn't expected to work yet |
 | `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, loads older messages and jumps to one; Return adds a line, so the send button sends; each message's actions button is always shown, as there is no hover |
 | `Composer` | Works with gaps | Return adds a line, so the send button sends; suggestions are tapped, as there are no arrow keys; the attach button is the system's picker (`<input type="file">`); there is no drop or paste of files |
 | `NotificationInbox`, `SwipeRow`, `PullToRefresh` | Works | the bell's list is a popover; swipe actions and pull to refresh are the platform's |

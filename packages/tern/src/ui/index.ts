@@ -128,6 +128,7 @@ export { default as NotificationInbox, type InboxNotification } from './Notifica
 export { default as EventCalendar, type CalendarView } from './EventCalendar.svelte';
 export { default as SwipeRow, type SwipeAction } from './SwipeRow.svelte';
 export { default as PullToRefresh } from './PullToRefresh.svelte';
+export { default as SortableList } from './SortableList.svelte';
 export { dismiss, toast, toasts, type Toast, type Tone } from './toast.svelte.js';
 export { sizeClass, type ControlSize } from './size.js';
 export type { MenuItem } from './menu.js';
@@ -170,4 +171,5 @@ export { moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type Kanba
 export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend } from './chat.js';
 export { findTrigger, applyTrigger, type ComposerTrigger, type ComposerQuote, type ComposerSend, type EnterMode, type TriggerMatch } from './composer.js';
 export { Heights } from './virtual.js';
+export { orderBetween, evenOrders, moveOrder, reorder, type SortableKey, type SortableMove } from './sortable.js';
 export type { CalendarEvent } from './events.js';

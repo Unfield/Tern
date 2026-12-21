@@ -114,7 +114,7 @@
 <svelte:head><title>Apps · Tern UI</title></svelte:head>
 
 <h1>Apps</h1>
-<p class="lead">Boards, chat, notifications, an event calendar (on <a href="/time">Time</a>), swipe rows and pull to refresh.</p>
+<p class="lead">Boards, chat, notifications, an event calendar (on <a href="/time">Time</a>), swipe rows and pull to refresh. Reorderable lists are on <a href="/sortable">Sortable list</a>.</p>
 
 <section aria-labelledby="board">
 	<h2 id="board">Kanban</h2>

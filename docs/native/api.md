@@ -78,6 +78,8 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 
 **`@ternkit/tern/device`**: all of it is stable: `native`, `haptics`, `pan`, `nativeModule`, `call`, `secureStorage`, `biometrics`, `openAuthSession`, `crashes`, `notifications`, `pushManager`, and their types (`NativeModules`, `NativeModuleBase`, `NativeModuleError`, `UntypedModule`, `Unlisten`, `SecureStorage`, `SecureStorageChange`, `SecureStorageGetOptions`, `SecureStorageSetOptions`, `Biometrics`, `BiometricAvailability`, `BiometricKind`, `AuthenticateOptions`, `AuthSessionOptions`, `Crashes`, `CrashReport`, `Haptics`, `ImpactStyle`, `NotificationType`, `PanEvent`, `PanHandler`, and the notification and push types, among them `NotificationAction`; the `actions`, `image` and `icon` options of `Notification` and `schedule`, `notifications.canScheduleExact` and `requestScheduleExact`, and `reply` and `waitUntil` on `notificationclick`, and `waitUntil` on `pushsubscriptionchange`). `call(name, fn, ...args)` is the untyped form of `nativeModule(name)[fn](...args)`.
 
+`scanQR` and `scanQRAvailability`, with `ScanQROptions`, `QRScanAvailability` and `QRScanModule`, are new and experimental: their Android side may change when Android gets a scanner.
+
 **`@ternkit/tern`**: `page.stale` and `page.cachedAt` (the page cache) are stable, as is the rest of `@ternkit/tern` under Tern's policy.
 
 **The web's APIs.** What [Device APIs](device-apis.md), [Data](data.md) and the other pages list as supported (`fetch`, `crypto.getRandomValues`, `crypto.randomUUID`, `navigator.geolocation`, `navigator.share`, `navigator.credentials`, `Notification`, `navigator.setAppBadge`, `localStorage`, the observers, scrolling and measuring, …) is stable in the sense of the standards: it keeps behaving as the standard says. Lists of what is not supported shrink over time.
@@ -97,7 +99,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 | `Register`, `MustRegister`, `Unregister`, `Lookup`, `Registered.Call`, `Registered.Handle`, `Host`, `NewCtx` | Keep: tests use them to run a module without a phone. |
 | `Registered.Has`, `Registered.Listen`, `Registered.Handles`, `Describe`, `DescFunc`, `DescEvent`, `DescribeModule`, `TSType` | Internal: for the app's runtime and the build. Their doc comments say so. |
 
-**`github.com/Unfield/Tern/mobile/modules/securestorage`**, **`.../biometrics`** and **`.../authsession`**: their import paths are stable (they are always included); their Go APIs are internal, their JavaScript APIs (`secureStorage` with its `biometrics` and `passcode` options, `biometrics`, `openAuthSession`) stable.
+**`github.com/Unfield/Tern/mobile/modules/securestorage`**, **`.../biometrics`** and **`.../authsession`**: their import paths are stable (they are always included, as is the experimental **`.../qrscanner`**); their Go APIs are internal, their JavaScript APIs (`secureStorage` with its `biometrics` and `passcode` options, `biometrics`, `openAuthSession`) stable.
 
 **Internal:** the packages `github.com/Unfield/Tern/mobile` (the runtime: `App`, `Bridge`, `Engine`, `Options`, views, patches, crash reports, cookies) and `github.com/Unfield/Tern/mobile/dev` (QuickJS and the dev protocol), and the generated gomobile package `ternnative`. Headless tests such as examples/shelf's `TestNative` use them, and have to follow their changes.
 

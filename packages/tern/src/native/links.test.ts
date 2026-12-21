@@ -48,4 +48,10 @@ describe('the tab a deep link opens in', () => {
 		expect(at('/account/devices')).toBe(-1);
 		expect(linkTab([], new URL('https://x/a'))).toBe(-1);
 	});
+	it("opens an invite link's query in the tab at its path", () => {
+		// The router then loads the tab's page with the link's query
+		// (page.url.searchParams, the load functions' url).
+		expect(at('/?server=matrix.example.org')).toBe(0);
+		expect(at('/search?server=x')).toBe(1);
+	});
 });

@@ -33,6 +33,12 @@ func TestAppLinks(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &aasa); err != nil || len(aasa.Applinks.Details) != 1 || aasa.Applinks.Details[0].AppIDs[0] != "ABCDE12345.com.example.shelf" || aasa.Applinks.Details[0].Components[0]["/"] != "*" {
 		t.Fatalf("apple-app-site-association: %s", rec.Body)
 	}
+	// Every path with any query opens in the app: an invite link such as
+	// /?server=... or /join/<token> keeps its query (no "?" component
+	// limits it).
+	if c := aasa.Applinks.Details[0].Components; len(c) != 1 || len(c[0]) != 1 {
+		t.Errorf("components limit the links: %v", c)
+	}
 	if w := aasa.Webcredentials.Apps; len(w) != 1 || w[0] != "ABCDE12345.com.example.shelf" {
 		t.Errorf("webcredentials for passkeys: %s", rec.Body)
 	}

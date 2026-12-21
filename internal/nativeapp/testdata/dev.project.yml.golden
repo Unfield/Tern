@@ -37,7 +37,7 @@ targets:
         TernSetup: "$(PRODUCT_MODULE_NAME).TernSetup"
         UIApplicationSceneManifest: {"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneConfigurationName":"Default","UISceneDelegateClassName":"$(PRODUCT_MODULE_NAME).TernSceneDelegate"}]}}
         NSLocationWhenInUseUsageDescription: "The app shows your location when you ask for it."
-        NSCameraUsageDescription: "The app takes photos when you ask for it."
+        NSCameraUsageDescription: "The app uses the camera when you ask it to take a photo or scan a code."
         NSMicrophoneUsageDescription: "The app records audio when you ask for it."
         TernModules: {"secureStorage":"$(PRODUCT_MODULE_NAME).SecureStorageModule"}
         TernDevURL: "http://mac.local:8790"

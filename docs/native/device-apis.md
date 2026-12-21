@@ -2,7 +2,7 @@
 
 A Tern Native app reaches the device through the web's own APIs: `navigator.geolocation`, `navigator.clipboard`, `navigator.share`, `<input type="file">`, `localStorage` and the rest. The hosts implement them with each platform's system APIs, so the same component runs unchanged in a browser.
 
-The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, biometrics, signing in with a browser, secure storage, crash reports, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Biometrics](#biometrics), [Signing in with a browser](#signing-in-with-a-browser), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
+The APIs follow the specifications' shapes: promises where the web has them, `GeolocationPositionError` with its codes, and `DOMException`-style errors such as `NotAllowedError` and `AbortError`. What the web has no API for (haptics, notifications scheduled for later, biometrics, signing in with a browser, secure storage, crash reports, scanning QR codes, your own native code) is in `@ternkit/tern/device`: see [Gestures and haptics](gestures.md#haptics), [Notifications and push](notifications.md), [Biometrics](#biometrics), [Signing in with a browser](#signing-in-with-a-browser), [Scanning QR codes](#scanning-qr-codes), [Crash reports](#crash-reports) and [Native modules](modules.md). The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
 
 ## An example
 
@@ -90,6 +90,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `navigator.setAppBadge`, `clearAppBadge` | The app icon's number (see [The badge](notifications.md#the-badge)) | The number of notifications shown afterwards; launchers show a dot or that number |
 | `crypto.getRandomValues`, `crypto.randomUUID` | Go's `crypto/rand` (the system's secure source) | The same |
 | `openAuthSession` (`@ternkit/tern/device`) | `ASWebAuthenticationSession` | A Custom Tab of the default browser, or the browser itself |
+| `scanQR` (`@ternkit/tern/device`) | AVFoundation's `AVCaptureMetadataOutput` with `.qr`, in a full-screen camera view | Not yet: `NotSupportedError` (Android has no QR reader of its own) |
 | `biometrics.availability`, `authenticate` (`@ternkit/tern/device`) | LocalAuthentication: Face ID, Touch ID, Optic ID, and the passcode with `passcode: true` | The framework's `BiometricPrompt`, strong (class 3) biometrics, and the PIN, pattern or password with `passcode: true` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
@@ -292,6 +293,45 @@ const code = q.get('code');
 | `ephemeral` | `prefersEphemeralWebBrowserSession` | Custom Tabs' ephemeral browsing where the browser has it; other browsers ignore it and share cookies |
 
 A link to the callback scheme that comes while no sign-in is open is an ordinary [deep link](navigation.md#deep-links): it opens its route. `examples/native-offline`'s About tab signs in with a stand-in page, `go run ./signinpage` (on the Android emulator, after `adb reverse tcp:8765 tcp:8765`).
+
+## Scanning QR codes
+
+`scanQR(options)` in `@ternkit/tern/device` opens a full-screen camera view and resolves to the text of the first QR code it reads, or `null` when the user closes it. It is a native module ([`mobile/modules/qrscanner`](../../mobile/modules/qrscanner)) that every app has. Tern UI's [`QRScanner`](../ui.md#qr-codes) calls it in the app and falls back to a paste field, so most apps use that instead.
+
+```js
+import { scanQR } from '@ternkit/tern/device';
+
+try {
+  const text = await scanQR({ prompt: 'Scan the invite on your other device' });
+  if (text === null) return; // closed
+  join(text); // untrusted: check it is one of your links
+} catch (e) {
+  if (e.name === 'NotFoundError') showPasteField(); // no camera
+  else if (e.name === 'NotAllowedError') explainCameraAccess();
+  else showPasteField();
+}
+```
+
+| | iOS | Android |
+|---|---|---|
+| The scanner | `AVCaptureMetadataOutput` reading `.qr` from the back camera, in a full-screen view with a viewfinder, `prompt` under it and a close button (`cancel` is its accessible name); a code read plays the success haptic | Not yet: `scanQR` rejects with `NotSupportedError` |
+| Permission | The first scan asks for the camera, with `mobile.permissions.camera`'s reason | |
+
+It rejects with an error whose `name` says why:
+
+| Name | When |
+|---|---|
+| `NotFoundError` | The device has no camera, such as the iOS Simulator |
+| `NotAllowedError` | The user refused the camera, or turned it off in Settings, or tern.json's `mobile.permissions.camera` is `false` |
+| `InvalidStateError` | A scanner is already open |
+| `NotSupportedError` | On Android, and in a browser |
+| `OperationError` | Anything else, such as a camera that can't start |
+
+`scanQRAvailability()` says beforehand whether `scanQR` can open the scanner: `{ available: true }`, or `{ available: false, reason }` with `noCamera`, `notAllowed` (refused before, or `mobile.permissions.camera` is `false`) or `notSupported` (Android, a browser). `QRScanner` uses it to show its scan button only where it works.
+
+Android has no QR reader in the platform: scanning there would mean Google Play services' code scanner, which needs Play, or a decoder library such as ZXing with the camera in every app. Until one is added, Android apps take an invite as a link (an [App Link](navigation.md#deep-links) that another phone's camera app opens) or through `QRScanner`'s paste field. In a browser, `QRScanner` uses `getUserMedia` and `BarcodeDetector` where the browser has them.
+
+See [Invite links and QR codes](navigation.md#invite-links-and-qr-codes) for the whole pattern: a link, its code, and the app that opens it.
 
 ## Storage
 

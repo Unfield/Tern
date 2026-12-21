@@ -25,7 +25,8 @@
 		{ href: '/auth/signin', title: 'Sign in', description: 'The auth blocks' },
 		{ href: '/auth/signup', title: 'Sign up', description: 'Creating an account' },
 		{ href: '/auth/consent', title: 'Consent', description: 'Allowing an app access' },
-		{ href: '/editor', title: 'Editor', description: 'The code editor' }
+		{ href: '/editor', title: 'Editor', description: 'The code editor' },
+		{ href: '/qr', title: 'QR codes', description: 'Showing an invite link as a QR code, and scanning one' }
 	];
 </script>
 

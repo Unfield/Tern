@@ -353,6 +353,49 @@ function moved({ from, to }: SortableMove) {
 
 `gap` sets the space between rows (`0.25rem` by default), such as `gap="0.5rem"`. `handle={false}` hides the handles: the whole row drags, with the mouse once it moves a few pixels and on a touch screen after a hold, and a row's handle shows only while the keyboard focuses it, to move the row by keys. A row dragged past the end of the list, or below it, lands last, and one dragged above it lands first.
 
+### QR codes
+
+`QRCode` draws `value`, such as an invite or sign-in link, as a QR code. It encodes in the page (`encodeQR`, byte mode, versions 1 to 40, the mask with the lowest penalty), so it needs no server round trip, in a browser or in Tern Native, and draws one SVG path: crisp at any size, and native shapes in the app. `QRScanner` reads one: on iOS in Tern Native with [`scanQR()`](native/device-apis.md#scanning-qr-codes), in a browser with the camera and `BarcodeDetector`, and everywhere it offers a field to paste the link.
+
+```svelte
+<script lang="ts">
+	import { goto } from '@ternkit/tern';
+	import { QRCode, QRScanner } from '@ternkit/tern/ui';
+
+	let { data } = $props(); // data.invite: https://chat.example.com/join/3f6c1b0e
+
+	// A scanned or pasted text is untrusted: follow only your own links.
+	function joinFrom(text: string) {
+		const url = URL.canParse(text) ? new URL(text) : null;
+		if (url?.origin === 'https://chat.example.com') goto(url.pathname + url.search);
+	}
+</script>
+
+<QRCode value={data.invite} label="QR code for joining Acme" />
+
+<QRScanner onscan={joinFrom} />
+```
+
+| `QRCode` prop | |
+|---|---|
+| `value` | The text; its UTF-8 bytes go in the code. Up to 2331 bytes at level M; a longer text shows a message instead |
+| `label` | The accessible name (required): the code is an image named for screen readers, such as "QR code for joining Acme" |
+| `size` | Width and height in pixels, the quiet zone included. Default: 192 |
+| `level` | Error correction, `L`, `M`, `Q` or `H`: about 7, 15, 25 or 30 % of the code can be covered or damaged and it still reads. Default: `M`. A higher level makes a denser code |
+| `color`, `background` | Default: black on white |
+| `quietZone` | The light margin, in modules. Default: 4, as the standard asks; scanners find a code without one less reliably |
+| `logo` | A snippet in the middle, such as the app's icon on a light square. It raises the level to `H`, which reads with the covered modules |
+
+The code stays black on white in dark mode on purpose: many phone cameras and scanner apps don't read a light code on a dark ground, and every one needs the quiet zone lighter than the code. Choose other colors only with strong contrast and a light background.
+
+`QRScanner` calls `onscan(text)` with what it read or what was pasted, trimmed; check it as untrusted input (it may be any link). What it shows depends on the device:
+
+- **Tern Native on iOS:** "Scan QR code" opens the full-screen scanner (`scanQR()`).
+- **A browser with `BarcodeDetector`** (Chrome and Edge on Android and macOS, Samsung Internet): the camera's picture with a viewfinder in the page, through `getUserMedia`, and "Choose a picture" to read a photo or screenshot. The camera stops (its tracks end) when a code is read, on "Stop scanning", and when the component goes away.
+- **Elsewhere** (Firefox, Safari, Chrome on Windows and Linux, Tern Native on Android, the iOS Simulator): a note that it can't scan here, or that the device has no camera. Tern doesn't decode QR codes from the camera itself.
+
+When the camera is refused, missing or busy, a message says so in a status region, and the paste field ("Or paste the link") stays. `paste={false}` leaves the field out; `label`, `pasteLabel`, `placeholder` and `prompt` (the native scanner's line) change the texts. `scanProblem(error)` maps a camera or `scanQR` error to `denied`, `noCamera`, `busy`, `unsupported` or `failed` for UI of your own.
+
 ### Overlays
 
 Popovers, menus, tooltips and hover cards open in the browser's top layer, through the Popover API. A scrolling container or a `z-index` never clips them, and they flip and shift to stay on screen. Choose where they go with `side` (`top`, `bottom`, `left`, `right`) and `align` (`start`, `center`, `end`).
@@ -604,7 +647,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 4.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 112. **Works with gaps**: 18. **Broken**: 0. **Web-only**: 2. **Not checked**: 4.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -645,6 +688,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `LinkedAccounts` | Works with gaps | Connect goes through the provider's web sign-in |
 | `Timeline` | Works | vertical and `horizontal` |
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
+| `QRCode` | Works | one native shape per code, checked on the iOS Simulator and in `TestNative`; a `logo` sits on it as a view |
+| `QRScanner` | Works with gaps | on iOS "Scan QR code" opens `scanQR()`'s scanner (the Simulator has no camera: it says so); on Android it shows the paste field only, as there is no scanner yet |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
 | `MultiCombobox` | Not checked | not yet opened natively; the gallery's People picker page opens in `TestNative` |

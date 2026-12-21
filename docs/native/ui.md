@@ -104,7 +104,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ## Support matrix
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 112. Works with gaps: 16. Broken: 0. Web-only: 2. Not checked: 1.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and every page by examples/ui's headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the gallery's Inputs, Time and Apps pages, on both. Works: 113. Works with gaps: 17. Broken: 0. Web-only: 2. Not checked: 1.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -145,6 +145,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, also when the keyboard opens, as a `VirtualList` of rows measured with `ResizeObserver`; scrolling up loads older messages and keeps the place, and a jump loads the messages around one; Return adds a line: the send button sends; each message's actions button is always shown, as there is no hover |
 | `Composer` | Works with gaps | Return adds a line: the send button sends; suggestions after `@`, `#` or `:` are tapped, as there are no arrow keys; the attach button is the system's picker (`<input type="file">`); there is no drop or paste of files |
 | `EventCalendar` | Works | the three views on CSS grid, taps on events and empty half hours, the week view opens at `scrollToHour`, and long titles end with "…" |
+| `QRCode` | Works | one native shape per code, black on white in dark mode too; checked on the iOS Simulator and in `TestNative` |
+| `QRScanner` | Works with gaps | on iOS "Scan QR code" opens `scanQR()`'s full-screen scanner (the Simulator has no camera, which it reports); on Android only the paste field, as Android has no scanner yet (see [Scanning QR codes](device-apis.md#scanning-qr-codes)) |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
 

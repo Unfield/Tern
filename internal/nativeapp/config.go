@@ -768,7 +768,7 @@ func (p Permission) Text(def string) string {
 // The reasons apps give when tern.json gives none.
 const (
 	defaultLocationReason = "The app shows your location when you ask for it."
-	defaultCameraReason   = "The app takes photos when you ask for it."
+	defaultCameraReason   = "The app uses the camera when you ask it to take a photo or scan a code."
 	// The microphone is opt-in: an <iframe allow="microphone"> page's
 	// getUserMedia (docs/native/web-views.md).
 	defaultMicrophoneReason = "The app records audio when you ask for it."

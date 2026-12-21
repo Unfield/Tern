@@ -91,7 +91,8 @@
   },
   "files": [
     "dist",
-    "!dist/**/*.test.*"
+    "!dist/**/*.test.*",
+    "!dist/**/testdata/**"
   ],
   "scripts": {
     "build": "svelte-package -i src -o dist",

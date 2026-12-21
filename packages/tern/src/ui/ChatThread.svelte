@@ -257,8 +257,8 @@
 		if (p) pickReturn = p.back;
 		picking = p;
 	}
-	// The bar's button is on the side away from the author, the add button on theirs.
-	const barAlign = (m: ChatMessage) => (mine(m) ? 'start' : 'end');
+	// The bar and its picker are at the bubble's outer side, as is the add button.
+	const barAlign = (m: ChatMessage) => (mine(m) ? 'end' : 'start');
 	const authorAlign = (m: ChatMessage) => (mine(m) ? 'end' : 'start');
 	const reacted = (m: ChatMessage, key: string) => !!m.reactions?.some((r) => r.key === key && r.mine);
 	const canReply = $derived(!!onsend || !!onreply);
@@ -346,7 +346,7 @@
 	// or as a sheet after a long press.
 	function pickFromMenu(m: ChatMessage, o: NonNullable<typeof open>) {
 		later(() => {
-			pick({ m, anchor: o.anchor, sheet: o.touch, align: 'start', back: o.back, from: 'menu' });
+			pick({ m, anchor: o.anchor, sheet: o.touch, align: barAlign(m), back: o.back, from: 'menu' });
 		});
 	}
 
@@ -470,8 +470,10 @@
 		onkeydown={(e) => {
 			if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') || inMenu(e.target)) return;
 			const m = messageOf(e.target);
-			const r = (e.target as HTMLElement).getBoundingClientRect();
-			if (m && contextAt(m, r.left + 8, r.bottom, false)) e.preventDefault();
+			// Under the message's bubble, at its outer edge: the right for mine.
+			const t = e.target as HTMLElement;
+			const r = (t.closest('[data-tern-chat]')?.querySelector('.bubble') ?? t).getBoundingClientRect();
+			if (m && contextAt(m, m && mine(m) ? r.right - 8 : r.left + 8, r.bottom, false)) e.preventDefault();
 		}}
 		onpointerdown={(e) => {
 			// iOS doesn't fire contextmenu on a long press.
@@ -567,43 +569,43 @@
 								{#if actions && !m.deleted}
 									<div class="tools">{@render actions(m)}</div>
 								{/if}
-							</div>
-							{#if !actions && !m.deleted}
-								{@const more = itemsFor(m, 'more')}
-								{#if (onreact && (quick.length || picker)) || canReply || more.length}
-									<div class="bar tern-size-sm" role="toolbar" aria-label={actionsLabel(m)} use:roving>
-										{#if onreact}
-											{#each quick as k (k)}
-												<button type="button" class="act emoji" aria-label={tb('tern.ui.chat.reactWith', { emoji: k })} aria-pressed={reacted(m, k)} onclick={() => onreact(m, k)}><span aria-hidden="true">{k}</span></button>
-											{/each}
-											{#if picker}
-												<button
-													type="button"
-													class="act"
-													data-tern-pick
-													aria-label={tb('tern.ui.chat.addReactionMore')}
-													title={tb('tern.ui.chat.addReactionMore')}
-													aria-haspopup="dialog"
-													aria-expanded={picking?.m.id === m.id && picking.from === 'bar'}
-													onclick={(e) => pick(picking?.m.id === m.id ? null : { m, anchor: e.currentTarget, sheet: false, align: barAlign(m), back: e.currentTarget, from: 'bar' })}
-												>
-													{@render smileIcon()}
+								{#if !actions && !m.deleted}
+									{@const more = itemsFor(m, 'more')}
+									{#if (onreact && (quick.length || picker)) || canReply || more.length}
+										<div class="bar tern-size-sm" role="toolbar" aria-label={actionsLabel(m)} use:roving>
+											{#if onreact}
+												{#each quick as k (k)}
+													<button type="button" class="act emoji" aria-label={tb('tern.ui.chat.reactWith', { emoji: k })} aria-pressed={reacted(m, k)} onclick={() => onreact(m, k)}><span aria-hidden="true">{k}</span></button>
+												{/each}
+												{#if picker}
+													<button
+														type="button"
+														class="act"
+														data-tern-pick
+														aria-label={tb('tern.ui.chat.addReactionMore')}
+														title={tb('tern.ui.chat.addReactionMore')}
+														aria-haspopup="dialog"
+														aria-expanded={picking?.m.id === m.id && picking.from === 'bar'}
+														onclick={(e) => pick(picking?.m.id === m.id ? null : { m, anchor: e.currentTarget, sheet: false, align: barAlign(m), back: e.currentTarget, from: 'bar' })}
+													>
+														{@render smileIcon()}
+													</button>
+												{/if}
+											{/if}
+											{#if canReply}
+												<button type="button" class="act" aria-label={tb('tern.ui.chat.reply')} title={tb('tern.ui.chat.reply')} onclick={() => reply(m)}>
+													<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.5 7.5l4 4" /><path d="M2.5 7.5h6.5a4.5 4.5 0 0 1 4.5 4.5v.5" /></svg>
 												</button>
 											{/if}
-										{/if}
-										{#if canReply}
-											<button type="button" class="act" aria-label={tb('tern.ui.chat.reply')} title={tb('tern.ui.chat.reply')} onclick={() => reply(m)}>
-												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5 2.5 7.5l4 4" /><path d="M2.5 7.5h6.5a4.5 4.5 0 0 1 4.5 4.5v.5" /></svg>
-											</button>
-										{/if}
-										{#if more.length}
-											<Menu items={more} icon variant="ghost" label={tb('tern.ui.chat.moreActions')} align={it.own ? 'start' : 'end'}>
-												<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
-											</Menu>
-										{/if}
-									</div>
+											{#if more.length}
+												<Menu items={more} icon variant="ghost" label={tb('tern.ui.chat.moreActions')} align={it.own ? 'start' : 'end'}>
+													<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
+												</Menu>
+											{/if}
+										</div>
+									{/if}
 								{/if}
-							{/if}
+							</div>
 							{#if m.reactions?.length && !m.deleted}
 								<div class="reactions">
 									{#each m.reactions as r (r.key)}
@@ -732,7 +734,7 @@
 			id="{uid}-menu"
 			label={open?.kind === 'react' ? tb('tern.ui.chat.addReaction') : open ? actionsLabel(open.m) : ''}
 			anchor={open?.anchor ?? { x: 0, y: 0 }}
-			align={open?.kind === 'react' && open.m.author.id === me ? 'end' : 'start'}
+			align={open && mine(open.m) ? 'end' : 'start'}
 			inside={() => [open?.anchor instanceof Element ? open.anchor : null]}
 			onclose={(how) => {
 				const back = open?.back;
@@ -853,6 +855,7 @@
 		color: var(--tern-muted);
 	}
 	.line {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 0.25rem;
@@ -961,12 +964,13 @@
 			opacity: 1;
 		}
 	}
-	/* The action bar: at the message's top edge, on the side away from its
-	   author, while the message is hovered or has focus. */
+	/* The action bar: at the top edge of the message's bubble, on its outer
+	   side (the end for mine, the start for others'), while the message is
+	   hovered or has focus. */
 	.bar {
 		position: absolute;
 		top: 0;
-		inset-inline-end: 0.75rem;
+		inset-inline-start: 0.5rem;
 		z-index: 1;
 		display: flex;
 		gap: 1px;
@@ -975,14 +979,15 @@
 		border: 1px solid var(--tern-border);
 		border-radius: calc(var(--tern-radius-sm) + 3px);
 		box-shadow: var(--tern-shadow);
-		translate: 0 -45%;
+		/* Mostly above the bubble, so it covers little of its text. */
+		translate: 0 -80%;
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity var(--tern-duration);
 	}
 	.own .bar {
-		inset-inline-end: auto;
-		inset-inline-start: 0.75rem;
+		inset-inline-start: auto;
+		inset-inline-end: 0.5rem;
 	}
 	/* Also while its menu or picker is open. */
 	.message:hover .bar,

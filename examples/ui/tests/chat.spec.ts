@@ -226,7 +226,9 @@ test('others’ messages offer no Delete, unless canDelete allows them, and remo
 	await expect(page.getByRole('menuitem', { name: 'Unpin' })).toBeVisible();
 });
 
-test('hovering a message shows its action bar, at the top on the side away from the author', async ({ page }) => {
+test('hovering a message shows its action bar, at the top of its bubble on the bubble’s outer side', async ({ page }) => {
+	// Wide, so the rows are much wider than their bubbles.
+	await page.setViewportSize({ width: 1400, height: 900 });
 	await page.goto('/chat');
 	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
 	const tools = row.getByRole('toolbar', { name: ada });
@@ -245,21 +247,38 @@ test('hovering a message shows its action bar, at the top on the side away from 
 		'Reply',
 		'More actions'
 	]);
-	const r = (await row.boundingBox())!;
+	const bubble = (await row.locator('.bubble').boundingBox())!;
 	const b = (await tools.boundingBox())!;
-	// Ada's message is on the start side; the bar is at the end, across the row's top edge.
-	expect(b.x + b.width).toBeGreaterThan(r.x + r.width - 20);
-	expect(b.y).toBeLessThan(r.y);
-	expect(b.y + b.height).toBeGreaterThan(r.y);
-	// Mine are on the end side, and their bar at the start.
+	// Ada's message is on the start side; the bar starts at her bubble, across the top edge.
+	expect(Math.abs(b.x - bubble.x)).toBeLessThan(20);
+	expect(b.y).toBeLessThan(bubble.y);
+	expect(b.y + b.height).toBeGreaterThan(bubble.y);
+	expect(b.y + b.height).toBeLessThan(bubble.y + bubble.height / 2);
+	// Mine are on the end side, and their bar ends at my bubble, far from the row's start.
 	const own = await bar(page, mine);
 	const or = (await own.row.boundingBox())!;
+	const obubble = (await own.row.locator('.bubble').boundingBox())!;
 	const ob = (await own.bar.boundingBox())!;
-	expect(ob.x).toBeLessThan(or.x + 20);
+	expect(Math.abs(ob.x + ob.width - (obubble.x + obubble.width))).toBeLessThan(20);
+	expect(ob.x).toBeGreaterThan(or.x + 200);
 	// The bar's buttons are as small as a Menu's icon button in a small toolbar.
 	expect(Math.round(ob.height)).toBeLessThanOrEqual(36);
 	await page.mouse.move(0, 0);
 	await expect(tools).toHaveCSS('opacity', '0');
+});
+
+test('Shift+F10 on my message opens its context menu at my bubble’s end', async ({ page }) => {
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await page.goto('/chat');
+	const own = await bar(page, mine);
+	await own.bar.getByRole('button').first().focus();
+	await page.keyboard.press('Shift+F10');
+	const menu = page.getByRole('menu', { name: 'Actions for your message' });
+	await expect(menu).toBeVisible();
+	const m = (await menu.boundingBox())!;
+	const bubble = (await own.row.locator('.bubble').boundingBox())!;
+	expect(Math.abs(m.x + m.width - (bubble.x + bubble.width))).toBeLessThan(24);
+	await page.keyboard.press('Escape');
 });
 
 test('the action bar shows with focus, as one tab stop with arrow keys', async ({ page }) => {

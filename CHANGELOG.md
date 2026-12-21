@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `ChatThread`'s action bar sits on the top edge of the message's bubble, at the bubble's outer side: the end for your own messages, the start for others'. It was at the far other side of the row, so on a wide window it showed far from your own messages. The context menu from Shift+F10 or the menu key, and the picker from it, open at the same side of the bubble.
+
 ## [1.53.0] - 2026-12-21
 
 ### Added

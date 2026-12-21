@@ -24,9 +24,9 @@ Tern Native (experimental): runs the app's Svelte components as a native
 iOS or Android app. The app's settings are tern.json's "mobile" section.
 
 Commands:
-  dev      run the app in the dev host on the Simulator (or -device, or an
-           Android emulator or phone with -android), and reload it on
-           every save
+  dev      run the app in the dev host on the Simulator (or -device, an
+           Android emulator or phone with -android, or this Mac with
+           -mac), and reload it on every save
   build    build a release app for the Simulator, or for an iPhone with
            -device (an .app, and an .ipa for -device, in dist/ios), an
            APK with -android (dist/android), or a Mac app with -mac
@@ -40,7 +40,8 @@ Commands:
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
   test     build the app, install it on the Simulator (or an Android
-           emulator or phone with -android) and run tests/native/*.txt:
+           emulator or phone with -android, or run it on this Mac with
+           -mac) and run tests/native/*.txt:
            scripts of taps, typing and checks the host runs
 
 Run tern native <command> -h for its options. See https://tern.land/docs/native/cli.
@@ -89,6 +90,7 @@ func cmdNativeDev(args []string, stdout, stderr io.Writer) int {
 	fl.StringVar(&o.Server, "server", "", "the app's server, such as http://127.0.0.1:5173 (default: mobile.server, or tern dev's address)")
 	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead")
 	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
+	fl.BoolVar(&o.Mac, "mac", false, "run as a Mac app on this Mac instead (Mac Catalyst, experimental)")
 	fl.BoolVar(&o.RebuildHost, "rebuild-host", false, "build the dev host again")
 	fl.BoolVar(&o.BuildOnly, "build-host", false, "only build the dev host")
 	fl.BoolVar(&o.Verbose, "v", false, "show the tools' output")
@@ -370,6 +372,7 @@ func cmdNativeTest(args []string, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	var o nativeapp.TestOptions
 	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead of the Simulator")
+	fl.BoolVar(&o.Mac, "mac", false, "run as a Mac app on this Mac instead (Mac Catalyst, experimental)")
 	fl.StringVar(&o.Simulator, "sim", "", "the Simulator's name or UDID (default: the booted iPhone)")
 	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
 	fl.StringVar(&o.App, "app", "", "a built .app or .apk to test, not a store build (default: build one, as tern native build does)")

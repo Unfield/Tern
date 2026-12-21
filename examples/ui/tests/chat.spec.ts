@@ -586,3 +586,151 @@ test('only the bubble shows the action bar, not the empty side of the row, and t
 		await expect(tools).toHaveCSS('opacity', '0');
 	}
 });
+
+test.describe('composer size', () => {
+	test.use({ viewport: { width: 375, height: 740 } });
+
+	test('the composer is one line tall, grows with its text to about six lines, and its send button stays on the last line', async ({ page }) => {
+		await page.goto('/chat');
+		const field = note(page);
+		const composer = page.locator('.composer');
+		const send = composer.getByRole('button', { name: 'Send' });
+		await field.scrollIntoViewIfNeeded();
+		const one = (await field.boundingBox())!;
+		const button = (await send.boundingBox())!;
+		// As tall as the send button beside it.
+		expect(Math.round(one.height)).toBe(36);
+		expect(Math.round(button.height)).toBe(36);
+		expect(Math.round(button.y + button.height)).toBe(Math.round(one.y + one.height));
+		// The placeholder is one line, cut off with an ellipsis, and doesn't make the field taller.
+		const ph = composer.locator('.placeholder');
+		await expect(ph).toHaveText('Write a note: @ for people, # for channels, : for emoji');
+		const p = await ph.evaluate((el) => ({ h: el.getBoundingClientRect().height, cut: el.scrollWidth > el.clientWidth, overflow: getComputedStyle(el).textOverflow }));
+		expect(p.h).toBeLessThanOrEqual(22);
+		expect(p.cut).toBe(true);
+		expect(p.overflow).toBe('ellipsis');
+		await expect(field).toHaveAttribute('aria-placeholder', 'Write a note: @ for people, # for channels, : for emoji');
+
+		// It grows a line at a time, with the button on the last line.
+		await field.fill('One\ntwo\nthree');
+		await expect(ph).toHaveCount(0);
+		const three = (await field.boundingBox())!;
+		expect(Math.round(three.height)).toBe(36 + 2 * 21);
+		const b3 = (await send.boundingBox())!;
+		expect(Math.round(b3.y + b3.height)).toBe(Math.round(three.y + three.height));
+
+		// Up to about six lines (9rem), then it scrolls.
+		await field.fill(Array.from({ length: 12 }, (_, i) => `Line ${i + 1}`).join('\n'));
+		const tall = (await field.boundingBox())!;
+		expect(Math.round(tall.height)).toBe(144);
+		expect(await field.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+		const b12 = (await send.boundingBox())!;
+		expect(Math.round(b12.y + b12.height)).toBe(Math.round(tall.y + tall.height));
+
+		// Empty again: one line, and the placeholder is back.
+		await field.fill('');
+		await expect(ph).toBeVisible();
+		expect(Math.round((await field.boundingBox())!.height)).toBe(36);
+	});
+});
+
+// The last six messages of the gallery's thread are two minutes apart: a quick exchange.
+const exchange = ['Let’s talk about it at standup.', 'Agreed, that was the slow part.', 'This message was deleted.', 'I’ll keep an eye on the error rate.', 'Sounds good. Who is on call tonight?'];
+const rowOf = (page: Page, text: string) => thread(page).locator('[data-tern-chat]').filter({ hasText: text }).last();
+
+test('a quick exchange shows one time, under its last message; each message keeps its time for screen readers', async ({ page }) => {
+	await page.goto('/chat');
+	for (const text of exchange.slice(0, -1)) await expect(rowOf(page, text).locator('.meta')).toHaveCount(0);
+	const last = rowOf(page, exchange.at(-1)!);
+	await expect(last.locator('.meta time')).toHaveText(/^\d{1,2}:\d{2}/);
+	// Screen readers hear the author and time of each message, shown or not.
+	await expect(rowOf(page, 'Agreed, that was the slow part.').locator('.bubble')).toContainText(/Grace Hopper, \d{1,2}:\d{2}.*:/);
+	await expect(rowOf(page, 'I’ll keep an eye on the error rate.').locator('.bubble')).toContainText(/You, \d{1,2}:\d{2}.*:/);
+	// The avatar of a group's last message sits by the bubble when no time is under it.
+	const row = rowOf(page, 'Agreed, that was the slow part.');
+	const face = (await row.locator('.avatar').boundingBox())!;
+	const bubble = (await row.locator('.bubble').boundingBox())!;
+	expect(Math.abs(face.y + face.height - (bubble.y + bubble.height))).toBeLessThanOrEqual(1);
+});
+
+test('hovering a bubble shows its time beside it', async ({ page }) => {
+	await page.goto('/chat');
+	const row = rowOf(page, 'Agreed, that was the slow part.');
+	const when = row.locator('.when');
+	await expect(when).toHaveCSS('opacity', '0');
+	await row.locator('.bubble').hover();
+	await expect(when).toHaveCSS('opacity', '1');
+	await expect(when).toHaveText(/^\d{1,2}:\d{2}/);
+	// Beside the bubble, at its inner side, not over it.
+	const w = (await when.boundingBox())!;
+	const b = (await row.locator('.bubble').boundingBox())!;
+	expect(w.x).toBeGreaterThanOrEqual(b.x + b.width - 1);
+	// The row's own side: mine are at the end, so their time is before the bubble.
+	const mineRow = rowOf(page, 'I’ll keep an eye on the error rate.');
+	await mineRow.locator('.bubble').hover();
+	const mw = (await mineRow.locator('.when').boundingBox())!;
+	const mb = (await mineRow.locator('.bubble').boundingBox())!;
+	expect(mw.x + mw.width).toBeLessThanOrEqual(mb.x + 1);
+	await expect(mineRow.locator('.when')).toHaveCSS('opacity', '1');
+});
+
+test('times="group" and times="every" show more times', async ({ page }) => {
+	await page.goto('/chat?times=group');
+	// Each of the exchange's messages is a group of its own: each shows its time.
+	for (const text of exchange) await expect(rowOf(page, text).locator('.meta time')).toHaveCount(1);
+	await page.goto('/chat?times=every');
+	const rows = thread(page).locator('[data-tern-chat]');
+	await expect(rows.first()).toBeVisible();
+	expect(await rows.count()).toBe(await thread(page).locator('[data-tern-chat] .meta time').count());
+});
+
+test('a reaction chip is not cut off: it lies inside its row and below the bubble', async ({ page }) => {
+	await page.goto('/chat');
+	const row = rowOf(page, 'Sounds good. Who is on call tonight?');
+	const chip = row.getByRole('button', { name: /^👍/ });
+	const c = (await chip.boundingBox())!;
+	const r = (await row.boundingBox())!;
+	const b = (await row.locator('.bubble').boundingBox())!;
+	const list = (await thread(page).boundingBox())!;
+	expect(c.y).toBeGreaterThanOrEqual(r.y);
+	expect(c.y + c.height).toBeLessThanOrEqual(r.y + r.height);
+	expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
+	expect(c.y).toBeGreaterThanOrEqual(list.y);
+	// Its emoji fits in it, too.
+	const e = await chip.locator('span').first().evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const p = el.parentElement!.getBoundingClientRect();
+		return { top: r.top - p.top, bottom: p.bottom - r.bottom };
+	});
+	expect(e.top).toBeGreaterThanOrEqual(0);
+	expect(e.bottom).toBeGreaterThanOrEqual(0);
+});
+
+test.describe('touch: times and reactions', () => {
+	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
+
+	test('a tap on a bubble shows its time, and another hides it; no add-reaction button is drawn', async ({ page }) => {
+		await page.goto('/chat');
+		const row = rowOf(page, 'Agreed, that was the slow part.');
+		await row.scrollIntoViewIfNeeded();
+		await expect(row.locator('.meta')).toHaveCount(0);
+		await row.locator('.bubble .text').tap();
+		await expect(row.locator('.meta time')).toBeVisible();
+		await row.locator('.bubble .text').tap();
+		await expect(row.locator('.meta')).toHaveCount(0);
+		// The long-press menu adds reactions: the add button is kept for screen readers only.
+		const last = rowOf(page, 'Sounds good. Who is on call tonight?');
+		const add = last.getByRole('button', { name: 'Add a reaction', exact: true });
+		await expect(add).toHaveCount(1);
+		expect((await add.boundingBox())!.width).toBeLessThanOrEqual(1);
+		// No hover time on touch screens.
+		await expect(row.locator('.when')).toHaveCSS('opacity', '0');
+	});
+});
+
+test('a pointer keeps the add-reaction button by the reactions', async ({ page }) => {
+	await page.goto('/chat');
+	const add = rowOf(page, 'Sounds good. Who is on call tonight?').getByRole('button', { name: 'Add a reaction', exact: true });
+	await expect(add).toBeVisible();
+	expect((await add.boundingBox())!.width).toBeGreaterThan(20);
+});

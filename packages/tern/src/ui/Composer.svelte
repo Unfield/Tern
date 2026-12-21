@@ -23,7 +23,7 @@
 		sending?: boolean;
 		/** 'send': Enter sends and Shift+Enter starts a line. 'newline': Enter starts a line and Ctrl or Cmd+Enter sends. */
 		enter?: EnterMode;
-		/** How tall the field grows before it scrolls. */
+		/** How tall the field grows before it scrolls: about six lines by default. */
 		maxHeight?: string;
 		/** Suggestions after characters such as @, # or :. */
 		triggers?: ComposerTrigger[];
@@ -62,7 +62,7 @@
 		disabled = false,
 		sending = false,
 		enter = 'send',
-		maxHeight = '10rem',
+		maxHeight = '9rem',
 		triggers = [],
 		onattach,
 		files = $bindable([]),
@@ -337,6 +337,7 @@
 		}
 	}
 
+	const shownPlaceholder = $derived(placeholder ?? tb('tern.ui.chat.placeholder'));
 	const hint = $derived(enter === 'send' ? tb('tern.ui.chat.hint') : tb('tern.ui.composer.hintNewline'));
 	const status = $derived(match && trigger && !searching ? tb('tern.ui.composer.suggestions', { n: results.length }) : '');
 </script>
@@ -344,6 +345,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (drops of files: the attach button does the same for the keyboard) -->
 <div
 	class="tern-composer {klass}"
+	class:native
 	class:over
 	class:disabled
 	ondragover={(e) => {
@@ -458,40 +460,45 @@
 		{/if}
 		{@render before?.()}
 		<div class="field">
-			<textarea
-				bind:this={field}
-				bind:value
-				id="{id}-field"
-				rows="1"
-				style:max-height={maxHeight}
-				aria-label={label ?? tb('tern.ui.chat.message')}
-				aria-describedby="{id}-hint{editing || replying ? ` ${id}-banner` : ''}"
-				aria-autocomplete={triggers.length ? 'list' : undefined}
-				aria-controls={triggers.length ? `${id}-list` : undefined}
-				aria-activedescendant={open && results.length ? `${id}-opt-${active}` : undefined}
-				placeholder={placeholder ?? tb('tern.ui.chat.placeholder')}
-				{disabled}
-				enterkeyhint={enter === 'send' ? 'send' : 'enter'}
-				oninput={(e) => {
-					oninput?.(e.currentTarget.value);
-					suggest();
-				}}
-				onclick={suggest}
-				onkeyup={(e) => {
-					if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') suggest();
-				}}
-				onblur={(e) => {
-					if (!(e.relatedTarget instanceof Node && list?.contains(e.relatedTarget))) close();
-				}}
-				{onkeydown}
-				onpaste={(e) => {
-					if (!onattach) return;
-					const list = filesOf(e.clipboardData);
-					if (!list.length) return;
-					e.preventDefault();
-					add(list);
-				}}
-			></textarea>
+			<!-- The placeholder is drawn over the field rather than by it: one line, cut off with an ellipsis, so it
+			     never makes the field taller, on the web and in Tern Native alike. -->
+			<span class="box">
+				<textarea
+					bind:this={field}
+					bind:value
+					id="{id}-field"
+					rows="1"
+					style:max-height={maxHeight}
+					aria-label={label ?? tb('tern.ui.chat.message')}
+					aria-describedby="{id}-hint{editing || replying ? ` ${id}-banner` : ''}"
+					aria-autocomplete={triggers.length ? 'list' : undefined}
+					aria-controls={triggers.length ? `${id}-list` : undefined}
+					aria-activedescendant={open && results.length ? `${id}-opt-${active}` : undefined}
+					aria-placeholder={shownPlaceholder || undefined}
+					{disabled}
+					enterkeyhint={enter === 'send' ? 'send' : 'enter'}
+					oninput={(e) => {
+						oninput?.(e.currentTarget.value);
+						suggest();
+					}}
+					onclick={suggest}
+					onkeyup={(e) => {
+						if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') suggest();
+					}}
+					onblur={(e) => {
+						if (!(e.relatedTarget instanceof Node && list?.contains(e.relatedTarget))) close();
+					}}
+					{onkeydown}
+					onpaste={(e) => {
+						if (!onattach) return;
+						const list = filesOf(e.clipboardData);
+						if (!list.length) return;
+						e.preventDefault();
+						add(list);
+					}}
+				></textarea>
+				{#if !value}<span class="placeholder" aria-hidden="true">{shownPlaceholder}</span>{/if}
+			</span>
 			<div bind:this={list} class="suggestions" class:open id="{id}-list" role="listbox" aria-label={tb('tern.ui.composer.list')} aria-busy={searching || undefined}>
 				{#if open && trigger}
 					{@const t = trigger}
@@ -548,18 +555,24 @@
 		align-items: flex-end;
 		gap: 0.5rem;
 	}
-	.field {
+	.field,
+	.box {
 		flex: 1;
 		min-width: 0;
 		display: flex;
 	}
+	.box {
+		position: relative;
+	}
+	/* One line of text in a field as tall as the buttons beside it: 36px
+	   less the border, less a line of 1.3125rem, halved. */
 	textarea {
 		flex: 1;
 		min-width: 0;
 		box-sizing: border-box;
 		min-height: 2.25rem;
 		margin: 0;
-		padding: 0.4375rem 0.875rem;
+		padding: 0.40625rem 0.875rem;
 		font: inherit;
 		font-size: 0.875rem;
 		line-height: 1.5;
@@ -573,9 +586,33 @@
 			border-color var(--tern-duration),
 			box-shadow var(--tern-duration);
 	}
-	textarea::placeholder {
+	.placeholder {
+		position: absolute;
+		top: calc(0.40625rem + 1px);
+		left: calc(0.875rem + 1px);
+		right: calc(0.875rem + 1px);
+		overflow: hidden;
+		font-size: 0.875rem;
+		line-height: 1.5;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		color: var(--tern-muted);
-		opacity: 1;
+		pointer-events: none;
+	}
+	/* UIKit's text view draws its lines at the font's own height, about 1.2
+	   times its size, whatever line-height says: the layout measures them so. */
+	.native textarea {
+		padding-block: calc((2.25rem - 2px - 0.875rem * 1.2) / 2);
+		line-height: 1.2;
+		/* The text view keeps its text inside its box past maxHeight. */
+		overflow: hidden;
+	}
+	.native .placeholder {
+		top: calc((2.25rem - 2px - 0.875rem * 1.2) / 2 + 1px);
+		line-height: 1.2;
+	}
+	.disabled .placeholder {
+		opacity: 0.6;
 	}
 	textarea:focus-visible,
 	textarea:focus {

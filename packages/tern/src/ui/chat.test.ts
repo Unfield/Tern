@@ -22,6 +22,10 @@ describe('chat', () => {
 			'5*FL'
 		]);
 	});
+	it('marks where the conversation pauses, whoever writes', () => {
+		const items = chatItems([msg(1, ada, at(16, 9, 0)), msg(2, bo, at(16, 9, 2)), msg(3, ada, at(16, 9, 4)), msg(4, bo, at(16, 9, 30)), msg(5, bo, at(17, 8, 0))], 'bo');
+		expect(items.flatMap((i) => (i.kind === 'message' && i.pause ? [i.message.id] : []))).toEqual([3, 4, 5]);
+	});
 	it('names today and yesterday', () => {
 		const now = at(17, 12, 0);
 		expect(relativeDay(localDay(now), now)).toBe('today');

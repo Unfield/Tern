@@ -41,10 +41,23 @@ export type ChatReaction = {
 /** How far a reader has read: up to and including message. */
 export type ChatRead = { author: ChatAuthor; message: ChatID };
 
-/** A row of a chat: a day's separator, or a message with its place in its group. */
+/**
+ * A row of a chat: a day's separator, or a message with its place in its
+ * group. pause marks the last message before the conversation pauses: the
+ * next message, of anyone, comes more than gap minutes later, on another
+ * day, or not yet.
+ */
 export type ChatItem =
 	| { kind: 'day'; key: string; day: string }
-	| { kind: 'message'; key: string; message: ChatMessage; own: boolean; first: boolean; last: boolean };
+	| { kind: 'message'; key: string; message: ChatMessage; own: boolean; first: boolean; last: boolean; pause: boolean };
+
+/**
+ * Which messages show their time under them: 'pause' the last before the
+ * conversation pauses for more than gap minutes (so a quick exchange shows
+ * one time), 'group' the last of each group of one author's messages,
+ * 'every' each one.
+ */
+export type ChatTimes = 'pause' | 'group' | 'every';
 
 /** The local calendar day of a time, "2026-12-17". */
 export function localDay(t: number): string {
@@ -64,7 +77,7 @@ export function relativeDay(day: string, now: number): 'today' | 'yesterday' | n
  * The rows of a chat: a separator before each new day, and messages
  * grouped while one author writes without a pause of more than gap
  * minutes. first and last mark a group's ends, where the name and the
- * time go.
+ * avatar go; pause marks where the conversation pauses.
  */
 export function chatItems(messages: ChatMessage[], me: ChatID | undefined, gap = 5): ChatItem[] {
 	const out: ChatItem[] = [];
@@ -79,14 +92,16 @@ export function chatItems(messages: ChatMessage[], me: ChatID | undefined, gap =
 			out.push({ kind: 'day', key: `day-${d}`, day: d });
 			prev = null;
 		}
-		const together = !!prev && prev.author === m.author.id && t - prev.t <= gap * 60_000;
+		const soon = !!prev && t - prev.t <= gap * 60_000;
+		const together = soon && prev!.author === m.author.id;
 		if (!together && open) open.last = true;
-		const item = { kind: 'message' as const, key: `m-${m.id}`, message: m, own: me !== undefined && m.author.id === me, first: !together, last: false };
+		if (!soon && open) open.pause = true;
+		const item = { kind: 'message' as const, key: `m-${m.id}`, message: m, own: me !== undefined && m.author.id === me, first: !together, last: false, pause: false };
 		out.push(item);
 		open = item;
 		prev = { author: m.author.id, t };
 	}
-	if (open) open.last = true;
+	if (open) open.last = open.pause = true;
 	return out;
 }
 

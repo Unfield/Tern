@@ -12,7 +12,7 @@
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
-	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
+	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend, type ChatTimes } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
@@ -40,8 +40,15 @@
 		 * focus, and on a tap on touch screens (a bottom sheet on phones). The name becomes a button that opens it.
 		 */
 		authorCard?: Snippet<[ChatAuthor, ChatMessage]>;
-		/** Minutes between messages of one author that start a new group. */
+		/** Minutes between messages of one author that start a new group, and of a pause in the conversation. */
 		gap?: number;
+		/**
+		 * Which messages show their time under them. 'pause' (default): the last before the conversation pauses for
+		 * more than gap minutes, so a quick exchange shows one time. 'group': the last of each author's group of
+		 * messages. 'every': every message. Any message's time shows on hover (a pointer) and on a tap (touch), and
+		 * screen readers hear each message's time.
+		 */
+		times?: ChatTimes;
 		locale?: string;
 		/** A 12-hour clock for the times; the locale's by default. */
 		hour12?: boolean;
@@ -119,6 +126,7 @@
 		message: messageSnippet,
 		authorCard,
 		gap = 5,
+		times = 'pause',
 		locale,
 		hour12,
 		reads,
@@ -168,6 +176,11 @@
 	let heard = $state<{ key: string; text: string }[]>([]);
 
 	const older = $derived(hasOlder ?? !!onloadolder);
+	// The message whose time a tap showed (touch screens).
+	let tapped = $state<ChatID | null>(null);
+	let pointer = '';
+	const timed = (it: { message: ChatMessage; last: boolean; pause: boolean }) =>
+		times === 'every' || (times === 'group' ? it.last : it.pause) || tapped === it.message.id || it.message.status === 'sending' || it.message.status === 'failed';
 	const timeOf = (m: ChatMessage) => {
 		const d = new Date(toTime(m.at));
 		return formatTime(d.getHours() * 60 + d.getMinutes(), locale, hour12);
@@ -459,8 +472,8 @@
 {/snippet}
 
 <div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard}>
-	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (screen readers hear each message's time) -->
 	<div
 		class="thread"
 		oncontextmenu={(e) => {
@@ -482,7 +495,16 @@
 			const r = (t.closest('[data-tern-chat]')?.querySelector('.bubble') ?? t).getBoundingClientRect();
 			if (m && contextAt(m, m && mine(m) ? r.right - 8 : r.left + 8, r.bottom, false)) e.preventDefault();
 		}}
+		onclick={(e) => {
+			// A tap on a bubble shows its time, or hides it again.
+			if (!(native || pointer === 'touch') || inMenu(e.target)) return;
+			const t = e.target as Element | null;
+			if (!t?.closest?.('.bubble') || t.closest('a, button, input, [role="button"]')) return;
+			const m = messageOf(t);
+			if (m) tapped = tapped === m.id ? null : m.id;
+		}}
 		onpointerdown={(e) => {
+			pointer = e.pointerType;
 			// iOS doesn't fire contextmenu on a long press.
 			if (e.pointerType !== 'touch' || inMenu(e.target)) return;
 			cancelPress();
@@ -544,11 +566,13 @@
 					{@const m = it.message}
 					{@const q = quoteOf(m, byId)}
 					{@const seen = readers.get(m.id)}
+					{@const showTime = timed(it)}
 					<div
 						class="item message"
 						class:own={it.own}
 						class:first={it.first}
 						class:last={it.last}
+						class:timed={showTime}
 						class:end={i === items.length - 1}
 						class:flash={flash === m.id}
 						data-tern-chat={String(m.id)}
@@ -593,6 +617,10 @@
 								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted}>
 									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited">({tb('tern.ui.chat.edited')})</span>{/if}
 								</div>
+								{#if !showTime}
+									<!-- Its time, beside the bubble while a pointer hovers it. -->
+									<span class="when" aria-hidden="true">{timeOf(m)}</span>
+								{/if}
 								{#if actions && !m.deleted}
 									<div class="tools">{@render actions(m)}</div>
 								{/if}
@@ -675,7 +703,7 @@
 									{/if}
 								</div>
 							{/if}
-							{#if it.last || m.status === 'sending' || m.status === 'failed'}
+							{#if showTime}
 								<span class="meta" aria-hidden={m.status === 'sending' || m.status === 'failed' ? undefined : 'true'}>
 									<time datetime={new Date(toTime(m.at)).toISOString()}>{timeOf(m)}</time>
 									{#if m.status === 'sending'}· {tb('tern.ui.chat.sending')}{:else if m.status === 'failed'}<span class="error">· {tb('tern.ui.chat.failed')}</span>{/if}
@@ -853,7 +881,7 @@
 		width: 1.75rem;
 		margin-bottom: 1.25rem;
 	}
-	.message:not(.last) .avatar {
+	.message:not(.timed) .avatar {
 		margin-bottom: 0;
 	}
 	.stack {
@@ -1154,6 +1182,12 @@
 		background: var(--tern-accent-soft);
 		border-color: var(--tern-accent);
 	}
+	/* The emoji's glyph is taller than its font size: a line box of 1 would
+	   cut its top where text is drawn in a box of the line's height (Tern
+	   Native's labels). */
+	.chip > span:first-child {
+		line-height: 1.3;
+	}
 	.chip .count {
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -1161,6 +1195,59 @@
 	.chip.add {
 		padding: 0 0.375rem;
 		color: var(--tern-muted);
+	}
+	/* A message's time beside its bubble, at the inner side, while a pointer
+	   hovers the bubble; under it when shown (see times). */
+	.when {
+		position: absolute;
+		top: 50%;
+		inset-inline-start: 100%;
+		padding-inline: 0.5rem;
+		font-size: 0.6875rem;
+		white-space: nowrap;
+		color: var(--tern-muted);
+		translate: 0 -50%;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--tern-duration);
+	}
+	.own .when {
+		inset-inline-start: auto;
+		inset-inline-end: 100%;
+	}
+	@media (hover: hover) {
+		.line:hover .when {
+			opacity: 1;
+		}
+	}
+	.touch .when {
+		display: none;
+	}
+	/* Touch screens add a reaction from the long-press menu: the add button
+	   stays for screen readers, and shows when a keyboard focuses it. */
+	@media (hover: none) {
+		.chip.add:not(:focus) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+			border: 0;
+		}
+	}
+	.touch .chip.add:not(:focus) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
 	}
 	.meta {
 		padding: 0 0.5rem;

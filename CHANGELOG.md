@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `ChatThread` takes `times`: which messages show their time under them. The default, `'pause'`, shows a time under the last message before the conversation pauses for more than `gap` minutes, so a quick back-and-forth shows one time instead of one per message; `'group'` keeps the old behaviour (one per author's group) and `'every'` shows each message's time. A message's time also shows beside its bubble while a pointer hovers it, and under it after a tap on a touch screen. Screen readers still hear every message's author and time.
+- `EmojiPicker` leaves out emoji the system can't draw in Tern Native too, where there is no canvas: it measures one emoji per Emoji version with the system's fonts, once. Before, newer emoji showed as "?" boxes on iPhones.
+
+### Changed
+
+- `Composer` is one line tall until the text needs more, as tall as its send button, and grows to about six lines (`maxHeight` is now `9rem`, was `10rem`) before it scrolls; the send button stays on the last line. The placeholder stays on one line and ends with "…" where it doesn't fit. It is drawn over the field and given to screen readers as `aria-placeholder`, so the textarea has no `placeholder` attribute any more. In Tern Native the field was three lines tall when its placeholder wrapped, and long text spilled out of it.
+- On touch screens, `ChatThread` no longer draws the add-reaction button next to a message's reactions: the long-press menu adds reactions. It stays for screen readers, and for a mouse or trackpad.
+- `EmojiPicker` leaves out its footer's preview of the hovered emoji on touch and narrow screens; the skin tones stay.
+
+### Fixed
+
+- `ChatThread`'s reaction chips leave room for the emoji's glyph above the text, so it isn't cut off at the top where text is drawn in a box of the line's height.
+
 ## [1.54.1] - 2026-12-21
 
 ### Added

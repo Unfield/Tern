@@ -202,5 +202,6 @@ Keep an eye on one dependency: Svelte's `experimental.customRenderer` option, wh
 - **Build servers.** Builds run on your Mac or your CI runner with credentials you hold. No hosted Mac for iOS builds.
 - **Store metadata and review.** Screenshots, descriptions and submitting for review stay in App Store Connect and the Play Console.
 - **Tablet layouts.** No layouts or navigation made for iPad and Android tablets.
+- **Mac apps.** `tern native build -mac` runs the iOS host on macOS with Mac Catalyst, as an experimental development build. Hover, a store build with notarization, the app's own menu bar and several windows come after 1.0; [Mac apps](macos.md) lists the gaps.
 - **Widgets, watch apps, CarPlay and Android Auto.**
 - **Offline form queues** (see [Data that survives a bad connection](#2-data-that-survives-a-bad-connection-done)).

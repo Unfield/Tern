@@ -12,6 +12,8 @@ The same Svelte code runs on iOS and Android: the compiled bundle, the layout, t
 
 Both need Node with `@ternkit/tern` installed and the app's Go toolchain. The full setup is in [Getting started](getting-started.md).
 
+The iOS host also runs on macOS with Mac Catalyst, as an experimental development build: see [Mac apps](macos.md).
+
 ## Supported versions
 
 | | Supported | Where it is set |

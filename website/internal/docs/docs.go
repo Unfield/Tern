@@ -185,6 +185,7 @@ func list() ([]*Page, error) {
 			{Source: "docs/native/ui.md", Slug: "native/ui", Title: "Tern UI on native", Section: "Building apps"},
 			{Source: "docs/native/accessibility.md", Slug: "native/accessibility", Title: "Accessibility", Section: "Building apps"},
 			{Source: "docs/native/platforms.md", Slug: "native/platforms", Title: "iOS and Android", Section: "Building apps", Summary: "Where the platforms differ, and native variants of components."},
+			{Source: "docs/native/macos.md", Slug: "native/macos", Title: "Mac apps", Section: "Building apps", Summary: "The iOS host on macOS with Mac Catalyst: what works, and the gaps."},
 			{Source: "docs/native/development.md", Slug: "native/development", Title: "Development", Section: "Shipping", Summary: "tern native dev: the app on a simulator or phone, reloaded on every save."},
 			{Source: "docs/native/release-builds.md", Slug: "native/release-builds", Title: "Release builds and signing", Section: "Shipping"},
 			{Source: "docs/native/app-stores.md", Slug: "native/app-stores", Title: "App stores", Section: "Shipping", Summary: "Store checks, the privacy manifest and uploads to TestFlight and Google Play."},

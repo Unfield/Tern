@@ -7,4 +7,6 @@ pnpm install
 go tool tern dev
 ```
 
+`src/locales` has an empty `en.json` and `de.json`: they turn on translations, so Tern's own texts are German on German pages (from the browser's language or the `locale` cookie). The Emoji picker page switches between the two.
+
 See [docs/ui.md](../../docs/ui.md).

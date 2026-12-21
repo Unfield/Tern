@@ -35,6 +35,7 @@ export { default as DateRangePicker } from './DateRangePicker.svelte';
 export { default as Dialog } from './Dialog.svelte';
 export { default as DonutChart } from './DonutChart.svelte';
 export { default as Drawer } from './Drawer.svelte';
+export { default as EmojiPicker } from './EmojiPicker.svelte';
 export { default as Empty } from './Empty.svelte';
 export { default as Field } from './Field.svelte';
 export { default as Form } from './Form.svelte';
@@ -170,6 +171,21 @@ export { normalizeHex, hexToHsv, hsvToHex, type HSV } from './color.js';
 export { moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type KanbanMove } from './kanban.js';
 export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend } from './chat.js';
 export { findTrigger, applyTrigger, type ComposerTrigger, type ComposerQuote, type ComposerSend, type EnterMode, type TriggerMatch } from './composer.js';
+export {
+	quickReactions,
+	emojiCategories,
+	loadEmojiData,
+	searchEmoji,
+	withSkinTone,
+	pushRecent,
+	type Emoji,
+	type EmojiCategory,
+	type EmojiData,
+	type EmojiPick,
+	type EmojiPickerOptions,
+	type ComposerEmoji,
+	type SkinTone
+} from './emoji.js';
 export { Heights } from './virtual.js';
 export { orderBetween, evenOrders, moveOrder, reorder, type SortableKey, type SortableMove } from './sortable.js';
 export type { CalendarEvent } from './events.js';

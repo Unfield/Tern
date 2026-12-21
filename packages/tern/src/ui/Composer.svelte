@@ -2,9 +2,11 @@
 	import { tick, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native } from '../device/index.js';
+	import { pickerOf } from './emoji.js';
 	import { applyTrigger, filesOf, findTrigger, sends, type ComposerQuote, type ComposerSend, type ComposerTrigger, type EnterMode, type TriggerMatch } from './composer.js';
 	import { formatBytes } from './FileUpload.svelte';
 	import Spinner from './Spinner.svelte';
+	import type { ComposerEmoji } from './emoji.js';
 
 	type Props = {
 		/** The text; bind it to keep a draft. */
@@ -39,6 +41,12 @@
 		editing?: ComposerQuote | null;
 		/** Called when the reply or edit is cancelled. */
 		oncancel?: (mode: 'reply' | 'edit') => void;
+		/**
+		 * Shows an emoji button that opens this picker and inserts the pick at the caret: emoji={EmojiPicker}, or
+		 * { picker: EmojiPicker, skinTones: true } to set its props. Passed in rather than imported here, so apps
+		 * without it don't load it; its data loads when it first opens.
+		 */
+		emoji?: ComposerEmoji;
 		/** Controls before the field, such as an emoji button. */
 		before?: Snippet;
 		/** Controls between the field and the send button. */
@@ -63,6 +71,7 @@
 		replying = $bindable(null),
 		editing = $bindable(null),
 		oncancel,
+		emoji,
 		before,
 		after,
 		class: klass = ''
@@ -118,6 +127,11 @@
 			grow();
 		});
 	}
+
+	// The emoji picker, shown while it's open.
+	let emojiButton = $state<HTMLButtonElement>();
+	let emojiOpen = $state(false);
+	const picker = $derived(pickerOf(emoji));
 
 	// Suggestions.
 	let match = $state<TriggerMatch | null>(null);
@@ -413,6 +427,35 @@
 				/>
 			</span>
 		{/if}
+		{#if picker}
+			<button
+				bind:this={emojiButton}
+				type="button"
+				class="emoji"
+				aria-label={tb('tern.ui.emoji.open')}
+				title={tb('tern.ui.emoji.open')}
+				aria-haspopup="dialog"
+				aria-expanded={emojiOpen}
+				{disabled}
+				onclick={() => (emojiOpen = !emojiOpen)}
+			>
+				<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6" /><path d="M5.6 9.6c1.2 1.3 3.6 1.3 4.8 0M6 6.4h0M10 6.4h0" /></svg>
+			</button>
+			{#if emojiOpen && emojiButton}
+				{@const Picker = picker.component}
+				<Picker
+					{...picker.props}
+					anchor={emojiButton}
+					bind:open={emojiOpen}
+					side="top"
+					onpick={(e, pick) => {
+						insert(e);
+						oninput?.(value);
+						picker.props.onpick?.(e, pick);
+					}}
+				/>
+			{/if}
+		{/if}
 		{@render before?.()}
 		<div class="field">
 			<textarea
@@ -545,7 +588,8 @@
 		cursor: not-allowed;
 	}
 	.send,
-	.attach {
+	.attach,
+	.emoji {
 		position: relative;
 		flex: none;
 		display: grid;
@@ -574,9 +618,26 @@
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
 	}
-	.attach {
+	.attach,
+	.emoji {
 		color: var(--tern-muted);
 		background: transparent;
+	}
+	.emoji {
+		cursor: pointer;
+	}
+	.emoji:hover:not(:disabled),
+	.emoji[aria-expanded='true'] {
+		color: var(--tern-fg);
+		background: var(--tern-surface-2);
+	}
+	.emoji:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.emoji:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
 	}
 	.attach:hover:not(.off) {
 		color: var(--tern-fg);

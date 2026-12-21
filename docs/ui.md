@@ -82,6 +82,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `SortableList` | a labelled list whose rows you reorder. Each row has a handle, a button named with the row and its place ("Move Design, position 2 of 5"): Space or Enter picks the row up, the arrow keys, Home and End move it, Space or Enter drops it and Escape puts it back, each step announced. A mouse drags a row from anywhere once it moves a few pixels, so a click still reaches the row's links and buttons, and the drop clicks nothing. On a touch screen the handle drags at once; elsewhere a row is held and then moved, so a swipe still scrolls. A row wrapped in `ContextMenu` opens its menu on a long press that doesn't move; moving after the hold drags the row and closes the menu. Dragging near the edge of the scrolling container or the window scrolls it. The list never reorders `items`: it shows the move while dragging and calls `onreorder` on the drop |
 | `ChatThread` | a thread of messages on a `VirtualList` of measured rows, so a conversation of thousands stays fast: day separators, consecutive messages of an author grouped under one name and time, your own on the other side, sending and failed states, replies with a quote that jumps to the original and highlights it, reactions as toggle buttons (`aria-pressed`, "👍, 2 reactions"), read markers ("Read by Ada, Grace"), edited and deleted messages, and who is typing. Each message has an actions menu (Reply, React, Edit, Delete, from the callbacks you pass, or your own). It keeps to the newest message unless the reader scrolled up; then a "2 new messages" button jumps down. Scrolling up calls `onloadolder` and keeps the message in view where it was. New messages from others are read out by a polite log of their own, so scrolling never reads the thread aloud. With `onsend`, a `Composer`. It takes plain props: feed it from a `socket()` or `stream()` (see [Realtime](guide.md#realtime)) |
 | `Composer` | a message field that grows with its text: Enter sends and Shift+Enter adds a line (or `enter="newline"`: Ctrl or Cmd+Enter sends), and a rejected promise puts the text and files back. `triggers` suggest after characters such as `@`, `#` or `:`; the field keeps focus and points at the active suggestion with `aria-activedescendant`, arrow keys move, Enter or Tab inserts, Escape closes, and the count is announced. With `onattach`, files come from the attach button, a drop or a paste and show as removable chips. `replying` and `editing` show a banner that Escape or × cancels; editing fills the field and send becomes Save, and the draft comes back after |
+| `EmojiPicker` | a search box ("Search emoji"), category tabs (`tablist`: arrow keys, Home and End) and a `grid` of emoji buttons named by their localized names, with one tab stop each: arrow keys move in the grid, Home and End go to the row's ends, Page Up and Down jump four rows, Enter or Space picks, and typing in the grid searches. Down in the search box enters the grid, Enter there picks the first match, and Escape clears the search, then closes the popover or sheet and gives focus back. The number of matches is announced. The skin tones are a `radiogroup`. Names and search follow the page's locale (German or English), and English words always match |
 | `NotificationInbox` | notifications grouped by day, unread ones marked and counted, each with a "Mark as read" button, a "Mark all as read" button and `Empty` when there are none. `variant="popover"` is a bell whose name says how many are unread ("Notifications, 2 unread"), opening the list in a `Popover`; `inline` shows the list in the page |
 | `EventCalendar` | events in a month, week or day view (`views`), with Today and previous and next buttons and the period as a heading that is announced as it changes. In the month view, events over several days span them as bars and "+3 more" opens the day; the days are buttons with arrow keys, Home, End and Page keys. The week and day views place events on a grid of 15 minutes, at least half an hour tall so they can be tapped, overlapping ones side by side (or, where that would make them narrower than a finger, overlapping with each one indented a little), with an all-day lane and a line at the time now; their half hours are buttons with a roving tabindex. An event's name is its title followed by when it is. `onevent` gets a clicked event, `onslot` an empty day or half hour |
 | `SwipeRow` | a list row with actions behind it: swiping toward the end reveals `leading`, toward the start `trailing`; a full swipe runs the first one. It isn't gesture-only: the row's menu has every action, and Escape closes revealed actions. Natively the platform's swipe actions draw them, with icons |
@@ -180,6 +181,69 @@ A message can carry `replyTo` (an id, or `{ id, author, text }` for one that isn
 ```
 
 Tables use `<table class="tern-table">`, and `.tern-sr-only` hides text visually while keeping it for screen readers.
+
+### Emoji picker
+
+`EmojiPicker` shows the system's emoji as text, no images. Names and search are in German on German pages (`de`, `de-AT`, …) and in English elsewhere; English words, shortcodes such as `:+1:` and emoticons such as `:D` match everywhere, and so does `fröhlich` for `frohlich`. It has a "Recently used" tab and category tabs, and leaves out emoji newer than the system's font can draw.
+
+The data loads when a picker first opens, or when an embedded one scrolls into view, as chunks of their own: 57 kB gzipped, plus 36 kB of German names on German pages. The picker's own code is about 7 kB gzipped, and only in apps that import it. It comes from [emojibase-data](https://github.com/milesj/emojibase) 18.0.0 (MIT; the license is in `@ternkit/tern/dist/ui/emojibase/LICENSE`), trimmed to the English and German names, tags and shortcodes by `packages/tern/scripts/emoji-data.mjs`.
+
+```svelte
+<script lang="ts">
+	import { Button, EmojiPicker } from '@ternkit/tern/ui';
+	let status = $state('');
+</script>
+
+<!-- Part of the page -->
+<EmojiPicker label="Status emoji" onpick={(emoji) => (status = emoji)} />
+
+<!-- A popover next to its button; a bottom sheet on phones -->
+<EmojiPicker skinTones onpick={(emoji) => (status = emoji)}>
+	{#snippet trigger(props)}<Button variant="secondary" {...props}>Set status</Button>{/snippet}
+</EmojiPicker>
+```
+
+- **Where it opens:** with `trigger`, it is a popover next to the button on wide screens and a bottom sheet on screens up to 40rem wide; `sheet={true}` always uses the sheet, `sheet={false}` never. Without a trigger, `anchor` (an element, or a point) and `bind:open` open it next to anything, such as a context menu's target. With neither, it is part of the page.
+- **Picking:** `onpick(emoji, { name, tone, entry })` gets the emoji in the chosen skin tone. A popover or sheet closes after a pick (`closeOnPick={false}` keeps it open) and focus goes back to what opened it.
+- **Recents and skin tone:** kept in localStorage (`tern.emoji.recent`, `tern.emoji.tone`) and shared by the pickers on the page. To store them yourself, such as in the user's profile, bind them: `bind:recent={user.emoji}` and `bind:skinTone={user.tone}`, or pass them with `onrecent` and `onskintone`. `storage={false}` keeps them for the page only. Recents hold emoji without skin tones and show them in the current one; `recentLimit` (24) caps them.
+- **Skin tones:** `skinTones` shows the choice: default, then light to dark. Emoji without tones stay as they are.
+- **Quick reactions:** `quickReactions` is 👍 ❤️ 😂 🎉 😮 🙏, for a row of buttons or a menu.
+
+`Composer` and `ChatThread` take the picker as `emoji={EmojiPicker}`, or `emoji={{ picker: EmojiPicker, skinTones: true }}` with its props. The composer gets an emoji button that inserts at the caret; the thread's add-reaction button opens the picker, a message's React menu gets "More reactions…", and its composer gets the button. They take the component rather than importing it, so an app that doesn't pass it doesn't load it:
+
+```svelte
+<script lang="ts">
+	import { ChatThread, EmojiPicker } from '@ternkit/tern/ui';
+</script>
+
+<ChatThread {messages} me={me.id} onsend={send} onreact={(m, key) => toggle(m.id, key)} emoji={EmojiPicker} />
+```
+
+In a `ContextMenu`, open it from an item with `anchor` set to the menu's target:
+
+```svelte
+<script lang="ts">
+	import { ContextMenu, EmojiPicker, quickReactions, type MenuItem } from '@ternkit/tern/ui';
+	let target = $state<HTMLElement>();
+	let picking = $state(false);
+	const items: MenuItem[] = [
+		{
+			label: 'React',
+			items: [
+				...quickReactions.map((k) => ({ label: k, onselect: () => react(k) })),
+				{ separator: true },
+				// After the menu has closed and given focus back.
+				{ label: 'More reactions…', onselect: () => setTimeout(() => (picking = true)) }
+			]
+		}
+	];
+</script>
+
+<ContextMenu label="Message actions" {items}><div bind:this={target} tabindex="-1">…</div></ContextMenu>
+{#if target}<EmojiPicker anchor={target} bind:open={picking} onpick={react} />{/if}
+```
+
+`searchEmoji(data, query)` and `loadEmojiData(locale)` search the same data for UI of your own, such as a `:` trigger in a `Composer`.
 
 ### Sortable lists
 
@@ -468,7 +532,7 @@ VoiceOver and TalkBack read the components from the same ARIA as on the web: rol
 
 ### What works natively
 
-Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 2.
+Each component was checked in the gallery: on the iOS Simulator and the Android emulator for the pages shown in the screenshots and the More pages (Layout, Data, Developer tools, Dashboards, Inspect, Account), and for every page by `examples/ui`'s headless test (`TestNative`), which opens each one through both engines without a script error. The nine components added later (`TimePicker`, `ColorPicker`, `Rating`, `Kanban`, `ChatThread`, `NotificationInbox`, `EventCalendar`, `SwipeRow`, `PullToRefresh`) were checked on the Inputs, Time and Apps pages. **Works**: 111. **Works with gaps**: 17. **Broken**: 0. **Web-only**: 2. **Not checked**: 3.
 
 | Component | Natively | Notes |
 |---|---|---|
@@ -511,5 +575,6 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |
 | `Tooltip`, `HoverCard` | Web-only | open on hover |
 | `Admin` | Not checked | not in the gallery |
+| `EmojiPicker` | Not checked | `TestNative` opens its page in both engines; not yet tried on a simulator or emulator |
 
 Native layout has CSS grid (see [Tern Native: styling and layout](native/styling.md)): `Timeline` and `TraceWaterfall`, which need grid columns, work since it does. Screenshots: `examples/ui/screenshots/native-grid-*.png`.

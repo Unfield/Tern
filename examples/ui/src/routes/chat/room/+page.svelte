@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
+	import { Alert } from '@ternkit/tern/ui';
 
 	// A chat room as a chat app shows it: the messages fill the screen and
 	// the composer sits at the bottom, right on top of the keyboard while
@@ -23,7 +24,9 @@
 		{ id: 0, text: 'Message 1', own: false },
 		// A long link wraps inside its bubble (overflow-wrap: anywhere).
 		{ id: 1, text: 'https://grafana.example.com/d/checkout-latency/checkout-p99-by-region?orgId=1&from=now-24h', own: true },
-		...Array.from({ length: 22 }, (_, i) => ({ id: i + 2, text: `Message ${i + 2}`, own: i % 3 === 2 }))
+		// So does a long word without hyphens.
+		{ id: 2, text: 'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenherstellungsunternehmensverwaltungsgebäude – nur damit wir sehen …', own: false },
+		...Array.from({ length: 22 }, (_, i) => ({ id: i + 3, text: `Message ${i + 2}`, own: i % 3 === 2 }))
 	]);
 
 	function send(e: SubmitEvent) {
@@ -52,6 +55,9 @@
 		</div>
 	</header>
 	{#if status}<p class="status" role="status">{status}</p>{/if}
+	<div class="notice">
+		<Alert tone="danger" title="No preview">Invalid URL: http://127.0.0.1:8448http://127.0.0.1:8448/_matrix/media/v3/preview_url</Alert>
+	</div>
 	<ol class="messages" aria-label="Messages">
 		{#each messages as m (m.id)}
 			<li class:own={m.own}><span>{m.text}</span><time>21:{String(m.id + 10).padStart(2, '0')}</time></li>
@@ -133,6 +139,9 @@
 		border-radius: 1rem;
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border);
+	}
+	.notice {
+		padding: 0.5rem 1rem 0;
 	}
 	.messages li.own {
 		align-self: flex-end;

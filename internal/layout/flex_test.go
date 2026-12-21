@@ -1,6 +1,9 @@
 package layout
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestFlexBasisOverHeight: in a column, flex: 1 (a flex-basis of 0)
 // sizes an item on the main axis, not its height (keel Chat's thread:
@@ -237,5 +240,43 @@ func TestFlexItemBreaksAnywhere(t *testing.T) {
 		`<div id="c"><div id="i"><span id="n">`+text+`</span></div></div>`)
 	if f["i"].W <= 300 {
 		t.Errorf("overflow-wrap: normal inside: %v wide", f["i"].W)
+	}
+}
+
+// TestLongWordBreaks: a long word without spaces or hyphens (German has
+// them) breaks between letters to fit, as overflow-wrap: anywhere and
+// break-word do in a browser, and a chat bubble's column with anywhere
+// stays inside its row. Grapheme clusters stay whole.
+func TestLongWordBreaks(t *testing.T) {
+	const word = `Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenherstellungsunternehmensverwaltungsgebäude`
+	_, f := layPos(t, `#c{display:flex;width:300px} #s{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:85%} #b{min-width:0;padding:7px 12px;overflow-wrap:anywhere} #t{white-space:pre-wrap}`,
+		`<div id="c"><div id="s"><div id="b"><span id="t">`+word+` – nur damit wir sehen …</span></div></div></div>`)
+	b := f["b"]
+	if b.X < 0 || b.W > 255+eps || b.Extent[2] > b.W+eps {
+		t.Fatalf("bubble at %v, %v wide, extent %v: wider than 85%% of 300", b.X, b.W, b.Extent)
+	}
+	var lines []string
+	for _, k := range b.Kids {
+		if d := k.Draw; d != nil {
+			if d.X+d.W > b.W-12+eps {
+				t.Errorf("line %q runs out of the bubble: %v + %v", d.Text, d.X, d.W)
+			}
+			lines = append(lines, d.Text)
+		}
+	}
+	if len(lines) < 4 || !strings.HasPrefix(strings.Join(lines, ""), word) {
+		t.Errorf("lines %q", lines)
+	}
+
+	// In a block of a definite width, break-word breaks it too.
+	_, f = layPos(t, `#b{width:200px;overflow-wrap:break-word}`, `<div id="b">`+word+`</div>`)
+	if f["b"].Extent[2] > 200+eps {
+		t.Errorf("break-word: extent %v", f["b"].Extent)
+	}
+
+	for s, want := range map[string]string{"äb": "ä", "a\u0308b": "a\u0308", "👍🏽x": "👍🏽", "👩\u200d💻x": "👩\u200d💻", "🇩🇪🇫🇷": "🇩🇪", "❤️x": "❤️"} {
+		if got := cluster(s); got != want {
+			t.Errorf("cluster(%q) = %q, want %q", s, got, want)
+		}
 	}
 }

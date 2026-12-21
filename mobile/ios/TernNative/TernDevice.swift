@@ -407,7 +407,13 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         guard let top = presenter() else { return fail(id, "InvalidStateError", "Nothing to show it on") }
         let url = URL(fileURLWithPath: path)
         let g = generation
-        if QLPreviewController.canPreview(url as NSURL) {
+        #if targetEnvironment(macCatalyst)
+        // Mac Catalyst has no canPreview: Quick Look shows what it can.
+        let previews = true
+        #else
+        let previews = QLPreviewController.canPreview(url as NSURL)
+        #endif
+        if previews {
             let p = Preview(url) { [weak self] in
                 self?.preview = nil
                 self?.answer(id, ["value": NSNull()], generation: g)

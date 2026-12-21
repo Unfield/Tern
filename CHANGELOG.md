@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Tern Native on iOS: a pushed screen's viewport was a large title's height (52 points) too short, which left an empty strip under elements fixed at the bottom of the screen and the same gap between a composer at the bottom and the keyboard. A stack's only screen without a bar no longer loses that height either.
 - Tern Native: `overflow-wrap: anywhere` and `word-break: break-all` or `break-word` make a long word as narrow as a letter for sizing, as in a browser. A chat bubble with a long link no longer widened its row past the screen, which cut it off (on the left for one's own messages) and let the list scroll sideways.
+- Tern Native: a word broken between letters to fit its line keeps accented letters, flags and emoji with skin tones or joiners whole.
+- `Alert` in `@ternkit/tern/ui` breaks a long URL or word in its text (`overflow-wrap: anywhere`) instead of letting it run out of the box.
 - Tern Native on iOS 26 and later: a file input's menu showed as a box in the middle of the screen; it now opens from the input's button.
 
 ## [1.54.1] - 2026-12-21

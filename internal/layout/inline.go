@@ -364,13 +364,15 @@ func (l *layouter) splitOverflow(ps []piece, i, j int, room float64, cur *line, 
 		}
 		f := l.face(q.st)
 		fit, w := 0, 0.0
-		for idx, r := range q.text {
-			rw := l.d.Fonts.width(f, q.st.fontSize, string(r)) + q.st.letterSpacing
+		for rest := q.text; rest != ""; {
+			g := cluster(rest)
+			rw := l.d.Fonts.width(f, q.st.fontSize, g) + q.st.letterSpacing*float64(utf8.RuneCountInString(g))
 			if *total+w+rw > room+eps && (fit > 0 || *total > 0) {
 				break
 			}
 			w += rw
-			fit = idx + utf8.RuneLen(r)
+			fit += len(g)
+			rest = rest[len(g):]
 		}
 		if fit == 0 {
 			return k
@@ -810,4 +812,26 @@ func decorationLine(t Item) Item {
 		y = t.Y - t.Size*f.CapHeight*0.45 - thick/2
 	}
 	return Item{Kind: IRect, X: t.X, Y: y, W: t.W, H: thick, Color: t.Color}
+}
+
+// cluster returns the first grapheme cluster of s, near enough for
+// breaking a word between letters: a character with the combining marks,
+// variation selectors, skin tones and zero-width-joined characters that
+// follow it (an accent, a flag, a family emoji stay whole).
+func cluster(s string) string {
+	_, n := utf8.DecodeRuneInString(s)
+	for n < len(s) {
+		r, size := utf8.DecodeRuneInString(s[n:])
+		prev, _ := utf8.DecodeLastRuneInString(s[:n])
+		switch {
+		case prev == 0x200D, // after a zero-width joiner
+			r == 0x200D, unicode.Is(unicode.Mn, r), unicode.Is(unicode.Me, r), unicode.Is(unicode.Mc, r),
+			r >= 0xFE00 && r <= 0xFE0F, r >= 0x1F3FB && r <= 0x1F3FF, r >= 0xE0020 && r <= 0xE007F,
+			r >= 0x1F1E6 && r <= 0x1F1FF && prev >= 0x1F1E6 && prev <= 0x1F1FF && utf8.RuneCountInString(s[:n])%2 == 1:
+			n += size
+		default:
+			return s[:n]
+		}
+	}
+	return s
 }

@@ -1,6 +1,9 @@
 package layout
 
-import "math"
+import (
+	"math"
+	"unicode/utf8"
+)
 
 // intrinsic returns a box's min-content and max-content widths: the
 // narrowest it can be without overflowing, and its width without line
@@ -144,8 +147,10 @@ func (st *style) clampIntrinsic(w float64) float64 {
 func (l *layouter) widestLetter(p piece) float64 {
 	f := l.face(p.st)
 	var w float64
-	for _, r := range p.text {
-		w = math.Max(w, l.d.Fonts.width(f, p.st.fontSize, string(r))+p.st.letterSpacing)
+	for rest := p.text; rest != ""; {
+		g := cluster(rest)
+		w = math.Max(w, l.d.Fonts.width(f, p.st.fontSize, g)+p.st.letterSpacing*float64(utf8.RuneCountInString(g)))
+		rest = rest[len(g):]
 	}
 	return w
 }

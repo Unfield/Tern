@@ -474,14 +474,52 @@ public final class TernTextArea: UITextView, TernView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    var padding: UIEdgeInsets {
-        get { textContainerInset }
-        set {
-            if textContainerInset != newValue { textContainerInset = newValue }
+    /// The CSS padding; textContainerInset adds half the line height's
+    /// extra space above the first line, as CSS centers text in its line.
+    var padding = UIEdgeInsets.zero {
+        didSet { fitLines() }
+    }
+
+    /// lineHeight is CSS line-height (0: the font's): lines are drawn
+    /// that far apart, as layout measured them.
+    var lineHeight: CGFloat = 0 {
+        didSet { fitLines() }
+    }
+
+    private var lineStyle: NSParagraphStyle?
+
+    func fitLines() {
+        let f = font ?? .systemFont(ofSize: 16)
+        let extra = max(0, lineHeight - f.lineHeight)
+        var inset = padding
+        inset.top += extra / 2
+        inset.bottom = max(0, inset.bottom - extra / 2)
+        if textContainerInset != inset { textContainerInset = inset }
+        var style: NSParagraphStyle?
+        if extra > 0 {
+            let p = NSMutableParagraphStyle()
+            p.lineSpacing = extra
+            style = p
         }
+        if style != lineStyle {
+            lineStyle = style
+            var typing = typingAttributes
+            typing[.paragraphStyle] = style
+            typingAttributes = typing
+        }
+        // The text's lines too, also a text Go just set.
+        guard markedTextRange == nil, textStorage.length > 0,
+              textStorage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle != style
+        else { return }
+        let all = NSRange(location: 0, length: textStorage.length), sel = selectedRange
+        textStorage.removeAttribute(.paragraphStyle, range: all)
+        if let style { textStorage.addAttribute(.paragraphStyle, value: style, range: all) }
+        selectedRange = sel
     }
 
     func updateHint() {
+        // Shown while the text is empty, focused or not, as a text
+        // field's placeholder is.
         hint.isHidden = !text.isEmpty
         hint.font = font
         let r = bounds.inset(by: textContainerInset)

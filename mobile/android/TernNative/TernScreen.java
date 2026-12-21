@@ -247,10 +247,11 @@ public final class TernScreen extends FrameLayout {
     }
 
     /** ordered returns the screen's views of a kind, top to bottom. */
-    public List<View> ordered(String kind) {
+    public List<View> ordered(String... kinds) {
         List<View> out = new ArrayList<>();
+        List<String> want = java.util.Arrays.asList(kinds);
         for (View v : views.values()) {
-            if (v instanceof TernView && ((TernView) v).kind().equals(kind)) out.add(v);
+            if (v instanceof TernView && want.contains(((TernView) v).kind())) out.add(v);
         }
         final Map<View, int[]> at = new HashMap<>();
         for (View v : out) {
@@ -1043,6 +1044,7 @@ public final class TernScreen extends FrameLayout {
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(a.label())) a.setHint(hint);
             pad(a, s);
+            lineHeight(a, s);
             String value = s.s == null ? "" : s.s;
             if (!value.equals(a.getText().toString()) && !composing(a)) {
                 int at = Math.min(a.getSelectionEnd(), value.length());
@@ -1258,6 +1260,20 @@ public final class TernScreen extends FrameLayout {
     }
 
     private static int nodeOf(View v) { return v instanceof TernView ? ((TernView) v).node() : 0; }
+
+    /** lineHeight draws a text area's lines at CSS line-height, each line
+     * centered in its height as CSS does: lines lh apart, and half the
+     * extra space above the first (in the top padding). */
+    private void lineHeight(TernTextArea a, Spec s) {
+        if (s.lh <= 0) return;
+        int lh = (int) Math.round(s.lh * d);
+        android.graphics.Paint.FontMetricsInt fm = a.getPaint().getFontMetricsInt();
+        int natural = fm.descent - fm.ascent;
+        if (lh <= natural) return;
+        a.setLineHeight(lh);
+        int half = (lh - natural) / 2;
+        a.setPadding(a.getPaddingLeft(), a.getPaddingTop() + half, a.getPaddingRight(), Math.max(0, a.getPaddingBottom() - half));
+    }
 
     private void pad(View v, Spec s) {
         v.setPadding((int) Math.round(s.p[3] * d), (int) Math.round(s.p[0] * d), (int) Math.round(s.p[1] * d), (int) Math.round(s.p[2] * d));

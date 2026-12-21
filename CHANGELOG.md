@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `openFile(blob or url, { name, type })` in `@ternkit/tern/device` shows a file in the system's preview: Quick Look on iOS (the share sheet for other types), the app for its type on Android (else the share sheet). In a browser it downloads the file. A link with `download` to the app's server or an object URL now opens the file the same way instead of in the system browser.
 - Tern Native: a menu item in the navigation bar can be destructive (`data-native-role="destructive"`, red), and Android draws icons for the SF Symbols `phone`, `video` and `info.circle`, so a chat's call, video and "…" buttons can go into the bar on both platforms.
 - Tern Native: the screen's area below the viewport (the home indicator's on iOS, the navigation bar's on Android) takes the color of an element fixed at the viewport's bottom, such as a composer, so it reaches down to the screen's edge as a native toolbar does.
-- Tern Native host tests: `focus:N` focuses a text field, which shows the keyboard.
-- The UI gallery has a Chat room page: a room on the whole screen with the composer at the bottom, its call, video and menu buttons in the navigation bar. The room has a long link that wraps in its bubble, and the HTML controls page opens a file and has a download link.
+- Tern Native host tests: `focus:N` focuses a text field or text area, which shows the keyboard; `fill:N=text` now types into text areas too.
+- The UI gallery has a Chat room page: a room on the whole screen with Tern UI's `Composer` at the bottom, its call, video and menu buttons in the navigation bar. The room has a long link that wraps in its bubble, and the HTML controls page opens a file and has a download link.
 
 ### Changed
 
@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: a word broken between letters to fit its line keeps accented letters, flags and emoji with skin tones or joiners whole.
 - `Alert` in `@ternkit/tern/ui` breaks a long URL or word in its text (`overflow-wrap: anywhere`) instead of letting it run out of the box.
 - Tern Native on iOS 26 and later: a file input's menu showed as a box in the middle of the screen; it now opens from the input's button.
+- Tern Native on iOS: a file input's menu opens from the input or the label or button around it, also when the input is invisible over a button (as in `Composer`), where it showed in the middle of the screen.
+- Tern Native: `border-radius` with `calc()`, such as `calc(var(--tern-radius) + 2px)`, rounded nothing; it now works in the shorthand and the corner longhands, as `border-spacing` with `calc()` does.
+- Tern Native: a `<textarea>` draws its lines at its CSS `line-height`, centered in the line as in a browser, so a one-line composer's text and placeholder sit in the middle of the field instead of above it.
+- Tern Native on iOS: a `<textarea>`'s placeholder stays while the empty field has focus, as a text field's does.
+- Tern Native: a `<textarea>` with `overflow: auto` showed no text; it stays a text field that scrolls its own text.
 
 ## [1.54.1] - 2026-12-21
 

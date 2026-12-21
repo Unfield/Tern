@@ -85,11 +85,14 @@ type View struct {
 	Size float64 `json:"z,omitempty"`
 	// Inputs: text color, padding (top, right, bottom, left), placeholder,
 	// type, whether a checkbox is checked.
-	Fg      [4]float64 `json:"fg"`
-	Pad     [4]float64 `json:"p"`
-	Hint    string     `json:"ph,omitempty"`
-	Type    string     `json:"it,omitempty"`
-	Checked bool       `json:"on,omitempty"`
+	Fg   [4]float64 `json:"fg"`
+	Pad  [4]float64 `json:"p"`
+	Hint string     `json:"ph,omitempty"`
+	// LineH is a text field's line height (CSS line-height), which its
+	// lines are drawn at, as layout measured them.
+	LineH   float64 `json:"lh,omitempty"`
+	Type    string  `json:"it,omitempty"`
+	Checked bool    `json:"on,omitempty"`
 	// Text fields (keyboard.go): the keyboard to show (Keys: text,
 	// numeric, decimal, tel, email, url, search or none), the return
 	// key's label (Enter: enter, done, go, next, previous, search or
@@ -760,6 +763,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 			}
 			v.Text, _ = attr(n, "value")
 			v.Hint, _ = attr(n, "placeholder")
+			v.LineH = round(f.LineHeight)
 			if n.Data == "textarea" {
 				typ = "textarea"
 			}
@@ -786,7 +790,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 			v.Pad[i] = round(p + f.Border[i].Width)
 		}
 	}
-	if f.ScrollX || f.ScrollY {
+	if (f.ScrollX || f.ScrollY) && v.Kind != "textarea" && v.Kind != "input" {
+		// A text field scrolls its own text: overflow: auto on a
+		// <textarea> doesn't make it a scroll view.
 		v.Kind = "scroll"
 		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
 		v.Overscroll = f.Overscroll

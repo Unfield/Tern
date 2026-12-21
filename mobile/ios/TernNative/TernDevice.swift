@@ -148,7 +148,8 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         case "locale.set": setLanguage(id, args["locale"] as? String ?? "")
         case "file.pick":
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
-                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:])
+                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:],
+                 anchor: (args["anchor"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue })
         default:
             if api.hasPrefix("notify.") || api.hasPrefix("push.") {
                 // Notifications and push (TernNotifications.swift).
@@ -475,7 +476,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         return out
     }
 
-    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String]) {
+    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String], anchor: [Int] = []) {
         // The menu's texts come from Tern's i18n (tern.native.file.*); else UIKit's own.
         let label = { (key: String, english: String) -> String in
             labels[key] ?? Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
@@ -516,13 +517,15 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             guard let self else { return }
             self.finishPick([], generation: self.generation)
         })
-        // An action sheet from the button tapped: before iOS 26 an
-        // iPhone shows it at the bottom of the screen whatever its source;
-        // iOS 26 shows it over its source, and in the middle of the screen
-        // without one, as a source in the screen's middle did here. An
-        // iPad and a Mac show a popover, which needs a source.
+        // An action sheet from the input (or the label or button around
+        // it): before iOS 26 an iPhone shows it at the bottom of the screen
+        // whatever its source; iOS 26 shows it over its source, and in the
+        // middle of the screen without one. An iPad and a Mac show a
+        // popover, which needs a source. The input's node comes first: the
+        // view tapped may be a large one behind it (an input with
+        // opacity: 0 over a button takes no touches in UIKit).
         if let pop = sheet.popoverPresentationController {
-            if let v = host?.lastTapped() {
+            if let v = anchor.lazy.compactMap({ self.host?.shownView($0) }).first ?? host?.lastTapped() {
                 pop.sourceView = v
                 pop.sourceRect = v.bounds
             } else if top.traitCollection.horizontalSizeClass != .compact {

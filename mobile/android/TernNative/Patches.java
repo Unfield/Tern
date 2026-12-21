@@ -38,6 +38,7 @@ final class Spec {
     double[] fg = new double[4];
     double[] p = new double[4];
     String ph, it;
+    double lh;
     boolean on, tap;
     /** Accessibility (A11y.java): role, name, flags (mobile.View.AX), a
      * heading's level, value, hint, a range's "min max now", an item's
@@ -217,6 +218,7 @@ final class Patch {
                 case "fg": color(r, s.fg); break;
                 case "p": color(r, s.p); break;
                 case "ph": s.ph = r.nextString(); break;
+                case "lh": s.lh = r.nextDouble(); break;
                 case "it": s.it = r.nextString(); break;
                 case "on": s.on = r.nextBoolean(); break;
                 case "tap": s.tap = r.nextBoolean(); break;

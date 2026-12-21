@@ -1974,19 +1974,19 @@ public final class TernHost {
         switch (verb) {
             case "fill": {
                 String[] parts = arg.split("=", 2);
-                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input");
+                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input", "textarea");
                 int i = -1;
                 try {
                     i = Integer.parseInt(parts[0]);
                 } catch (NumberFormatException ignored) {
                 }
-                if (parts.length == 2 && i >= 0 && i < fields.size()) ((TernField) fields.get(i)).setText(parts[1]);
+                if (parts.length == 2 && i >= 0 && i < fields.size()) ((android.widget.EditText) fields.get(i)).setText(parts[1]);
                 else missing = "no field for " + step;
                 break;
             }
             case "focus": {
                 // focus:N: the Nth field takes focus and the keyboard.
-                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input");
+                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input", "textarea");
                 int i = -1;
                 try {
                     i = Integer.parseInt(arg);

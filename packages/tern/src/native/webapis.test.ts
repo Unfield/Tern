@@ -309,6 +309,7 @@ describe('native web APIs', () => {
 			multiple: false,
 			capture: 'environment',
 			labels: { library: 'Fotomediathek', camera: 'Foto aufnehmen', cameraVideo: 'Foto oder Video aufnehmen', files: 'Datei auswählen', cancel: 'Abbrechen' },
+			anchor: [input.id],
 		});
 		settleDevice(id, JSON.stringify({ value: [{ path: '/tmp/tern/IMG_1.jpg', name: 'IMG_1.jpg', type: 'image/jpeg', size: 4 }] }));
 		await settle();
@@ -358,7 +359,8 @@ describe('native web APIs', () => {
 		dispatch(span.id, 'click');
 		const [[id, api, args]] = requests();
 		expect(api).toBe('file.pick');
-		expect(JSON.parse(args)).toMatchObject({ accept: '', multiple: true, capture: null });
+		// The menu shows from the input, else from the span tapped or its label.
+		expect(JSON.parse(args)).toMatchObject({ accept: '', multiple: true, capture: null, anchor: [input.id, span.id, label.id] });
 
 		// Two files: the input shows their count, in the phone's language (de-DE).
 		const two = [1, 2].map((i) => ({ path: `/tmp/tern/f${i}.txt`, name: `f${i}.txt`, type: 'text/plain', size: 1 }));

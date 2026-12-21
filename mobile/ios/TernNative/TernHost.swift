@@ -51,6 +51,7 @@ public struct ViewSpec: Decodable, Equatable {
     public let fg: [Double]
     public let p: [Double]
     public let ph: String?
+    public let lh: Double?
     public let it: String?
     public let on: Bool?
     public let tap: Bool?
@@ -780,9 +781,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// lastTapped is the view of the element the user tapped last, if it
     /// is still there.
     func lastTapped() -> UIView? {
-        guard lastTarget != 0 else { return nil }
+        shownView(lastTarget)
+    }
+
+    /// shownView is the view of node, if it has one on screen.
+    func shownView(_ node: Int) -> UIView? {
+        guard node != 0 else { return nil }
         for s in screens.values {
-            if let v = s.views["e\(lastTarget)"], v.window != nil { return v }
+            if let v = s.views["e\(node)"], v.window != nil { return v }
         }
         return nil
     }
@@ -1382,16 +1388,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         switch verb {
         case "fill":
             let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
-            let fields = topScreen?.ordered(TernField.self) ?? []
+            let fields = topScreen?.textFields() ?? []
             if parts.count == 2, let i = Int(parts[0]), i < fields.count {
-                fields[i].text = parts[1]
-                send(fields[i].node, "input", ["value": parts[1]])
+                if let f = fields[i] as? TernField { f.text = parts[1] }
+                if let a = fields[i] as? TernTextArea { a.text = parts[1]; a.updateHint() }
+                send((fields[i] as? TernView)?.node ?? 0, "input", ["value": parts[1]])
             } else {
                 missing = "no field for \(step)"
             }
         case "focus":
-            // focus:N: the Nth field takes focus and the keyboard.
-            let fields = topScreen?.ordered(TernField.self) ?? []
+            // focus:N: the Nth field (or text area) takes focus and the keyboard.
+            let fields = topScreen?.textFields() ?? []
             if let i = Int(arg), i < fields.count {
                 fields[i].becomeFirstResponder()
             } else {
@@ -1996,6 +2003,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// ordered returns the screen's views of a kind, top to bottom.
+    /// textFields is the screen's text fields and text areas, in order.
+    func textFields() -> [UIView] {
+        ordered(UIView.self).filter { $0 is TernField || $0 is TernTextArea }
+    }
+
     func ordered<T: UIView>(_: T.Type) -> [T] {
         views.values.compactMap { $0 as? T }.sorted {
             let a = $0.convert(CGPoint.zero, to: page), b = $1.convert(CGPoint.zero, to: page)
@@ -2437,6 +2449,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // As for a text field: only a value Go changed.
             let value = s.s ?? ""
             if a.text != value && a.markedTextRange == nil { a.text = value }
+            a.lineHeight = s.lh ?? 0
+            a.fitLines()
             a.isEditable = s.off != true && s.ro != true
             a.keyboardType = TernKeys.keyboard(s.kb)
             TernKeys.traits(a, s)

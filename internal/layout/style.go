@@ -905,7 +905,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case strings.HasPrefix(name, "border-") && strings.HasSuffix(name, "-radius") && side >= 0:
 		// Corner order: top-left, top-right, bottom-right, bottom-left.
 		corner := map[string]int{"border-top-left-radius": 0, "border-top-right-radius": 1, "border-bottom-right-radius": 2, "border-bottom-left-radius": 3}[name]
-		if l, ok := lengthOf(strings.Fields(v + " ")[0]); ok && l.fixed() && l.v >= 0 {
+		if l, ok := lengthOf(firstField(v)); ok && l.fixed() && l.v >= 0 {
 			s.radius[corner], s.radiusPct[corner] = l.v, 0
 		} else if ok && l.u == uPct && l.v >= 0 {
 			s.radiusPct[corner] = l.v
@@ -1078,7 +1078,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "border-collapse":
 		s.collapse = lower == "collapse"
 	case "border-spacing":
-		if l, ok := lengthOf(strings.Fields(v + " ")[0]); ok && l.fixed() {
+		if l, ok := lengthOf(firstField(v)); ok && l.fixed() {
 			s.spacing = l.v
 		}
 	case "visibility":
@@ -1638,4 +1638,13 @@ func splitComma(s string) []string {
 		}
 	}
 	return append(out, s[start:])
+}
+
+// firstField is a value's first space-separated part outside
+// parentheses: a corner's horizontal radius, calc() whole.
+func firstField(v string) string {
+	if f := fields(v); len(f) > 0 {
+		return f[0]
+	}
+	return ""
 }

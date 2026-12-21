@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
-	import { Alert } from '@ternkit/tern/ui';
+	import { Alert, Composer } from '@ternkit/tern/ui';
 
 	// A chat room as a chat app shows it: the messages fill the screen and
 	// the composer sits at the bottom, right on top of the keyboard while
@@ -14,12 +14,12 @@
 	const tabs = page.url.searchParams.has('tabs');
 	const own = bar === 'hidden' || page.url.searchParams.has('header');
 	let status = $state('');
-	let field = $state<HTMLInputElement>();
+	let composer = $state<ReturnType<typeof Composer>>();
 	$effect(() => {
-		if (page.url.searchParams.has('focus')) field?.focus();
+		if (page.url.searchParams.has('focus')) composer?.focus();
 	});
 	let text = $state('');
-	let files = $state<FileList | null>(null);
+	let picked = $state('');
 	let messages = $state([
 		{ id: 0, text: 'Message 1', own: false },
 		// A long link wraps inside its bubble (overflow-wrap: anywhere).
@@ -29,12 +29,9 @@
 		...Array.from({ length: 22 }, (_, i) => ({ id: i + 3, text: `Message ${i + 2}`, own: i % 3 === 2 }))
 	]);
 
-	function send(e: SubmitEvent) {
-		e.preventDefault();
-		const t = text.trim();
-		if (!t) return;
-		messages = [...messages, { id: messages.length, text: t, own: true }];
-		text = '';
+	function send(t: string) {
+		if (!t.trim()) return;
+		messages = [...messages, { id: messages.length, text: t.trim(), own: true }];
 	}
 </script>
 
@@ -63,15 +60,13 @@
 			<li class:own={m.own}><span>{m.text}</span><time>21:{String(m.id + 10).padStart(2, '0')}</time></li>
 		{/each}
 	</ol>
-	<form class="composer" onsubmit={send}>
-		<label class="attach">
-			<span>Attach</span>
-			<input type="file" bind:files />
-		</label>
-		<input class="text" bind:this={field} bind:value={text} placeholder="Message" aria-label="Message" enterkeyhint="send" />
-		<button type="submit">Send</button>
-	</form>
-	{#if files?.length}<p class="picked">{files[0]?.name}</p>{/if}
+	<!-- Tern UI's composer: a one-line text area that grows, and the
+	     paperclip, an invisible file input over a button, whose menu opens
+	     from the paperclip. -->
+	<div class="composer">
+		<Composer bind:this={composer} bind:value={text} onsend={send} onattach={(fs) => ((picked = fs[0]?.name ?? ''), false)} placeholder="Message" label="Message" />
+	</div>
+	{#if picked}<p class="picked">{picked}</p>{/if}
 </div>
 
 <style>
@@ -136,7 +131,8 @@
 		overflow-wrap: anywhere;
 		align-self: flex-start;
 		padding: 0.5rem 0.75rem;
-		border-radius: 1rem;
+		/* calc() with var() in border-radius, as Tern UI's cards use. */
+		border-radius: calc(var(--tern-radius) + 0.5rem);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border);
 	}
@@ -156,29 +152,9 @@
 		opacity: 0.7;
 	}
 	.composer {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
 		padding: 0.5rem 1rem;
 		border-top: 1px solid var(--tern-border);
 		background: var(--tern-surface);
-	}
-	.attach {
-		position: relative;
-		color: var(--tern-accent);
-	}
-	.attach input {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-	}
-	.text {
-		flex: 1;
-		min-width: 0;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--tern-border);
-		border-radius: 1.25rem;
-		font: inherit;
 	}
 	.picked {
 		margin: 0;

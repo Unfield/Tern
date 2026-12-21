@@ -821,7 +821,22 @@ export function fileTexts(): void {
 	record([7, documentNode().id, 'tern-file-choose', t]);
 }
 
-async function pick(input: NativeNode): Promise<void> {
+/**
+ * The nodes a file menu is shown from, nearest first: the input, then the
+ * element tapped and its parents up to the label or input, so the host
+ * anchors the menu at the first of them that has a view (an input with
+ * opacity: 0 over a button, a label around a hidden input).
+ */
+function anchors(input: NativeNode, from?: NativeNode): number[] {
+	const ids = [input.id];
+	for (let n: NativeNode | null = from ?? null; n && n !== input; n = n.parent) {
+		if (n.kind === 'element') ids.push(n.id);
+		if (n.tag === 'label') break;
+	}
+	return ids;
+}
+
+async function pick(input: NativeNode, from?: NativeNode): Promise<void> {
 	const capture = input.getAttribute('capture');
 	const labels: Record<string, string> = {};
 	for (const k of ['library', 'camera', 'cameraVideo', 'files', 'cancel']) labels[k] = nativeText(`tern.native.file.${k}`);
@@ -830,6 +845,7 @@ async function pick(input: NativeNode): Promise<void> {
 		multiple: input.hasAttribute('multiple'),
 		capture: capture === null ? null : capture || 'environment',
 		labels,
+		anchor: anchors(input, from),
 	});
 	if (a.error) {
 		console.error(`file picker: ${a.message ?? a.error}`);
@@ -848,7 +864,7 @@ async function pick(input: NativeNode): Promise<void> {
 	dispatch(input.id, 'change');
 }
 
-setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
+setFilePicker((input, from) => void pick(input, from).catch((err) => console.error(err)));
 
 g.Blob ??= Blob;
 g.File ??= File;

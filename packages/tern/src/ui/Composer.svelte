@@ -131,6 +131,12 @@
 	// The emoji picker, shown while it's open.
 	let emojiButton = $state<HTMLButtonElement>();
 	let emojiOpen = $state(false);
+	// Mounted from the first opening on: unmounted together with open turning false, the picker's dialog would
+	// never be closed, and Tern Native would keep its sheet and buttons on screen.
+	let emojiUsed = $state(false);
+	$effect(() => {
+		if (emojiOpen) emojiUsed = true;
+	});
 	const picker = $derived(pickerOf(emoji));
 
 	// Suggestions.
@@ -443,7 +449,7 @@
 			>
 				<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6" /><path d="M5.6 9.6c1.2 1.3 3.6 1.3 4.8 0M6 6.4h0M10 6.4h0" /></svg>
 			</button>
-			{#if emojiOpen && emojiButton}
+			{#if emojiUsed && emojiButton}
 				{@const Picker = picker.component}
 				<Picker
 					{...picker.props}

@@ -213,6 +213,23 @@ test.describe('on a phone', () => {
 		await expect(sheet).toBeHidden();
 		await expect(page.getByTestId('picked')).toHaveText('Picked: 😀');
 	});
+
+	test('a composer’s sheet closes with its close button and with Escape, and leaves nothing behind', async ({ page }) => {
+		await page.goto('/emoji');
+		const add = page.getByRole('button', { name: 'Add emoji' }).first();
+		const sheet = page.getByRole('dialog', { name: 'Emoji' });
+		for (const how of ['button', 'Escape'] as const) {
+			await add.click();
+			await expect(sheet.getByRole('grid')).toBeVisible();
+			if (how === 'button') await sheet.getByRole('button', { name: 'Close', exact: true }).first().click();
+			else await page.keyboard.press('Escape');
+			await expect(sheet).toBeHidden();
+			await expect(add).toHaveAttribute('aria-expanded', 'false');
+			// The closed picker draws no emoji: none is in the page or the accessibility tree.
+			await expect(page.getByRole('button', { name: 'grinning face', exact: true })).toHaveCount(0);
+			await expect(page.locator('dialog[open]')).toHaveCount(0);
+		}
+	});
 });
 
 test('a German page names and searches in German, and English still matches', async ({ page, context, baseURL }) => {

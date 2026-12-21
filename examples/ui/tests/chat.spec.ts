@@ -756,12 +756,22 @@ for (const width of [375, 1000]) {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 		});
 
-		test('the Latest messages button is above the bubbles', async ({ page }) => {
+		test('the Latest messages button is a strip across the thread’s foot, over the bubbles and above the composer', async ({ page }) => {
 			await page.goto('/chat/edge');
 			await page.getByRole('button', { name: 'Show the Latest button' }).click();
 			const jump = page.getByRole('button', { name: 'Latest messages' });
 			await expect(jump).toBeVisible();
 			const b = (await jump.boundingBox())!;
+			// At the list's foot, across its width, and not over the composer.
+			const list = (await page.getByRole('region', { name: 'Edge cases' }).boundingBox())!;
+			const bar = (await page.locator('.jumpbar').boundingBox())!;
+			const field = (await page.getByRole('textbox').boundingBox())!;
+			expect(Math.round(bar.y + bar.height)).toBe(Math.round(list.y + list.height));
+			expect(Math.round(bar.width)).toBe(Math.round(list.width));
+			expect(field.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+			// And the field is still the field.
+			await page.getByRole('textbox').click();
+			await expect(page.getByRole('textbox')).toBeFocused();
 			// What a tap at the button's points reaches: the button, not a bubble under it.
 			for (const [x, y] of [
 				[b.x + 4, b.y + b.height / 2],

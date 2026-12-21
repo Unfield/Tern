@@ -1009,7 +1009,7 @@
 		opacity: 0;
 		transition: opacity var(--tern-duration);
 	}
-	.message:hover .tools,
+	.line:hover .tools,
 	.message:focus-within .tools,
 	.touch .tools {
 		opacity: 1;
@@ -1021,7 +1021,7 @@
 	}
 	/* The action bar: at the top edge of the message's bubble, on its outer
 	   side (the end for mine, the start for others'), while the message is
-	   hovered or has focus. */
+	   bubble is hovered or the message has focus. */
 	.bar {
 		position: absolute;
 		top: 0;
@@ -1048,8 +1048,10 @@
 	.cards .message.first:not(.own) .bar {
 		translate: 0 calc(-80% - 1.25rem);
 	}
-	/* Also while its menu or picker is open. */
-	.message:hover .bar,
+	/* Hovering the bubble (or the bar, which overlaps its top edge, so the
+	   pointer can move onto it), not the empty side of the row. Also while
+	   its menu or picker is open, and with keyboard focus in the message. */
+	.line:hover .bar,
 	.message:focus-within .bar,
 	.bar:has([aria-expanded='true']) {
 		opacity: 1;

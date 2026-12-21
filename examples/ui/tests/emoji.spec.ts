@@ -173,7 +173,7 @@ test('adds a reaction in a chat thread, from the add button and from the More me
 
 	// More in the message's action bar: no list of emoji, Add reaction… opens the picker.
 	const row = thread.locator('[data-tern-chat]').first();
-	await row.hover();
+	await row.locator('.bubble').hover();
 	await row.getByRole('toolbar', { name: 'Actions for Ada Lovelace’s message' }).getByRole('button', { name: 'More actions' }).click();
 	await expect(page.getByRole('menuitem', { name: 'React', exact: true })).toHaveCount(0);
 	await page.getByRole('menuitem', { name: 'Add reaction…' }).click();

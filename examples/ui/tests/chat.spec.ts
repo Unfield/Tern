@@ -26,10 +26,10 @@ const note = (page: Page) => page.getByRole('textbox', { name: 'Note' });
 const ada = 'Actions for Ada Lovelace’s message';
 const mine = 'Actions for your message';
 
-// The last message whose action bar is named name, and the bar, shown by hovering the message.
+// The last message whose action bar is named name, and the bar, shown by hovering the message's bubble.
 async function bar(page: Page, name: string) {
 	const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name }) }).last();
-	await row.hover();
+	await row.locator('.bubble').hover();
 	return { row, bar: row.getByRole('toolbar', { name }) };
 }
 
@@ -54,7 +54,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.getByRole('menu', { name: ada })).toBeVisible();
 		await audit(page);
 		await page.keyboard.press('Escape');
-		await row.hover();
+		await row.locator('.bubble').hover();
 		await tools.getByRole('button', { name: 'Add reaction…' }).click();
 		await expect(page.getByRole('dialog', { name: 'Emoji' }).getByRole('grid')).toBeVisible();
 		await audit(page);
@@ -234,7 +234,7 @@ test('hovering a message shows its action bar, at the top of its bubble on the b
 	const tools = row.getByRole('toolbar', { name: ada });
 	await expect(row).toContainText('Sounds good. Who is on call tonight?');
 	await expect(tools).toHaveCSS('opacity', '0');
-	await row.hover();
+	await row.locator('.bubble').hover();
 	await expect(tools).toHaveCSS('opacity', '1');
 	expect(await tools.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual([
 		'React with 👍',
@@ -343,7 +343,7 @@ test('the bar’s picker button and More’s Add reaction… open the emoji pick
 	await expect(button).toBeFocused();
 	await expect(row.getByRole('button', { name: '🚀, 1 reaction' })).toHaveAttribute('aria-pressed', 'true');
 
-	await row.hover();
+	await row.locator('.bubble').hover();
 	await tools.getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Add reaction…' }).click();
 	await dialog.getByRole('searchbox', { name: 'Search emoji' }).fill('pizza');
@@ -558,4 +558,31 @@ test('a loader that resolves at once with nothing new is not called again until 
 	const calls = Number(await page.getByTestId('calls').innerText());
 	expect(calls).toBeGreaterThanOrEqual(1);
 	expect(calls).toBeLessThan(10);
+});
+
+test('only the bubble shows the action bar, not the empty side of the row, and the pointer can move onto the bar', async ({ page }) => {
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await page.goto('/chat');
+	for (const name of [ada, mine]) {
+		const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name }) }).last();
+		const tools = row.getByRole('toolbar', { name });
+		await row.scrollIntoViewIfNeeded();
+		const r = (await row.boundingBox())!;
+		const bubble = (await row.locator('.bubble').boundingBox())!;
+		// The empty side: right of Ada's bubble, left of mine.
+		const emptyX = name === ada ? r.x + r.width - 40 : r.x + 40;
+		expect(emptyX < bubble.x || emptyX > bubble.x + bubble.width).toBe(true);
+		await page.mouse.move(emptyX, bubble.y + bubble.height / 2);
+		await page.waitForTimeout(250);
+		await expect(tools).toHaveCSS('opacity', '0');
+		// Over the bubble it shows, and it stays while the pointer goes up onto the bar.
+		await page.mouse.move(bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+		await expect(tools).toHaveCSS('opacity', '1');
+		const b = (await tools.boundingBox())!;
+		await page.mouse.move(b.x + b.width / 2, bubble.y + 2, { steps: 5 });
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 5 });
+		await expect(tools).toHaveCSS('opacity', '1');
+		await page.mouse.move(emptyX, r.y + r.height / 2);
+		await expect(tools).toHaveCSS('opacity', '0');
+	}
 });

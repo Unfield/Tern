@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `AvatarGroup` in `@ternkit/tern/ui` draws a group chat's picture: two to four people overlapping in one circle, with "+N" for the rest, initials where a picture is missing, and one label for screen readers. The gallery's Profile cards page shows it.
 
+### Fixed
+
+- `ChatThread`'s action bar shows when the pointer is over a message's bubble (or the bar itself), not anywhere in the message's full-width row. Keyboard focus and the long press on touch screens are unchanged.
+
 ## [1.54.0] - 2026-12-21
 
 ### Added

@@ -52,6 +52,11 @@ type Project struct {
 	// ABIs are the Android ABIs to build (androidABIs); none is
 	// arm64-v8a.
 	ABIs []string
+	// Mac makes the Xcode project build for Mac Catalyst too
+	// (experimental): the Mac idiom, and none of what a run-locally
+	// signature can't carry (push, associated domains, the notification
+	// service extension).
+	Mac bool
 	// Store makes a store build (tern native build -release): the host
 	// runs no -TernScript steps.
 	Store bool
@@ -812,7 +817,7 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 		// The privacy manifest (privacy.go), a resource of the app.
 		fmt.Fprintf(&b, "      - path: %s\n        buildPhase: resources\n", PrivacyManifest)
 	}
-	ext := p.Config.HasServiceExtension() && !p.Dev
+	ext := p.Config.HasServiceExtension() && !p.Dev && !p.Mac
 	b.WriteString("    dependencies:\n      - framework: Ternnative.xcframework\n")
 	// Prebuilt frameworks (binaries.go): linked; a dynamic one embedded
 	// in the app and signed with it.
@@ -834,7 +839,17 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	}
 	fmt.Fprintf(&b, "        MARKETING_VERSION: %s\n", q(p.Config.Version))
 	fmt.Fprintf(&b, "        CURRENT_PROJECT_VERSION: %s\n", q(p.Config.Build))
-	b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1\"\n")
+	if p.Mac {
+		// Mac Catalyst with the Mac idiom (6, "Optimize Interface for
+		// Mac"): controls at the Mac's size, unscaled, rather than an
+		// iPad's scaled to 77%. Catalyst needs a family besides the
+		// iPhone's; the bundle id stays the app's.
+		b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1,2,6\"\n")
+		b.WriteString("        SUPPORTS_MACCATALYST: YES\n        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO\n")
+		b.WriteString("        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO\n")
+	} else {
+		b.WriteString("        SWIFT_VERSION: \"5.0\"\n        TARGETED_DEVICE_FAMILY: \"1\"\n")
+	}
 	// XcodeGen's preset names AppIcon; without an icon the catalog has
 	// none, and actool would fail on the name.
 	if icon {
@@ -842,7 +857,10 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	} else {
 		b.WriteString("        ASSETCATALOG_COMPILER_APPICON_NAME: \"\"\n")
 	}
-	push, links := p.Config.Push.Enabled, len(p.Config.Links) > 0 && !p.Dev
+	// A Mac build is signed to run locally, without a provisioning
+	// profile: macOS refuses to launch an app whose signature claims
+	// push or associated domains without one.
+	push, links := p.Config.Push.Enabled && !p.Mac, len(p.Config.Links) > 0 && !p.Dev && !p.Mac
 	if push || links {
 		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
 	}

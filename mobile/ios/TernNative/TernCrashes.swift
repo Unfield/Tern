@@ -82,7 +82,7 @@ public enum TernCrashes {
         installed = true
         version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        os = "iOS \(UIDevice.current.systemVersion)"
+        os = TernMac.isMac ? "macOS \(TernMac.version)" : "iOS \(UIDevice.current.systemVersion)"
         device = model()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         crashPath = strdup(dir.appendingPathComponent("swift.crash").path)
@@ -131,6 +131,9 @@ public enum TernCrashes {
     /// simulated one on the Simulator).
     static func model() -> String {
         if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sim }
+        // On a Mac uname says only arm64 or x86_64; hw.model is the Mac's
+        // model, such as Mac14,3.
+        if TernMac.isMac, let m = TernMac.model { return m }
         var u = utsname()
         uname(&u)
         return withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }

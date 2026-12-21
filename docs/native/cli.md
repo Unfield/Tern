@@ -9,7 +9,7 @@ tern native <command> [options]
 | Command | Does |
 |---|---|
 | [`dev`](#tern-native-dev) | Runs the app in the dev host on the Simulator, an iPhone, or an Android emulator or phone, and reloads it on every save. |
-| [`build`](#tern-native-build) | Builds the app for the Simulator, iPhones or Android; with `-release`, a store build. |
+| [`build`](#tern-native-build) | Builds the app for the Simulator, iPhones, Android or (experimental) the Mac; with `-release`, a store build. |
 | [`doctor`](#tern-native-doctor) | Checks the app against what the stores reject. |
 | [`submit`](#tern-native-submit) | Uploads a store build to App Store Connect or Google Play. |
 | [`keystore`](#tern-native-keystore) | Makes an Android upload keystore. |
@@ -56,6 +56,7 @@ Builds the app. Without flags: a Release `.app` for the Simulator. See [Release 
 | `-device` | off | Build for iPhones, signed with `-team`: an `.app` and an `.ipa`. |
 | `-team id` | `mobile.ios.team` | The Apple developer team that signs it. |
 | `-android` | off | Build an Android APK (arm64 unless `-abi` says otherwise, signed with a debug key) instead. |
+| `-mac` | off | Build a Mac app with Mac Catalyst (experimental), signed to run on this Mac. Not with `-device`, `-android` or `-release`. See [Mac apps](macos.md). |
 | `-debug` | off | Build the Debug configuration. Not with `-release`. |
 | `-o dir` | see below | Where the output goes. |
 | `-release` | off | A store build: an `.xcarchive` and an exported `.ipa`, or with `-android` a signed `.aab` and `.apk`. |
@@ -88,10 +89,11 @@ Output, unless `-o` says otherwise:
 | Simulator | `dist/ios/iphonesimulator/<Name>.app` |
 | `-device` | `dist/ios/iphoneos/<Name>.app` and `<Name>.ipa` |
 | `-android` | `dist/android/<Name>.apk` |
+| `-mac` | `dist/macos/<Name>.app` |
 | `-release` | `dist/ios/release/<Name>.xcarchive` and `<Name>.ipa` |
 | `-android -release` | `dist/android/release/<Name>.aab` and `<Name>.apk` |
 
-`<Name>` is `mobile.name` with only its ASCII letters and digits. The generated projects are in `.tern/native/ios` and `.tern/native/android`; keep `.tern/` and `dist/` in `.gitignore`.
+`<Name>` is `mobile.name` with only its ASCII letters and digits. The generated projects are in `.tern/native/ios`, `.tern/native/macos` and `.tern/native/android`; keep `.tern/` and `dist/` in `.gitignore`.
 
 ## tern native doctor
 

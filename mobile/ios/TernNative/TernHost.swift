@@ -827,6 +827,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         apply(out)
     }
 
+    /// ⌘[ goes back a screen, as Back does in a Mac app (and on an iPad
+    /// with a keyboard): what the back button does.
+    open override var keyCommands: [UIKeyCommand]? {
+        guard currentNav.viewControllers.count > 1 else { return super.keyCommands }
+        let back = UIKeyCommand(title: "Back", action: #selector(goBack), input: "[", modifierFlags: .command)
+        return (super.keyCommands ?? []) + [back]
+    }
+
+    @objc private func goBack() {
+        guard currentNav.viewControllers.count > 1 else { return }
+        currentNav.popViewController(animated: true)
+    }
+
     /// barHidden reports whether a stack of depth screens with top on top
     /// shows no navigation bar: top says so (data-native-navbar="hidden"),
     /// or it is a stack's only screen and has nothing to show in one.
@@ -1669,6 +1682,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         super.viewDidLayoutSubviews()
         layoutOverlay()
         updateTopBackdrop()
+        // A Mac window (or an iPad's) changes size without changing its
+        // safe area: lay the app out at the new size too. screenResized
+        // does nothing when the size is the same.
+        host?.screenResized(self)
     }
 
     // MARK: Events

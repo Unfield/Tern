@@ -323,7 +323,17 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         guard let top = presenter(), !items.isEmpty else { return fail(id, "AbortError", "Nothing to share") }
         if !title.isEmpty { items[0] = Subject(title, items[0]) }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        vc.popoverPresentationController?.sourceView = top.view
+        // A popover on a Mac and an iPad: next to the element tapped (the
+        // share button), else the screen's middle.
+        if let pop = vc.popoverPresentationController {
+            if let v = host?.lastTapped() {
+                pop.sourceView = v
+                pop.sourceRect = v.bounds
+            } else {
+                pop.sourceView = top.view
+                pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            }
+        }
         let g = generation
         pendingShare = id
         vc.completionWithItemsHandler = { [weak self] _, completed, _, error in

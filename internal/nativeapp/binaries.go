@@ -16,7 +16,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -188,8 +187,8 @@ func (p *Project) prepareBinaries(f *binaryFetcher, decls []binaryDecl, target T
 		return nil
 	}
 	arch := "arm64"
-	if !target.Device && runtime.GOARCH == "amd64" {
-		arch = "x86_64"
+	if !target.Device {
+		arch = xcodeArch()
 	}
 	seen := map[string]string{}
 	for _, d := range decls {
@@ -203,7 +202,7 @@ func (p *Project) prepareBinaries(f *binaryFetcher, decls []binaryDecl, target T
 		}
 		seen[name] = d.owner
 		x := xcframework{Path: dir}
-		x.Dynamic, err = checkXCFramework(dir, target.Device, arch)
+		x.Dynamic, err = checkXCFramework(dir, target.variant(), arch)
 		if err != nil {
 			return fmt.Errorf("%s: %w", d.owner, err)
 		}
@@ -403,9 +402,10 @@ func unzipSafe(src, dir string) error {
 }
 
 // checkXCFramework checks that the .xcframework at dir has a slice for
-// the build (a device's arm64, or the Simulator's arch) that Swift can
-// import, and reports whether that slice is dynamic.
-func checkXCFramework(dir string, device bool, arch string) (dynamic bool, err error) {
+// the build that Swift can import, and reports whether that slice is
+// dynamic. variant is the slice's platform variant (Target.variant):
+// none for a device's arm64, simulator or maccatalyst for arch.
+func checkXCFramework(dir, variant, arch string) (dynamic bool, err error) {
 	name := filepath.Base(dir)
 	b, err := os.ReadFile(filepath.Join(dir, "Info.plist"))
 	if err != nil {
@@ -421,8 +421,11 @@ func checkXCFramework(dir string, device bool, arch string) (dynamic bool, err e
 		return false, fmt.Errorf("%s's Info.plist lists no libraries (AvailableLibraries)", name)
 	}
 	want := "the iPhone (ios-arm64)"
-	if !device {
+	switch variant {
+	case "simulator":
 		want = "the iOS Simulator on " + arch + " (ios-" + arch + "-simulator)"
+	case "maccatalyst":
+		want = "Mac Catalyst on " + arch + " (ios-" + arch + "-maccatalyst)"
 	}
 	var have []string
 	var lib map[string]any
@@ -431,9 +434,9 @@ func checkXCFramework(dir string, device bool, arch string) (dynamic bool, err e
 		m, _ := l.(map[string]any)
 		id, _ := m["LibraryIdentifier"].(string)
 		platform, _ := m["SupportedPlatform"].(string)
-		variant, _ := m["SupportedPlatformVariant"].(string)
+		v, _ := m["SupportedPlatformVariant"].(string)
 		have = append(have, id)
-		if platform != "ios" || (variant == "simulator") == device || (variant != "" && variant != "simulator") {
+		if platform != "ios" || v != variant {
 			continue
 		}
 		archs, _ := m["SupportedArchitectures"].([]any)

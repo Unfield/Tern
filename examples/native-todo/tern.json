@@ -18,6 +18,7 @@
       "rows": 1000,
       "tab": "todos"
     },
+    "mac": { "windowSize": [900, 640], "minWindowSize": [380, 480], "category": "public.app-category.productivity" },
     "ios": { "sources": ["ios/NativeTodo", "../../bench/native-vs-rn/probe/ios"] },
     "android": { "sources": ["android", "../../bench/native-vs-rn/probe/android"] }
   }

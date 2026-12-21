@@ -66,14 +66,17 @@ public enum TernMac {
         let min = minimumSize
         r.minimumSize = min
         let key = "TernMacWindowSized"
-        if let first = firstSize, !UserDefaults.standard.bool(forKey: key) {
+        // A test run (tern native test -mac) always starts at the first
+        // size, so that its screenshots are alike.
+        let testing = UserDefaults.standard.string(forKey: "TernScript") != nil
+        if let first = firstSize, testing || !UserDefaults.standard.bool(forKey: key) {
             let w = Swift.max(first.width, min.width), h = Swift.max(first.height, min.height)
             r.minimumSize = CGSize(width: w, height: h)
             r.maximumSize = CGSize(width: w, height: h)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 r.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
                 r.minimumSize = min
-                UserDefaults.standard.set(true, forKey: key)
+                if !testing { UserDefaults.standard.set(true, forKey: key) }
             }
         }
         #endif

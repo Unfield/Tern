@@ -201,8 +201,11 @@
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 1px;
 	}
+	/* Buttons too wide for one line, such as long labels in a small
+	   dialog, wrap onto the next, still at the end. */
 	footer {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 0.5rem;
 		margin-top: 0.25rem;

@@ -8,6 +8,7 @@
 	const actions = [{ label: 'Edit' }, { label: 'Delete', danger: true }];
 	let open = $state(false);
 	let typed = $state('');
+	let encrypt = $state(false);
 </script>
 
 <svelte:head><title>Overlay extras · Tern UI</title></svelte:head>
@@ -25,6 +26,9 @@
 	<Field label="Type acme to confirm"><Input bind:value={typed} autocomplete="off" /></Field>
 	<Alert tone="warning" title="Two services are still running">They stop first.</Alert>
 </AlertDialog>
+
+<Button onclick={() => (encrypt = true)}>Turn on encryption</Button>
+<AlertDialog bind:open={encrypt} title="Turn on encryption?" description="Messages in this room are encrypted from now on. Encryption can't be turned off again later, and bridges, bots and older apps may no longer read the room's new messages. People who join later can't read what was sent before they joined." confirmLabel="Verschlüsselung einschalten" cancelLabel="Abbrechen" />
 
 <style>
 	.row {

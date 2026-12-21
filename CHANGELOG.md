@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A dialog's buttons wrap onto another line when they don't fit on one, such as an `AlertDialog` with a long `confirmLabel`, instead of sticking out past the dialog's edge.
+
 ## [1.52.0] - 2026-12-21
 
 ### Changed

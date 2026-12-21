@@ -304,3 +304,17 @@ test('an alert dialog stacks what is inside it with a gap', async ({ page }) => 
 	const alert = (await dialog.locator('.tern-alert').boundingBox())!;
 	expect(alert.y - (field.y + field.height)).toBeGreaterThanOrEqual(15);
 });
+
+test('an alert dialog wraps buttons too wide for one line inside it', async ({ page }) => {
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await page.goto('/overlays/extras');
+	await page.getByRole('button', { name: 'Turn on encryption' }).click();
+	const dialog = page.getByRole('alertdialog');
+	await expect(dialog).toBeVisible();
+	const panel = (await dialog.boundingBox())!;
+	for (const name of ['Abbrechen', 'Verschlüsselung einschalten']) {
+		const b = (await dialog.getByRole('button', { name }).boundingBox())!;
+		expect(b.x).toBeGreaterThanOrEqual(panel.x);
+		expect(b.x + b.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+	}
+});

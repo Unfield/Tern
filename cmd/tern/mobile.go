@@ -28,9 +28,10 @@ Commands:
            Android emulator or phone with -android), and reload it on
            every save
   build    build a release app for the Simulator, or for an iPhone with
-           -device (an .app, and an .ipa for -device, in dist/ios), or an
-           APK with -android (dist/android); -release makes a store build:
-           an .xcarchive and .ipa, or a signed .aab and .apk
+           -device (an .app, and an .ipa for -device, in dist/ios), an
+           APK with -android (dist/android), or a Mac app with -mac
+           (Mac Catalyst, experimental; dist/macos); -release makes a
+           store build: an .xcarchive and .ipa, or a signed .aab and .apk
   doctor   check the app against what the stores reject (icons, usage
            descriptions, debug flags, versions, privacy manifest, signing)
   submit   upload a store build to App Store Connect, or Google Play with
@@ -111,7 +112,8 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	team := fl.String("team", "", "the Apple developer team that signs it (default: mobile.ios.team)")
 	debug := fl.Bool("debug", false, "build the Debug configuration")
 	android := fl.Bool("android", false, "build an Android APK (arm64 unless -abi says otherwise, signed with a debug key) instead")
-	out := fl.String("o", "", "where the output goes (default: dist/ios/iphonesimulator, dist/ios/iphoneos or dist/android; dist/ios/release or dist/android/release for -release)")
+	mac := fl.Bool("mac", false, "build a Mac app with Mac Catalyst (experimental), signed to run on this Mac")
+	out := fl.String("o", "", "where the output goes (default: dist/ios/iphonesimulator, dist/ios/iphoneos, dist/android or dist/macos; dist/ios/release or dist/android/release for -release)")
 	verbose := fl.Bool("v", false, "show the tools' output")
 	release := fl.Bool("release", false, "a store build: an .xcarchive and an exported .ipa, or with -android a signed .aab and .apk")
 	method := fl.String("method", "app-store-connect", "-release, iOS: the export method: app-store-connect, ad-hoc, development or enterprise")
@@ -130,7 +132,7 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	p := ui.New(stdout)
 	opts := nativeapp.BuildOptions{
 		AppDir: ".", Out: *out, Log: stdout, Verbose: *verbose, Release: *release, BuildNumber: *buildNumber,
-		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android},
+		Target: nativeapp.Target{Device: *device, Team: *team, Release: !*debug, Android: *android, Mac: *mac},
 		IOS:    nativeapp.IOSRelease{Method: *method, Identity: *identity, Profile: *profile, ExtensionProfile: *extProfile, Unsigned: *unsigned, ProvisioningUpdates: *updates},
 	}
 	if *abi != "" {

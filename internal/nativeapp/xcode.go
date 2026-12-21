@@ -22,11 +22,17 @@ type Target struct {
 	Release bool
 	// Android builds an APK for Android (arm64) instead.
 	Android bool
+	// Mac builds a Mac app with Mac Catalyst (experimental): the iOS host
+	// on macOS, for this Mac's architecture, signed to run locally.
+	Mac bool
 }
 
 func (t Target) sdk() string {
 	if t.Android {
 		return "android"
+	}
+	if t.Mac {
+		return "maccatalyst"
 	}
 	if t.Device {
 		return "iphoneos"
@@ -44,10 +50,34 @@ func (t Target) config() string {
 // gomobileTarget is gomobile's -target: one architecture is enough for
 // the Simulator on this Mac, and half the work.
 func (t Target) gomobileTarget() string {
+	if t.Mac {
+		return "maccatalyst/" + runtime.GOARCH
+	}
 	if t.Device {
 		return "ios/arm64"
 	}
 	return "iossimulator/" + runtime.GOARCH
+}
+
+// variant is the platform variant of the .xcframework slice the build
+// links (binaries.go): none for iPhones, simulator or maccatalyst.
+func (t Target) variant() string {
+	switch {
+	case t.Mac:
+		return "maccatalyst"
+	case t.Device:
+		return ""
+	}
+	return "simulator"
+}
+
+// xcodeArch is this Mac's architecture as Xcode names it: the framework
+// gomobile builds for the Simulator or Mac Catalyst has that one only.
+func xcodeArch() string {
+	if runtime.GOARCH == "amd64" {
+		return "x86_64"
+	}
+	return "arm64"
 }
 
 // Tools runs the build's commands.
@@ -220,8 +250,18 @@ func (t *Tools) Bind(p *Project, target Target, work string) error {
 	if err := t.buildGobind(p); err != nil {
 		return err
 	}
-	return t.run(p.Dir, "go", "tool", "gomobile", "bind", "-target", target.gomobileTarget(),
-		"-o", filepath.Join(p.Dir, "Ternnative.xcframework"), "./"+bindPkg)
+	return t.run(p.Dir, "go", append([]string{"tool", "gomobile"}, bindArgs(p, target)...)...)
+}
+
+// bindArgs are gomobile bind's arguments. Mac Catalyst needs the iOS
+// version: gomobile's default, 13.0, is older than Catalyst's 13.1, and
+// clang refuses it.
+func bindArgs(p *Project, target Target) []string {
+	args := []string{"bind", "-target", target.gomobileTarget()}
+	if target.Mac {
+		args = append(args, "-iosversion", p.Config.IOS.DeploymentTarget)
+	}
+	return append(args, "-o", filepath.Join(p.Dir, "Ternnative.xcframework"), "./"+bindPkg)
 }
 
 // Xcode generates the Xcode project with XcodeGen and builds the app; it
@@ -233,29 +273,11 @@ func (t *Tools) Xcode(p *Project, target Target) (string, error) {
 	if err := t.run(p.Dir, "xcodegen", "generate", "--quiet"); err != nil {
 		return "", err
 	}
-	name := p.Config.ProjectName()
-	args := []string{"-project", name + ".xcodeproj", "-scheme", name, "-sdk", target.sdk(),
-		"-configuration", target.config(), "-derivedDataPath", filepath.Join(p.Dir, "derived"),
-		"SYMROOT=" + filepath.Join(p.Dir, "products"), "OBJROOT=" + filepath.Join(p.Dir, "derived", "obj")}
-	if target.Device {
-		if target.Team == "" {
-			return "", errors.New("a build for a device needs a team: -team TEAMID or mobile.ios.team in tern.json")
-		}
-		args = append(args, "-destination", "generic/platform=iOS", "-allowProvisioningUpdates",
-			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Automatic", "DEVELOPMENT_TEAM="+target.Team)
-	} else {
-		// The framework has this Mac's architecture only (gomobileTarget).
-		arch := "arm64"
-		if runtime.GOARCH == "amd64" {
-			arch = "x86_64"
-		}
-		// Signed ad hoc ("-"): no team needed, and the app gets the
-		// application-identifier entitlement the Keychain (secure storage)
-		// needs; an unsigned app gets errSecMissingEntitlement.
-		args = append(args, "-destination", "generic/platform=iOS Simulator", "ARCHS="+arch,
-			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
+	if target.Device && target.Team == "" {
+		return "", errors.New("a build for a device needs a team: -team TEAMID or mobile.ios.team in tern.json")
 	}
-	args = append(args, "build")
+	name := p.Config.ProjectName()
+	args := append([]string{"-project", name + ".xcodeproj", "-scheme", name}, xcodeArgs(p.Dir, target)...)
 	if err := t.run(p.Dir, "xcodebuild", args...); err != nil {
 		if !buildServiceCrashed(err) {
 			return "", err
@@ -271,6 +293,35 @@ func (t *Tools) Xcode(p *Project, target Target) (string, error) {
 		}
 	}
 	return filepath.Join(p.Dir, "products", target.config()+"-"+target.sdk(), name+".app"), nil
+}
+
+// xcodeArgs are xcodebuild's arguments after the project and scheme, for
+// a build of target in dir. A device build needs target.Team (Xcode
+// checks it first).
+func xcodeArgs(dir string, target Target) []string {
+	args := []string{"-configuration", target.config(), "-derivedDataPath", filepath.Join(dir, "derived"),
+		"SYMROOT=" + filepath.Join(dir, "products"), "OBJROOT=" + filepath.Join(dir, "derived", "obj")}
+	switch {
+	case target.Mac:
+		// Mac Catalyst: the iOS SDK's variant for macOS, chosen by the
+		// destination, not by -sdk. Signed to run locally ("-"), as the
+		// Simulator's build: no team, and no entitlement that needs a
+		// provisioning profile (projectYML leaves those out).
+		args = append(args, "-destination", "generic/platform=macOS,variant=Mac Catalyst", "ARCHS="+xcodeArch(),
+			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
+	case target.Device:
+		args = append([]string{"-sdk", target.sdk()}, args...)
+		args = append(args, "-destination", "generic/platform=iOS", "-allowProvisioningUpdates",
+			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Automatic", "DEVELOPMENT_TEAM="+target.Team)
+	default:
+		args = append([]string{"-sdk", target.sdk()}, args...)
+		// Signed ad hoc ("-"): no team needed, and the app gets the
+		// application-identifier entitlement the Keychain (secure storage)
+		// needs; an unsigned app gets errSecMissingEntitlement.
+		args = append(args, "-destination", "generic/platform=iOS Simulator", "ARCHS="+xcodeArch(),
+			"CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=")
+	}
+	return append(args, "build")
 }
 
 // buildServiceCrashed reports whether xcodebuild failed because its build

@@ -162,57 +162,69 @@ func TestCheckXCFramework(t *testing.T) {
 	uniffi := writeXCFramework(t, filepath.Join(t.TempDir(), "XFFI.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "libx.a", headers: "Headers", archs: []string{"arm64"}, binary: static, module: true},
 		slice{id: "ios-arm64_x86_64-simulator", platform: "ios", variant: "simulator", libPath: "libx.a", headers: "Headers", archs: []string{"arm64", "x86_64"}, binary: fatOf(static), module: true})
-	for _, device := range []bool{true, false} {
-		if dyn, err := checkXCFramework(uniffi, device, "arm64"); err != nil || dyn {
-			t.Errorf("UniFFI-style static, device %v: %v, %v", device, dyn, err)
+	for _, variant := range []string{"", "simulator"} {
+		if dyn, err := checkXCFramework(uniffi, variant, "arm64"); err != nil || dyn {
+			t.Errorf("UniFFI-style static, variant %q: %v, %v", variant, dyn, err)
 		}
+	}
+	if _, err := checkXCFramework(uniffi, "maccatalyst", "arm64"); err == nil || !strings.Contains(err.Error(), "no slice for Mac Catalyst on arm64 (ios-arm64-maccatalyst)") {
+		t.Errorf("no Mac Catalyst slice: %v", err)
+	}
+	catalyst := writeXCFramework(t, filepath.Join(t.TempDir(), "C.xcframework"),
+		slice{id: "ios-arm64-simulator", platform: "ios", variant: "simulator", libPath: "libc.a", headers: "Headers", archs: []string{"arm64"}, binary: static, module: true},
+		slice{id: "ios-arm64_x86_64-maccatalyst", platform: "ios", variant: "maccatalyst", libPath: "libc.a", headers: "Headers", archs: []string{"arm64", "x86_64"}, binary: fatOf(static), module: true})
+	if dyn, err := checkXCFramework(catalyst, "maccatalyst", "arm64"); err != nil || dyn {
+		t.Errorf("Mac Catalyst slice: %v, %v", dyn, err)
+	}
+	if _, err := checkXCFramework(catalyst, "", "arm64"); err == nil || !strings.Contains(err.Error(), "no slice for the iPhone") {
+		t.Errorf("a Mac Catalyst slice isn't the iPhone's: %v", err)
 	}
 	dynamic := writeXCFramework(t, filepath.Join(t.TempDir(), "Kit.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "Kit.framework", archs: []string{"arm64"}, binary: machHeader(6), module: true},
 		slice{id: "ios-arm64-simulator", platform: "ios", variant: "simulator", libPath: "Kit.framework", archs: []string{"arm64"}, binary: fatOf(machHeader(6)), module: true})
-	if dyn, err := checkXCFramework(dynamic, false, "arm64"); err != nil || !dyn {
+	if dyn, err := checkXCFramework(dynamic, "simulator", "arm64"); err != nil || !dyn {
 		t.Errorf("a dynamic framework: %v, %v", dyn, err)
 	}
 	staticFW := writeXCFramework(t, filepath.Join(t.TempDir(), "SKit.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "SKit.framework", archs: []string{"arm64"}, binary: machHeader(1), module: true})
-	if dyn, err := checkXCFramework(staticFW, true, "arm64"); err != nil || dyn {
+	if dyn, err := checkXCFramework(staticFW, "", "arm64"); err != nil || dyn {
 		t.Errorf("a static framework (an object file): %v, %v", dyn, err)
 	}
-	if _, err := checkXCFramework(dynamic, false, "x86_64"); err == nil || !strings.Contains(err.Error(), "no slice for the iOS Simulator on x86_64") || !strings.Contains(err.Error(), "has arm64 only") {
+	if _, err := checkXCFramework(dynamic, "simulator", "x86_64"); err == nil || !strings.Contains(err.Error(), "no slice for the iOS Simulator on x86_64") || !strings.Contains(err.Error(), "has arm64 only") {
 		t.Errorf("a missing arch: %v", err)
 	}
 	deviceOnly := writeXCFramework(t, filepath.Join(t.TempDir(), "D.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "libd.a", headers: "Headers", archs: []string{"arm64"}, binary: static, module: true},
 		slice{id: "macos-arm64_x86_64", platform: "macos", libPath: "libd.a", headers: "Headers", archs: []string{"arm64", "x86_64"}, binary: static, module: true})
-	if _, err := checkXCFramework(deviceOnly, false, "arm64"); err == nil || !strings.Contains(err.Error(), "D.xcframework has no slice for the iOS Simulator on arm64") || !strings.Contains(err.Error(), "it has ios-arm64, macos-arm64_x86_64") {
+	if _, err := checkXCFramework(deviceOnly, "simulator", "arm64"); err == nil || !strings.Contains(err.Error(), "D.xcframework has no slice for the iOS Simulator on arm64") || !strings.Contains(err.Error(), "it has ios-arm64, macos-arm64_x86_64") {
 		t.Errorf("no simulator slice: %v", err)
 	}
 	simOnly := writeXCFramework(t, filepath.Join(t.TempDir(), "S.xcframework"),
 		slice{id: "ios-arm64-simulator", platform: "ios", variant: "simulator", libPath: "libs.a", headers: "Headers", archs: []string{"arm64"}, binary: static, module: true})
-	if _, err := checkXCFramework(simOnly, true, "arm64"); err == nil || !strings.Contains(err.Error(), "no slice for the iPhone") {
+	if _, err := checkXCFramework(simOnly, "", "arm64"); err == nil || !strings.Contains(err.Error(), "no slice for the iPhone") {
 		t.Errorf("no device slice: %v", err)
 	}
 	noMap := writeXCFramework(t, filepath.Join(t.TempDir(), "N.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "libn.a", headers: "Headers", archs: []string{"arm64"}, binary: static})
-	if _, err := checkXCFramework(noMap, true, "arm64"); err == nil || !strings.Contains(err.Error(), "no module map") {
+	if _, err := checkXCFramework(noMap, "", "arm64"); err == nil || !strings.Contains(err.Error(), "no module map") {
 		t.Errorf("a static library without a module map: %v", err)
 	}
 	swiftNoModule := writeXCFramework(t, filepath.Join(t.TempDir(), "W.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "W.framework", archs: []string{"arm64"}, binary: machHeader(6)})
-	if _, err := checkXCFramework(swiftNoModule, true, "arm64"); err == nil || !strings.Contains(err.Error(), "no Swift module") {
+	if _, err := checkXCFramework(swiftNoModule, "", "arm64"); err == nil || !strings.Contains(err.Error(), "no Swift module") {
 		t.Errorf("a framework without a module: %v", err)
 	}
 	dylib := writeXCFramework(t, filepath.Join(t.TempDir(), "L.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "libl.dylib", archs: []string{"arm64"}, binary: machHeader(6)})
-	if _, err := checkXCFramework(dylib, true, "arm64"); err == nil || !strings.Contains(err.Error(), "only as frameworks") {
+	if _, err := checkXCFramework(dylib, "", "arm64"); err == nil || !strings.Contains(err.Error(), "only as frameworks") {
 		t.Errorf("a bare dylib: %v", err)
 	}
 	notMacho := writeXCFramework(t, filepath.Join(t.TempDir(), "J.xcframework"),
 		slice{id: "ios-arm64", platform: "ios", libPath: "J.framework", archs: []string{"arm64"}, binary: []byte("not a library at all"), module: true})
-	if _, err := checkXCFramework(notMacho, true, "arm64"); err == nil || !strings.Contains(err.Error(), "isn't a Mach-O") {
+	if _, err := checkXCFramework(notMacho, "", "arm64"); err == nil || !strings.Contains(err.Error(), "isn't a Mach-O") {
 		t.Errorf("not Mach-O: %v", err)
 	}
-	if _, err := checkXCFramework(t.TempDir(), true, "arm64"); err == nil || !strings.Contains(err.Error(), "no Info.plist") {
+	if _, err := checkXCFramework(t.TempDir(), "", "arm64"); err == nil || !strings.Contains(err.Error(), "no Info.plist") {
 		t.Errorf("no Info.plist: %v", err)
 	}
 }

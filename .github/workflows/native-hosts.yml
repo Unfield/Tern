@@ -30,8 +30,9 @@ jobs:
     name: iOS Simulator
     runs-on: macos-latest
     # About 40 minutes on GitHub's 3-core macOS runner: gomobile bind of
-    # examples/ui's compiled bundle alone takes 9 of them.
-    timeout-minutes: 60
+    # examples/ui's compiled bundle alone takes 9 of them. The Mac
+    # Catalyst build adds a few.
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -67,6 +68,12 @@ jobs:
           xcrun simctl bootstatus "$udid"
       - name: Host tests
         run: scripts/native-host-tests.sh ios -sim ${{ steps.sim.outputs.udid }}
+      # The iOS host built for the Mac (tern native build -mac, Mac
+      # Catalyst; docs/native/macos.md): a build only, no run. A few
+      # minutes, most of them gomobile bind for maccatalyst.
+      - name: Mac Catalyst build
+        working-directory: examples/native-todo
+        run: go tool tern native build -mac -debug
       - uses: actions/upload-artifact@v7
         if: always()
         with:

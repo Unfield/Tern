@@ -19,7 +19,8 @@ type BuildOptions struct {
 	AppDir string
 	Target Target
 	// Out is where the .app (and for a device the .ipa) go. Default:
-	// dist/ios/iphonesimulator or dist/ios/iphoneos in the app.
+	// dist/ios/iphonesimulator or dist/ios/iphoneos in the app, or
+	// dist/macos for Target.Mac.
 	Out string
 	// Log gets progress, one line per step.
 	Log     io.Writer
@@ -60,11 +61,32 @@ type Step struct {
 }
 
 // WorkDir is where tern native build generates the project, in the app;
-// AndroidWorkDir for Android.
+// AndroidWorkDir for Android, MacWorkDir for Mac Catalyst (its own, so
+// that the Simulator's and the Mac's frameworks don't replace each
+// other on every build).
 const (
 	WorkDir        = ".tern/native/ios"
 	AndroidWorkDir = ".tern/native/android"
+	MacWorkDir     = ".tern/native/macos"
 )
+
+// checkTarget reports a target that mixes platforms, or asks the Mac for
+// what it doesn't build yet.
+func checkTarget(t Target, release bool) error {
+	n := 0
+	for _, on := range []bool{t.Device, t.Android, t.Mac} {
+		if on {
+			n++
+		}
+	}
+	switch {
+	case n > 1:
+		return errors.New("build for one platform: -device, -android or -mac")
+	case t.Mac && release:
+		return errors.New("-mac makes a development build only (Mac Catalyst is experimental): leave out -release")
+	}
+	return nil
+}
 
 // Build builds a release app: the bundle compiled to Go, the generated
 // gomobile package and Xcode project, gomobile bind and xcodebuild.
@@ -74,6 +96,9 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		return nil, err
 	}
 	o.AppDir = abs
+	if err := checkTarget(o.Target, o.Release); err != nil {
+		return nil, err
+	}
 	c, err := LoadConfig(o.AppDir)
 	if err != nil {
 		return nil, err
@@ -116,10 +141,7 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		}
 	}
 	if o.Out == "" {
-		o.Out = filepath.Join(o.AppDir, "dist", "ios", o.Target.sdk())
-		if o.Target.Android {
-			o.Out = filepath.Join(o.AppDir, "dist", "android")
-		}
+		o.Out = defaultOut(o.AppDir, o.Target)
 	}
 	var sdk *AndroidSDK
 	tools := &Tools{Log: o.Log, Verbose: o.Verbose}
@@ -143,9 +165,12 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		fmt.Fprintf(o.Log, " %s\n", ui.Duration(d))
 		return err
 	}
-	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android, Store: o.Release, ABIs: o.ABIs}
-	if o.Target.Android {
+	p := &Project{Dir: filepath.Join(o.AppDir, WorkDir), Config: c, AppDir: o.AppDir, Android: o.Target.Android, Mac: o.Target.Mac, Store: o.Release, ABIs: o.ABIs}
+	switch {
+	case o.Target.Android:
 		p.Dir = filepath.Join(o.AppDir, AndroidWorkDir)
+	case o.Target.Mac:
+		p.Dir = filepath.Join(o.AppDir, MacWorkDir)
 	}
 	err = step("resolve Tern", func() error {
 		var err error
@@ -294,6 +319,18 @@ func Build(o BuildOptions) (*BuildResult, error) {
 		res.IPA = filepath.Join(o.Out, c.ProjectName()+".ipa")
 	}
 	return res, nil
+}
+
+// defaultOut is where a development build's app goes: dist/ios/<sdk>,
+// dist/android or dist/macos.
+func defaultOut(appDir string, t Target) string {
+	switch {
+	case t.Android:
+		return filepath.Join(appDir, "dist", "android")
+	case t.Mac:
+		return filepath.Join(appDir, "dist", "macos")
+	}
+	return filepath.Join(appDir, "dist", "ios", t.sdk())
 }
 
 // setBuildNumber replaces the build number (and Android's versionCode).

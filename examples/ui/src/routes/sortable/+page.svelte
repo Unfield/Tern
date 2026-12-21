@@ -40,6 +40,10 @@
 	);
 	let lastChatMove = $state('none yet');
 
+	// Without handles: the whole row drags; the keyboard still has a handle.
+	let spaces = $state(['Home', 'Work', 'Family', 'Projects', 'Archive'].map((name) => ({ id: name.toLowerCase(), name })));
+	let lastSpaceMove = $state('none yet');
+
 	function menu(room: Chat): MenuItem[] {
 		return [
 			{ label: 'Mark as read', disabled: room.unread === 0, onselect: () => (room.unread = 0) },
@@ -101,7 +105,37 @@
 	<p class="muted" data-testid="room-moves">Last move: {lastChatMove}</p>
 </section>
 
+<section aria-labelledby="spaces">
+	<h2 id="spaces">Without handles</h2>
+	<p class="muted">The whole row drags, with a wider gap between rows. Tab to a row to move it with the keyboard.</p>
+	<div class="card">
+		<SortableList
+			items={spaces}
+			key="id"
+			label="Spaces"
+			itemLabel={(s) => s.name}
+			handle={false}
+			gap="0.5rem"
+			onreorder={({ key, from, to }) => {
+				spaces = reorder(spaces, from, to);
+				lastSpaceMove = `${key} from ${from + 1} to ${to + 1}`;
+			}}
+		>
+			{#snippet row(space)}<span class="name space">{space.name}</span>{/snippet}
+		</SortableList>
+	</div>
+	<p class="muted" data-testid="space-moves">Last move: {lastSpaceMove}</p>
+</section>
+
 <style>
+	.space {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		padding: 0.5rem 0.75rem;
+		background: var(--tern-surface-2);
+		border-radius: var(--tern-radius-sm);
+	}
 	.lead,
 	.muted {
 		color: var(--tern-muted);

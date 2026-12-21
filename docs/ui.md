@@ -292,6 +292,8 @@ function moved({ from, to }: SortableMove) {
 
 `disabled` turns reordering off, such as while a move is saved. With reduced motion the other rows jump to their places instead of sliding.
 
+`gap` sets the space between rows (`0.25rem` by default), such as `gap="0.5rem"`. `handle={false}` hides the handles: the whole row drags, with the mouse once it moves a few pixels and on a touch screen after a hold, and a row's handle shows only while the keyboard focuses it, to move the row by keys. A row dragged past the end of the list, or below it, lands last, and one dragged above it lands first.
+
 ### Overlays
 
 Popovers, menus, tooltips and hover cards open in the browser's top layer, through the Popover API. A scrolling container or a `z-index` never clips them, and they flip and shift to stay on screen. Choose where they go with `side` (`top`, `bottom`, `left`, `right`) and `align` (`start`, `center`, `end`).

@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `SortableList` takes `gap`, the space between rows (`0.25rem` by default; rows touched before), and `handle={false}` to hide the drag handles: the whole row then drags with the mouse and after a hold on touch, and a row's handle shows only while the keyboard focuses it. Rows have rounded corners.
+
 ### Fixed
 
+- `SortableList`: a row dragged to the end of the list lands last, and one dragged to the start lands first. With rows of the same height it landed one place too high, as the dragged row's middle never passed the last row's.
 - `ChatThread`'s action bar sits on the top edge of the message's bubble, at the bubble's outer side: the end for your own messages, the start for others'. It was at the far other side of the row, so on a wide window it showed far from your own messages. The context menu from Shift+F10 or the menu key, and the picker from it, open at the same side of the bubble.
 
 ## [1.53.0] - 2026-12-21

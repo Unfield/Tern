@@ -118,6 +118,27 @@ describe('dragging', () => {
 		expect(dropTarget(tops, heights, 3, 119)).toBe(2);
 		expect(dropTarget(tops, heights, 3, -10)).toBe(0);
 	});
+	it('drops at the very end and the very start, for rows of the same height or not', () => {
+		// The dragged row's bottom on the last row's bottom, as the list clamps it.
+		for (const hs of [
+			[40, 40, 40, 40],
+			[40, 60, 30, 40],
+			[60, 40, 40, 30]
+		]) {
+			const ts: number[] = [];
+			hs.forEach((h, i) => ts.push(i ? ts[i - 1]! + hs[i - 1]! + 4 : 0));
+			const end = ts[3]! + hs[3]!;
+			for (const from of [0, 1, 2]) expect(dropTarget(ts, hs, from, end - hs[from]! / 2)).toBe(3);
+			for (const from of [1, 2, 3]) expect(dropTarget(ts, hs, from, hs[from]! / 2)).toBe(0);
+		}
+	});
+	it('gives the row dragged last an order after the last one', () => {
+		const orders = evenOrders(4);
+		const order = moveOrder(orders, 0, 3);
+		expect(order).toBeGreaterThan(orders[3]!);
+		expect(order).toBeLessThan(1);
+		expect(moveOrder(orders, 1, 3)).toBeGreaterThan(orders[3]!);
+	});
 	it('steps with the keys', () => {
 		expect(keyStep(0, 'ArrowUp', 4)).toBe(0);
 		expect(keyStep(1, 'ArrowUp', 4)).toBe(0);

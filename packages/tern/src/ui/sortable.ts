@@ -63,14 +63,22 @@ export function moveOrder(orders: readonly (number | undefined)[], from: number,
 }
 
 /**
- * Where a row dragged from index from lands: the number of the other rows
- * whose middle is above center, the dragged row's middle. tops and heights
- * are the rows' positions before the drag.
+ * Where a row dragged from index from lands, given center, the dragged
+ * row's middle: below each row whose middle its bottom edge passed going
+ * down, and above each whose middle its top edge passed going up. So a row
+ * dragged to the end of the list, its bottom on the last row's bottom, is
+ * last, as one dragged to the top is first, whatever the rows' heights.
+ * tops and heights are the rows' positions before the drag.
  */
 export function dropTarget(tops: readonly number[], heights: readonly number[], from: number, center: number): number {
+	const half = (heights[from] ?? 0) / 2;
+	const top = center - half;
+	const bottom = center + half;
 	let to = 0;
 	for (let i = 0; i < tops.length; i++) {
-		if (i !== from && center > tops[i]! + heights[i]! / 2) to++;
+		if (i === from) continue;
+		const middle = tops[i]! + heights[i]! / 2;
+		if (i < from ? top > middle : bottom > middle) to++;
 	}
 	return to;
 }

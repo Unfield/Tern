@@ -203,3 +203,62 @@ test.describe('touch', () => {
 		await expect.poll(() => names(rooms(page)).then((n) => n.slice(0, 2))).toEqual(['Grace Hopper', 'Ada Lovelace']);
 	});
 });
+
+test('a row dragged to the very end is last, from the top and from the middle, also past the list', async ({ page }) => {
+	await page.goto('/sortable');
+	const list = favourites(page);
+	const rows = list.locator(':scope > li');
+	// To the last row's bottom edge.
+	await drag(page, rows.nth(0), rows.nth(4));
+	await expect.poll(() => names(list)).toEqual(['Releases', 'Support', 'Random', 'Ops', 'Design']);
+	await expect(page.getByTestId('favourite-moves')).toHaveText('Last move: design from 1 to 5');
+	const orders = (await list.locator(':scope > li code').allInnerTexts()).map(Number);
+	expect(orders[4]!).toBeGreaterThan(orders[3]!);
+	expect(orders[4]!).toBeLessThan(1);
+	// From the middle, to well below the list.
+	const a = (await rows.nth(2).boundingBox())!;
+	const l = (await list.boundingBox())!;
+	await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(a.x + a.width / 2, l.y + l.height + 120, { steps: 12 });
+	await page.mouse.up();
+	await expect.poll(() => names(list)).toEqual(['Releases', 'Support', 'Ops', 'Design', 'Random']);
+	await expect(page.getByTestId('favourite-moves')).toHaveText('Last move: random from 3 to 5');
+	// And to the top, from above the list.
+	const z = (await rows.nth(4).boundingBox())!;
+	await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(z.x + z.width / 2, l.y - 80, { steps: 12 });
+	await page.mouse.up();
+	await expect.poll(() => names(list)).toEqual(['Random', 'Releases', 'Support', 'Ops', 'Design']);
+});
+
+test('without handles the whole row drags, rows have a gap, and the keyboard still moves them', async ({ page }) => {
+	await page.goto('/sortable');
+	const list = page.getByRole('list', { name: 'Spaces' });
+	const rows = list.locator(':scope > li');
+	const spaceNames = () => list.locator(':scope > li .name').allInnerTexts();
+	await list.scrollIntoViewIfNeeded();
+	// No visible handle.
+	const handle = list.getByRole('button', { name: 'Move Home, position 1 of 5' });
+	expect((await handle.boundingBox())!.width).toBeLessThanOrEqual(1);
+	// A gap between rows.
+	const r0 = (await rows.nth(0).boundingBox())!;
+	const r1 = (await rows.nth(1).boundingBox())!;
+	expect(r1.y - (r0.y + r0.height)).toBeGreaterThanOrEqual(7);
+	// The row drags, to the end.
+	await drag(page, rows.nth(0), rows.nth(4));
+	await expect.poll(spaceNames).toEqual(['Work', 'Family', 'Projects', 'Archive', 'Home']);
+	await expect(page.getByTestId('space-moves')).toHaveText('Last move: home from 1 to 5');
+	// The keyboard: the handle shows while focused.
+	const work = list.getByRole('button', { name: 'Move Work, position 1 of 5' });
+	await work.focus();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(work).toBeFocused();
+	expect((await work.boundingBox())!.width).toBeGreaterThan(10);
+	await page.keyboard.press('Space');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Space');
+	await expect.poll(spaceNames).toEqual(['Family', 'Work', 'Projects', 'Archive', 'Home']);
+});

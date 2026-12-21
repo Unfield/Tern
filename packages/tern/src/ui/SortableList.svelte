@@ -19,9 +19,16 @@
 		onreorder?: (move: SortableMove) => void;
 		/** Turns reordering off, such as while a move is saved. */
 		disabled?: boolean;
+		/**
+		 * Shows each row's drag handle (true by default). With false, the whole row drags with the mouse and after a long
+		 * press on touch, and the handle shows only when the keyboard focuses it, to move the row by keys.
+		 */
+		handle?: boolean;
+		/** The space between rows, a CSS length; 0.25rem by default. */
+		gap?: string;
 		class?: string;
 	};
-	let { items, key, row, label, itemLabel, onreorder, disabled = false, class: klass = '' }: Props = $props();
+	let { items, key, row, label, itemLabel, onreorder, disabled = false, handle: showHandle = true, gap, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	const id = `tern-sortable-${uid}`;
@@ -332,7 +339,7 @@
 	});
 </script>
 
-<div class="tern-sortable {klass}" class:active={drag !== null} class:settling>
+<div class="tern-sortable {klass}" class:active={drag !== null} class:settling class:bare={!showHandle} style:--tern-sortable-gap={gap}>
 	<ul class="rows" aria-label={label} bind:this={list}>
 		{#each items as item, i (keyOf(item, i))}
 			{@const k = keyOf(item, i)}
@@ -377,6 +384,7 @@
 	.rows {
 		display: flex;
 		flex-direction: column;
+		gap: var(--tern-sortable-gap, 0.25rem);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -388,6 +396,7 @@
 		gap: 0.25rem;
 		min-width: 0;
 		background: var(--tern-surface);
+		border-radius: var(--tern-radius-sm);
 		/* A long press on a row lifts it: no callout or text selection on touch screens. */
 		-webkit-touch-callout: none;
 	}
@@ -461,5 +470,18 @@
 	.body {
 		flex: 1;
 		min-width: 0;
+	}
+	/* Without handles the row is what you grab, and the handle shows only
+	   while the keyboard has it, at the row's start as usual. */
+	.bare .row {
+		cursor: grab;
+	}
+	.bare .handle:not(:focus-visible):not([aria-pressed='true']) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 </style>

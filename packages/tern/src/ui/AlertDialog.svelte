@@ -96,7 +96,11 @@
 </Dialog>
 
 <style>
+	/* What's inside, such as a field and an alert, stacks with the gap
+	   between the parts of the panel. */
 	.tern-alert-content {
-		display: contents;
+		display: grid;
+		gap: 1rem;
+		min-width: 0;
 	}
 </style>

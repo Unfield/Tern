@@ -16,9 +16,11 @@
 		size?: ControlSize;
 		/** Names the button when its content says too little, such as an icon: "Actions for invoice-42.pdf". */
 		label?: string;
+		/** A square button for an icon alone, such as "…", without the chevron. Give it a label. */
+		icon?: boolean;
 		class?: string;
 	};
-	let { items, children, align = 'start', variant = 'secondary', size, label, class: klass = '' }: Props = $props();
+	let { items, children, align = 'start', variant = 'secondary', size, label, icon = false, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
@@ -36,6 +38,7 @@
 		bind:this={button}
 		type="button"
 		class="trigger {variant} {sizeClass(size)}"
+		class:icon
 		id="tern-menu-{uid}-button"
 		aria-label={label}
 		aria-haspopup="menu"
@@ -53,7 +56,9 @@
 		}}
 	>
 		{@render children()}
-		<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		{#if !icon}
+			<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+		{/if}
 	</button>
 	{#if open && button}
 		<MenuList
@@ -88,6 +93,11 @@
 		color: var(--tern-fg);
 		border-radius: var(--tern-radius-sm);
 		cursor: pointer;
+	}
+	.icon {
+		justify-content: center;
+		width: var(--tern-control-height);
+		padding: 0;
 	}
 	.secondary {
 		background: var(--tern-surface);

@@ -278,3 +278,29 @@ test('menus keep a check column only when something in them can be checked', asy
 	const [item, label] = [await plain.getByRole('menuitem').first().boundingBox(), await plain.locator('.label').first().boundingBox()];
 	expect(label!.x - item!.x).toBeLessThan(14);
 });
+
+test('a menu with icon is a square button without a chevron, as tall as the buttons beside it', async ({ page }) => {
+	await page.goto('/overlays/extras');
+	for (const size of ['sm', 'md', 'lg']) {
+		const row = page.getByTestId(`icons-${size}`);
+		const menu = row.getByRole('button', { name: `More actions, ${size}` });
+		const reply = await row.getByRole('button', { name: 'Reply' }).boundingBox();
+		const box = (await menu.boundingBox())!;
+		expect(Math.abs(box.height - reply!.height)).toBeLessThan(0.5);
+		expect(Math.abs(box.width - box.height)).toBeLessThan(0.5);
+		await expect(menu.locator('svg')).toHaveCount(0);
+	}
+	const menu = page.getByRole('button', { name: 'More actions, md' });
+	await menu.click();
+	await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+});
+
+test('an alert dialog stacks what is inside it with a gap', async ({ page }) => {
+	await page.goto('/overlays/extras');
+	await page.getByRole('button', { name: 'Delete the project' }).click();
+	const dialog = page.getByRole('alertdialog');
+	await expect(dialog).toBeVisible();
+	const field = (await dialog.getByLabel('Type acme to confirm').boundingBox())!;
+	const alert = (await dialog.locator('.tern-alert').boundingBox())!;
+	expect(alert.y - (field.y + field.height)).toBeGreaterThanOrEqual(15);
+});

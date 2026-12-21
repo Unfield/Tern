@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Menu` takes `icon` for a square button with an icon alone, such as `…`: no chevron, as wide as it is tall, and as tall as buttons of the same size. Give it a `label` for screen readers.
+
+### Fixed
+
+- What an `AlertDialog` holds, such as a field and an alert, stacks with the gap between the parts of the panel instead of touching.
+
 ## [1.49.4] - 2026-12-20
 
 ### Fixed

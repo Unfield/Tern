@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.52.0] - 2026-12-21
+
 ### Changed
 
 - `ChatThread`: each message has an action bar instead of the "…" button and its menu with a long list of emoji. The bar is a `toolbar` ("Actions for Ada Lovelace’s message") at the message's top edge, on the side away from its author, shown on hover and when focus is in the message. It has a button per quick reaction ("React with 👍", pressed when it's yours), a button for the emoji picker with `emoji`, Reply, and More, a `Menu` with `icon` holding "Add reaction…" (with `emoji`), Edit, Copy text, Delete and the app's items, but no list of emoji. The bar is one tab stop, and the arrow keys, Home and End move along it. `actions` replaces the bar.
@@ -1238,7 +1240,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.51.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.52.0...HEAD
+[1.52.0]: https://github.com/Unfield/Tern/compare/v1.51.0...v1.52.0
 [1.51.0]: https://github.com/Unfield/Tern/compare/v1.50.0...v1.51.0
 [1.50.0]: https://github.com/Unfield/Tern/releases/tag/v1.50.0
 [1.49.4]: https://github.com/Unfield/Tern/releases/tag/v1.49.4

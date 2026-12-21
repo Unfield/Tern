@@ -28,7 +28,7 @@
 </AlertDialog>
 
 <Button onclick={() => (encrypt = true)}>Turn on encryption</Button>
-<AlertDialog bind:open={encrypt} title="Turn on encryption?" description="Messages in this room are encrypted from now on. Encryption can't be turned off again later, and bridges, bots and older apps may no longer read the room's new messages. People who join later can't read what was sent before they joined." confirmLabel="Verschlüsselung einschalten" cancelLabel="Abbrechen" />
+<AlertDialog bind:open={encrypt} title="Turn on encryption?" description="Messages in this room are encrypted from now on. Encryption can't be turned off again later, and bridges, bots and older apps may no longer read the room's new messages. People who join later can't read what was sent before they joined." confirmLabel="Verschlüsselung einschalten" cancelLabel="Abbrechen" onconfirm={() => {}} />
 
 <style>
 	.row {

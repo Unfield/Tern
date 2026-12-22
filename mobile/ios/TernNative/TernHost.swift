@@ -99,6 +99,11 @@ public struct ViewSpec: Decodable, Equatable {
     public let ad: String?
     public let ar: String?
     public let `as`: String?
+    // The pointer (TernPointer.swift): cursor, tooltip (title), and
+    // pointermove while hovering.
+    public let cu: String?
+    public let tt: String?
+    public let hm: Bool?
 }
 
 /// A tab of the tab bar (mobile.Tab).
@@ -167,6 +172,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// Logs a line: errors, and timings when verbose.
     public var log: (String) -> Void = { TernLog.shared.host($0) }
     public var verbose = false
+    /// The host of the app's window, for the menu bar's commands
+    /// (TernMac.swift).
+    public internal(set) static weak var current: TernHostController?
     /// The dev server's URL in the dev host, nil in an app.
     public private(set) var devServer: String?
     /// The app's server: -TernServer from the launch arguments, or the
@@ -235,6 +243,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if UserDefaults.standard.bool(forKey: "TernVerbose") { verbose = true }
         // The app's console and errors go to os_log (TernLog.swift).
         TernnativeSetLogger(TernLog.shared)
+        // A Mac: a pointer that hovers, and a keyboard (TernMac.swift).
+        TernnativeSetDesktop(TernMac.isMac)
+        TernHostController.current = self
         // Start needs the viewport, which UIKit knows once it has laid
         // the window out: meanwhile, the app's modules run and the system
         // font is measured, on other threads.
@@ -447,11 +458,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         TernnativeSetFonts(SystemFonts.shared, &err)
         let tFonts = CACurrentMediaTime()
         if let err { log("system font: \(err.localizedDescription)") }
-        if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
+        if let dir = TernMac.directory(.applicationSupportDirectory)?.appendingPathComponent("tern") {
             TernnativeSetDataDir(dir.path)
             TernCrashes.start()
         }
-        if let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("tern-pages") {
+        if let dir = TernMac.directory(.cachesDirectory)?.appendingPathComponent("tern-pages") {
             TernnativeSetCacheDir(dir.path)
         }
         TernnativeSetTimeZone(TimeZone.current.identifier, TimeZone.current.secondsFromGMT())
@@ -537,6 +548,93 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         // Go has logged it, with the stack (TernLog).
         if devServer != nil {
             fail("Error in \(what)", err.localizedDescription)
+        }
+    }
+
+    // MARK: The keyboard (a Mac, an iPad with a keyboard)
+
+    /// The host takes the keyboard when no field has it, so that key
+    /// presses reach the app (keydown, keyup) on a Mac.
+    open override var canBecomeFirstResponder: Bool { TernMac.isMac }
+
+    open override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if TernMac.isMac { _ = becomeFirstResponder() }
+    }
+
+    /// typing reports whether a text field or area of the top screen has
+    /// the keyboard.
+    var typing: Bool {
+        guard let s = topScreen else { return false }
+        return s.views.values.contains { ($0 is UITextField || $0 is UITextView) && $0.isFirstResponder }
+    }
+
+    open override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keys(presses, "keydown")
+        super.pressesBegan(presses, with: event)
+    }
+
+    open override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keys(presses, "keyup")
+        super.pressesEnded(presses, with: event)
+    }
+
+    /// keys sends a hardware keyboard's presses to the app, to the
+    /// focused element (Go picks it) or the screen: as a browser does,
+    /// so that hotkey() and keydown listeners work. While a field has
+    /// the keyboard only presses with ⌘ or ⌃, and Escape, are sent: the
+    /// field handles typing (and Return, as on iOS).
+    private func keys(_ presses: Set<UIPress>, _ type: String) {
+        guard TernMac.isMac, started, !loading else { return }
+        let typing = self.typing
+        for p in presses {
+            guard let k = p.key else { continue }
+            if typing && k.keyCode != .keyboardEscape && k.modifierFlags.isDisjoint(with: [.command, .control]) { continue }
+            send(0, type, TernMac.keyEvent(k))
+        }
+    }
+
+    /// Tab and Shift-Tab move the keyboard between the top screen's
+    /// fields, as on a Mac (and in a browser).
+    private var fieldCommands: [UIKeyCommand] {
+        guard TernMac.isMac else { return [] }
+        let next = UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(nextField))
+        let previous = UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(previousField))
+        for c in [next, previous] { c.wantsPriorityOverSystemBehavior = true }
+        var all = [next, previous]
+        // Pull to refresh is ⌘R on a Mac (TernScreen.refresh).
+        if let s = topScreen, s.canRefresh { all.append(UIKeyCommand(input: "r", modifierFlags: .command, action: #selector(refreshKey))) }
+        return all
+    }
+
+    @objc private func refreshKey() { _ = topScreen?.pullToRefresh() }
+
+    @objc private func nextField() { moveFocus(1) }
+    @objc private func previousField() { moveFocus(-1) }
+
+    /// moveFocus gives the keyboard to the next (by) field of the top
+    /// screen, in reading order, round to the first.
+    func moveFocus(_ by: Int) {
+        guard let s = topScreen else { return }
+        let fields = s.ordered(UIView.self).filter { v in
+            guard v.window != nil, !v.isHidden, v.alpha > 0.01 else { return false }
+            if let f = v as? TernField { return f.isEnabled && !f.readOnly }
+            if let a = v as? TernTextArea { return a.isEditable }
+            return false
+        }
+        guard !fields.isEmpty else { return }
+        let i = fields.firstIndex { $0.isFirstResponder }
+        let j = i.map { ($0 + by + fields.count) % fields.count } ?? (by > 0 ? 0 : fields.count - 1)
+        _ = fields[j].becomeFirstResponder()
+    }
+
+    /// fieldEnded: when no field has the keyboard after one let it go,
+    /// the host takes it again.
+    func fieldEnded() {
+        guard TernMac.isMac else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.typing else { return }
+            _ = self.becomeFirstResponder()
         }
     }
 
@@ -642,11 +740,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             attributes: [.font: UIFont.preferredFont(forTextStyle: .headline), .foregroundColor: UIColor.label])
         let secondary: [NSAttributedString.Key: Any] = [.font: UIFont.preferredFont(forTextStyle: .subheadline), .foregroundColor: UIColor.secondaryLabel]
         let code: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular), .foregroundColor: UIColor.label]
-        body.append(NSAttributedString(string: "On your Mac, in your app's folder:\n", attributes: secondary))
-        body.append(NSAttributedString(string: "go tool tern native dev -device\n\n", attributes: code))
-        body.append(NSAttributedString(
-            string: "The iPhone and the Mac need the same Wi-Fi, and TernDev needs Local Network access (Settings › Privacy & Security › Local Network). The app starts as soon as tern native dev answers at\n",
-            attributes: secondary))
+        if TernMac.isMac {
+            body.append(NSAttributedString(string: "In your app's folder:\n", attributes: secondary))
+            body.append(NSAttributedString(string: "go tool tern native dev -mac\n\n", attributes: code))
+            body.append(NSAttributedString(string: "The app starts as soon as tern native dev answers at\n", attributes: secondary))
+        } else {
+            body.append(NSAttributedString(string: "On your Mac, in your app's folder:\n", attributes: secondary))
+            body.append(NSAttributedString(string: "go tool tern native dev -device\n\n", attributes: code))
+            body.append(NSAttributedString(
+                string: "The iPhone and the Mac need the same Wi-Fi, and TernDev needs Local Network access (Settings › Privacy & Security › Local Network). The app starts as soon as tern native dev answers at\n",
+                attributes: secondary))
+        }
         body.append(NSAttributedString(string: devServer ?? "", attributes: code))
         if let detail {
             body.append(NSAttributedString(
@@ -831,9 +935,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// ⌘[ goes back a screen, as Back does in a Mac app (and on an iPad
     /// with a keyboard): what the back button does.
     open override var keyCommands: [UIKeyCommand]? {
-        guard currentNav.viewControllers.count > 1 else { return super.keyCommands }
+        let all = (super.keyCommands ?? []) + fieldCommands
+        guard currentNav.viewControllers.count > 1 else { return all }
         let back = UIKeyCommand(title: "Back", action: #selector(goBack), input: "[", modifierFlags: .command)
-        return (super.keyCommands ?? []) + [back]
+        return all + [back]
     }
 
     @objc private func goBack() {
@@ -1150,6 +1255,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 // the old one's device requests are over.
                 device.reset()
                 modules.reset()
+                TernMac.setMenus("[]")
                 screens.removeAll()
                 order.removeAll()
                 noTabs.removeAll()
@@ -1249,6 +1355,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 // iframe.contentWindow.postMessage (mobile/frames.go).
                 guard let id = p.s, let s = screens[id], let k = p.k, let w = s.views[k] as? TernWebView else { continue }
                 w.post(p.arg ?? "null", target: p.title ?? "*")
+            case "menu":
+                // The menu bar's commands (mobile/menus.go), on a Mac.
+                TernMac.setMenus(p.arg ?? "[]")
             case "refreshed":
                 let all = p.s.flatMap { screens[$0] }.map { [$0] } ?? Array(screens.values)
                 for s in all { s.endRefresh(p.n ?? 0) }
@@ -1335,6 +1444,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     private func step(_ steps: [String], since: Date) {
         guard let step = steps.first else {
+            // tern native test on a Mac: the window as the script left it.
+            if let path = UserDefaults.standard.string(forKey: "TernScreenshot"), !path.isEmpty {
+                if let err = screenshot(path) { log("script: screenshot: \(err)") }
+            }
             log("script: done, \(scriptFailures) failed")
             return
         }
@@ -1436,6 +1549,32 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 fatalError("crash:host from a script")
             }
+        case "hover":
+            // hover:Text points at the middle of the text, as a mouse
+            // would (TernPointer.swift); hover alone moves the pointer
+            // out of the window.
+            if arg.isEmpty {
+                topScreen?.hover?.leave()
+            } else if let s = topScreen, let l = s.ordered(TernLabel.self).first(where: { $0.text?.trimmingCharacters(in: .whitespaces) == arg }) {
+                s.hover?.point(at: l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: s.view))
+            } else {
+                missing = "nothing shows \(arg)"
+            }
+        case "key":
+            // key:Combo presses keys as a Mac's keyboard does, such as
+            // key:mod+k or key:tab: a menu item's shortcut runs the item,
+            // Tab moves between fields, other keys go to the app.
+            if !pressKey(arg) { missing = "no key \(arg)" }
+        case "menu":
+            // menu:Text runs the app's menu item that reads Text.
+            if let it = TernMac.menus.flatMap(\.items).first(where: { $0.s == arg }) {
+                send(it.n, "click")
+            } else {
+                missing = "no menu item \(arg)"
+            }
+        case "shot":
+            // shot:path saves the window as a PNG at path.
+            if let err = screenshot(arg) { missing = err }
         case "wait":
             delay += Double(arg) ?? 1
         case "scroll":
@@ -1465,6 +1604,67 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.step(Array(steps.dropFirst()), since: Date())
         }
+    }
+
+    /// pressKey presses a combo for a script (step key): a menu item with
+    /// that shortcut, Tab between fields, else keydown and keyup.
+    private func pressKey(_ combo: String) -> Bool {
+        guard let (input, mods) = TernMac.shortcut(combo) else { return false }
+        for m in TernMac.menus {
+            for it in m.items where it.k.flatMap(TernMac.shortcut).map({ $0.0 == input && $0.1 == mods }) == true {
+                send(it.n, "click")
+                return true
+            }
+        }
+        // The host's own commands (Tab, ⌘R, ⌘[), as the menu bar runs them.
+        if let c = fieldCommands.first(where: { $0.input == input && $0.modifierFlags == mods }), let action = c.action {
+            perform(action)
+            return true
+        }
+        if typing && input != UIKeyCommand.inputEscape && mods.isDisjoint(with: [.command, .control]) { return true }
+        // The web's name of a command's input (UIKeyCommand's constants
+        // may be equal to one another, so no dictionary).
+        func name(_ i: String) -> String? {
+            switch i {
+            case "\r": return "Enter"
+            case " ": return " "
+            case "\u{8}": return "Backspace"
+            case UIKeyCommand.inputEscape: return "Escape"
+            case UIKeyCommand.inputDelete: return "Delete"
+            case UIKeyCommand.inputUpArrow: return "ArrowUp"
+            case UIKeyCommand.inputDownArrow: return "ArrowDown"
+            case UIKeyCommand.inputLeftArrow: return "ArrowLeft"
+            case UIKeyCommand.inputRightArrow: return "ArrowRight"
+            default: return nil
+            }
+        }
+        var key = name(input) ?? input
+        if name(input) == nil && mods.contains(.shift) { key = key.uppercased() }
+        var code = name(input).map { $0 == " " ? "Space" : $0 } ?? ""
+        if input.count == 1, let c = input.unicodeScalars.first {
+            if CharacterSet.lowercaseLetters.contains(c) { code = "Key" + input.uppercased() }
+            if CharacterSet.decimalDigits.contains(c) { code = "Digit" + input }
+        }
+        let d: [String: Any] = ["key": key, "code": code, "metaKey": mods.contains(.command), "ctrlKey": mods.contains(.control),
+                                "altKey": mods.contains(.alternate), "shiftKey": mods.contains(.shift)]
+        send(0, "keydown", d)
+        send(0, "keyup", d)
+        return true
+    }
+
+    /// screenshot saves the window as a PNG: nil, or what went wrong.
+    func screenshot(_ path: String) -> String? {
+        guard let w = view.window else { return "no window" }
+        let r = UIGraphicsImageRenderer(bounds: w.bounds)
+        let img = r.image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        guard let png = img.pngData() else { return "no image" }
+        do {
+            try png.write(to: URL(fileURLWithPath: path))
+        } catch {
+            return error.localizedDescription
+        }
+        log("script: screenshot \(path)")
+        return nil
     }
 
     // MARK: Fonts
@@ -1534,6 +1734,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     // The top layer (TernLayers.swift): popovers over the page, sheets
     // and alerts by their layer's key.
     var screenOverlay: TernOverlay?
+    /// What the pointer hovers (TernPointer.swift).
+    var hover: TernHover?
     var sheets: [String: TernSheetController] = [:]
     var alerts: [String: UIAlertController] = [:]
 
@@ -1556,6 +1758,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         scroll.addSubview(page)
         view.addSubview(scroll)
         setContentScrollView(scroll, for: .top)
+        hover = TernHover(screen: self)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
             name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -1762,6 +1965,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             host?.send(f.node, "blur")
             host?.send(f.node, "focusout")
         }
+        host?.fieldEnded()
     }
 
     // The user's selection: Go keeps it for selectionStart and
@@ -1800,6 +2004,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             host?.send(a.node, "blur")
             host?.send(a.node, "focusout")
         }
+        host?.fieldEnded()
     }
 
     @objc private func switched(_ sender: TernSwitch) {
@@ -2445,6 +2650,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
         accessibility(v, s)
         gestures(v, s)
+        pointer(v, s)
+        // A tooltip needs a view that takes the pointer.
+        if s.tt != nil, let b = v as? TernBox, s.nh != true { b.isUserInteractionEnabled = true }
     }
 
     private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {

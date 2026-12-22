@@ -20,6 +20,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native on the Mac (experimental): `tern native dev -mac` runs the app on this Mac with reloads, and `tern native test -mac` runs its host test scripts there, with `hover:`, `key:`, `menu:` and `shot:` steps. See [Mac apps](docs/native/macos.md).
+- Tern Native on the Mac: the element under the mouse matches `:hover`, `(hover: hover)` and `(pointer: fine)` match, and elements get `pointerenter`, `pointerleave`, `pointerover`, `pointerout`, `pointermove` and their `mouse` twins.
+- Tern Native on the Mac: `cursor` sets the mouse pointer (links show the pointing hand), `title` shows as a tooltip, and a right click sends `contextmenu` and opens the element's context menu.
+- Tern Native on the Mac: key events reach `window`'s listeners, so `hotkey()` works, and Tab and Shift-Tab move between fields. Buttons inside an element with `data-native-menu="Title"` become menu bar items, with `data-native-shortcut` as their key equivalents.
+- Tern Native on the Mac: `mobile.mac` in `tern.json` sets the first window size, the smallest size, the app's category and the files a sandboxed build may open.
+- `tern native build -mac -sign development` and `-sign developer-id` make signed Mac builds with the App Sandbox; Developer ID builds have the hardened runtime, and `-notary-profile NAME` notarizes them with a `notarytool` keychain profile and staples the ticket. The Mac app gets the Mac's icon sizes.
+- `tern native doctor -mac` checks the Mac app's icon, category, sandbox and signing certificates.
+
 - Tern Native (experimental): `tern native build -mac` builds the app as a Mac app with Mac Catalyst, into `dist/macos`, signed to run on this Mac. Itself experimental: the layout follows the window's size, clicks, scrolling, text input and dark mode work; hover, push, universal links, secure storage and a store build don't yet. See [Mac apps](docs/native/macos.md).
 - Tern Native's iOS host lays a page out again when its window changes size without changing its safe area, as a Mac window (and an iPad's in Split View) does, and goes back a screen on ⌘[ with a hardware keyboard.
 - `MultiCombobox` picks several values, such as people for a new chat: chips inside the field with "Remove …" buttons, async search with `onsearch` and `debounce` or local filtering, `avatar` or a `leading` snippet before each option, `max`, `name` for forms, and `selected` or `labelOf` for the labels of an initial value. Backspace in the empty field focuses the last chip and a second Backspace removes it; Left and Right move among chips. `inline` shows the list in the flow under the field, filling a `Sheet` on a phone.
@@ -45,6 +53,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Tern Native on the Mac: an app without the sandbox keeps its data, crash reports and caches in folders named by its bundle identifier. Every Mac build shared `~/Library/Application Support/tern` before.
+- Tern Native on the Mac: a page with pull to refresh no longer stops the app on macOS 26, where UIKit throws for a refresh control in the Mac idiom. ⌘R refreshes instead.
+- Tern Native on the Mac: a run of text, such as the words after a button in a paragraph, reads to VoiceOver; it read as nothing.
 - Tern Native: `flex-direction: row-reverse` and `column-reverse` are laid out reversed. They were laid out as `row` and `column`, so `ChatThread` showed your own messages on the left.
 - Tern Native: in a flex column of a definite height, `flex-basis` wins over `height`, as in a browser: a `flex: 1` item with its own `height` (such as a `ChatThread`) takes the room that's left instead of keeping its height. Items with `flex-shrink` shrink down to their minimum size (their content, or `min-height`); before, only scroll containers shrank.
 - Tern Native: a percentage height resolves against a flex item's flexed size, and against a stretched item's height in a row of a definite height (CSS Flexbox 9.8): `height: 100%` in a `flex: 1` child of a `height: 100dvh` column fills it. It counted as `auto`. The item's own flex items flex in its flexed size too.

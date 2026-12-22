@@ -30,8 +30,7 @@ jobs:
     name: iOS Simulator
     runs-on: macos-latest
     # About 40 minutes on GitHub's 3-core macOS runner: gomobile bind of
-    # examples/ui's compiled bundle alone takes 9 of them. The Mac
-    # Catalyst build adds a few.
+    # examples/ui's compiled bundle alone takes 9 of them.
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
@@ -68,12 +67,6 @@ jobs:
           xcrun simctl bootstatus "$udid"
       - name: Host tests
         run: scripts/native-host-tests.sh ios -sim ${{ steps.sim.outputs.udid }}
-      # The iOS host built for the Mac (tern native build -mac, Mac
-      # Catalyst; docs/native/macos.md): a build only, no run. A few
-      # minutes, most of them gomobile bind for maccatalyst.
-      - name: Mac Catalyst build
-        working-directory: examples/native-todo
-        run: go tool tern native build -mac -debug
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -81,6 +74,46 @@ jobs:
           path: |
             examples/*/.tern/native/test/*.log
             examples/*/.tern/native/test/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  mac:
+    # The iOS host built for the Mac with Mac Catalyst (docs/native/macos.md),
+    # and native-todo's scripts run on the runner's own macOS.
+    name: Mac Catalyst
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Host tests on this Mac
+        working-directory: examples/native-todo
+        run: go tool tern native test -mac
+      - name: Crash reports and the app's log
+        if: failure()
+        run: |
+          d=examples/native-todo/.tern/native/test/reports
+          mkdir -p "$d"
+          cp ~/Library/Logs/DiagnosticReports/Todos* "$d"/ 2>/dev/null || true
+          cp -R ~/Library/Application\ Support/land.tern.spike.nativetodo/tern/crashes "$d"/ 2>/dev/null || true
+          log show --last 20m --style compact --predicate 'process == "Todos"' > "$d/todos.log" 2>&1 || true
+          grep -iE "exception|terminat|assert|fault" "$d/todos.log" | tail -60 || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-hosts-mac
+          path: examples/native-todo/.tern/native/test/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

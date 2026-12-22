@@ -135,6 +135,8 @@ type style struct {
 	z        int
 	zSet     bool // z-index isn't auto
 	noHit    bool
+	// cursor, inherited: "" (auto) or the keyword, such as pointer.
+	cursor string
 	// appearance: none: a form control without its platform look
 	// (a select's arrow).
 	plain bool
@@ -300,6 +302,7 @@ func inherit(parent *style) *style {
 	// descendants, which comes to the same here.
 	s.decoration = parent.decoration
 	s.svg = parent.svg
+	s.cursor = parent.cursor
 	return s
 }
 
@@ -1210,6 +1213,16 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		s.plain = lower == "none"
 	case "pointer-events":
 		s.noHit = lower == "none"
+	case "cursor":
+		// The keyword; a url() list's fallback is its last item.
+		c := lower
+		if i := strings.LastIndex(c, ","); i >= 0 {
+			c = strings.TrimSpace(c[i+1:])
+		}
+		if c == "auto" {
+			c = ""
+		}
+		s.cursor = c
 	case "translate":
 		s.translate = parseTranslate(lower, em, rem)
 	case "transform":
@@ -1438,6 +1451,7 @@ var inheritedProp = map[string]bool{
 	"color": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true, "line-height": true,
 	"text-align": true, "white-space": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
 	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true, "direction": true,
+	"cursor": true,
 }
 
 // copyProp copies one property from src, for inherit and initial.
@@ -1481,6 +1495,8 @@ func (s *style) copyProp(name string, src *style) {
 		s.height = src.height
 	case "visibility":
 		s.hidden = src.hidden
+	case "cursor":
+		s.cursor = src.cursor
 	case "vertical-align":
 		s.valign = src.valign
 	default:

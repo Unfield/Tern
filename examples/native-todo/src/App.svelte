@@ -2,6 +2,7 @@
 	// An ordinary Svelte 5 component: HTML elements and CSS. It runs in a
 	// browser (src/web.js) and, unchanged, as a native iOS app (src/native.js).
 	import { crashes, haptics, nativeModule, notifications, pan, pushManager, secureStorage } from '@ternkit/tern/device';
+	import { hotkey } from '@ternkit/tern/ui';
 	import { photo as landscape } from './photo.js';
 
 	let { todos: initial = [], rows: rowCount = 1000, tab: startTab = 'todos', remote = '', upload = '' } = $props();
@@ -39,6 +40,24 @@
 		todo.done = !todo.done;
 		if (todo.done) haptics.notification('success');
 	}
+
+	// A Mac's keyboard and pointer (and a browser's): / goes to the new
+	// todo's field, ⌘K says it heard; the row under the pointer shows in
+	// the line above the list. The menu bar's Todos menu is below
+	// (data-native-menu).
+	let newField = $state();
+	let pointed = $state('');
+	function newTodo() {
+		tab = 'todos';
+		newField?.focus();
+	}
+	$effect(() => hotkey('/', newTodo));
+	$effect(() =>
+		hotkey('mod+k', () => {
+			status = '⌘K';
+			setTimeout(() => (status = ''), 1500);
+		}),
+	);
 
 	function toTop(todo) {
 		todos.splice(todos.indexOf(todo), 1);
@@ -412,6 +431,13 @@
 </script>
 
 <div class="app">
+	<!-- The menu bar on a Mac (natively; hidden in a browser). -->
+	<div hidden data-native-menu="Todos">
+		<button data-native-shortcut="mod+n" onclick={newTodo}>Neues Todo</button>
+		{#each filters as f, i (f.id)}
+			<button data-native-shortcut="mod+{i + 1}" onclick={() => ((tab = 'todos'), (filter = f.id))}>{f.label} zeigen</button>
+		{/each}
+	</div>
 	<header>
 		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : tab === 'device' ? 'Gerät' : 'Formular'}</h1>
 		<nav class="tabs">
@@ -424,11 +450,11 @@
 
 	{#if tab === 'todos'}
 		<main class="scroll" onrefresh={refresh}>
-			<p class="sub">{left} offen · {todos.length} insgesamt{status ? ` · ${status}` : ''}</p>
+			<p class="sub">{left} offen · {todos.length} insgesamt{status ? ` · ${status}` : ''}{pointed ? ` · zeigt auf ${pointed}` : ''}</p>
 
 			<div class="new">
-				<input class="field" placeholder="Was ist zu tun?" bind:value={draft} onkeydown={(e) => e.key === 'Enter' && add()} />
-				<button class="add" onclick={add}>Hinzufügen</button>
+				<input class="field" placeholder="Was ist zu tun?" bind:this={newField} bind:value={draft} onkeydown={(e) => e.key === 'Enter' && add()} />
+				<button class="add" title="Todo hinzufügen (Return)" onclick={add}>Hinzufügen</button>
 			</div>
 
 			<div class="filters">
@@ -440,7 +466,7 @@
 
 			<ul>
 				{#each shown as todo (todo.id)}
-					<li class:done={todo.done}>
+					<li class:done={todo.done} onpointerenter={() => (pointed = todo.title)} onpointerleave={() => pointed === todo.title && (pointed = '')}>
 						<button class="check" onclick={() => toggle(todo)}>{todo.done ? '✓' : ''}</button>
 						<span class="title">{todo.title}</span>
 						<!-- In a browser the × button; natively a swipe action. -->
@@ -900,6 +926,15 @@
 		object-fit: cover;
 		border-radius: 10px;
 	}
+	/* Where a mouse points (a Mac, a browser): never on a touch screen. */
+	@media (hover: hover) {
+		li:hover {
+			background-color: #eef2ff;
+		}
+		.filter:hover {
+			background-color: #d1d5db;
+		}
+	}
 	/* Dark mode: the phone's (and the browser's) setting. */
 	@media (prefers-color-scheme: dark) {
 		:global(body),
@@ -967,6 +1002,11 @@
 		.del,
 		.num {
 			color: #636366;
+		}
+	}
+	@media (hover: hover) and (prefers-color-scheme: dark) {
+		li:hover {
+			background-color: #26264a;
 		}
 	}
 </style>

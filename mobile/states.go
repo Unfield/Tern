@@ -41,6 +41,7 @@ const focusWithinDepth = 3
 func (a *App) stateStyles(css string) {
 	a.styleActive = strings.Contains(css, ":active")
 	a.styleFocus = strings.Contains(css, ":focus")
+	a.styleHover = strings.Contains(css, ":hover")
 }
 
 // setActive marks node id pressed (on) or not.

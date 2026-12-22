@@ -72,7 +72,7 @@ public enum TernCrashes {
 
     /// The crash directory: <Application Support>/tern/crashes.
     static var dir: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        TernMac.directory(.applicationSupportDirectory)?
             .appendingPathComponent("tern").appendingPathComponent("crashes")
     }
 

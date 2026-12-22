@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Unfield/Tern/internal/ui"
@@ -38,6 +39,9 @@ type TestOptions struct {
 	Android   bool
 	Serial    string
 	Simulator string
+	// Mac runs the app as a Mac app on this Mac (Mac Catalyst,
+	// experimental).
+	Mac bool
 	// App is a built .app or .apk; "" builds one.
 	App string
 	// Server is the app's server, instead of mobile.server.
@@ -144,7 +148,13 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 
 	var target hostTarget
 	var abis []string
-	if o.Android {
+	if o.Mac && (o.Android || o.Simulator != "" || o.Serial != "") {
+		return nil, errors.New("-mac runs the app on this Mac: leave out -android, -sim and -serial")
+	}
+	switch {
+	case o.Mac:
+		target = &macHost{}
+	case o.Android:
 		at, err := findAndroidTarget(o.Serial, false)
 		if err != nil {
 			return nil, err
@@ -159,7 +169,7 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 			}
 		}
 		target = &androidHost{t: at, id: c.ApplicationID()}
-	} else {
+	default:
 		sim, err := findSimulator(o.Simulator, p)
 		if err != nil {
 			return nil, err
@@ -171,7 +181,7 @@ func Test(ctx context.Context, o TestOptions) ([]TestResult, error) {
 		p.Printf("  building %s for %s\n", c.Name, target.name())
 		res, err := Build(BuildOptions{
 			AppDir: o.AppDir, Log: o.Log, Verbose: o.Verbose, ABIs: abis,
-			Target: Target{Release: true, Android: o.Android},
+			Target: Target{Release: true, Android: o.Android, Mac: o.Mac},
 			Out:    filepath.Join(o.AppDir, ".tern", "native", "test", "app"),
 		})
 		if err != nil {
@@ -445,5 +455,108 @@ func (a *androidHost) screenshot(path string) error {
 	if len(b) == 0 {
 		return errors.New("screencap: no image")
 	}
+	return os.WriteFile(path, b, 0o644)
+}
+
+// macHost runs the app on this Mac, as a Mac Catalyst app: its
+// executable, with the script as -TernScript; its standard output has
+// the host's log. The app saves its window as it ends the script
+// (-TernScreenshot), as a screenshot of another app's window needs a
+// permission the terminal may not have. The app's data (localStorage,
+// files) stays from run to run.
+type macHost struct {
+	app  string
+	shot string
+	cmd  *exec.Cmd
+}
+
+func (m *macHost) name() string { return "this Mac" }
+
+func (m *macHost) install(app string) error {
+	if _, err := macExecutable(app); err != nil {
+		return err
+	}
+	m.app = app
+	return nil
+}
+
+func (m *macHost) launch(ctx context.Context, script, server string, lines chan<- string) (bool, error) {
+	exe, err := macExecutable(m.app)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.CreateTemp("", "tern-mac-shot-*.png")
+	if err != nil {
+		return false, err
+	}
+	m.shot = f.Name()
+	_ = f.Close()
+	_ = os.Remove(m.shot)
+	// -ApplePersistenceIgnoreState: no window restored from an earlier
+	// run, and no dialog asking about one after a crash (crash:go).
+	args := []string{"-TernScript", script, "-TernScreenshot", m.shot, "-ApplePersistenceIgnoreState", "YES"}
+	if server != "" {
+		args = append(args, "-TernServer", server)
+	}
+	cmd := exec.Command(exe, args...)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return false, err
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		return false, err
+	}
+	m.cmd = cmd
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		sc := bufio.NewScanner(out)
+		sc.Buffer(make([]byte, 64<<10), 4<<20)
+		for sc.Scan() {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				// Drain, so that the app never blocks on a full pipe.
+			}
+		}
+	}()
+	var werr error
+	exited := make(chan struct{})
+	go func() { <-read; werr = cmd.Wait(); close(exited) }()
+	select {
+	case <-ctx.Done():
+		// Stopped: the exit status after the signal says nothing more.
+		m.stop()
+		<-exited
+		return false, ctx.Err()
+	case <-exited:
+		m.cmd = nil
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		return true, werr
+	}
+}
+
+func (m *macHost) stop() {
+	if m.cmd == nil || m.cmd.Process == nil {
+		return
+	}
+	_ = m.cmd.Process.Signal(syscall.SIGTERM)
+	p := m.cmd.Process
+	time.AfterFunc(3*time.Second, func() { _ = p.Kill() })
+	m.cmd = nil
+}
+
+func (m *macHost) screenshot(path string) error {
+	if m.shot == "" {
+		return errors.New("no screenshot")
+	}
+	b, err := os.ReadFile(m.shot)
+	if err != nil {
+		return err
+	}
+	_ = os.Remove(m.shot)
 	return os.WriteFile(path, b, 0o644)
 }

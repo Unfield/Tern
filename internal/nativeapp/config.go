@@ -163,6 +163,8 @@ type Config struct {
 		// SHA-256 (binaries.go).
 		Frameworks []Binary `json:"frameworks"`
 	} `json:"ios"`
+	// Mac is the Mac app's (tern native build -mac, experimental).
+	Mac     MacConfig `json:"mac"`
 	Android struct {
 		// Sources are Java files or folders of the app's own, relative
 		// to the app. A class TernSetup in no package that implements
@@ -540,6 +542,9 @@ func (c *Config) check(dir string) error {
 	if err := checkDeploymentTarget(c.IOS.DeploymentTarget); err != nil {
 		return err
 	}
+	if err := c.Mac.check(); err != nil {
+		return err
+	}
 	if !versionRe.MatchString(c.Version) {
 		return fmt.Errorf("tern.json: mobile.version %q: use up to three numbers with dots, such as 1.2.3 (stores take no letters)", c.Version)
 	}
@@ -713,6 +718,9 @@ var reservedInfo = map[string]string{
 	"TernModules":                      "it lists the app's native modules (mobile.modules)",
 	"TernDevURL":                       "the dev host's",
 	"TernPushEnvironment":              "use mobile.push",
+	"TernMacWindowSize":                "use mobile.mac.windowSize",
+	"TernMacMinWindowSize":             "use mobile.mac.minWindowSize",
+	"LSApplicationCategoryType":        "use mobile.mac.category",
 }
 
 // checkXML reports whether s is one or more well-formed XML elements, with
@@ -921,4 +929,52 @@ func (c Config) PropsJSON() string {
 var reservedSchemes = map[string]bool{
 	"http": true, "https": true, "file": true, "ftp": true, "mailto": true, "tel": true, "sms": true,
 	"data": true, "javascript": true, "about": true, "content": true, "intent": true, "market": true,
+}
+
+// MacConfig is tern.json's mobile.mac: the Mac app's (Mac Catalyst).
+type MacConfig struct {
+	// WindowSize is the first window's width and height in points, the
+	// first time the app opens; none is UIKit's 1024 by 768. macOS
+	// remembers the size the user gives the window after that.
+	WindowSize []float64 `json:"windowSize"`
+	// MinWindowSize is the window's smallest size; none is 320 by 480.
+	MinWindowSize []float64 `json:"minWindowSize"`
+	// Category is the Mac App Store's category, LSApplicationCategoryType,
+	// such as public.app-category.productivity.
+	Category string `json:"category"`
+	// Files is what the App Sandbox lets the app open of the user's
+	// files (a -sandbox build): "read", "readwrite" (the default: files
+	// the user picks, and saves) or "none".
+	Files string `json:"files"`
+}
+
+// macCategoryRe is an LSApplicationCategoryType.
+var macCategoryRe = regexp.MustCompile(`^public\.app-category\.[a-z-]+$`)
+
+func (m MacConfig) check() error {
+	for _, sz := range []struct {
+		name string
+		v    []float64
+	}{{"windowSize", m.WindowSize}, {"minWindowSize", m.MinWindowSize}} {
+		if sz.v != nil && (len(sz.v) != 2 || sz.v[0] < 200 || sz.v[1] < 200 || sz.v[0] > 10000 || sz.v[1] > 10000) {
+			return fmt.Errorf("tern.json: mobile.mac.%s: give a width and a height in points, each 200 or more, such as [480, 720]", sz.name)
+		}
+	}
+	if m.Category != "" && !macCategoryRe.MatchString(m.Category) {
+		return fmt.Errorf("tern.json: mobile.mac.category %q: use an LSApplicationCategoryType, such as public.app-category.productivity", m.Category)
+	}
+	if len(m.WindowSize) == 2 && len(m.MinWindowSize) == 2 && (m.WindowSize[0] < m.MinWindowSize[0] || m.WindowSize[1] < m.MinWindowSize[1]) {
+		return fmt.Errorf("tern.json: mobile.mac.windowSize %v is smaller than minWindowSize %v", m.WindowSize, m.MinWindowSize)
+	}
+	switch m.Files {
+	case "", "read", "readwrite", "none":
+	default:
+		return fmt.Errorf("tern.json: mobile.mac.files %q: use read, readwrite or none", m.Files)
+	}
+	return nil
+}
+
+// sizeString is a size for Info.plist: "480x720".
+func sizeString(v []float64) string {
+	return strconv.FormatFloat(v[0], 'f', -1, 64) + "x" + strconv.FormatFloat(v[1], 'f', -1, 64)
 }

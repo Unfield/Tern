@@ -117,6 +117,8 @@ type env struct {
 	notifications string
 	// passkeys: the host can make and use passkeys (navigator.credentials).
 	passkeys bool
+	// desktop: a Mac (Options.Desktop).
+	desktop bool
 }
 
 func (e *env) online() bool {
@@ -147,6 +149,11 @@ func (e *env) json() string {
 		e.mu.Unlock()
 	}
 	m := map[string]any{"languages": langs, "online": online, "passkeys": passkeys}
+	if e != nil && e.desktop {
+		// navigator.platform: a Mac's, so that ⌘ is the shortcut key
+		// (hotkey's mod).
+		m["platform"] = "MacIntel"
+	}
 	if locale != "" {
 		m["locale"] = locale
 	}
@@ -370,7 +377,7 @@ func (a *App) matchMedia(q string) bool {
 // media is what the app's media queries match, dark or light.
 func (a *App) media(dark bool) layout.Media {
 	return layout.Media{Width: a.width, Height: a.height, Dark: dark, ReducedMotion: a.opts.ReducedMotion,
-		MoreContrast: a.opts.MoreContrast, TextScale: a.opts.TextScale}
+		MoreContrast: a.opts.MoreContrast, TextScale: a.opts.TextScale, Pointer: a.opts.Desktop}
 }
 
 // Storage.

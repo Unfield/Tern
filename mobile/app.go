@@ -41,7 +41,7 @@ input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0;
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
 input[type=file] { padding: 0; border: 0; background-color: transparent }
 input[type=color] { box-sizing: border-box; width: 50px; height: 27px; padding: 4px; border: 1px solid #767676; border-radius: 4px; background-color: #efefef }
-[data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu] { display: none !important }
+[data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu], [data-native-menu] { display: none !important }
 `
 
 // nativeUADark is what a browser's defaults become in dark mode, for a
@@ -103,6 +103,11 @@ type Options struct {
 	// Passkeys says that the host can make and use passkeys
 	// (navigator.credentials): iOS 16, Android 14 and later.
 	Passkeys bool
+	// Desktop says that the app runs on a desktop (a Mac): a mouse or
+	// trackpad that hovers (hover: hover, pointer: fine, :hover and
+	// pointer events, hover.go) and a keyboard; navigator.platform is
+	// MacIntel.
+	Desktop bool
 	// Dir is the app's direction (tern.json's mobile.dir): "" or ltr,
 	// rtl, or auto (right to left when Languages[0] is written right to
 	// left). Every screen's <html> gets dir="rtl" unless the app sets
@@ -254,6 +259,10 @@ type App struct {
 	titles    map[*html.Node]bool
 	heads     map[*html.Node]bool // <h1>s: a screen's large title
 	bars      map[*html.Node]bool // elements with data-native-bar
+	// menus are elements with data-native-menu (menus.go), menuSent the
+	// menus last sent, as JSON.
+	menus     map[*html.Node]bool
+	menuSent  string
 	tabHiders map[*html.Node]bool // elements with data-native-tabs
 	navbars   map[*html.Node]bool // elements with data-native-navbar
 	noTabs    bool                // a screen hid the tab bar, as last sent
@@ -331,8 +340,10 @@ type App struct {
 	scrollOut []Patch
 	// styleActive and styleFocus say the CSS styles :active and :focus
 	// (states.go); pressed and focused are the elements marked so.
-	styleActive, styleFocus bool
-	pressed, focused        int
+	styleActive, styleFocus, styleHover bool
+	pressed, focused                    int
+	// hovered is the element under the mouse pointer (hover.go).
+	hovered int
 	// scriptFocus is the element script focused last, until it blurs.
 	scriptFocus int
 	// selections are text fields' selections, by element (keyboard.go).
@@ -428,7 +439,7 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
-		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, menus: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
@@ -440,7 +451,7 @@ func build(o Options) (*App, error) {
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.cacheDir = o.CacheDir
-	a.rt.env = &env{languages: o.Languages, locale: o.Locale, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys}
+	a.rt.env = &env{languages: o.Languages, locale: o.Locale, offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys, desktop: o.Desktop}
 	a.rt.media = a.matchMedia
 	a.rt.measure = a.measure
 	a.rt.observe = a.observeCall
@@ -572,6 +583,12 @@ func (a *App) mount(root int, ops []op) ([]Patch, error) {
 // for keydown.
 func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	t := time.Now()
+	if (typ == "keydown" || typ == "keyup") && a.nodes[id] == nil {
+		// A key pressed with no field focused (a Mac's keyboard): the
+		// focused element's, else the top screen's, as a browser sends
+		// it to the body.
+		id = a.keyTarget()
+	}
 	if n := a.nodes[id]; n != nil && detail != "" {
 		var d struct {
 			Value   *string
@@ -601,6 +618,8 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			a.setSelection(id, d.Start, d.End)
 		}
 		return nil, nil
+	case hoverEvent:
+		return a.hover(t, id, detail)
 	case activeEvent:
 		// A finger went down on a tappable element, or up: the styles
 		// change, and a link's page starts loading its data (the router's
@@ -1262,6 +1281,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					a.bars[n] = true
+				case menuBarAttr:
+					a.menus[n] = true
 				case tabsAttr:
 					a.tabHiders[n] = true
 				case navbarAttr:
@@ -1286,6 +1307,8 @@ func (a *App) apply(ops []op) error {
 					a.noteLive(n)
 				case barAttr:
 					delete(a.bars, n)
+				case menuBarAttr:
+					delete(a.menus, n)
 				case tabsAttr:
 					delete(a.tabHiders, n)
 					delete(a.navbars, n)
@@ -1440,6 +1463,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.menus, n)
 	delete(a.tabHiders, n)
 	delete(a.gestures, n)
 	delete(a.refreshers, n)
@@ -1541,6 +1565,7 @@ func (a *App) update() []Patch {
 	a.focusing = len(focus) > 0
 	a.out = a.out[:0]
 	out = append(out, a.chromePatches()...)
+	out = append(out, a.menuPatches()...)
 	a.layoutScreens()
 	a.Last.Layout = time.Since(t)
 	t = time.Now()
@@ -1796,4 +1821,22 @@ func (a *App) docAttr(k string) {
 		sc.live.Changed(sc.root)
 		sc.dirty = true
 	}
+}
+
+// keyTarget is the element a key press goes to when the host names none:
+// the focused element, else the top screen's root element.
+func (a *App) keyTarget() int {
+	if a.nodes[a.focus] != nil {
+		return a.focus
+	}
+	sc := a.top()
+	if sc == nil || sc.root == nil {
+		return 0
+	}
+	for c := sc.root.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && a.ids[c] != 0 {
+			return a.ids[c]
+		}
+	}
+	return 0
 }

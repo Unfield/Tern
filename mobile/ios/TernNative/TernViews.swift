@@ -234,6 +234,15 @@ public final class TernLabel: UILabel, TernView {
         isUserInteractionEnabled = false
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// Its text: UIKit on a Mac (Mac Catalyst) reads a label's text as
+    /// nothing when it has attributed text.
+    public override var accessibilityLabel: String? {
+        get {
+            if let l = super.accessibilityLabel, !l.isEmpty { return l }
+            return attributedText?.string ?? text
+        }
+        set { super.accessibilityLabel = newValue }
+    }
 }
 
 /// A shape of an inline <svg>, drawn by its CAShapeLayer.

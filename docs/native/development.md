@@ -1,6 +1,6 @@
 # Development
 
-`tern native dev` runs your app in the **dev host**, a generic app on the iOS Simulator, an iPhone, the Android emulator or an Android phone, and reloads it in a fraction of a second every time you save. No native build runs after the first one.
+`tern native dev` runs your app in the **dev host**, a generic app on the iOS Simulator, an iPhone, the Android emulator, an Android phone or (experimental) the Mac, and reloads it in a fraction of a second every time you save. No native build runs after the first one.
 
 ## Start it
 
@@ -18,6 +18,7 @@ go tool tern native dev -sim "iPhone 17"          # a Simulator by name or UDID 
 go tool tern native dev -device "My iPhone" -team ABCDE12345   # an iPhone (devicectl's name or identifier)
 go tool tern native dev -android                  # the only emulator or phone adb lists
 go tool tern native dev -android -serial emulator-5554
+go tool tern native dev -mac                      # this Mac, with Mac Catalyst (experimental)
 ```
 
 An app of one component (with `src/native.js`) and no server of its own needs only `tern native dev`. Every flag is in the [CLI reference](cli.md#tern-native-dev).
@@ -147,6 +148,17 @@ go tool tern native dev -android
 
 The Android SDK, NDK and a JDK are needed, as for builds: see [Getting started](getting-started.md).
 
+## Mac
+
+```bash
+go tool tern native dev -mac
+```
+
+- `tern native dev -mac` builds the dev host for Mac Catalyst and starts its binary with the dev server's URL on `127.0.0.1` (`-TernDevURL`), so no local network is involved. Its log goes to the terminal.
+- Stopping `tern native dev` quits the app; quitting the app stops `tern native dev`.
+- A save shows in the window under a second after Vite's build started (fetch about 15 ms, start 70 ms, views 3–4 ms).
+- What the Mac adds and lacks (hover, keys, menus, one window) is in [Mac apps](macos.md).
+
 ## Launch arguments
 
 The host reads these at launch, in the dev host and in release builds. On iOS they are launch arguments (`xcrun simctl launch booted <bundle id> -TernServer http://…`); on Android they are intent extras (`adb shell am start -n <id>/land.tern.host.TernActivity --es TernServer http://…`).
@@ -173,11 +185,12 @@ Tests and benchmarks then run the app through package `mobile` with `go test`, w
 
 ## Host tests
 
-`tern native test` runs the app on the iOS Simulator or an Android emulator or phone and drives it through the host, as a user would: it taps buttons and links, types into fields, switches tabs, goes back, and checks what VoiceOver or TalkBack reads on the screen. The checks see the real native views, so a test catches a host that crashes, a view that doesn't show, and a tap that goes nowhere.
+`tern native test` runs the app on the iOS Simulator, an Android emulator or phone, or the Mac, and drives it through the host, as a user would: it taps buttons and links, types into fields, switches tabs, goes back, and checks what VoiceOver or TalkBack reads on the screen. The checks see the real native views, so a test catches a host that crashes, a view that doesn't show, and a tap that goes nowhere.
 
 ```bash
 go tool tern native test                                      # the booted iPhone Simulator
 go tool tern native test -android                             # the only emulator or phone adb lists
+go tool tern native test -mac                                 # this Mac (experimental)
 go tool tern native test -server http://127.0.0.1:5181        # against another server
 ```
 
@@ -205,6 +218,7 @@ absent:Host-Test im CI
 | `swipe:Text`, `lead:Text`, `refresh`, `scroll:Y`, `scroll:end` | Opens a row's swipe actions, pulls to refresh, scrolls the page. |
 | `activate:Label`, `increment:Label`, `decrement:Label` | Does what the screen reader's actions do, such as checking a checkbox. |
 | `wait:S`, `ax` | Waits S seconds more; logs what the screen reader reads. |
+| `hover:Text`, `key:combo`, `menu:Text`, `shot:path` | On a Mac: points the mouse at Text, presses keys (`key:mod+k`), clicks a menu item, saves a screenshot. See [Mac apps](macos.md#develop). |
 | `crash:go`, `crash:host` | Crashes the app with a Go panic, or in Swift or Java: for testing [crash reports](device-apis.md#crash-reports). A script that ends this way passes when the app stops. |
 
 Steps run a second apart. A step that finds nothing to act on, or a check that doesn't hold yet, tries again for up to 10 seconds, then fails: the test logs it with what the screen reader read at that moment, and the script goes on. A script passes when no step failed and the app didn't stop on its own; it fails after `-timeout` (3 minutes). Each script's log and a screenshot of where it ended go to `.tern/native/test`; the command exits with 1 if any script failed. A step can't contain a `;`.

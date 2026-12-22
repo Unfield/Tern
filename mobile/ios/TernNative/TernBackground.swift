@@ -99,10 +99,10 @@ public final class TernBackground {
         TernnativePrepare()
         SystemFonts.shared.prepare()
         TernnativeSetFonts(SystemFonts.shared, &err)
-        if let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("tern") {
+        if let dir = TernMac.directory(.applicationSupportDirectory)?.appendingPathComponent("tern") {
             TernnativeSetDataDir(dir.path)
         }
-        if let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("tern-pages") {
+        if let dir = TernMac.directory(.cachesDirectory)?.appendingPathComponent("tern-pages") {
             TernnativeSetCacheDir(dir.path)
         }
         TernnativeSetTimeZone(TimeZone.current.identifier, TimeZone.current.secondsFromGMT())

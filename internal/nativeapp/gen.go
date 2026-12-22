@@ -57,6 +57,9 @@ type Project struct {
 	// signature can't carry (push, associated domains, the notification
 	// service extension).
 	Mac bool
+	// MacSign, for a signed Mac build, adds the App Sandbox's
+	// entitlements (mac_sign.go).
+	MacSign *MacSign
 	// Store makes a store build (tern native build -release): the host
 	// runs no -TernScript steps.
 	Store bool
@@ -518,6 +521,10 @@ func SetLocale(tag string) { bridge.SetLocale(tag) }
 // (navigator.credentials). Call it before Start.
 func SetPasskeys(on bool) { bridge.SetPasskeys(on) }
 
+// SetDesktop says that the app runs on a desktop (a Mac): a pointer that
+// hovers and a keyboard. Before Start.
+func SetDesktop(on bool) { bridge.SetDesktop(on) }
+
 // SetReducedMotion says that the user asked for less motion. Call it
 // before Start.
 func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }
@@ -693,6 +700,18 @@ func (p *Project) info(launch bool) (*plist, error) {
 		l.set("UIUserInterfaceStyle", "Light")
 	}
 	l.set("TernSetup", "$(PRODUCT_MODULE_NAME).TernSetup")
+	if p.Mac {
+		// The window's sizes and the store's category (mobile.mac).
+		if m := c.Mac; len(m.WindowSize) == 2 {
+			l.set("TernMacWindowSize", sizeString(m.WindowSize))
+		}
+		if m := c.Mac; len(m.MinWindowSize) == 2 {
+			l.set("TernMacMinWindowSize", sizeString(m.MinWindowSize))
+		}
+		if c.Mac.Category != "" {
+			l.set("LSApplicationCategoryType", c.Mac.Category)
+		}
+	}
 	l.set("UIApplicationSceneManifest", map[string]any{
 		"UIApplicationSupportsMultipleScenes": false,
 		"UISceneConfigurations": map[string]any{"UIWindowSceneSessionRoleApplication": []map[string]string{{
@@ -861,6 +880,24 @@ func (p *Project) projectYML(icon, launch bool) (string, error) {
 	// profile: macOS refuses to launch an app whose signature claims
 	// push or associated domains without one.
 	push, links := p.Config.Push.Enabled && !p.Mac, len(p.Config.Links) > 0 && !p.Dev && !p.Mac
+	if p.Mac && p.MacSign != nil {
+		grants, err := p.grants()
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
+		for _, e := range p.macEntitlements(grants) {
+			switch v := e.val.(type) {
+			case []string:
+				fmt.Fprintf(&b, "        %s:\n", e.key)
+				for _, s := range v {
+					fmt.Fprintf(&b, "          - %s\n", q(s))
+				}
+			default:
+				fmt.Fprintf(&b, "        %s: %s\n", e.key, q(v))
+			}
+		}
+	}
 	if push || links {
 		b.WriteString("    entitlements:\n      path: App.entitlements\n      properties:\n")
 	}

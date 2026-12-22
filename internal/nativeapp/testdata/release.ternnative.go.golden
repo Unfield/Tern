@@ -195,6 +195,10 @@ func SetLocale(tag string) { bridge.SetLocale(tag) }
 // (navigator.credentials). Call it before Start.
 func SetPasskeys(on bool) { bridge.SetPasskeys(on) }
 
+// SetDesktop says that the app runs on a desktop (a Mac): a pointer that
+// hovers and a keyboard. Before Start.
+func SetDesktop(on bool) { bridge.SetDesktop(on) }
+
 // SetReducedMotion says that the user asked for less motion. Call it
 // before Start.
 func SetReducedMotion(on bool) { bridge.SetReducedMotion(on) }

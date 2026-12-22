@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Unfield/Tern/internal/ui"
@@ -56,6 +57,9 @@ type DevOptions struct {
 	// one with adb serial Serial (default: the only one connected).
 	Android bool
 	Serial  string
+	// Mac runs the dev host as a Mac app on this Mac (Mac Catalyst,
+	// experimental), connected to the dev server on localhost.
+	Mac     bool
 	Out     io.Writer
 	Verbose bool
 }
@@ -104,6 +108,9 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	if o.HostID == "" {
 		o.HostID = DefaultHostID(o.Team)
+	}
+	if o.Mac && (o.Android || o.Device != "" || o.Simulator != "") {
+		return errors.New("-mac runs the app on this Mac: leave out -android, -device and -sim")
 	}
 	var droid *androidTarget
 	if o.Android {
@@ -187,7 +194,7 @@ func Dev(ctx context.Context, o DevOptions) error {
 		}
 	}
 
-	target := Target{Device: o.Device != "", Team: o.Team, Release: true, Android: o.Android}
+	target := Target{Device: o.Device != "", Team: o.Team, Release: true, Android: o.Android, Mac: o.Mac}
 	app, err := DevHost(o.AppDir, target, o.HostID, o.RebuildHost, o.Out, o.Verbose)
 	if err != nil {
 		return err
@@ -196,7 +203,15 @@ func Dev(ctx context.Context, o DevOptions) error {
 		p.Success("dev host: %s", app)
 		return nil
 	}
+	var macApp *macProcess
 	switch {
+	case o.Mac:
+		macApp, err = runOnMac(app, url, o.Verbose, o.Out)
+		if err == nil {
+			p.Printf("  %s running on this Mac\n", p.Green("✓"))
+			// The dev host is quit with tern native dev.
+			defer quitMac(macApp)
+		}
 	case droid != nil:
 		err = droid.run(app, o.HostID, url, p)
 	case o.Device != "":
@@ -220,8 +235,75 @@ func Dev(ctx context.Context, o DevOptions) error {
 	}
 	p.Printf("  %s %s\n", p.Dim("app server"), p.Dim(shown))
 	p.Printf("  %s\n\n", p.Dim("Edit a component and save: the app reloads. Ctrl-C stops."))
+	if macApp != nil {
+		// Quitting the Mac app ends tern native dev too.
+		select {
+		case <-ctx.Done():
+		case <-macApp.exited:
+			p.Printf("  %s\n", p.Dim("the dev host quit"))
+		}
+		return nil
+	}
 	<-ctx.Done()
 	return nil
+}
+
+// runOnMac starts the dev host, a Mac Catalyst app, with the server's URL:
+// its executable directly, so that tern native dev can quit it when it
+// stops. Its output goes to out with verbose (the app's console lines
+// come through the dev server either way).
+func runOnMac(app, url string, verbose bool, out io.Writer) (*macProcess, error) {
+	exe, err := macExecutable(app)
+	if err != nil {
+		return nil, err
+	}
+	// -ApplePersistenceIgnoreState: no dialog about restoring windows
+	// after the dev host crashed.
+	cmd := exec.Command(exe, "-TernDevURL", url, "-ApplePersistenceIgnoreState", "YES")
+	if verbose {
+		cmd.Stdout, cmd.Stderr = out, out
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("starting the dev host: %w", err)
+	}
+	m := &macProcess{cmd: cmd, exited: make(chan struct{})}
+	go func() { _ = cmd.Wait(); close(m.exited) }()
+	// The app comes to the front itself (TernMac.activate): open -a
+	// would start a second one.
+	return m, nil
+}
+
+// macProcess is the dev host runOnMac started; exited is closed when it
+// ends.
+type macProcess struct {
+	cmd    *exec.Cmd
+	exited chan struct{}
+}
+
+// quitMac ends the dev host started by runOnMac: SIGTERM, then SIGKILL
+// if it is still there after a few seconds.
+func quitMac(m *macProcess) {
+	select {
+	case <-m.exited:
+		return
+	default:
+	}
+	_ = m.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-m.exited:
+	case <-time.After(3 * time.Second):
+		_ = m.cmd.Process.Kill()
+	}
+}
+
+// macExecutable is the executable of a Mac app bundle: Contents/MacOS/
+// and the bundle's CFBundleExecutable, which is the app's name.
+func macExecutable(app string) (string, error) {
+	exe := filepath.Join(app, "Contents", "MacOS", strings.TrimSuffix(filepath.Base(app), ".app"))
+	if _, err := os.Stat(exe); err != nil {
+		return "", fmt.Errorf("the Mac app %s has no executable: %w", app, err)
+	}
+	return exe, nil
 }
 
 // printLog prints what the app sent.
@@ -341,6 +423,7 @@ func DevHost(appDir string, target Target, hostID string, rebuild bool, out io.W
 	proj := &Project{
 		Dev:       true,
 		Android:   target.Android,
+		Mac:       target.Mac,
 		Config:    Config{Name: "Tern Dev", BundleID: hostID, Version: "1.0", Build: "1"},
 		Tern:      tern,
 		Mobile:    mobile,

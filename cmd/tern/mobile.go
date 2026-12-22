@@ -24,9 +24,9 @@ Tern Native (experimental): runs the app's Svelte components as a native
 iOS or Android app. The app's settings are tern.json's "mobile" section.
 
 Commands:
-  dev      run the app in the dev host on the Simulator (or -device, or an
-           Android emulator or phone with -android), and reload it on
-           every save
+  dev      run the app in the dev host on the Simulator (or -device, an
+           Android emulator or phone with -android, or this Mac with
+           -mac), and reload it on every save
   build    build a release app for the Simulator, or for an iPhone with
            -device (an .app, and an .ipa for -device, in dist/ios), an
            APK with -android (dist/android), or a Mac app with -mac
@@ -40,7 +40,8 @@ Commands:
   bundle   compile the native bundle to a Go package (-o dir), for tests
            and headless runs
   test     build the app, install it on the Simulator (or an Android
-           emulator or phone with -android) and run tests/native/*.txt:
+           emulator or phone with -android, or run it on this Mac with
+           -mac) and run tests/native/*.txt:
            scripts of taps, typing and checks the host runs
 
 Run tern native <command> -h for its options. See https://tern.land/docs/native/cli.
@@ -89,6 +90,7 @@ func cmdNativeDev(args []string, stdout, stderr io.Writer) int {
 	fl.StringVar(&o.Server, "server", "", "the app's server, such as http://127.0.0.1:5173 (default: mobile.server, or tern dev's address)")
 	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead")
 	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
+	fl.BoolVar(&o.Mac, "mac", false, "run as a Mac app on this Mac instead (Mac Catalyst, experimental)")
 	fl.BoolVar(&o.RebuildHost, "rebuild-host", false, "build the dev host again")
 	fl.BoolVar(&o.BuildOnly, "build-host", false, "only build the dev host")
 	fl.BoolVar(&o.Verbose, "v", false, "show the tools' output")
@@ -112,16 +114,18 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	team := fl.String("team", "", "the Apple developer team that signs it (default: mobile.ios.team)")
 	debug := fl.Bool("debug", false, "build the Debug configuration")
 	android := fl.Bool("android", false, "build an Android APK (arm64 unless -abi says otherwise, signed with a debug key) instead")
-	mac := fl.Bool("mac", false, "build a Mac app with Mac Catalyst (experimental), signed to run on this Mac")
+	mac := fl.Bool("mac", false, "build a Mac app with Mac Catalyst (experimental), signed to run on this Mac unless -sign says otherwise")
+	sign := fl.String("sign", "", "-mac: sign with the team's certificate and the App Sandbox: development (Apple Development) or developer-id (Developer ID, hardened runtime)")
+	notary := fl.String("notary-profile", "", "-mac -sign developer-id: notarize with this notarytool keychain profile (xcrun notarytool store-credentials), then staple")
 	out := fl.String("o", "", "where the output goes (default: dist/ios/iphonesimulator, dist/ios/iphoneos, dist/android or dist/macos; dist/ios/release or dist/android/release for -release)")
 	verbose := fl.Bool("v", false, "show the tools' output")
 	release := fl.Bool("release", false, "a store build: an .xcarchive and an exported .ipa, or with -android a signed .aab and .apk")
 	method := fl.String("method", "app-store-connect", "-release, iOS: the export method: app-store-connect, ad-hoc, development or enterprise")
-	identity := fl.String("identity", "", "-release, iOS: sign manually with this codesigning identity (its name or SHA-1), with -profile")
+	identity := fl.String("identity", "", "-release, iOS: sign manually with this codesigning identity (its name or SHA-1), with -profile; -mac -sign: the certificate, if the keychain has several")
 	profile := fl.String("profile", "", "-release, iOS: the provisioning profile for manual signing: its UUID, name or .mobileprovision file")
 	extProfile := fl.String("extension-profile", "", "-release, iOS: with -profile, the notification service extension's profile (mobile.push): its UUID, name or file")
 	unsigned := fl.Bool("unsigned", false, "-release, iOS: archive without signing and don't export (a check that the app archives)")
-	updates := fl.Bool("allow-provisioning-updates", false, "-release, iOS: let xcodebuild create and download certificates and profiles with the account in Xcode")
+	updates := fl.Bool("allow-provisioning-updates", false, "-release, iOS, or -mac -sign development: let xcodebuild create and download certificates and profiles with the account in Xcode")
 	keystore := fl.String("keystore", "", "-release -android: the upload keystore (default: $TERN_ANDROID_KEYSTORE)")
 	alias := fl.String("key-alias", "", "-release -android: the key's alias (default: $TERN_ANDROID_KEY_ALIAS, else upload)")
 	buildNumber := fl.String("build-number", "", "replace mobile.build (and Android's versionCode), such as CI's run number")
@@ -137,6 +141,12 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 	}
 	if *abi != "" {
 		opts.ABIs = strings.Split(*abi, ",")
+	}
+	if *sign != "" {
+		opts.Target.MacSign = &nativeapp.MacSign{Mode: *sign, Identity: *identity, Team: *team, ProvisioningUpdates: *updates, NotaryProfile: *notary}
+	} else if *notary != "" {
+		fmt.Fprintln(stderr, "-notary-profile notarizes a signed Mac build: add -mac -sign developer-id")
+		return 2
 	}
 	if *release && *debug {
 		fmt.Fprintln(stderr, "-release builds the Release configuration; leave out -debug")
@@ -177,6 +187,14 @@ func cmdNativeBuild(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	p.Success("%s in %s", res.App, ui.Duration(time.Since(t)))
+	if s := opts.Target.MacSign; s != nil {
+		p.Printf("  signed for %s, with the App Sandbox\n", map[string]string{"development": "the team's Macs (Apple Development)", "developer-id": "Developer ID, with the hardened runtime"}[s.Mode])
+		if res.Zip != "" {
+			p.Success("%s: notarized and stapled, ready to hand out", res.Zip)
+		} else if s.Mode == "developer-id" {
+			p.Printf("  not notarized: Gatekeeper on other Macs opens it after -notary-profile\n")
+		}
+	}
 	if res.IPA != "" {
 		p.Success("%s", res.IPA)
 	}
@@ -214,12 +232,13 @@ func cmdNativeDoctor(args []string, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	ios := fl.Bool("ios", false, "check for the App Store only")
 	android := fl.Bool("android", false, "check for Google Play only")
+	mac := fl.Bool("mac", false, "check the Mac app (Mac Catalyst, experimental) instead: icon, category, sandbox, signing")
 	method := fl.String("method", "app-store-connect", "the iOS export method the build will use")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
 	p := ui.New(stdout)
-	fs, err := nativeapp.Doctor(nativeapp.DoctorOptions{AppDir: ".", IOS: *ios, Android: *android, Method: *method, Lookup: nativeLookup(), Log: stderr})
+	fs, err := nativeapp.Doctor(nativeapp.DoctorOptions{AppDir: ".", IOS: *ios, Android: *android, Mac: *mac, Method: *method, Lookup: nativeLookup(), Log: stderr})
 	if err != nil {
 		ui.New(stderr).Error(err)
 		return 1
@@ -370,6 +389,7 @@ func cmdNativeTest(args []string, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	var o nativeapp.TestOptions
 	fl.BoolVar(&o.Android, "android", false, "run on an Android emulator or phone (adb) instead of the Simulator")
+	fl.BoolVar(&o.Mac, "mac", false, "run as a Mac app on this Mac instead (Mac Catalyst, experimental)")
 	fl.StringVar(&o.Simulator, "sim", "", "the Simulator's name or UDID (default: the booted iPhone)")
 	fl.StringVar(&o.Serial, "serial", "", "with -android: the device's adb serial (default: the only one connected)")
 	fl.StringVar(&o.App, "app", "", "a built .app or .apk to test, not a store build (default: build one, as tern native build does)")

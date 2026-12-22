@@ -155,6 +155,40 @@ var iosIcons = []struct {
 	{"ios-marketing", 1024, 1},
 }
 
+// macIcons are the Mac's icon sizes (Mac Catalyst): points, at 1x and 2x.
+var macIcons = []float64{16, 32, 128, 256, 512}
+
+// macIcon is a Mac app's icon at px pixels: as macOS draws its own, a
+// rounded square (the icon flattened onto its background) with a
+// transparent margin, 824 of 1024 pixels wide.
+func macIcon(src image.Image, px int, bg color.NRGBA) *image.NRGBA {
+	inner := int(math.Round(float64(px) * 824 / 1024))
+	sq := scaled(src, inner, inner, inner, inner, bg)
+	r := float64(inner) * 185.4 / 824
+	dst := image.NewNRGBA(image.Rect(0, 0, px, px))
+	off := (px - inner) / 2
+	for y := 0; y < inner; y++ {
+		for x := 0; x < inner; x++ {
+			a := roundedCover(float64(x)+0.5, float64(y)+0.5, float64(inner), r)
+			if a <= 0 {
+				continue
+			}
+			c := sq.NRGBAAt(x, y)
+			c.A = uint8(math.Round(float64(c.A) * a))
+			dst.SetNRGBA(x+off, y+off, c)
+		}
+	}
+	return dst
+}
+
+// roundedCover is how much of the pixel at (x, y) a w-wide square with
+// corners of radius r covers, 0 to 1 (antialiased by distance).
+func roundedCover(x, y, w, r float64) float64 {
+	cx, cy := math.Min(math.Max(x, r), w-r), math.Min(math.Max(y, r), w-r)
+	d := math.Hypot(x-cx, y-cy)
+	return math.Min(math.Max(r-d+0.5, 0), 1)
+}
+
 // catalogInfo is an asset catalog's Contents.json "info".
 var catalogInfo = map[string]any{"author": "tern", "version": 1}
 
@@ -184,6 +218,19 @@ func (p *Project) iosAssets(dir string) (icon, launch bool, err error) {
 			}
 			pt := strconv.FormatFloat(s.pt, 'f', -1, 64)
 			images = append(images, map[string]string{"idiom": s.idiom, "size": pt + "x" + pt, "scale": fmt.Sprintf("%dx", s.scale), "filename": name})
+		}
+		if p.Mac {
+			for _, pt := range macIcons {
+				for _, scale := range []int{1, 2} {
+					px := int(pt) * scale
+					name := fmt.Sprintf("mac-%d.png", px)
+					if err := writePNG(filepath.Join(cat, "AppIcon.appiconset", name), macIcon(src, px, bg)); err != nil {
+						return false, false, err
+					}
+					sz := strconv.Itoa(int(pt))
+					images = append(images, map[string]string{"idiom": "mac", "size": sz + "x" + sz, "scale": fmt.Sprintf("%dx", scale), "filename": name})
+				}
+			}
 		}
 		if err := writeJSON(filepath.Join(cat, "AppIcon.appiconset", "Contents.json"), map[string]any{"images": images, "info": catalogInfo}); err != nil {
 			return false, false, err

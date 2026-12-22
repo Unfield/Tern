@@ -17,8 +17,14 @@ import UIKit
 }
 
 @main
-final class TernAppDelegate: UIResponder, UIApplicationDelegate {
+final class TernAppDelegate: UIResponder, UIApplicationDelegate, TernMenuTarget {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The log's lines go to standard output a line at a time, also
+        // into a pipe (tern native test on a Mac reads them).
+        setvbuf(stdout, nil, _IOLBF, 0)
+        // Started from a terminal by tern native dev or test: to the front.
+        let args = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        if args["TernDevURL"] != nil || args["TernScript"] != nil { TernMac.activate() }
         // First: a crash from here on leaves a report (TernCrashes.swift).
         TernCrashes.install()
         // Before launch ends, so that a tap on a notification that
@@ -48,6 +54,12 @@ final class TernAppDelegate: UIResponder, UIApplicationDelegate {
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         TernMac.buildMenu(builder)
+    }
+
+    /// An item of the app's menus (data-native-menu): the responder chain
+    /// ends here.
+    @objc func ternMenuCommand(_ sender: UICommand) {
+        TernMac.perform(sender)
     }
 }
 

@@ -597,3 +597,43 @@ describe('handler errors', () => {
 		err.mockRestore();
 	});
 });
+
+describe('native renderer: the pointer and the keyboard (a Mac)', () => {
+	it('fires what a browser does when the hovered element changes', () => {
+		const list = element('ul');
+		const a = element('li');
+		const b = element('li');
+		const span = element('span');
+		renderer.insert(list, a, null);
+		renderer.insert(list, b, null);
+		renderer.insert(b, span, null);
+		const heard: string[] = [];
+		for (const [n, name] of [
+			[list, 'ul'],
+			[a, 'a'],
+			[b, 'b'],
+			[span, 'span'],
+		] as const) {
+			for (const type of ['pointerenter', 'pointerleave', 'pointerover', 'pointerout', 'mouseenter', 'mouseleave']) {
+				n.addEventListener(type, (e) => heard.push(`${type} ${name}${e.target === n ? '' : ' (bubbled)'}`));
+			}
+		}
+		dispatch(a.id, 'tern:hover', { from: 0, to: a.id, x: 1, y: 2 });
+		expect(heard).toEqual(['pointerover a', 'pointerover ul (bubbled)', 'pointerenter ul', 'pointerenter a', 'mouseenter ul', 'mouseenter a']);
+		heard.length = 0;
+		dispatch(span.id, 'tern:hover', { from: a.id, to: span.id });
+		expect(heard).toEqual([
+			'pointerout a',
+			'pointerout ul (bubbled)',
+			'pointerleave a',
+			'mouseleave a',
+			'pointerover span',
+			'pointerover b (bubbled)',
+			'pointerover ul (bubbled)',
+			'pointerenter b',
+			'pointerenter span',
+			'mouseenter b',
+			'mouseenter span',
+		]);
+	});
+});

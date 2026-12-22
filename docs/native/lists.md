@@ -60,6 +60,8 @@ Put the rows in an element with `overflow: auto` or `overflow-y: auto`. In a fle
 
 This is the "1000 Zeilen" screen of [examples/native-todo](../../examples/native-todo), shortened. No attribute, wrapper component or fixed row height is needed. A page that is taller than the screen scrolls the same way, without an `overflow` of its own.
 
+On iOS a drag down on any scroll view, the page's or one of its own, closes the keyboard and the keyboard follows the finger, as in Messages; a chat's message list needs nothing extra. On Android, Back closes the keyboard.
+
 ## Only visible rows get views
 
 Inside a scroll view (and the page), only the rows that are on screen, plus a margin of one screen height above and below, get native views. While the user scrolls, the host tells Go the scroll offset each time it has moved by a quarter of the screen (at least 40 points), and once more when scrolling comes to rest. Go then adds views for the rows that come into the margin and removes those that left it, and the host keeps removed views for reuse. A list of 1000 rows has about 210 views at rest and at most about 350 while scrolling.

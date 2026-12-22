@@ -87,6 +87,10 @@ public final class TernScroll: UIScrollView, TernView {
         super.init(frame: frame)
         addSubview(content)
         contentInsetAdjustmentBehavior = .never
+        // A drag down closes the keyboard, following the finger, as the
+        // page's own scroll view does: a scroll container that fills the
+        // page (a chat's messages) takes the drags the page used to.
+        keyboardDismissMode = .interactive
     }
     required init?(coder: NSCoder) { fatalError() }
 }

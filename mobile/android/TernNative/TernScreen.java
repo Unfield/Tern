@@ -817,8 +817,11 @@ public final class TernScreen extends FrameLayout {
             }
             case "image": {
                 TernImage img = new TernImage(c);
-                img.loaded = ok -> {
-                    if (img.node != 0) send(img.node, ok ? "load" : "error");
+                img.loaded = bmp -> {
+                    if (img.node == 0) return;
+                    if (bmp == null) send(img.node, "error");
+                    // Its size in pixels: an <img>'s natural size.
+                    else host.send(img.node, "load", "{\"naturalWidth\":" + bmp.getWidth() + ",\"naturalHeight\":" + bmp.getHeight() + "}");
                 };
                 return img;
             }

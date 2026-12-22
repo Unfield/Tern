@@ -59,6 +59,10 @@ type box struct {
 	// noRatio: a replaced box without an intrinsic ratio (an <iframe>):
 	// a CSS width or height leaves the other size as it is.
 	noRatio bool
+	// hintW and hintH are a native <img>'s width and height attributes
+	// in pixels (0: none), which size it where CSS doesn't, as in a
+	// browser, once the picture's own size is known.
+	hintW, hintH int
 	// pctSt is the style of a box with a percentage height, as the
 	// builder made it: live layout resolves it against the parent's
 	// definite height each time the parent lays the box out
@@ -355,10 +359,15 @@ func (b *builder) build(n *html.Node, parent *style) *box {
 		}
 	case "img":
 		if b.live != nil {
-			// A native view loads the image itself: its size comes from
-			// the width and height attributes, or CSS.
+			// A native view loads the image itself: until it reports the
+			// picture's size (Live.Natural), the width and height
+			// attributes are its size, or CSS gives one.
 			bx.kind = kImage
-			bx.img = &Bitmap{W: attrPixels(n, "width"), H: attrPixels(n, "height")}
+			bx.hintW, bx.hintH = attrPixels(n, "width"), attrPixels(n, "height")
+			bx.img = &Bitmap{W: bx.hintW, H: bx.hintH}
+			if ns, ok := b.live.natural[n]; ok && ns.src == attr(n, "src") {
+				bx.img = &Bitmap{W: ns.w, H: ns.h}
+			}
 			return bx
 		}
 		src := attr(n, "src")

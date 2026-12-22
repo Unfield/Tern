@@ -2,9 +2,17 @@
 
 An `<img>` in a Tern Native app is a native image view (`UIImageView` on iOS, `ImageView` on Android). The host loads and decodes the image in the background; Go lays the page out without waiting for it.
 
-## Give every image a size
+## Sizes
 
-The layout doesn't wait for images, so it can't know their natural size. Give each image its size with `width` and `height` attributes (CSS pixels, which are points on iOS and dp on Android) or with CSS. An image without either is 0 × 0 and doesn't show.
+The layout doesn't wait for images. Until an image loads, its size is what its `width` and `height` attributes (CSS pixels, which are points on iOS and dp on Android) or its CSS say; an image with neither is 0 × 0. Once the host has loaded it, it reports the picture's natural size (its pixels), and an image without a CSS size is laid out again as in a browser:
+
+- With no CSS width or height, it takes its `width` and `height` attributes, or the picture's size, scaled down by `max-width`.
+- With only a CSS width, such as `width: 100%`, its height follows the picture's ratio. A height in percent of a parent whose height is auto, such as `height: 100%` in a flex `<figure>`, counts as auto, so the image is as tall as the picture at its width.
+- With both `width` and `height` attributes, their ratio applies until the picture loads, then the picture's own, as browsers map the attributes to `aspect-ratio: auto w / h`.
+
+`object-fit` works with all of these. The element gets `load` with `naturalWidth` and `naturalHeight` set, also when the picture came from the cache.
+
+Give images a size anyway where you can: the page doesn't move when they arrive.
 
 ```svelte
 <img src="/avatars/{user.id}.jpg" alt={user.name} width="48" height="48" class="avatar" />
@@ -34,6 +42,9 @@ The same markup works in a browser, where the sizes also prevent layout shifts.
 | `/path` or another relative URL | Resolved against the app's server (`mobile.server`, or `tern native dev`'s server), not against the page's path: write root-relative paths such as `/images/logo.png` |
 | `data:…` | Decoded in the background, base64 or percent-encoded |
 | `URL.createObjectURL(file)` for a picked file | A `file://` URL the host decodes at about the screen's size (see [Picked photos](#picked-photos)) |
+| `URL.createObjectURL(blob)` for a `Blob` in memory, such as `new Blob([bytes], { type: 'image/png' })` or `await res.blob()` | A `data:` URL of its bytes, in base64 |
+
+`src` can be set as an attribute (`<img src={url}>`) or as a property (`img.src = url`). Reading `img.src` returns the attribute as written, not resolved against the server.
 
 `srcset`, `sizes`, `<picture>`'s `<source>` elements, `loading` and `decoding` are ignored: the host loads `src`. An image's view is made only when its row comes near the visible area (see [Long lists](lists.md)), so images far down a list load when the user scrolls to them, as `loading="lazy"` does in a browser.
 

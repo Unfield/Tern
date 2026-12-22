@@ -714,6 +714,17 @@ func (l *layouter) imageSize(b *box, cw float64) (w, h float64) {
 	if hasH {
 		sh = st.height.v - frame
 	}
+	// A native <img>'s width and height attributes, where CSS gives no
+	// size: both are its size; one alone sizes that side, the picture's
+	// ratio the other. (Before the picture loads they are its size.)
+	switch hw, hh := float64(b.hintW)*pxToPt, float64(b.hintH)*pxToPt; {
+	case hw > 0 && hh > 0 && st.width.isAuto() && st.height.isAuto():
+		nw, nh = hw, hh
+	case hw > 0 && hh == 0 && st.width.isAuto():
+		sw, hasW = hw, true
+	case hh > 0 && hw == 0 && st.height.isAuto():
+		sh, hasH = hh, true
+	}
 	// free: no ratio ties the sizes (an iframe without aspect-ratio).
 	free := b.noRatio && st.aspect == 0
 	if st.aspect > 0 {

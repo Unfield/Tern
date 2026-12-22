@@ -344,9 +344,10 @@ public final class TernImage: UIImageView, TernView {
     public var node = 0
     private(set) var url = ""
     var tap: UITapGestureRecognizer?
-    /// Called once an image loads (true) or fails (false): the element
-    /// gets load or error, as an <img> does.
-    var loaded: ((Bool) -> Void)?
+    /// Called once an image loads, with its size in pixels, or fails
+    /// (nil): the element gets load or error, as an <img> does, and Go
+    /// lays an image without a CSS size out at the picture's.
+    var loaded: ((CGSize?) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -359,12 +360,27 @@ public final class TernImage: UIImageView, TernView {
         guard src != url else { return }
         url = src
         image = TernImages.shared.cached(src)
-        if image != nil || src.isEmpty { return }
+        if src.isEmpty { return }
+        if let img = image {
+            // A cached picture loads too, as in a browser: after the
+            // patch that set src, not during it.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.url == src else { return }
+                self.loaded?(Self.pixels(img))
+            }
+            return
+        }
         TernImages.shared.load(src) { [weak self] img in
             guard let self, self.url == src else { return }
             self.image = img
-            self.loaded?(img != nil)
+            self.loaded?(img.map(Self.pixels))
         }
+    }
+
+    /// pixels is an image's size in pixels: its natural size in CSS
+    /// pixels, as a browser has it.
+    static func pixels(_ img: UIKit.UIImage) -> CGSize {
+        CGSize(width: img.size.width * img.scale, height: img.size.height * img.scale)
     }
 
     /// fit sets how the image fills its box: CSS's object-fit.

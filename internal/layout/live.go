@@ -186,8 +186,10 @@ type Live struct {
 
 	boxes map[*html.Node]*box
 	dirty map[*html.Node]uint8
-	pass  int
-	vp    Size // points
+	// natural is the size of the picture each <img> loaded (Natural).
+	natural map[*html.Node]naturalSize
+	pass    int
+	vp      Size // points
 
 	// Full turns reuse off: every layout builds and lays out the whole
 	// tree (computed styles are still kept). It is for tests, which
@@ -246,7 +248,7 @@ svg { display: inline; overflow: hidden }
 
 // NewLiveMedia is NewLive for a screen: media queries match m.
 func NewLiveMedia(css, ua string, fonts *FontSet, m Media) *Live {
-	lv := &Live{fonts: fonts, boxes: map[*html.Node]*box{}, dirty: map[*html.Node]uint8{}, faces: map[*style]*Face{}}
+	lv := &Live{fonts: fonts, boxes: map[*html.Node]*box{}, dirty: map[*html.Node]uint8{}, natural: map[*html.Node]naturalSize{}, faces: map[*style]*Face{}}
 	lv.ua.media, lv.css.media = m, m
 	lv.ua.parse(uaCSS + liveUA + ua)
 	lv.css.parse(css)
@@ -282,6 +284,32 @@ func (lv *Live) Changed(n *html.Node) {
 	lv.ancestors(n)
 }
 
+// naturalSize is the picture an <img> loaded: its src then, and its size
+// in CSS pixels.
+type naturalSize struct {
+	src  string
+	w, h int
+}
+
+// Natural sets the natural size, in CSS pixels, of the picture an <img>
+// with src loaded: the host loads it, and reports its size once it has
+// it. Until then the image's size is its width and height attributes',
+// or none; after, an image without a CSS width or height takes the
+// picture's, or its ratio, as in a browser. It reports whether that
+// changed the size, which marks n for the next layout.
+func (lv *Live) Natural(n *html.Node, src string, w, h int) bool {
+	if n == nil || w <= 0 || h <= 0 {
+		return false
+	}
+	ns := naturalSize{src, w, h}
+	if lv.natural[n] == ns {
+		return false
+	}
+	lv.natural[n] = ns
+	lv.Changed(n)
+	return true
+}
+
 // ChildrenChanged marks an element that gained or lost children.
 func (lv *Live) ChildrenChanged(n *html.Node) {
 	if n == nil {
@@ -313,6 +341,7 @@ func (lv *Live) ancestors(n *html.Node) {
 func (lv *Live) Removed(n *html.Node) {
 	delete(lv.boxes, n)
 	delete(lv.dirty, n)
+	delete(lv.natural, n)
 	if lv.styles != nil {
 		delete(lv.styles, n)
 	}

@@ -1,0 +1,23 @@
+# Images: PNGs from a Blob (URL.createObjectURL, a data: URL in the app)
+# load, set as the src attribute or the src property, from res.blob() and
+# from a FileReader; and an image without a size in a flex figure is as
+# tall as its picture once it loaded. The figures are at the page's end,
+# which the screenshot shows.
+tab:4
+scroll:end
+tap:Images
+expect:Avatar from a Blob
+expect:Tiny blob loaded
+expect:Avatar blob loaded
+expect:Gradient blob loaded
+expect:img.src = … loaded
+expect:Gradient from res.blob()
+expect:Gradient from a FileReader
+absent:failed
+# The unsized image is 0 tall until its picture loads, then the page
+# grows by its height: to the end again once it has.
+scroll:end
+wait:2
+scroll:end
+expect:Unsized avatar
+expect:Unsized image loaded

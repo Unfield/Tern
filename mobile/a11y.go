@@ -311,8 +311,10 @@ func (vs *views) access(v *View, f *layout.Frame) {
 		v.AX = axHidden
 		return
 	}
-	if role == "" && v.Tap && n.Data != "label" {
-		// A box that listens to click is something to press.
+	if role == "" && v.Tap && n.Data != "label" && !vs.interactiveInside(n) {
+		// A box that listens to click is something to press, unless
+		// it holds buttons, links or fields of its own (a click on them
+		// bubbles up to it): those are read, and pressed, each.
 		role = "button"
 	}
 	element := false

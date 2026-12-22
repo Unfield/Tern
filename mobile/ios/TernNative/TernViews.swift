@@ -16,6 +16,9 @@ public final class TernBox: UIView, TernView {
     public var key = ""
     public var node = 0
     var isRect = false
+    /// pointer-events: none: touches pass through the box to what is
+    /// below it; a child with pointer-events: auto still takes them.
+    var noHit = false
     var tap: UITapGestureRecognizer?
     // Gestures (TernGestures.swift): swipe actions, the context menu (or
     // a long press) and its items, and a drag.
@@ -47,7 +50,7 @@ public final class TernBox: UIView, TernView {
     /// Children may lie outside the box (position: absolute, such as a
     /// dropdown below a field): unless it clips, they get touches there.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if let v = super.hitTest(point, with: event) { return v }
+        if let v = super.hitTest(point, with: event) { return noHit && v === self ? nil : v }
         guard !clipsToBounds, !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
         for s in subviews.reversed() {
             if let v = s.hitTest(convert(point, to: s), with: event) { return v }

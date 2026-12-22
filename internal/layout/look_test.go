@@ -347,3 +347,13 @@ func TestCalcInRadiusAndBoxes(t *testing.T) {
 		}
 	}
 }
+
+// TestPointerEventsInherit: pointer-events is inherited, so the children
+// of a pointer-events: none wrapper let touches through too, unless they
+// say auto.
+func TestPointerEventsInherit(t *testing.T) {
+	_, f := layPos(t, `#w{pointer-events:none} #a{pointer-events:auto}`, `<div id="w"><div id="k">x</div><div id="a">y</div></div>`)
+	if !f["w"].NoHit || !f["k"].NoHit || f["a"].NoHit {
+		t.Errorf("no hit: wrapper %v, child %v, auto child %v; want true, true, false", f["w"].NoHit, f["k"].NoHit, f["a"].NoHit)
+	}
+}

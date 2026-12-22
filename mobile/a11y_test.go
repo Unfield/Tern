@@ -54,6 +54,12 @@ func TestAccessibility(t *testing.T) {
 	off := add(body, "button", "Send", "disabled", "")
 	rowB := add(body, "div", "Open file")
 	tr.op(9, rowB, "click")
+	// A card that listens to click (a click on its buttons bubbles up to
+	// it) isn't one button: its buttons are read and pressed each.
+	card := add(body, "div", "")
+	tr.op(9, card, "click")
+	reply := add(card, "button", "Reply")
+	react := add(card, "button", "React")
 	combo := add(body, "button", "Medium", "role", "combobox", "aria-label", "Size")
 	group := add(body, "div", "", "role", "group", "aria-label", "Text style")
 	add(group, "button", "Italic")
@@ -108,6 +114,9 @@ func TestAccessibility(t *testing.T) {
 		{"pressed", bold, want{role: "button", label: "B", ax: axElement | axToggle | axPressed}},
 		{"disabled", off, want{role: "button", label: "Send", ax: axElement | axDisabled}},
 		{"a box that listens to click", rowB, want{role: "button", label: "Open file", ax: axElement}},
+		{"a box that listens to click, with buttons", card, want{}},
+		{"its first button", reply, want{role: "button", label: "Reply", ax: axElement}},
+		{"its second button", react, want{role: "button", label: "React", ax: axElement}},
 		{"combobox", combo, want{role: "combobox", label: "Size", ax: axElement, value: "Medium"}},
 		{"group", group, want{role: "group", label: "Text style"}},
 	} {

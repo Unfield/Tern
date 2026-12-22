@@ -33,6 +33,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `border-radius` with `calc()`, such as `calc(var(--tern-radius) + 2px)`, rounded nothing; it now works in the shorthand and the corner longhands, as `border-spacing` with `calc()` does.
 - Tern Native: a `<textarea>` draws its lines at its CSS `line-height`, centered in the line as in a browser, so a one-line composer's text and placeholder sit in the middle of the field instead of above it.
 - Tern Native on iOS: a `<textarea>`'s placeholder stays while the empty field has focus, as a text field's does.
+- Tern Native on iOS: a button, field or link inside a box that listens to click couldn't be tapped: the box took the tap. Now the tap goes to the element under the finger and bubbles up to the box once, as in a browser, on iOS and Android (where the box's own click went to the box, not to the element tapped).
+- Tern Native: VoiceOver and TalkBack read a box that listens to click as one button only when it holds no buttons, links or fields of its own; otherwise they read those each.
+- Tern Native: a dialog's sheet or alert stayed on screen when the router left its page; it now closes with the page, as when the dialog is taken out of the document. On iOS a sheet closed while it was still sliding in stayed open; it now closes once it is in.
+- Tern Native: `pointer-events` is inherited, as in a browser, and a child with `pointer-events: auto` inside a `pointer-events: none` box takes taps again.
 - Tern Native: a `<textarea>` with `overflow: auto` showed no text; it stays a text field that scrolls its own text.
 
 ## [1.54.1] - 2026-12-21

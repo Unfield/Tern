@@ -39,6 +39,8 @@ What a browser shows above the page, the top layer, is where the platforms have 
 - **Popover.** An open popover with an anchor is placed by Go as `float()` places it in a browser: on its side, aligned, flipped when it doesn't fit and shifted to stay on screen. With `matchWidth` it is at least as wide as its anchor. A popover whose anchor is in a sheet shows in the sheet. One with `pointer-events: none`, or a tooltip (`role="tooltip"`), lets taps through.
 - **Fixed.** An element with `position: fixed`, such as the toaster, stays on screen over the page while it scrolls. On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
 
+A layer closes when its element leaves the document, as in a browser: a dialog that goes with its `{#if}` block, or with its page when the router leaves it, takes its sheet or alert with it.
+
 Your own components get the same treatment from the same markup. An alert written by hand:
 
 ```svelte

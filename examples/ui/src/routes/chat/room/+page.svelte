@@ -20,6 +20,7 @@
 	});
 	let text = $state('');
 	let picked = $state('');
+	let noticeTaps = $state(0);
 	let messages = $state([
 		{ id: 0, text: 'Message 1', own: false },
 		// A long link wraps inside its bubble (overflow-wrap: anywhere).
@@ -52,9 +53,16 @@
 		</div>
 	</header>
 	{#if status}<p class="status" role="status">{status}</p>{/if}
-	<div class="notice">
-		<Alert tone="danger" title="No preview">Invalid URL: http://127.0.0.1:8448http://127.0.0.1:8448/_matrix/media/v3/preview_url</Alert>
+	<!-- A box that listens to click with a button inside: a tap on the
+	     button reaches the button, then bubbles up to the box. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="notice" onclick={() => (noticeTaps += 1)}>
+		<Alert tone="danger" title="No preview">
+			Invalid URL: http://127.0.0.1:8448http://127.0.0.1:8448/_matrix/media/v3/preview_url
+			<button type="button" class="retry" onclick={() => (status = 'Retrying')}>Retry</button>
+		</Alert>
 	</div>
+	{#if noticeTaps}<p class="status">Notice tapped {noticeTaps}×</p>{/if}
 	<ol class="messages" aria-label="Messages">
 		{#each messages as m (m.id)}
 			<li class:own={m.own}><span>{m.text}</span><time>21:{String(m.id + 10).padStart(2, '0')}</time></li>
@@ -67,6 +75,8 @@
 		<Composer bind:this={composer} bind:value={text} onsend={send} onattach={(fs) => ((picked = fs[0]?.name ?? ''), false)} placeholder="Message" label="Message" />
 	</div>
 	{#if picked}<p class="picked">{picked}</p>{/if}
+	<!-- A veil over the whole room that lets taps through. -->
+	<div class="veil" aria-hidden="true"></div>
 </div>
 
 <style>
@@ -138,6 +148,15 @@
 	}
 	.notice {
 		padding: 0.5rem 1rem 0;
+	}
+	.retry {
+		display: block;
+		margin-top: 0.25rem;
+	}
+	.veil {
+		position: fixed;
+		inset: 0;
+		pointer-events: none;
 	}
 	.messages li.own {
 		align-self: flex-end;

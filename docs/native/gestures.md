@@ -1,6 +1,6 @@
 # Gestures and haptics
 
-Gestures beyond a tap use each platform's own recognizers, but you write them as ordinary markup and DOM events, so the same component still works in a browser. Haptics are `navigator.vibrate` and a small `haptics` object from `@ternkit/tern/device`.
+A tap is a click on the element under the finger, which bubbles up through its parents as in a browser: a button inside a box that listens to click gets its own tap, and the box hears it once, after the button. Gestures beyond a tap use each platform's own recognizers, but you write them as ordinary markup and DOM events, so the same component still works in a browser. Haptics are `navigator.vibrate` and a small `haptics` object from `@ternkit/tern/device`.
 
 `examples/native-todo` uses every gesture on this page: swipe to delete or tick a todo, a long-press menu, pull to refresh, and a card you can drag on the form tab. The design is recorded in [ADR 0035](../adr/0035-native-gestures-and-device-apis.md).
 

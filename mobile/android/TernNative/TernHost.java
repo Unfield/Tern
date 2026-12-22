@@ -1700,7 +1700,8 @@ public final class TernHost {
                     if (!p.hasS) continue;
                     noTabs.remove(p.s);
                     navbars.remove(p.s);
-                    screens.remove(p.s);
+                    TernScreen gone = screens.remove(p.s);
+                    if (gone != null) gone.layers.closeAll();
                     order.remove(Integer.valueOf(p.s));
                     stack = true;
                     break;

@@ -49,7 +49,7 @@ An element's role is its `role` attribute (the first role Tern knows), or the ro
 - Checkboxes, radio buttons, `<input type="checkbox" switch>` (switch), range inputs (slider), `<progress>`, text fields and search fields, `<select>` (combobox), lists and list items, `<dialog>`.
 - From ARIA: tabs and tab lists, menus and menu items, listboxes and options, `alert`, `status`, `log`, grids and cells, trees, landmarks and the rest of the common roles.
 - Landmarks: `<header>` and `<footer>` of the page (not of an `<article>`, `<aside>`, `<main>`, `<nav>` or `<section>`) are `banner` and `contentinfo`; `<nav>`, `<main>`, `<aside>` and `<search>` are `navigation`, `main`, `complementary` and `search`; a `<section>` or `<form>` is `region` or `form` when it has a name, as in browsers. See [Landmarks](#landmarks). `meter` reads as a progress bar, `spinbutton` and `scrollbar` as sliders, `presentation` as none.
-- A box with a `click` listener and no role is a button, so a tappable `<div>` is still announced as one. Prefer a `<button>`.
+- A box with a `click` listener and no role is a button, so a tappable `<div>` is still announced as one. Prefer a `<button>`. A box that holds buttons, links or fields of its own (a card whose listener hears their clicks bubble up) isn't: its controls are read and activated each.
 
 ## Names and hints
 

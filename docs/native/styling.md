@@ -188,7 +188,7 @@ Not supported: subgrid, masonry and named lines (a `[name]` in a track list is s
 - **`fixed`** is laid out against the screen and stays on screen while the page scrolls, as a layer above it (a toaster, a floating button). On iOS, where the page runs under the bars, it keeps its distance to the nearer edge of the area between them.
 - **`sticky`** with `top` stays in the flow and sticks: as its scroll view (or the page) scrolls, the host moves its view down to stay `top` below the visible area's top, until its parent's content box ends, which pushes a section's header out as the next section's arrives. The host moves it as it scrolls, without a round trip to Go. `bottom`, `left` and `right` don't stick.
 - **`z-index`** orders siblings: negative values, then the flow, then positioned elements, then positive values. A positive `z-index` lifts its ancestors that aren't stacking contexts, so a dropdown with `z-index: 50` shows over what follows its field, and gets its taps.
-- **`pointer-events: none`** lets taps through to what is below, for the element and everything inside it (a descendant can't turn them back on with `pointer-events: auto`).
+- **`pointer-events: none`** lets taps through to what is below, such as a full-screen wrapper over the page. It is inherited, as in a browser; inside the page a descendant with `pointer-events: auto` takes taps again (in a top-layer element, such as a fixed wrapper, nothing inside it does).
 
 Limits: an absolute element whose containing block is a further ancestor of unknown height can't use that height (`bottom`, a percentage `top`), and such subtrees are laid out again on every change. Inline elements have no view of their own, so an absolute element inside one belongs to the nearest block.
 

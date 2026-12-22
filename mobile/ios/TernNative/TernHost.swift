@@ -1212,7 +1212,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "close":
                 guard let id = p.s else { continue }
                 noTabs.remove(id)
-                screens.removeValue(forKey: id)
+                screens.removeValue(forKey: id)?.closeLayers()
                 order.removeAll { $0 == id }
                 stack = true
             case "title":
@@ -1543,7 +1543,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 }
 
 /// One screen: a page of the app, with its own views.
-open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate {
+open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate, UIGestureRecognizerDelegate {
     public let id: Int
     public var url = ""
     /// The tab whose stack the screen is in.
@@ -1757,8 +1757,28 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     // MARK: Events
 
+    /// A tap on a box that listens to click: the click goes to the
+    /// deepest element under the finger and bubbles up to the box, as in
+    /// a browser.
     @objc private func tapped(_ sender: UITapGestureRecognizer) {
-        if let v = sender.view as? TernView { host?.send(v.node, "click") }
+        guard let box = sender.view else { return }
+        var v: UIView? = box.hitTest(sender.location(in: box), with: nil)
+        while let c = v, c !== box, !(c is TernView) { v = c.superview }
+        if let t = (v as? TernView) ?? (box as? TernView) { host?.send(t.node, "click") }
+    }
+
+    /// A box's tap leaves a touch alone that something inside it handles:
+    /// a control (a button, a field, a switch) or a box with a tap of its
+    /// own, whose click bubbles up to this box anyway.
+    public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard g is UITapGestureRecognizer, let box = g.view else { return true }
+        var v = touch.view
+        while let c = v, c !== box {
+            if c is UIControl || c is UITextView { return false }
+            if c.gestureRecognizers?.contains(where: { $0 is UITapGestureRecognizer && $0.isEnabled && $0.delegate === self }) == true { return false }
+            v = c.superview
+        }
+        return true
     }
 
     @objc private func pressed(_ sender: TernButton) {
@@ -2521,7 +2541,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         // that played an outro, may come with touches off; a label or a
         // shape never takes them.
         if let b = v as? TernBox {
-            b.isUserInteractionEnabled = !b.isRect && s.nh != true
+            b.noHit = s.nh == true
+            b.isUserInteractionEnabled = !b.isRect
         } else if !(v is TernLabel || v is TernShape) {
             v.isUserInteractionEnabled = s.nh != true
         }
@@ -2532,6 +2553,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {
         if on && tap == nil {
             let g = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            g.delegate = self
             v.addGestureRecognizer(g)
             tap = g
         }

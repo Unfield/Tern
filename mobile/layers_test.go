@@ -291,3 +291,52 @@ func TestFill(t *testing.T) {
 		t.Fatalf("not at the bottom: %+v", f)
 	}
 }
+
+// TestRemovedDialogCloses: an open dialog (and an open popover) taken out
+// of the document closes, as in a browser: the host gets unlayer and
+// drops its views.
+func TestRemovedDialogCloses(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	wrap := tr.el("div")
+	sheet := tr.el("dialog", "style", "background-color: white")
+	tr.insert(sheet, tr.el("input"), 0)
+	tr.insert(wrap, sheet, 0)
+	tr.insert(body, wrap, 0)
+	pop := tr.el("div", "popover", "")
+	tr.insert(pop, tr.text("Menu"), 0)
+	tr.insert(body, pop, 0)
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	if ls := patchesOf(step([]any{7, sheet, "open", ""}, []any{7, sheet, modalAttr, ""}, []any{7, pop, popoverAttr, ""}), "layer"); len(ls) != 2 {
+		t.Fatalf("opened: %v", ls)
+	}
+	// The dialog goes with its parent; the popover by itself.
+	mark := len(tr.ops)
+	tr.remove(wrap)
+	tr.remove(pop)
+	if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+		t.Fatal(err)
+	}
+	us := patchesOf(a.update(), "unlayer")
+	got := map[int]bool{}
+	for _, u := range us {
+		got[u.N] = true
+	}
+	if len(us) != 2 || !got[a.ids[a.nodes[sheet]]] && !got[sheet] || !got[a.ids[a.nodes[pop]]] && !got[pop] {
+		t.Errorf("removed: unlayer %v", us)
+	}
+	if len(a.ScreenLayers(0)) != 0 {
+		t.Errorf("layers left: %v", a.ScreenLayers(0))
+	}
+}

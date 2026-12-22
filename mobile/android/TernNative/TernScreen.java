@@ -1252,7 +1252,17 @@ public final class TernScreen extends FrameLayout {
         if (on == v.isClickable()) return;
         if (on) {
             final View t = v;
-            v.setOnClickListener(x -> send(nodeOf(t), "click"));
+            // The click goes to the element under the finger and bubbles
+            // up to the box (a tap from TalkBack: the box itself).
+            v.setOnClickListener(x -> {
+                View at = t;
+                if (t instanceof AbsLayout) {
+                    AbsLayout b = (AbsLayout) t;
+                    at = b.deepest(b.downX, b.downY);
+                    b.downX = b.downY = -1;
+                }
+                send(nodeOf(at) != 0 ? nodeOf(at) : nodeOf(t), "click");
+            });
         } else {
             v.setOnClickListener(null);
         }

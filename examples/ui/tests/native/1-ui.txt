@@ -2,6 +2,8 @@
 # sheet, the tabs.
 expect:Buttons
 tab:3
+# Touch-sized controls put the button below a small screen's fold.
+scroll:end
 tap:Create account
 expect:Name is required.
 fill:0=Ada
@@ -9,6 +11,7 @@ fill:1=ada@example.com
 fill:2=a long enough password
 fill:3=a long enough password
 activate:I accept the terms
+scroll:end
 tap:Create account
 absent:Name is required.
 expect:Choose a role.

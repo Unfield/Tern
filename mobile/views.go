@@ -322,6 +322,8 @@ type views struct {
 	fixed  map[*html.Node]bool
 	// fill is the color below the viewport the host was told (syncFill).
 	fill [4]float64
+	// topFill is the color sent for above the page (a fill patch of type top).
+	topFill [4]float64
 	// layered is the layout the layers were last synced with, layeredN
 	// the scroll count then, and scrollN the scrolls so far.
 	layered           *layout.Frame

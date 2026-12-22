@@ -329,6 +329,16 @@ public final class TernHost {
 
     boolean dark() { return appDark; }
 
+    /** shownView returns the view of node on a screen, attached, or null. */
+    View shownView(int node) {
+        if (node == 0) return null;
+        for (TernScreen s : screens.values()) {
+            View v = s.views.get("e" + node);
+            if (v != null && v.isAttachedToWindow()) return v;
+        }
+        return null;
+    }
+
     int background() { return appDark ? 0xff000000 : 0xffffffff; }
 
     private int barColor() { return appDark ? 0xff1c1b1f : 0xfff7f7f8; }
@@ -446,7 +456,14 @@ public final class TernHost {
     }
 
     private int barBackground() {
-        return "transparent".equals(navbarShown) && !topScrolled() ? 0 : barColor();
+        return "transparent".equals(navbarShown) && !topScrolled() ? 0 : topBarColor();
+    }
+
+    /** The navigation bar's color: what the page paints along its top
+     * edge (the "fill" patch of type top), as a Material top app bar
+     * takes the surface's color, else the bar's own. */
+    private int topBarColor() {
+        return shownScreen != null && shownScreen.topFill != 0 ? shownScreen.topFill : barColor();
     }
 
     private void colors() {
@@ -479,7 +496,9 @@ public final class TernHost {
      * as what is next to them. */
     private void edges() {
         boolean bare = "transparent".equals(navbarShown) || "hidden".equals(navbarShown);
-        int top = bare ? (topScrolled() ? barColor() : 0) : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        int top = bare ? (topScrolled() ? topBarColor() : 0) : bar.getVisibility() == View.VISIBLE ? topBarColor() : screenColor();
+        bar.setBackgroundColor(barBackground());
+        searchRow.setBackgroundColor(bar.getVisibility() == View.VISIBLE ? topBarColor() : 0);
         int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : shownScreen != null && shownScreen.fill != 0 ? shownScreen.fill : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
@@ -1563,25 +1582,55 @@ public final class TernHost {
     private void barMenu(View anchor, BarSpec it) {
         PopupMenu m = new PopupMenu(themed(), anchor, Gravity.END);
         Menu menu = m.getMenu();
-        int order = 0;
-        if (it.s != null && !it.s.isEmpty()) menu.add(Menu.NONE, -1, order++, it.s).setEnabled(false);
-        for (int i = 0; i < it.items.size(); i++) {
-            BarSpec sub = it.items.get(i);
+        if (it.s != null && !it.s.isEmpty()) menu.add(Menu.NONE, -1, 0, it.s).setEnabled(false);
+        List<BarSpec> byId = new ArrayList<>();
+        menuItems(menu, it.items, byId, new int[] {1}, 0, new int[] {1});
+        // Groups part with a line, as UIMenu's inline groups do.
+        menu.setGroupDividerEnabled(true);
+        if (android.os.Build.VERSION.SDK_INT >= 29) m.setForceShowIcon(true);
+        m.setOnMenuItemClickListener(mi -> {
+            if (mi.getItemId() < 0 || mi.getItemId() >= byId.size() || mi.hasSubMenu()) return false;
+            BarSpec sub = byId.get(mi.getItemId());
+            if (sub != null && sub.n != 0) send(sub.n, "click", null);
+            return true;
+        });
+        m.show();
+    }
+
+    /** menuItems adds a bar menu's entries to menu: groups (parted by a
+     * line), submenus, and items with their icons and checked states;
+     * byId is each item by its id. */
+    private void menuItems(Menu menu, List<BarSpec> items, List<BarSpec> byId, int[] group, int g, int[] order) {
+        for (BarSpec sub : items) {
+            if (sub.items != null && !sub.items.isEmpty() && sub.grp) {
+                menuItems(menu, sub.items, byId, group, group[0]++, order);
+                continue;
+            }
             CharSequence label = sub.s == null ? "" : sub.s;
             if (sub.bad) {
                 android.text.SpannableString red = new android.text.SpannableString(label);
                 red.setSpan(new android.text.style.ForegroundColorSpan(0xffd93025), 0, red.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 label = red;
             }
-            menu.add(Menu.NONE, i, order++, label).setEnabled(!sub.off);
+            android.graphics.drawable.Drawable icon = sub.i == null || sub.i.isEmpty() ? null : Icons.icon(sub.i, px(24), sub.bad ? 0xffd93025 : textColor());
+            int id = byId.size();
+            byId.add(sub);
+            if (sub.items != null && !sub.items.isEmpty()) {
+                android.view.SubMenu sm = menu.addSubMenu(g, id, order[0]++, label);
+                if (icon != null) sm.setIcon(icon);
+                sm.setHeaderTitle(label);
+                menuItems(sm, sub.items, byId, group, 0, new int[] {1});
+                continue;
+            }
+            android.view.MenuItem mi = menu.add(g, id, order[0]++, label);
+            mi.setEnabled(!sub.off);
+            if (icon != null) mi.setIcon(icon);
+            if (sub.chk != null) {
+                mi.setCheckable(true);
+                mi.setChecked("on".equals(sub.chk));
+                if (sub.radio) menu.setGroupCheckable(g, true, true);
+            }
         }
-        m.setOnMenuItemClickListener(mi -> {
-            if (mi.getItemId() < 0) return false;
-            BarSpec sub = it.items.get(mi.getItemId());
-            if (sub.n != 0) send(sub.n, "click", null);
-            return true;
-        });
-        m.show();
     }
 
     // Transitions. Pushing and popping slide the screens with Material's

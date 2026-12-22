@@ -127,6 +127,11 @@ public struct BarSpec: Decodable, Equatable {
     /// A round picture (data-native-avatar): its initials, and its image's URL.
     public let av: String?
     public let img: String?
+    /// In a menu: a group shown in place, a checkable item's state
+    /// ("on", "off") and whether it is a radio.
+    public let grp: Bool?
+    public let chk: String?
+    public let radio: Bool?
 }
 
 /// One change to the views or the screens (mobile.Patch).
@@ -1086,6 +1091,40 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if verbose { log(String(format: "safe area top %.0f: %d patches", top, n)) }
     }
 
+    /// collapseBar gives nc's bar its small height when the screen on top
+    /// has a small title (inline, or below the first) but the bar kept a
+    /// large title's height: a screen that switched from a large title
+    /// to a small one, or replaced one with a large title, as after a
+    /// goto from a sign-in page. UIKit only shrinks the bar when the page
+    /// scrolls, so the page sat about 90 points too low. Once now, and
+    /// once a push or pop in progress has finished.
+    private func collapseBar(_ nc: UINavigationController) {
+        let fix = { [weak self, weak nc] in
+            guard let self, let nc, let top = nc.topViewController as? TernScreen,
+                  top.navigationItem.largeTitleDisplayMode == .never, !nc.isNavigationBarHidden,
+                  // A search field under the bar makes it taller too.
+                  top.navigationItem.searchController == nil,
+                  nc.navigationBar.frame.height > 60
+            else { return }
+            nc.navigationBar.prefersLargeTitles = false
+            nc.navigationBar.prefersLargeTitles = true
+            nc.navigationBar.sizeToFit()
+            nc.view.setNeedsLayout()
+            nc.view.layoutIfNeeded()
+            if top.isViewLoaded {
+                top.scroll.setContentOffset(CGPoint(x: 0, y: -top.scroll.adjustedContentInset.top), animated: false)
+            }
+            if self.verbose { self.log(String(format: "bar collapsed to %.0f", nc.navigationBar.frame.height)) }
+            self.screenResized(top)
+        }
+        if let tc = nc.transitionCoordinator {
+            tc.animate(alongsideTransition: nil) { _ in fix() }
+        } else {
+            fix()
+            DispatchQueue.main.async(execute: fix)
+        }
+    }
+
     /// syncStack shows each tab's screens in order, pushing or popping.
     private func syncStack(animated: Bool) {
         for (tab, nc) in navs.enumerated() {
@@ -1101,6 +1140,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             // Together with the push or pop, as UIKit animates a bar
             // that comes or goes between two screens.
             if nc.isNavigationBarHidden != hide { nc.setNavigationBarHidden(hide, animated: move) }
+            collapseBar(nc)
         }
         // Presented stacks: each is presented from the one under it once
         // it has a screen. A full-screen one's first screen has a close
@@ -1823,6 +1863,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         scroll.contentInsetAdjustmentBehavior = .always
         scroll.delegate = self
         insets()
+        scroll.addSubview(topFill)
         scroll.addSubview(page)
         view.addSubview(scroll)
         fill.isHidden = true
@@ -1957,6 +1998,17 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// area) in the color of what is fixed at the viewport's bottom, such
     /// as a composer: the "fill" patch.
     let fill = UIView()
+
+    /// topFill paints the scroll view above the page (under the bar) in
+    /// the color along the page's top edge: the "fill" patch of type top.
+    /// It is in the scroll view, so it moves with the page.
+    let topFill: UIView = {
+        let v = UIView(frame: CGRect(x: 0, y: -4000, width: 4000, height: 4000))
+        v.isHidden = true
+        v.isUserInteractionEnabled = false
+        v.autoresizingMask = [.flexibleWidth]
+        return v
+    }()
 
     private func layoutFill() {
         let b = view.safeAreaInsets.bottom
@@ -2154,11 +2206,21 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let a = UIAction(title: it.s ?? "", image: image(it.i)) { [weak self] _ in self?.host?.send(node, "click") }
             if it.off == true { a.attributes.insert(.disabled) }
             if it.bad == true { a.attributes.insert(.destructive) }
+            if it.chk == "on" { a.state = .on }
             return a
+        }
+        // A menu's entries: groups in place (between separators),
+        // submenus, and actions.
+        func element(_ it: BarSpec) -> UIMenuElement {
+            if let sub = it.items, !sub.isEmpty {
+                if it.grp == true { return UIMenu(title: "", options: .displayInline, children: sub.map(element)) }
+                return UIMenu(title: it.s ?? "", image: image(it.i), children: sub.map(element))
+            }
+            return action(it)
         }
         func button(_ it: BarSpec) -> UIBarButtonItem {
             if let sub = it.items, !sub.isEmpty {
-                let b = UIBarButtonItem(image: image(it.i) ?? UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(action)))
+                let b = UIBarButtonItem(image: image(it.i) ?? UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(element)))
                 b.accessibilityLabel = it.s
                 b.tintColor = host?.tint
                 return b
@@ -2460,6 +2522,17 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
             pageScrolls = p.type ?? ""
             refreshPage(p.n ?? 0)
+        case "fill" where p.type == "top":
+            // What the page paints along its top edge: the area above the
+            // page, behind the navigation bar and what a pull past the
+            // top shows, takes it, as a list's background runs under a
+            // UIKit bar.
+            if let bg = p.bg, bg[3] > 0 {
+                topFill.backgroundColor = color(bg)
+                topFill.isHidden = false
+            } else {
+                topFill.isHidden = true
+            }
         case "fill":
             if let bg = p.bg, bg[3] > 0 {
                 fill.backgroundColor = color(bg)
@@ -2563,6 +2636,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private func container(_ v: UIView) -> UIView { (v as? TernScroll)?.content ?? v }
 
     private func insert(_ v: UIView, into parentKey: String, after: String?) {
+        // A parent that is gone (a closed sheet's views, dropped with it)
+        // or not made: the view stays out of the screen rather than in the
+        // page, where it would show at its place in that parent.
+        guard parentKey.isEmpty || views[parentKey] != nil else { return }
         let parent = container(of: parentKey)
         if let after, !after.isEmpty, let below = views[after], below.superview === parent {
             parent.insertSubview(v, aboveSubview: below)

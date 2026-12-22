@@ -93,6 +93,14 @@ type BarItem struct {
 	// it, when it has one and it loads, else the initials.
 	Avatar string `json:"av,omitempty"`
 	Img    string `json:"img,omitempty"`
+	// In a menu: Group is a group of Items shown in place, between
+	// separators (an <hr> or role="group"); an item with Items and no
+	// Group is a submenu (a nested data-native-bar="menu" or role="menu").
+	// Check is "on" or "off" for a role="menuitemcheckbox" or
+	// "menuitemradio" item (aria-checked), Radio for the latter.
+	Group bool   `json:"grp,omitempty"`
+	Check string `json:"chk,omitempty"`
+	Radio bool   `json:"radio,omitempty"`
 }
 
 // Search is a screen's search field in the navigation bar (data-native-
@@ -429,8 +437,12 @@ func (a *App) barItems(c *html.Node) []BarItem {
 			}
 		}
 	}
-	walk(c)
-	if mode != "menu" || (len(items) == 1 && len(text) == 0) {
+	if mode == "menu" {
+		items, text = a.barMenuItems(c)
+	} else {
+		walk(c)
+	}
+	if mode != "menu" || (len(items) == 1 && len(text) == 0 && len(items[0].Items) == 0) {
 		return items
 	}
 	if len(items) == 0 {
@@ -445,6 +457,92 @@ func (a *App) barItems(c *html.Node) []BarItem {
 		m.Items[i].Lead = false
 	}
 	return []BarItem{m}
+}
+
+// menuItem is the bar item of a link or button in a menu.
+func (a *App) menuItem(k *html.Node) BarItem {
+	it := BarItem{Node: a.ids[k], Off: hasAttr(k, "disabled") || attrOr(k, "aria-disabled") == "true", Bad: attrOr(k, "data-native-role") == "destructive"}
+	it.Icon, _ = attr(k, "data-native-icon")
+	it.Text, _ = attr(k, "aria-label")
+	if it.Text == "" {
+		it.Text = strings.Join(strings.Fields(textOf(k)), " ")
+	}
+	switch attrOr(k, "role") {
+	case "menuitemradio":
+		it.Radio = true
+		fallthrough
+	case "menuitemcheckbox":
+		it.Check = "off"
+		if attrOr(k, "aria-checked") == "true" {
+			it.Check = "on"
+		}
+	}
+	return it
+}
+
+// barMenuItems returns the items of a menu (data-native-bar="menu"): its
+// links and buttons, in groups where an <hr> (or role="separator")
+// parts them or a role="group" holds them, and submenus where a nested
+// data-native-bar="menu" or role="menu" holds them, titled by its
+// aria-label or its own text. text is the menu's other text, its title.
+func (a *App) barMenuItems(c *html.Node) (items []BarItem, text []string) {
+	var seg []BarItem
+	var segs [][]BarItem
+	split := false
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			if k.Type == html.TextNode {
+				if t := strings.TrimSpace(k.Data); t != "" {
+					text = append(text, t)
+				}
+				continue
+			}
+			if k.Type != html.ElementNode || k.Data == "tern-head" || k.Data == "svg" {
+				continue
+			}
+			role := attrOr(k, "role")
+			bar, _ := attr(k, barAttr)
+			switch {
+			case k.Data == "hr" || role == "separator":
+				segs, seg, split = append(segs, seg), nil, true
+			case role == "group":
+				sub, _ := a.barMenuItems(k)
+				if len(sub) > 0 {
+					segs, seg, split = append(segs, seg), nil, true
+					segs = append(segs, sub)
+				}
+			case bar == "menu" || role == "menu":
+				sub, t := a.barMenuItems(k)
+				if len(sub) > 0 {
+					m := BarItem{Items: sub}
+					m.Icon, _ = attr(k, "data-native-icon")
+					m.Text, _ = attr(k, "aria-label")
+					if m.Text == "" {
+						m.Text = strings.Join(t, " ")
+					}
+					seg = append(seg, m)
+				}
+			case a.actionable(k):
+				if it := a.menuItem(k); it.Text != "" || it.Icon != "" {
+					seg = append(seg, it)
+				}
+			default:
+				walk(k)
+			}
+		}
+	}
+	walk(c)
+	if !split {
+		return seg, text
+	}
+	segs = append(segs, seg)
+	for _, g := range segs {
+		if len(g) > 0 {
+			items = append(items, BarItem{Group: true, Items: g})
+		}
+	}
+	return items, text
 }
 
 // initials are the first letters of a label's first two words, as Tern

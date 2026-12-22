@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
-	import { Alert, Button, Composer } from '@ternkit/tern/ui';
+	import { Alert, Button, Composer, EmojiPicker } from '@ternkit/tern/ui';
 
 	// A chat room as a chat app shows it: the messages fill the screen and
 	// the composer sits at the bottom, right on top of the keyboard while
@@ -9,9 +9,11 @@
 	// ?bar=hidden draws the header instead of the navigation bar,
 	// ?bar=inline keeps the bar with a small title, ?header draws the
 	// header under the bar too; ?tabs keeps the tab bar; ?focus opens
-	// the keyboard.
+	// the keyboard; ?flow lays the room out in the page's flow, a column
+	// as tall as the viewport, instead of fixed.
 	const bar = page.url.searchParams.get('bar') ?? '';
 	const tabs = page.url.searchParams.has('tabs');
+	const flow = page.url.searchParams.has('flow');
 	const own = bar === 'hidden' || page.url.searchParams.has('header');
 	let status = $state('');
 	let composer = $state<ReturnType<typeof Composer>>();
@@ -21,6 +23,8 @@
 	let text = $state('');
 	let picked = $state('');
 	let noticeTaps = $state(0);
+	let pinned = $state(false);
+	let notify = $state('All');
 	let messages = $state([
 		{ id: 0, text: 'Message 1', own: false },
 		// A long link wraps inside its bubble (overflow-wrap: anywhere).
@@ -38,7 +42,7 @@
 
 <svelte:head><title>Room</title></svelte:head>
 
-<div class="room" data-native-tabs={tabs ? undefined : 'hidden'} data-native-navbar={bar || undefined}>
+<div class="room" class:flow data-native-tabs={tabs ? undefined : 'hidden'} data-native-navbar={bar || undefined}>
 	<header class:own>
 		<a href="/chat" class="back" aria-label="Back">‹</a>
 		<strong>Room</strong>
@@ -47,9 +51,15 @@
 			<button type="button" aria-label="Call" data-native-icon="phone" onclick={() => (status = 'Call')}>Call</button>
 		</div>
 		<div class="more" data-native-bar={bar === 'hidden' ? undefined : 'menu'} data-native-icon="ellipsis.circle">
-			<button type="button" onclick={() => (status = 'Muted')}>Mute</button>
-			<button type="button" onclick={() => (status = 'Search')}>Search</button>
-			<button type="button" data-native-role="destructive" onclick={() => (status = 'Left the room')}>Leave room</button>
+			<button type="button" data-native-icon="magnifyingglass" onclick={() => (status = 'Search')}>Search</button>
+			<button type="button" role="menuitemcheckbox" aria-checked={pinned} data-native-icon="pin" onclick={() => { pinned = !pinned; status = pinned ? 'Pinned' : 'Unpinned'; }}>Pin</button>
+			<div role="menu" aria-label="Notifications" data-native-icon="bell">
+				{#each ['All', 'Mentions', 'Muted'] as n (n)}
+					<button type="button" role="menuitemradio" aria-checked={notify === n} onclick={() => { notify = n; status = `Notifications: ${n}`; }}>{n}</button>
+				{/each}
+			</div>
+			<hr />
+			<button type="button" data-native-role="destructive" data-native-icon="rectangle.portrait.and.arrow.right" onclick={() => (status = 'Left the room')}>Leave room</button>
 		</div>
 	</header>
 	{#if status}<p class="status" role="status">{status}</p>{/if}
@@ -74,7 +84,7 @@
 	     paperclip, an invisible file input over a button, whose menu opens
 	     from the paperclip. -->
 	<div class="composer">
-		<Composer bind:this={composer} bind:value={text} onsend={send} onattach={(fs) => ((picked = fs[0]?.name ?? ''), false)} placeholder="Message" label="Message" />
+		<Composer bind:this={composer} bind:value={text} emoji={EmojiPicker} onsend={send} onattach={(fs) => ((picked = fs[0]?.name ?? ''), false)} placeholder="Message" label="Message" />
 	</div>
 	{#if picked}<p class="picked">{picked}</p>{/if}
 	<!-- A veil over the whole room that lets taps through. -->
@@ -88,6 +98,10 @@
 		display: flex;
 		flex-direction: column;
 		background: var(--tern-bg);
+	}
+	.room.flow {
+		position: static;
+		height: 100dvh;
 	}
 	header {
 		display: flex;
@@ -111,6 +125,15 @@
 		display: flex;
 		gap: 0.5rem;
 		font-size: 0.875rem;
+	}
+	.more [role='menu'] {
+		display: contents;
+	}
+	.more hr {
+		display: none;
+	}
+	.more [aria-checked='true'] {
+		font-weight: 600;
 	}
 	.status {
 		margin: 0;

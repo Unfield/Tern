@@ -247,6 +247,32 @@ An element with `data-native-bar` puts its links and buttons into the screen's n
 | `data-native-bar="leading"` | The same, on the leading side. On Android leading items show at the end of the bar, before the others, since the bar's start holds the back arrow and the title. |
 | `data-native-bar="menu"` | One bar button with a menu of the links and buttons. The element's other text is the menu's title, and `data-native-icon` the button's SF Symbol (default `ellipsis.circle`). A menu with one item and no other text is a plain bar button. |
 
+A menu can be structured, as a `UIMenu` and Android's overflow menu are:
+
+| Markup inside `data-native-bar="menu"` | Native |
+|---|---|
+| `<hr>` (or `role="separator"`) | Parts the items into groups with a line between them (iOS: inline `UIMenu`s; Android: menu groups with dividers). |
+| `<div role="group">` | Its items are one group. |
+| A nested `data-native-bar="menu"` or `role="menu"`, labeled by its `aria-label` or its own text | A submenu, with `data-native-icon` as its symbol. |
+| `role="menuitemcheckbox"` or `role="menuitemradio"` with `aria-checked="true"` | A checked item (a checkmark on iOS, a checkbox or radio button on Android). The page updates `aria-checked` in its click handler; the menu shows the new state the next time it opens. |
+| `data-native-icon` on an item | The SF Symbol beside the item's label (a Material icon on Android). |
+
+```svelte
+<div data-native-bar="menu">
+  <button data-native-icon="magnifyingglass" onclick={search}>Search</button>
+  <button role="menuitemcheckbox" aria-checked={pinned} data-native-icon="pin" onclick={pin}>Pin</button>
+  <div role="menu" aria-label="Notifications" data-native-icon="bell">
+    {#each ['All', 'Mentions', 'Muted'] as n (n)}
+      <button role="menuitemradio" aria-checked={notify === n} onclick={() => (notify = n)}>{n}</button>
+    {/each}
+  </div>
+  <hr />
+  <button data-native-role="destructive" data-native-icon="rectangle.portrait.and.arrow.right" onclick={leave}>Leave room</button>
+</div>
+```
+
+On the web this is markup like any other: style it as the page's own menu or row of buttons.
+
 What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead (Android draws a Material icon for the names in [Icons](platforms.md#icons)). A disabled button is a disabled item, and `data-native-role="destructive"` makes a menu's item red. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
 
 An item with `data-native-avatar` is a round picture, such as the signed-in user's: the first `<img>` inside the item, or the attribute's value as initials on a tinted circle while there is no image (`data-native-avatar="AL"`; an empty value takes the initials of the label). It is still a button labeled by its `aria-label`, and a tap is a click on its element:

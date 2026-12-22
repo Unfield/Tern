@@ -742,3 +742,60 @@ func TestAvatarItem(t *testing.T) {
 		t.Errorf("initials %+v", it)
 	}
 }
+
+// TestBarMenuGroups: a bar menu's <hr> and role="group" make groups, a
+// nested menu a submenu with its label, and menuitemradio and
+// menuitemcheckbox items carry their aria-checked state and icon.
+func TestBarMenuGroups(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	nav := tr.el("div", "data-native-bar", "menu")
+	btn := func(parent int, label string, attrs ...string) int {
+		b := tr.el("button", attrs...)
+		tr.insert(b, tr.text(label), 0)
+		tr.insert(parent, b, 0)
+		return b
+	}
+	search := btn(nav, "Search", "data-native-icon", "magnifyingglass")
+	sub := tr.el("div", "role", "menu", "aria-label", "Notifications", "data-native-icon", "bell")
+	all := btn(sub, "All", "role", "menuitemradio", "aria-checked", "true")
+	btn(sub, "Mentions", "role", "menuitemradio", "aria-checked", "false")
+	tr.insert(nav, sub, 0)
+	tr.insert(nav, tr.el("hr"), 0)
+	pin := btn(nav, "Pinned", "role", "menuitemcheckbox", "aria-checked", "true")
+	grp := tr.el("div", "role", "group")
+	leave := btn(grp, "Leave", "data-native-role", "destructive")
+	tr.insert(nav, grp, 0)
+	tr.insert(body, nav, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := patchesOf(p, "bar")
+	if len(bars) != 1 || len(bars[0].Bar) != 1 {
+		t.Fatalf("bar patches %+v", bars)
+	}
+	g := bars[0].Bar[0].Items
+	if len(g) != 3 || !g[0].Group || !g[1].Group || !g[2].Group {
+		t.Fatalf("groups %+v", g)
+	}
+	if len(g[0].Items) != 2 || g[0].Items[0].Node != search || g[0].Items[0].Icon != "magnifyingglass" {
+		t.Errorf("first group %+v", g[0])
+	}
+	s := g[0].Items[1]
+	if s.Text != "Notifications" || s.Icon != "bell" || s.Group || len(s.Items) != 2 ||
+		s.Items[0].Node != all || s.Items[0].Check != "on" || !s.Items[0].Radio || s.Items[1].Check != "off" {
+		t.Errorf("submenu %+v", s)
+	}
+	if len(g[1].Items) != 1 || g[1].Items[0].Node != pin || g[1].Items[0].Check != "on" || g[1].Items[0].Radio {
+		t.Errorf("checkbox group %+v", g[1])
+	}
+	if len(g[2].Items) != 1 || g[2].Items[0].Node != leave || !g[2].Items[0].Bad {
+		t.Errorf("last group %+v", g[2])
+	}
+}

@@ -303,6 +303,8 @@ public final class TernScreen extends FrameLayout {
 
     /** The color below the viewport, from the "fill" patch; 0: none. */
     int fill;
+    /** The color along the page's top edge, for the bar ("fill" of type top); 0: none. */
+    int topFill;
 
     private void apply1(Patch p) {
         switch (p.op) {
@@ -321,9 +323,11 @@ public final class TernScreen extends FrameLayout {
                 break;
             }
             case "fill":
-                // What is fixed at the viewport's bottom (a composer):
-                // the host paints the navigation bar's area with it.
-                fill = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
+                // What is at the viewport's bottom (a composer): the host
+                // paints the navigation bar's area with it. Type top: what
+                // the page paints along its top edge, for the toolbar.
+                if ("top".equals(p.type)) topFill = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
+                else fill = p.bg != null && p.bg[3] > 0 ? Frames.color(p.bg) : 0;
                 break;
             case "refreshed": {
                 if (pageScroll.refresher.refreshing == p.n) pageScroll.refresher.end();
@@ -493,6 +497,10 @@ public final class TernScreen extends FrameLayout {
     }
 
     private void insert(View v, String parentKey, String after) {
+        // A parent that is gone (a closed sheet's views, dropped with it)
+        // or not made: the view stays out of the screen rather than in the
+        // page, where it would show at its place in that parent.
+        if (parentKey != null && !parentKey.isEmpty() && !views.containsKey(parentKey)) return;
         AbsLayout parent = containerOf(parentKey);
         int index = 0;
         if (after != null && !after.isEmpty()) {

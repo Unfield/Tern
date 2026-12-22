@@ -145,7 +145,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `move` | Puts view `k` above sibling `after` in `p`. |
 | `shift` | Moves `p`'s children `from` through `to` by `dx`, `dy`: a deleted row moves the rows below it in one patch. |
 | `page` | The page's content size and background, and `n`, the node a pull to refresh of the page fires on. |
-| `fill` | The color the host paints the screen below the viewport with (the home indicator's area, under the tab bar): what an element fixed at the viewport's bottom, such as a composer, shows at its bottom edge. No `bg`: none. |
+| `fill` | The color the host paints the screen below the viewport with (the home indicator's area, under the tab bar): what an element fixed at the viewport's bottom, such as a composer, shows at its bottom edge, or, on a page no taller than the viewport, what the page paints across its bottom edge. With `type: "top"`, the color the page paints across its top edge, for the area above the page and the navigation bar. No `bg`: none. |
 | `reset` | Removes every screen and view: a reload in the dev host, after which the app opens its screens again. |
 | `offset` | Scrolls a scroll view, or the page, to `dx`, `dy`: after a reload, from script, or for the keyboard. Type `smooth` animates. |
 | `screen` | Opens screen `s` for `url`, pushed on tab `tab`'s stack. |

@@ -522,6 +522,43 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         guard images || videos else {
             return presentDocuments(top, ts, multiple: multiple)
         }
+        // A menu at the input (the paperclip), as Safari and Messages
+        // show: Photo Library, Take Photo, Choose File with their symbols.
+        if #available(iOS 17.4, *), let src = anchor.lazy.compactMap({ self.host?.shownView($0) }).first ?? host?.lastTapped(),
+           src.window != nil, src.window == top.view.window
+        {
+            let gen = generation
+            // In the presenting controller's view: a menu needs one.
+            let b = MenuSource(frame: src.convert(src.bounds, to: top.view))
+            var acts: [UIAction] = [UIAction(title: label("library", "Photo Library"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self, weak top, weak b] _ in
+                b?.picked = true
+                guard let self, let top else { return }
+                self.presentPhotos(top, images: images, videos: videos, multiple: multiple)
+            }]
+            if !camera.isEmpty {
+                let title = camera.contains(UTType.movie.identifier) ? label("cameraVideo", "Take Photo or Video") : label("camera", "Take Photo")
+                acts.append(UIAction(title: title, image: UIImage(systemName: "camera")) { [weak self, weak top, weak b] _ in
+                    b?.picked = true
+                    guard let self, let top else { return }
+                    self.presentCamera(top, types: camera, front: capture == "user")
+                })
+            }
+            acts.append(UIAction(title: label("files", "Choose File"), image: UIImage(systemName: "folder")) { [weak self, weak top, weak b] _ in
+                b?.picked = true
+                guard let self, let top else { return }
+                self.presentDocuments(top, ts, multiple: multiple)
+            })
+            b.menu = UIMenu(children: acts)
+            b.showsMenuAsPrimaryAction = true
+            // Closed without a choice: the field gets no files (cancel).
+            b.closed = { [weak self] picked in
+                guard let self, !picked else { return }
+                self.finishPick([], generation: gen)
+            }
+            top.view.addSubview(b)
+            b.performPrimaryAction()
+            return
+        }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: label("library", "Photo Library"), style: .default) { [weak self, weak top] _ in
             guard let self, let top else { return }
@@ -773,4 +810,30 @@ final class TernPasteButton: UIView {
         removeFromSuperview()
         done(text)
     }
+}
+
+/// MenuSource is a clear button over a file input that shows its source
+/// menu (UIControl.performPrimaryAction), then goes; closed tells
+/// whether an item was picked.
+@available(iOS 17.4, *)
+final class MenuSource: UIButton {
+    var closed: ((Bool) -> Void)?
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        // The next tap goes to the page again (the input), not this button.
+        isUserInteractionEnabled = false
+        // An item's action runs as the menu closes: after the closing
+        // animation, picked or not is known.
+        let done = { [weak self] in
+            guard let self else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                let picked = self.picked
+                self.removeFromSuperview()
+                self.closed?(picked)
+                self.closed = nil
+            }
+        }
+        if let animator { animator.addCompletion(done) } else { done() }
+    }
+    var picked = false
 }

@@ -12,15 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: a bar item with `data-native-avatar` is a round picture, such as the user's on the leading side of a chat list: the item's first image, or initials on a tinted circle.
 - `ListGroup` and `ListRow` in `@ternkit/tern/ui`: grouped rows like a phone's settings, with a header and a footer. A row is a link, a button, a switch (`bind:checked`), an inline text field (`bind:text`) or text, with an optional icon tile, leading snippet, value, description, chevron, destructive style and disabled state. Each row is one control for screen readers. In Tern Native they look like iOS Settings (inset-grouped, the system's grouped colours, the platform's switch) on iOS and like a Material list on Android. New theme tokens `--tern-grouped-*`.
 - `deviceInfo()` in `@ternkit/tern/device` returns the platform (`ios`, `android`, `mac` or `web`), the model as a readable name (`iPhone 15 Pro`, `Google Pixel 8`), the system's name and version, and in Tern Native the app's version and build. In a browser it reads what the user agent tells.
+- Tern Native: a bar menu (`data-native-bar="menu"`) can have groups (`<hr>` or `role="group"`), submenus (a nested `role="menu"` or `data-native-bar="menu"` with a label), icons beside its items (`data-native-icon`) and checked items (`role="menuitemcheckbox"` or `"menuitemradio"` with `aria-checked`), as a `UIMenu` on iOS and the overflow menu on Android.
+- Tern Native: on a page no taller than the screen, the home indicator's area takes the color the page paints across its bottom edge, such as a chat's composer at the end of a full-height column, and not only behind an element with `position: fixed`. The navigation bar's area takes the color across the page's top edge, such as a grouped list's background. `data-native-fill="none"` on `<html>` or `<body>` turns this off.
 - The UI gallery has a Chats page (a search field, an avatar and a compose button in the navigation bar) and a Settings page built from `ListGroup` and `ListRow`.
 
 ### Changed
 
+- Tern Native: a file input's choice of Photo Library, Take Photo and Choose File is a menu at the input with icons (a `UIMenu` on iOS 17.4 and later, a popup menu on Android), as Messages shows from its paperclip, instead of an action sheet or a sheet from the bottom.
 - Tern Native: a tap on a `ChatThread` message shows its time under it, as it does in a browser on a phone. Screen readers still hear every message's author and time.
 
 ### Fixed
 
 - Tern Native on Android: a tap in a scrolling list that no element in it takes now reaches the element under the finger and bubbles up to a box around the list that listens to `click`, as in a browser. Before, the scroll view kept it.
+- Tern Native on iOS: after a `goto` from a page with a large title or a hidden bar to one with a small title (`data-native-navbar="inline"`), the bar kept the large title's height and the page started about 90 points too low until the app restarted.
+- Tern Native: a view added to a parent that is gone, such as a row of a list in a sheet that just closed, no longer lands in the page at the bottom of the screen. After closing `Composer`'s emoji sheet a row of emoji could stay under the composer.
 - `Alert` styles a plain `<button>` or link in its `action` snippet as a small secondary button. The gallery's chat room used a raw `<button>` there, which Tern Native drew with the default button look (a grey box with a border); it now uses `Button`.
 
 ## [1.55.0] - 2026-12-22

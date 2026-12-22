@@ -230,7 +230,7 @@ public final class TernDevice {
                 setLanguage(id, a.optString("locale"));
                 break;
             case "file.pick":
-                pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"), a.optJSONObject("labels"));
+                pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"), a.optJSONObject("labels"), a.optJSONArray("anchor"));
                 break;
             default:
                 if (api.startsWith("notify.") || api.startsWith("push.")) {
@@ -587,7 +587,7 @@ public final class TernDevice {
         return out;
     }
 
-    private void pick(int id, String accept, boolean multiple, String capture, JSONObject labels) {
+    private void pick(int id, String accept, boolean multiple, String capture, JSONObject labels, JSONArray anchor) {
         List<String> ts = types(accept);
         boolean mediaOnly = !ts.isEmpty();
         for (String t : ts) mediaOnly &= t.startsWith("image/") || t.startsWith("video/");
@@ -638,11 +638,14 @@ public final class TernDevice {
             docs.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
             boolean videoOnly = videos && !images;
             List<String> names = new ArrayList<>();
+            List<String> icons = new ArrayList<>();
             List<Runnable> acts = new ArrayList<>();
             names.add(label(labels, "library", "Photo Library"));
+            icons.add("photo.on.rectangle");
             acts.add(() -> startPick(id, photos, REQ_PICK));
             if (camera) {
                 names.add(videoOnly ? label(labels, "cameraVideo", "Take Photo or Video") : label(labels, "camera", "Take Photo"));
+                icons.add("camera");
                 acts.add(() -> {
                     try {
                         startPick(id, cameraIntent(videoOnly, capture), REQ_CAMERA);
@@ -652,12 +655,19 @@ public final class TernDevice {
                 });
             }
             names.add(label(labels, "files", "Choose File"));
+            icons.add("folder");
             acts.add(() -> startPick(id, docs, REQ_PICK));
-            sourceSheet(names, acts, label(labels, "cancel", "Cancel"), () -> {
+            Runnable cancel = () -> {
                 if (pendingPick != id) return;
                 pendingPick = 0;
                 answer(id, value(new JSONArray()));
-            });
+            };
+            // A menu at the input (the paperclip), with icons, as the iOS
+            // host shows; without a view to show it from, a bottom sheet.
+            android.view.View at = null;
+            for (int i = 0; anchor != null && i < anchor.length() && at == null; i++) at = host.shownView(anchor.optInt(i));
+            if (at != null) sourceMenu(at, names, icons, acts, cancel);
+            else sourceSheet(names, acts, label(labels, "cancel", "Cancel"), cancel);
         } catch (Exception e) {
             pendingPick = 0;
             dropCameraUri();
@@ -716,6 +726,32 @@ public final class TernDevice {
      * for each choice and Cancel below them, in the app's scheme. Cancel,
      * a tap outside and Back run cancel.
      */
+    /** sourceMenu shows the file input's sources as a menu at v, with icons. */
+    private void sourceMenu(android.view.View v, List<String> names, List<String> icons, List<Runnable> acts, Runnable cancel) {
+        float d = activity.getResources().getDisplayMetrics().density;
+        android.widget.PopupMenu m = new android.widget.PopupMenu(host.themed(), v, android.view.Gravity.START);
+        int color = host.dark() ? 0xffe6e1e5 : 0xff1c1b1f;
+        for (int i = 0; i < names.size(); i++) {
+            android.view.MenuItem mi = m.getMenu().add(0, i, i, names.get(i));
+            android.graphics.drawable.Drawable icon = Icons.icon(icons.get(i), 24 * d, color);
+            if (icon != null) mi.setIcon(icon);
+        }
+        if (Build.VERSION.SDK_INT >= 29) m.setForceShowIcon(true);
+        boolean[] chosen = {false};
+        m.setOnMenuItemClickListener(mi -> {
+            chosen[0] = true;
+            acts.get(mi.getItemId()).run();
+            return true;
+        });
+        m.setOnDismissListener(pm -> {
+            // A choice dismisses the menu before its click: wait for it.
+            v.post(() -> {
+                if (!chosen[0]) cancel.run();
+            });
+        });
+        m.show();
+    }
+
     private void sourceSheet(List<String> names, List<Runnable> acts, String cancelText, Runnable cancel) {
         float d = activity.getResources().getDisplayMetrics().density;
         android.content.Context c = host.themed();

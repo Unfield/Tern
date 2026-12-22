@@ -107,6 +107,7 @@ type placed struct {
 func (vs *views) syncLayers(root *layout.Frame) {
 	a := vs.a
 	if len(a.layered) == 0 && len(vs.layers) == 0 && len(vs.fixed) == 0 {
+		vs.syncFill(nil, root)
 		return
 	}
 	// Nothing to do when neither the layout nor a scroll offset changed.
@@ -210,18 +211,33 @@ func (vs *views) syncLayers(root *layout.Frame) {
 			vs.out = append(vs.out, Patch{Op: "focus", Key: elemKey(id), Type: "a11y"})
 		}
 	}
-	vs.syncFill(found)
+	vs.syncFill(found, root)
 }
 
-// syncFill sends the color of what an element fixed at the bottom of the
+// syncFill sends the color of what an element at the bottom of the
 // viewport shows at its bottom edge (a chat's composer, a toolbar), as a
 // "fill" patch: the host paints the screen below the viewport (the home
 // indicator's area) with it, as a native toolbar reaches down to the
-// screen's edge. Without one, a fill patch with no color.
-func (vs *views) syncFill(found map[*html.Node]placed) {
+// screen's edge. The element is fixed at the bottom, or it is the last
+// one of a page no taller than the viewport, such as a composer at the
+// end of a column as tall as the screen (a page that scrolls runs under
+// the home indicator itself). Without one, or with data-native-fill=
+// "none" on the page's <html> or <body>, a fill patch with no color.
+func (vs *views) syncFill(found map[*html.Node]placed, root *layout.Frame) {
 	var fill [4]float64
 	best := -1
 	w, h := vs.a.width, vs.a.viewH()
+	if root != nil && fillOff(root) {
+		vs.sendFill(fill)
+		vs.sendTopFill(fill)
+		return
+	}
+	if root != nil {
+		// Above the page (behind the navigation bar, and what a pull past
+		// the top shows): what the page paints along its top edge.
+		top, _ := acrossAt(root, w, 0.5-root.Y)
+		vs.sendTopFill(top)
+	}
 	for n := range vs.fixed {
 		pl, ok := found[n]
 		id := vs.a.ids[n]
@@ -232,6 +248,45 @@ func (vs *views) syncFill(found map[*html.Node]placed) {
 			fill, best = c, id
 		}
 	}
+	if best < 0 && root != nil && root.Y+root.Extent[3] <= h+0.5 {
+		// The page fits: what it paints at the viewport's bottom.
+		if c, ok := acrossAt(root, w, h-0.5-root.Y); ok {
+			fill = c
+		}
+	}
+	vs.sendFill(fill)
+}
+
+// sendTopFill sends a fill patch of type top when the color changed.
+func (vs *views) sendTopFill(c [4]float64) {
+	if c == vs.topFill {
+		return
+	}
+	vs.topFill = c
+	p := Patch{Op: "fill", Type: "top"}
+	if c[3] > 0 {
+		p.BG = &c
+	}
+	vs.out = append(vs.out, p)
+}
+
+// acrossAt returns the color the page paints at y from its left edge to
+// its right edge (w wide), when it is one color there: an element that
+// spans the width, such as a list's or a composer's background.
+func acrossAt(root *layout.Frame, w, y float64) ([4]float64, bool) {
+	var c [4]float64
+	for i, x := range []float64{1, w / 2, w - 1} {
+		k, ok := pageColorAt(root, x-root.X, y)
+		if !ok || k[3] < 1 || i > 0 && k != c {
+			return [4]float64{}, false
+		}
+		c = k
+	}
+	return c, true
+}
+
+// sendFill sends a fill patch when the color changed.
+func (vs *views) sendFill(fill [4]float64) {
 	if fill != vs.fill {
 		vs.fill = fill
 		p := Patch{Op: "fill"}
@@ -256,6 +311,44 @@ func colorAt(f *layout.Frame, x, y float64) ([4]float64, bool) {
 	for _, k := range f.Kids {
 		if k.Frame != nil {
 			if kc, ok := colorAt(k.Frame, x-k.Frame.X, y-k.Frame.Y); ok {
+				c, found = kc, true
+			}
+		}
+	}
+	return c, found
+}
+
+// fillOff reports whether the page opts out of the fill:
+// data-native-fill="none" on its <html> or <body>.
+func fillOff(root *layout.Frame) bool {
+	off := func(f *layout.Frame) bool {
+		v, _ := attr(f.Node, "data-native-fill")
+		return f.Node != nil && v == "none"
+	}
+	if off(root) {
+		return true
+	}
+	return len(root.Kids) > 0 && root.Kids[0].Frame != nil && off(root.Kids[0].Frame)
+}
+
+// pageColorAt is colorAt for the page: a box that scrolls counts with
+// its own background, not with what scrolls inside it, and fixed boxes
+// (layers of their own) don't count.
+func pageColorAt(f *layout.Frame, x, y float64) ([4]float64, bool) {
+	if x < 0 || y < 0 || x > f.W || y > f.H || f.Fixed || f.Look != nil && f.Hidden {
+		return [4]float64{}, false
+	}
+	var c [4]float64
+	found := false
+	if f.Look != nil && f.Background[3] > 0 {
+		c, found = f.Background, true
+	}
+	if f.ScrollX || f.ScrollY {
+		return c, found
+	}
+	for _, k := range f.Kids {
+		if k.Frame != nil {
+			if kc, ok := pageColorAt(k.Frame, x-k.Frame.X, y-k.Frame.Y); ok {
 				c, found = kc, true
 			}
 		}

@@ -91,6 +91,10 @@ final class BarSpec {
     List<BarSpec> items;
     /** A round picture (data-native-avatar): its initials and image URL. */
     String av, img;
+    /** In a menu: a group shown in place, a checkable item's state
+     * ("on", "off") and whether it is a radio. */
+    boolean grp, radio;
+    String chk;
 }
 
 /** One change to the views or the screens (mobile.Patch). */
@@ -318,6 +322,9 @@ final class Patch {
                     case "items": b.items = bar(r, key); break;
                     case "av": b.av = r.nextString(); key.append(b.av); break;
                     case "img": b.img = r.nextString(); key.append(b.img); break;
+                    case "grp": b.grp = r.nextBoolean(); key.append(b.grp); break;
+                    case "radio": b.radio = r.nextBoolean(); key.append(b.radio); break;
+                    case "chk": b.chk = r.nextString(); key.append(b.chk); break;
                     default: r.skipValue();
                 }
                 key.append(';');

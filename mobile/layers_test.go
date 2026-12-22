@@ -262,7 +262,7 @@ func TestFill(t *testing.T) {
 	fills := func(ps []Patch) []Patch {
 		var out []Patch
 		for _, p := range ps {
-			if p.Op == "fill" {
+			if p.Op == "fill" && p.Type == "" {
 				out = append(out, p)
 			}
 		}
@@ -289,6 +289,68 @@ func TestFill(t *testing.T) {
 	// Not at the bottom: no fill.
 	if f := step([]any{7, room, "style", "position: fixed; left: 0; right: 0; top: 0; height: 100px; background-color: black"}); len(f) != 1 || f[0].BG != nil {
 		t.Fatalf("not at the bottom: %+v", f)
+	}
+}
+
+// TestFillInFlow: a composer at the end of a column as tall as the
+// viewport, not fixed, fills the area below the viewport too; a page that
+// scrolls, or one with data-native-fill="none", doesn't.
+func TestFillInFlow(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body", "style", "margin: 0; background-color: rgb(0, 255, 0)")
+	room := tr.el("div", "style", "height: 600px; display: flex; flex-direction: column")
+	list := tr.el("div", "style", "flex: 1; overflow-y: auto; background-color: rgb(0, 0, 0)")
+	tr.insert(list, tr.el("div", "style", "height: 2000px; background-color: rgb(1, 2, 3)"), 0)
+	composer := tr.el("form", "style", "height: 50px; background-color: rgb(255, 0, 0)")
+	tr.insert(room, list, 0)
+	tr.insert(room, composer, 0)
+	tr.insert(body, room, 0)
+	a, p := buildApp(t, tr, body, false, 1e6)
+	fills := func(ps []Patch) []Patch {
+		var out []Patch
+		for _, p := range ps {
+			if p.Op == "fill" && p.Type == "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if f := fills(p); len(f) != 1 || f[0].BG == nil || *f[0].BG != [4]float64{1, 0, 0, 1} {
+		t.Fatalf("fill %+v", f)
+	}
+	// Above the page: the list's background, which spans the width.
+	var top *Patch
+	for i := range p {
+		if p[i].Op == "fill" && p[i].Type == "top" {
+			top = &p[i]
+		}
+	}
+	if top == nil || top.BG == nil || *top.BG != [4]float64{0, 0, 0, 1} {
+		t.Fatalf("top fill %+v", top)
+	}
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return fills(a.update())
+	}
+	// The list at the bottom: its own background, not its content's.
+	if f := step([]any{7, composer, "style", "height: 50px; display: none"}); len(f) != 1 || f[0].BG == nil || *f[0].BG != [4]float64{0, 0, 0, 1} {
+		t.Fatalf("list at the bottom: %+v", f)
+	}
+	// Opted out.
+	if f := step([]any{7, body, "data-native-fill", "none"}); len(f) != 1 || f[0].BG != nil {
+		t.Fatalf("opted out: %+v", f)
+	}
+	// A page that scrolls runs under the home indicator: no fill.
+	step([]any{8, body, "data-native-fill"})
+	if f := step([]any{7, room, "style", "height: 1600px; display: flex; flex-direction: column"}); len(f) != 1 || f[0].BG != nil {
+		t.Fatalf("scrolling page: %+v", f)
 	}
 }
 

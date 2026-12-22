@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native on iOS: after a `goto` from a page with a large title or a hidden bar to one with a small title (`data-native-navbar="inline"`), the bar kept the large title's height and the page started about 90 points too low until the app restarted.
 - Tern Native: a view added to a parent that is gone, such as a row of a list in a sheet that just closed, no longer lands in the page at the bottom of the screen. After closing `Composer`'s emoji sheet a row of emoji could stay under the composer.
 - `Alert` styles a plain `<button>` or link in its `action` snippet as a small secondary button. The gallery's chat room used a raw `<button>` there, which Tern Native drew with the default button look (a grey box with a border); it now uses `Button`.
+- Times on a 24-hour clock, in `ChatThread`, `TimePicker` and the other components that use `formatTime`, write the hour with two digits ("03:48") instead of "3:48", in the browser and in Tern Native alike.
+- `RelativeTime`'s dotted underline, which says a hover shows the full date, shows only where a pointer can hover. On touch screens and in Tern Native on a phone it read as a link.
 
 ## [1.55.0] - 2026-12-22
 

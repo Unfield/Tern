@@ -40,6 +40,11 @@ describe('clock', () => {
 		expect(formatTime(870, 'de-DE')).toBe('14:30');
 		expect(formatTime(870, 'en-US').replace(/\s/g, ' ')).toBe('2:30 PM');
 		expect(formatTime(870, 'en-US', false)).toBe('14:30');
+		// A 24-hour clock writes the hour with two digits, in every engine.
+		expect(formatTime(228, 'de-DE')).toBe('03:48');
+		expect(formatTime(228, 'en-GB')).toBe('03:48');
+		expect(formatTime(228, 'en-US', false)).toBe('03:48');
+		expect(formatTime(228, 'en-US').replace(/\s/g, ' ')).toBe('3:48 AM');
 	});
 	it('offers minutes in steps and snaps to them', () => {
 		expect(minuteSteps(15)).toEqual([0, 15, 30, 45]);

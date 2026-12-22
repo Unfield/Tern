@@ -101,9 +101,16 @@
 <style>
 	.tern-relative-time {
 		border-radius: 2px;
-		text-decoration: underline dotted color-mix(in oklch, currentColor 50%, transparent);
-		text-underline-offset: 0.2em;
 		cursor: default;
+	}
+	/* The dotted underline says "hover for the full date". Without a
+	   pointer that can hover (touch screens, Tern Native on a phone) it
+	   would read as a link. */
+	@media (hover: hover) {
+		.tern-relative-time {
+			text-decoration: underline dotted color-mix(in oklch, currentColor 50%, transparent);
+			text-underline-offset: 0.2em;
+		}
 	}
 	.tern-relative-time:focus-visible {
 		outline: 2px solid var(--tern-ring);

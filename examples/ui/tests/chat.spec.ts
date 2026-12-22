@@ -419,6 +419,26 @@ test.describe('touch', () => {
 		return { down: (x: number, y: number) => at('touchStart', x, y), up: () => at('touchEnd', 0, 0) };
 	}
 
+	test('targets a finger hits: 44px buttons, 17px text, 32px chips', async ({ page }) => {
+		await page.goto('/chat');
+		const c = page.locator('.tern-chat-composer').first();
+		await c.scrollIntoViewIfNeeded();
+		for (const name of ['Send', 'Add emoji']) {
+			const b = (await c.getByRole('button', { name, exact: true }).boundingBox())!;
+			expect(b.width).toBeGreaterThanOrEqual(44);
+			expect(b.height).toBeGreaterThanOrEqual(44);
+		}
+		const field = c.getByRole('textbox');
+		expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		// 16px or more keeps iOS from zooming into the field.
+		expect(parseFloat(await field.evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
+		const bubble = thread(page).locator('.bubble').first();
+		expect(parseFloat(await bubble.evaluate((e) => getComputedStyle(e).fontSize))).toBe(17);
+		const chip = thread(page).locator('button.chip:not(.add)').first();
+		await chip.scrollIntoViewIfNeeded();
+		expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+	});
+
 	test('no bar; a long press opens the context menu, and the picker as a sheet', async ({ page }) => {
 		await page.goto('/chat');
 		const row = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();

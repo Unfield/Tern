@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- On touch screens (`pointer: coarse`), controls are as tall as a finger needs: the small and default sizes take the large height (2.75rem, 44px) and 16px text, so iOS doesn't zoom into fields. Set `--tern-control-height-sm` and `--tern-control-height-md` to choose other sizes.
+- On touch screens, `Composer`'s buttons are 44px with 24px icons and its field has 17px text (`--tern-composer-height`, `--tern-composer-font`); `ChatThread`'s bubbles use 17px text (`--tern-chat-font`) and its reaction chips are 32px tall, with the gap around them counting as theirs.
+
+### Fixed
+
+- Tern Native: `border-radius: calc(… / 2)` took the `/` inside `calc()` for the one between horizontal and vertical radii, and drew square corners.
+
 ## [1.56.0] - 2026-12-22
 
 ### Added

@@ -548,6 +548,11 @@
 
 <style>
 	.tern-composer {
+		/* The height of the buttons and of a one-line field, and the size of its text. */
+		--tern-composer-height: 2.25rem;
+		--tern-composer-font: 0.875rem;
+		--tern-composer-icon: 18px;
+		--tern-composer-radius: 1.125rem;
 		position: relative;
 		display: flex;
 		flex-direction: column;
@@ -570,22 +575,22 @@
 	.box {
 		position: relative;
 	}
-	/* One line of text in a field as tall as the buttons beside it: 36px
-	   less the border, less a line of 1.3125rem, halved. */
+	/* One line of text in a field as tall as the buttons beside it: their
+	   height less the border, less a line of 1.5 times the font, halved. */
 	textarea {
 		flex: 1;
 		min-width: 0;
 		box-sizing: border-box;
-		min-height: 2.25rem;
+		min-height: var(--tern-composer-height);
 		margin: 0;
-		padding: 0.40625rem 0.875rem;
+		padding: calc((var(--tern-composer-height) - 2px - var(--tern-composer-font) * 1.5) / 2) 0.875rem;
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: var(--tern-composer-font);
 		line-height: 1.5;
 		color: var(--tern-fg);
 		background: var(--tern-bg);
 		border: 1px solid var(--tern-border-strong);
-		border-radius: 1.125rem;
+		border-radius: var(--tern-composer-radius);
 		resize: none;
 		field-sizing: content;
 		transition:
@@ -594,11 +599,11 @@
 	}
 	.placeholder {
 		position: absolute;
-		top: calc(0.40625rem + 1px);
+		top: calc((var(--tern-composer-height) - 2px - var(--tern-composer-font) * 1.5) / 2 + 1px);
 		left: calc(0.875rem + 1px);
 		right: calc(0.875rem + 1px);
 		overflow: hidden;
-		font-size: 0.875rem;
+		font-size: var(--tern-composer-font);
 		line-height: 1.5;
 		white-space: nowrap;
 		text-overflow: ellipsis;
@@ -608,13 +613,13 @@
 	/* UIKit's text view draws its lines at the font's own height, about 1.2
 	   times its size, whatever line-height says: the layout measures them so. */
 	.native textarea {
-		padding-block: calc((2.25rem - 2px - 0.875rem * 1.2) / 2);
+		padding-block: calc((var(--tern-composer-height) - 2px - var(--tern-composer-font) * 1.2) / 2);
 		line-height: 1.2;
 		/* The text view keeps its text inside its box past maxHeight. */
 		overflow: hidden;
 	}
 	.native .placeholder {
-		top: calc((2.25rem - 2px - 0.875rem * 1.2) / 2 + 1px);
+		top: calc((var(--tern-composer-height) - 2px - var(--tern-composer-font) * 1.2) / 2 + 1px);
 		line-height: 1.2;
 	}
 	.disabled .placeholder {
@@ -637,11 +642,30 @@
 		flex: none;
 		display: grid;
 		place-items: center;
-		width: 2.25rem;
-		height: 2.25rem;
+		width: var(--tern-composer-height);
+		height: var(--tern-composer-height);
 		padding: 0;
 		border: 0;
 		border-radius: 50%;
+	}
+	.attach > svg,
+	.emoji > svg {
+		width: var(--tern-composer-icon);
+		height: var(--tern-composer-icon);
+	}
+	.send > svg {
+		width: calc(var(--tern-composer-icon) - 2px);
+		height: calc(var(--tern-composer-icon) - 2px);
+	}
+	/* Touch screens: buttons a finger hits (44pt), the system's body text
+	   (17pt; 16px or more also keeps iOS from zooming into the field). */
+	@media (pointer: coarse) {
+		.tern-composer {
+			--tern-composer-height: 2.75rem;
+			--tern-composer-font: 1.0625rem;
+			--tern-composer-icon: 24px;
+			--tern-composer-radius: 1.375rem;
+		}
 	}
 	.send {
 		color: var(--tern-accent-fg);

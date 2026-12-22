@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Times on a 24-hour clock, in `ChatThread`, `TimePicker` and the other components that use `formatTime`, write the hour with two digits ("03:48") instead of "3:48", in the browser and in Tern Native alike.
+- `RelativeTime`'s dotted underline, which says a hover shows the full date, shows only where a pointer can hover. On touch screens and in Tern Native on a phone it read as a link.
+
 ## [1.55.0] - 2026-12-22
 
 ### Added

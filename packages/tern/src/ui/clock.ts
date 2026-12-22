@@ -53,12 +53,19 @@ export function localeHour12(locale?: string): boolean {
 	}
 }
 
-/** A time for people: "2:30 PM" or "14:30", in the locale. */
+/** A time for people: "2:30 PM", or "14:30" and "03:48" on a 24-hour clock, in the locale. */
 export function formatTime(minutes: number, locale?: string, hour12?: boolean): string {
 	const h12 = hour12 ?? localeHour12(locale);
 	const d = new Date(Date.UTC(2026, 0, 1, Math.floor(minutes / 60), minutes % 60));
 	try {
-		return new Intl.DateTimeFormat(uiLocale(locale), { hour: 'numeric', minute: '2-digit', hour12: h12, timeZone: 'UTC' }).format(d);
+		const f = new Intl.DateTimeFormat(uiLocale(locale), { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', hour12: h12, timeZone: 'UTC' });
+		if (h12) return f.format(d);
+		// A 24-hour clock writes the hour with two digits ("03:48"). Engines
+		// differ in whether '2-digit' pads it, so pad the hour part here.
+		return f
+			.formatToParts(d)
+			.map((p) => (p.type === 'hour' ? p.value.padStart(2, '0') : p.value))
+			.join('');
 	} catch {
 		const h = Math.floor(minutes / 60);
 		const mm = String(minutes % 60).padStart(2, '0');

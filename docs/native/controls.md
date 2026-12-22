@@ -72,7 +72,7 @@ Forms work as they do with `use:enhance` on the web: a post goes to the page's a
 - **The `form` attribute.** A control outside its form joins it with `form="id"`, as in a browser: a submit or reset button in a `Dialog`'s footer, for one, submits or resets the form with that id in the dialog's body. `button.form` is that form, `form.elements` and `new FormData(form)` include such controls, and the return key in a field with `form="id"` submits that form. A `form` attribute that names no form leaves the control without one.
 - **What is posted.** Every named, enabled field of the form, as in a browser: checked checkboxes and radios (`on` without a `value`), the selected option, picked files, and the submit button that was used. Fields inside a disabled `<fieldset>` are left out. Fields outside the `<form>` element (with a `form` attribute) are not collected.
 - **Reset.** `form.reset()`, which a successful action runs, sets text fields, text areas and selects back to their first values. Checkboxes and radio buttons keep their state.
-- **Focus.** `element.focus()` gives a text field the keyboard, and `blur()` takes it away. `autofocus` works in a dialog opened with `showModal()`. A focused field scrolls above the keyboard.
+- **Focus.** `element.focus()` gives a text field the keyboard, and `blur()` takes it away, as in a browser: the keyboard closes, `blur` and `focusout` fire, and `document.activeElement` is `document.body` again. `autofocus` works in a dialog opened with `showModal()`. A focused field scrolls above the keyboard.
 - **Labels.** A tap on a `<label>` toggles its checkbox or radio button, or opens its file input's picker, as a click on a label does in a browser.
 
 ### Validation

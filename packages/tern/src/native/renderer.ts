@@ -54,6 +54,7 @@
 //   [27, id, target, data]  iframe id's contentWindow.postMessage: data is
 //                           JSON, {data, origin}; target "*" or the origin
 //                           the page must have (frames.ts)
+//   [28, id]                blur an element: a text field gives up the keyboard
 //
 // The default export is the renderer itself, so this module can be given to
 // Svelte's compilerOptions.experimental.customRenderer (see rendererPath in
@@ -87,7 +88,7 @@ export interface NativeEvent {
 export type NativeOp = (string | number)[];
 
 /** How many arguments each kind of operation has, by kind. */
-export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1, 3];
+export const OP_ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1, 3, 1];
 
 let ops: (string | number)[] = [];
 
@@ -321,13 +322,27 @@ export class NativeNode {
 
 	/** Shows the keyboard for a text field, and moves VoiceOver's or TalkBack's focus to the element. */
 	focus(): void {
-		if (this.kind === 'element') {
+		// Only an element of the app's: document.body (web.ts) takes no focus.
+		if (this.kind === 'element' && nodes.get(this.id) === this) {
+			blurred.delete(this);
 			focused = this;
 			ops.push(14, this.id);
 		}
 	}
+	/**
+	 * Takes focus away, as in a browser: a text field gives up the
+	 * keyboard, and blur and focusout fire. document.activeElement is
+	 * then document.body.
+	 */
 	blur(): void {
-		if (focused === this) focused = null;
+		if (focused !== this) return;
+		focused = null;
+		// The host's blur and focusout for it, once the field let the
+		// keyboard go, were heard here already.
+		blurred.add(this);
+		ops.push(28, this.id);
+		fire(this, 'blur');
+		fire(this, 'focusout');
 	}
 	click(): void {
 		dispatch(this.id, 'click');
@@ -849,6 +864,9 @@ function listening(n: NativeNode, type: string): boolean {
 
 /** The element that has the keyboard, as far as the app knows. */
 let focused: NativeNode | null = null;
+
+/** Elements blur() took focus from, until the host says the same. */
+const blurred = new WeakSet<NativeNode>();
 
 /** The roots of the open screens: a node under one of them is on screen. */
 const screens = new Set<NativeNode>();
@@ -1596,7 +1614,18 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		// change with it.)
 		for (const f of target.type === 'radio' ? radioGroup(target) : [target]) if (f.userInvalid && f.validity.valid) markInvalid(f, false);
 	}
-	if (type === 'focus') focused = target;
+	if (type === 'focus') {
+		blurred.delete(target);
+		focused = target;
+	}
+	if (type === 'blur' || type === 'focusout') {
+		if (blurred.has(target)) {
+			// blur() fired them already.
+			if (type === 'focusout') blurred.delete(target);
+			return true;
+		}
+		if (focused === target) focused = null;
+	}
 	if (type === 'refresh') {
 		refresh(target, detail);
 		return true;

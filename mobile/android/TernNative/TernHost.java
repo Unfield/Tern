@@ -300,7 +300,9 @@ public final class TernHost {
         // field into view. A large title that shows pushes the page down
         // by its height, which Go's page doesn't count: it covers as much.
         int told = kb > 0 && shownScreen != null ? kb + shownScreen.headerShown() : kb;
-        if (told != keyboardTold && running && !loading) {
+        // While patches are applied or the bundle loads, it waits: they
+        // tell it again once done (afterApplying, load).
+        if (told != keyboardTold && running && !loading && applyDepth == 0) {
             keyboardTold = told;
             apply(Ternnative.keyboard(told / d));
         }
@@ -812,6 +814,8 @@ public final class TernHost {
             main.post(() -> {
                 loading = false;
                 loaded(out, e, t);
+                // A keyboard that opened or closed while it loaded.
+                keyboard();
                 if (prefsPending) {
                     prefsPending = false;
                     textScale = -1;
@@ -974,6 +978,10 @@ public final class TernHost {
      * it returns the time in Go and applying, in milliseconds, and the
      * number of patches. */
     public double[] send(int node, String type, String detail) {
+        if (applyDepth > 0) {
+            afterApply.add(() -> send(node, type, detail));
+            return new double[3];
+        }
         if (loading) return new double[3];
         long t0 = System.nanoTime();
         String out;
@@ -1846,6 +1854,34 @@ public final class TernHost {
     /** apply applies a JSON list of patches and returns how many there were. */
     public int apply(String json) {
         if (json == null || json.isEmpty() || json.equals("[]")) return 0;
+        applyDepth++;
+        try {
+            return applyPatches(json);
+        } finally {
+            if (--applyDepth == 0) afterApplying();
+        }
+    }
+
+    /** How deep apply is, and what waits until it is done: events the
+     * patches caused (send), such as a focused field that goes away
+     * losing focus. Go hears them after the patches, or the rest of the
+     * patches, made before them, would overwrite what they change. */
+    private int applyDepth;
+    private final List<Runnable> afterApply = new ArrayList<>();
+
+    /** afterApplying runs what waited for the patches, then tells Go the
+     * keyboard's height again: it may have closed while they were
+     * applied (keyboard() waits then), or the screen on top changed. */
+    private void afterApplying() {
+        while (!afterApply.isEmpty()) {
+            List<Runnable> fs = new ArrayList<>(afterApply);
+            afterApply.clear();
+            for (Runnable f : fs) f.run();
+        }
+        keyboard();
+    }
+
+    private int applyPatches(String json) {
         List<Patch> patches;
         try {
             patches = Patch.parse(json);
@@ -1997,6 +2033,17 @@ public final class TernHost {
                     } else if (v != null && v.requestFocus()) {
                         InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                         if (im != null) im.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                    break;
+                }
+                case "blur": {
+                    // element.blur(): the field gives up focus and the keyboard.
+                    TernScreen s = screens.get(p.s);
+                    View v = s == null || p.k == null ? null : s.views.get(p.k);
+                    if (v != null && v.hasFocus()) {
+                        InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (im != null) im.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                        v.clearFocus();
                     }
                     break;
                 }

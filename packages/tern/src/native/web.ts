@@ -502,8 +502,9 @@ let body: NativeNode | null = null;
 let head: NativeNode | null = null;
 g.document ??= {
 	getElementById: byId,
+	/** The element that has focus, else document.body, as in a browser. */
 	get activeElement() {
-		return activeElement();
+		return activeElement() ?? (body ??= new NativeNode('element', 'body'));
 	},
 	get documentElement() {
 		return documentNode();

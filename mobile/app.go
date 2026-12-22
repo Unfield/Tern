@@ -670,15 +670,7 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			a.revealFocus()
 		}
 	case "blur", "focusout":
-		if a.focus == id {
-			a.focus = 0
-		}
-		if a.focused == id {
-			a.setFocus(0, false)
-		}
-		if a.scriptFocus == id {
-			a.scriptFocus = 0
-		}
+		a.blurNode(id)
 	}
 	if typ == "dismiss" {
 		// The host closed the layer: the next sync shows it again if it
@@ -1443,9 +1435,32 @@ func (a *App) apply(ops []op) error {
 		case 27:
 			// iframe.contentWindow.postMessage (frames.go).
 			a.postToFrame(id, str(2), str(3))
+		case 28:
+			// blur(): the field gives up the keyboard. The host's blur
+			// for it comes back as an event, which the renderer has
+			// heard already.
+			if n := a.nodes[id]; n != nil {
+				a.blurNode(id)
+				if sc := a.screenOf(n); sc != nil {
+					a.out = append(a.out, Patch{Op: "blur", S: sc.id, Key: elemKey(id)})
+				}
+			}
 		}
 	}
 	return nil
+}
+
+// blurNode drops focus from id: blur(), or the host's blur event.
+func (a *App) blurNode(id int) {
+	if a.focus == id {
+		a.focus = 0
+	}
+	if a.focused == id {
+		a.setFocus(0, false)
+	}
+	if a.scriptFocus == id {
+		a.scriptFocus = 0
+	}
 }
 
 // intern returns a tag name, attribute name or event type that the
@@ -1583,16 +1598,17 @@ func (a *App) update() []Patch {
 		a.dir = d
 		out = append(out, Patch{Op: "dir", Title: d})
 	}
-	// Focus goes last, to views this update makes.
+	// Focus goes last, to views this update makes, and blur with it, in
+	// the order the app asked.
 	var focus []Patch
 	for _, p := range a.out {
-		if p.Op == "focus" {
+		if p.Op == "focus" || p.Op == "blur" {
 			focus = append(focus, p)
 		} else {
 			out = append(out, p)
 		}
 	}
-	a.focusing = len(focus) > 0
+	a.focusing = slices.ContainsFunc(focus, func(p Patch) bool { return p.Op == "focus" })
 	a.out = a.out[:0]
 	out = append(out, a.chromePatches()...)
 	out = append(out, a.menuPatches()...)

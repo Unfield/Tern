@@ -1,0 +1,30 @@
+# A pushed screen's content changes in place while its composer has the
+# keyboard ({#if signedIn}): the composer and the keyboard go away, and
+# the signed-out content, without a navigation bar, reaches the bottom of
+# the screen again, not the keyboard's top.
+tab:4
+tap:Chat that signs out
+expect:Signing out for today.
+focus:0
+wait:1
+# document.activeElement.blur() closes the keyboard: the composer is at
+# the bottom again.
+bar:Hide keyboard
+expect:The composer let go of the keyboard.
+wait:1
+bottom:Message
+focus:0
+wait:1
+bar:Sign out
+expect:Signed out
+wait:1
+bottom:Sign in again
+tap:Sign in again
+expect:Signing out for today.
+wait:1
+bar:Sign out
+expect:Signed out
+wait:1
+bottom:Sign in again
+back
+expect:Chat that signs out

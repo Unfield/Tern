@@ -363,7 +363,7 @@ public final class TernScreen extends FrameLayout {
                         leaveAfter(v, p.an);
                         break;
                     }
-                    detach(v);
+                    discard(v);
                     drop(v);
                 }
                 break;
@@ -380,7 +380,7 @@ public final class TernScreen extends FrameLayout {
                 if (p.k == null || p.v == null) return;
                 View old = views.get(p.k);
                 if (old != null) {
-                    detach(old);
+                    discard(old);
                     drop(old);
                 }
                 View v = make(p.v.t, p.v);
@@ -477,6 +477,14 @@ public final class TernScreen extends FrameLayout {
         return true;
     }
 
+    /** discard takes a view that goes away out of its parent. A focused
+     * field that goes away takes its keyboard with it, as on iOS (Android
+     * may keep it open with nothing to type into). */
+    private void discard(View v) {
+        if (v.hasFocus()) hideKeyboard(v);
+        detach(v);
+    }
+
     private void detach(View v) {
         if (v.getParent() instanceof AbsLayout) ((AbsLayout) v.getParent()).remove(v);
         else if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
@@ -558,7 +566,7 @@ public final class TernScreen extends FrameLayout {
         forgetKeys(v);
         if (v instanceof AbsLayout) ((AbsLayout) v).noHit = true;
         Motion.play(v, an, true, d, () -> {
-            detach(v);
+            discard(v);
             drop(v);
         });
     }

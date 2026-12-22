@@ -714,6 +714,8 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 guard let self else { return }
                 self.loading = false
                 self.loaded(json, err, t)
+                // A keyboard that opened or closed while it loaded.
+                self.topScreen?.remeasureKeyboard()
                 if self.darkPending {
                     self.darkPending = false
                     self.apply(TernnativeSetDark(self.phoneDark))
@@ -871,6 +873,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// send dispatches an event to a node in Go and applies the patches.
     @discardableResult
     public func send(_ node: Int, _ type: String, _ detail: [String: Any]? = nil) -> (go: Double, apply: Double, patches: Int) {
+        if applyDepth > 0 {
+            // An event that applying patches caused (a focused field that
+            // goes away ends editing: change, blur, focusout): Go hears it
+            // once the patches are in, or the rest of them, made before
+            // it, would overwrite what it changes.
+            afterApply.append { [weak self] in _ = self?.send(node, type, detail) }
+            return (0, 0, 0)
+        }
         if type == "click" || type == "pointerup" || type == "touchend" { lastTarget = node }
         var json = ""
         if let detail, let d = try? JSONSerialization.data(withJSONObject: detail) {
@@ -929,6 +939,23 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The keyboard's height over the top screen's page, as Go was told.
     private var keyboardShown: CGFloat = 0
 
+    /// How deep apply(_ json:) is, and what waits until it is done: events
+    /// the patches caused (send).
+    private var applyDepth = 0
+    private var afterApply: [() -> Void] = []
+
+    /// afterApplying runs what waited for the patches, then measures the
+    /// keyboard against the screen on top: it may have closed (its field
+    /// went away), or the screen's bar, and so its page, changed.
+    private func afterApplying() {
+        while !afterApply.isEmpty {
+            let fs = afterApply
+            afterApply = []
+            for f in fs { f() }
+        }
+        topScreen?.remeasureKeyboard()
+    }
+
     /// Where the keyboard last said it would end, in screen coordinates
     /// (keyboardWillChangeFrame): the screen on top after a push or pop
     /// measures it again (TernScreen.remeasureKeyboard).
@@ -936,9 +963,16 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     /// keyboardChanged tells Go how much of the top screen's page the
     /// keyboard covers: Go lays the page out above it and scrolls the
-    /// focused field into view.
+    /// focused field into view. While patches are applied (a focused field
+    /// that goes away closes the keyboard right then) or the bundle loads,
+    /// it waits: the screen on top measures the keyboard again after
+    /// (afterApplying, load). Telling Go in the middle of a list of
+    /// patches had the rest of the list, laid out for the old keyboard,
+    /// overwrite the new layout, which Go then took as shown: the page
+    /// kept the keyboard's height after it closed.
     func keyboardChanged(_ s: TernScreen, _ overlap: CGFloat) {
-        guard started, !loading, s === topScreen, abs(overlap - keyboardShown) > 0.5 else { return }
+        guard started, s === topScreen, abs(overlap - keyboardShown) > 0.5 else { return }
+        if loading || applyDepth > 0 { return }
         keyboardShown = overlap
         let t0 = CACurrentMediaTime()
         let n = apply(TernnativeKeyboard(Double(overlap)))
@@ -1404,6 +1438,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             return 0
         }
         decodeMs = (CACurrentMediaTime() - td) * 1000
+        applyDepth += 1
+        defer {
+            applyDepth -= 1
+            if applyDepth == 0 { afterApplying() }
+        }
         var stack = false
         var reset = false
         // An error the app reported and went on after: Go has logged it;
@@ -1494,6 +1533,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 } else {
                     s.accessibilityFocus(v)
                 }
+            case "blur":
+                // element.blur(): the field gives up the keyboard.
+                guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k] else { continue }
+                if v.isFirstResponder { _ = v.resignFirstResponder() }
             case "select":
                 // setSelectionRange or select() on a text field.
                 guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k], let arg = p.arg else { continue }
@@ -2704,16 +2747,19 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private func keyboard(_ end: CGRect) {
         let local = view.convert(end, from: nil)
         let overlap = end.isNull ? 0 : max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
-        keyboardOverlap = overlap
-        insets()
+        if overlap != keyboardOverlap {
+            keyboardOverlap = overlap
+            insets()
+        }
         host?.keyboardChanged(self, overlap)
     }
 
     /// remeasureKeyboard measures the keyboard's last frame against this
     /// screen, once it is on top: one that closed (or opened) while
-    /// another screen was on top was told to that one.
+    /// another screen was on top was told to that one, or while patches
+    /// were applied (TernHostController.afterApplying).
     func remeasureKeyboard() {
-        guard view.window != nil, let end = host?.keyboardEnd else { return }
+        guard isViewLoaded, view.window != nil, let end = host?.keyboardEnd else { return }
         keyboard(end)
     }
 

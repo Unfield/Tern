@@ -481,7 +481,28 @@ func (l *layouter) flexColumn(b *box, x, y, w, cb, minH float64) float64 {
 		for i := range items {
 			items[i].h = math.Max(line[i].main, eps/10)
 		}
-		if free > 0 {
+		// Auto margins take the free space, then justify-content, as
+		// across a row: margin-top: auto puts an item at the bottom.
+		autos := 0
+		for _, it := range items {
+			if it.b.st.margin[Top].isAuto() {
+				autos++
+			}
+			if it.b.st.margin[Bottom].isAuto() {
+				autos++
+			}
+		}
+		if free > 0 && autos > 0 {
+			share := free / float64(autos)
+			for i := range items {
+				if items[i].b.st.margin[Top].isAuto() {
+					items[i].m[Top] += share
+				}
+				if items[i].b.st.margin[Bottom].isAuto() {
+					items[i].m[Bottom] += share
+				}
+			}
+		} else if free > 0 {
 			mode := st.justify
 			if st.reverse {
 				// Stacked from the top in reverse: the main axis's start

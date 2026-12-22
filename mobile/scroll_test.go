@@ -200,3 +200,45 @@ func flatOps(raw []json.RawMessage) []any {
 	}
 	return out
 }
+
+// TestBlur: element.blur() (operation 28) tells the host to take the
+// keyboard from the field, after focus() in the same update, and the
+// field no longer counts as focused.
+func TestBlur(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	field := tr.el("input", "type", "text")
+	tr.insert(body, field, 0)
+	a, _ := buildApp(t, tr, body, false, 0)
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		if err := a.apply(parsed(t, opsOf(ops...))); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	p := step([]any{14, field})
+	if len(patchesOf(p, "focus")) != 1 || a.scriptFocus != field {
+		t.Fatalf("focus: %v, script focus %d", ops(p), a.scriptFocus)
+	}
+	a.focus = field
+	p = step([]any{28, field})
+	b := patchesOf(p, "blur")
+	if len(b) != 1 || b[0].Key != elemKey(field) || b[0].S != a.top().id {
+		t.Fatalf("blur: %v", ops(p))
+	}
+	if a.focus != 0 || a.focused != 0 || a.scriptFocus != 0 {
+		t.Errorf("still focused: %d %d %d", a.focus, a.focused, a.scriptFocus)
+	}
+	// focus() then blur() in one update: the host blurs last.
+	p = step([]any{14, field}, []any{28, field})
+	var order []string
+	for _, x := range p {
+		if x.Op == "focus" || x.Op == "blur" {
+			order = append(order, x.Op)
+		}
+	}
+	if len(order) != 2 || order[0] != "focus" || order[1] != "blur" {
+		t.Errorf("order %v", order)
+	}
+}

@@ -241,7 +241,7 @@ The app's JavaScript has `fetch`, with `Headers`, `Request`, `Response`, `FormDa
 
 `location` is the URL of the page the app shows: `href`, `origin`, `pathname`, `search` and the rest work. Setting `location.href` or calling `location.assign` navigates with `goto`, `location.replace` with `replaceState`, and `location.reload()` runs `invalidateAll()`. In an app of one component without a router, `location.href` is the app's server.
 
-`document` is a small object for code that expects one: `getElementById`, `activeElement`, `documentElement` (whose attributes, such as `data-theme` and `lang`, apply to every screen), `body` and `head` (detached nodes for code that appends to them), `createElement`, `createTextNode`, and `addEventListener` for events that bubble from any screen. `document.querySelector` returns `null`: each screen is its own tree, so query from an element (`bind:this`) instead.
+`document` is a small object for code that expects one: `getElementById`, `activeElement` (the focused element, else `document.body`), `documentElement` (whose attributes, such as `data-theme` and `lang`, apply to every screen), `body` and `head` (detached nodes for code that appends to them), `createElement`, `createTextNode`, and `addEventListener` for events that bubble from any screen. `document.querySelector` returns `null`: each screen is its own tree, so query from an element (`bind:this`) instead.
 
 ## The host function
 

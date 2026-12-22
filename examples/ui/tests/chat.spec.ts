@@ -1067,4 +1067,23 @@ test('look="phone" gives a desktop the phone look', async ({ page }) => {
 	await expect(page.locator('.jumpbar')).toHaveCount(0);
 	const c = page.locator('.tern-chat-composer').first();
 	await expect(c.getByRole('button', { name: 'Send', exact: true })).toBeHidden();
+
+test('a chat that signs out swaps its content in place while the composer has focus', async ({ page }) => {
+	await page.goto('/chat/swap');
+	const message = page.getByRole('textbox', { name: 'Message' });
+	await expect(message).toBeFocused();
+	await page.getByRole('button', { name: 'Hide keyboard' }).click();
+	await expect(page.getByText('The composer let go of the keyboard.')).toBeVisible();
+	await message.focus();
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page.getByRole('heading', { name: 'Signed out' })).toBeVisible();
+	await expect(message).toHaveCount(0);
+	// The signed-out page fills the viewport: its button is at the bottom.
+	const box = (await page.getByRole('button', { name: 'Sign in again' }).boundingBox())!;
+	const height = page.viewportSize()!.height;
+	expect(box.y + box.height).toBeGreaterThan(height - 32);
+	expect(box.y + box.height).toBeLessThanOrEqual(height);
+	await audit(page);
+	await page.getByRole('button', { name: 'Sign in again' }).click();
+	await expect(message).toBeFocused();
 });

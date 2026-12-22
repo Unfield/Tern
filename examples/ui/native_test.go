@@ -353,6 +353,86 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 
 	historyFlow(t, n, more)
 	groupsFlow(t, n, more)
+	swapFlow(t, n, more)
+}
+
+// swapFlow: a screen whose content changes in place while its composer
+// has the keyboard. The keyboard closes with the composer, and the
+// signed-out content, as tall as the viewport, ends at its bottom again.
+func swapFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Chat that signs out")
+	sc := n.top()
+	n.shows("Signing out for today.")
+	bar := func(text string) int {
+		for _, it := range a.ScreenBar(sc) {
+			if it.Text == text {
+				return it.Node
+			}
+		}
+		t.Fatalf("no %s in the bar: %+v", text, a.ScreenBar(sc))
+		return 0
+	}
+	// The composer has focus (the host's focus event): Hide keyboard's
+	// document.activeElement.blur() tells the host to close the keyboard.
+	field := n.labelled("Message")
+	n.event(field, "focus", "")
+	n.rec(n.bridge.Keyboard(300), nil)
+	n.settle()
+	from := len(n.log)
+	n.event(bar("Hide keyboard"), "click", "")
+	n.shows("The composer let go of the keyboard.")
+	blurred := false
+	for _, batch := range n.log[from:] {
+		var ps []mobile.Patch
+		_ = json.Unmarshal([]byte(batch), &ps)
+		for _, p := range ps {
+			if p.Op == "blur" && p.Key == fmt.Sprintf("e%d", field) {
+				blurred = true
+			}
+		}
+	}
+	if !blurred {
+		t.Errorf("blur() sent no blur patch for the composer: %v", n.log[from:])
+	}
+	// The host's blur, once the field let the keyboard go.
+	n.event(field, "blur", "")
+	n.rec(n.bridge.Keyboard(0), nil)
+	n.settle()
+	n.event(field, "focus", "")
+	n.rec(n.bridge.Keyboard(300), nil)
+	n.settle()
+	n.event(bar("Sign out"), "click", "")
+	n.shows("Signed out")
+	if a.ScreenNavbar(sc) != "hidden" {
+		t.Errorf("signed out, the navigation bar is %q", a.ScreenNavbar(sc))
+	}
+	n.rec(n.bridge.Keyboard(0), nil)
+	n.settle()
+	// The button's bottom in the page: its frame and its parents'.
+	vs := a.ScreenViews(sc)
+	bottom := -1.0
+	for k, v := range vs {
+		if strings.TrimSpace(v.Text) != "Sign in again" {
+			continue
+		}
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			if vs[p].Tap {
+				k, v = p, vs[p]
+				break
+			}
+		}
+		y := v.Y + v.H
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			y += vs[p].Y
+		}
+		bottom = y
+	}
+	if bottom < 660 || bottom > 700 {
+		t.Errorf("signed out, Sign in again ends at %v, not at the bottom of 700", bottom)
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
 }
 
 // groupsFlow: a bottom dialog with a MultiCombobox, whose list opens in

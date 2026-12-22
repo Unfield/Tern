@@ -23,7 +23,7 @@ function element(tag: string): NativeNode {
 }
 
 // Operations as [kind, ...args] lists, from the flat array drain returns.
-const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3];
+const ARGS = [2, 2, 1, 1, 3, 1, 2, 3, 2, 2, 2, 3, 1, 2, 1, 2, 2, 2, 1, 2, 1, 3, 2, 3, 3, 2, 1, 3, 1];
 function ops(): (string | number)[][] {
 	const flat = drain();
 	const out: (string | number)[][] = [];
@@ -346,6 +346,64 @@ describe('native renderer: top layer and DOM helpers', () => {
 		drain();
 		d.showModal();
 		expect(ops().filter((o) => o[0] === 14)).toEqual([[14, f.id]]);
+	});
+
+	it('reports the focused element as document.activeElement, else document.body', () => {
+		const f = element('input');
+		// What an earlier test focused lets go.
+		f.focus();
+		f.blur();
+		drain();
+		expect(document.activeElement).toBe(document.body);
+		f.focus();
+		expect(document.activeElement).toBe(f);
+		expect(ops().filter((o) => o[0] === 14)).toEqual([[14, f.id]]);
+		// The user tapped elsewhere: the host's blur.
+		dispatch(f.id, 'blur');
+		expect(document.activeElement).toBe(document.body);
+		// The user tapped the field: the host's focus.
+		dispatch(f.id, 'focus');
+		expect(document.activeElement).toBe(f);
+		f.blur();
+		// document.body takes no focus.
+		(document.body as unknown as NativeNode).focus();
+		expect(document.activeElement).toBe(document.body);
+		expect(ops().filter((o) => o[0] === 14)).toEqual([]);
+	});
+
+	it('blurs the focused field as a browser does: the keyboard closes, blur and focusout fire once', () => {
+		const box = element('div');
+		const f = element('textarea');
+		box.appendChild(f);
+		const seen: string[] = [];
+		f.addEventListener('blur', () => seen.push(`blur ${document.activeElement === document.body}`));
+		box.addEventListener('focusout', () => seen.push('focusout'));
+		f.focus();
+		drain();
+		// Not focused: nothing happens.
+		element('input').blur();
+		expect(ops()).toEqual([]);
+		(document.activeElement as unknown as NativeNode).blur();
+		expect(document.activeElement).toBe(document.body);
+		expect(seen).toEqual(['blur true', 'focusout']);
+		expect(ops()).toEqual([[28, f.id]]);
+		// The host's blur and focusout, once the field gave up the
+		// keyboard, were heard already.
+		dispatch(f.id, 'blur');
+		dispatch(f.id, 'focusout');
+		expect(seen).toEqual(['blur true', 'focusout']);
+		// A second blur() does nothing.
+		f.blur();
+		expect(ops()).toEqual([]);
+		// Focus works again, and so does the host's blur after it.
+		f.focus();
+		expect(document.activeElement).toBe(f);
+		expect(ops()).toEqual([[14, f.id]]);
+		dispatch(f.id, 'focus');
+		dispatch(f.id, 'blur');
+		dispatch(f.id, 'focusout');
+		expect(seen).toEqual(['blur true', 'focusout', 'blur true', 'focusout']);
+		expect(document.activeElement).toBe(document.body);
 	});
 
 	it("toggles a label's checkbox when the label is clicked", () => {

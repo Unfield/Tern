@@ -280,3 +280,22 @@ func TestLongWordBreaks(t *testing.T) {
 		}
 	}
 }
+
+// TestFlexColumnAutoMargins: in a column, auto margins take the free
+// height before justify-content does: margin-top: auto puts an item at
+// the bottom, auto on both sides centers it.
+func TestFlexColumnAutoMargins(t *testing.T) {
+	_, f := layPos(t, `
+		#c{display:flex;flex-direction:column;height:300px;justify-content:center}
+		#a{height:50px}
+		#b{height:40px;margin-top:auto}`,
+		`<div id="c"><div id="a"></div><div id="b"></div></div>`)
+	wantBox(t, "a", f["a"], 0, 0, 400, 50)
+	wantBox(t, "b", f["b"], 0, 260, 400, 40)
+
+	_, f = layPos(t, `
+		#c{display:flex;flex-direction:column;min-height:300px}
+		#a{height:50px;margin:auto 0}`,
+		`<div id="c"><div id="a"></div></div>`)
+	wantBox(t, "a", f["a"], 0, 125, 400, 50)
+}

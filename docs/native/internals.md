@@ -159,6 +159,7 @@ Each patch has an `op`; patches of a view name its screen (`s`), and keys (`k`) 
 | `navbar` | Screen `s`'s navigation bar: type empty (visible), `inline` (a small title), `hidden` or `transparent`. |
 | `post` | Delivers `arg`, a message as JSON (`{data, origin}`), to web view `k`'s page if its origin is `title` (or `title` is `*`): `iframe.contentWindow.postMessage`, renderer operation 27. The page's `window.parent.postMessage` comes back as the event `tern:message` on the iframe, with `{data, origin, target}`. |
 | `focus` | Gives a text field the keyboard, or with type `a11y` moves only the screen reader's focus. |
+| `blur` | Text field `k` gives up the keyboard: `element.blur()`, renderer operation 28. |
 | `select` | Selects text field `k`'s text: `arg` is `start end` in UTF-16 offsets, end −1 for its end. |
 | `announce` | A live region's text to announce, `polite` or `assertive`. |
 | `open` | Opens a URL in the system browser. |

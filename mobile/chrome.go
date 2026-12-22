@@ -404,6 +404,26 @@ func (a *App) barItems(c *html.Node) []BarItem {
 	lead := mode == "leading"
 	var items []BarItem
 	var text []string
+	add := func(k *html.Node) {
+		it := BarItem{Node: a.ids[k], Lead: lead, Off: hasAttr(k, "disabled"), Bad: attrOr(k, "data-native-role") == "destructive"}
+		it.Icon, _ = attr(k, "data-native-icon")
+		it.Text, _ = attr(k, "aria-label")
+		if it.Text == "" {
+			it.Text = strings.Join(strings.Fields(textOf(k)), " ")
+		}
+		if av, ok := attr(k, avatarAttr); ok {
+			it.Avatar = strings.TrimSpace(av)
+			if it.Avatar == "" {
+				it.Avatar = initials(it.Text)
+			}
+			if img := firstImg(k); img != "" {
+				it.Img = a.resolve(img)
+			}
+		}
+		if it.Text != "" || it.Icon != "" || it.Avatar != "" {
+			items = append(items, it)
+		}
+	}
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		for k := n.FirstChild; k != nil; k = k.NextSibling {
@@ -414,32 +434,19 @@ func (a *App) barItems(c *html.Node) []BarItem {
 				}
 			case k.Type != html.ElementNode || k.Data == "tern-head" || k.Data == "svg":
 			case a.actionable(k):
-				it := BarItem{Node: a.ids[k], Lead: lead, Off: hasAttr(k, "disabled"), Bad: attrOr(k, "data-native-role") == "destructive"}
-				it.Icon, _ = attr(k, "data-native-icon")
-				it.Text, _ = attr(k, "aria-label")
-				if it.Text == "" {
-					it.Text = strings.Join(strings.Fields(textOf(k)), " ")
-				}
-				if av, ok := attr(k, avatarAttr); ok {
-					it.Avatar = strings.TrimSpace(av)
-					if it.Avatar == "" {
-						it.Avatar = initials(it.Text)
-					}
-					if img := firstImg(k); img != "" {
-						it.Img = a.resolve(img)
-					}
-				}
-				if it.Text != "" || it.Icon != "" || it.Avatar != "" {
-					items = append(items, it)
-				}
+				add(k)
 			default:
 				walk(k)
 			}
 		}
 	}
-	if mode == "menu" {
+	switch {
+	case mode == "menu":
 		items, text = a.barMenuItems(c)
-	} else {
+	case a.actionable(c):
+		// A link or button with data-native-bar is itself the item.
+		add(c)
+	default:
 		walk(c)
 	}
 	if mode != "menu" || (len(items) == 1 && len(text) == 0 && len(items[0].Items) == 0) {
@@ -655,6 +662,9 @@ func (a *App) actionable(n *html.Node) bool {
 		if typ == "submit" || typ == "button" || typ == "reset" {
 			return true
 		}
+	}
+	if attrOr(n, "role") == "button" {
+		return true
 	}
 	return a.listens[a.ids[n]]["click"]
 }

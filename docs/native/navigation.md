@@ -243,7 +243,7 @@ An element with `data-native-bar` puts its links and buttons into the screen's n
 
 | Attribute | Native |
 |---|---|
-| `data-native-bar` | Each link or button is a bar button, on the trailing side, in document order. |
+| `data-native-bar` | Each link or button inside is a bar button, on the trailing side, in document order. On a link or button itself, that element is the bar button. |
 | `data-native-bar="leading"` | The same, on the leading side. On Android leading items show at the end of the bar, before the others, since the bar's start holds the back arrow and the title. |
 | `data-native-bar="menu"` | One bar button with a menu of the links and buttons. The element's other text is the menu's title, and `data-native-icon` the button's SF Symbol (default `ellipsis.circle`). A menu with one item and no other text is a plain bar button. |
 

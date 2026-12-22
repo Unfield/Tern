@@ -799,3 +799,44 @@ func TestBarMenuGroups(t *testing.T) {
 		t.Errorf("last group %+v", g[2])
 	}
 }
+
+// TestBarItemOnItself: a link or button that carries data-native-bar is
+// itself the item, as one inside an element with it is.
+func TestBarItemOnItself(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	acct := tr.el("a", "href", "/account", "data-native-bar", "leading", "data-native-avatar", "", "aria-label", "Ada Lovelace")
+	tr.insert(body, acct, 0)
+	wrap := tr.el("span", "data-native-bar", "trailing")
+	compose := tr.el("button", "aria-label", "New chat", "data-native-icon", "square.and.pencil")
+	tr.insert(wrap, compose, 0)
+	tr.insert(body, wrap, 0)
+	role := tr.el("div", "role", "button", "data-native-bar", "", "aria-label", "Info")
+	tr.insert(body, role, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := patchesOf(p, "bar")
+	if len(bars) != 1 || len(bars[0].Bar) != 3 {
+		t.Fatalf("bar patches %+v", bars)
+	}
+	got := bars[0].Bar
+	if got[0].Node != acct || !got[0].Lead || got[0].Avatar != "AL" || got[0].Text != "Ada Lovelace" {
+		t.Errorf("avatar on itself %+v", got[0])
+	}
+	if got[1].Node != compose || got[1].Lead || got[1].Icon != "square.and.pencil" {
+		t.Errorf("wrapped item %+v", got[1])
+	}
+	if got[2].Node != role || got[2].Text != "Info" {
+		t.Errorf("role=button item %+v", got[2])
+	}
+	if _, ok := a.ScreenViews(1)[elemKey(acct)]; ok {
+		t.Error("the bar item is drawn in the page")
+	}
+}

@@ -45,7 +45,7 @@
 	<ul class="list" aria-label="Chats">
 		{#each shown as c (c.id)}
 			<li>
-				<a href="/chat/room">
+				<a href={c.id === 5 ? '/chat/info' : c.id % 2 ? '/chat/room' : '/chat/room?flow'}>
 					<Avatar name={c.name} size="2.75rem" />
 					<span class="text">
 						<span class="top"><strong>{c.name}</strong><time>{c.time}</time></span>

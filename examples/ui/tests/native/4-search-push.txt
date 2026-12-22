@@ -1,0 +1,14 @@
+# A screen pushed from one with a search field in its navigation bar
+# starts under its own small bar: a composer at the bottom of the room
+# ends at the viewport's bottom, fixed or at the end of a 100dvh column.
+tab:4
+tap:Chats
+expect:Grace Hopper
+tap:Deploys
+expect:Retry
+bottom:Message
+back
+expect:Grace Hopper
+tap:Grace Hopper
+expect:Retry
+bottom:Message

@@ -2273,6 +2273,24 @@ public final class TernHost {
                 // ax logs what TalkBack reads on screen, in order.
                 log.log("ax:\n" + A11y.dump(activity.getWindow().getDecorView()));
                 break;
+            case "bottom": {
+                // bottom:Label: the element read as Label (or with Label as
+                // its hint) ends at most 32 dp above the bottom of the
+                // page's visible area, and at most 8 dp below it, as a composer at
+                // the end of a full-height column does.
+                View e = top == null ? null : A11y.findLabeled(top, arg);
+                if (e == null) {
+                    missing = "nothing reads " + arg;
+                    break;
+                }
+                int[] at = new int[2], page = new int[2];
+                e.getLocationOnScreen(at);
+                top.pageScroll.getLocationOnScreen(page);
+                float d = activity.getResources().getDisplayMetrics().density;
+                float gap = ((page[1] + top.pageScroll.getHeight()) - (at[1] + e.getHeight())) / d;
+                if (gap < -8 || gap > 32) missing = arg + " ends " + Math.round(gap) + " dp above the viewport's bottom";
+                break;
+            }
             case "expect":
             case "absent": {
                 // expect:Text waits until a node TalkBack reads contains

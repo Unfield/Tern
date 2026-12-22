@@ -434,7 +434,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard started, s === topScreen else { return }
         // A small bar's height, from the screen on top once UIKit has laid
         // it out under one (not in the middle of a push or a pop).
+        // Not from a screen with a search field: it makes its bar taller,
+        // and the screens pushed after it would start that much too low.
         if !s.fullBleed, s.navigationItem.largeTitleDisplayMode != .always, s.view.window != nil,
+           s.navigationItem.searchController == nil,
            let nc = s.navigationController, !nc.isNavigationBarHidden, nc.transitionCoordinator == nil,
            !modals.contains(where: { $0.nav === nc })
         {
@@ -1051,7 +1054,13 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard let s, !modals.contains(where: { $0.index == s.tabIndex }),
               s.navigationItem.largeTitleDisplayMode != .always
         else { return largeBarTop }
-        return smallBarTop > 0 ? smallBarTop : view.safeAreaInsets.top + 44
+        let small = smallBarTop > 0 ? smallBarTop : view.safeAreaInsets.top + 44
+        // A search field under the bar: what UIKit laid this screen out
+        // with, which is the search field's height lower.
+        if s.navigationItem.searchController != nil, s.view.window != nil, s.view.safeAreaInsets.top > small {
+            return s.view.safeAreaInsets.top
+        }
+        return small
     }
 
     /// fitViewport sets the viewport's height to the page's visible height
@@ -1141,6 +1150,12 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             // that comes or goes between two screens.
             if nc.isNavigationBarHidden != hide { nc.setNavigationBarHidden(hide, animated: move) }
             collapseBar(nc)
+            // The bar's height can only be read once a push or pop has
+            // finished: then the screen on top fits its viewport to it.
+            nc.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
+                guard let self, let t = self.topScreen else { return }
+                self.screenResized(t)
+            }
         }
         // Presented stacks: each is presented from the one under it once
         // it has a screen. A full-screen one's first screen has a close
@@ -1638,6 +1653,18 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 case "increment": e.accessibilityIncrement()
                 default: e.accessibilityDecrement()
                 }
+            } else {
+                missing = "nothing reads \(arg)"
+            }
+        case "bottom":
+            // bottom:Label: the element read as Label ends at most 32
+            // points above the bottom of the page's visible area (the
+            // home indicator's area or the tab bar), and at most 8 below it,
+            // as a composer at the end of a full-height column does.
+            if let w = axRoot, let e = TernHostController.axElement(w, arg) {
+                let end = view.bounds.height - view.safeAreaInsets.bottom - (tabBar != nil && !tabsHidden ? tabRoom : 0)
+                let gap = end - e.convert(e.bounds, to: view).maxY
+                if gap < -8 || gap > 32 { missing = String(format: "%@ ends %.0f points above the viewport's bottom", arg, gap) }
             } else {
                 missing = "nothing reads \(arg)"
             }

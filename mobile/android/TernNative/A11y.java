@@ -201,6 +201,24 @@ final class A11y {
         return null;
     }
 
+    /** findLabeled returns the view under v whose content description,
+     * text or hint is label (a field read by its placeholder), or null. */
+    static View findLabeled(View v, String label) {
+        if (v.getVisibility() != View.VISIBLE || v instanceof android.webkit.WebView) return null;
+        AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+        for (CharSequence c : new CharSequence[] {info.getContentDescription(), info.getHintText(), info.getText()}) {
+            if (c != null && c.toString().equals(label)) return v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View f = findLabeled(g.getChildAt(i), label);
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
     /** A landmark's name without one of its own: its role, as browsers' screen readers say it. */
     static String landmarkName(String role) {
         switch (role) {

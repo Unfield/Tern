@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: the host-test step `bottom:Label` checks that the element read as Label ends at the bottom of the page's visible area (at most 32 points above it and 8 below it), as a composer at the end of a full-height column should.
+
+### Fixed
+
+- Tern Native on iOS: a screen pushed from one with a search field in its navigation bar (`data-native-search`) got a viewport about the search field's height too short: a composer sat that much too high with an empty strip under it, and a short page ended above a band of the app's background.
+- Tern Native: a link or button that carries `data-native-bar="leading"` or `"trailing"` itself, as in the navigation docs' avatar example, is now the bar item. Before, only the links and buttons inside such an element were. An element with `role="button"` counts as a button too.
+
 ## [1.56.0] - 2026-12-22
 
 ### Added

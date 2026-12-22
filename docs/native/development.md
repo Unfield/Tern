@@ -216,6 +216,7 @@ absent:Host-Test im CI
 | `expect:Text` | Waits until something on the screen reads Text: an element's label, value or hint, as VoiceOver or TalkBack read it, contains it. |
 | `absent:Text` | Waits until nothing reads Text. |
 | `tab:N`, `back`, `bar:Text` | Shows tab N, goes back, taps a navigation bar item or menu item. |
+| `bottom:Label` | Checks that the element read as Label ends at the bottom of the page's visible area: at most 32 points above it and 8 below it. |
 | `search:Text`, `search:Text\n` | Types Text into the screen's [search field](navigation.md#search-in-the-navigation-bar); with a backslash and n at the end it also presses Search. |
 | `swipe:Text`, `lead:Text`, `refresh`, `scroll:Y`, `scroll:end` | Opens a row's swipe actions, pulls to refresh, scrolls the page. |
 | `activate:Label`, `increment:Label`, `decrement:Label` | Does what the screen reader's actions do, such as checking a checkbox. |

@@ -18,6 +18,9 @@ expect:Entry: none
 tap:Go back
 expect:Layout
 tap:History
+# Let the push finish: a tap during it can land on the screen going away.
+expect:Add people in a sheet
+wait:1
 tap:Add people in a sheet
 expect:Grace Hopper
 search:gr

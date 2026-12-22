@@ -54,7 +54,12 @@ func expand(name, value string) []decl {
 		}
 		return out
 	case "border-radius":
-		v, _, _ := strings.Cut(value, "/")
+		// The horizontal radii, before a "/" that isn't inside calc() and
+		// the like: calc(var(--h) / 2) is one radius.
+		v := value
+		if i := slashOutsideParens(value); i >= 0 {
+			v = value[:i]
+		}
 		vals := fields(v)
 		if len(vals) == 0 || len(vals) > 4 {
 			return nil
@@ -979,6 +984,25 @@ func gradientColor(v string) string {
 }
 
 // stripParens drops what is inside parentheses.
+// slashOutsideParens is the index of the first "/" in v that isn't inside
+// parentheses, or -1.
+func slashOutsideParens(v string) int {
+	depth := 0
+	for i := 0; i < len(v); i++ {
+		switch v[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		case '/':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func stripParens(v string) string {
 	var b strings.Builder
 	depth := 0

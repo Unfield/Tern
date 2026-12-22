@@ -274,6 +274,24 @@
 	--tern-field-pad: 0.75rem;
 }
 
+/* Touch screens: a finger needs a target of about 44pt (Apple's and
+   Material's guidance), and iOS zooms into a field whose text is under
+   16px. So the small and default sizes grow to the large height there,
+   with 16px text. Set the --tern-control-height-* tokens yourself to
+   choose other sizes. */
+@media (pointer: coarse) {
+	:root {
+		--tern-control-height-sm: 2.75rem;
+		--tern-control-height-md: 2.75rem;
+		--tern-control-font: 1rem;
+	}
+	.tern-size-sm,
+	.tern-size-md,
+	:where(dialog, [popover]) {
+		--tern-control-font: 1rem;
+	}
+}
+
 /* Base styles, opt-in with class="tern" on <body> or any container. */
 .tern {
 	font-family: var(--tern-font);

@@ -332,6 +332,8 @@ func TestCalcInRadiusAndBoxes(t *testing.T) {
 		{"#b{border-top-left-radius:calc(var(--r) + 2px)}", [4]float64{10, 0, 0, 0}, [4]float64{0, 0, 8, 100}, 8},
 		{"#b{border-radius:calc(var(--r) + 2px) 4px}", [4]float64{10, 4, 10, 4}, [4]float64{0, 0, 8, 100}, 8},
 		{"#b{border-radius:calc(var(--r) + 2px) / 4px}", [4]float64{10, 10, 10, 10}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{border-radius:calc(var(--r) / 2)}", [4]float64{4, 4, 4, 4}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{border-radius:calc(var(--r) / 2) / 1px}", [4]float64{4, 4, 4, 4}, [4]float64{0, 0, 8, 100}, 8},
 		{"#b{gap:calc(var(--r) + 2px)}", [4]float64{}, [4]float64{0, 0, 8, 100}, 18},
 		{"#b{column-gap:max(var(--r), 3px)}", [4]float64{}, [4]float64{0, 0, 8, 100}, 16},
 		{"#b{position:relative} #k{position:absolute;inset:calc(var(--r) + 2px)}", [4]float64{}, [4]float64{10, 10, 380, 80}, 0},

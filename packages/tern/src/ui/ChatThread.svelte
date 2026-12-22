@@ -1012,7 +1012,7 @@
 		max-width: 100%;
 		box-sizing: border-box;
 		padding: 0.4375rem 0.75rem;
-		font-size: 0.875rem;
+		font-size: var(--tern-chat-font, 0.875rem);
 		line-height: 1.4;
 		overflow-wrap: anywhere;
 		color: var(--tern-fg);
@@ -1270,6 +1270,29 @@
 	.chip.add {
 		padding: 0 0.375rem;
 		color: var(--tern-muted);
+	}
+	/* Touch screens: the system's body text in bubbles (17pt; set
+	   --tern-chat-font to choose), and reaction chips a finger hits: 32pt
+	   tall, with the gap above and below them counting as theirs. */
+	@media (pointer: coarse) {
+		.tern-chat {
+			--tern-chat-font: 1.0625rem;
+		}
+		.reactions {
+			gap: 0.375rem;
+			padding-block: 0.375rem;
+		}
+		.chip {
+			position: relative;
+			min-height: 2rem;
+			padding: 0 0.625rem;
+			font-size: 0.875rem;
+		}
+		button.chip::before {
+			content: '';
+			position: absolute;
+			inset: -0.375rem -0.1875rem;
+		}
 	}
 	/* A message's time beside its bubble, at the inner side, while a pointer
 	   hovers the bubble; under it when shown (see times). */

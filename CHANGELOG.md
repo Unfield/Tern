@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Tern Native: the host-test step `bottom:Label` checks that the element read as Label ends at the bottom of the page's visible area (at most 32 points above it and 8 below it), as a composer at the end of a full-height column should.
 
+### Changed
+
+- On touch screens (`pointer: coarse`), controls are as tall as a finger needs: the small and default sizes take the large height (2.75rem, 44px) and 16px text, so iOS doesn't zoom into fields. Set `--tern-control-height-sm` and `--tern-control-height-md` to choose other sizes.
+- On touch screens, `Composer`'s buttons are 44px with 24px icons and its field has 17px text (`--tern-composer-height`, `--tern-composer-font`); `ChatThread`'s bubbles use 17px text (`--tern-chat-font`) and its reaction chips are 32px tall, with the gap around them counting as theirs.
+
 ### Fixed
 
 - Tern Native on iOS: a screen pushed from one with a search field in its navigation bar (`data-native-search`) got a viewport about the search field's height too short: a composer sat that much too high with an empty strip under it, and a short page ended above a band of the app's background.
@@ -23,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: `<input type="checkbox" role="switch">` is the platform's switch, as with the `switch` attribute. Before, it was a checkbox.
 - Tern Native on iOS: a scroll container that fills a page (a pushed page whose root is `overflow-y: auto`, such as a page of `ListGroup`s) reaches the screen's bottom edge: its rows scroll under the home indicator and a tab bar, and its end stops above them, as a table view's does. Before, it stopped above the home indicator. The navigation bar's area keeps the color the page paints along its top edge while the container scrolls, instead of the page's background.
 - Tern Native: the colors of the navigation bar's and the home indicator's areas also come from a box that reaches past its parent's edges with negative margins, such as a full-page scroll container inside a padded `<main>`.
+- Tern Native: `border-radius: calc(… / 2)` took the `/` inside `calc()` for the one between horizontal and vertical radii, and drew square corners.
 
 ## [1.56.0] - 2026-12-22
 

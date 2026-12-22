@@ -1,7 +1,8 @@
 # The history global: pushState adds entries to the screen that back()
 # returns through, back() pops the screen and closes a sheet from its
 # first screen. An alert's async onconfirm runs after the alert closed:
-# one opens a sheet at once, one goes back after a wait.
+# one opens a sheet at once, one goes back after a wait. A tap waits
+# for a closing sheet to be gone: one on the way out goes nowhere.
 tab:4
 tap:History
 expect:Entry: none
@@ -23,13 +24,15 @@ absent:Alan Turing
 bar:Add
 expect:Added nobody
 bar:Cancel
-expect:Push an entry
+absent:Grace Hopper
+wait:1
 tap:Add people after asking
 expect:Opens the people picker in a sheet.
 alert:Add people
 expect:Grace Hopper
 bar:Cancel
-expect:Push an entry
+absent:Grace Hopper
+wait:1
 tap:Leave this page
 expect:Goes back with history.back()
 alert:Leave

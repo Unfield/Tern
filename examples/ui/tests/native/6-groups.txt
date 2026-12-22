@@ -12,6 +12,8 @@ fill:0=Rust
 bar:Create
 expect:Created Rust
 bar:Cancel
+absent:Topic
+wait:1
 tap:New group
 expect:Members
 fill:0=Crabs

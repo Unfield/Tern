@@ -6,18 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.56.1] - 2026-12-22
-
 ### Added
 
-- Tern Native: the host-test step `bottom:Label` checks that the element read as Label ends at the bottom of the page's visible area (at most 32 points above it and 8 below it), as a composer at the end of a full-height column should.
 - Tern Native: `data-native-search-bar="visible"` or `"hidden"` on a search field (`data-native-search`) chooses whether the navigation bar and its items stay while the user searches. By default they stay in sheets and full-screen pages and move away elsewhere.
 - Tern Native: the host-test step `alert:Text` taps a button of the system alert that the screen shows.
-
-### Changed
-
-- On touch screens (`pointer: coarse`), controls are as tall as a finger needs: the small and default sizes take the large height (2.75rem, 44px) and 16px text, so iOS doesn't zoom into fields. Set `--tern-control-height-sm` and `--tern-control-height-md` to choose other sizes.
-- On touch screens, `Composer`'s buttons are 44px with 24px icons and its field has 17px text (`--tern-composer-height`, `--tern-composer-font`); `ChatThread`'s bubbles use 17px text (`--tern-chat-font`) and its reaction chips are 32px tall, with the gap around them counting as theirs.
 
 ### Fixed
 
@@ -31,6 +23,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native on iOS: a navigation bar button could take two taps when the page changed the bar while the tap was under way, such as when a field's editing ended. Buttons whose enabled state changes are now updated in place, so one tap runs them.
 - Tern Native on iOS: a native module whose Swift bindings declare common names, such as UniFFI's `protocol Logger`, failed to build ("'any Logger' cannot be constructed"), because the bindings are built into one module with Tern's Swift. Tern's Swift now names Apple's types with their module (`os.Logger`, `Foundation.Data`, `Foundation.URL`, `UIKit.UIImage` and the like).
 - Tern Native on iOS: Xcode 27.2's build service crashes during the explicit-module dependency scan. Every Xcode project that `tern native` generates (the app, the dev host and its tests) now turns explicit modules off (`SWIFT_ENABLE_EXPLICIT_MODULES` and `CLANG_ENABLE_EXPLICIT_MODULES` set to `NO`). These settings will be removed once Xcode fixes the scan.
+- Tern Native: `img.src = url` set as a property did nothing, so an image whose `src` a script set, such as `img.src = URL.createObjectURL(blob)`, stayed empty. `src` and `alt` are now properties of elements, as in a browser: setting them sets the attribute and the host loads the image. A Blob's `data:` URL was already correct when set as an attribute (`<img src={url}>`): PNGs of every color type and length from a Blob, `res.blob()` and `FileReader.readAsDataURL` load on iOS and Android.
+- Tern Native: an `<img>` without a CSS size took no size from its picture: one with no size at all was 0 × 0, and one styled `width: 100%; height: 100%` in a flex `<figure>` was 0 tall. The host now reports the picture's natural size with the `load` event, and Go lays the image out again with it, as a browser does: an image with no CSS size takes its `width` and `height` attributes or the picture's size, and one with only a width, or a percentage height of an auto-height parent, takes the picture's ratio. Before the picture loads, the `width` and `height` attributes give its size and ratio. `naturalWidth` and `naturalHeight` are set on the element, and an image from the cache fires `load` too.
+
+## [1.56.1] - 2026-12-22
+
+### Added
+
+- Tern Native: the host-test step `bottom:Label` checks that the element read as Label ends at the bottom of the page's visible area (at most 32 points above it and 8 below it), as a composer at the end of a full-height column should.
+
+### Changed
+
+- On touch screens (`pointer: coarse`), controls are as tall as a finger needs: the small and default sizes take the large height (2.75rem, 44px) and 16px text, so iOS doesn't zoom into fields. Set `--tern-control-height-sm` and `--tern-control-height-md` to choose other sizes.
+- On touch screens, `Composer`'s buttons are 44px with 24px icons and its field has 17px text (`--tern-composer-height`, `--tern-composer-font`); `ChatThread`'s bubbles use 17px text (`--tern-chat-font`) and its reaction chips are 32px tall, with the gap around them counting as theirs.
+
+### Fixed
+
 - Tern Native on iOS: a screen pushed from one with a search field in its navigation bar (`data-native-search`) got a viewport about the search field's height too short: a composer sat that much too high with an empty strip under it, and a short page ended above a band of the app's background.
 - Tern Native: a file input styled `opacity: 0`, such as `Composer`'s paperclip, is read with its label ("Attach files"). On iOS VoiceOver skipped it, as it skips views at an alpha near 0: the input's view now stays at full alpha and draws nothing. On Android TalkBack read "Choose File" instead of its `aria-label`.
 - Tern Native: a link or button that carries `data-native-bar="leading"` or `"trailing"` itself, as in the navigation docs' avatar example, is now the bar item. Before, only the links and buttons inside such an element were. An element with `role="button"` counts as a button too.
@@ -40,8 +48,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: an avatar in the navigation bar (`data-native-avatar`) draws its initials in the page's colors for them, the background and color of its circle (`Avatar`'s `--tern-accent-soft` and `--tern-accent`), or `data-native-color` when set, instead of the system blue. The initials shrink to fit the circle instead of being cut off.
 - Tern Native on Android: a quick flick on a swipe row (`SwipeRow`, `data-native-swipe`) opens or closes its actions by the flick's direction, as a slow drag past half their width does. Before, a short fast flick snapped back.
 - Tern Native: `<input type="checkbox" role="switch">` is the platform's switch, as with the `switch` attribute. Before, it was a checkbox.
-- Tern Native: `img.src = url` set as a property did nothing, so an image whose `src` a script set, such as `img.src = URL.createObjectURL(blob)`, stayed empty. `src` and `alt` are now properties of elements, as in a browser: setting them sets the attribute and the host loads the image. A Blob's `data:` URL was already correct when set as an attribute (`<img src={url}>`): PNGs of every color type and length from a Blob, `res.blob()` and `FileReader.readAsDataURL` load on iOS and Android.
-- Tern Native: an `<img>` without a CSS size took no size from its picture: one with no size at all was 0 × 0, and one styled `width: 100%; height: 100%` in a flex `<figure>` was 0 tall. The host now reports the picture's natural size with the `load` event, and Go lays the image out again with it, as a browser does: an image with no CSS size takes its `width` and `height` attributes or the picture's size, and one with only a width, or a percentage height of an auto-height parent, takes the picture's ratio. Before the picture loads, the `width` and `height` attributes give its size and ratio. `naturalWidth` and `naturalHeight` are set on the element, and an image from the cache fires `load` too.
 - Tern Native on iOS: a scroll container that fills a page (a pushed page whose root is `overflow-y: auto`, such as a page of `ListGroup`s) reaches the screen's bottom edge: its rows scroll under the home indicator and a tab bar, and its end stops above them, as a table view's does. Before, it stopped above the home indicator. The navigation bar's area keeps the color the page paints along its top edge while the container scrolls, instead of the page's background.
 - Tern Native: the colors of the navigation bar's and the home indicator's areas also come from a box that reaches past its parent's edges with negative margins, such as a full-page scroll container inside a padded `<main>`.
 - Tern Native: `border-radius: calc(… / 2)` took the `/` inside `calc()` for the one between horizontal and vertical radii, and drew square corners.

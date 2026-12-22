@@ -877,3 +877,69 @@ func TestBarAvatarColors(t *testing.T) {
 		t.Errorf("data-native-color avatar %v %v", bg, fg)
 	}
 }
+
+// TestSearchKeepsBar: in a sheet the navigation bar and its items stay
+// while the search field is edited (the patch's Key is "bar"); on a
+// pushed or tab screen they move away, as the system's default.
+// data-native-search-bar="visible" or "hidden" chooses either way.
+func TestSearchKeepsBar(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	field := func(attrs ...string) (int, int) {
+		b := tr.el("body")
+		in := tr.el("input", append([]string{"data-native-search", ""}, attrs...)...)
+		tr.insert(b, in, 0)
+		return b, in
+	}
+	one, _ := field()
+	tr.op(11, 1, one, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ss := patchesOf(p, "search"); len(ss) != 1 || ss[0].Key != "" {
+		t.Fatalf("a tab's screen: %+v", ss)
+	}
+	step := func(ops func()) []Patch {
+		t.Helper()
+		tr.ops = nil
+		ops()
+		if err := a.apply(parsed(t, tr.ops)); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	p = step(func() {
+		tr.op(25, 1, "sheet")
+		tr.op(17, 2, 1)
+		b, _ := field()
+		tr.op(11, 2, b, "http://x/people")
+	})
+	if ss := patchesOf(p, "search"); len(ss) != 1 || ss[0].S != 2 || ss[0].Key != "bar" {
+		t.Fatalf("a sheet's screen: %+v", ss)
+	}
+	p = step(func() {
+		tr.op(17, 3, 1)
+		b, _ := field("data-native-search-bar", "hidden")
+		tr.op(11, 3, b, "http://x/people/more")
+	})
+	if ss := patchesOf(p, "search"); len(ss) != 1 || ss[0].S != 3 || ss[0].Key != "" {
+		t.Fatalf("a sheet's screen with hidden: %+v", ss)
+	}
+	p = step(func() {
+		tr.op(12, 3)
+		tr.op(12, 2)
+		tr.op(26, 1)
+		b := tr.el("body")
+		wrap := tr.el("div", "data-native-search", "", "data-native-search-bar", "visible")
+		tr.insert(wrap, tr.el("input"), 0)
+		tr.insert(b, wrap, 0)
+		tr.op(11, 4, b, "http://x/chats")
+	})
+	if ss := patchesOf(p, "search"); len(ss) != 1 || ss[0].S != 4 || ss[0].Key != "bar" {
+		t.Fatalf("a pushed screen with visible: %+v", ss)
+	}
+}

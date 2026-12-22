@@ -1,3 +1,4 @@
+import Foundation
 import Ternnative
 import ImageIO
 import UIKit
@@ -386,8 +387,8 @@ public final class TernImage: UIImageView, TernView {
 /// other host gets them, a redirect included.
 public final class TernImages: NSObject, URLSessionTaskDelegate {
     public static let shared = TernImages()
-    private let cache = NSCache<NSString, UIImage>()
-    private var waiting: [String: [(UIImage?) -> Void]] = [:]
+    private let cache = NSCache<NSString, UIKit.UIImage>()
+    private var waiting: [String: [(UIKit.UIImage?) -> Void]] = [:]
     private lazy var session: URLSession = {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 100 << 20)
@@ -399,7 +400,7 @@ public final class TernImages: NSObject, URLSessionTaskDelegate {
     }()
 
     /// request is a GET of u with the app's cookies, if u is on its server.
-    private static func request(_ u: URL) -> URLRequest {
+    private static func request(_ u: Foundation.URL) -> URLRequest {
         var r = URLRequest(url: u)
         let cookies = TernnativeImageCookies(u.absoluteString)
         if !cookies.isEmpty { r.setValue(cookies, forHTTPHeaderField: "Cookie") }
@@ -420,15 +421,15 @@ public final class TernImages: NSObject, URLSessionTaskDelegate {
         cache.totalCostLimit = 64 << 20
     }
 
-    func cached(_ url: String) -> UIImage? { cache.object(forKey: url as NSString) }
+    func cached(_ url: String) -> UIKit.UIImage? { cache.object(forKey: url as NSString) }
 
-    func load(_ url: String, _ done: @escaping (UIImage?) -> Void) {
+    func load(_ url: String, _ done: @escaping (UIKit.UIImage?) -> Void) {
         if waiting[url] != nil {
             waiting[url]!.append(done)
             return
         }
         waiting[url] = [done]
-        let finish: (UIImage?) -> Void = { [weak self] img in
+        let finish: (UIKit.UIImage?) -> Void = { [weak self] img in
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let img { self.cache.setObject(img, forKey: url as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4)) }
@@ -441,12 +442,12 @@ public final class TernImages: NSObject, URLSessionTaskDelegate {
                 guard let comma = url.firstIndex(of: ",") else { return finish(nil) }
                 let meta = url[..<comma]
                 let payload = String(url[url.index(after: comma)...])
-                let data = meta.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
-                finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+                let data = meta.hasSuffix(";base64") ? Foundation.Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
+                finish(data.flatMap { UIKit.UIImage(data: $0)?.preparingForDisplay() })
             }
             return
         }
-        if url.hasPrefix("file://"), let u = URL(string: url) {
+        if url.hasPrefix("file://"), let u = Foundation.URL(string: url) {
             // A photo the user picked (URL.createObjectURL): decoded at
             // the screen's size, not the camera's 12 or 48 megapixels.
             let side = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * UIScreen.main.scale
@@ -459,13 +460,13 @@ public final class TernImages: NSObject, URLSessionTaskDelegate {
                           kCGImageSourceThumbnailMaxPixelSize: side,
                       ] as CFDictionary)
                 else { return finish(nil) }
-                finish(UIImage(cgImage: cg, scale: UIScreen.main.scale, orientation: .up))
+                finish(UIKit.UIImage(cgImage: cg, scale: UIScreen.main.scale, orientation: .up))
             }
             return
         }
-        guard let u = URL(string: url) else { return finish(nil) }
+        guard let u = Foundation.URL(string: url) else { return finish(nil) }
         session.dataTask(with: Self.request(u)) { data, _, _ in
-            finish(data.flatMap { UIImage(data: $0)?.preparingForDisplay() })
+            finish(data.flatMap { UIKit.UIImage(data: $0)?.preparingForDisplay() })
         }.resume()
     }
 }
@@ -555,7 +556,7 @@ public final class TernSelect: UIButton, TernView {
     public var key = ""
     public var node = 0
     let label = UILabel()
-    let chevron = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down"))
+    let chevron = UIImageView(image: UIKit.UIImage(systemName: "chevron.up.chevron.down"))
     var padding = UIEdgeInsets.zero
     var options: [(label: String, value: String)] = []
     var picked = -1
@@ -691,7 +692,7 @@ public final class TernDate: UIDatePicker, TernView {
     private static let formats = ["date": "yyyy-MM-dd", "time": "HH:mm", "datetime-local": "yyyy-MM-dd'T'HH:mm"]
     private func formatter() -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
+        f.locale = Foundation.Locale(identifier: "en_US_POSIX")
         f.dateFormat = TernDate.formats[type] ?? "yyyy-MM-dd"
         return f
     }

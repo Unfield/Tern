@@ -1,3 +1,4 @@
+import Foundation
 import Ternnative
 import UIKit
 
@@ -135,14 +136,14 @@ public final class TernBackground {
 
     /// apply does the device requests among patches; the views have no screen.
     private func apply(_ json: String) {
-        guard json != "[]", let list = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [[String: Any]] else { return }
+        guard json != "[]", let list = (try? JSONSerialization.jsonObject(with: Foundation.Data(json.utf8))) as? [[String: Any]] else { return }
         for p in list where p["op"] as? String == "device" {
             let id = p["n"] as? Int ?? 0
             let api = p["title"] as? String ?? ""
             let arg = p["arg"] as? String ?? ""
             let g = generation
             if api.hasPrefix("notify.") || api.hasPrefix("push.") {
-                let args = (try? JSONSerialization.jsonObject(with: Data(arg.utf8))) as? [String: Any] ?? [:]
+                let args = (try? JSONSerialization.jsonObject(with: Foundation.Data(arg.utf8))) as? [String: Any] ?? [:]
                 TernNotifications.shared.handle(id, api, args) { [weak self] v in
                     guard let self, self.headless, g == self.generation else { return }
                     Self.answer(id, v)

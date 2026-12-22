@@ -180,3 +180,50 @@ func TestTextAreaLines(t *testing.T) {
 		t.Errorf("textarea %+v", v)
 	}
 }
+
+// TestEmptyFieldHeight: an empty text field without a placeholder is as
+// tall as one with text, a line of its font, rather than only its
+// padding (a plain space for its content collapsed); a text area too. A
+// field stretched in a row (ListRow's) fills the row.
+func TestEmptyFieldHeight(t *testing.T) {
+	a, err := build(Options{CSS: testCSS + `input, textarea { padding: 4px 0; border: 0; font: inherit }
+.r { display: flex; align-items: center; min-height: 44px; padding: 8px 0 }
+.r input { flex: 1; align-self: stretch; margin: -8px 0; padding: 12px 0 }`, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	empty := tr.el("input")
+	blank := tr.el("input", "value", "")
+	hinted := tr.el("input", "placeholder", "Name")
+	filled := tr.el("input", "value", "Ada")
+	area := tr.el("textarea")
+	row := tr.el("label", "class", "r")
+	tr.insert(row, tr.text("Name"), 0)
+	inRow := tr.el("input")
+	tr.insert(row, inRow, 0)
+	for _, n := range []int{empty, blank, hinted, filled, area, row} {
+		tr.insert(body, n, 0)
+	}
+	tr.op(11, 1, body, "")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	vs := a.Views()
+	want := vs[elemKey(filled)].H
+	if want < 20 {
+		t.Fatalf("a field with text is %v tall", want)
+	}
+	for name, id := range map[string]int{"no value": empty, "empty value": blank, "placeholder": hinted} {
+		if h := vs[elemKey(id)].H; h != want {
+			t.Errorf("%s: %v tall, want %v", name, h, want)
+		}
+	}
+	if h := vs[elemKey(area)].H; h < want {
+		t.Errorf("empty textarea: %v tall, want at least %v", h, want)
+	}
+	if v, r := vs[elemKey(inRow)], vs[elemKey(row)]; v.H != r.H || v.Y != 0 {
+		t.Errorf("the field in the row is %v tall at %v, the row %v", v.H, v.Y, r.H)
+	}
+}

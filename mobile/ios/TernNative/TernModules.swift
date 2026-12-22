@@ -98,7 +98,7 @@ public final class TernModules {
 
     init(host: TernHostController) {
         self.host = host
-        classes = Bundle.main.object(forInfoDictionaryKey: "TernModules") as? [String: String] ?? [:]
+        classes = Foundation.Bundle.main.object(forInfoDictionaryKey: "TernModules") as? [String: String] ?? [:]
     }
 
     /// The glue of module name, made on first use.
@@ -119,7 +119,7 @@ public final class TernModules {
     /// handle does what a module patch asks: "module" calls the glue,
     /// "module.listen" tells it about listeners.
     func handle(_ id: Int, _ api: String, _ arg: String) {
-        let o = (try? JSONSerialization.jsonObject(with: Data(arg.utf8))) as? [String: Any] ?? [:]
+        let o = (try? JSONSerialization.jsonObject(with: Foundation.Data(arg.utf8))) as? [String: Any] ?? [:]
         let name = o["module"] as? String ?? ""
         if api == "module.listen" {
             module(name)?.listen(o["event"] as? String ?? "", o["on"] as? Bool ?? false)

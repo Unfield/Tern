@@ -3,11 +3,12 @@
 // The web APIs a Tern app's client code uses that the native engines
 // don't have: fetch (Headers, Request, Response) and FormData, sent
 // through the host, which makes the request with Go's net/http and the
-// app's cookie jar; location, for the page the app shows; and a small
+// app's cookie jar; location, for the page the app shows; history, for
+// the app's stacks of screens; and a small
 // document. Evaluated after timers.ts and before the server's polyfills
 // (URL, TextEncoder, AbortController, Intl, …).
 import { host } from './timers.js';
-import { activeElement, byId, createElement, documentListeners, documentNode, NativeNode, record, type NativeEvent } from './renderer.js';
+import { activeElement, byId, createElement, documentListeners, documentNode, formControls, NativeNode, record, type NativeEvent } from './renderer.js';
 import { Blob, File, fromBase64, toBase64 } from './blob.js';
 
 type HeadersInit = Headers | Record<string, string> | Iterable<[string, string]> | [string, string][];
@@ -92,7 +93,8 @@ export class FormData {
 
 	constructor(form?: NativeNode | null, submitter?: NativeNode | null) {
 		if (!form) return;
-		for (const el of form.querySelectorAll('input, textarea, select, button')) {
+		// Its controls, with those outside it that name it (form="id").
+		for (const el of formControls(form, 'input, textarea, select, button')) {
 			const name = el.name;
 			if (!name || el.disabled || el.closest('fieldset[disabled]')) continue;
 			const tag = el.tag;
@@ -433,7 +435,53 @@ const loc = {
 	}
 };
 
+/** What the history global does, which the router sets. Experimental. */
+export interface NativeHistory {
+	length(): number;
+	state(): unknown;
+	go(n: number): void;
+	entry(push: boolean, state: unknown, url?: string | URL | null): void;
+}
+
+let hist: NativeHistory | null = null;
+
+/** Sets what history does (the router does). Experimental. */
+export function setHistory(h: NativeHistory): void {
+	hist = h;
+}
+
+// history, for the app's stacks of screens (see router.svelte.ts): back()
+// pops the screen on top, or closes the sheet whose first screen it is;
+// pushState and replaceState change the entry of the screen on top,
+// without loading its page. There is no forward.
+const historyGlobal = {
+	get length() {
+		return hist?.length() ?? 1;
+	},
+	get state() {
+		return hist?.state() ?? null;
+	},
+	/** Kept for code that sets it; the router places the page itself. */
+	scrollRestoration: 'auto' as 'auto' | 'manual',
+	back() {
+		hist?.go(-1);
+	},
+	forward() {
+		hist?.go(1);
+	},
+	go(n?: number) {
+		hist?.go(Number(n) || 0);
+	},
+	pushState(state: unknown, _unused: string, url?: string | URL | null) {
+		hist?.entry(true, state, url);
+	},
+	replaceState(state: unknown, _unused: string, url?: string | URL | null) {
+		hist?.entry(false, state, url);
+	}
+};
+
 const g = globalThis as Record<string, unknown>;
+g.history = historyGlobal;
 g.fetch = fetch;
 g.Headers = Headers;
 g.Request = Request;

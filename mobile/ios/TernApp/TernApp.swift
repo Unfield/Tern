@@ -1,3 +1,4 @@
+import Foundation
 import Ternnative
 import UIKit
 
@@ -33,11 +34,11 @@ final class TernAppDelegate: UIResponder, UIApplicationDelegate, TernMenuTarget 
         return true
     }
 
-    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Foundation.Data) {
         TernNotifications.shared.registered(deviceToken)
     }
 
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Swift.Error) {
         TernNotifications.shared.failed(error)
     }
 
@@ -72,7 +73,7 @@ final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
         TernMac.setUp(scene)
         let window = UIWindow(windowScene: scene)
         let host = TernHostController()
-        if let name = Bundle.main.object(forInfoDictionaryKey: "TernSetup") as? String,
+        if let name = Foundation.Bundle.main.object(forInfoDictionaryKey: "TernSetup") as? String,
             let setup = NSClassFromString(name) as? TernAppSetup.Type
         {
             setup.setUp(host)
@@ -100,7 +101,7 @@ final class TernSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if a.activityType == NSUserActivityTypeBrowsingWeb, let url = a.webpageURL { open(url) }
     }
 
-    private func open(_ url: URL) {
+    private func open(_ url: Foundation.URL) {
         var err: NSError?
         TernnativeOpenURL(url.absoluteString, &err)
         if let err { NSLog("tern: link %@: %@", url.absoluteString, err.localizedDescription) }

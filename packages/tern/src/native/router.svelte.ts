@@ -50,7 +50,7 @@ import { plan } from '../runtime/select.js';
 import { applyPayloadToPage, PageState, setNavigating, setPageSource } from '../runtime/state.svelte.js';
 import type { ActionResult, ClientManifest, GotoOptions, Navigation, NavigationTarget, NavigationType, Payload } from '../runtime/types.js';
 import renderer, { record, screenRoot, setDefaultActions, type NativeNode } from './renderer.js';
-import { baseURL, resolve, setHere } from './web.js';
+import { baseURL, resolve, setHere, setHistory } from './web.js';
 import { postForm } from './forms.js';
 import { isUnreachable, loadPage } from './pages.js';
 import { linkTab } from './links.js';
@@ -74,6 +74,14 @@ interface Screen {
 	payload: Payload;
 	data: Record<string, unknown>[];
 	state: Record<string, unknown>;
+	/** history.state: state, or what history.pushState or replaceState gave. */
+	hist: unknown;
+	/**
+	 * The entries history.pushState added on this screen before the one it
+	 * shows, oldest first: history.back() goes back through them before it
+	 * pops the screen.
+	 */
+	shallow: { url: URL; hist: unknown }[];
 	/** An action ran since it was rendered: load it again when it's on top. */
 	stale: boolean;
 }
@@ -603,6 +611,7 @@ async function navigate(url: URL, opts: NavigateOptions, type: NavigationType, r
 				record([11, s.id, s.root.id, url.href]);
 			});
 		} else {
+			if (!opts.reload) screen.shallow = [];
 			await show(screen, payload!, url, state);
 		}
 		setHere(top()!.url.href);
@@ -631,6 +640,8 @@ function newScreen(url: URL): Screen {
 		payload: { type: 'data', status: 200 },
 		data: [],
 		state: {},
+		hist: null,
+		shallow: [],
 		stale: false
 	};
 	// Screen.svelte calls it as it starts: the effect running is its root's.
@@ -702,6 +713,7 @@ async function show(s: Screen, p: Payload, url: URL, state: Record<string, unkno
 	s.payload = p;
 	s.data = data;
 	s.state = state;
+	s.hist = state;
 	applyPayloadToPage(p, url, state, data, s.page);
 	// Data from the cache, or no data at all: shown again, it loads again.
 	s.stale = p.cached != null || isUnreachable(p);
@@ -733,7 +745,104 @@ export function back(id: number): void {
 	dismissTo(keep);
 	popTo(s);
 	runAfter(nav);
+	popstate(s);
 	if (s.stale) void invalidateAll();
 }
+
+// The history global (web.ts). There is one history: the screens of the
+// tab shown, then those of the stacks presented over it, each screen with
+// the entries history.pushState added on it before the one it shows.
+
+/** The screens history goes back through, bottom first. */
+function historyScreens(): Screen[] {
+	return [...stacks[active]!, ...modals.flatMap((m) => m.stack)];
+}
+
+/** history.length: the entries of every screen there is to go back to. */
+function historyLength(): number {
+	return Math.max(1, historyScreens().reduce((n, s) => n + s.shallow.length + 1, 0));
+}
+
+/** Fires popstate on window, as a browser does on going back. */
+function popstate(s: Screen): void {
+	(globalThis as unknown as { dispatchEvent?: (e: Record<string, unknown>) => void }).dispatchEvent?.({ type: 'popstate', state: s.hist });
+}
+
+/** Shows entry hist and url of screen s's page, without loading it: history's own entries. */
+function setEntry(s: Screen, url: URL, hist: unknown): void {
+	s.url = url;
+	s.hist = hist;
+	s.state = hist != null && typeof hist === 'object' ? (hist as Record<string, unknown>) : {};
+	s.page.url = url;
+	s.page.state = s.state;
+	if (s === top()) setHere(url.href);
+	if (stackOf(s)) record([13, s.id, url.href]);
+}
+
+/**
+ * history.go(n): back n entries (n < 0), through the entries pushState
+ * added and then the screens, which pop, and a presented stack's first
+ * screen, which closes it; as far as there is history, else nothing, as
+ * in a browser. go(0) loads the page again. There is no forward.
+ */
+function historyGo(n: number): void {
+	n = Math.trunc(n);
+	if (n === 0) {
+		void invalidateAll();
+		return;
+	}
+	if (n > 0) return;
+	// Every entry, bottom first: a screen's pushed entries, then its own.
+	const entries: { s: Screen; i: number }[] = [];
+	for (const s of historyScreens()) for (let i = 0; i <= s.shallow.length; i++) entries.push({ s, i });
+	const to = entries[entries.length - 1 + n];
+	if (!to) return;
+	const t = top()!;
+	if (to.s === t) {
+		// Back through this screen's own entries: no navigation.
+		const e = t.shallow[to.i]!;
+		t.shallow.length = to.i;
+		setEntry(t, e.url, e.hist);
+		popstate(t);
+		return;
+	}
+	const s = to.s;
+	const nav: Navigation = { from: current(), to: target(s.url, s.payload), type: 'popstate' };
+	if (!runBefore(nav, false)) return;
+	++token; // a navigation still loading doesn't land
+	const stack = stackOf(s)!;
+	dismissTo(modals.findIndex((m) => m.stack === stack) + 1);
+	popTo(s);
+	if (to.i < s.shallow.length) {
+		const e = s.shallow[to.i]!;
+		s.shallow.length = to.i;
+		setEntry(s, e.url, e.hist);
+	}
+	runAfter(nav);
+	popstate(s);
+	if (s.stale) void invalidateAll();
+}
+
+/**
+ * history.pushState and replaceState: a new entry on the screen on top, or
+ * the entry it shows, with hist and url (relative to its page; another
+ * origin is ignored). The page doesn't load: page.url and page.state
+ * change, as with SvelteKit's shallow routing.
+ */
+function historyEntry(push: boolean, hist: unknown, href?: string | URL | null): void {
+	const t = top();
+	if (!t) return;
+	const url = href == null || href === '' ? t.url : new URL(String(href), t.url);
+	if (url.origin !== t.url.origin) return;
+	if (push) t.shallow.push({ url: t.url, hist: t.hist });
+	setEntry(t, url, hist);
+}
+
+setHistory({
+	length: historyLength,
+	state: () => top()?.hist ?? null,
+	go: historyGo,
+	entry: historyEntry
+});
 
 export { resolve };

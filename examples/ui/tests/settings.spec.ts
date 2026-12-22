@@ -48,6 +48,13 @@ test('each row is one control with its role', async ({ page }) => {
 	await name.fill('Grace Hopper');
 	await expect(page.getByRole('link', { name: /^Grace Hopper/ })).toBeVisible();
 	await page.getByRole('textbox', { name: 'Email' }).fill('grace@example.com');
+	// A field fills its row's height, also empty and without a placeholder.
+	const status = page.getByRole('textbox', { name: 'Status' });
+	await expect(status).toHaveValue('');
+	const [field, row] = await status.evaluate((el) => [el.getBoundingClientRect().height, el.closest('.row')!.getBoundingClientRect().height]);
+	expect(field).toBeGreaterThanOrEqual(row - 1);
+	await page.getByText('Status', { exact: true }).click();
+	await expect(status).toBeFocused();
 	// Buttons: a destructive one is red and has no chevron; a disabled one can't be pressed.
 	const out = page.getByRole('button', { name: 'Sign out' });
 	await expect(out.locator('svg.chevron')).toHaveCount(0);

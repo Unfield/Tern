@@ -1,3 +1,4 @@
+import Foundation
 import Ternnative
 import UIKit
 import WebKit
@@ -113,10 +114,10 @@ public final class TernWebView: UIView, TernView, WKNavigationDelegate, WKUIDele
         finished = false
         guard let web else { return }
         if let doc {
-            web.loadHTMLString(doc, baseURL: URL(string: src))
+            web.loadHTMLString(doc, baseURL: Foundation.URL(string: src))
             return
         }
-        guard let u = URL(string: src), !src.isEmpty else {
+        guard let u = Foundation.URL(string: src), !src.isEmpty else {
             web.loadHTMLString("", baseURL: nil)
             return
         }
@@ -173,7 +174,7 @@ public final class TernWebView: UIView, TernView, WKNavigationDelegate, WKUIDele
         if !o.protocol.isEmpty, !o.host.isEmpty {
             origin = "\(o.protocol)://\(o.host)" + (o.port != 0 ? ":\(o.port)" : "")
         }
-        let wrapped = (try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])) as? [String: Any]
+        let wrapped = (try? JSONSerialization.jsonObject(with: Foundation.Data(json.utf8), options: [.fragmentsAllowed])) as? [String: Any]
         message?(["data": wrapped?["d"] ?? NSNull(), "origin": origin, "target": target])
     }
 
@@ -227,7 +228,7 @@ public final class TernWebView: UIView, TernView, WKNavigationDelegate, WKUIDele
         // The camera and the microphone: what allow grants the frame and
         // the app declares (mobile.permissions, the Info.plist's usage
         // descriptions); iOS then asks the user as for the app.
-        let info = Bundle.main.infoDictionary ?? [:]
+        let info = Foundation.Bundle.main.infoDictionary ?? [:]
         let camera = flags & Self.camera != 0 && info["NSCameraUsageDescription"] != nil
         let mic = flags & Self.microphone != 0 && info["NSMicrophoneUsageDescription"] != nil
         let ok: Bool

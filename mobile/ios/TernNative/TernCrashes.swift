@@ -55,7 +55,7 @@ private func ternSignalHandler(_ sig: Int32) {
 private func ternExceptionHandler(_ e: NSException) {
     if crashWritten == 0, let path = crashPath {
         crashWritten = 1
-        var text = TernCrashes.header(message: "\(e.name.rawValue): \(e.reason ?? "")", time: Date())
+        var text = TernCrashes.header(message: "\(e.name.rawValue): \(e.reason ?? "")", time: Foundation.Date())
         text += e.callStackSymbols.joined(separator: "\n") + "\n"
         try? text.write(toFile: String(cString: path), atomically: false, encoding: .utf8)
     }
@@ -71,7 +71,7 @@ public enum TernCrashes {
     static var device = ""
 
     /// The crash directory: <Application Support>/tern/crashes.
-    static var dir: URL? {
+    static var dir: Foundation.URL? {
         TernMac.directory(.applicationSupportDirectory)?
             .appendingPathComponent("tern").appendingPathComponent("crashes")
     }
@@ -80,8 +80,8 @@ public enum TernCrashes {
     public static func install() {
         guard !installed, let dir else { return }
         installed = true
-        version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        version = Foundation.Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        build = Foundation.Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         os = TernMac.isMac ? "macOS \(TernMac.version)" : "iOS \(UIDevice.current.systemVersion)"
         device = model()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -110,13 +110,13 @@ public enum TernCrashes {
 
     /// header is a crash file's header (crash.go), with the empty line;
     /// without a time, the file's is used.
-    static func header(message: String, time: Date?) -> String {
+    static func header(message: String, time: Foundation.Date?) -> String {
         var h = "tern-crash 1\nkind: swift\n"
         if let time {
             let f = ISO8601DateFormatter()
             h += "time: \(f.string(from: time))\n"
         }
-        h += "app: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "")\n"
+        h += "app: \(Foundation.Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? Foundation.Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "")\n"
         h += "version: \(version)\nbuild: \(build)\nos: \(os)\ndevice: \(device)\n"
         h += "message: \(message.replacingOccurrences(of: "\n", with: " "))\n\n"
         // The app's load address, for symbolicating the stack with its

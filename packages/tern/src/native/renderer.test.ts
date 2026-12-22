@@ -344,6 +344,21 @@ describe('native renderer: top layer and DOM helpers', () => {
 		expect(box.checked).toBe(false);
 	});
 
+	it("focuses a label's text field when the label is clicked", () => {
+		const label = element('label');
+		const text = element('span');
+		const field = element('input');
+		label.appendChild(text);
+		label.appendChild(field);
+		drain();
+		dispatch(text.id, 'click');
+		expect(ops().filter((o) => o[0] === 14)).toEqual([[14, field.id]]);
+		field.setAttribute('disabled', '');
+		drain();
+		dispatch(text.id, 'click');
+		expect(ops().filter((o) => o[0] === 14)).toEqual([]);
+	});
+
 	it('keeps a dialog open when cancel is prevented', () => {
 		const d = element('dialog');
 		d.addEventListener('cancel', (e) => e.preventDefault());
@@ -581,6 +596,72 @@ describe('native renderer: top layer and DOM helpers', () => {
 		f.removeAttribute('novalidate');
 		f.requestSubmit();
 		expect(submits).toBe(2);
+	});
+
+	it('honours the form attribute: a button outside its form submits and resets it', () => {
+		// A dialog: the form in its body, the buttons in its footer.
+		const dialog = element('div');
+		const body = element('div');
+		const footer = element('div');
+		const f = element('form');
+		f.setAttribute('id', 'group');
+		const name = element('input');
+		name.setAttribute('name', 'name');
+		const topic = element('input');
+		topic.setAttribute('name', 'topic');
+		topic.setAttribute('form', 'group');
+		const save = element('button');
+		save.setAttribute('type', 'submit');
+		save.setAttribute('form', 'group');
+		save.setAttribute('name', 'action');
+		save.setAttribute('value', 'save');
+		const clear = element('button');
+		clear.setAttribute('type', 'reset');
+		clear.setAttribute('form', 'group');
+		const other = element('input');
+		other.setAttribute('name', 'other');
+		other.setAttribute('form', 'elsewhere');
+		f.appendChild(name);
+		f.appendChild(other);
+		body.appendChild(f);
+		footer.appendChild(topic);
+		footer.appendChild(save);
+		footer.appendChild(clear);
+		dialog.appendChild(body);
+		dialog.appendChild(footer);
+		expect(save.form).toBe(f);
+		expect(topic.form).toBe(f);
+		// A form attribute naming no form: no form, even inside one.
+		expect(other.form).toBe(null);
+		expect(f.elements).toEqual([name, topic, save, clear]);
+		let sent: [string, unknown][] = [];
+		let submitter: unknown = null;
+		f.addEventListener('submit', (e) => {
+			e.preventDefault();
+			submitter = (e as unknown as { submitter: unknown }).submitter;
+			sent = [...new FormData(f as never)];
+		});
+		dispatch(name.id, 'input', { value: 'Rust' });
+		dispatch(topic.id, 'input', { value: 'Crabs' });
+		dispatch(save.id, 'click');
+		expect(submitter).toBe(save);
+		expect(sent).toEqual([
+			['name', 'Rust'],
+			['topic', 'Crabs'],
+		]);
+		const withSubmitter = [...new FormData(f as never, save as never)];
+		expect(withSubmitter).toContainEqual(['action', 'save']);
+		// The return key in a field outside the form submits it too.
+		submitter = null;
+		dispatch(topic.id, 'keydown', { key: 'Enter' });
+		expect(submitter).toBe(save);
+		// Reset empties the fields inside and outside it.
+		let resets = 0;
+		f.addEventListener('reset', () => resets++);
+		dispatch(clear.id, 'click');
+		expect(resets).toBe(1);
+		expect(name.value).toBe('');
+		expect(topic.value).toBe('');
 	});
 });
 

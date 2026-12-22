@@ -73,7 +73,11 @@ export function float(el: HTMLElement, anchor: Element | { x: number; y: number 
 	el.style.inset = 'auto';
 	const update = () => {
 		const r: Rect = anchor instanceof Element ? anchor.getBoundingClientRect() : { x: anchor.x, y: anchor.y, width: 0, height: 0 };
-		if (o.matchWidth) el.style.minWidth = `${r.width}px`;
+		if (o.matchWidth) {
+			// As wide as the anchor's border box, with the list's own padding and border inside.
+			el.style.boxSizing = 'border-box';
+			el.style.minWidth = `${r.width}px`;
+		}
 		const pos = compute(r, { width: el.offsetWidth, height: el.offsetHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight }, o);
 		el.style.left = `${pos.x}px`;
 		el.style.top = `${pos.y}px`;

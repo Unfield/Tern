@@ -682,6 +682,13 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			sc.views.dropLayer(id)
 		}
 	}
+	if typ == "click" {
+		// A tap on an alert's button closed the alert (the system's
+		// alerts close on a tap): the same.
+		for _, sc := range a.screens {
+			sc.views.dropAlertOf(id)
+		}
+	}
 	args := []any{id, typ}
 	if detail != "" {
 		args = append(args, detail)

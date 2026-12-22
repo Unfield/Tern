@@ -2,6 +2,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import Button from './Button.svelte';
 	import Dialog from './Dialog.svelte';
+	import { native } from '../device/index.js';
 	import type { Snippet } from 'svelte';
 
 	type Props = {
@@ -15,7 +16,10 @@
 		cancelLabel?: string;
 		/** Styles the confirm button for destructive actions. */
 		danger?: boolean;
-		/** Runs on confirm. If it returns a promise, the button shows a spinner until it settles, and the dialog stays open if it rejects. */
+		/**
+		 * Runs on confirm. If it returns a promise, the button shows a spinner until it settles, and the dialog stays open if it rejects.
+		 * In Tern Native an alert without fields is the system's alert, which closes on the tap: onconfirm runs after it closed, and it opens again if the promise rejects.
+		 */
 		onconfirm: () => void | Promise<unknown>;
 		oncancel?: () => void;
 		/** More content, such as a field to type a name into. Enter in one of its text fields confirms, once the confirm button is enabled. */
@@ -44,7 +48,23 @@
 	let busy = $state(false);
 	let confirmed = false;
 
+	let content = $state<HTMLElement>();
+
 	async function confirm() {
+		// Natively an alert without fields is the system's alert
+		// (UIAlertController, AlertDialog), which closes on the tap: it
+		// closes first, and onconfirm runs after it, so that onconfirm may
+		// navigate. If it rejects, the alert shows again.
+		if (native && !content?.querySelector('input:not([type=hidden]), textarea, select')) {
+			confirmed = true;
+			open = false;
+			try {
+				await onconfirm();
+			} catch {
+				open = true;
+			}
+			return;
+		}
 		busy = true;
 		try {
 			await onconfirm();
@@ -69,7 +89,7 @@
 
 {#snippet body()}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="tern-alert-content" {onkeydown}>{@render children?.()}</div>
+	<div class="tern-alert-content" bind:this={content} {onkeydown}>{@render children?.()}</div>
 {/snippet}
 
 <!-- Interrupts to confirm an action. Focus starts on Cancel, so Enter doesn't confirm by accident; Enter in a field inside it does. -->

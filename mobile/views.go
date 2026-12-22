@@ -701,6 +701,25 @@ func increasing(seq []int) []bool {
 	return stay
 }
 
+// isTextField reports whether n is a text field that is enabled: a
+// <textarea>, or an <input> that takes typed text.
+func isTextField(n *html.Node) bool {
+	if n == nil || hasAttr(n, "disabled") {
+		return false
+	}
+	if n.Data == "textarea" {
+		return true
+	}
+	if n.Data != "input" {
+		return false
+	}
+	switch strings.ToLower(attrOr(n, "type")) {
+	case "", "text", "search", "email", "password", "tel", "url", "number":
+		return true
+	}
+	return false
+}
+
 func isField(n *html.Node) bool {
 	return n != nil && (n.Data == "input" || n.Data == "textarea" || n.Data == "select")
 }
@@ -792,10 +811,11 @@ func (vs *views) frameView(f *layout.Frame) View {
 		}
 		v.Type = typ
 	case "label":
-		// A tap on it opens its file picker or toggles its checkbox.
+		// A tap on it opens its file picker, toggles its checkbox or
+		// focuses its text field.
 		if !v.Tap {
 			c := labeledControl(vs.a, n)
-			v.Tap = labelsFile(n) || c != nil && isToggle(c)
+			v.Tap = labelsFile(n) || c != nil && (isToggle(c) || isTextField(c))
 		}
 	case "iframe":
 		vs.a.frameView(&v, n)

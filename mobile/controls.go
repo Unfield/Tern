@@ -78,7 +78,9 @@ func fieldText(in *html.Node) string {
 		return s
 	}
 	if s == "" {
-		return " "
+		// A no-break space: a plain one collapses, and the empty field
+		// would be only its padding tall, too small to tap.
+		return "\u00a0"
 	}
 	return strings.ReplaceAll(s, "\n", " ")
 }

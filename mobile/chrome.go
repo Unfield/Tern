@@ -3,6 +3,7 @@ package mobile
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,11 @@ import (
 // remove it) tells the host; what the user types comes back as the
 // input's input events, Return as keydown Enter and search, and the
 // clear and Cancel buttons as an empty value with input and search.
+// While the field is edited, the bar and its items stay in a sheet or a
+// full-screen page and move away elsewhere (iOS; Android's bar always
+// stays): data-native-search-bar="visible" or "hidden" on the input or
+// the element with data-native-search chooses. The patch's Key is "bar"
+// when the bar stays.
 //
 // Tabs: tern.json's mobile.tabs, which the router gets from the native
 // build (see docs/native/navigation.md). A screen with an element
@@ -67,7 +73,10 @@ const (
 	tabsAttr   = "data-native-tabs"
 	navbarAttr = "data-native-navbar"
 	searchAttr = "data-native-search"
-	avatarAttr = "data-native-avatar"
+	// searchBarAttr says whether the navigation bar stays while the
+	// search field is edited: "visible" or "hidden".
+	searchBarAttr = "data-native-search-bar"
+	avatarAttr    = "data-native-avatar"
 )
 
 // Tab is one tab of the tab bar: the path of its first page, its title
@@ -120,6 +129,10 @@ type Search struct {
 	Placeholder string `json:"ph,omitempty"`
 	Label       string `json:"s,omitempty"`
 	Value       string `json:"v,omitempty"`
+	// KeepBar keeps the navigation bar and its items while the field is
+	// being edited: by default in a sheet or a full-screen page, else
+	// with data-native-search-bar="visible" ("hidden" moves it away).
+	KeepBar bool `json:"bar,omitempty"`
 }
 
 // setTabs sets the tab bar's tabs, from the router's JSON.
@@ -625,6 +638,13 @@ func (a *App) searchPatch(sc *screen, in *html.Node) (Patch, bool) {
 		if s.Label == "" {
 			s.Label = s.Placeholder
 		}
+		s.KeepBar = slices.Contains(a.modals, sc.tab)
+		switch searchBar(in) {
+		case "visible":
+			s.KeepBar = true
+		case "hidden":
+			s.KeepBar = false
+		}
 	}
 	var key string
 	if s != nil {
@@ -638,7 +658,25 @@ func (a *App) searchPatch(sc *screen, in *html.Node) (Patch, bool) {
 	if s == nil {
 		return Patch{Op: "search", S: sc.id}, true
 	}
-	return Patch{Op: "search", S: sc.id, N: s.Node, Title: s.Placeholder, Type: s.Label, Arg: s.Value}, true
+	p := Patch{Op: "search", S: sc.id, N: s.Node, Title: s.Placeholder, Type: s.Label, Arg: s.Value}
+	if s.KeepBar {
+		p.Key = "bar"
+	}
+	return p, true
+}
+
+// searchBar is the data-native-search-bar of a search field: on the
+// input, or on an element around it up to the one with data-native-search.
+func searchBar(in *html.Node) string {
+	for n := in; n != nil && n.Type == html.ElementNode; n = n.Parent {
+		if v, ok := attr(n, searchBarAttr); ok {
+			return strings.ToLower(strings.TrimSpace(v))
+		}
+		if hasAttr(n, searchAttr) {
+			break
+		}
+	}
+	return ""
 }
 
 // searchTyped notes that the user typed value into node id: when it is a

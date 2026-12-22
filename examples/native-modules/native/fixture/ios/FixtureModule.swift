@@ -11,7 +11,7 @@ final class FixtureModule: TernModule {
         let b = (args.dropFirst().first as? NSNumber)?.int32Value ?? 0
         let version = String(cString: ternfixturekit_version())
         // The framework is embedded: the app's Frameworks folder has it.
-        let embedded = Bundle.main.privateFrameworksURL
+        let embedded = Foundation.Bundle.main.privateFrameworksURL
             .map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("TernFixtureKit.framework").path) } ?? false
         reply.value(["sum": Int(fixtureSum(a, b)), "version": version, "extras": embedded ? "ok" : "not embedded"])
     }

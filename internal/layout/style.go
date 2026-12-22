@@ -569,9 +569,10 @@ func (st *styler) computeFor(n *html.Node, parent *style, el string) (*style, st
 		}
 	}
 	// Tern Native's: a popover as wide as its anchor at least (float()'s
-	// matchWidth, which sets the inline min-width in a browser).
+	// matchWidth, which sets the inline min-width and border-box sizing
+	// in a browser).
 	if v, ok := attrOK(n, "tern-min-width"); ok && el == "" {
-		ds = append(ds, matched{3, 0, 1 << 30, decl{name: "min-width", value: v}})
+		ds = append(ds, matched{3, 0, 1 << 30, decl{name: "box-sizing", value: "border-box"}}, matched{3, 0, 1<<30 + 1, decl{name: "min-width", value: v}})
 	}
 	slices.SortStableFunc(ds, func(a, b matched) int {
 		if c := cmp.Compare(a.prio, b.prio); c != 0 {

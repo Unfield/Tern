@@ -1,3 +1,4 @@
+import Foundation
 import UIKit
 
 // The host on a Mac, with Mac Catalyst (tern native build -mac,
@@ -32,9 +33,9 @@ public enum TernMac {
     /// own container; a Mac app without the sandbox shares the user's
     /// Library, so its directories are in a folder named by its bundle
     /// identifier, as Mac apps do.
-    static func directory(_ kind: FileManager.SearchPathDirectory) -> URL? {
+    static func directory(_ kind: FileManager.SearchPathDirectory) -> Foundation.URL? {
         guard let d = FileManager.default.urls(for: kind, in: .userDomainMask).first else { return nil }
-        if isMac && ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil, let id = Bundle.main.bundleIdentifier {
+        if isMac && ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil, let id = Foundation.Bundle.main.bundleIdentifier {
             return d.appendingPathComponent(id)
         }
         return d
@@ -51,7 +52,7 @@ public enum TernMac {
     static var firstSize: CGSize? { size("TernMacWindowSize") }
 
     private static func size(_ key: String) -> CGSize? {
-        guard let s = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
+        guard let s = Foundation.Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
         let p = s.lowercased().split(separator: "x").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         return p.count == 2 && p[0] > 0 && p[1] > 0 ? CGSize(width: p[0], height: p[1]) : nil
     }
@@ -138,7 +139,7 @@ public enum TernMac {
 
     /// setMenus takes a menu patch's menus and rebuilds the menu bar.
     static func setMenus(_ json: String) {
-        let m = (try? JSONDecoder().decode([Menu].self, from: Data(json.utf8))) ?? []
+        let m = (try? Foundation.JSONDecoder().decode([Menu].self, from: Foundation.Data(json.utf8))) ?? []
         guard m != menus else { return }
         menus = m
         if isMac { UIMenuSystem.main.setNeedsRebuild() }
@@ -182,7 +183,7 @@ public enum TernMac {
     /// action goes up the responder chain to the app delegate
     /// (TernApp.swift), which calls perform.
     private static func command(_ it: Menu.Item, _ taken: inout Set<String>) -> UIMenuElement {
-        let image = it.i.flatMap { $0.isEmpty ? nil : UIImage(systemName: $0) }
+        let image = it.i.flatMap { $0.isEmpty ? nil : UIKit.UIImage(systemName: $0) }
         let attrs: UIMenuElement.Attributes = it.off == true ? [.disabled] : []
         if let k = it.k, let (input, mods) = shortcut(k), taken.insert(keyName(input, mods)).inserted {
             let c = UIKeyCommand(title: it.s, image: image, action: #selector(TernMenuTarget.ternMenuCommand(_:)), input: input, modifierFlags: mods, propertyList: it.n)

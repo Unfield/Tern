@@ -19,7 +19,7 @@ import os
 /// --console-pty` shows.
 public final class TernLog: NSObject, TernnativeLoggerProtocol {
     public static let shared = TernLog()
-    public let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "land.tern.app", category: "tern")
+    public let logger = os.Logger(subsystem: Foundation.Bundle.main.bundleIdentifier ?? "land.tern.app", category: "tern")
 
     public func log(_ level: String?, msg: String?) {
         let m = msg ?? ""

@@ -258,9 +258,13 @@ export class NativeNode {
 	get disabled(): boolean {
 		return truthy(this.attrs.disabled);
 	}
-	/** The form an input belongs to. */
+	/** The form a control belongs to: the one its form attribute names, else its closest. */
 	get form(): NativeNode | null {
-		return this.closest('form');
+		return formOwner(this);
+	}
+	/** A form's controls, in tree order: its own and those that name it with a form attribute. */
+	get elements(): NativeNode[] {
+		return this.tag === 'form' ? formControls(this, 'input, textarea, select, button, fieldset, output, object') : [];
 	}
 	get isConnected(): boolean {
 		let n: NativeNode | null = this;
@@ -552,7 +556,7 @@ export class NativeNode {
 	checkValidity(): boolean {
 		if (this.tag === 'form') {
 			let ok = true;
-			for (const f of this.querySelectorAll('input, textarea, select')) if (!f.checkValidity()) ok = false;
+			for (const f of formControls(this, 'input, textarea, select')) if (!f.checkValidity()) ok = false;
 			return ok;
 		}
 		if (!this.willValidate || this.validity.valid) return true;
@@ -561,7 +565,7 @@ export class NativeNode {
 	}
 	/** checkValidity, and marks what's invalid for :user-invalid; the first invalid field gets the keyboard. */
 	reportValidity(): boolean {
-		const fields = this.tag === 'form' ? this.querySelectorAll('input, textarea, select') : [this];
+		const fields = this.tag === 'form' ? formControls(this, 'input, textarea, select') : [this];
 		let first: NativeNode | null = null;
 		for (const f of fields) {
 			if (!f.willValidate || f.validity.valid) continue;
@@ -579,7 +583,7 @@ export class NativeNode {
 	}
 
 	reset(): void {
-		for (const f of this.querySelectorAll('input, textarea, select')) {
+		for (const f of formControls(this, 'input, textarea, select')) {
 			const t = f.type;
 			if (t === 'checkbox' || t === 'radio') continue;
 			if (t === 'hidden' || t === 'submit' || t === 'button') continue;
@@ -1584,6 +1588,17 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 		documentPhase(down, 'pointerdown', true);
 		documentPhase(down, 'pointerdown', false);
 	}
+	if (type === 'outside') {
+		// A tap outside a field's list (a popover the host lets taps pass
+		// by): a press on what it landed on (detail.at), which closes such
+		// a list in a browser unless it is in the list's field.
+		const at = typeof detail?.at === 'number' ? nodes.get(detail.at) : undefined;
+		const outside = at ?? documentNode();
+		const down = { type: 'pointerdown', target: outside, currentTarget: outside, defaultPrevented: false, pointerType: 'touch', preventDefault() {}, stopPropagation() {}, waitUntil() {} } as NativeEvent;
+		documentPhase(down, 'pointerdown', true);
+		documentPhase(down, 'pointerdown', false);
+		return true;
+	}
 	if (type === 'dismiss') {
 		// The host closed a top-layer element: a sheet swiped down, a tap
 		// outside a popover or a menu, the system's back.
@@ -1616,18 +1631,27 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 					toggle(c);
 					break;
 				}
+				// And focuses its text field, as in a browser.
+				if (c && isTextField(c) && !c.contains(target) && !c.disabled) {
+					c.focus();
+					break;
+				}
 			}
 			if ((n.tag === 'button' || n.tag === 'input') && !n.disabled) {
-				if (submitsForm(n)) {
-					const form = n.closest('form');
-					if (form) submit(form, n);
+				// Its form: the one its form attribute names (a dialog's
+				// footer button for the form in its body), else its closest.
+				const form = formOwner(n);
+				if (form && submitsForm(n)) submit(form, n);
+				else if (form && n.type === 'reset') {
+					const e = fire(form, 'reset');
+					if (!e.defaultPrevented) form.reset();
 				}
 				break;
 			}
 		}
 	} else if (type === 'keydown' && detail?.key === 'Enter' && target.tag === 'input') {
-		const form = target.closest('form');
-		if (form) submit(form, form.querySelectorAll('button, input').find((b) => submitsForm(b) && !b.disabled) ?? null);
+		const form = formOwner(target);
+		if (form) submit(form, formControls(form, 'button, input').find((b) => submitsForm(b) && !b.disabled) ?? null);
 	}
 	return true;
 }
@@ -1685,6 +1709,12 @@ function markInvalid(n: NativeNode, on: boolean): void {
 	else ops.push(8, n.id, userInvalidAttr);
 }
 
+const textTypes = new Set(['', 'text', 'search', 'email', 'password', 'tel', 'url', 'number']);
+
+function isTextField(n: NativeNode): boolean {
+	return n.tag === 'textarea' || (n.tag === 'input' && textTypes.has(String(n.attrs.type ?? '').toLowerCase()));
+}
+
 function isToggle(n: NativeNode): boolean {
 	const t = String(n.attrs.type ?? '').toLowerCase();
 	return n.tag === 'input' && (t === 'checkbox' || t === 'radio');
@@ -1704,6 +1734,28 @@ function toggle(c: NativeNode): void {
 	fire(c, 'click');
 	fire(c, 'input');
 	fire(c, 'change');
+}
+
+// formOwner is a control's form, as a browser finds it: with a form
+// attribute, the form of that id in the same tree (or none); else its
+// closest form.
+function formOwner(n: NativeNode): NativeNode | null {
+	const id = n.attrs.form;
+	if (id == null || id === false) return n.closest('form');
+	let root: NativeNode = n;
+	while (root.parent) root = root.parent;
+	const f = root.querySelectorAll('form').find((x) => x.attrs.id === String(id));
+	return f ?? null;
+}
+
+/** The elements matching sel whose form is form: those inside it without a form attribute of their own, and those anywhere in its tree that name it, in tree order. Experimental. */
+export function formControls(form: NativeNode, sel: string): NativeNode[] {
+	let root: NativeNode = form;
+	while (root.parent) root = root.parent;
+	const id = form.attrs.id;
+	const inside = form.querySelectorAll(sel);
+	if (id == null || id === false || id === '') return inside.filter((c) => formOwner(c) === form);
+	return root.querySelectorAll(sel).filter((c) => formOwner(c) === form);
 }
 
 /** The element with the given id attribute, on any screen, or null. Experimental. */

@@ -4,6 +4,8 @@
 	// Every page of the gallery: the header's links, for the native app,
 	// whose tab bar has room for five.
 	const pages = [
+		{ href: '/history', title: 'History', description: 'history.back(), pushState, a sheet with search and alerts that navigate' },
+		{ href: '/groups', title: 'Groups', description: 'A dialog with a people field, and a sheet with a form and a bar button' },
 		{ href: '/layout', title: 'Layout', description: 'Navigation, app shell, panes, lists, tables' },
 		{ href: '/data', title: 'Data', description: 'Charts, stats and a data table' },
 		{ href: '/devtools', title: 'Developer tools', description: 'Code, logs, diffs, trees and editors of values' },

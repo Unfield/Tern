@@ -15,7 +15,7 @@ import Security
 // item keeps the enrolled set's state, so get can tell an item a new face
 // or finger made unreadable: it removes it and returns null.
 final class SecureStorageModule: TernModule {
-    private lazy var service = (Bundle.main.bundleIdentifier ?? "app") + ".tern.secure"
+    private lazy var service = (Foundation.Bundle.main.bundleIdentifier ?? "app") + ".tern.secure"
     private static let biometricsLabel = "tern.biometrics", passcodeLabel = "tern.biometrics.passcode"
 
     override func call(_ method: String, _ args: [Any], _ reply: TernReply) {
@@ -56,7 +56,7 @@ final class SecureStorageModule: TernModule {
         if status == errSecItemNotFound { return reply.value(nil) }
         let label = attrs?[kSecAttrLabel as String] as? String
         if status == errSecSuccess, label == Self.biometricsLabel || label == Self.passcodeLabel {
-            return getProtected(key, o, passcode: label == Self.passcodeLabel, state: attrs?[kSecAttrGeneric as String] as? Data, reply)
+            return getProtected(key, o, passcode: label == Self.passcodeLabel, state: attrs?[kSecAttrGeneric as String] as? Foundation.Data, reply)
         }
         var q = query(key)
         q[kSecReturnData as String] = true
@@ -64,7 +64,7 @@ final class SecureStorageModule: TernModule {
         var out: CFTypeRef?
         let read = SecItemCopyMatching(q as CFDictionary, &out)
         if read == errSecItemNotFound { return reply.value(nil) }
-        guard read == errSecSuccess, let data = out as? Data else { return fail(read, reply) }
+        guard read == errSecSuccess, let data = out as? Foundation.Data else { return fail(read, reply) }
         reply.value(String(data: data, encoding: .utf8) ?? "")
     }
 
@@ -73,7 +73,7 @@ final class SecureStorageModule: TernModule {
     /// item's access control takes without asking again. (Asking first
     /// names the outcomes as authenticate does; the Simulator's Keychain
     /// doesn't enforce access controls by itself.)
-    private func getProtected(_ key: String, _ o: [String: Any], passcode: Bool, state: Data?, _ reply: TernReply) {
+    private func getProtected(_ key: String, _ o: [String: Any], passcode: Bool, state: Foundation.Data?, _ reply: TernReply) {
         let ctx = LAContext()
         if let f = TernBiometrics.check(ctx, passcode: passcode) { return reply.fail(f.0, f.1) }
         if !passcode, let state, let now = Self.domainState(ctx), state != now {
@@ -96,7 +96,7 @@ final class SecureStorageModule: TernModule {
             let status = SecItemCopyMatching(q as CFDictionary, &out)
             switch status {
             case errSecSuccess:
-                reply.value((out as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? "")
+                reply.value((out as? Foundation.Data).flatMap { String(data: $0, encoding: .utf8) } ?? "")
             case errSecItemNotFound:
                 reply.value(nil)
             case errSecUserCanceled:
@@ -110,17 +110,17 @@ final class SecureStorageModule: TernModule {
     }
 
     private static var defaultReason: String {
-        Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") as? String ?? "Confirm it's you."
+        Foundation.Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") as? String ?? "Confirm it's you."
     }
 
     /// domainState is the enrolled set's state after canEvaluatePolicy.
-    private static func domainState(_ ctx: LAContext) -> Data? {
+    private static func domainState(_ ctx: LAContext) -> Foundation.Data? {
         if #available(iOS 18.0, *) { return ctx.domainState.biometry.stateHash }
         return ctx.evaluatedPolicyDomainState
     }
 
     private func set(_ key: String, _ value: String, _ o: [String: Any], _ reply: TernReply) {
-        let data = Data(value.utf8)
+        let data = Foundation.Data(value.utf8)
         let biometrics = o["biometrics"] as? Bool ?? false
         let passcode = o["passcode"] as? Bool ?? false
         let (status, attrs) = attributes(key)
@@ -149,7 +149,7 @@ final class SecureStorageModule: TernModule {
             guard let access = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, passcode ? .userPresence : .biometryCurrentSet, &error)
             else {
-                return reply.fail("OperationError", error.map { ($0.takeRetainedValue() as Error).localizedDescription } ?? "no access control")
+                return reply.fail("OperationError", error.map { ($0.takeRetainedValue() as Swift.Error).localizedDescription } ?? "no access control")
             }
             add[kSecAttrAccessControl as String] = access
             add[kSecAttrLabel as String] = passcode ? Self.passcodeLabel : Self.biometricsLabel

@@ -1,3 +1,4 @@
+import Foundation
 import AuthenticationServices
 import UIKit
 
@@ -120,7 +121,7 @@ final class TernPasskeys: NSObject, ASAuthorizationControllerDelegate, ASAuthori
         }
     }
 
-    func authorizationController(controller c: ASAuthorizationController, didCompleteWithError error: Error) {
+    func authorizationController(controller c: ASAuthorizationController, didCompleteWithError error: Swift.Error) {
         guard c === controller, let id = pending else { return }
         pending = nil
         controller = nil
@@ -134,7 +135,7 @@ final class TernPasskeys: NSObject, ASAuthorizationControllerDelegate, ASAuthori
     // MARK: JSON
 
     /// failure is the DOMException a browser rejects with for err.
-    static func failure(_ err: Error) -> [String: Any] {
+    static func failure(_ err: Swift.Error) -> [String: Any] {
         let e = err as NSError
         let message = e.localizedDescription
         guard e.domain == ASAuthorizationError.errorDomain, let code = ASAuthorizationError.Code(rawValue: e.code) else {
@@ -165,18 +166,18 @@ final class TernPasskeys: NSObject, ASAuthorizationControllerDelegate, ASAuthori
 
     /// descriptors are the credential IDs of allowCredentials or
     /// excludeCredentials.
-    static func descriptors(_ v: Any?) -> [Data] {
+    static func descriptors(_ v: Any?) -> [Foundation.Data] {
         (v as? [[String: Any]] ?? []).compactMap { data($0["id"]) }
     }
 
-    static func data(_ v: Any?) -> Data? {
+    static func data(_ v: Any?) -> Foundation.Data? {
         guard var s = v as? String else { return nil }
         s = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         s += String(repeating: "=", count: (4 - s.count % 4) % 4)
-        return Data(base64Encoded: s)
+        return Foundation.Data(base64Encoded: s)
     }
 
-    static func b64url(_ d: Data) -> String {
+    static func b64url(_ d: Foundation.Data) -> String {
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }

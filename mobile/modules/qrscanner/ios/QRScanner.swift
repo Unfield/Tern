@@ -1,3 +1,4 @@
+import Foundation
 import AVFoundation
 import UIKit
 
@@ -26,7 +27,7 @@ final class QRScannerModule: TernModule {
 
     /// Why scan can't open the scanner, or nil when it can.
     static func unavailable() -> String? {
-        if Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil { return "notAllowed" }
+        if Foundation.Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil { return "notAllowed" }
         if AVCaptureDevice.default(for: .video) == nil { return "noCamera" }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .denied, .restricted: return "notAllowed"
@@ -38,7 +39,7 @@ final class QRScannerModule: TernModule {
         if scanner != nil { return reply.fail("InvalidStateError", "a QR scanner is already open") }
         // iOS ends an app that opens the camera without a usage
         // description (tern.json's mobile.permissions.camera: false).
-        guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
+        guard Foundation.Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
             return reply.fail("NotAllowedError", "the app doesn't use the camera: tern.json's mobile.permissions.camera is false")
         }
         guard AVCaptureDevice.default(for: .video) != nil else {
@@ -88,9 +89,9 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
     private var preview: AVCaptureVideoPreviewLayer?
     private let prompt: String
     private let cancel: String
-    private var done: ((Result<String?, Error>) -> Void)?
+    private var done: ((Swift.Result<String?, Swift.Error>) -> Void)?
 
-    init(prompt: String, cancel: String, done: @escaping (Result<String?, Error>) -> Void) {
+    init(prompt: String, cancel: String, done: @escaping (Swift.Result<String?, Swift.Error>) -> Void) {
         self.prompt = prompt
         self.cancel = cancel
         self.done = done
@@ -164,7 +165,7 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
 
         let close = UIButton(type: .system)
         close.translatesAutoresizingMaskIntoConstraints = false
-        close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)), for: .normal)
+        close.setImage(UIKit.UIImage(systemName: "xmark", withConfiguration: UIKit.UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)), for: .normal)
         close.tintColor = .white
         close.backgroundColor = UIColor.black.withAlphaComponent(0.45)
         close.layer.cornerRadius = 22
@@ -211,7 +212,7 @@ final class QRScannerController: UIViewController, AVCaptureMetadataOutputObject
     }
 
     /// Answers once, stops the camera and closes.
-    func finish(_ result: Result<String?, Error>) {
+    func finish(_ result: Swift.Result<String?, Swift.Error>) {
         guard let done else { return }
         self.done = nil
         queue.async { [session] in if session.isRunning { session.stopRunning() } }

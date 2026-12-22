@@ -2227,6 +2227,13 @@ public final class TernHost {
                 else missing = "nothing shows " + arg;
                 break;
             }
+            case "alert": {
+                // alert:Text taps the button Text of the alert shown,
+                // which closes it, as a finger does.
+                String miss = top == null ? "no screen" : top.layers.tapAlert(arg);
+                if (miss != null) missing = miss;
+                break;
+            }
             case "back":
                 back();
                 break;

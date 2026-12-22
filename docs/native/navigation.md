@@ -31,6 +31,27 @@ The app is a stack of screens: a `UINavigationController` on iOS, the host's own
 - `preloadData` fetches the data, and a navigation to the same path and query in the next 10 seconds uses it instead of asking again, as on the web. A finger down on a link preloads its page while the tap finishes, as a press does in a mobile browser; `data-tern-preload="off"` on the link or an ancestor stops it. A form action or `invalidateAll()` drops what was preloaded.
 - Going back with the back button or gesture runs `afterNavigate` (type `popstate`) but not `beforeNavigate`, so it can't be canceled.
 - `location.href = '/x'` and `location.assign` navigate with `goto`, `location.replace` with `replaceState`, and `location.reload()` is `invalidateAll()`.
+- `history` works on the app's stacks; see [The history global](#the-history-global).
+
+### The history global
+
+`history` is there natively too, for code written for the browser, such as a Back button in a page's own header. The app's history is the stack of the tab shown, then the sheets and full-screen pages presented over it, screen by screen:
+
+| Call | Native |
+|---|---|
+| `history.back()`, `history.go(-1)` | Pops the screen on top, as the back button does. On the first screen of a sheet or full-screen page it closes it. On a stack's first screen there is nothing to go back to, and it does nothing. |
+| `history.go(-n)` | Goes back n entries at once, closing what was presented over the screen it lands on. Further back than there is history, it does nothing, as in a browser. |
+| `history.go(0)`, `history.go()` | `invalidateAll()`, as a reload. |
+| `history.forward()`, `history.go(n)` with n > 0 | Nothing: an app has no forward. |
+| `history.pushState(state, '', url)` | Adds an entry to the screen on top without loading its page: `page.url` and `page.state` change (as with SvelteKit's shallow routing), and `history.back()` returns to the entry before, without a navigation. `url` is relative to the page and optional; another origin is ignored. |
+| `history.replaceState(state, '', url)` | Changes the entry the screen on top shows, the same way. |
+| `history.state` | The screen's state: what `pushState` or `replaceState` set, else `goto`'s `state` (`{}` without one). |
+| `history.length` | The entries there are to go back through, the one shown included. |
+| `history.scrollRestoration` | Kept, without effect: each screen keeps its own scroll position. |
+
+Going back with `history.back()` runs `beforeNavigate` (type `popstate`), which may cancel it, then `afterNavigate`, as the browser's Back does for the web router. Every way back, the back button and gesture too, fires `popstate` on `window` with the entry's state. The back button and gesture pop the whole screen, with the entries `pushState` added to it. A navigation that renders on a screen (`goto` with `replaceState`, a link to the same path with another query) drops that screen's added entries.
+
+The gallery's History page (`examples/ui/src/routes/history`) uses all of it: a button that pushes entries, a Go back button, and a sheet whose Cancel calls `history.back()`.
 
 ## Pages without a server
 
@@ -306,7 +327,9 @@ An `<input>` with `data-native-search` is the screen's search field in the navig
 | `search` event | The Search key, and clearing the field (its clear or Cancel button), as a browser's `<input type="search">` fires it. A `keydown` for Enter comes before it, so a form's handlers see it too. |
 | `focus`, `blur` | The field starts and ends editing. |
 
-One search field a screen: the first one counts. The field stays visible while the page scrolls. A screen with `data-native-navbar="hidden"` has no bar, so no search field either. A host test types into it with `search:Text`, and `search:Text\n` also presses Search (see [Host tests](development.md#host-tests)).
+One search field a screen: the first one counts. The field stays visible while the page scrolls.
+
+While the user searches, the navigation bar and its items stay in a sheet or a full-screen page, as in a people picker whose Cancel and Add stay tappable; on other screens the bar moves away and the field takes its place, as in Messages. `data-native-search-bar` on the input or on the element with `data-native-search` chooses either way: `"visible"` keeps the bar (`hidesNavigationBarDuringPresentation = false`), `"hidden"` moves it away. On Android the toolbar and its actions always stay above the field. A screen with `data-native-navbar="hidden"` has no bar, so no search field either. A host test types into it with `search:Text`, and `search:Text\n` also presses Search (see [Host tests](development.md#host-tests)).
 
 A chat list with the account on the leading side, a compose button on the trailing side and a search field:
 

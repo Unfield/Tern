@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -256,7 +257,7 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	// indeterminate progress bar moves (a CSS animation), and the app
 	// turned right to left tells the host.
 	n.selectTab(4)
-	n.tap("Right to left")
+	n.tapScrolling("Right to left")
 	n.settle()
 	save, cancel := n.labelled("שמירה"), n.labelled("ביטול")
 	vs := n.allViews()
@@ -348,6 +349,206 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	n.settle()
 	if n.top() != more {
 		t.Error("back from the linked QR page")
+	}
+
+	historyFlow(t, n, more)
+	groupsFlow(t, n, more)
+}
+
+// groupsFlow: a bottom dialog with a MultiCombobox, whose list opens in
+// the dialog's sheet as wide as the field; its close button closes the
+// dialog with the list open.
+func groupsFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Groups")
+	groups := n.top()
+	n.tap("New group")
+	sheet := n.layer("sheet")
+	field := 0
+	for _, v := range n.allViews() {
+		if v.Kind == "input" && v.Hint == "Add people" {
+			field = v.Node
+		}
+	}
+	if field == 0 {
+		t.Fatalf("no people field: %s", n.texts())
+	}
+	n.event(field, "focus", "")
+	n.event(field, "input", `{"value":"gr"}`)
+	list := n.layer("popover")
+	if list.P != sheet.Key {
+		t.Errorf("the list is in %q, the dialog's sheet is %q", list.P, sheet.Key)
+	}
+	// As wide as the field's box, and taps outside it go on (Type
+	// outside), as in a browser.
+	box := a.ScreenViews(groups)[a.Parent(fmt.Sprintf("e%d", field))]
+	if math.Abs(list.W-box.W) > 0.5 || list.Type != "outside" {
+		t.Errorf("list %v wide (type %q), its field %v", list.W, list.Type, box.W)
+	}
+	n.tap("Grace Hopper")
+	list = n.layer("popover")
+	// A press in the field keeps it open; one elsewhere closes it.
+	n.event(list.N, "outside", fmt.Sprintf(`{"at":%d}`, field))
+	n.layer("popover")
+	n.event(list.N, "outside", "{}")
+	n.noLayer("popover")
+	n.event(field, "input", `{"value":"a"}`)
+	n.layer("popover")
+	// The close button, with the list open, closes the dialog and the
+	// list: the tap reaches it.
+	n.event(n.labelled("Close"), "click", "")
+	n.noLayer("sheet")
+	n.noLayer("popover")
+	// Create in the footer is the form's submit button (form="new-group")
+	// though it sits outside the form: it submits the form, with the
+	// group's name from the body.
+	n.tap("New group")
+	n.layer("sheet")
+	name := 0
+	for _, v := range n.allViews() {
+		if v.Kind == "input" && v.Label == "Group name" {
+			name = v.Node
+		}
+	}
+	if name == 0 {
+		t.Fatalf("no name field: %s", n.texts())
+	}
+	n.event(name, "input", `{"value":"Rust"}`)
+	n.tap("Create")
+	n.noLayer("sheet")
+	if !strings.Contains(n.texts(), "Made Rust with 1 person") {
+		t.Errorf("the footer's submit button didn't submit the form: %s", n.texts())
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
+}
+
+// historyFlow checks the history global natively: pushState adds entries
+// to the screen that back() returns through without loading, back() pops
+// the screen and closes a sheet from its first screen; a sheet keeps its
+// bar while its search field is edited; and an alert's async onconfirm
+// runs after the alert closed, so that it can navigate.
+func historyFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("History")
+	hist := n.top()
+	n.shows("Entry: none")
+	n.tap("Push an entry")
+	n.shows("Entry: 1")
+	if u := a.ScreenURL(hist); !strings.HasSuffix(u, "/history?entry=1") {
+		t.Errorf("after pushState the screen's URL is %q", u)
+	}
+	n.tap("Push an entry")
+	n.shows("Entry: 2")
+	n.shows("history.length is 4") // More, then History and its two entries
+	n.tap("Go back")
+	n.shows("Entry: 1")
+	if n.top() != hist {
+		t.Fatal("back() through a pushed entry popped the screen")
+	}
+	n.tap("Go back")
+	n.shows("Entry: none")
+	n.tap("Go back")
+	if n.top() != more {
+		t.Fatalf("back() from the history page: top %d, want %d", n.top(), more)
+	}
+
+	// A sheet: its search field keeps the bar, and Cancel, which calls
+	// history.back(), closes it.
+	n.tapScrolling("History")
+	hist = n.top()
+	n.tap("Add people in a sheet")
+	sheet := n.top()
+	if sheet == hist || a.ScreenTab(sheet) == a.ScreenTab(hist) {
+		t.Fatalf("the sheet's screen %d is in stack %d, the page's %d", sheet, a.ScreenTab(sheet), a.ScreenTab(hist))
+	}
+	n.shows("Grace Hopper")
+	keeps := false
+	for _, batch := range n.log {
+		var ps []mobile.Patch
+		_ = json.Unmarshal([]byte(batch), &ps)
+		for _, p := range ps {
+			if p.Op == "search" && p.S == sheet && p.N != 0 {
+				keeps = p.Key == "bar"
+			}
+		}
+	}
+	if !keeps {
+		t.Error("the sheet's search field moves its bar away")
+	}
+	bar := func(label string) int {
+		t.Helper()
+		for _, it := range a.ScreenBar(n.top()) {
+			if it.Text == label {
+				return it.Node
+			}
+		}
+		t.Fatalf("no bar item %q: %+v", label, a.ScreenBar(n.top()))
+		return 0
+	}
+	n.event(bar("Add"), "click", "")
+	n.shows("Added nobody")
+	n.event(bar("Cancel"), "click", "")
+	if n.top() != hist {
+		t.Fatalf("Cancel (history.back()) in the sheet: top %d, want %d", n.top(), hist)
+	}
+
+	// An alert whose onconfirm opens a sheet at once: the alert is gone
+	// with the tap, and the sheet opens.
+	tapAlert := func(label string) {
+		t.Helper()
+		var al struct {
+			Actions []struct {
+				S string `json:"s"`
+				N int    `json:"n"`
+			} `json:"actions"`
+		}
+		if err := json.Unmarshal([]byte(n.layer("alert").Arg), &al); err != nil {
+			t.Fatal(err)
+		}
+		for _, act := range al.Actions {
+			if act.S == label {
+				// The host closed the alert with the tap; it must not
+				// come back while onconfirm runs.
+				from := len(n.log)
+				n.rec(n.bridge.Event(act.N, "click", ""))
+				n.settle()
+				for _, batch := range n.log[from:] {
+					var ps []mobile.Patch
+					_ = json.Unmarshal([]byte(batch), &ps)
+					for _, p := range ps {
+						if p.Op == "layer" && p.Title == "alert" {
+							t.Fatalf("the alert showed again after a tap on %s: %+v", label, p)
+						}
+					}
+				}
+				return
+			}
+		}
+		t.Fatalf("no %s in the alert: %+v", label, al)
+	}
+	n.tap("Add people after asking")
+	tapAlert("Add people")
+	if top := n.top(); top == hist || a.ScreenTab(top) == a.ScreenTab(hist) {
+		t.Fatalf("onconfirm's goto didn't present the sheet: top %d", top)
+	}
+	n.shows("Grace Hopper")
+	n.event(bar("Cancel"), "click", "")
+	if n.top() != hist {
+		t.Fatalf("back from the alert's sheet: top %d", n.top())
+	}
+	n.noLayer("alert")
+
+	// An alert whose onconfirm waits, then goes back.
+	n.tap("Leave this page")
+	tapAlert("Leave")
+	// onconfirm waits 400 ms, as long as settle waits for quiet.
+	for i := 0; i < 10 && n.top() != more; i++ {
+		time.Sleep(200 * time.Millisecond)
+		n.settle()
+	}
+	if n.top() != more {
+		t.Fatalf("onconfirm's history.back(): top %d, want %d", n.top(), more)
 	}
 }
 

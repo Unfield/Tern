@@ -499,7 +499,7 @@ Every `.xcframework` is linked into the app. The build looks at its `Info.plist`
 - a static library whose headers have no `module.modulemap`, or a framework with neither `Modules/module.modulemap` nor a Swift module: Swift can't import it;
 - a bare `.dylib` (Xcode embeds dynamic libraries only as frameworks).
 
-A framework whose binary is a dynamic library is embedded in the app (its `Frameworks` folder) and signed with it; a static one is only linked. The Swift files listed with a framework, such as the bindings a generator like UniFFI writes beside the library, are compiled with the glue, so the glue calls their functions directly. Two libraries with the same framework name are an error.
+A framework whose binary is a dynamic library is embedded in the app (its `Frameworks` folder) and signed with it; a static one is only linked. The Swift files listed with a framework, such as the bindings a generator like UniFFI writes beside the library, are compiled with the glue, so the glue calls their functions directly. They share one Swift module with the glue and Tern's own Swift, which names Apple's types with their module (`os.Logger`, `Foundation.Data`), so bindings may declare names such as `Logger` or `Data` themselves; the glue then has to write `Foundation.Data` for Apple's too. Two libraries with the same framework name are an error.
 
 ### Android
 

@@ -1,3 +1,4 @@
+import Foundation
 import Ternnative
 import UIKit
 import UserNotifications
@@ -141,10 +142,10 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
         if let url = args["url"] as? String, !url.isEmpty { tern["url"] = url }
         if let data = args["data"] as? String, !data.isEmpty { tern["dataJSON"] = data }
         c.userInfo = ["tern": tern]
-        let ident = tag.isEmpty ? "tern.\(UUID().uuidString)" : Self.identifier(tag: tag)
+        let ident = tag.isEmpty ? "tern.\(Foundation.UUID().uuidString)" : Self.identifier(tag: tag)
         var trigger: UNNotificationTrigger?
         if let at = args["at"] as? Double {
-            let date = Date(timeIntervalSince1970: at / 1000)
+            let date = Foundation.Date(timeIntervalSince1970: at / 1000)
             if date.timeIntervalSinceNow > 1 {
                 let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
                 trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
@@ -202,7 +203,7 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
 
     /// The APNs environment (tern.json's mobile.push), or nil without push.
     private var environment: String? {
-        Bundle.main.object(forInfoDictionaryKey: "TernPushEnvironment") as? String
+        Foundation.Bundle.main.object(forInfoDictionaryKey: "TernPushEnvironment") as? String
     }
 
     private func endpoint(_ token: String) -> String {
@@ -251,7 +252,7 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
 
     /// registered is APNs' token (the app delegate's
     /// didRegisterForRemoteNotificationsWithDeviceToken).
-    public func registered(_ deviceToken: Data) {
+    public func registered(_ deviceToken: Foundation.Data) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         let old = subscription()
         let e = endpoint(token)
@@ -266,7 +267,7 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
     }
 
     /// failed is the app delegate's didFailToRegisterForRemoteNotificationsWithError.
-    public func failed(_ error: Error) {
+    public func failed(_ error: Swift.Error) {
         finish(["error": "AbortError", "message": error.localizedDescription])
     }
 
@@ -336,7 +337,7 @@ public final class TernNotifications: NSObject, UNUserNotificationCenterDelegate
             return out
         case let a as [Any]: return a.map(plain)
         case is String, is NSNumber, is NSNull: return v
-        case let d as Date: return d.timeIntervalSince1970 * 1000
+        case let d as Foundation.Date: return d.timeIntervalSince1970 * 1000
         default: return String(describing: v)
         }
     }

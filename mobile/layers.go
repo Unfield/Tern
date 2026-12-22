@@ -34,7 +34,10 @@ import (
 //	         the screen's visible area, W by H): next to its anchor, or
 //	         where its position: fixed puts it. Type is "dismiss" when a
 //	         tap outside it closes it, "pass" when it takes no taps itself
-//	         (pointer-events: none, a tooltip)
+//	         (pointer-events: none, a tooltip), "outside" when a tap
+//	         outside it goes on to what it lands on and the host tells
+//	         the popover with the event outside (a combobox's list, which
+//	         closes on a press elsewhere as in a browser)
 //	fixed    an element with position: fixed (a toaster), as a popover
 //	         that stays open: it stays on screen while the page scrolls
 //
@@ -443,7 +446,12 @@ func (vs *views) layerPatch(n *html.Node, pl placed, found map[*html.Node]placed
 			// Its anchor is in a sheet: it shows there.
 			p.P = layerKey(a.ids[in])
 		}
-		if r, _ := attr(n, "role"); r != "tooltip" {
+		if r, _ := attr(n, "role"); r == "listbox" {
+			// A field's list: a tap outside it reaches what is there,
+			// such as a dialog's close button, and is a press outside
+			// the list, which the field's own code closes it on.
+			p.Type = "outside"
+		} else if r != "tooltip" {
 			p.Type = "dismiss"
 			if a.keptOpen[id] {
 				// A tap outside didn't close it: later taps go to what
@@ -643,6 +651,26 @@ func (vs *views) dropLayer(id int) {
 	vs.forget(l.root)
 	delete(vs.shown, layerKey(id))
 	delete(vs.layers, id)
+}
+
+// dropAlertOf forgets the alert that has a button for node id, which
+// the host closed as the button was tapped.
+func (vs *views) dropAlertOf(id int) {
+	for n, l := range vs.layers {
+		if l.p.Title != "alert" {
+			continue
+		}
+		var al layerAlert
+		if json.Unmarshal([]byte(l.p.Arg), &al) != nil {
+			continue
+		}
+		for _, act := range al.Actions {
+			if act.N == id {
+				vs.dropLayer(n)
+				return
+			}
+		}
+	}
 }
 
 func sameLayer(a, b Patch) bool {

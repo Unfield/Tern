@@ -50,7 +50,7 @@ enum TernBiometrics {
     /// without NSFaceIDUsageDescription (tern.json's
     /// mobile.permissions.biometrics: false leaves it out).
     static func described(_ ctx: LAContext) -> Bool {
-        ctx.biometryType != .faceID || Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil
+        ctx.biometryType != .faceID || Foundation.Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil
     }
 
     static func availability() -> [String: Any] {
@@ -111,7 +111,7 @@ enum TernBiometrics {
     }
 
     /// name names a LocalAuthentication error as package biometrics does.
-    static func name(_ error: Error?) -> (String, String) {
+    static func name(_ error: Swift.Error?) -> (String, String) {
         guard let error = error as NSError? else { return ("OperationError", "authentication failed") }
         let message = error.localizedDescription
         guard error.domain == LAErrorDomain else { return ("OperationError", message) }

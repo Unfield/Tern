@@ -1,3 +1,4 @@
+import Foundation
 import UIKit
 
 // The top layer (mobile's layers.go): modal dialogs as sheets or alerts,
@@ -11,6 +12,8 @@ final class TernLayerBox: UIView, TernView {
     var pass = false
     /// A tap outside it closes it.
     var dismissOutside = false
+    /// A tap outside it goes on below, and it hears of it (a field's list).
+    var passOutside = false
     /// VoiceOver's escape (a two-finger scrub) closes it as a tap outside does.
     var onEscape: ((TernLayerBox) -> Void)?
 
@@ -32,13 +35,28 @@ final class TernLayerBox: UIView, TernView {
 }
 
 /// The popovers above a screen or a sheet. Taps outside a popover that
-/// closes on them close it; other taps go to what is below.
+/// closes on them close it; other taps go to what is below. A tap
+/// outside a field's list goes below too, and the list hears of it.
 final class TernOverlay: UIView {
     var onOutside: ((TernLayerBox) -> Void)?
+    /// A tap outside a field's list: the list, and the element under the
+    /// finger (0: none).
+    var onPassOutside: ((TernLayerBox, Int) -> Void)?
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         for s in subviews.reversed() {
             if let v = s.hitTest(convert(point, to: s), with: event) { return v }
+        }
+        if event?.type == .touches, !pendingPass {
+            let lists = subviews.compactMap { $0 as? TernLayerBox }.filter { $0.passOutside }
+            if !lists.isEmpty {
+                pendingPass = true
+                let at = elementBelow(point, with: event)
+                DispatchQueue.main.async { [weak self] in
+                    self?.pendingPass = false
+                    for l in lists { self?.onPassOutside?(l, at) }
+                }
+            }
         }
         // Outside every popover: the top one that closes on it does, and
         // the tap ends there, as a press outside a menu does.
@@ -55,6 +73,23 @@ final class TernOverlay: UIView {
         return nil
     }
     private var pendingOutside = false
+    private var pendingPass = false
+
+    /// The element under point in the views below the overlay, which the
+    /// tap goes on to: a press there that is in the list's field doesn't
+    /// close the list, as in a browser.
+    private func elementBelow(_ point: CGPoint, with event: UIEvent?) -> Int {
+        guard let parent = superview, let mine = parent.subviews.firstIndex(of: self) else { return 0 }
+        for s in parent.subviews[..<mine].reversed() where !s.isHidden && s.alpha > 0.01 {
+            guard var v = s.hitTest(convert(point, to: s), with: event) else { continue }
+            while true {
+                if let t = v as? TernView, t.node != 0 { return t.node }
+                guard let up = v.superview else { return 0 }
+                v = up
+            }
+        }
+        return 0
+    }
 }
 
 /// A modal dialog as a sheet: its views scroll in it.
@@ -111,11 +146,18 @@ final class TernSheetController: UIViewController, UIAdaptivePresentationControl
 extension TernScreen {
     /// The overlay that holds popovers in parent ("" is the screen).
     private func overlay(in parent: String) -> TernOverlay {
-        if !parent.isEmpty, let sheet = sheets[parent] { return sheet.overlay }
+        if !parent.isEmpty, let sheet = sheets[parent] {
+            // A sheet's popovers close on a tap outside them as the
+            // screen's do. (Without this, such a tap went nowhere.)
+            sheet.overlay.onOutside = { [weak self] box in self?.host?.send(box.node, "dismiss") }
+            sheet.overlay.onPassOutside = { [weak self] box, at in _ = self?.host?.send(box.node, "outside", ["at": at]) }
+            return sheet.overlay
+        }
         if let o = screenOverlay { return o }
         let o = TernOverlay(frame: visibleArea)
         o.autoresizingMask = []
         o.onOutside = { [weak self] box in self?.host?.send(box.node, "dismiss") }
+        o.onPassOutside = { [weak self] box, at in _ = self?.host?.send(box.node, "outside", ["at": at]) }
         view.addSubview(o)
         screenOverlay = o
         return o
@@ -140,18 +182,23 @@ extension TernScreen {
             guard alerts[key] == nil, let host else { return }
             struct Action: Decodable { let s: String; let n: Int; let role: String?; let off: Bool? }
             struct Alert: Decodable { let title: String?; let message: String?; let actions: [Action] }
-            guard let data = p.arg?.data(using: .utf8), let spec = try? JSONDecoder().decode(Alert.self, from: data) else { return }
+            guard let data = p.arg?.data(using: .utf8), let spec = try? Foundation.JSONDecoder().decode(Alert.self, from: data) else { return }
             let ac = UIAlertController(title: spec.title, message: spec.message, preferredStyle: .alert)
+            var taps: [String: () -> Void] = [:]
             for a in spec.actions {
                 let style: UIAlertAction.Style = a.role == "cancel" ? .cancel : a.role == "destructive" ? .destructive : .default
-                let act = UIAlertAction(title: a.s, style: style) { [weak self, weak host] _ in
+                let tap = { [weak self, weak host] in
                     self?.alerts[key] = nil
+                    self?.alertTaps[key] = nil
                     host?.send(a.n, "click")
                 }
+                let act = UIAlertAction(title: a.s, style: style) { _ in tap() }
                 act.isEnabled = a.off != true
                 ac.addAction(act)
+                if a.off != true { taps[a.s] = tap }
             }
             alerts[key] = ac
+            alertTaps[key] = taps
             presenter().present(ac, animated: true)
         case "sheet":
             if let sheet = sheets[key] {
@@ -188,6 +235,7 @@ extension TernScreen {
             box.node = node
             box.pass = p.type == "pass"
             box.dismissOutside = p.type == "dismiss"
+            box.passOutside = p.type == "outside"
             box.onEscape = { [weak self] b in self?.host?.send(b.node, "dismiss") }
             let parent = p.p ?? ""
             let o = overlay(in: parent)
@@ -217,8 +265,22 @@ extension TernScreen {
         }
     }
 
+    /// tapAlert taps the button titled text of an alert the screen shows,
+    /// for a script: the alert closes and the button's element gets the
+    /// click. It returns what is missing, or nil.
+    func tapAlert(_ text: String) -> String? {
+        for (key, ac) in alerts {
+            guard let tap = alertTaps[key]?[text] else { continue }
+            Self.dismiss(ac)
+            tap()
+            return nil
+        }
+        return alerts.isEmpty ? "no alert" : "no enabled button \(text) in the alert"
+    }
+
     func unlayer(_ p: Patch) {
         guard let key = p.k else { return }
+        alertTaps[key] = nil
         if let ac = alerts.removeValue(forKey: key) {
             Self.dismiss(ac)
             return
@@ -238,6 +300,7 @@ extension TernScreen {
             alerts[key] = nil
             Self.dismiss(ac)
         }
+        alertTaps = [:]
         for key in Array(sheets.keys) {
             sheets[key]?.closing = true
             if let sheet = sheets[key] { Self.dismiss(sheet) }

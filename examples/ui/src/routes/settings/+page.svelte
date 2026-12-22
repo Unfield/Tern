@@ -10,6 +10,7 @@
 	let previews = $state(true);
 	let name = $state('Ada Lovelace');
 	let email = $state('');
+	let status = $state('');
 	let signedOut = $state(false);
 	const device = deviceInfo();
 
@@ -60,6 +61,7 @@
 	<ListGroup header="Profile" footer="Shown to the people you chat with.">
 		<ListRow label="Name" bind:text={name} placeholder="Your name" autocomplete="name" />
 		<ListRow label="Email" bind:text={email} type="email" inputmode="email" placeholder="you@example.com" autocomplete="email" />
+		<ListRow label="Status" bind:text={status} />
 	</ListGroup>
 
 	<ListGroup header="About this device">

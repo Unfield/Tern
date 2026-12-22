@@ -42,6 +42,8 @@ final class Layers {
     /** A layer's views: its element at its top left. */
     static final class Box extends AbsLayout {
         boolean dismissOutside;
+        /** A touch outside it goes on below, and it hears of it (a field's list). */
+        boolean passOutside;
 
         Box(android.content.Context c) {
             super(c);
@@ -60,6 +62,14 @@ final class Layers {
             if (ev.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
             for (int i = getChildCount() - 1; i >= 0; i--) {
                 View c = getChildAt(i);
+                if (c instanceof Box && ((Box) c).passOutside) {
+                    final int node = ((Box) c).node;
+                    final int at = elementBelow(ev.getRawX(), ev.getRawY());
+                    post(() -> screen.host.send(node, "outside", "{\"at\":" + at + "}"));
+                }
+            }
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                View c = getChildAt(i);
                 if (c instanceof Box && ((Box) c).dismissOutside) {
                     final int node = ((Box) c).node;
                     post(() -> screen.send(node, "dismiss"));
@@ -68,6 +78,36 @@ final class Layers {
             }
             return false;
         }
+    }
+
+    /** elementBelow is the node of the element under the screen point
+     * (x, y) in the views below the overlay, which a touch goes on to; 0
+     * for none. A press in a list's own field doesn't close the list. */
+    private int elementBelow(float x, float y) {
+        if (overlay == null || !(overlay.getParent() instanceof ViewGroup)) return 0;
+        ViewGroup parent = (ViewGroup) overlay.getParent();
+        for (int i = parent.indexOfChild(overlay) - 1; i >= 0; i--) {
+            int n = deepest(parent.getChildAt(i), x, y);
+            if (n != 0) return n;
+        }
+        return 0;
+    }
+
+    /** deepest is the node of the innermost element view of v under the
+     * screen point (x, y), or 0. */
+    private static int deepest(View v, float x, float y) {
+        if (v.getVisibility() != View.VISIBLE) return 0;
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        if (x < at[0] || y < at[1] || x >= at[0] + v.getWidth() || y >= at[1] + v.getHeight()) return 0;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                int n = deepest(g.getChildAt(i), x, y);
+                if (n != 0) return n;
+            }
+        }
+        return v instanceof TernView ? ((TernView) v).node() : 0;
     }
 
     /** A sheet: a dialog at the bottom whose views scroll. */
@@ -169,6 +209,7 @@ final class Layers {
                 b.key = key;
                 b.node = p.n;
                 b.dismissOutside = "dismiss".equals(p.type);
+                b.passOutside = "outside".equals(p.type);
                 b.noHit = "pass".equals(p.type);
                 Frames.set(b, p.dx, p.dy, p.w, p.h, screen.d);
                 if (b.getParent() == null) {
@@ -218,6 +259,24 @@ final class Layers {
         if (v.getParent() instanceof AbsLayout) ((AbsLayout) v.getParent()).remove(v);
         else if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         screen.views.remove(key);
+    }
+
+    /** tapAlert taps the button titled text of an alert the screen
+     * shows, for a script: the alert closes and the button's element gets
+     * the click. It returns what is missing, or null. */
+    String tapAlert(String text) {
+        if (alerts.isEmpty()) return "no alert";
+        for (AlertDialog a : new ArrayList<>(alerts.values())) {
+            if (!a.isShowing()) continue;
+            for (int which : new int[] {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+                android.widget.Button b = a.getButton(which);
+                if (b != null && b.isEnabled() && b.getVisibility() == View.VISIBLE && text.equalsIgnoreCase(b.getText().toString())) {
+                    b.performClick();
+                    return null;
+                }
+            }
+        }
+        return "no enabled button " + text + " in the alert";
     }
 
     /** windows returns the root views of the sheets and alerts shown,

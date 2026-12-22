@@ -1,3 +1,4 @@
+import Foundation
 import CoreLocation
 import Network
 import PhotosUI
@@ -105,14 +106,14 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     /// start tells Go what navigator and matchMedia report, before Start,
     /// and watches the network.
     func start() {
-        TernnativeSetLanguages(Locale.preferredLanguages.joined(separator: ","))
+        TernnativeSetLanguages(Foundation.Locale.preferredLanguages.joined(separator: ","))
         // Intl's default locale: the region format the user chose. Locale.current
         // takes its language from the app's localizations, so an app with only
         // English would format as en_DE; AppleLocale is the setting itself.
-        TernnativeSetLocale(UserDefaults.standard.string(forKey: "AppleLocale") ?? Locale.current.identifier)
+        TernnativeSetLocale(UserDefaults.standard.string(forKey: "AppleLocale") ?? Foundation.Locale.current.identifier)
         TernnativeSetPasskeys(true)
         let (platform, model, system, version) = TernDevice.device()
-        let info = Bundle.main.infoDictionary
+        let info = Foundation.Bundle.main.infoDictionary
         TernnativeSetDevice(platform, model, system, version,
                             info?["CFBundleShortVersionString"] as? String ?? "", info?["CFBundleVersion"] as? String ?? "")
         network.pathUpdateHandler = { [weak self] path in
@@ -163,7 +164,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
 
     /// handle does what a device patch asks.
     func handle(_ id: Int, _ api: String, _ arg: String) {
-        let args = (try? JSONSerialization.jsonObject(with: Data(arg.utf8))) as? [String: Any] ?? [:]
+        let args = (try? JSONSerialization.jsonObject(with: Foundation.Data(arg.utf8))) as? [String: Any] ?? [:]
         if host?.verbose == true { host?.log("device \(api) #\(id) \(arg)") }
         switch api {
         case "geo.get": locate(id, high: args["high"] as? Bool ?? false, maxAge: args["maxAge"] as? Double ?? 0, watch: false)
@@ -209,7 +210,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         if tag.isEmpty {
             d.removeObject(forKey: "AppleLanguages")
         } else {
-            let phone = d.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Locale.preferredLanguages
+            let phone = d.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Foundation.Locale.preferredLanguages
             d.set([tag] + phone.filter { $0.caseInsensitiveCompare(tag) != .orderedSame }, forKey: "AppleLanguages")
         }
         answer(id, ["value": NSNull()])
@@ -242,7 +243,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     private var watches: [Int: Bool] = [:]
 
     private func locate(_ id: Int, high: Bool, maxAge: Double, watch: Bool) {
-        guard Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil else {
+        guard Foundation.Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil else {
             // tern.json's mobile.permissions.location is false.
             return fail(id, "GeolocationPositionError", "The app doesn't use the location (tern.json: mobile.permissions.location)", code: 1)
         }
@@ -311,7 +312,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         updateLocation()
     }
 
-    public func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+    public func locationManager(_ m: CLLocationManager, didFailWithError error: Swift.Error) {
         let code = (error as? CLError)?.code
         if code == .locationUnknown { return }  // it keeps trying
         if code == .denied { return denied() }
@@ -381,10 +382,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         let text = args["text"] as? String ?? ""
         var items: [Any] = []
         if !text.isEmpty { items.append(text) } else if !title.isEmpty { items.append(title) }
-        if let s = args["url"] as? String, !s.isEmpty, let u = URL(string: s) { items.append(u) }
+        if let s = args["url"] as? String, !s.isEmpty, let u = Foundation.URL(string: s) { items.append(u) }
         // Files: Go wrote each under its own name (navigator.share's files).
         for f in args["files"] as? [[String: Any]] ?? [] {
-            if let path = f["path"] as? String, !path.isEmpty { items.append(URL(fileURLWithPath: path)) }
+            if let path = f["path"] as? String, !path.isEmpty { items.append(Foundation.URL(fileURLWithPath: path)) }
         }
         guard let top = presenter(), !items.isEmpty else { return fail(id, "AbortError", "Nothing to share") }
         if !title.isEmpty { items[0] = Subject(title, items[0]) }
@@ -420,9 +421,9 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
 
     /// Quick Look's data source: the one file, until the preview closes.
     private final class Preview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
-        let url: URL
+        let url: Foundation.URL
         let done: () -> Void
-        init(_ url: URL, done: @escaping () -> Void) {
+        init(_ url: Foundation.URL, done: @escaping () -> Void) {
             self.url = url
             self.done = done
         }
@@ -441,7 +442,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             return fail(id, "NotFoundError", "No such file")
         }
         guard let top = presenter() else { return fail(id, "InvalidStateError", "Nothing to show it on") }
-        let url = URL(fileURLWithPath: path)
+        let url = Foundation.URL(fileURLWithPath: path)
         let g = generation
         #if targetEnvironment(macCatalyst)
         // Mac Catalyst has no canPreview: Quick Look shows what it can.
@@ -485,7 +486,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
 
     private var pendingPick: Int?
 
-    private var filesDir: URL {
+    private var filesDir: Foundation.URL {
         TernMac.directory(.cachesDirectory)!.appendingPathComponent("tern-files")
     }
 
@@ -514,7 +515,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String], anchor: [Int] = []) {
         // The menu's texts come from Tern's i18n (tern.native.file.*); else UIKit's own.
         let label = { (key: String, english: String) -> String in
-            labels[key] ?? Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
+            labels[key] ?? Foundation.Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
         }
         guard let top = presenter() else { return answer(id, ["value": []]) }
         let ts = types(accept)
@@ -540,20 +541,20 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             let gen = generation
             // In the presenting controller's view: a menu needs one.
             let b = MenuSource(frame: src.convert(src.bounds, to: top.view))
-            var acts: [UIAction] = [UIAction(title: label("library", "Photo Library"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self, weak top, weak b] _ in
+            var acts: [UIAction] = [UIAction(title: label("library", "Photo Library"), image: UIKit.UIImage(systemName: "photo.on.rectangle")) { [weak self, weak top, weak b] _ in
                 b?.picked = true
                 guard let self, let top else { return }
                 self.presentPhotos(top, images: images, videos: videos, multiple: multiple)
             }]
             if !camera.isEmpty {
                 let title = camera.contains(UTType.movie.identifier) ? label("cameraVideo", "Take Photo or Video") : label("camera", "Take Photo")
-                acts.append(UIAction(title: title, image: UIImage(systemName: "camera")) { [weak self, weak top, weak b] _ in
+                acts.append(UIAction(title: title, image: UIKit.UIImage(systemName: "camera")) { [weak self, weak top, weak b] _ in
                     b?.picked = true
                     guard let self, let top else { return }
                     self.presentCamera(top, types: camera, front: capture == "user")
                 })
             }
-            acts.append(UIAction(title: label("files", "Choose File"), image: UIImage(systemName: "folder")) { [weak self, weak top, weak b] _ in
+            acts.append(UIAction(title: label("files", "Choose File"), image: UIKit.UIImage(systemName: "folder")) { [weak self, weak top, weak b] _ in
                 b?.picked = true
                 guard let self, let top else { return }
                 self.presentDocuments(top, ts, multiple: multiple)
@@ -614,13 +615,13 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     /// without NSCameraUsageDescription (presenting it would crash).
     private func cameraTypes(images: Bool, videos: Bool) -> [String] {
         guard UIImagePickerController.isSourceTypeAvailable(.camera),
-              Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil
+              Foundation.Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil
         else { return [] }
         let available = UIImagePickerController.availableMediaTypes(for: .camera) ?? []
         var out: [String] = []
         if images, available.contains(UTType.image.identifier) { out.append(UTType.image.identifier) }
         if videos, available.contains(UTType.movie.identifier),
-           Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil
+           Foundation.Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil
         {
             out.append(UTType.movie.identifier)
         }
@@ -655,8 +656,8 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     }
 
     /// keep copies a picked file into the app's files and describes it.
-    private func keep(_ from: URL, name: String) -> [String: Any]? {
-        let dir = filesDir.appendingPathComponent(UUID().uuidString)
+    private func keep(_ from: Foundation.URL, name: String) -> [String: Any]? {
+        let dir = filesDir.appendingPathComponent(Foundation.UUID().uuidString)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let to = dir.appendingPathComponent(name.isEmpty ? from.lastPathComponent : name)
@@ -668,10 +669,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         }
     }
 
-    private func describe(_ u: URL) -> [String: Any] {
+    private func describe(_ u: Foundation.URL) -> [String: Any] {
         let attrs = try? FileManager.default.attributesOfItem(atPath: u.path)
         let size = (attrs?[.size] as? NSNumber)?.intValue ?? 0
-        let modified = (attrs?[.modificationDate] as? Date) ?? Date()
+        let modified = (attrs?[.modificationDate] as? Foundation.Date) ?? Foundation.Date()
         let mime = UTType(filenameExtension: u.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return ["path": u.path, "name": u.lastPathComponent, "type": mime, "size": size,
                 "lastModified": (modified.timeIntervalSince1970 * 1000).rounded()]
@@ -721,14 +722,14 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
     public func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         picker.dismiss(animated: true)
         let g = generation
-        let stamp = Int(Date().timeIntervalSince1970)
-        if let movie = info[.mediaURL] as? URL {
+        let stamp = Int(Foundation.Date().timeIntervalSince1970)
+        if let movie = info[.mediaURL] as? Foundation.URL {
             return finishPick([keep(movie, name: "VID_\(stamp).mov")].compactMap { $0 }, generation: g)
         }
-        guard let image = info[.originalImage] as? UIImage else { return finishPick([], generation: g) }
+        guard let image = info[.originalImage] as? UIKit.UIImage else { return finishPick([], generation: g) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
-            let dir = self.filesDir.appendingPathComponent(UUID().uuidString)
+            let dir = self.filesDir.appendingPathComponent(Foundation.UUID().uuidString)
             let to = dir.appendingPathComponent("IMG_\(stamp).jpg")
             var files: [[String: Any]] = []
             if let data = image.jpegData(compressionQuality: 0.9),
@@ -746,7 +747,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         finishPick([], generation: generation)
     }
 
-    public func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    public func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [Foundation.URL]) {
         finishPick(urls.compactMap { keep($0, name: $0.lastPathComponent) }, generation: generation)
     }
 

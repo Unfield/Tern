@@ -25,7 +25,7 @@ enum TernCategories {
             ]
             return fields.joined(separator: "\u{1f}")
         }.joined(separator: "\u{1e}")
-        let sum = SHA256.hash(data: Data(canon.utf8))
+        let sum = SHA256.hash(data: Foundation.Data(canon.utf8))
         return "tern." + sum.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 

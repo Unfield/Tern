@@ -4,6 +4,12 @@ name: BenchDriver
 options:
   deploymentTarget:
     iOS: "17.0"
+# Xcode 27.2's build service crashes in the explicit-module dependency
+# scan: off until Xcode fixes it.
+settings:
+  base:
+    SWIFT_ENABLE_EXPLICIT_MODULES: NO
+    CLANG_ENABLE_EXPLICIT_MODULES: NO
 targets:
   BenchDriver:
     type: application

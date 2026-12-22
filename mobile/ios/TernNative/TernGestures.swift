@@ -59,7 +59,7 @@ struct GestureAction: Equatable {
         return (title, items)
     }
 
-    var image: UIImage? { icon.isEmpty ? nil : UIImage(systemName: icon) }
+    var image: UIKit.UIImage? { icon.isEmpty ? nil : UIKit.UIImage(systemName: icon) }
 
     var background: UIColor {
         if let c = color { return UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3]) }

@@ -149,6 +149,29 @@ func TestGenerate(t *testing.T) {
 	}
 }
 
+// TestNoExplicitModules: every project tern native generates (the app,
+// the dev host, and with them each target) builds without explicit
+// modules, whose dependency scan crashes Xcode 27.2's build service.
+func TestNoExplicitModules(t *testing.T) {
+	for _, dev := range []bool{false, true} {
+		p := testProject(t, dev)
+		if err := p.Generate(); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(p.Dir, "project.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Project-wide settings, before the targets: every target's.
+		head, _, _ := strings.Cut(string(raw), "targets:")
+		for _, want := range []string{"\nsettings:\n  base:\n", "    SWIFT_ENABLE_EXPLICIT_MODULES: NO\n", "    CLANG_ENABLE_EXPLICIT_MODULES: NO\n"} {
+			if !strings.Contains(head, want) {
+				t.Errorf("dev %v: the project's settings lack %q:\n%s", dev, want, head)
+			}
+		}
+	}
+}
+
 func TestConfig(t *testing.T) {
 	dir := t.TempDir()
 	c, err := LoadConfig(dir)

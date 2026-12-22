@@ -233,11 +233,14 @@
 		align-items: center;
 		padding: 0.5rem 0;
 	}
+	/* The field fills the row's height, over the row's padding, so that a
+	   tap anywhere beside the label lands in it, empty or not. */
 	.field {
 		flex: 1.4;
+		align-self: stretch;
 		min-width: 0;
-		margin: 0;
-		padding: 0.25rem 0;
+		margin: -0.5rem 0;
+		padding: 0.75rem 0;
 		border: 0;
 		background: transparent;
 		color: var(--tern-fg);

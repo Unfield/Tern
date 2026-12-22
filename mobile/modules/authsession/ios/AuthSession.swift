@@ -13,7 +13,7 @@ final class AuthSessionModule: TernModule, ASWebAuthenticationPresentationContex
     override func call(_ method: String, _ args: [Any], _ reply: TernReply) {
         switch method {
         case "open":
-            guard args.count >= 2, let raw = args[0] as? String, let url = URL(string: raw),
+            guard args.count >= 2, let raw = args[0] as? String, let url = Foundation.URL(string: raw),
                 let scheme = args[1] as? String
             else { return reply.fail("TypeError", "openAuthSession needs a URL and a callback scheme") }
             let o = args.count > 2 ? args[2] as? [String: Any] ?? [:] : [:]
@@ -22,7 +22,7 @@ final class AuthSessionModule: TernModule, ASWebAuthenticationPresentationContex
         }
     }
 
-    private func open(_ url: URL, _ scheme: String, _ ephemeral: Bool, _ reply: TernReply) {
+    private func open(_ url: Foundation.URL, _ scheme: String, _ ephemeral: Bool, _ reply: TernReply) {
         if session != nil { return reply.fail("InvalidStateError", "a sign-in is already open") }
         let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
             DispatchQueue.main.async { self?.session = nil }

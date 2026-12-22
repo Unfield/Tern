@@ -1,3 +1,4 @@
+import Foundation
 import CoreText
 import Ternnative  // the app's Go side, built by gomobile bind from its package ternnative
 import UIKit
@@ -218,7 +219,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     private var fontCache: [FontKey: UIFont] = [:]
     private var started = false
     private var shown = false
-    private let decoder = JSONDecoder()
+    private let decoder = Foundation.JSONDecoder()
     /// Haptic feedback and vibration (TernGestures.swift).
     let feedback = TernFeedback()
     /// The web's device APIs: location, clipboard, sharing, files
@@ -678,7 +679,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let arg = defaults.volatileDomain(forName: UserDefaults.argumentDomain)["TernDevURL"] as? String
         if let arg { defaults.set(arg, forKey: "TernLastDevURL") }
         let url = arg ?? defaults.string(forKey: "TernLastDevURL")
-            ?? Bundle.main.object(forInfoDictionaryKey: "TernDevURL") as? String ?? ""
+            ?? Foundation.Bundle.main.object(forInfoDictionaryKey: "TernDevURL") as? String ?? ""
         devServer = url
         TernnativeConfigure(url)
         TernnativeWatch(DevListener { [weak self] in self?.reload() })
@@ -1227,8 +1228,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if differs(m.nav, vcs) { m.nav.setViewControllers(vcs, animated: animated && shown && i == modals.count - 1) }
             let hide = vcs.last?.navbar == "hidden"
             if m.nav.isNavigationBarHidden != hide { m.nav.setNavigationBarHidden(hide, animated: animated && shown) }
-            if !shown && m.nav.presentingViewController == nil && from.presentedViewController == nil {
-                from.present(m.nav, animated: animated)
+            if !shown && m.nav.presentingViewController == nil {
+                if from.presentedViewController == nil {
+                    from.present(m.nav, animated: animated)
+                } else if let p = from.presentedViewController, p.isBeingDismissed, let tc = p.transitionCoordinator {
+                    // An alert closing (its button opened the page):
+                    // UIKit presents nothing until it has gone.
+                    tc.animate(alongsideTransition: nil) { [weak self] _ in self?.syncStack(animated: animated) }
+                }
             }
             from = m.nav
         }
@@ -1308,7 +1315,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             placeholders.append(ph)
         }
         for (i, t) in tabs.enumerated() {
-            navs[i].tabBarItem = UITabBarItem(title: t.title, image: t.icon.flatMap { UIImage(systemName: $0) }, tag: i)
+            navs[i].tabBarItem = UITabBarItem(title: t.title, image: t.icon.flatMap { UIKit.UIImage(systemName: $0) }, tag: i)
             placeholders[i].navigationItem.title = i == 0 ? placeholders[i].navigationItem.title : t.title
         }
         if tabBar == nil {
@@ -1392,7 +1399,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     public func apply(_ json: String) -> Int {
         guard json != "[]", !json.isEmpty else { return 0 }
         let td = CACurrentMediaTime()
-        guard let patches = try? decoder.decode([Patch].self, from: Data(json.utf8)) else {
+        guard let patches = try? decoder.decode([Patch].self, from: Foundation.Data(json.utf8)) else {
             log("bad patches: \(json.prefix(200))")
             return 0
         }
@@ -1460,7 +1467,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "search":
                 // The screen's search field (data-native-search): the
                 // input's node, its placeholder, name and value.
-                if let id = p.s, let s = screens[id] { s.showSearch(p.n ?? 0, placeholder: p.title ?? "", label: p.type ?? "", value: p.arg ?? "") }
+                if let id = p.s, let s = screens[id] { s.showSearch(p.n ?? 0, placeholder: p.title ?? "", label: p.type ?? "", value: p.arg ?? "", keepBar: p.k == "bar") }
             case "present":
                 present(p.tab ?? 0, p.type ?? "sheet")
                 stack = true
@@ -1498,7 +1505,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "announce":
                 announce(p.title ?? "", assertive: p.type == "assertive")
             case "open":
-                if let u = p.url.flatMap(URL.init(string:)) { UIApplication.shared.open(u) }
+                if let u = p.url.flatMap(Foundation.URL.init(string:)) { UIApplication.shared.open(u) }
             case "haptic":
                 feedback.play(p.title ?? "")
                 if verbose { log("haptic \(p.title ?? "")") }
@@ -1599,10 +1606,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             return
         }
         scriptFailures = 0
-        step(steps, since: Date())
+        step(steps, since: Foundation.Date())
     }
 
-    private func step(_ steps: [String], since: Date) {
+    private func step(_ steps: [String], since: Foundation.Date) {
         guard let step = steps.first else {
             // tern native test on a Mac: the window as the script left it.
             if let path = UserDefaults.standard.string(forKey: "TernScreenshot"), !path.isEmpty {
@@ -1654,6 +1661,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 }
             } else {
                 missing = "nothing shows \(arg)"
+            }
+        case "alert":
+            // alert:Text taps the button Text of the alert shown, which
+            // closes it, as a finger does.
+            if let s = topScreen {
+                if let miss = s.tapAlert(arg) { missing = miss }
+            } else {
+                missing = "no screen"
             }
         case "back":
             currentNav.popViewController(animated: true)
@@ -1781,7 +1796,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             log("script: \(arg)")
         }
         if let missing {
-            if Date().timeIntervalSince(since) < 10 {
+            if Foundation.Date().timeIntervalSince(since) < 10 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                     self?.step(steps, since: since)
                 }
@@ -1792,7 +1807,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             if let w = axRoot { log("ax:\n" + TernHostController.axDump(w)) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.step(Array(steps.dropFirst()), since: Date())
+            self?.step(Array(steps.dropFirst()), since: Foundation.Date())
         }
     }
 
@@ -1849,7 +1864,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         let img = r.image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
         guard let png = img.pngData() else { return "no image" }
         do {
-            try png.write(to: URL(fileURLWithPath: path))
+            try png.write(to: Foundation.URL(fileURLWithPath: path))
         } catch {
             return error.localizedDescription
         }
@@ -1889,6 +1904,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// The nodes of the bar's items and menu items, by their text.
     public private(set) var barNodes: [String: Int] = [:]
     private var barSpec: [BarSpec] = []
+    /// The plain buttons showBar made, by their index in barSpec.
+    private var barButtons: [Int: UIBarButtonItem] = [:]
     /// The first screen of a full-screen presented stack: its bar has a
     /// close button.
     var closes = false {
@@ -1928,6 +1945,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     var hover: TernHover?
     var sheets: [String: TernSheetController] = [:]
     var alerts: [String: UIAlertController] = [:]
+    /// What each alert's buttons do, by the alert's key and the button's
+    /// title: a script's alert step taps them as a finger does.
+    var alertTaps: [String: [String: () -> Void]] = [:]
 
     init(id: Int) {
         self.id = id
@@ -2385,9 +2405,15 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     func showBar(_ items: [BarSpec], force: Bool = false) {
         guard force || items != barSpec else { return }
+        // Only a plain button's state changed (enabled, its node): change
+        // the buttons in place. New buttons would drop a tap in progress,
+        // such as one that ends a field's editing and so re-renders the
+        // bar, and the user would have to tap again.
+        if !force, updateBar(items) { return }
         barSpec = items
         barNodes = [:]
-        func image(_ name: String?) -> UIImage? { name.flatMap { $0.isEmpty ? nil : UIImage(systemName: $0) } }
+        barButtons = [:]
+        func image(_ name: String?) -> UIKit.UIImage? { name.flatMap { $0.isEmpty ? nil : UIKit.UIImage(systemName: $0) } }
         func action(_ it: BarSpec) -> UIAction {
             let node = it.n ?? 0
             if let t = it.s, node != 0 { barNodes[t] = node }
@@ -2408,7 +2434,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
         func button(_ it: BarSpec) -> UIBarButtonItem {
             if let sub = it.items, !sub.isEmpty {
-                let b = UIBarButtonItem(image: image(it.i) ?? UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(element)))
+                let b = UIBarButtonItem(image: image(it.i) ?? UIKit.UIImage(systemName: "ellipsis.circle"), menu: UIMenu(title: it.s ?? "", children: sub.map(element)))
                 b.accessibilityLabel = it.s
                 b.tintColor = host?.tint
                 return b
@@ -2425,17 +2451,45 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             b.tintColor = host?.tint
             return b
         }
-        var lead = items.filter { $0.lead == true }.map(button)
+        func made(_ i: Int) -> UIBarButtonItem {
+            let b = button(items[i])
+            if items[i].items?.isEmpty != false, items[i].av?.isEmpty != false { barButtons[i] = b }
+            return b
+        }
+        var lead = items.indices.filter { items[$0].lead == true }.map(made)
         if closes {
             let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.host?.closeShown() })
             lead.insert(close, at: 0)
         }
         // UIKit lays trailing items out from the right edge: reversed,
         // they read in the page's order.
-        let trail = items.filter { $0.lead != true }.map(button).reversed()
+        let trail = items.indices.filter { items[$0].lead != true }.map(made).reversed()
         navigationItem.leftBarButtonItems = lead.isEmpty ? nil : lead
         navigationItem.leftItemsSupplementBackButton = true
         navigationItem.rightBarButtonItems = trail.isEmpty ? nil : Array(trail)
+    }
+
+    /// updateBar changes the bar's buttons in place to items, if they
+    /// differ from what it shows only in a plain button's enabled state or
+    /// node. It reports whether it did.
+    private func updateBar(_ items: [BarSpec]) -> Bool {
+        guard items.count == barSpec.count, !items.isEmpty else { return false }
+        for (i, (a, b)) in zip(items, barSpec).enumerated() {
+            guard barButtons[i] != nil, a.s == b.s, a.i == b.i, a.lead == b.lead, a.bad == b.bad,
+                  a.items == nil || a.items?.isEmpty == true, a.av == nil || a.av?.isEmpty == true else { return false }
+        }
+        for (i, it) in items.enumerated() where it != barSpec[i] {
+            guard let b = barButtons[i] else { continue }
+            let node = it.n ?? 0
+            if node != (barSpec[i].n ?? 0) {
+                let a = UIAction(title: it.s ?? "", image: it.i.flatMap { $0.isEmpty ? nil : UIKit.UIImage(systemName: $0) }) { [weak self] _ in self?.host?.send(node, "click") }
+                b.primaryAction = a
+                if let t = it.s { barNodes[t] = node }
+            }
+            b.isEnabled = it.off != true
+        }
+        barSpec = items
+        return true
     }
 
     /// avatar is a bar item with data-native-avatar: a round picture, the
@@ -2478,7 +2532,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         b.widthAnchor.constraint(equalToConstant: side).isActive = true
         b.heightAnchor.constraint(equalToConstant: side).isActive = true
         if let url = it.img, !url.isEmpty {
-            func show(_ img: UIImage?) {
+            func show(_ img: UIKit.UIImage?) {
                 guard let img else { return }
                 label.isHidden = true
                 b.setImage(img, for: .normal)
@@ -2503,7 +2557,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     /// showSearch puts a search field into the navigation bar, for the
     /// input node (0 removes it): UISearchController, under the title.
-    func showSearch(_ node: Int, placeholder: String, label: String, value: String) {
+    /// keepBar keeps the bar and its items while the field is edited, as
+    /// a picker in a sheet does (else UIKit moves the bar away).
+    func showSearch(_ node: Int, placeholder: String, label: String, value: String, keepBar: Bool = false) {
         guard node != 0 else {
             searchNode = 0
             navigationItem.searchController = nil
@@ -2524,6 +2580,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             definesPresentationContext = true
             if let nc = navigationController, nc.viewControllers.first === self { host?.expandBar(nc) }
         }
+        sc.hidesNavigationBarDuringPresentation = !keepBar
         sc.searchBar.placeholder = placeholder.isEmpty ? nil : placeholder
         sc.searchBar.searchTextField.accessibilityLabel = label.isEmpty ? nil : label
         if let tint = host?.tint { sc.searchBar.tintColor = tint }
@@ -2637,7 +2694,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         host?.scrolled(id, node, o)
     }
 
-    @objc private func keyboardChanged(_ note: Notification) {
+    @objc private func keyboardChanged(_ note: Foundation.Notification) {
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
         host?.keyboardEnd = end
         guard view.window != nil else { return }

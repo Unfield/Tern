@@ -1,0 +1,25 @@
+# A bottom dialog with a people field: a pick leaves the list open under
+# the field, a tap outside the list reaches what is there and closes the
+# list, and Create in the footer (form="new-group", outside the form)
+# submits the form. A sheet with a form: Create in the bar works while
+# the keyboard is up.
+tab:4
+tap:Groups
+tap:New group in a sheet
+expect:Topic
+focus:0
+fill:0=Rust
+bar:Create
+expect:Created Rust
+bar:Cancel
+tap:New group
+expect:Members
+fill:0=Crabs
+fill:1=gr
+tap:Grace Hopper
+expect:Alan Turing
+tap:Members
+absent:Alan Turing
+tap:Create
+expect:Made Crabs with 1 person
+absent:Add people

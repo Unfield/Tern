@@ -89,8 +89,10 @@ final class BarSpec {
     String s, i;
     boolean lead, off, bad;
     List<BarSpec> items;
-    /** A round picture (data-native-avatar): its initials and image URL. */
+    /** A round picture (data-native-avatar): its initials and image URL,
+     * and the initials' circle and text colors as the page draws them. */
     String av, img;
+    double[] avbg, avfg;
     /** In a menu: a group shown in place, a checkable item's state
      * ("on", "off") and whether it is a radio. */
     boolean grp, radio;
@@ -322,6 +324,8 @@ final class Patch {
                     case "items": b.items = bar(r, key); break;
                     case "av": b.av = r.nextString(); key.append(b.av); break;
                     case "img": b.img = r.nextString(); key.append(b.img); break;
+                    case "avbg": b.avbg = new double[4]; color(r, b.avbg); key.append(java.util.Arrays.toString(b.avbg)); break;
+                    case "avfg": b.avfg = new double[4]; color(r, b.avfg); key.append(java.util.Arrays.toString(b.avfg)); break;
                     case "grp": b.grp = r.nextBoolean(); key.append(b.grp); break;
                     case "radio": b.radio = r.nextBoolean(); key.append(b.radio); break;
                     case "chk": b.chk = r.nextString(); key.append(b.chk); break;

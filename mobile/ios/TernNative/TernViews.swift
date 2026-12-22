@@ -67,6 +67,11 @@ public final class TernScroll: UIScrollView, TernView {
     var refreshNode = 0
     /// overscroll-behavior on the block axis: "", contain or none.
     var overscroll = ""
+    /// The frame layout gave it, before it reaches under the bars.
+    var styled: CGRect = .null
+    /// How far it reaches under the navigation bar and below the page
+    /// (the home indicator's area, a tab bar): its content inset.
+    var edges: UIEdgeInsets = .zero
 
     /// bounceAsStyled bounces only when the content is larger than the
     /// view, as a browser's overflow: auto box scrolls only then, or with

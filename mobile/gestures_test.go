@@ -221,3 +221,34 @@ func TestFeedback(t *testing.T) {
 		t.Errorf("head %+v", v)
 	}
 }
+
+// TestMenuAroundLink: ContextMenu's markup natively, a plain div with a
+// link (the row) and the hidden menu. The div has the menu, and the
+// link still opens on a tap.
+func TestMenuAroundLink(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	box := tr.el("div", "class", "tern-context")
+	link := tr.el("a", "href", "/chat/room")
+	tr.insert(link, tr.text("Grace Hopper"), 0)
+	tr.insert(box, link, 0)
+	m := tr.el("span", "hidden", "", "data-native-contextmenu", "")
+	pin := tr.el("button", "type", "button")
+	tr.insert(pin, tr.text("Pin"), 0)
+	tr.insert(m, pin, 0)
+	tr.insert(box, m, 0)
+	tr.insert(body, box, 0)
+	tr.op(11, 1, body, "")
+	a, _ := buildApp(t, tr, 0, false, 0)
+	vs := a.Views()
+	v, ok := vs[elemKey(box)]
+	if !ok {
+		t.Fatalf("the context menu's element has no view")
+	}
+	if _, items := v.MenuItems(); len(items) != 1 || items[0].Label != "Pin" {
+		t.Errorf("menu %q", v.Menu)
+	}
+	if l, ok := vs[elemKey(link)]; !ok || !l.Tap {
+		t.Errorf("link view %+v", l)
+	}
+}

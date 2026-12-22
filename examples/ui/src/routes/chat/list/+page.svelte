@@ -1,18 +1,25 @@
 <script lang="ts">
-	import { Avatar } from '@ternkit/tern/ui';
+	import { page } from '@ternkit/tern';
+	import { Avatar, ContextMenu, SwipeRow } from '@ternkit/tern/ui';
 
 	// A chat app's list of chats: in the app, the search field, the
 	// account's picture and the compose button are in the navigation bar,
-	// with a small title; in a browser they are the page's own header.
-	const chats = [
+	// with a small title (with ?large, a large one where it's the first
+	// screen of its stack); in a browser they are the page's own header.
+	const large = page.url.searchParams.has('large');
+	let chats = $state([
 		{ id: 1, name: 'Deploys', last: 'Rolled back 1.4.2, looking into it', time: '09:41', unread: 3 },
 		{ id: 2, name: 'Grace Hopper', last: 'The compiler finally builds itself', time: '09:12', unread: 0 },
 		{ id: 3, name: 'Design review', last: 'Moved the settings into groups', time: 'Yesterday', unread: 1 },
 		{ id: 4, name: 'Alan Turing', last: 'Lunch on Thursday?', time: 'Yesterday', unread: 0 },
 		{ id: 5, name: 'On call', last: 'Pager is quiet tonight', time: 'Monday', unread: 0 },
 		{ id: 6, name: 'Katherine Johnson', last: 'Checked the numbers twice', time: 'Sunday', unread: 0 }
-	];
+	]);
 	let query = $state('');
+	// What the last context menu item or swipe action did: a long press
+	// on a row (a right click in a browser) opens the menu, a swipe shows
+	// the actions, a tap opens the chat.
+	let did = $state('');
 	let searched = $state('');
 	let field = $state<HTMLInputElement>();
 	const shown = $derived(chats.filter((c) => !query.trim() || `${c.name} ${c.last}`.toLowerCase().includes(query.trim().toLowerCase())));
@@ -28,7 +35,7 @@
 
 <svelte:head><title>Chats</title></svelte:head>
 
-<div class="chats" data-native-navbar="inline">
+<div class="chats" data-native-navbar={large ? 'visible' : 'inline'}>
 	<header>
 		<div class="lead" data-native-bar="leading">
 			<a href="/settings" aria-label="Ada Lovelace" data-native-avatar="AL"><Avatar name="Ada Lovelace" src="/avatar.png" size="2rem" /></a>
@@ -41,18 +48,38 @@
 		</div>
 	</header>
 	<input class="search" type="search" bind:this={field} bind:value={query} placeholder="Search" aria-label="Search chats" data-native-search />
+	{#if did}<p class="status" role="status">{did}</p>{/if}
 	{#if searched}<p class="status" role="status">Searched for “{searched}”</p>{/if}
 	<ul class="list" aria-label="Chats">
 		{#each shown as c (c.id)}
 			<li>
-				<a href={c.id === 5 ? '/chat/info' : c.id % 2 ? '/chat/room' : '/chat/room?flow'}>
-					<Avatar name={c.name} size="2.75rem" />
-					<span class="text">
-						<span class="top"><strong>{c.name}</strong><time>{c.time}</time></span>
-						<span class="last">{c.last}</span>
-					</span>
-					{#if c.unread}<span class="unread" aria-label="{c.unread} unread">{c.unread}</span>{/if}
-				</a>
+				<SwipeRow
+					label={c.name}
+					menu={false}
+					leading={[{ label: 'Pin', tone: 'accent', icon: 'pin', onselect: () => (did = `Pinned ${c.name}`) }]}
+					trailing={[
+						{ label: 'Delete', tone: 'danger', icon: 'trash', onselect: () => ((chats = chats.filter((x) => x.id !== c.id)), (did = `Deleted ${c.name}`)) },
+						{ label: 'Archive', icon: 'archivebox', onselect: () => (did = `Archived ${c.name}`) }
+					]}
+				>
+					<ContextMenu
+						label="{c.name} actions"
+						items={[
+							{ label: 'Pin', onselect: () => (did = `Pinned ${c.name}`) },
+							{ label: 'Mark as read', disabled: !c.unread, onselect: () => (did = `Marked ${c.name} as read`) },
+							{ label: 'Delete', danger: true, onselect: () => ((chats = chats.filter((x) => x.id !== c.id)), (did = `Deleted ${c.name}`)) }
+						]}
+					>
+						<a href={c.id === 5 ? '/chat/info' : c.id % 2 ? '/chat/room' : '/chat/room?flow'}>
+							<Avatar name={c.name} size="2.75rem" />
+							<span class="text">
+								<span class="top"><strong>{c.name}</strong><time>{c.time}</time></span>
+								<span class="last">{c.last}</span>
+							</span>
+							{#if c.unread}<span class="unread" aria-label="{c.unread} unread">{c.unread}</span>{/if}
+						</a>
+					</ContextMenu>
+				</SwipeRow>
 			</li>
 		{/each}
 	</ul>

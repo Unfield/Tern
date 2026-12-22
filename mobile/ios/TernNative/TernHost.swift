@@ -127,6 +127,9 @@ public struct BarSpec: Decodable, Equatable {
     /// A round picture (data-native-avatar): its initials, and its image's URL.
     public let av: String?
     public let img: String?
+    /// The initials' circle and text colors, as the page draws them.
+    public let avbg: [Double]?
+    public let avfg: [Double]?
     /// In a menu: a group shown in place, a checkable item's state
     /// ("on", "off") and whether it is a radio.
     public let grp: Bool?
@@ -925,6 +928,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The keyboard's height over the top screen's page, as Go was told.
     private var keyboardShown: CGFloat = 0
 
+    /// Where the keyboard last said it would end, in screen coordinates
+    /// (keyboardWillChangeFrame): the screen on top after a push or pop
+    /// measures it again (TernScreen.remeasureKeyboard).
+    var keyboardEnd: CGRect = .null
+
     /// keyboardChanged tells Go how much of the top screen's page the
     /// keyboard covers: Go lays the page out above it and scrolls the
     /// focused field into view.
@@ -1100,6 +1108,46 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         if verbose { log(String(format: "safe area top %.0f: %d patches", top, n)) }
     }
 
+    /// expandBar shows the large title of a stack's first screen whose
+    /// bar came later: one that replaced the first screen (a goto with
+    /// replaceState, as from a sign-in page without a bar), whose bar was
+    /// hidden, or that got a search field. UIKit keeps the bar as it was,
+    /// a small title or none, until the page scrolls, and a page too
+    /// short to scroll never does. The search field then sits under the
+    /// large title, as in Messages.
+    func expandBar(_ nc: UINavigationController) {
+        let fix = { [weak self, weak nc] in
+            guard let self, let nc, let top = nc.topViewController as? TernScreen,
+                  nc.viewControllers.count == 1, top.navigationItem.largeTitleDisplayMode == .always,
+                  !nc.isNavigationBarHidden
+            else { return }
+            nc.navigationBar.prefersLargeTitles = false
+            nc.navigationBar.prefersLargeTitles = true
+            nc.navigationBar.sizeToFit()
+            nc.view.setNeedsLayout()
+            nc.view.layoutIfNeeded()
+            if top.isViewLoaded {
+                // The bar grows to its large title when the page is
+                // pulled past its top, as UIKit sees it; a page that
+                // doesn't bounce can't be: the page goes there, the bar
+                // grows, and the page settles at its new top.
+                let sv = top.scroll
+                sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top - 80), animated: false)
+                nc.view.setNeedsLayout()
+                nc.view.layoutIfNeeded()
+                sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top), animated: false)
+            }
+            if self.verbose { self.log(String(format: "bar expanded to %.0f", nc.navigationBar.frame.height)) }
+            self.screenResized(top)
+        }
+        if let tc = nc.transitionCoordinator {
+            tc.animate(alongsideTransition: nil) { _ in fix() }
+        } else {
+            fix()
+            DispatchQueue.main.async(execute: fix)
+        }
+    }
+
     /// collapseBar gives nc's bar its small height when the screen on top
     /// has a small title (inline, or below the first) but the bar kept a
     /// large title's height: a screen that switched from a large title
@@ -1143,18 +1191,25 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 vc.navigationItem.largeTitleDisplayMode = i == 0 && (vc as? TernScreen)?.navbar == "" ? .always : .never
             }
             let move = animated && tab == activeTab && modals.isEmpty
+            let newRoot = nc.viewControllers.first !== vcs.first && !nc.viewControllers.isEmpty
             if differs(nc, vcs) { nc.setViewControllers(vcs, animated: move) }
             let top = vcs.last as! TernScreen
             let hide = barHidden(top, in: vcs.count)
             // Together with the push or pop, as UIKit animates a bar
             // that comes or goes between two screens.
+            let shows = nc.isNavigationBarHidden && !hide
             if nc.isNavigationBarHidden != hide { nc.setNavigationBarHidden(hide, animated: move) }
             collapseBar(nc)
+            if newRoot || shows { expandBar(nc) }
             // The bar's height can only be read once a push or pop has
             // finished: then the screen on top fits its viewport to it.
             nc.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in
                 guard let self, let t = self.topScreen else { return }
                 self.screenResized(t)
+                // The keyboard of a field on the screen before (the search
+                // field's) closed during the push, while this screen
+                // wasn't on top to say so: it must not keep its height.
+                t.remeasureKeyboard()
             }
         }
         // Presented stacks: each is presented from the one under it once
@@ -1897,6 +1952,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         fill.isUserInteractionEnabled = false
         view.addSubview(fill)
         setContentScrollView(scroll, for: .top)
+        if #available(iOS 26.0, *) {
+            // The soft edge: content fades under the bar into what the
+            // page shows there, as in the system's lists, not the hard
+            // edge's opaque band in the bar's color.
+            scroll.topEdgeEffect.style = .soft
+        }
         hover = TernHover(screen: self)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
@@ -2042,8 +2103,108 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         fill.frame = CGRect(x: 0, y: view.bounds.height - b, width: view.bounds.width, height: b)
     }
 
+    private var fitPending = false
+
+    /// fitEdgesSoon fits the scroll views to the screen's edges once
+    /// this update's views are in place.
+    func fitEdgesSoon() {
+        guard !fitPending else { return }
+        fitPending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.fitPending = false
+            self?.fitEdges()
+        }
+    }
+
+    /// fitEdges lets a scroll view that fills the page (a pushed page
+    /// whose root is an overflow container, such as a settings list)
+    /// reach the screen's bottom edge, as a UITableView does: its frame
+    /// runs down past the home indicator (and under a tab bar), with that
+    /// area as its content inset, so its content scrolls under them and
+    /// its end clears them. Its top stays at the bar's bottom edge: the
+    /// area behind the bar shows the page's top color (the top fill), as
+    /// the page doesn't scroll. Its offset, as Go counts it, is from its
+    /// inset.
+    func fitEdges() {
+        guard isViewLoaded else { return }
+        let area = contentArea
+        let outer = scroll.adjustedContentInset
+        // The page itself mustn't scroll: then it is the page that runs
+        // under the bars.
+        let pageFits = page.frame.height <= area.height + 0.5
+        var follow: UIScrollView = scroll
+        for sc in ordered(TernScroll.self) {
+            var want = UIEdgeInsets.zero
+            if pageFits, !sc.styled.isNull, let sup = sc.superview, !inScroll(sup) {
+                let f = sup.convert(sc.styled, to: page)
+                if abs(f.minX) < 0.5, abs(f.minY) < 0.5, abs(f.width - area.width) < 0.5, abs(f.maxY - area.height) < 0.5 {
+                    want = UIEdgeInsets(top: 0, left: 0, bottom: outer.bottom, right: 0)
+                    follow = sc
+                }
+            }
+            if !sc.styled.isNull {
+                let f = sc.styled.inset(by: UIEdgeInsets(top: -want.top, left: 0, bottom: -want.bottom, right: 0))
+                if sc.frame != f { sc.frame = f }
+            }
+            if want == sc.edges { continue }
+            let y = sc.contentOffset.y + sc.edges.top
+            sc.edges = want
+            sc.contentInset = want
+            sc.verticalScrollIndicatorInsets = want
+            sc.contentOffset.y = y - want.top
+        }
+        if contentScrollView(for: .bottom) !== follow {
+            setContentScrollView(follow, for: .bottom)
+            edgeElements()
+        }
+    }
+
+    /// The tab bar's scroll edge interaction for a scroll view that
+    /// fills the page, and the bar it is on.
+    private var edgeInteractions: [(UIView, UIInteraction)] = []
+
+    /// edgeElements ties the tab bar to the scroll view that fills the
+    /// page, while this screen shows: its scroll edge effect (iOS 26)
+    /// follows it, as it does a page's. UIKit ties it to the page's own
+    /// scroll view, whose safe area holds the bars; a scroll view in the
+    /// page has none.
+    func edgeElements() {
+        for (v, i) in edgeInteractions { v.removeInteraction(i) }
+        edgeInteractions = []
+        guard #available(iOS 26.0, *), view.window != nil, let sc = contentScrollView(for: .bottom) as? TernScroll,
+              let bar = tabBarController?.tabBar, !bar.isHidden else { return }
+        let i = UIScrollEdgeElementContainerInteraction()
+        i.scrollView = sc
+        i.edge = .bottom
+        sc.bottomEdgeEffect.style = .soft
+        bar.addInteraction(i)
+        edgeInteractions.append((bar, i))
+    }
+
+    open override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        edgeElements()
+    }
+
+    open override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        for (v, i) in edgeInteractions { v.removeInteraction(i) }
+        edgeInteractions = []
+    }
+
+    /// inScroll reports whether v is in a scroll view other than the page.
+    private func inScroll(_ v: UIView) -> Bool {
+        var p: UIView? = v
+        while let c = p, c !== page {
+            if c is TernScroll { return true }
+            p = c.superview
+        }
+        return p == nil
+    }
+
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        fitEdges()
         layoutFill()
         layoutOverlay()
         updateTopBackdrop()
@@ -2278,7 +2439,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// avatar is a bar item with data-native-avatar: a round picture, the
-    /// item's image or else its initials on the tint's soft color.
+    /// item's image or else its initials, in the page's colors for them
+    /// (Avatar's circle), else on the tint's soft color.
     private func avatar(_ it: BarSpec, _ initials: String) -> UIBarButtonItem {
         let node = it.n ?? 0
         if let t = it.s, node != 0 { barNodes[t] = node }
@@ -2288,11 +2450,25 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         b.layer.cornerRadius = side / 2
         b.clipsToBounds = true
         let tint = host?.tint ?? view.tintColor ?? .systemBlue
-        b.backgroundColor = tint.withAlphaComponent(0.16)
-        b.setTitle(initials, for: .normal)
-        b.setTitleColor(tint, for: .normal)
-        b.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
-        b.titleLabel?.adjustsFontSizeToFitWidth = true
+        func color(_ c: [Double]?) -> UIColor? {
+            guard let c, c.count == 4 else { return nil }
+            return UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3])
+        }
+        b.backgroundColor = color(it.avbg) ?? tint.withAlphaComponent(0.16)
+        // The initials shrink to fit the circle, on one line.
+        let label = UILabel(frame: b.bounds.insetBy(dx: 3, dy: 3))
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        label.text = initials
+        label.textColor = color(it.avfg) ?? tint
+        label.font = .systemFont(ofSize: 13, weight: .semibold)
+        label.textAlignment = .center
+        label.numberOfLines = 1
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.4
+        label.baselineAdjustment = .alignCenters
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
+        b.addSubview(label)
         b.imageView?.contentMode = .scaleAspectFill
         b.contentHorizontalAlignment = .fill
         b.contentVerticalAlignment = .fill
@@ -2304,7 +2480,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if let url = it.img, !url.isEmpty {
             func show(_ img: UIImage?) {
                 guard let img else { return }
-                b.setTitle(nil, for: .normal)
+                label.isHidden = true
                 b.setImage(img, for: .normal)
                 b.backgroundColor = .clear
             }
@@ -2346,6 +2522,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             navigationItem.hidesSearchBarWhenScrolling = false
             navigationItem.preferredSearchBarPlacement = .stacked
             definesPresentationContext = true
+            if let nc = navigationController, nc.viewControllers.first === self { host?.expandBar(nc) }
         }
         sc.searchBar.placeholder = placeholder.isEmpty ? nil : placeholder
         sc.searchBar.searchTextField.accessibilityLabel = label.isEmpty ? nil : label
@@ -2419,6 +2596,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// The page's offset as Go counts it: from the top of the content,
     /// under the navigation bar.
     private func offset(_ sv: UIScrollView) -> CGPoint {
+        if let sc = sv as? TernScroll {
+            return CGPoint(x: sc.contentOffset.x + sc.edges.left, y: sc.contentOffset.y + sc.edges.top)
+        }
         guard sv === scroll else { return sv.contentOffset }
         let inset = sv.adjustedContentInset
         return CGPoint(x: sv.contentOffset.x + inset.left, y: sv.contentOffset.y + inset.top)
@@ -2458,12 +2638,26 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     @objc private func keyboardChanged(_ note: Notification) {
-        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, view.window != nil else { return }
+        guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        host?.keyboardEnd = end
+        guard view.window != nil else { return }
+        keyboard(end)
+    }
+
+    private func keyboard(_ end: CGRect) {
         let local = view.convert(end, from: nil)
-        let overlap = max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
+        let overlap = end.isNull ? 0 : max(0, view.bounds.maxY - local.minY - view.safeAreaInsets.bottom)
         keyboardOverlap = overlap
         insets()
         host?.keyboardChanged(self, overlap)
+    }
+
+    /// remeasureKeyboard measures the keyboard's last frame against this
+    /// screen, once it is on top: one that closed (or opened) while
+    /// another screen was on top was told to that one.
+    func remeasureKeyboard() {
+        guard view.window != nil, let end = host?.keyboardEnd else { return }
+        keyboard(end)
     }
 
     /// ordered returns the screen's views of a kind, top to bottom.
@@ -2574,7 +2768,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let smooth = p.type == "smooth" && !UIAccessibility.isReduceMotionEnabled
             if let k = p.k, !k.isEmpty {
                 if let sv = views[k] as? TernScroll {
-                    sv.setContentOffset(CGPoint(x: p.dx ?? 0, y: p.dy ?? 0), animated: smooth)
+                    sv.setContentOffset(CGPoint(x: (p.dx ?? 0) - sv.edges.left, y: (p.dy ?? 0) - sv.edges.top), animated: smooth)
                     reported[sv.node] = CGPoint(x: p.dx ?? 0, y: p.dy ?? 0)
                 }
             } else {
@@ -2858,6 +3052,13 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
         let frame = CGRect(x: s.x, y: s.y, width: s.w, height: s.h)
         place(v, frame, s.tf)
+        if let sc = v as? TernScroll {
+            sc.styled = s.tf == nil ? frame : .null
+            if sc.edges != .zero, s.tf == nil {
+                sc.frame = frame.inset(by: UIEdgeInsets(top: -sc.edges.top, left: 0, bottom: -sc.edges.bottom, right: 0))
+            }
+            if sc.edges != .zero || frame.minY == 0 { fitEdgesSoon() }
+        }
         stick(v, s.sk)
         if let sh = v as? TernShape {
             sh.set(s.s ?? "", fill: s.c[3] > 0 ? color(s.c) : nil, stroke: s.fg[3] > 0 ? color(s.fg) : nil,
@@ -2887,6 +3088,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             b.base = alpha
         } else if let f = v as? TernFileButton {
             f.base = alpha
+            // Drawn clear rather than at alpha 0 (see TernFileButton.base).
+            if f.clear {
+                v.backgroundColor = nil
+                v.layer.borderWidth = 0
+            }
         } else {
             v.alpha = alpha
         }

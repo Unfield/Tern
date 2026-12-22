@@ -234,7 +234,7 @@ extension TernScreen {
               let sv = scroller(of: v), let parent = v.superview else { return }
         let content: UIView = sv === scroll ? page : (sv as? TernScroll)?.content ?? page
         var top = sv.contentOffset.y
-        if sv === scroll { top += sv.adjustedContentInset.top }
+        if sv === scroll { top += sv.adjustedContentInset.top } else if let sc = sv as? TernScroll { top += sc.edges.top }
         // Where the view's top is in the flow, in the content's coordinates.
         let flowTop = s[2] - v.layer.anchorPoint.y * v.bounds.height
         let at = parent.convert(CGPoint(x: 0, y: flowTop), to: content).y

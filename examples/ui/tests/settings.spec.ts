@@ -88,3 +88,25 @@ test('a chat list: search filters, Return fires search, the header has the accou
 	await expect(page.getByText('No chats match “nobody”')).toBeVisible();
 	await audit(page);
 });
+
+test('a details page: switches start as their state, the page is its own scroll container', async ({ page }) => {
+	await page.goto('/chat/details');
+	await expect(page.getByRole('switch', { name: 'Pinned' })).toBeChecked();
+	await expect(page.getByRole('switch', { name: 'Muted' })).not.toBeChecked();
+	// On once the page's data comes in, after the first render.
+	await expect(page.getByRole('switch', { name: 'Synced' })).toBeChecked();
+	await expect(page.getByRole('switch', { name: 'Notify me' })).toBeChecked();
+	await page.getByRole('switch', { name: 'Muted' }).click();
+	await expect(page.getByRole('switch', { name: 'Muted' })).toBeChecked();
+	await audit(page);
+});
+
+test('signing in replaces the sign-in page with the chat list', async ({ page }) => {
+	await page.goto('/more');
+	await page.goto('/chat/signin');
+	await page.getByRole('button', { name: /sign in/i }).click();
+	await expect(page).toHaveURL(/\/chat\/list\?large/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Chats' })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/more$/);
+});

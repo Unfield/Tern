@@ -335,12 +335,18 @@ func fillOff(root *layout.Frame) bool {
 // its own background, not with what scrolls inside it, and fixed boxes
 // (layers of their own) don't count.
 func pageColorAt(f *layout.Frame, x, y float64) ([4]float64, bool) {
-	if x < 0 || y < 0 || x > f.W || y > f.H || f.Fixed || f.Look != nil && f.Hidden {
+	if f.Fixed || f.Look != nil && f.Hidden {
+		return [4]float64{}, false
+	}
+	// A box's children may paint outside it (overflow: visible, such as
+	// a child with negative margins) unless it clips them.
+	in := x >= 0 && y >= 0 && x <= f.W && y <= f.H
+	if !in && (f.Look == nil || f.Clip || f.ScrollX || f.ScrollY) {
 		return [4]float64{}, false
 	}
 	var c [4]float64
 	found := false
-	if f.Look != nil && f.Background[3] > 0 {
+	if in && f.Look != nil && f.Background[3] > 0 {
 		c, found = f.Background, true
 	}
 	if f.ScrollX || f.ScrollY {

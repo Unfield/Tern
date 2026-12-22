@@ -947,10 +947,12 @@ public final class TernScreen extends FrameLayout {
             int color = Frames.color(s.c);
             if (l.kind.equals("file")) {
                 color = s.off ? 0xFF8E8E93 : 0xFF0A84FF;
-                l.setContentDescription(s.s);
                 l.setEnabled(!s.off);
             }
             l.set(s.s, host.font(s.f, size), px, color, (float) (base * d), (float) (s.ls * d));
+            // A file input is read by its label (aria-label, as "Attach
+            // files" on a paperclip), else by what it shows.
+            if (l.kind.equals("file")) l.setContentDescription(s.a11y != null && !s.a11y.isEmpty() ? s.a11y : s.s);
             fade(v, s);
             A11y.apply(this, v, s);
             // The run's box, and room under the baseline for descenders.

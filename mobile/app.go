@@ -37,7 +37,7 @@ textarea { min-height: 2.4em }
 option, optgroup { display: none }
 select { box-sizing: border-box; padding: 1px 22px 1px 4px; border-radius: 4px }
 input[type=range] { width: 129px; height: 28px; margin: 2px; padding: 0; border: 0; background-color: transparent }
-input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
+input[type=checkbox][switch], input[type=checkbox][role=switch] { width: 64px; height: 31px; margin: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent }
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
 input[type=file] { padding: 0; border: 0; background-color: transparent }
 input[type=color] { box-sizing: border-box; width: 50px; height: 27px; padding: 4px; border: 1px solid #767676; border-radius: 4px; background-color: #efefef }

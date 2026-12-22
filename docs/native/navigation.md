@@ -275,7 +275,7 @@ On the web this is markup like any other: style it as the page's own menu or row
 
 What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead (Android draws a Material icon for the names in [Icons](platforms.md#icons)). A disabled button is a disabled item, and `data-native-role="destructive"` makes a menu's item red. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
 
-An item with `data-native-avatar` is a round picture, such as the signed-in user's: the first `<img>` inside the item, or the attribute's value as initials on a tinted circle while there is no image (`data-native-avatar="AL"`; an empty value takes the initials of the label). It is still a button labeled by its `aria-label`, and a tap is a click on its element:
+An item with `data-native-avatar` is a round picture, such as the signed-in user's: the first `<img>` inside the item, or the attribute's value as initials on a circle while there is no image (`data-native-avatar="AL"`; an empty value takes the initials of the label). The circle has the page's colors for it: the background and text color of the first element inside the item that has a background, such as `Avatar`'s circle; with `data-native-color="#0f766e"` on the item, that color on a light tint of it; else the item's own text color. The initials shrink to fit the circle. It is still a button labeled by its `aria-label`, and a tap is a click on its element:
 
 ```svelte
 <a href="/account" aria-label="Ada Lovelace" data-native-bar="leading" data-native-avatar="AL">

@@ -840,3 +840,40 @@ func TestBarItemOnItself(t *testing.T) {
 		t.Error("the bar item is drawn in the page")
 	}
 }
+
+// TestBarAvatarColors: an avatar bar item's initials take the colors of
+// its circle as the page styles it, though natively it isn't drawn.
+func TestBarAvatarColors(t *testing.T) {
+	a, err := build(Options{CSS: testCSS + ".av { background: #ccfbf1; color: #0f766e }", Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	acct := tr.el("a", "href", "/account", "data-native-bar", "leading", "data-native-avatar", "", "aria-label", "Ada Lovelace")
+	circle := tr.el("span", "class", "av")
+	tr.insert(circle, tr.text("AL"), 0)
+	tr.insert(acct, circle, 0)
+	tr.insert(body, acct, 0)
+	plain := tr.el("a", "href", "/b", "data-native-bar", "", "data-native-avatar", "", "aria-label", "Bo", "data-native-color", "#ff0000")
+	tr.insert(body, plain, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []BarItem
+	for _, b := range patchesOf(p, "bar") {
+		got = b.Bar
+	}
+	if len(got) != 2 {
+		t.Fatalf("bar %+v", got)
+	}
+	bg, fg := got[0].AvatarBg, got[0].AvatarFg
+	if bg == nil || fg == nil || *bg != [4]float64{0.8, 0.984, 0.945, 1} || *fg != [4]float64{0.059, 0.463, 0.431, 1} {
+		t.Errorf("avatar colors %v %v", bg, fg)
+	}
+	if bg, fg := got[1].AvatarBg, got[1].AvatarFg; bg == nil || fg == nil || *fg != [4]float64{1, 0, 0, 1} || *bg != [4]float64{1, 0, 0, 0.16} {
+		t.Errorf("data-native-color avatar %v %v", bg, fg)
+	}
+}

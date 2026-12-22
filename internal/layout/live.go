@@ -770,3 +770,23 @@ func (lv *Live) spins(name string) bool { return lv.css.spins[name] || lv.ua.spi
 func StickyRoom(parent, f *Frame) float64 {
 	return math.Max(0, math.Round((parent.H-parent.Padding[2]-parent.Border[2].Width-f.Y-f.H)*100)/100)
 }
+
+// Colors returns n's background and text colors as the cascade computes
+// them now, also for an element that isn't rendered (display: none),
+// such as one the native navigation bar stands for. Before the first
+// layout, viewport units count a viewport of 0.
+func (lv *Live) Colors(n *html.Node) (bg, fg Rgba, ok bool) {
+	if lv.root == nil || n == nil || n.Type != html.ElementNode {
+		return bg, fg, false
+	}
+	var chain []*html.Node
+	for p := n; p != nil && p.Type == html.ElementNode; p = p.Parent {
+		chain = append(chain, p)
+	}
+	st := &styler{ua: lv.ua, author: lv.css, viewport: lv.vp, safeArea: lv.css.media.SafeArea, svg: true}
+	s := lv.root
+	for i := len(chain) - 1; i >= 0; i-- {
+		s = st.compute(chain[i], s)
+	}
+	return s.bg, s.color, true
+}

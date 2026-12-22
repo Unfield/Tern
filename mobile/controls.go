@@ -245,7 +245,7 @@ func controlView(v *View, n *html.Node, typ string) bool {
 	case n.Data == "textarea":
 		v.Kind = "textarea"
 		return false // and as a text field
-	case typ == "checkbox" && hasAttr(n, "switch"):
+	case typ == "checkbox" && isSwitch(n):
 		v.Kind = "switch"
 		return true
 	case typ == "range":
@@ -346,6 +346,12 @@ func labelsFile(n *html.Node) bool {
 		}
 	}
 	return false
+}
+
+// isSwitch reports whether the checkbox n is a switch: Safari's switch
+// attribute, or role=switch, as a switch component marks its input.
+func isSwitch(n *html.Node) bool {
+	return hasAttr(n, "switch") || strings.EqualFold(strings.TrimSpace(attrOr(n, "role")), "switch")
 }
 
 func hasAttr(n *html.Node, k string) bool {

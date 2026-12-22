@@ -745,7 +745,8 @@ Where a platform has its own control, the component becomes it (see [Tern UI on 
 |---|---|
 | `AlertDialog` without fields | The system alert (`UIAlertController`, `AlertDialog`). `data-native-role="cancel"` and `"destructive"` (or class `danger`) on its buttons set their roles |
 | `Dialog`, `Sheet`, `Drawer`, `AlertDialog` with a field | A bottom sheet with a grabber, sized to its content; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
-| `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
+| `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
+| `ContextMenu` | A long press opens the platform's context menu (`UIContextMenuInteraction`, Android's popup menu) with the items flattened: a `row`'s and a submenu's items as plain items, a checked one with ✓, no separators, headings or shortcuts. The long press doesn't click what is under the finger |
 | `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
 | `SwipeRow` | The platform's swipe actions (with icons and a haptic when a full swipe arms), from the row's `data-native-swipe` markup ([gestures](native/gestures.md)) |
 | `PullToRefresh` | `UIRefreshControl` on iOS, Android's circular indicator, on the list's scroll view (`onrefresh`) |

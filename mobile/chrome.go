@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
+
+	"github.com/Unfield/Tern/internal/layout"
 )
 
 // The app's chrome: what the host shows around a screen's views rather
@@ -93,6 +95,13 @@ type BarItem struct {
 	// it, when it has one and it loads, else the initials.
 	Avatar string `json:"av,omitempty"`
 	Img    string `json:"img,omitempty"`
+	// AvatarBg and AvatarFg are the colors the initials are drawn in:
+	// the background and color of the first element at or in the item
+	// that has a background (Avatar's circle), as the page draws them.
+	// data-native-color on the item sets them instead; without either,
+	// the item's text color.
+	AvatarBg *[4]float64 `json:"avbg,omitempty"`
+	AvatarFg *[4]float64 `json:"avfg,omitempty"`
 	// In a menu: Group is a group of Items shown in place, between
 	// separators (an <hr> or role="group"); an item with Items and no
 	// Group is a submenu (a nested data-native-bar="menu" or role="menu").
@@ -384,7 +393,7 @@ func (a *App) chromePatches() []Patch {
 		sortDoc(list)
 		var items []BarItem
 		for _, n := range list {
-			items = append(items, a.barItems(n)...)
+			items = append(items, a.barItems(sc, n)...)
 		}
 		b, _ := json.Marshal(items)
 		if string(b) != sc.bar {
@@ -399,7 +408,7 @@ func (a *App) chromePatches() []Patch {
 }
 
 // barItems returns the bar items of an element with data-native-bar.
-func (a *App) barItems(c *html.Node) []BarItem {
+func (a *App) barItems(sc *screen, c *html.Node) []BarItem {
 	mode, _ := attr(c, barAttr)
 	lead := mode == "leading"
 	var items []BarItem
@@ -419,6 +428,7 @@ func (a *App) barItems(c *html.Node) []BarItem {
 			if img := firstImg(k); img != "" {
 				it.Img = a.resolve(img)
 			}
+			it.AvatarBg, it.AvatarFg = a.avatarColors(sc, k)
 		}
 		if it.Text != "" || it.Icon != "" || it.Avatar != "" {
 			items = append(items, it)
@@ -718,4 +728,52 @@ func sortDoc(ns []*html.Node) {
 			ns[j], ns[j-1] = ns[j-1], ns[j]
 		}
 	}
+}
+
+// avatarColors returns the colors of an avatar bar item k's initials:
+// with data-native-color, that color on a soft tint of it; else the
+// background and text color of the first element at or in k with a
+// background, such as Avatar's circle (--tern-accent-soft and
+// --tern-accent); else k's own text color on a soft tint of it.
+// Natively the bar's elements aren't drawn (display: none), so their
+// styles are computed for this.
+func (a *App) avatarColors(sc *screen, k *html.Node) (bg, fg *[4]float64) {
+	soft := func(c [4]float64) (*[4]float64, *[4]float64) {
+		c = col(c)
+		b := c
+		b[3] = round(c[3] * 0.16)
+		return &b, &c
+	}
+	if s := attrOr(k, "data-native-color"); s != "" {
+		if c, ok := layout.ParseColor(s); ok {
+			return soft(c)
+		}
+	}
+	if sc == nil || sc.live == nil {
+		return nil, nil
+	}
+	var walk func(n *html.Node) bool
+	walk = func(n *html.Node) bool {
+		if n.Type != html.ElementNode || n.Data == "svg" || n.Data == "img" {
+			return false
+		}
+		if b, f, ok := sc.live.Colors(n); ok && b.A > 0 {
+			cb, cf := col([4]float64{b.R, b.G, b.B, b.A}), col([4]float64{f.R, f.G, f.B, f.A})
+			bg, fg = &cb, &cf
+			return true
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if walk(c) {
+				return true
+			}
+		}
+		return false
+	}
+	if walk(k) {
+		return bg, fg
+	}
+	if _, f, ok := sc.live.Colors(k); ok && f.A > 0 {
+		return soft([4]float64{f.R, f.G, f.B, f.A})
+	}
+	return nil, nil
 }

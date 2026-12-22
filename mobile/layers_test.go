@@ -402,3 +402,29 @@ func TestRemovedDialogCloses(t *testing.T) {
 		t.Errorf("layers left: %v", a.ScreenLayers(0))
 	}
 }
+
+// TestFillPastParent: a scroll container that fills the viewport with
+// negative margins, past its parent's box (overflow: visible), gives the
+// colors above and below the page.
+func TestFillPastParent(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body", "style", "margin: 0; background-color: rgb(0, 255, 0)")
+	main := tr.el("main", "style", "margin: 20px auto 8px; padding: 0 16px 32px")
+	d := tr.el("div", "style", "box-sizing: border-box; height: 100dvh; overflow-y: auto; padding: 16px; margin: -20px -16px -40px; background-color: rgb(0, 0, 255)")
+	tr.insert(d, tr.el("div", "style", "height: 2000px; background-color: rgb(255, 0, 0)"), 0)
+	tr.insert(main, d, 0)
+	tr.insert(body, main, 0)
+	_, p := buildApp(t, tr, body, false, 1e6)
+	var top, bottom *Patch
+	for i := range p {
+		if p[i].Op == "fill" && p[i].Type == "top" {
+			top = &p[i]
+		} else if p[i].Op == "fill" {
+			bottom = &p[i]
+		}
+	}
+	blue := [4]float64{0, 0, 1, 1}
+	if top == nil || top.BG == nil || *top.BG != blue || bottom == nil || bottom.BG == nil || *bottom.BG != blue {
+		t.Fatalf("top %+v, bottom %+v", top, bottom)
+	}
+}

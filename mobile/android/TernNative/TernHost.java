@@ -1479,7 +1479,8 @@ public final class TernHost {
     }
 
     /** avatar is a bar item with data-native-avatar: a round picture, its
-     * image or else its initials on the accent's soft color. */
+     * image or else its initials, in the page's colors for them (Avatar's
+     * circle), else on the accent's soft color. */
     private View avatar(BarSpec it) {
         FrameLayout box = new FrameLayout(activity);
         actionsParams(box, px(48));
@@ -1489,11 +1490,16 @@ public final class TernHost {
             @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
         });
         circle.setClipToOutline(true);
-        circle.setBackgroundColor((accent() & 0x00ffffff) | 0x29000000);
+        circle.setBackgroundColor(it.avbg != null ? Frames.color(it.avbg) : (accent() & 0x00ffffff) | 0x29000000);
         TextView t = new TextView(activity);
         t.setText(it.av);
-        t.setTextColor(accent());
+        t.setTextColor(it.avfg != null ? Frames.color(it.avfg) : accent());
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        // The initials shrink to fit the circle, on one line.
+        t.setMaxLines(1);
+        t.setIncludeFontPadding(false);
+        t.setPadding(px(2), 0, px(2), 0);
+        t.setAutoSizeTextTypeUniformWithConfiguration(6, 13, 1, TypedValue.COMPLEX_UNIT_SP);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, 600, false));
         t.setGravity(Gravity.CENTER);
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

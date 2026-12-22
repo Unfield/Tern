@@ -122,7 +122,7 @@ func roleOf(n *html.Node) string {
 	case "input":
 		switch t := strings.ToLower(attrOr(n, "type")); t {
 		case "checkbox":
-			if hasAttr(n, "switch") {
+			if isSwitch(n) {
 				return "switch"
 			}
 			return "checkbox"

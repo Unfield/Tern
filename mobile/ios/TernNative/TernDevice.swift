@@ -61,9 +61,19 @@ public final class TernFileButton: UIControl, TernView {
         label.frame = bounds
     }
     /// The alpha the CSS gives it (opacity); a press dims it from there.
-    var base: CGFloat = 1 { didSet { alpha = isHighlighted ? base * 0.5 : base } }
+    /// At opacity 0 (an input over a drop zone or a paperclip) the view
+    /// stays at full alpha and draws nothing instead: VoiceOver skips
+    /// views with an alpha near 0, and in a browser such an input is still
+    /// read and reached.
+    var base: CGFloat = 1 { didSet { fade() } }
     public override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? base * 0.5 : base }
+        didSet { fade() }
+    }
+    /// Whether it draws nothing (opacity 0).
+    var clear: Bool { base < 0.01 }
+    private func fade() {
+        label.isHidden = clear
+        alpha = clear ? 1 : isHighlighted ? base * 0.5 : base
     }
     // A file input styled opacity: 0 over a drop zone still opens the picker.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

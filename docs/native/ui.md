@@ -21,7 +21,8 @@ Screenshots, light and dark, are in [examples/ui/screenshots](../../examples/ui/
 |---|---|
 | `AlertDialog` without fields | The system alert (`UIAlertController` on iOS, `AlertDialog` on Android) |
 | `Dialog`, `Sheet`, `Drawer`, and `AlertDialog` with a field | A bottom sheet sized to its content, with the system's grabber on iOS; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
-| `Menu`, `DropdownMenu`, `ContextMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, next to its anchor (flipped and shifted to stay on screen); a tap outside closes it |
+| `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, next to its anchor (flipped and shifted to stay on screen); a tap outside closes it |
+| `ContextMenu` | The platform's context menu on a long press: `UIContextMenuInteraction` on iOS, a popup menu at the finger on Android. A long press doesn't click the link or button under the finger |
 | `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
 | `SwipeRow` | The platform's swipe actions, with the actions' icons and a haptic when a full swipe arms (the row's `data-native-swipe` markup, see [Gestures and haptics](gestures.md)) |
 | `PullToRefresh` | `UIRefreshControl` on iOS and the host's circular indicator on Android, on the list's own scroll view (`onrefresh`); the component's indicator is hidden |
@@ -96,7 +97,7 @@ Some components have native-only code, in markup and CSS that browsers ignore:
 
 ## What isn't mapped
 
-- Menus (`Menu`, `DropdownMenu`, `ContextMenu`) stay the component's popover rather than `UIMenu` or `PopupMenu`: their items are markup, with checkboxes, radios, separators, shortcuts and submenus, which the platform menus can't hold. For a menu in the navigation bar, use `data-native-bar="menu"` (see [Pages and navigation](navigation.md)); for a long-press menu on a row, `data-native-contextmenu` (see [Gestures and haptics](gestures.md)).
+- Menus (`Menu`, `DropdownMenu`) stay the component's popover rather than `UIMenu` or `PopupMenu`: their items are markup, with checkboxes, radios, separators, shortcuts and submenus, which the platform menus can't hold. `ContextMenu` is the exception: a long press opens the platform's menu with its items flattened, a `row`'s items and a submenu's items as plain items, a checked item with ✓, without separators, headings and shortcuts. For a menu in the navigation bar, use `data-native-bar="menu"` (see [Pages and navigation](navigation.md)); for a long-press menu on a row, `data-native-contextmenu` (see [Gestures and haptics](gestures.md)).
 - `Tabs` stay the component's segmented tabs rather than `UISegmentedControl`: the panels and keyboard handling are the component's.
 - `Tooltip` opens on hover, so it never opens on a phone. `HoverCard` opens on a tap instead, as a sheet or popover.
 - Toasts are the component's own, as neither platform has an in-app banner.
@@ -127,7 +128,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Checkbox`, `RadioGroup`, `Switch`, `Slider` | Works | |
 | `CodeBlock`, `Diff`, `Snippet`, `JsonViewer`, `Tree`, `LogViewer`, `VirtualList`, `Terminal`, `Highlight` | Works | |
 | `Combobox`, `SelectMenu`, `Command`, `SearchBox`, `TagsInput`, `FilterBar` | Works | lists as popovers at least as wide as their field |
-| `ContextMenu`, `Menu`, `MenuList`, `Menubar`, `Popover`, `TeamSwitcher` | Works | popovers; a long press opens a context menu |
+| `ContextMenu`, `Menu`, `MenuList`, `Menubar`, `Popover`, `TeamSwitcher` | Works | popovers; `ContextMenu`'s long press opens the platform's context menu |
 | `DataTable`, `Table` | Works | sorting, selection and row menus |
 | `Dialog`, `Drawer`, `Sheet` | Works | bottom sheets |
 | `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |

@@ -15,6 +15,7 @@
 		{ href: '/sortable', title: 'Sortable list', description: 'Rows reordered by dragging, the keyboard or a long press, with menus' },
 		{ href: '/chat', title: 'Chat', description: 'A long thread, replies, reactions, a composer and rows of their own heights' },
 		{ href: '/chat/list', title: 'Chats', description: 'A list of chats with search, an avatar and a compose button in the navigation bar' },
+		{ href: '/chat/signin', title: 'Sign in to chats', description: 'A sign-in page that the chat list replaces, with a large title' },
 		{ href: '/chat/room', title: 'Chat room', description: 'A room on the whole screen, with the composer at the bottom' },
 		{ href: '/chat/edge', title: 'Chat edge cases', description: 'Long words and URLs, code, a file, many reactions: a thread that never scrolls sideways' },
 		{ href: '/people', title: 'People picker', description: 'Several people as chips, searched on a Go endpoint, in a sheet, and keyboard shortcuts' },

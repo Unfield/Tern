@@ -164,6 +164,8 @@ final class Gestures {
         }
 
         private float x0, y0, lastX, lastY;
+        /** The finger's speed across while it swipes, in pixels a second. */
+        private android.view.VelocityTracker speed;
         private int mode;
         private boolean steal;
         private final Runnable longPress = this::longPressed;
@@ -211,6 +213,9 @@ final class Gestures {
                     x0 = x;
                     y0 = y;
                     steal = false;
+                    if (speed != null) speed.recycle();
+                    speed = android.view.VelocityTracker.obtain();
+                    track(ev, x, y);
                     mode = NONE;
                     if (anim != null) anim.cancel();
                     if (pan) row.getParent().requestDisallowInterceptTouchEvent(true);
@@ -224,6 +229,7 @@ final class Gestures {
                     }
                     return false;
                 case MotionEvent.ACTION_MOVE: {
+                    track(ev, x, y);
                     float dx = x - x0, dy = y - y0;
                     boolean moved = Math.abs(dx) > slop || Math.abs(dy) > slop;
                     if (moved) row.removeCallbacks(longPress);
@@ -255,7 +261,13 @@ final class Gestures {
                     row.removeCallbacks(longPress);
                     boolean up = ev.getActionMasked() == MotionEvent.ACTION_UP;
                     if (mode == SWIPE) {
-                        release(up);
+                        track(ev, x, y);
+                        float vx = 0;
+                        if (speed != null) {
+                            speed.computeCurrentVelocity(1000);
+                            vx = speed.getXVelocity();
+                        }
+                        release(up, vx);
                         return true;
                     }
                     if (mode == PAN) {
@@ -367,9 +379,20 @@ final class Gestures {
             if (tray != null) tray.place(x, full);
         }
 
-        /** release ends a drag: the first action on a full swipe, else open
-         * (past half the actions' width) or closed. */
-        private void release(boolean up) {
+        /** track adds a point to the finger's speed, in screen pixels. */
+        private void track(MotionEvent ev, float rawX, float rawY) {
+            if (speed == null) return;
+            MotionEvent e = MotionEvent.obtain(ev);
+            e.setLocation(rawX, rawY);
+            speed.addMovement(e);
+            e.recycle();
+        }
+
+        /** release ends a drag: the first action on a full swipe, else, as
+         * in a list of the platform's, a flick (v, pixels a second across)
+         * opens or closes toward where it goes, and a slow drag opens past
+         * half the actions' width. */
+        private void release(boolean up, float v) {
             if (offset == 0) {
                 tearDown();
                 return;
@@ -378,7 +401,7 @@ final class Gestures {
                 perform(actions(side).get(0));
                 return;
             }
-            boolean keep = up && Math.abs(offset) > openWidth() / 2;
+            boolean keep = up && (Math.abs(v) > 500 * d ? v * side > 0 : Math.abs(offset) > openWidth() / 2);
             settle(keep ? side * openWidth() : 0);
         }
 

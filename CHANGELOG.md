@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.56.2] - 2026-12-22
+
 ### Added
 
 - Tern Native: `data-native-search-bar="visible"` or `"hidden"` on a search field (`data-native-search`) chooses whether the navigation bar and its items stay while the user searches. By default they stay in sheets and full-screen pages and move away elsewhere.
@@ -1440,7 +1442,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.56.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.56.2...HEAD
+[1.56.2]: https://github.com/Unfield/Tern/compare/v1.56.1...v1.56.2
 [1.56.1]: https://github.com/Unfield/Tern/compare/v1.56.0...v1.56.1
 [1.56.0]: https://github.com/Unfield/Tern/compare/v1.55.0...v1.56.0
 [1.55.0]: https://github.com/Unfield/Tern/compare/v1.54.1...v1.55.0

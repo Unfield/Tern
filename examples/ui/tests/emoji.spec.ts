@@ -213,6 +213,23 @@ test.describe('on a phone', () => {
 		await expect(sheet).toBeHidden();
 		await expect(page.getByTestId('picked')).toHaveText('Picked: 😀');
 	});
+
+	test('a composer’s sheet closes with its close button and with Escape, and leaves nothing behind', async ({ page }) => {
+		await page.goto('/emoji');
+		const add = page.getByRole('button', { name: 'Add emoji' }).first();
+		const sheet = page.getByRole('dialog', { name: 'Emoji' });
+		for (const how of ['button', 'Escape'] as const) {
+			await add.click();
+			await expect(sheet.getByRole('grid')).toBeVisible();
+			if (how === 'button') await sheet.getByRole('button', { name: 'Close', exact: true }).first().click();
+			else await page.keyboard.press('Escape');
+			await expect(sheet).toBeHidden();
+			await expect(add).toHaveAttribute('aria-expanded', 'false');
+			// The closed picker draws no emoji: none is in the page or the accessibility tree.
+			await expect(page.getByRole('button', { name: 'grinning face', exact: true })).toHaveCount(0);
+			await expect(page.locator('dialog[open]')).toHaveCount(0);
+		}
+	});
 });
 
 test('a German page names and searches in German, and English still matches', async ({ page, context, baseURL }) => {
@@ -257,3 +274,75 @@ for (const theme of ['light', 'dark'] as const) {
 		expect(problems).toEqual([]);
 	});
 }
+
+test('emoji the system can’t draw are left out', async ({ page }) => {
+	// A system whose font stops at Emoji 13.1: the canvas check draws Emoji 14 and later as a gray box.
+	await page.addInitScript(() => {
+		const missing = new Set(['🫠', '🫨', '🙂‍↔️', '🫩', '🫪', '🫫']);
+		const proto = CanvasRenderingContext2D.prototype;
+		let last = '';
+		const fill = proto.fillText;
+		proto.fillText = function (text: string, x: number, y: number) {
+			last = text;
+			return fill.call(this, text, x, y);
+		};
+		proto.getImageData = function (sx: number, sy: number, w: number, h: number) {
+			const data = new Uint8ClampedArray(w * h * 4);
+			for (let i = 0; i < data.length; i += 4) {
+				// Color where an emoji is drawn, gray where it is missing.
+				data[i] = missing.has(last) ? 128 : 250;
+				data[i + 1] = missing.has(last) ? 128 : 180;
+				data[i + 2] = missing.has(last) ? 128 : 20;
+				data[i + 3] = 255;
+			}
+			return new ImageData(data, w, h);
+		};
+		proto.measureText = function () {
+			return { width: 20 } as TextMetrics;
+		};
+	});
+	await page.goto('/emoji');
+	await open(page);
+	// 🥲 (Emoji 13) is there; 🫠 (14) isn't, not even by search.
+	await expect(picker(page).getByRole('button', { name: 'smiling face with tear', exact: true })).toBeVisible();
+	await expect(picker(page).getByRole('button', { name: 'melting face', exact: true })).toHaveCount(0);
+	await search(page).fill('melting');
+	await expect(picker(page)).toContainText('No emoji found');
+});
+
+test('the footer previews the emoji under the pointer on a desktop', async ({ page }) => {
+	await page.goto('/emoji');
+	await open(page);
+	await picker(page).getByRole('button', { name: 'grinning face', exact: true }).hover();
+	await expect(picker(page).locator('.footer .preview')).toContainText(':grinning:');
+});
+
+test.describe('the footer on a phone', () => {
+	test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+	test('has no preview, only the skin tones', async ({ page }) => {
+		await page.goto('/emoji');
+		await page.getByRole('button', { name: 'Pick an emoji' }).click();
+		const sheet = page.getByRole('dialog', { name: 'Emoji' });
+		await expect(sheet.getByRole('grid')).toBeVisible();
+		await expect(sheet.getByRole('radiogroup', { name: 'Skin tone' })).toBeVisible();
+		await expect(sheet.locator('.footer .preview')).toBeEmpty();
+		await expect(sheet).not.toContainText(':grinning:');
+	});
+});
+
+test('a German page labels the picker in German', async ({ page, context, baseURL }) => {
+	await context.addCookies([{ name: 'locale', value: 'de', url: baseURL! }]);
+	await page.goto('/emoji');
+	await page.getByRole('button', { name: 'Pick an emoji' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Emoji' });
+	await expect(dialog.getByRole('searchbox', { name: 'Emoji suchen' })).toHaveAttribute('placeholder', 'Emoji suchen');
+	await expect(dialog.getByRole('tablist', { name: 'Emoji-Kategorien' })).toBeVisible();
+	for (const name of ['Smileys & Emotionen', 'Menschen & Körper', 'Tiere & Natur', 'Essen & Trinken', 'Reisen & Orte', 'Aktivitäten', 'Objekte', 'Symbole', 'Flaggen'])
+		await expect(dialog.getByRole('tab', { name })).toBeVisible();
+	const tones = dialog.getByRole('radiogroup', { name: 'Hautfarbe' });
+	await expect(tones.getByRole('radio', { name: 'Standard-Hautfarbe' })).toBeChecked();
+	await expect(tones.getByRole('radio', { name: 'Dunkle Hautfarbe', exact: true })).toBeVisible();
+	await dialog.getByRole('searchbox', { name: 'Emoji suchen' }).fill('xyzzy');
+	await expect(dialog.getByRole('region', { name: 'Suchergebnisse' })).toContainText('Kein Emoji gefunden');
+	await expect(dialog.getByRole('status')).toHaveText('Kein Emoji gefunden');
+});

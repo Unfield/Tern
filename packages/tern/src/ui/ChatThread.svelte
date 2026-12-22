@@ -12,7 +12,7 @@
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
-	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend } from './chat.js';
+	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend, type ChatTimes } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
@@ -40,8 +40,20 @@
 		 * focus, and on a tap on touch screens (a bottom sheet on phones). The name becomes a button that opens it.
 		 */
 		authorCard?: Snippet<[ChatAuthor, ChatMessage]>;
-		/** Minutes between messages of one author that start a new group. */
+		/** Minutes between messages of one author that start a new group, and of a pause in the conversation. */
 		gap?: number;
+		/**
+		 * Which messages show their time under them. 'pause' (default): the last before the conversation pauses for
+		 * more than gap minutes, so a quick exchange shows one time. 'group': the last of each author's group of
+		 * messages. 'every': every message. Any message's time shows on hover (a pointer) and on a tap (touch), and
+		 * screen readers hear each message's time.
+		 */
+		times?: ChatTimes;
+		/**
+		 * Edge to edge, without the outer border and rounded corners, as a phone's chat app: 'phone' (default) on
+		 * screens narrower than 40rem, true always, false never. Place it at the screen's edges yourself.
+		 */
+		flush?: boolean | 'phone';
 		locale?: string;
 		/** A 12-hour clock for the times; the locale's by default. */
 		hour12?: boolean;
@@ -119,6 +131,8 @@
 		message: messageSnippet,
 		authorCard,
 		gap = 5,
+		times = 'pause',
+		flush = 'phone',
 		locale,
 		hour12,
 		reads,
@@ -168,6 +182,11 @@
 	let heard = $state<{ key: string; text: string }[]>([]);
 
 	const older = $derived(hasOlder ?? !!onloadolder);
+	// The message whose time a tap showed (touch screens).
+	let tapped = $state<ChatID | null>(null);
+	let pointer = '';
+	const timed = (it: { message: ChatMessage; last: boolean; pause: boolean }) =>
+		times === 'every' || (times === 'group' ? it.last : it.pause) || tapped === it.message.id || it.message.status === 'sending' || it.message.status === 'failed';
 	const timeOf = (m: ChatMessage) => {
 		const d = new Date(toTime(m.at));
 		return formatTime(d.getHours() * 60 + d.getMinutes(), locale, hour12);
@@ -260,10 +279,22 @@
 	let picking = $state<Picking | null>(null);
 	// Where focus goes back to when the picker closes, kept as picking turns null.
 	let pickReturn: HTMLElement | null = null;
+	// The picker stays mounted for a moment after it closes: unmounted with
+	// open still true, its dialog would never be closed, and Tern Native
+	// would keep its sheet and buttons on screen.
+	let shown = $state<Picking | null>(null);
+	let unmount: ReturnType<typeof setTimeout> | undefined;
 	function pick(p: Picking | null) {
 		if (p) pickReturn = p.back;
 		picking = p;
 	}
+	$effect(() => {
+		const p = picking;
+		clearTimeout(unmount);
+		if (p) shown = p;
+		else unmount = setTimeout(() => (shown = null), 600);
+		return () => clearTimeout(unmount);
+	});
 	// The bar and its picker are at the bubble's outer side, as is the add button.
 	const barAlign = (m: ChatMessage) => (mine(m) ? 'end' : 'start');
 	const authorAlign = (m: ChatMessage) => (mine(m) ? 'end' : 'start');
@@ -384,6 +415,23 @@
 			}
 		})
 	);
+	// A tap on a bubble shows its time, or hides it again. Only in a browser, and added from script rather than
+	// with onclick: in the app a click listener on the thread would take the taps of the buttons inside it
+	// (reactions, links, Latest messages) and read the whole thread as one button.
+	let threadEl = $state<HTMLDivElement>();
+	$effect(() => {
+		const el = threadEl;
+		if (native || !el) return;
+		el.addEventListener('click', tapTime);
+		return () => el.removeEventListener('click', tapTime);
+	});
+	function tapTime(e: MouseEvent) {
+		if (pointer !== 'touch' || inMenu(e.target)) return;
+		const t = e.target as Element | null;
+		if (!t?.closest?.('.bubble') || t.closest('a, button, input, [role="button"]')) return;
+		const m = messageOf(t);
+		if (m) tapped = tapped === m.id ? null : m.id;
+	}
 	function release(e: PointerEvent) {
 		cancelPress();
 		if (openedBy !== e.pointerId) return;
@@ -458,10 +506,11 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 {/snippet}
 
-<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard}>
-	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. -->
+<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'}>
+	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
+		bind:this={threadEl}
 		class="thread"
 		oncontextmenu={(e) => {
 			if (inMenu(e.target)) return;
@@ -483,6 +532,7 @@
 			if (m && contextAt(m, m && mine(m) ? r.right - 8 : r.left + 8, r.bottom, false)) e.preventDefault();
 		}}
 		onpointerdown={(e) => {
+			pointer = e.pointerType;
 			// iOS doesn't fire contextmenu on a long press.
 			if (e.pointerType !== 'touch' || inMenu(e.target)) return;
 			cancelPress();
@@ -544,11 +594,13 @@
 					{@const m = it.message}
 					{@const q = quoteOf(m, byId)}
 					{@const seen = readers.get(m.id)}
+					{@const showTime = timed(it)}
 					<div
 						class="item message"
 						class:own={it.own}
 						class:first={it.first}
 						class:last={it.last}
+						class:timed={showTime}
 						class:end={i === items.length - 1}
 						class:flash={flash === m.id}
 						data-tern-chat={String(m.id)}
@@ -593,6 +645,10 @@
 								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted}>
 									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited">({tb('tern.ui.chat.edited')})</span>{/if}
 								</div>
+								{#if !showTime}
+									<!-- Its time, beside the bubble while a pointer hovers it. -->
+									<span class="when" aria-hidden="true">{timeOf(m)}</span>
+								{/if}
 								{#if actions && !m.deleted}
 									<div class="tools">{@render actions(m)}</div>
 								{/if}
@@ -675,7 +731,7 @@
 									{/if}
 								</div>
 							{/if}
-							{#if it.last || m.status === 'sending' || m.status === 'failed'}
+							{#if showTime}
 								<span class="meta" aria-hidden={m.status === 'sending' || m.status === 'failed' ? undefined : 'true'}>
 									<time datetime={new Date(toTime(m.at)).toISOString()}>{timeOf(m)}</time>
 									{#if m.status === 'sending'}· {tb('tern.ui.chat.sending')}{:else if m.status === 'failed'}<span class="error">· {tb('tern.ui.chat.failed')}</span>{/if}
@@ -697,11 +753,14 @@
 		</VirtualList>
 		{#if loadingOlder}<div class="loading top" role="status">{tb('tern.ui.chat.loadingOlder')}</div>{/if}
 		{#if loadingNewer}<div class="loading bottom" role="status">{tb('tern.ui.chat.loadingNewer')}</div>{/if}
+		<!-- A strip across the thread's foot, rather than a button floating over the messages: it covers no sender or bubble in the middle, and the list keeps its size, so nothing moves under the pointer when it shows. -->
 		{#if unseen > 0 || hasNewer || !atEnd}
-			<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
-				<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
-				{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
-			</button>
+			<div class="jumpbar">
+				<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
+					<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+					{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
+				</button>
+			</div>
 		{/if}
 	</div>
 	<span class="tern-sr-only" id="{uid}-show">{tb('tern.ui.chat.showOriginal')}</span>
@@ -731,14 +790,14 @@
 		/>
 	{/if}
 	<span class="tern-sr-only" role="status">{copied}</span>
-	{#if picker && picking}
+	{#if picker && shown}
 		{@const Picker = picker.component}
 		<Picker
 			{...picker.props}
-			anchor={picking?.anchor}
-			sheet={picking?.sheet ? true : (picker.props.sheet ?? 'auto')}
+			anchor={shown.anchor}
+			sheet={shown.sheet ? true : (picker.props.sheet ?? 'auto')}
 			bind:open={() => !!picking, (v) => !v && (picking = null)}
-			align={picking?.align ?? 'start'}
+			align={shown.align}
 			onpick={(e, pick) => {
 				const m = picking?.m;
 				if (m) onreact?.(m, e);
@@ -800,6 +859,16 @@
 		border-radius: var(--tern-radius);
 		overflow: hidden;
 	}
+	.tern-chat.flush {
+		border: 0;
+		border-radius: 0;
+	}
+	@media (max-width: 40rem) {
+		.tern-chat.flush-phone {
+			border: 0;
+			border-radius: 0;
+		}
+	}
 	.thread {
 		position: relative;
 		flex: 1;
@@ -808,8 +877,16 @@
 	.thread :global(.tern-chat-list) {
 		position: absolute;
 		inset: 0;
+		/* The messages' layers (a bubble, its bar) stay inside the list, under the buttons over it. */
+		isolation: isolate;
 		/* A message's buttons scrolled into view by focus keep their ring. */
 		scroll-padding-block: 0.5rem;
+	}
+	/* The list's rows are as wide as the list (a VirtualList's rows can be
+	   as wide as their content, for tables): a message wraps instead. */
+	.thread :global(.tern-chat-list .space),
+	.thread :global(.tern-chat-list .rows) {
+		min-width: 0;
 	}
 	.item {
 		padding: 0 0.75rem;
@@ -853,7 +930,7 @@
 		width: 1.75rem;
 		margin-bottom: 1.25rem;
 	}
-	.message:not(.last) .avatar {
+	.message:not(.timed) .avatar {
 		margin-bottom: 0;
 	}
 	.stack {
@@ -875,7 +952,16 @@
 	.own .stack {
 		align-items: flex-end;
 	}
+	/* Everything in a message wraps or shrinks inside its column: nothing
+	   makes the thread wider than its box. */
+	.stack > :global(*) {
+		min-width: 0;
+		max-width: 100%;
+	}
 	.author {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 		padding: 0 0.75rem;
 		font-size: 0.75rem;
 		font-weight: 600;
@@ -922,6 +1008,8 @@
 	.bubble {
 		position: relative;
 		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
 		padding: 0.4375rem 0.75rem;
 		font-size: 0.875rem;
 		line-height: 1.4;
@@ -953,6 +1041,16 @@
 	.text {
 		white-space: pre-wrap;
 	}
+	/* A message's own content, such as code or a file's card, stays in its bubble. */
+	.bubble :global(pre) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	.bubble :global(img),
+	.bubble :global(video) {
+		max-width: 100%;
+		height: auto;
+	}
 	.bubble.deleted {
 		font-style: italic;
 		color: var(--tern-muted);
@@ -982,6 +1080,7 @@
 		border: 0;
 		border-left: 3px solid var(--tern-border-strong);
 		border-radius: 0 var(--tern-radius-sm) var(--tern-radius-sm) 0;
+		overflow: hidden;
 		cursor: pointer;
 	}
 	.quote:hover {
@@ -998,7 +1097,8 @@
 	}
 	.qtext {
 		display: -webkit-box;
-		max-width: 20rem;
+		max-width: min(20rem, 100%);
+		overflow-wrap: anywhere;
 		overflow: hidden;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
@@ -1122,6 +1222,8 @@
 	.reactions {
 		display: flex;
 		flex-wrap: wrap;
+		min-width: 0;
+		max-width: 100%;
 		gap: 0.25rem;
 		padding: 0 0.25rem;
 	}
@@ -1154,6 +1256,12 @@
 		background: var(--tern-accent-soft);
 		border-color: var(--tern-accent);
 	}
+	/* The emoji's glyph is taller than its font size: a line box of 1 would
+	   cut its top where text is drawn in a box of the line's height (Tern
+	   Native's labels). */
+	.chip > span:first-child {
+		line-height: 1.3;
+	}
 	.chip .count {
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -1161,6 +1269,59 @@
 	.chip.add {
 		padding: 0 0.375rem;
 		color: var(--tern-muted);
+	}
+	/* A message's time beside its bubble, at the inner side, while a pointer
+	   hovers the bubble; under it when shown (see times). */
+	.when {
+		position: absolute;
+		top: 50%;
+		inset-inline-start: 100%;
+		padding-inline: 0.5rem;
+		font-size: 0.6875rem;
+		white-space: nowrap;
+		color: var(--tern-muted);
+		translate: 0 -50%;
+		/* Out of the layout until shown: beside a wide bubble it would make the list wider. */
+		display: none;
+		pointer-events: none;
+	}
+	.own .when {
+		inset-inline-start: auto;
+		inset-inline-end: 100%;
+	}
+	@media (hover: hover) {
+		.line:hover .when {
+			display: block;
+		}
+	}
+	.touch .when {
+		display: none;
+	}
+	/* Touch screens add a reaction from the long-press menu: the add button
+	   stays for screen readers, and shows when a keyboard focuses it. */
+	@media (hover: none) {
+		.chip.add:not(:focus) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+			border: 0;
+		}
+	}
+	.touch .chip.add:not(:focus) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
 	}
 	.meta {
 		padding: 0 0.5rem;
@@ -1191,6 +1352,10 @@
 		color: var(--tern-muted);
 		box-shadow: none;
 	}
+	/* Over the messages, whatever layers they make. */
+	.loading {
+		z-index: 3;
+	}
 	.loading {
 		position: absolute;
 		left: 50%;
@@ -1209,11 +1374,17 @@
 	.loading.bottom {
 		bottom: 0.5rem;
 	}
-	.jump {
+	.jumpbar {
 		position: absolute;
-		left: 50%;
-		bottom: 0.75rem;
-		translate: -50% 0;
+		inset: auto 0 0;
+		z-index: 3;
+		display: flex;
+		justify-content: center;
+		padding: 0.375rem 0.75rem;
+		background: var(--tern-surface);
+		border-top: 1px solid var(--tern-border);
+	}
+	.jump {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.375rem;
@@ -1225,8 +1396,6 @@
 		background: var(--tern-accent);
 		border: 0;
 		border-radius: 999px;
-		/* Within the 0.75rem under it: the thread's frame would cut off a larger one. */
-		box-shadow: 0 4px 12px -4px oklch(0 0 0 / 0.3), var(--tern-shadow);
 		cursor: pointer;
 	}
 	.jump.quiet {

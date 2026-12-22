@@ -2,6 +2,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { trapTab } from './floating.js';
+	import { native } from '../device/index.js';
 
 	type Props = {
 		/** Whether the dialog is open; bind it. */
@@ -60,6 +61,25 @@
 	// that starts in the panel, such as selecting text in a field, and ends
 	// outside it fires its click on the dialog too, but isn't a backdrop click.
 	let pressedBackdrop = false;
+	// A click on the backdrop closes it. Only in a browser, and added from script rather than with onclick: in
+	// Tern Native the sheet handles a tap beside it itself, and a click listener on the dialog would take the
+	// taps of every button in it, its close button too.
+	$effect(() => {
+		const d = dialog;
+		if (native || !d) return;
+		const down = (e: PointerEvent) => (pressedBackdrop = e.target === d);
+		const click = (e: MouseEvent) => {
+			const backdrop = e.target === d && pressedBackdrop;
+			pressedBackdrop = false;
+			if (backdrop && (dismissable === 'always' || (dismissable && !dirty))) open = false;
+		};
+		d.addEventListener('pointerdown', down);
+		d.addEventListener('click', click);
+		return () => {
+			d.removeEventListener('pointerdown', down);
+			d.removeEventListener('click', click);
+		};
+	});
 
 	// The native dialog makes the page inert, closes on Escape and returns
 	// focus to what opened it.
@@ -103,12 +123,7 @@
 		open = false;
 		onclose?.();
 	}}
-	onpointerdown={(e) => (pressedBackdrop = e.target === dialog)}
-	onclick={(e) => {
-		const backdrop = e.target === dialog && pressedBackdrop;
-		pressedBackdrop = false;
-		if (backdrop && (dismissable === 'always' || (dismissable && !dirty))) open = false;
-	}}
+
 	oninput={() => (dirty = true)}
 	onchange={() => (dirty = true)}
 	onkeydown={(e) => dialog && trapTab(dialog, e)}

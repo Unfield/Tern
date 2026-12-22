@@ -4,8 +4,10 @@ import en from './emojibase/emoji-en.js';
 import {
 	baseEmoji,
 	emojiLocale,
+	emojiVersionByWidth,
 	fold,
 	loadEmojiData,
+	missingGlyph,
 	pickerOf,
 	parseEmojiData,
 	pushRecent,
@@ -193,5 +195,24 @@ describe('helpers', () => {
 	});
 	it('exports the quick reactions', () => {
 		expect(quickReactions).toEqual(['👍', '❤️', '😂', '🎉', '😮', '🙏']);
+	});
+});
+
+describe('emojiVersionByWidth', () => {
+	const probes = { '1': '😀', '13.1': '😶‍🌫️', '17': '🫪', '18': '🫫' };
+	it('takes the newest probe as wide as 😀, as iOS 27 measures them', () => {
+		const w: Record<string, number> = { '😀': 36, [missingGlyph]: 35.2, '😶‍🌫️': 36, '🫪': 36, '🫫': 35.2 };
+		expect(emojiVersionByWidth(probes, (t) => w[t] ?? 0)).toBe(17);
+	});
+	it('counts a sequence drawn as several emoji as missing', () => {
+		const w: Record<string, number> = { '😀': 36, [missingGlyph]: 30, '😶‍🌫️': 72, '🫪': 30, '🫫': 30 };
+		expect(emojiVersionByWidth(probes, (t) => w[t] ?? 0)).toBe(1);
+	});
+	it('trusts only sequences when a missing glyph is as wide as an emoji', () => {
+		const w: Record<string, number> = { '😀': 36, [missingGlyph]: 36, '😶‍🌫️': 36, '🫪': 36, '🫫': 36 };
+		expect(emojiVersionByWidth(probes, (t) => w[t] ?? 0)).toBe(13.1);
+	});
+	it('can’t tell without widths', () => {
+		expect(emojiVersionByWidth(probes, () => 0)).toBe(Infinity);
 	});
 });

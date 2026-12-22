@@ -266,6 +266,42 @@ export function supportedEmojiVersion(probes: Record<string, string>): number {
 	return supported;
 }
 
+/** A code point no font draws as an emoji, for the width of a missing glyph. */
+export const missingGlyph = '\u{1FAFF}';
+
+/**
+ * The newest Emoji version the system draws, from the widths text gets
+ * where there is no canvas to draw on, as in Tern Native, whose layout
+ * measures text with the system's fonts. width is the width of a text at
+ * one size. A probe is drawn when it is as wide as 😀: a sequence the
+ * system doesn't know is several emoji side by side, a single emoji it
+ * doesn't know the missing glyph's box, which counts only when that is
+ * another width. Infinity where it can't tell.
+ */
+export function emojiVersionByWidth(probes: Record<string, string>, width: (text: string) => number): number {
+	const one = width('😀');
+	if (!(one > 0)) return Infinity;
+	// The system's emoji are all one width; a missing glyph's box is close
+	// to it on iOS (35.2 against 36 at 32px), so the match is a near one.
+	const alike = (w: number) => Math.abs(w - one) <= Math.max(0.25, one * 0.01);
+	const tofu = width(missingGlyph);
+	const telling = tofu > 0 && !alike(tofu);
+	const versions = Object.keys(probes)
+		.map(Number)
+		.sort((a, b) => b - a);
+	for (const v of versions) {
+		const e = probes[String(v)]!;
+		const single = [...e.replace(/\uFE0F/g, '')].length === 1;
+		if (alike(width(e)) && (telling || !single)) return v;
+	}
+	return 1;
+}
+
+/** Remembers the version found by emojiVersionByWidth, for the pickers opened later. */
+export function setSupportedEmojiVersion(v: number) {
+	supported = v;
+}
+
 /** The props of EmojiPicker that Composer and ChatThread pass through. */
 export type EmojiPickerOptions = {
 	onpick?: (emoji: string, pick: EmojiPick) => void;

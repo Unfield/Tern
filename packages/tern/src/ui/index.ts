@@ -179,7 +179,7 @@ export { normalizeHex, hexToHsv, hsvToHex, type HSV } from './color.js';
 export { moveCard, type KanbanCard, type KanbanColumn, type KanbanID, type KanbanMove } from './kanban.js';
 export type { PersonCardData, Presence } from './person.js';
 export { presences } from './person.js';
-export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend } from './chat.js';
+export type { ChatAuthor, ChatID, ChatMessage, ChatQuote, ChatReaction, ChatRead, ChatSend, ChatTimes } from './chat.js';
 export { findTrigger, applyTrigger, type ComposerTrigger, type ComposerQuote, type ComposerSend, type EnterMode, type TriggerMatch } from './composer.js';
 export {
 	quickReactions,

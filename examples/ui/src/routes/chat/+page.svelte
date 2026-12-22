@@ -53,7 +53,8 @@
 			id: i + 1,
 			author: authors[(i * 7 + (i >> 2)) % authors.length]!,
 			text: i === 0 ? 'This is where the conversation starts.' : lines[i % lines.length]!,
-			at: ago((total - i) * 11)
+			// Every 11 minutes, then a quick exchange: the thread shows one time for it (times).
+			at: ago(i < total - 6 ? (total - i) * 11 : (total - i) * 2)
 		}))
 	);
 	// A reply, reactions, an edit and a deletion near the end.
@@ -106,8 +107,12 @@
 		if (d) threadDraft = d;
 		// ?moderator lets you remove others' messages too.
 		moderator = new URLSearchParams(location.search).has('moderator');
+		// ?times=group or every: which messages show their time.
+		const t = new URLSearchParams(location.search).get('times');
+		if (t === 'group' || t === 'every') times = t;
 	});
 	let moderator = $state(false);
+	let times = $state<'pause' | 'group' | 'every'>('pause');
 	let next = 1000;
 	let thread = $state<ReturnType<typeof ChatThread>>();
 
@@ -216,6 +221,7 @@
 		class="chat"
 		{reads}
 		{typing}
+		{times}
 		{triggers}
 		bind:draft={threadDraft}
 		oninput={(text) => (meTyping = text.trim() !== '')}
@@ -246,7 +252,7 @@
 		<label class="check"><input type="checkbox" bind:checked={newline} /> Enter adds a line</label>
 	</div>
 	<div class="composer">
-		<Composer bind:value={draft} bind:files bind:replying bind:editing {triggers} onsend={composed} onattach={() => {}} enter={newline ? 'newline' : 'send'} label="Note" placeholder="Write a note…" />
+		<Composer bind:value={draft} bind:files bind:replying bind:editing {triggers} onsend={composed} onattach={() => {}} enter={newline ? 'newline' : 'send'} label="Note" placeholder="Write a note: @ for people, # for channels, : for emoji" />
 	</div>
 	<p class="muted" data-testid="sent" aria-live="polite">{sent}</p>
 </section>
@@ -283,6 +289,17 @@
 	section :global(.chat) {
 		max-width: 40rem;
 		height: 32rem;
+	}
+	/* On a phone the thread and the composer go from one edge of the screen to the other. */
+	@media (max-width: 40rem) {
+		section :global(.chat) {
+			margin-inline: -1rem;
+		}
+		.composer {
+			margin-inline: -1rem;
+			border-inline: 0;
+			border-radius: 0;
+		}
 	}
 	.toolbar {
 		display: flex;

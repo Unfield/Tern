@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { i18n, tb } from '../runtime/i18n.svelte.js';
+	import { native } from '../device/index.js';
 	import Popover, { type PopoverTrigger } from './Popover.svelte';
 	import Sheet from './Sheet.svelte';
 	import type { Align, Side } from './floating.js';
@@ -14,11 +15,14 @@
 		baseEmoji,
 		emojiCategories,
 		emojiLocale,
+		emojiVersionByWidth,
 		loadEmojiData,
+		missingGlyph,
 		pushRecent,
 		readRecent,
 		readTone,
 		searchEmoji,
+		setSupportedEmojiVersion,
 		supportedEmojiVersion,
 		withSkinTone,
 		writeRecent,
@@ -106,6 +110,16 @@
 		return () => mq.removeEventListener?.('change', on);
 	});
 	const asSheet = $derived(sheet === true || (sheet === 'auto' && narrow));
+	// Touch and narrow screens leave out the footer's preview of the emoji under the pointer or focus.
+	let compact = $state(native);
+	$effect(() => {
+		if (native || typeof matchMedia !== 'function') return;
+		const mq = matchMedia('(hover: none), (max-width: 40rem)');
+		compact = mq.matches;
+		const on = () => (compact = mq.matches);
+		mq.addEventListener?.('change', on);
+		return () => mq.removeEventListener?.('change', on);
+	});
 
 	// The data, loaded when the picker opens or an embedded one comes into view.
 	let data = $state.raw<EmojiData | null>(null);
@@ -122,12 +136,46 @@
 			(d) => {
 				if (untrack(() => lang) !== l) return;
 				max = supportedEmojiVersion(d.probes);
+				// Tern Native has no canvas: its layout measures the probes instead, once.
+				if (max === Infinity && native) probing = d.probes;
 				// The first time: start at the recents, if there are any.
 				if (!data && !open) tab = untrack(() => (recents.length ? 'recent' : 'smileys'));
 				data = d;
 			},
 			() => (failed = true)
 		);
+	});
+
+	// The probes of each Emoji version, laid out unseen to measure their widths.
+	let probing = $state.raw<Record<string, string> | null>(null);
+	const probeTexts = $derived(probing ? ['😀', missingGlyph, ...Object.values(probing)] : []);
+	let probeBox = $state<HTMLDivElement>();
+	$effect(() => {
+		const p = probing;
+		const box = probeBox;
+		if (!p || !box) return;
+		let tries = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const measure = () => {
+			const widths = new Map<string, number>();
+			try {
+				Array.from(box.children).forEach((el, i) => widths.set(probeTexts[i]!, el.getBoundingClientRect().width));
+			} catch {
+				// Not in the layout yet.
+			}
+			// Not laid out yet, such as in a sheet that is still opening: again in a moment.
+			if (!widths.get('😀') && ++tries < 10) {
+				timer = setTimeout(measure, 100);
+				return;
+			}
+			const v = emojiVersionByWidth(p, (t) => widths.get(t) ?? 0);
+			if (v !== Infinity) setSupportedEmojiVersion(v);
+			max = v;
+			probing = null;
+		};
+		// After the effects that put the picker on screen.
+		timer = setTimeout(measure);
+		return () => clearTimeout(timer);
 	});
 
 	let root = $state<HTMLDivElement>();
@@ -438,10 +486,10 @@
 				</div>
 			{/if}
 		</div>
-		{#if skinTones || preview}
+		{#if skinTones || (preview && !compact)}
 			<div class="footer">
 				<span class="preview" aria-hidden="true">
-					{#if preview && data}
+					{#if preview && data && !compact}
 						<span class="big">{preview.emoji}</span>
 						<span class="name"><span>{preview.name}</span>{#if preview.entry?.shortcodes[0]}<span class="code">:{preview.entry.shortcodes[0]}:</span>{/if}</span>
 					{/if}
@@ -456,6 +504,11 @@
 			</div>
 		{/if}
 		<span class="tern-sr-only" role="status">{status}</span>
+		{#if probing}
+			<div bind:this={probeBox} class="probes" aria-hidden="true">
+				{#each probeTexts as t, i (i)}<span>{t}</span>{/each}
+			</div>
+		{/if}
 	</div>
 {/snippet}
 
@@ -480,6 +533,7 @@
 
 <style>
 	.tern-emoji {
+		position: relative;
 		--cell: 2.25rem;
 		display: flex;
 		flex-direction: column;
@@ -657,6 +711,22 @@
 	}
 	.code {
 		color: var(--tern-muted);
+	}
+	.probes {
+		position: absolute;
+		top: 0;
+		left: 0;
+		display: flex;
+		align-items: flex-start;
+		font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', var(--tern-font);
+		font-size: 2rem;
+		line-height: 1;
+		white-space: nowrap;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.probes span {
+		flex: none;
 	}
 	.tones {
 		flex: none;

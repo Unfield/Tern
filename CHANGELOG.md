@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native on the Mac (experimental): `tern native dev -mac` runs the app on this Mac with reloads, and `tern native test -mac` runs its host test scripts there, with `hover:`, `key:`, `menu:` and `shot:` steps. See [Mac apps](docs/native/macos.md).
+- Tern Native on the Mac: the element under the mouse matches `:hover`, `(hover: hover)` and `(pointer: fine)` match, and elements get `pointerenter`, `pointerleave`, `pointerover`, `pointerout`, `pointermove` and their `mouse` twins.
+- Tern Native on the Mac: `cursor` sets the mouse pointer (links show the pointing hand), `title` shows as a tooltip, and a right click sends `contextmenu` and opens the element's context menu.
+- Tern Native on the Mac: key events reach `window`'s listeners, so `hotkey()` works, and Tab and Shift-Tab move between fields. Buttons inside an element with `data-native-menu="Title"` become menu bar items, with `data-native-shortcut` as their key equivalents.
+- Tern Native on the Mac: `mobile.mac` in `tern.json` sets the first window size, the smallest size, the app's category and the files a sandboxed build may open.
+- `tern native build -mac -sign development` and `-sign developer-id` make signed Mac builds with the App Sandbox; Developer ID builds have the hardened runtime, and `-notary-profile NAME` notarizes them with a `notarytool` keychain profile and staples the ticket. The Mac app gets the Mac's icon sizes.
+- `tern native doctor -mac` checks the Mac app's icon, category, sandbox and signing certificates.
 - Tern Native: the build lists the app's languages, from `src/locales` or the new `mobile.locales`: iOS gets `CFBundleLocalizations`, `CFBundleDevelopmentRegion` and an `.lproj` folder per language, Android a `locales_config`. The system's own views in the app (the text menu, the camera, alerts) now speak the phone's language instead of English, and the phone's settings offer a language for the app.
 - Tern Native: `setLocale('de')` from `@ternkit/tern` sets the app's own language, also without `src/locales`, and keeps it across restarts; `setLocale('')` goes back to the phone's. `navigator.languages`, `Intl`'s default locale, Tern's own texts, `src/locales` and the server's locale (through `Accept-Language`) follow at once; the system's views follow on Android 13 and later at once, on iOS from the next launch.
 - Tern Native: requests to the app's server and `fetch` send `Accept-Language` with the app's and the phone's languages, as a browser does.
@@ -17,13 +24,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: the screen's area below the viewport (the home indicator's on iOS, the navigation bar's on Android) takes the color of an element fixed at the viewport's bottom, such as a composer, so it reaches down to the screen's edge as a native toolbar does.
 - Tern Native host tests: `focus:N` focuses a text field or text area, which shows the keyboard; `fill:N=text` now types into text areas too.
 - The UI gallery has a Chat room page: a room on the whole screen with Tern UI's `Composer` at the bottom, its call, video and menu buttons in the navigation bar. The room has a long link that wraps in its bubble, and the HTML controls page opens a file and has a download link.
+- `ChatThread` takes `times`: which messages show their time under them. The default, `'pause'`, shows a time under the last message before the conversation pauses for more than `gap` minutes, so a quick back-and-forth shows one time instead of one per message; `'group'` keeps the old behaviour (one per author's group) and `'every'` shows each message's time. A message's time also shows beside its bubble while a pointer hovers it, and under it after a tap on a touch screen in a browser. Screen readers still hear every message's author and time.
+- `ChatThread` takes `flush`: edge to edge, without its outer border and rounded corners. The default, `'phone'`, does this on screens narrower than 40rem, as a phone's chat app; `true` always, `false` never. The gallery's Chat page and the new Chat edge cases page (long words and URLs, code, a file, many reactions) show it.
+- `EmojiPicker` leaves out emoji the system can't draw in Tern Native too, where there is no canvas: it measures one emoji per Emoji version with the system's fonts, once. Before, newer emoji showed as "?" boxes on iPhones.
 
 ### Changed
 
 - Tern Native: a file input's menu on Android is a sheet from the bottom with Photo Library, Take Photo, Choose File and Cancel in the app's language, instead of the system's chooser.
+- `Composer` is one line tall until the text needs more, as tall as its send button, and grows to about six lines (`maxHeight` is now `9rem`, was `10rem`) before it scrolls; the send button stays on the last line. The placeholder stays on one line and ends with "…" where it doesn't fit. It is drawn over the field and given to screen readers as `aria-placeholder`, so the textarea has no `placeholder` attribute any more. In Tern Native the field was three lines tall when its placeholder wrapped, and long text spilled out of it.
+- On touch screens, `ChatThread` no longer draws the add-reaction button next to a message's reactions: the long-press menu adds reactions. It stays for screen readers, and for a mouse or trackpad.
+- `EmojiPicker` leaves out its footer's preview of the hovered emoji on touch and narrow screens; the skin tones stay.
 
 ### Fixed
 
+- Tern Native on the Mac: an app without the sandbox keeps its data, crash reports and caches in folders named by its bundle identifier. Every Mac build shared `~/Library/Application Support/tern` before.
+- Tern Native on the Mac: a page with pull to refresh no longer stops the app on macOS 26, where UIKit throws for a refresh control in the Mac idiom. ⌘R refreshes instead.
+- Tern Native on the Mac: a run of text, such as the words after a button in a paragraph, reads to VoiceOver; it read as nothing.
 - Tern Native on iOS: a pushed screen's viewport was a large title's height (52 points) too short, which left an empty strip under elements fixed at the bottom of the screen and the same gap between a composer at the bottom and the keyboard. A stack's only screen without a bar no longer loses that height either.
 - Tern Native: `overflow-wrap: anywhere` and `word-break: break-all` or `break-word` make a long word as narrow as a letter for sizing, as in a browser. A chat bubble with a long link no longer widened its row past the screen, which cut it off (on the left for one's own messages) and let the list scroll sideways.
 - Tern Native: a word broken between letters to fit its line keeps accented letters, flags and emoji with skin tones or joiners whole.
@@ -38,6 +54,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Tern Native: a dialog's sheet or alert stayed on screen when the router left its page; it now closes with the page, as when the dialog is taken out of the document. On iOS a sheet closed while it was still sliding in stayed open; it now closes once it is in.
 - Tern Native: `pointer-events` is inherited, as in a browser, and a child with `pointer-events: auto` inside a `pointer-events: none` box takes taps again.
 - Tern Native: a `<textarea>` with `overflow: auto` showed no text; it stays a text field that scrolls its own text.
+- `ChatThread` no longer grows wider than its box: a long word or URL made the list's rows as wide as the text, so the thread scrolled sideways. Messages, quotes, files and reaction rows now wrap or shrink within the message's column, and code in a message scrolls inside its bubble.
+- `ChatThread`'s loading indicators are drawn above the messages; a bubble could cover them.
+- `ChatThread`'s "Latest messages" button sits in a strip across the foot of the thread. Floating over the messages, it covered a sender's name. In Tern Native a tap on it, or on a reaction, did nothing: the thread's click listener for showing a message's time took the taps of the buttons inside it, so a tap shows the time only in a browser now.
+- In Tern Native, the X of a dialog or sheet, such as the emoji picker's, closes it. The dialog's listener for clicks on its backdrop took the taps of every button in it; the native sheet handles a tap beside it itself, so the dialog listens only in a browser.
+- In Tern Native, closing the emoji picker of a `Composer` or `ChatThread` no longer leaves its emoji buttons on screen and in the accessibility tree. The picker was removed together with its open dialog, so the dialog was never closed; it now stays until it has closed.
+- `ChatThread`'s reaction chips leave room for the emoji's glyph above the text, so it isn't cut off at the top where text is drawn in a box of the line's height.
 
 ## [1.54.1] - 2026-12-21
 
@@ -52,14 +74,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.54.0] - 2026-12-21
 
 ### Added
-
-- Tern Native on the Mac (experimental): `tern native dev -mac` runs the app on this Mac with reloads, and `tern native test -mac` runs its host test scripts there, with `hover:`, `key:`, `menu:` and `shot:` steps. See [Mac apps](docs/native/macos.md).
-- Tern Native on the Mac: the element under the mouse matches `:hover`, `(hover: hover)` and `(pointer: fine)` match, and elements get `pointerenter`, `pointerleave`, `pointerover`, `pointerout`, `pointermove` and their `mouse` twins.
-- Tern Native on the Mac: `cursor` sets the mouse pointer (links show the pointing hand), `title` shows as a tooltip, and a right click sends `contextmenu` and opens the element's context menu.
-- Tern Native on the Mac: key events reach `window`'s listeners, so `hotkey()` works, and Tab and Shift-Tab move between fields. Buttons inside an element with `data-native-menu="Title"` become menu bar items, with `data-native-shortcut` as their key equivalents.
-- Tern Native on the Mac: `mobile.mac` in `tern.json` sets the first window size, the smallest size, the app's category and the files a sandboxed build may open.
-- `tern native build -mac -sign development` and `-sign developer-id` make signed Mac builds with the App Sandbox; Developer ID builds have the hardened runtime, and `-notary-profile NAME` notarizes them with a `notarytool` keychain profile and staples the ticket. The Mac app gets the Mac's icon sizes.
-- `tern native doctor -mac` checks the Mac app's icon, category, sandbox and signing certificates.
 
 - Tern Native (experimental): `tern native build -mac` builds the app as a Mac app with Mac Catalyst, into `dist/macos`, signed to run on this Mac. Itself experimental: the layout follows the window's size, clicks, scrolling, text input and dark mode work; hover, push, universal links, secure storage and a store build don't yet. See [Mac apps](docs/native/macos.md).
 - Tern Native's iOS host lays a page out again when its window changes size without changing its safe area, as a Mac window (and an iPad's in Split View) does, and goes back a screen on ⌘[ with a hardware keyboard.
@@ -86,9 +100,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Tern Native on the Mac: an app without the sandbox keeps its data, crash reports and caches in folders named by its bundle identifier. Every Mac build shared `~/Library/Application Support/tern` before.
-- Tern Native on the Mac: a page with pull to refresh no longer stops the app on macOS 26, where UIKit throws for a refresh control in the Mac idiom. ⌘R refreshes instead.
-- Tern Native on the Mac: a run of text, such as the words after a button in a paragraph, reads to VoiceOver; it read as nothing.
 - Tern Native: `flex-direction: row-reverse` and `column-reverse` are laid out reversed. They were laid out as `row` and `column`, so `ChatThread` showed your own messages on the left.
 - Tern Native: in a flex column of a definite height, `flex-basis` wins over `height`, as in a browser: a `flex: 1` item with its own `height` (such as a `ChatThread`) takes the room that's left instead of keeping its height. Items with `flex-shrink` shrink down to their minimum size (their content, or `min-height`); before, only scroll containers shrank.
 - Tern Native: a percentage height resolves against a flex item's flexed size, and against a stretched item's height in a row of a definite height (CSS Flexbox 9.8): `height: 100%` in a `flex: 1` child of a `height: 100dvh` column fills it. It counted as `auto`. The item's own flex items flex in its flexed size too.

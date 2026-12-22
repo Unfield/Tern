@@ -622,6 +622,11 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			}
 		}
 	}
+	if typ == "load" && detail != "" {
+		if n := a.nodes[id]; n != nil && n.Data == "img" {
+			a.natural(n, detail)
+		}
+	}
 	switch typ {
 	case selectionEvent:
 		// The user's selection: kept for selectionStart, the app isn't
@@ -1797,6 +1802,25 @@ func (a *App) restoreScroll(sc *screen, ps []ScrollPos) []Patch {
 	}
 	p := a.sync(sc)
 	return append(p, offs...)
+}
+
+// natural notes the size of the picture an <img> loaded, from the host's
+// load event ({"naturalWidth": …, "naturalHeight": …}, in pixels): an
+// image without a CSS size is laid out again at the picture's size, or
+// its ratio, as in a browser.
+func (a *App) natural(n *html.Node, detail string) {
+	var d struct{ NaturalWidth, NaturalHeight int }
+	if json.Unmarshal([]byte(detail), &d) != nil {
+		return
+	}
+	sc := a.byRoot[topOf(n)]
+	if sc == nil {
+		return
+	}
+	src, _ := attr(n, "src")
+	if sc.live.Natural(n, src, d.NaturalWidth, d.NaturalHeight) {
+		sc.dirty = true
+	}
 }
 
 // resolve makes a URL in the app (an image's src) absolute, against the

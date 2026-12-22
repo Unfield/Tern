@@ -704,6 +704,27 @@ export class NativeNode {
 	set lang(v: string) {
 		setAttr(this, 'lang', v);
 	}
+	/** An <img>'s picture's size in pixels, once it loaded; 0 before. */
+	naturalWidth = 0;
+	naturalHeight = 0;
+	/**
+	 * The src attribute, as img.src = … sets it (a URL, or the data: URL
+	 * of URL.createObjectURL). Unlike a browser's, it reads the attribute
+	 * as written, not resolved against the page's URL.
+	 */
+	get src(): string {
+		return String(this.attrs.src ?? '');
+	}
+	set src(v: string) {
+		if (String(v) !== this.src) this.naturalWidth = this.naturalHeight = 0;
+		setAttr(this, 'src', String(v));
+	}
+	get alt(): string {
+		return String(this.attrs.alt ?? '');
+	}
+	set alt(v: string) {
+		setAttr(this, 'alt', String(v));
+	}
 	/** The dir attribute: rtl lays the element out right to left (document.documentElement.dir: every screen). */
 	get dir(): string {
 		const v = String(this.attrs.dir ?? '').toLowerCase();
@@ -1560,6 +1581,11 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 			target.value = v == null ? '' : String(v);
 			target.attrs.value = v;
 		}
+	}
+	if (type === 'load' && target.tag === 'img' && detail && typeof detail.naturalWidth === 'number') {
+		// The picture's size in pixels, from the host.
+		target.naturalWidth = detail.naturalWidth;
+		target.naturalHeight = Number(detail.naturalHeight) || 0;
 	}
 	if (detail && typeof detail.checked === 'boolean') {
 		target.checked = detail.checked;

@@ -2,6 +2,8 @@ package mobile
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +41,41 @@ func TestImageViews(t *testing.T) {
 	check(none, 0, 0, "data:image/png;base64,AAAA", "", "")
 	if v := vs[elemKey(link)]; !v.Tap {
 		t.Errorf("a link isn't tappable: %+v", v)
+	}
+}
+
+// TestImageNaturalSize: an <img> without a size is laid out again at the
+// picture's once the host's load event says how large it is, as a
+// browser does; in a flex figure at width: 100%; height: 100% it is as
+// tall as the picture at its width. The app's handler gets the event.
+func TestImageNaturalSize(t *testing.T) {
+	a, err := build(Options{CSS: `body { margin: 0 } figure { display: flex; margin: 0; width: 200px } figure img { width: 100%; height: 100%; object-fit: contain }`, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := &recEngine{}
+	a.js = eng
+	tr := newTree()
+	body := tr.el("body")
+	fig := tr.el("figure")
+	img := tr.el("img", "src", "data:image/png;base64,AAAA", "alt", "Picture")
+	tr.insert(fig, img, 0)
+	tr.insert(body, fig, 0)
+	tr.op(9, img, "load")
+	if _, err := a.mount(body, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.Views()[elemKey(img)]; v.W != 200 || v.H != 0 {
+		t.Fatalf("before the picture loads: %v by %v", v.W, v.H)
+	}
+	if _, err := a.Event(img, "load", `{"naturalWidth":160,"naturalHeight":120}`); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.Views()[elemKey(img)]; v.W != 200 || v.H != 150 || v.Fit != "contain" {
+		t.Errorf("with a 160 by 120 picture: %v by %v, fit %q", v.W, v.H, v.Fit)
+	}
+	if !slices.ContainsFunc(eng.calls, func(c string) bool { return strings.HasPrefix(c, "event ") && strings.Contains(c, " load ") }) {
+		t.Errorf("the app's calls: %q", eng.calls)
 	}
 }
 

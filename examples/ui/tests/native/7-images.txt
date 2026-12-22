@@ -1,0 +1,18 @@
+# Images: PNGs from a Blob (URL.createObjectURL, a data: URL in the app)
+# load, set as the src attribute or the src property, from res.blob() and
+# from a FileReader; and an image without a size in a flex figure is as
+# tall as its picture once it loaded. The screenshot shows the figures.
+tab:4
+scroll:end
+tap:Images
+expect:Avatar from a Blob
+expect:Tiny blob loaded
+expect:Avatar blob loaded
+expect:Gradient blob loaded
+expect:img.src = … loaded
+expect:Gradient from res.blob()
+expect:Gradient from a FileReader
+absent:failed
+expect:Unsized image loaded
+scroll:end
+expect:Contained gradient

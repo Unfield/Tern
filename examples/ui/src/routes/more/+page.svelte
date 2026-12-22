@@ -26,6 +26,7 @@
 		{ href: '/motion', title: 'Look and motion', description: 'Gradients, shadows, transforms and transitions' },
 		{ href: '/sizes', title: 'Sizes', description: 'Every control in every size' },
 		{ href: '/rtl', title: 'Right to left', description: 'Hebrew and Arabic sections, and the app mirrored' },
+		{ href: '/images', title: 'Images', description: 'PNGs from a Blob and from a URL, and images without a size' },
 		{ href: '/html', title: 'HTML controls', description: 'Multiple select, a color input and sharing a file' },
 		{ href: '/pages', title: 'Pages', description: 'Page, section and key-value layouts' },
 		{ href: '/settings', title: 'Settings', description: 'Grouped lists like iOS Settings: links, switches, fields and the device' },

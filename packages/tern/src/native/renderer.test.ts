@@ -52,6 +52,26 @@ describe('native renderer: attributes', () => {
 		expect(b.disabled).toBe(false);
 		expect(b.hasAttribute('hidden')).toBe(false);
 	});
+
+	it('sends img.src and img.alt set as properties, as attributes', async () => {
+		drain();
+		const img = element('img');
+		const { Blob, createObjectURL } = await import('./blob.js');
+		// Every byte value, and lengths of each remainder mod 3.
+		for (const n of [256, 257, 258]) {
+			const bytes = new Uint8Array(n).map((_, i) => (i * 7 + 0x89) & 255);
+			const url = createObjectURL(new Blob([bytes], { type: 'image/png' }));
+			(img as unknown as { src: string }).src = url;
+			expect(url).toBe('data:image/png;base64,' + Buffer.from(bytes).toString('base64'));
+			expect((img as unknown as { src: string }).src).toBe(url);
+			expect(ops()).toEqual([[7, img.id, 'src', url]]);
+		}
+		dispatch(img.id, 'load', { naturalWidth: 160, naturalHeight: 120 });
+		expect([img.naturalWidth, img.naturalHeight]).toEqual([160, 120]);
+		(img as unknown as { alt: string }).alt = 'A picture';
+		expect(img.getAttribute('alt')).toBe('A picture');
+		expect(ops()).toEqual([[7, img.id, 'alt', 'A picture']]);
+	});
 });
 
 describe('native renderer: selects', () => {

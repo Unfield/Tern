@@ -3035,9 +3035,13 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             return TernLabel()
         case "image":
             let img = TernImage(frame: .zero)
-            img.loaded = { [weak self, weak img] ok in
+            img.loaded = { [weak self, weak img] size in
                 guard let self, let img, img.node != 0 else { return }
-                self.host?.send(img.node, ok ? "load" : "error")
+                if let size {
+                    self.host?.send(img.node, "load", ["naturalWidth": Int(size.width.rounded()), "naturalHeight": Int(size.height.rounded())])
+                } else {
+                    self.host?.send(img.node, "error")
+                }
             }
             return img
         case "web":

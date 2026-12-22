@@ -766,18 +766,27 @@ final class TernImage extends ImageView implements TernView {
         Bitmap cached = TernImages.cached(src);
         if (cached != null) setImageBitmap(cached);
         else setImageDrawable(null);
-        if (cached != null || src.isEmpty()) return;
+        if (src.isEmpty()) return;
         final String want = src;
+        if (cached != null) {
+            // A cached picture loads too, as in a browser: after the
+            // patch that set src, not during it.
+            post(() -> {
+                if (want.equals(url) && loaded != null) loaded.accept(cached);
+            });
+            return;
+        }
         TernImages.load(getContext(), src, bmp -> {
             if (!want.equals(url)) return;
             setImageBitmap(bmp);
-            if (loaded != null) loaded.accept(bmp != null);
+            if (loaded != null) loaded.accept(bmp);
         });
     }
 
-    /** Called once an image loads (true) or fails (false): the element
-     * gets load or error, as an <img> does. */
-    java.util.function.Consumer<Boolean> loaded;
+    /** Called once an image loads, with its bitmap, or fails (null): the
+     * element gets load or error, as an <img> does, and Go lays an image
+     * without a CSS size out at the picture's. */
+    java.util.function.Consumer<Bitmap> loaded;
 
     /** fit sets how the image fills its box: CSS's object-fit. */
     void fit(String f) {

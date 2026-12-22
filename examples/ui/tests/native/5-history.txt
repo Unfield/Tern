@@ -2,7 +2,8 @@
 # returns through, back() pops the screen and closes a sheet from its
 # first screen. An alert's async onconfirm runs after the alert closed:
 # one opens a sheet at once, one goes back after a wait. A tap waits
-# for a closing sheet to be gone: one on the way out goes nowhere.
+# for a closing sheet to be gone: one on the way out goes nowhere. The
+# alert steps fail when no alert shows; its text isn't read on every iOS.
 tab:4
 tap:History
 expect:Entry: none
@@ -27,14 +28,12 @@ bar:Cancel
 absent:Grace Hopper
 wait:1
 tap:Add people after asking
-expect:Opens the people picker in a sheet.
 alert:Add people
 expect:Grace Hopper
 bar:Cancel
 absent:Grace Hopper
 wait:1
 tap:Leave this page
-expect:Goes back with history.back()
 alert:Leave
 expect:Layout
 absent:Push an entry

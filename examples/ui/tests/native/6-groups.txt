@@ -15,7 +15,9 @@ bar:Cancel
 absent:Topic
 wait:1
 tap:New group
-expect:Members
+# The dialog's footer (its body isn't read on every iOS).
+expect:Cancel
+wait:1
 fill:0=Crabs
 fill:1=gr
 tap:Grace Hopper

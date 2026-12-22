@@ -97,11 +97,6 @@
 </div>
 
 <h2>Without a size</h2>
-<p>A flex <code>&lt;figure&gt;</code> with an image at <code>width: 100%; height: 100%</code>: as tall as the picture.</p>
-<figure class="fill" data-testid="unsized">
-	<img src="/avatar.png" alt="Unsized avatar" onload={() => (figure = 'loaded')} />
-</figure>
-<p>Unsized image {figure}</p>
 <p>With <code>width</code> and <code>height</code> attributes: their ratio until the picture loads, then the picture's.</p>
 <figure class="fill">
 	<img src="/gradient.png" alt="Gradient with a size" width="320" height="160" />
@@ -110,6 +105,11 @@
 <figure class="fill contain">
 	<img src="/gradient.png" alt="Contained gradient" />
 </figure>
+<p>A flex <code>&lt;figure&gt;</code> with an image at <code>width: 100%; height: 100%</code>: as tall as the picture.</p>
+<figure class="fill" data-testid="unsized">
+	<img src="/avatar.png" alt="Unsized avatar" onload={() => (figure = 'loaded')} />
+</figure>
+<p>Unsized image {figure}</p>
 
 <style>
 	.lead {

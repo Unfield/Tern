@@ -194,6 +194,22 @@ final class Layers {
         forget(p.k);
     }
 
+    /** closeAll closes the screen's sheets and alerts, which are windows
+     * of their own: the router left the screen, and its dialogs went with
+     * its page, as in a browser. */
+    void closeAll() {
+        for (AlertDialog a : alerts.values()) {
+            if (a.isShowing()) a.dismiss();
+        }
+        alerts.clear();
+        for (String key : new java.util.ArrayList<>(sheets.keySet())) {
+            Sheet s = sheets.get(key);
+            s.closing = true;
+            if (s.dialog.isShowing()) s.dialog.dismiss();
+            forget(key);
+        }
+    }
+
     private void forget(String key) {
         sheets.remove(key);
         View v = screen.views.get(key);

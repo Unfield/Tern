@@ -18,7 +18,8 @@ The app is a stack of screens: a `UINavigationController` on iOS, the host's own
 | A redirect from `load` | Takes the place of the page it came from (up to 20 redirects). |
 | A redirect after a form action (`303` to `/`) | Pops back to that page if it is lower in the stack, else replaces the screen that posted. With tabs, a redirect to a tab's page shows that tab. |
 | Back (button or gesture) | Pops the screen. A screen that a form action made stale loads its data again when it is shown. |
-| A link to another site, or with `target="_blank"`, `download` or `rel="external"`, or `goto` to another origin | Opens in the system browser. |
+| A link to another site, or with `target="_blank"` or `rel="external"`, or `goto` to another origin | Opens in the system browser. |
+| A link with `download` to the app's server or an object URL | Opens the file in the system's preview, as [`openFile`](device-apis.md#opening-a-file) does. |
 | A link to `#fragment` | Does nothing. |
 
 "The same path" compares the path and the query; the fragment is ignored. A redirect to another site from `load` opens the system browser too.
@@ -70,7 +71,7 @@ Without `routes`, every page asks the server, as in earlier versions.
 
 The first screen of a stack has a large title; pushed screens have a small one. Where the title comes from:
 
-- **A stack's first screen uses the page's first `<h1>` as its large title**, and the page doesn't draw that `<h1>` natively: the bar shows it, as an iOS app would. A screen whose navigation bar is hidden or transparent (see [The navigation bar](#the-navigation-bar)) keeps its `<h1>` in the page and draws it there. Nothing in the page needs to change; the web keeps its heading where it is.
+- **A stack's first screen uses the page's first `<h1>` as its large title**, and the page doesn't draw that `<h1>` natively: the bar shows it, as an iOS app would. A screen whose navigation bar is inline, hidden or transparent (see [The navigation bar](#the-navigation-bar)) keeps its `<h1>` in the page and draws it there. Nothing in the page needs to change; the web keeps its heading where it is.
 - **Other screens, and a first screen without an `<h1>`, use the page's `<svelte:head><title>`**, without the app's name: with `mobile.name` set to `Shelf`, `Your shelf · Shelf` shows as `Your shelf`. A ` · `, ` | `, ` - `, ` – ` or ` — ` before the name is dropped. If a layout and its page both have a `<title>`, the page's wins.
 
 A pushed page's `<h1>` stays in the page, where it is usually more than a title (Shelf's link page shows the link's title and its address under it). A first screen with neither an `<h1>` nor a `<title>` shows no title.
@@ -124,7 +125,8 @@ A screen has a navigation bar with its title, its back button and its [bar items
 
 | Value | The screen |
 |---|---|
-| `visible` | Has the bar, as by default. |
+| `visible` | Has the bar, as by default: a large title on a stack's first screen, a small one on the others. |
+| `inline` | Has the bar with a small title on every screen, a stack's first one too: the title is the page's `<title>`, as a pushed screen's, and the first `<h1>` stays in the page. |
 | `hidden` | Has no bar. The page runs up to the top of the display, under the status bar (and the Dynamic Island), as in an app without a bar, and its first `<h1>` stays in the page. Going back still works: the edge swipe on iOS, the Back gesture and button on Android, and `history.back()`. |
 | `transparent` | Has a bar without a background or a title: only the back button and the bar items, over the page, which runs underneath it up to the top of the display. It has no background while the page is at its top and gets the bar's once content scrolls under it (iOS 26 and later: the system's top edge effect), as UIKit's scroll edge appearance does; the status bar above a hidden screen does the same. The page's first `<h1>` stays in the page. |
 
@@ -144,7 +146,65 @@ A screen has a navigation bar with its title, its back button and its [bar items
 
 `env(safe-area-inset-top)` is how far the system's bars reach into the page: on a transparent screen the status bar and the transparent bar, on a hidden one the status bar alone (with the Dynamic Island's area), and `0` on other screens, whose page starts below the bar. A hidden screen's header keeps its text clear of the status bar with `padding-top: env(safe-area-inset-top)`, and its background runs up behind it. The status bar's icons follow the app's appearance (dark icons in light mode). `env(safe-area-inset-right)`, `-bottom` and `-left` are `0`: the page is laid out between the system's bars at the sides and the bottom. In a browser, `env()` takes the browser's own values.
 
-`mobile.navbar` in `tern.json` sets the default for every screen (`visible`, `hidden` or `transparent`; see [App config](app-config.md#keys)), and a screen's attribute overrides it. If a screen has several, the last one in the page wins.
+`mobile.navbar` in `tern.json` sets the default for every screen (`visible`, `inline`, `hidden` or `transparent`; see [App config](app-config.md#keys)), and a screen's attribute overrides it. If a screen has several, the last one in the page wins.
+
+### A page with a header of its own
+
+A page that draws its own header, such as a chat room with the other person's picture and name, would show its title twice under the navigation bar: once in the bar, large on a stack's first screen, and once in its header. Choose one:
+
+- **The page's header only:** `data-native-navbar="hidden"` on its root. The header keeps its text clear of the status bar with `padding-top: env(safe-area-inset-top)`. The back swipe from the screen's edge still goes back on iOS, and Back on Android; a back link in the header (`<a href="/chats">`, or a button that calls `history.back()`) does it from a tap.
+- **The bar, with the header's actions in it:** keep the bar and give it the header's buttons with [`data-native-bar`](#navigation-bar-items): a call button and a "…" menu become bar buttons with SF Symbols, and the in-page header is hidden in the app with `@media (display-mode: native)`. This is what a native chat app looks like; see the example below.
+- **The bar, with a small title:** `data-native-navbar="inline"`, for a page whose header is more than a title (a search field, filters) and that wants the bar's back button and items.
+- **Every screen at once:** `"navbar": "hidden"` or `"inline"` in `mobile`, and `data-native-navbar="visible"` on the screens that want the bar as before.
+
+```svelte
+<!-- src/routes/chats/[id]/+page.svelte -->
+<div class="room" data-native-navbar="hidden" data-native-tabs="hidden">
+  <header>
+    <a href="/chats" aria-label="Back">‹</a>
+    <img src={data.room.avatar} alt="" />
+    <strong>{data.room.name}</strong>
+  </header>
+  <!-- the messages, the composer -->
+</div>
+
+<style>
+  header {
+    padding-top: calc(env(safe-area-inset-top) + 8px);
+  }
+</style>
+```
+
+The same room with its actions in the navigation bar: the bar shows the page's `<title>`, a back button, the video and call buttons and a "…" menu (a `UIMenu` on iOS, a popup menu on Android), and the web keeps its header:
+
+```svelte
+<svelte:head><title>{data.room.name}</title></svelte:head>
+
+<div class="room" data-native-tabs="hidden">
+  <header>
+    <a href="/chats" aria-label="Back">‹</a>
+    <strong>{data.room.name}</strong>
+    <div data-native-bar>
+      <button aria-label="Video call" data-native-icon="video" onclick={video}>Video</button>
+      <button aria-label="Call" data-native-icon="phone" onclick={call}>Call</button>
+    </div>
+    <div data-native-bar="menu" data-native-icon="ellipsis.circle">
+      <button onclick={mute}>Mute</button>
+      <button onclick={search}>Search</button>
+      <button data-native-role="destructive" onclick={leave}>Leave room</button>
+    </div>
+  </header>
+  <!-- the messages, the composer -->
+</div>
+
+<style>
+  @media (display-mode: native) {
+    header { display: none; }
+  }
+</style>
+```
+
+The UI gallery's Chat room page (`examples/ui/src/routes/chat/room`) is this page.
 
 Pushing or going back between a screen with a bar and one without slides the bar away or back with the push, as the platform's own apps do. Sheets take `hidden` too; a sheet's bar is never transparent. Browsers ignore the attribute.
 
@@ -187,7 +247,7 @@ An element with `data-native-bar` puts its links and buttons into the screen's n
 | `data-native-bar="leading"` | The same, on the leading side. On Android leading items show at the end of the bar, before the others, since the bar's start holds the back arrow and the title. |
 | `data-native-bar="menu"` | One bar button with a menu of the links and buttons. The element's other text is the menu's title, and `data-native-icon` the button's SF Symbol (default `ellipsis.circle`). A menu with one item and no other text is a plain bar button. |
 
-What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead. A disabled button is a disabled item. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
+What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead (Android draws a Material icon for the names in [Icons](platforms.md#icons)). A disabled button is a disabled item, and `data-native-role="destructive"` makes a menu's item red. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
 
 The element can sit anywhere in a layout or a page; its items belong to the screen that renders it, and they follow it when it changes (signed in, signed out). Shelf's account links are a `<nav>` in the layout's header:
 

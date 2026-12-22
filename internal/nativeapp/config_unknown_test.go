@@ -68,7 +68,7 @@ func TestLoadConfigAppearance(t *testing.T) {
 		{`{"appearance": "night"}`, "", "", "use system, dark or light"},
 		{`{"tint": "violet"}`, "", "", "mobile.tint"},
 		{`{"tint": "#12345"}`, "", "", "mobile.tint"},
-		{`{"navbar": "none"}`, "", "", "use visible, hidden or transparent"},
+		{`{"navbar": "none"}`, "", "", "use visible, inline, hidden or transparent"},
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "tern.json"), []byte(`{"mobile": `+tc.mobile+`}`), 0o644); err != nil {

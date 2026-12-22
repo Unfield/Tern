@@ -224,3 +224,13 @@ test('without JavaScript, Go checks the form and refills it, except passwords', 
 	await expect(page.locator('input[name=password]')).toHaveValue('');
 	await page.close();
 });
+
+test('openFile downloads the file in a browser', async ({ page }) => {
+	await page.goto('/html');
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Open as CSV' }).click();
+	const d = await download;
+	expect(d.suggestedFilename()).toBe('teams.csv');
+	const path = await d.path();
+	expect((await import('node:fs')).readFileSync(path, 'utf8')).toBe('team\nweb\n');
+});

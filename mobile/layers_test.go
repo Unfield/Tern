@@ -244,3 +244,99 @@ func TestLayerScheme(t *testing.T) {
 		})
 	}
 }
+
+// TestFill: an element fixed at the viewport's bottom gives the host the
+// color it shows at its bottom edge, for the home indicator's area below
+// the viewport; it changes with it, and goes when the element is no
+// longer at the bottom.
+func TestFill(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	room := tr.el("div", "style", "position: fixed; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; background-color: black")
+	list := tr.el("div", "style", "flex: 1")
+	composer := tr.el("form", "style", "height: 50px; background-color: rgb(255, 0, 0)")
+	tr.insert(room, list, 0)
+	tr.insert(room, composer, 0)
+	tr.insert(body, room, 0)
+	a, p := buildApp(t, tr, body, false, 1e6)
+	fills := func(ps []Patch) []Patch {
+		var out []Patch
+		for _, p := range ps {
+			if p.Op == "fill" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if f := fills(p); len(f) != 1 || f[0].BG == nil || *f[0].BG != [4]float64{1, 0, 0, 1} {
+		t.Fatalf("fill %+v", f)
+	}
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return fills(a.update())
+	}
+	// The composer's color changes: so does the fill.
+	if f := step([]any{7, composer, "style", "height: 50px; background-color: rgb(0, 0, 255)"}); len(f) != 1 || *f[0].BG != [4]float64{0, 0, 1, 1} {
+		t.Fatalf("after a change: %+v", f)
+	}
+	// Not at the bottom: no fill.
+	if f := step([]any{7, room, "style", "position: fixed; left: 0; right: 0; top: 0; height: 100px; background-color: black"}); len(f) != 1 || f[0].BG != nil {
+		t.Fatalf("not at the bottom: %+v", f)
+	}
+}
+
+// TestRemovedDialogCloses: an open dialog (and an open popover) taken out
+// of the document closes, as in a browser: the host gets unlayer and
+// drops its views.
+func TestRemovedDialogCloses(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	wrap := tr.el("div")
+	sheet := tr.el("dialog", "style", "background-color: white")
+	tr.insert(sheet, tr.el("input"), 0)
+	tr.insert(wrap, sheet, 0)
+	tr.insert(body, wrap, 0)
+	pop := tr.el("div", "popover", "")
+	tr.insert(pop, tr.text("Menu"), 0)
+	tr.insert(body, pop, 0)
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	step := func(ops ...[]any) []Patch {
+		t.Helper()
+		mark := len(tr.ops)
+		for _, o := range ops {
+			tr.op(o...)
+		}
+		if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+			t.Fatal(err)
+		}
+		return a.update()
+	}
+	if ls := patchesOf(step([]any{7, sheet, "open", ""}, []any{7, sheet, modalAttr, ""}, []any{7, pop, popoverAttr, ""}), "layer"); len(ls) != 2 {
+		t.Fatalf("opened: %v", ls)
+	}
+	// The dialog goes with its parent; the popover by itself.
+	mark := len(tr.ops)
+	tr.remove(wrap)
+	tr.remove(pop)
+	if err := a.apply(parsed(t, tr.ops[mark:])); err != nil {
+		t.Fatal(err)
+	}
+	us := patchesOf(a.update(), "unlayer")
+	got := map[int]bool{}
+	for _, u := range us {
+		got[u.N] = true
+	}
+	if len(us) != 2 || !got[a.ids[a.nodes[sheet]]] && !got[sheet] || !got[a.ids[a.nodes[pop]]] && !got[pop] {
+		t.Errorf("removed: unlayer %v", us)
+	}
+	if len(a.ScreenLayers(0)) != 0 {
+		t.Errorf("layers left: %v", a.ScreenLayers(0))
+	}
+}

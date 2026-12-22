@@ -1,6 +1,7 @@
 import CoreLocation
 import Network
 import PhotosUI
+import QuickLook
 import Ternnative
 import UIKit
 import UniformTypeIdentifiers
@@ -142,10 +143,13 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             answer(id, ["value": NSNull()])
         case "clip.read": paste(id)
         case "share": share(id, args)
+        case "file.open": openFile(id, args)
         case "passkey.create", "passkey.get": passkeys.handle(id, api, args)
+        case "locale.set": setLanguage(id, args["locale"] as? String ?? "")
         case "file.pick":
             pick(id, accept: args["accept"] as? String ?? "", multiple: args["multiple"] as? Bool ?? false,
-                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:])
+                 capture: args["capture"] as? String, labels: args["labels"] as? [String: String] ?? [:],
+                 anchor: (args["anchor"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue })
         default:
             if api.hasPrefix("notify.") || api.hasPrefix("push.") {
                 // Notifications and push (TernNotifications.swift).
@@ -155,6 +159,25 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             }
             fail(id, "NotSupportedError", "\(api) is not supported")
         }
+    }
+
+    // MARK: Language
+
+    /// setLanguage makes the system's own views follow the app's language
+    /// (setLocale; Go keeps it for navigator and Intl): AppleLanguages in
+    /// the app's defaults is what Settings' per-app language sets, and iOS
+    /// reads it when the app launches, so the photo library, the camera
+    /// and the document picker speak it from the next launch. "" goes back
+    /// to the phone's languages.
+    private func setLanguage(_ id: Int, _ tag: String) {
+        let d = UserDefaults.standard
+        if tag.isEmpty {
+            d.removeObject(forKey: "AppleLanguages")
+        } else {
+            let phone = d.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Locale.preferredLanguages
+            d.set([tag] + phone.filter { $0.caseInsensitiveCompare(tag) != .orderedSame }, forKey: "AppleLanguages")
+        }
+        answer(id, ["value": NSNull()])
     }
 
     // MARK: Answers
@@ -358,6 +381,65 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         top.present(vc, animated: true)
     }
 
+    // MARK: Opening a file
+
+    /// Quick Look's data source: the one file, until the preview closes.
+    private final class Preview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+        let url: URL
+        let done: () -> Void
+        init(_ url: URL, done: @escaping () -> Void) {
+            self.url = url
+            self.done = done
+        }
+        func numberOfPreviewItems(in _: QLPreviewController) -> Int { 1 }
+        func previewController(_: QLPreviewController, previewItemAt _: Int) -> QLPreviewItem { url as NSURL }
+        func previewControllerDidDismiss(_: QLPreviewController) { done() }
+    }
+
+    private var preview: Preview?
+
+    /// openFile shows a file Go wrote to disk in Quick Look, whose share
+    /// button saves, prints or sends it; a type Quick Look can't show goes
+    /// to the share sheet. It answers when the user closes it.
+    private func openFile(_ id: Int, _ args: [String: Any]) {
+        guard let path = args["path"] as? String, !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
+            return fail(id, "NotFoundError", "No such file")
+        }
+        guard let top = presenter() else { return fail(id, "InvalidStateError", "Nothing to show it on") }
+        let url = URL(fileURLWithPath: path)
+        let g = generation
+        #if targetEnvironment(macCatalyst)
+        // Mac Catalyst has no canPreview: Quick Look shows what it can.
+        let previews = true
+        #else
+        let previews = QLPreviewController.canPreview(url as NSURL)
+        #endif
+        if previews {
+            let p = Preview(url) { [weak self] in
+                self?.preview = nil
+                self?.answer(id, ["value": NSNull()], generation: g)
+            }
+            preview = p
+            let vc = QLPreviewController()
+            vc.dataSource = p
+            vc.delegate = p
+            top.present(vc, animated: true)
+            return
+        }
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = vc.popoverPresentationController {
+            if let v = host?.lastTapped() {
+                pop.sourceView = v
+                pop.sourceRect = v.bounds
+            } else {
+                pop.sourceView = top.view
+                pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+            }
+        }
+        vc.completionWithItemsHandler = { [weak self] _, _, _, _ in self?.answer(id, ["value": NSNull()], generation: g) }
+        top.present(vc, animated: true)
+    }
+
     private func presenter() -> UIViewController? {
         var vc: UIViewController? = host
         while let p = vc?.presentedViewController, !p.isBeingDismissed { vc = p }
@@ -394,7 +476,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         return out
     }
 
-    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String]) {
+    private func pick(_ id: Int, accept: String, multiple: Bool, capture: String?, labels: [String: String], anchor: [Int] = []) {
         // The menu's texts come from Tern's i18n (tern.native.file.*); else UIKit's own.
         let label = { (key: String, english: String) -> String in
             labels[key] ?? Bundle(for: UIApplication.self).localizedString(forKey: english, value: english, table: nil)
@@ -435,11 +517,22 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
             guard let self else { return }
             self.finishPick([], generation: self.generation)
         })
+        // An action sheet from the input (or the label or button around
+        // it): before iOS 26 an iPhone shows it at the bottom of the screen
+        // whatever its source; iOS 26 shows it over its source, and in the
+        // middle of the screen without one. An iPad and a Mac show a
+        // popover, which needs a source. The input's node comes first: the
+        // view tapped may be a large one behind it (an input with
+        // opacity: 0 over a button takes no touches in UIKit).
         if let pop = sheet.popoverPresentationController {
-            // iPad: a popover from the middle of the screen.
-            pop.sourceView = top.view
-            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-            pop.permittedArrowDirections = []
+            if let v = anchor.lazy.compactMap({ self.host?.shownView($0) }).first ?? host?.lastTapped() {
+                pop.sourceView = v
+                pop.sourceRect = v.bounds
+            } else if top.traitCollection.horizontalSizeClass != .compact {
+                pop.sourceView = top.view
+                pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY, width: 0, height: 0)
+                pop.permittedArrowDirections = [.down]
+            }
         }
         top.present(sheet, animated: true)
     }

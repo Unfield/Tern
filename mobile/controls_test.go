@@ -158,3 +158,25 @@ func TestMultipleAndColor(t *testing.T) {
 		t.Errorf("none %+v", v)
 	}
 }
+
+// TestTextAreaLines: a text area tells the host its line height, and
+// overflow: auto on it (a composer's) keeps it a text area rather than
+// an empty scroll view.
+func TestTextAreaLines(t *testing.T) {
+	a, err := build(Options{CSS: testCSS + "textarea{font-size:16px;line-height:1.5;overflow:auto;padding:8px 12px}", Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	area := tr.el("textarea", "placeholder", "Message")
+	tr.insert(body, area, 0)
+	tr.op(11, 1, body, "")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	v := a.Views()[elemKey(area)]
+	if v.Kind != "textarea" || v.LineH != 24 || v.Hint != "Message" || v.ScrollY {
+		t.Errorf("textarea %+v", v)
+	}
+}

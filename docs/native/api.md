@@ -21,7 +21,7 @@ Every key of [App config](app-config.md) is stable, with its defaults and checks
 |---|---|
 | `name`, `bundleId`, `entry`, `props`, `server`, `version`, `build` | Keep. |
 | `icon` (a path, or `image` and `background`), `splash` (`background`, `darkBackground`, `image`, `imageWidth`), `orientation`, `dir` | Keep. |
-| `appearance` (`system`, `dark`, `light`), `tint`, `navbar` (`visible`, `hidden`, `transparent`) | Keep. |
+| `appearance` (`system`, `dark`, `light`), `tint`, `navbar` (`visible`, `inline`, `hidden`, `transparent`), `locales` | Keep. |
 | `tabs` (`path`, `title`, `icon`), `offlineBanner`, `crashReports` | Keep. |
 | `permissions` with the built-in `location`, `camera` and `notifications`, and modules' names | Keep. |
 | `modules`, `scheme`, `links`, `push` (`true`, or `environment` and `serviceExtension`) | Keep. |
@@ -48,7 +48,7 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 |---|---|
 | `data-native-bar`, with `leading` and `menu` | Keep ([Navigation bar items](navigation.md#navigation-bar-items)). |
 | `data-native-tabs="hidden"` | Keep ([Hiding the tab bar](navigation.md#hiding-the-tab-bar)). |
-| `data-native-navbar` with `visible`, `hidden` and `transparent` | Keep ([The navigation bar](navigation.md#the-navigation-bar)). |
+| `data-native-navbar` with `visible`, `inline`, `hidden` and `transparent` | Keep ([The navigation bar](navigation.md#the-navigation-bar)). |
 | `env(safe-area-inset-top)`, `-right`, `-bottom`, `-left` | Keep: how far the status bar and a transparent bar reach into the page (the status bar alone under a hidden bar). |
 | `data-native-presentation="sheet"` / `"fullscreen"`, `goto`'s `presentation` option | Keep ([Sheets and full-screen pages](navigation.md#sheets-and-full-screen-pages)). |
 | `data-native-icon` (SF Symbol names; Android maps them to Material icons, and the list of mapped names grows) | Keep. |
@@ -79,6 +79,8 @@ Every command and flag in the [CLI reference](cli.md) is stable: `dev`, `build`,
 **`@ternkit/tern/device`**: all of it is stable: `native`, `haptics`, `pan`, `nativeModule`, `call`, `secureStorage`, `biometrics`, `openAuthSession`, `crashes`, `notifications`, `pushManager`, and their types (`NativeModules`, `NativeModuleBase`, `NativeModuleError`, `UntypedModule`, `Unlisten`, `SecureStorage`, `SecureStorageChange`, `SecureStorageGetOptions`, `SecureStorageSetOptions`, `Biometrics`, `BiometricAvailability`, `BiometricKind`, `AuthenticateOptions`, `AuthSessionOptions`, `Crashes`, `CrashReport`, `Haptics`, `ImpactStyle`, `NotificationType`, `PanEvent`, `PanHandler`, and the notification and push types, among them `NotificationAction`; the `actions`, `image` and `icon` options of `Notification` and `schedule`, `notifications.canScheduleExact` and `requestScheduleExact`, and `reply` and `waitUntil` on `notificationclick`, and `waitUntil` on `pushsubscriptionchange`). `call(name, fn, ...args)` is the untyped form of `nativeModule(name)[fn](...args)`.
 
 `scanQR` and `scanQRAvailability`, with `ScanQROptions`, `QRScanAvailability` and `QRScanModule`, are new and experimental: their Android side may change when Android gets a scanner.
+
+`openFile` with `OpenFileOptions` is new and experimental. `setLocale` from `@ternkit/tern` in a native app (the app's own language) is new too; its native behaviour may change.
 
 **`@ternkit/tern`**: `page.stale` and `page.cachedAt` (the page cache) are stable, as is the rest of `@ternkit/tern` under Tern's policy.
 

@@ -76,7 +76,9 @@ type Look struct {
 	// The element's font, for controls that draw their own text.
 	Font     string
 	FontSize float64
-	Color    [4]float64
+	// LineHeight is the used line height, for a text field's lines.
+	LineHeight float64
+	Color      [4]float64
 	// Fixed is position: fixed: the frame stays on screen, above the
 	// page, where its layout put it against the viewport.
 	Fixed bool
@@ -562,6 +564,7 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 		}
 	}
 	lk.Font, lk.FontSize, lk.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
+	lk.LineHeight = st.lineHeightPt(face) * ptToPx
 	lk.Clip = st.clips()
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
 	lk.ClipY = st.overflowY == "hidden" || st.overflowY == "clip"

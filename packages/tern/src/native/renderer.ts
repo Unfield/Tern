@@ -1317,10 +1317,10 @@ export function setFrames(win: (frame: NativeNode) => unknown, message: (frame: 
 	frameMessage = message;
 }
 
-let picker: ((input: NativeNode) => void) | null = null;
+let picker: ((input: NativeNode, from?: NativeNode) => void) | null = null;
 
-/** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
-export function setFilePicker(fn: (input: NativeNode) => void): void {
+/** Sets what a click on a file input does: open the picker (webapis.ts), from the element clicked. Experimental. */
+export function setFilePicker(fn: (input: NativeNode, from?: NativeNode) => void): void {
 	picker = fn;
 }
 
@@ -1600,14 +1600,14 @@ export function dispatch(id: number, type: string, detail?: Record<string, unkno
 				break;
 			}
 			if (isFileInput(n)) {
-				picker?.(n);
+				picker?.(n, target);
 				break;
 			}
 			if (n.tag === 'label') {
 				// A click on a label clicks its file input, as in a browser.
 				const c = labeled(n);
 				if (c && isFileInput(c) && !c.contains(target)) {
-					picker?.(c);
+					picker?.(c, target);
 					break;
 				}
 				// And toggles its checkbox or radio button (a tap on the

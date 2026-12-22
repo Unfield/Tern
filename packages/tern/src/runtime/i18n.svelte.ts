@@ -82,6 +82,12 @@ export async function useLocale(locale: string | undefined): Promise<void> {
 export function deviceLocale(languages: readonly string[]): string | undefined {
 	if (!config) return undefined;
 	if (state.locale) return state.locale;
+	return pickLocale(languages);
+}
+
+/** The first of languages the app has (by tag, then by language), else the default. */
+function pickLocale(languages: readonly string[]): string | undefined {
+	if (!config) return undefined;
 	const have = config.locales?.length ? config.locales : [config.defaultLocale];
 	for (const l of languages) {
 		const exact = have.find((h) => h.toLowerCase() === l.toLowerCase());
@@ -168,12 +174,46 @@ export const i18n = {
 };
 
 /**
- * Switches the user to another locale: stores it in the locale cookie, which
- * the server prefers over Accept-Language, and reloads the page's data. For
- * locales in the URL (a lang route parameter), link to the other URL instead.
+ * Tern Native's side of setLocale (@ternkit/tern/native registers it): makes
+ * locale the app's language in Go and the host, and returns the languages
+ * navigator.languages now has.
+ */
+type NativeLocale = (locale: string) => Promise<readonly string[]>;
+let nativeLocale: NativeLocale | null = null;
+
+/** @internal */
+export function setNativeLocale(fn: NativeLocale | null): void {
+	nativeLocale = fn;
+}
+
+/**
+ * Switches the user to another locale, such as the language of their
+ * account, and reloads the page's data; "" goes back to the browser's or the
+ * phone's language.
+ *
+ * In a browser it stores the locale in the locale cookie, which the server
+ * prefers over Accept-Language. For locales in the URL (a lang route
+ * parameter), link to the other URL instead.
+ *
+ * In a Tern Native app it is the app's language from then on, also after a
+ * restart, and works without src/locales too: it comes first in
+ * navigator.languages and in what the app asks its server for
+ * (Accept-Language), Intl formats in it by default, Tern's own texts and
+ * src/locales' messages switch at once, and the system's own sheets (the
+ * photo library, the camera, the file picker) follow it, on iOS from the
+ * next launch. See docs/native/device-apis.md.
  */
 export async function setLocale(locale: string, base = ''): Promise<void> {
-	document.cookie = `locale=${encodeURIComponent(locale)}; path=${base || '/'}; max-age=31536000; samesite=lax`;
+	if (nativeLocale) {
+		const languages = await nativeLocale(locale);
+		// Pages rendered on the device keep the locale shown: show the new one.
+		const l = pickLocale(languages);
+		if (l) await useLocale(l);
+	} else if (locale) {
+		document.cookie = `locale=${encodeURIComponent(locale)}; path=${base || '/'}; max-age=31536000; samesite=lax`;
+	} else {
+		document.cookie = `locale=; path=${base || '/'}; max-age=0; samesite=lax`;
+	}
 	const { invalidateAll } = await import('./router.svelte.js');
 	await invalidateAll();
 }

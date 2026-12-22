@@ -316,3 +316,44 @@ func TestGradientWidePill(t *testing.T) {
 		}
 	}
 }
+
+// TestCalcInRadiusAndBoxes: calc(), min() and max() with var() work in
+// border-radius (shorthand with one or more corners, and longhands), gap,
+// inset, padding and margin, as in a browser: Tern UI's
+// calc(var(--tern-radius) + 2px) cards are round.
+func TestCalcInRadiusAndBoxes(t *testing.T) {
+	for _, tc := range []struct {
+		css    string
+		radius [4]float64
+		k      [4]float64 // k's x, y, width, height
+		lx     float64
+	}{
+		{"#b{border-radius:calc(var(--r) + 2px)}", [4]float64{10, 10, 10, 10}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{border-top-left-radius:calc(var(--r) + 2px)}", [4]float64{10, 0, 0, 0}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{border-radius:calc(var(--r) + 2px) 4px}", [4]float64{10, 4, 10, 4}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{border-radius:calc(var(--r) + 2px) / 4px}", [4]float64{10, 10, 10, 10}, [4]float64{0, 0, 8, 100}, 8},
+		{"#b{gap:calc(var(--r) + 2px)}", [4]float64{}, [4]float64{0, 0, 8, 100}, 18},
+		{"#b{column-gap:max(var(--r), 3px)}", [4]float64{}, [4]float64{0, 0, 8, 100}, 16},
+		{"#b{position:relative} #k{position:absolute;inset:calc(var(--r) + 2px)}", [4]float64{}, [4]float64{10, 10, 380, 80}, 0},
+		{"#b{padding:calc(var(--r) / 2) calc(var(--r) * 2)}", [4]float64{}, [4]float64{16, 4, 8, 100}, 24},
+	} {
+		_, f := layPos(t, `:root{--r:8px} #b{display:flex;height:100px} `+tc.css, `<div id="b"><div id="k">x</div><div id="l">y</div></div>`)
+		if f["b"].Radius != tc.radius {
+			t.Errorf("%s: radius %v, want %v", tc.css, f["b"].Radius, tc.radius)
+		}
+		wantBox(t, tc.css, f["k"], tc.k[0], tc.k[1], tc.k[2], tc.k[3])
+		if !close2(f["l"].X, tc.lx) {
+			t.Errorf("%s: l at %v, want %v", tc.css, f["l"].X, tc.lx)
+		}
+	}
+}
+
+// TestPointerEventsInherit: pointer-events is inherited, so the children
+// of a pointer-events: none wrapper let touches through too, unless they
+// say auto.
+func TestPointerEventsInherit(t *testing.T) {
+	_, f := layPos(t, `#w{pointer-events:none} #a{pointer-events:auto}`, `<div id="w"><div id="k">x</div><div id="a">y</div></div>`)
+	if !f["w"].NoHit || !f["k"].NoHit || f["a"].NoHit {
+		t.Errorf("no hit: wrapper %v, child %v, auto child %v; want true, true, false", f["w"].NoHit, f["k"].NoHit, f["a"].NoHit)
+	}
+}

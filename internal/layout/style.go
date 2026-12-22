@@ -84,6 +84,12 @@ type style struct {
 	// are right and left. Inherited.
 	rtl        bool
 	whiteSpace string // normal, nowrap, pre, pre-wrap, pre-line
+	// anywhere is overflow-wrap: anywhere, and breakAll word-break:
+	// break-all or break-word: a word may break between any two letters
+	// to fit, so it adds nothing wider than a letter to the min-content
+	// width (CSS Text 5.2, 5.5). overflow-wrap: break-word breaks a word
+	// that overflows too, but keeps its width there. Both inherited.
+	anywhere, breakAll bool
 	// ellipsis is text-overflow: ellipsis; lineClamp is line-clamp
 	// (-webkit-line-clamp), 0 for none. Neither is inherited.
 	ellipsis      bool
@@ -295,6 +301,10 @@ func inherit(parent *style) *style {
 	s := initialStyle()
 	s.families, s.fontSize, s.weight, s.italic = parent.families, parent.fontSize, parent.weight, parent.italic
 	s.color, s.lineHeight, s.textAlign, s.whiteSpace = parent.color, parent.lineHeight, parent.textAlign, parent.whiteSpace
+	s.anywhere, s.breakAll = parent.anywhere, parent.breakAll
+	// pointer-events is inherited: a child of a pointer-events: none
+	// wrapper lets touches through unless it says auto.
+	s.noHit = parent.noHit
 	s.rtl = parent.rtl
 	s.transform, s.listType, s.listInside = parent.transform, parent.listType, parent.listInside
 	s.collapse, s.spacing, s.letterSpacing, s.vars, s.hidden = parent.collapse, parent.spacing, parent.letterSpacing, parent.vars, parent.hidden
@@ -901,7 +911,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case strings.HasPrefix(name, "border-") && strings.HasSuffix(name, "-radius") && side >= 0:
 		// Corner order: top-left, top-right, bottom-right, bottom-left.
 		corner := map[string]int{"border-top-left-radius": 0, "border-top-right-radius": 1, "border-bottom-right-radius": 2, "border-bottom-left-radius": 3}[name]
-		if l, ok := lengthOf(strings.Fields(v + " ")[0]); ok && l.fixed() && l.v >= 0 {
+		if l, ok := lengthOf(firstField(v)); ok && l.fixed() && l.v >= 0 {
 			s.radius[corner], s.radiusPct[corner] = l.v, 0
 		} else if ok && l.u == uPct && l.v >= 0 {
 			s.radiusPct[corner] = l.v
@@ -1038,6 +1048,20 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 		} else {
 			s.lineClamp = 0
 		}
+	case "overflow-wrap", "word-wrap":
+		switch lower {
+		case "normal", "break-word":
+			s.anywhere = false
+		case "anywhere":
+			s.anywhere = true
+		}
+	case "word-break":
+		switch lower {
+		case "normal", "keep-all":
+			s.breakAll = false
+		case "break-all", "break-word":
+			s.breakAll = true
+		}
 	case "white-space":
 		switch lower {
 		case "normal", "nowrap", "pre", "pre-wrap", "pre-line":
@@ -1060,7 +1084,7 @@ func (s *style) apply(name, v string, parent *style, rem float64) {
 	case "border-collapse":
 		s.collapse = lower == "collapse"
 	case "border-spacing":
-		if l, ok := lengthOf(strings.Fields(v + " ")[0]); ok && l.fixed() {
+		if l, ok := lengthOf(firstField(v)); ok && l.fixed() {
 			s.spacing = l.v
 		}
 	case "visibility":
@@ -1449,8 +1473,8 @@ func (s *style) clips() bool { return s.overflowX != "visible" || s.overflowY !=
 // inherit.
 var inheritedProp = map[string]bool{
 	"color": true, "font-family": true, "font-size": true, "font-weight": true, "font-style": true, "line-height": true,
-	"text-align": true, "white-space": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
-	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true, "direction": true,
+	"text-align": true, "white-space": true, "overflow-wrap": true, "word-wrap": true, "word-break": true, "text-transform": true, "list-style-type": true, "list-style-position": true,
+	"border-collapse": true, "border-spacing": true, "letter-spacing": true, "visibility": true, "direction": true, "pointer-events": true,
 	"cursor": true,
 }
 
@@ -1477,6 +1501,12 @@ func (s *style) copyProp(name string, src *style) {
 		s.transform = src.transform
 	case "white-space":
 		s.whiteSpace = src.whiteSpace
+	case "overflow-wrap", "word-wrap":
+		s.anywhere = src.anywhere
+	case "word-break":
+		s.breakAll = src.breakAll
+	case "pointer-events":
+		s.noHit = src.noHit
 	case "letter-spacing":
 		s.letterSpacing = src.letterSpacing
 	case "list-style-type":
@@ -1629,4 +1659,13 @@ func splitComma(s string) []string {
 		}
 	}
 	return append(out, s[start:])
+}
+
+// firstField is a value's first space-separated part outside
+// parentheses: a corner's horizontal radius, calc() whole.
+func firstField(v string) string {
+	if f := fields(v); len(f) > 0 {
+		return f[0]
+	}
+	return ""
 }

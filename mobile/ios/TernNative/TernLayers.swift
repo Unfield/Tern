@@ -220,14 +220,44 @@ extension TernScreen {
     func unlayer(_ p: Patch) {
         guard let key = p.k else { return }
         if let ac = alerts.removeValue(forKey: key) {
-            if ac.presentingViewController != nil { ac.dismiss(animated: true) }
+            Self.dismiss(ac)
             return
         }
         if let sheet = sheets[key] {
             sheet.closing = true
-            if sheet.presentingViewController != nil { sheet.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) }
+            Self.dismiss(sheet)
         }
         forgetLayer(key)
+    }
+
+    /// closeLayers closes the screen's sheets and alerts, which are
+    /// presented over the app, not in the screen: the router left it, and
+    /// the dialogs went with its page, as in a browser.
+    func closeLayers() {
+        for (key, ac) in alerts {
+            alerts[key] = nil
+            Self.dismiss(ac)
+        }
+        for key in Array(sheets.keys) {
+            sheets[key]?.closing = true
+            if let sheet = sheets[key] { Self.dismiss(sheet) }
+            forgetLayer(key)
+        }
+    }
+
+    /// dismiss dismisses vc, also while it is still being presented (an
+    /// element opened and removed at once), when UIKit would ignore it:
+    /// then once the presentation ends.
+    static func dismiss(_ vc: UIViewController) {
+        guard vc.presentingViewController != nil else { return }
+        if vc.isBeingPresented, let tc = vc.transitionCoordinator {
+            tc.animate(alongsideTransition: nil) { [weak vc] _ in
+                guard let vc, vc.presentingViewController != nil else { return }
+                vc.dismiss(animated: !UIAccessibility.isReduceMotionEnabled)
+            }
+            return
+        }
+        vc.dismiss(animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     /// forgetLayer drops a layer's views.

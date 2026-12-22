@@ -336,6 +336,11 @@ func (r *runtime) page(in pageRequest) error {
 		return fmt.Errorf("page data: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
+	// The server's locale for the page (kit picks it from the locale
+	// cookie, then Accept-Language): the app's language and the phone's.
+	if al := acceptLanguage(r.env.langs()); al != "" {
+		req.Header.Set("Accept-Language", al)
+	}
 	go r.loadPage(in.ID, key, req)
 	return nil
 }

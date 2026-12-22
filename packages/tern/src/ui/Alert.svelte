@@ -57,6 +57,8 @@
 	.text {
 		flex: 1;
 		min-width: 0;
+		/* A long URL in an error breaks instead of running out. */
+		overflow-wrap: anywhere;
 	}
 	/* The action sits at the end, centered on the text; in a narrow
 	   alert it goes under the text, lined up with it. */

@@ -78,7 +78,7 @@ import ternnative.Ternnative;
  * phone's languages, reduced motion (animations off) and network.
  */
 public final class TernDevice {
-    private static final int REQ_LOCATION = 0x7e01, REQ_PICK = 0x7e02, REQ_CAMERA = 0x7e03, REQ_SHARE = 0x7e04;
+    private static final int REQ_LOCATION = 0x7e01, REQ_PICK = 0x7e02, REQ_CAMERA = 0x7e03, REQ_SHARE = 0x7e04, REQ_OPEN = 0x7e05;
     private static final String SHARED = "land.tern.host.SHARED";
 
     private final TernHost host;
@@ -205,8 +205,14 @@ public final class TernDevice {
             case "passkey.get":
                 passkeys.handle(id, api, a);
                 break;
+            case "file.open":
+                openFile(id, a);
+                break;
+            case "locale.set":
+                setLanguage(id, a.optString("locale"));
+                break;
             case "file.pick":
-                pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"));
+                pick(id, a.optString("accept"), a.optBoolean("multiple"), a.isNull("capture") ? null : a.optString("capture"), a.optJSONObject("labels"));
                 break;
             default:
                 if (api.startsWith("notify.") || api.startsWith("push.")) {
@@ -479,6 +485,41 @@ public final class TernDevice {
         }
     }
 
+    private int pendingOpen;
+
+    /** openFile hands a file to the app that opens its type, read only
+     * through TernFiles; without one, the share sheet. It answers when the
+     * user comes back. */
+    private void openFile(int id, JSONObject a) {
+        Uri u = TernFiles.uri(activity, a.optString("path"));
+        if (u == null) {
+            fail(id, "NotFoundError", "No such file", 0);
+            return;
+        }
+        String type = a.optString("type");
+        if (type.isEmpty()) type = "application/octet-stream";
+        String name = a.optString("name");
+        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(u, type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        view.setClipData(android.content.ClipData.newRawUri(name, u));
+        pendingOpen = id;
+        try {
+            // Android 11 and later hide other apps from resolveActivity
+            // without <queries>: try the viewer, then the share sheet.
+            try {
+                activity.startActivityForResult(view, REQ_OPEN);
+            } catch (android.content.ActivityNotFoundException none) {
+                Intent send = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(android.content.ClipData.newRawUri(name, u));
+                activity.startActivityForResult(Intent.createChooser(send, name.isEmpty() ? null : name), REQ_OPEN);
+            }
+        } catch (Exception e) {
+            pendingOpen = 0;
+            fail(id, "NotSupportedError", e.getMessage() == null ? "No app opens this file" : e.getMessage(), 0);
+        }
+    }
+
     /** The MIME type that covers both: image/png and image/jpeg are image/*. */
     private static String commonType(String a, String b) {
         if (a.equals(b)) return a;
@@ -528,7 +569,7 @@ public final class TernDevice {
         return out;
     }
 
-    private void pick(int id, String accept, boolean multiple, String capture) {
+    private void pick(int id, String accept, boolean multiple, String capture, JSONObject labels) {
         List<String> ts = types(accept);
         boolean mediaOnly = !ts.isEmpty();
         for (String t : ts) mediaOnly &= t.startsWith("image/") || t.startsWith("video/");
@@ -554,12 +595,12 @@ public final class TernDevice {
                 activity.startActivityForResult(files, REQ_PICK);
                 return;
             }
-            // A field that takes any file, or images or videos: a chooser
-            // of the photo picker, the camera and the files, as Chrome
-            // shows. The files are ACTION_OPEN_DOCUMENT: the photo picker
-            // takes over ACTION_GET_CONTENT for images.
-            List<Intent> extra = new ArrayList<>();
-            Intent photos;
+            // A field that takes any file, or images or videos: a sheet
+            // from the bottom with the photo picker, the camera and the
+            // files, in the app's language (tern.native.file.*), as the
+            // iOS host shows. The files are ACTION_OPEN_DOCUMENT: the photo
+            // picker takes over ACTION_GET_CONTENT for images.
+            final Intent photos;
             if (Build.VERSION.SDK_INT >= 33) {
                 // The photo picker: no permission.
                 photos = new Intent(MediaStore.ACTION_PICK_IMAGES);
@@ -572,22 +613,147 @@ public final class TernDevice {
                 if (images && videos) photos.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "video/*"});
                 photos.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
             }
-            extra.add(photos);
-            if (camera) extra.add(cameraIntent(videos && !images, capture));
             Intent docs = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             docs.addCategory(Intent.CATEGORY_OPENABLE);
             docs.setType(ts.size() == 1 ? ts.get(0) : "*/*");
             if (ts.size() > 1) docs.putExtra(Intent.EXTRA_MIME_TYPES, ts.toArray(new String[0]));
             docs.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
-            Intent chooser = Intent.createChooser(docs, null);
-            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, extra.toArray(new Intent[0]));
-            activity.startActivityForResult(chooser, REQ_PICK);
+            boolean videoOnly = videos && !images;
+            List<String> names = new ArrayList<>();
+            List<Runnable> acts = new ArrayList<>();
+            names.add(label(labels, "library", "Photo Library"));
+            acts.add(() -> startPick(id, photos, REQ_PICK));
+            if (camera) {
+                names.add(videoOnly ? label(labels, "cameraVideo", "Take Photo or Video") : label(labels, "camera", "Take Photo"));
+                acts.add(() -> {
+                    try {
+                        startPick(id, cameraIntent(videoOnly, capture), REQ_CAMERA);
+                    } catch (Exception e) {
+                        failPick(id, e);
+                    }
+                });
+            }
+            names.add(label(labels, "files", "Choose File"));
+            acts.add(() -> startPick(id, docs, REQ_PICK));
+            sourceSheet(names, acts, label(labels, "cancel", "Cancel"), () -> {
+                if (pendingPick != id) return;
+                pendingPick = 0;
+                answer(id, value(new JSONArray()));
+            });
         } catch (Exception e) {
             pendingPick = 0;
             dropCameraUri();
             host.log.log("file.pick: " + e);
             answer(id, value(new JSONArray()));
         }
+    }
+
+    /**
+     * setLanguage makes the system's own views follow the app's language
+     * (setLocale; Go keeps it for navigator and Intl): on Android 13 and
+     * later the app's locale, as Settings' per-app language sets it, which
+     * the system keeps and applies at once (the activity handles the
+     * configuration change without restarting). "" goes back to the
+     * phone's languages.
+     */
+    private void setLanguage(int id, String tag) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                android.app.LocaleManager lm = activity.getSystemService(android.app.LocaleManager.class);
+                if (lm != null) lm.setApplicationLocales(tag.isEmpty() ? LocaleList.getEmptyLocaleList() : LocaleList.forLanguageTags(tag));
+            } catch (Exception e) {
+                host.log.log("setLocale: " + e);
+            }
+        }
+        answer(id, value(JSONObject.NULL));
+    }
+
+    /** label is one of the sheet's texts, as the app sent it (its
+     * language), else English. */
+    private static String label(JSONObject labels, String key, String english) {
+        String v = labels == null ? "" : labels.optString(key, "");
+        return v.isEmpty() ? english : v;
+    }
+
+    /** startPick starts what the user chose in the sheet. */
+    private void startPick(int id, Intent intent, int request) {
+        if (pendingPick != id) return;
+        try {
+            activity.startActivityForResult(intent, request);
+        } catch (Exception e) {
+            failPick(id, e);
+        }
+    }
+
+    private void failPick(int id, Exception e) {
+        if (pendingPick != id) return;
+        pendingPick = 0;
+        dropCameraUri();
+        host.log.log("file.pick: " + e);
+        answer(id, value(new JSONArray()));
+    }
+
+    /**
+     * sourceSheet shows a sheet from the bottom of the screen with a row
+     * for each choice and Cancel below them, in the app's scheme. Cancel,
+     * a tap outside and Back run cancel.
+     */
+    private void sourceSheet(List<String> names, List<Runnable> acts, String cancelText, Runnable cancel) {
+        float d = activity.getResources().getDisplayMetrics().density;
+        android.content.Context c = host.themed();
+        android.app.Dialog dlg = new android.app.Dialog(c);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        boolean dark = host.dark();
+        android.widget.LinearLayout col = new android.widget.LinearLayout(c);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        float r = 28 * d;
+        bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+        bg.setColor(dark ? 0xff2b2930 : 0xfff7f2fa);
+        col.setBackground(bg);
+        col.setPadding(0, Math.round(12 * d), 0, Math.round(8 * d));
+        boolean[] chosen = {false};
+        android.util.TypedValue ripple = new android.util.TypedValue();
+        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        for (int i = 0; i <= names.size(); i++) {
+            boolean isCancel = i == names.size();
+            android.widget.TextView row = new android.widget.TextView(c);
+            row.setText(isCancel ? cancelText : names.get(i));
+            row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+            row.setTextColor(isCancel ? host.accent() : dark ? 0xffe6e1e5 : 0xff1c1b1f);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(Math.round(24 * d), 0, Math.round(24 * d), 0);
+            row.setMinHeight(Math.round(56 * d));
+            if (ripple.resourceId != 0) row.setBackgroundResource(ripple.resourceId);
+            row.setFocusable(true);
+            Runnable act = isCancel ? null : acts.get(i);
+            row.setOnClickListener(v -> {
+                chosen[0] = act != null;
+                dlg.dismiss();
+                if (act != null) act.run();
+            });
+            if (isCancel) {
+                android.view.View line = new android.view.View(c);
+                line.setBackgroundColor(dark ? 0x33ffffff : 0x1f000000);
+                android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, Math.max(1, Math.round(d)));
+                lp.topMargin = lp.bottomMargin = Math.round(4 * d);
+                col.addView(line, lp);
+            }
+            col.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        }
+        dlg.setContentView(col);
+        android.view.Window win = dlg.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            win.setGravity(android.view.Gravity.BOTTOM);
+            win.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            win.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        dlg.setCanceledOnTouchOutside(true);
+        dlg.setOnDismissListener(di -> {
+            if (!chosen[0]) cancel.run();
+        });
+        dlg.show();
     }
 
     /**
@@ -643,6 +809,12 @@ public final class TernDevice {
     }
 
     void activityResult(int request, int result, Intent data) {
+        if (request == REQ_OPEN) {
+            int id = pendingOpen;
+            pendingOpen = 0;
+            if (id != 0) answer(id, value(JSONObject.NULL));
+            return;
+        }
         if (request == REQ_SHARE) {
             shareDone();
             return;

@@ -826,6 +826,10 @@ func (p *Project) androidManifest(icon bool) (string, error) {
 	if icon {
 		b.WriteString("        android:icon=\"@mipmap/ic_launcher\"\n")
 	}
+	if p.localeConfig() != "" {
+		// The app's languages (res/xml/locales_config.xml).
+		b.WriteString("        android:localeConfig=\"@xml/locales_config\"\n")
+	}
 	b.WriteString("        android:extractNativeLibs=\"true\"\n        android:enableOnBackInvokedCallback=\"true\"\n")
 	fmt.Fprintf(&b, "        android:usesCleartextTraffic=\"%t\">\n", cleartext)
 	if p.Dev {
@@ -917,7 +921,7 @@ func (p *Project) androidManifest(icon bool) (string, error) {
             android:exported="true"%s
             android:screenOrientation="%s"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale">
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

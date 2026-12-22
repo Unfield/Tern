@@ -85,11 +85,14 @@ type View struct {
 	Size float64 `json:"z,omitempty"`
 	// Inputs: text color, padding (top, right, bottom, left), placeholder,
 	// type, whether a checkbox is checked.
-	Fg      [4]float64 `json:"fg"`
-	Pad     [4]float64 `json:"p"`
-	Hint    string     `json:"ph,omitempty"`
-	Type    string     `json:"it,omitempty"`
-	Checked bool       `json:"on,omitempty"`
+	Fg   [4]float64 `json:"fg"`
+	Pad  [4]float64 `json:"p"`
+	Hint string     `json:"ph,omitempty"`
+	// LineH is a text field's line height (CSS line-height), which its
+	// lines are drawn at, as layout measured them.
+	LineH   float64 `json:"lh,omitempty"`
+	Type    string  `json:"it,omitempty"`
+	Checked bool    `json:"on,omitempty"`
 	// Text fields (keyboard.go): the keyboard to show (Keys: text,
 	// numeric, decimal, tel, email, url, search or none), the return
 	// key's label (Enter: enter, done, go, next, previous, search or
@@ -199,6 +202,9 @@ type View struct {
 //	       Type is how it scrolls: "" when it is taller than the screen,
 //	       bouncing; none without bouncing; contain as ""; hidden not
 //	       at all (overflow-y: hidden on <html> or <body>)
+//	fill   the color BG to paint the screen below the viewport with (the
+//	       home indicator's area): what an element fixed at the
+//	       viewport's bottom shows at its bottom edge; no BG: none
 //	reset  remove every screen and view (a reload)
 //	offset scroll scroll view K (or the page, K "") to DX, DY
 //	screen open screen S, for URL, on top of the others
@@ -217,8 +223,9 @@ type View struct {
 //	tabs   show a tab bar with Tabs, each tab a stack of screens
 //	tab    show tab Tab
 //	bar    the items of screen S's navigation bar are Bar
-//	navbar screen S's navigation bar is Type: "" (with its title), hidden
-//	       or transparent (no background or title, the page under it)
+//	navbar screen S's navigation bar is Type: "" (with its title), inline
+//	       (a small title, never a large one), hidden or transparent (no
+//	       background or title, the page under it)
 //	tabbar screen S hides the tab bar (Type hidden) or not ("")
 //	refreshed  the refresh that fired on node N is done: the host ends
 //	       its spinner
@@ -313,6 +320,8 @@ type views struct {
 	// fixed the elements with position: fixed, which are layers too.
 	layers map[int]*layer
 	fixed  map[*html.Node]bool
+	// fill is the color below the viewport the host was told (syncFill).
+	fill [4]float64
 	// layered is the layout the layers were last synced with, layeredN
 	// the scroll count then, and scrollN the scrolls so far.
 	layered           *layout.Frame
@@ -770,6 +779,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 			}
 			v.Text, _ = attr(n, "value")
 			v.Hint, _ = attr(n, "placeholder")
+			v.LineH = round(f.LineHeight)
 			if n.Data == "textarea" {
 				typ = "textarea"
 			}
@@ -796,7 +806,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 			v.Pad[i] = round(p + f.Border[i].Width)
 		}
 	}
-	if f.ScrollX || f.ScrollY {
+	if (f.ScrollX || f.ScrollY) && v.Kind != "textarea" && v.Kind != "input" {
+		// A text field scrolls its own text: overflow: auto on a
+		// <textarea> doesn't make it a scroll view.
 		v.Kind = "scroll"
 		v.ScrollX, v.ScrollY = f.ScrollX, f.ScrollY
 		v.Overscroll = f.Overscroll

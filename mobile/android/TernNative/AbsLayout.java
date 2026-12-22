@@ -121,11 +121,13 @@ public class AbsLayout extends ViewGroup implements TernView {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (noHit || getVisibility() != VISIBLE) return false;
+        // pointer-events: none: touches pass through the box itself; a
+        // child with pointer-events: auto still takes them.
+        if (getVisibility() != VISIBLE) return false;
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
             hooked = false;
-            hookOn = hook != null && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight();
+            hookOn = !noHit && hook != null && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight();
         }
         if (hookOn && hook != null) {
             boolean had = hooked;
@@ -154,7 +156,9 @@ public class AbsLayout extends ViewGroup implements TernView {
                     return true;
                 }
             }
-            if (isClickable() && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight()) {
+            if (!noHit && isClickable() && ev.getX() >= 0 && ev.getY() >= 0 && ev.getX() < getWidth() && ev.getY() < getHeight()) {
+                downX = ev.getX();
+                downY = ev.getY();
                 targetSelf = onTouchEvent(ev);
                 return targetSelf || hookOn;
             }
@@ -172,6 +176,26 @@ public class AbsLayout extends ViewGroup implements TernView {
             targetSelf = false;
         }
         return handled;
+    }
+
+    /** Where the touch this box took itself went down. */
+    float downX = -1, downY = -1;
+
+    /** deepest is the innermost Tern view under (x, y) in this box, the box
+     * itself when no child is there: the element a tap on the box is on,
+     * which the click goes to and bubbles up from, as in a browser. */
+    View deepest(float x, float y) {
+        float px = x + getScrollX(), py = y + getScrollY();
+        for (int i = getChildCount() - 1; i >= 0; i--) {
+            View c = getChildAt(i);
+            // Text and shapes are drawn for their element, the box.
+            if (c.getVisibility() != VISIBLE || !(c instanceof TernView) || c instanceof TernLabel || c instanceof TernShape) continue;
+            if (c instanceof AbsLayout && ((AbsLayout) c).noHit) continue;
+            float cx = px - c.getLeft() - c.getTranslationX(), cy = py - c.getTop() - c.getTranslationY();
+            if (cx < 0 || cy < 0 || cx >= c.getWidth() || cy >= c.getHeight()) continue;
+            return c instanceof AbsLayout ? ((AbsLayout) c).deepest(cx, cy) : c;
+        }
+        return this;
     }
 
     /** cancelTarget ends the touch for whatever has it: the hook took it. */

@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Unfield/Tern/internal/i18n"
 	"github.com/Unfield/Tern/mobile/module"
 )
 
@@ -86,10 +87,23 @@ type Config struct {
 	// (#rgb, #rgba, #rrggbb or #rrggbbaa). Default: the platform's.
 	Tint string `json:"tint"`
 	// Navbar is every screen's navigation bar: visible (the default, a
-	// bar with the screen's title), hidden (none; the page starts under
-	// the status bar) or transparent (no background or title, the page
-	// runs under it). data-native-navbar overrides it for a screen.
+	// bar with the screen's title, large on a stack's first screen),
+	// inline (a bar with a small title on every screen), hidden (none;
+	// the page starts under the status bar and draws its own header) or
+	// transparent (no background or title, the page runs under it).
+	// data-native-navbar overrides it for a screen.
 	Navbar string `json:"navbar"`
+	// Locales are the languages the app is in, as BCP 47 tags such as
+	// de or pt-BR: iOS lists them as the app's localizations
+	// (CFBundleLocalizations, with an .lproj folder each) and Android in
+	// its locales_config, so the system's own sheets speak the app's
+	// language and the phone's settings offer a language per app.
+	// Default: the locales of src/locales.
+	Locales []string `json:"locales"`
+	// DefaultLocale is the app's first language: tern.json's
+	// i18n.defaultLocale if Locales has it, else src/locales' default,
+	// else Locales' first. iOS's CFBundleDevelopmentRegion.
+	DefaultLocale string `json:"-"`
 	// Tabs, for an app with pages, make it a tab bar: each tab is a
 	// stack of screens that starts at Path, shown as Title with the SF
 	// Symbol Icon. The native build passes them to the router.
@@ -408,6 +422,9 @@ type Splash struct {
 func LoadConfig(root string) (Config, error) {
 	var file struct {
 		Mobile *Config `json:"mobile"`
+		I18n   struct {
+			DefaultLocale string `json:"defaultLocale"`
+		} `json:"i18n"`
 	}
 	var c Config
 	b, err := os.ReadFile(filepath.Join(root, "tern.json"))
@@ -468,7 +485,49 @@ func LoadConfig(root string) (Config, error) {
 	if c.Splash.ImageWidth == 0 {
 		c.Splash.ImageWidth = 200
 	}
+	if err := c.resolveLocales(abs, file.I18n.DefaultLocale); err != nil {
+		return c, err
+	}
 	return c, c.check(abs)
+}
+
+// localeRe is a BCP 47 tag as the platforms take it: a language and
+// optional subtags (script, region), such as de, pt-BR or zh-Hant.
+var localeRe = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`)
+
+// resolveLocales fills in Locales from src/locales when tern.json names
+// none, checks them, and picks DefaultLocale: def (tern.json's
+// i18n.defaultLocale) if the app has it, else the catalog's default, else
+// the first.
+func (c *Config) resolveLocales(dir, def string) error {
+	catDefault := ""
+	if len(c.Locales) == 0 {
+		if cat, err := i18n.Load(os.DirFS(filepath.Join(dir, "src", "locales")), ""); err == nil {
+			c.Locales = cat.Locales
+			catDefault = cat.Default
+		}
+	}
+	seen := map[string]bool{}
+	for _, l := range c.Locales {
+		if !localeRe.MatchString(l) {
+			return fmt.Errorf("tern.json: mobile.locales: %q is not a language tag such as de or pt-BR", l)
+		}
+		if seen[strings.ToLower(l)] {
+			return fmt.Errorf("tern.json: mobile.locales: %q twice", l)
+		}
+		seen[strings.ToLower(l)] = true
+	}
+	switch {
+	case len(c.Locales) == 0:
+		c.DefaultLocale = ""
+	case def != "" && slices.Contains(c.Locales, def):
+		c.DefaultLocale = def
+	case catDefault != "":
+		c.DefaultLocale = catDefault
+	default:
+		c.DefaultLocale = c.Locales[0]
+	}
+	return nil
 }
 
 // explainJSON says which key a type error is at.
@@ -574,9 +633,9 @@ func (c *Config) check(dir string) error {
 		return fmt.Errorf("tern.json: mobile.appearance %q: use system, dark or light", c.Appearance)
 	}
 	switch c.Navbar {
-	case "visible", "hidden", "transparent":
+	case "visible", "inline", "hidden", "transparent":
 	default:
-		return fmt.Errorf("tern.json: mobile.navbar %q: use visible, hidden or transparent", c.Navbar)
+		return fmt.Errorf("tern.json: mobile.navbar %q: use visible, inline, hidden or transparent", c.Navbar)
 	}
 	if c.Tint != "" && !tintRe.MatchString(c.Tint) {
 		return fmt.Errorf("tern.json: mobile.tint %q: use a hex color such as #8b7cff", c.Tint)

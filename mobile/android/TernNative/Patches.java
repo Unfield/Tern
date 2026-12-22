@@ -38,6 +38,7 @@ final class Spec {
     double[] fg = new double[4];
     double[] p = new double[4];
     String ph, it;
+    double lh;
     boolean on, tap;
     /** Accessibility (A11y.java): role, name, flags (mobile.View.AX), a
      * heading's level, value, hint, a range's "min max now", an item's
@@ -86,7 +87,7 @@ final class TabSpec {
 final class BarSpec {
     int n;
     String s, i;
-    boolean lead, off;
+    boolean lead, off, bad;
     List<BarSpec> items;
 }
 
@@ -217,6 +218,7 @@ final class Patch {
                 case "fg": color(r, s.fg); break;
                 case "p": color(r, s.p); break;
                 case "ph": s.ph = r.nextString(); break;
+                case "lh": s.lh = r.nextDouble(); break;
                 case "it": s.it = r.nextString(); break;
                 case "on": s.on = r.nextBoolean(); break;
                 case "tap": s.tap = r.nextBoolean(); break;
@@ -310,6 +312,7 @@ final class Patch {
                     case "i": b.i = r.nextString(); key.append(b.i); break;
                     case "lead": b.lead = r.nextBoolean(); key.append(b.lead); break;
                     case "off": b.off = r.nextBoolean(); key.append(b.off); break;
+                    case "bad": b.bad = r.nextBoolean(); key.append(b.bad); break;
                     case "items": b.items = bar(r, key); break;
                     default: r.skipValue();
                 }

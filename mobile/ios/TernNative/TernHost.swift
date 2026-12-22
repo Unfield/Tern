@@ -51,6 +51,7 @@ public struct ViewSpec: Decodable, Equatable {
     public let fg: [Double]
     public let p: [Double]
     public let ph: String?
+    public let lh: Double?
     public let it: String?
     public let on: Bool?
     public let tap: Bool?
@@ -121,6 +122,7 @@ public struct BarSpec: Decodable, Equatable {
     public let i: String?
     public let lead: Bool?
     public let off: Bool?
+    public let bad: Bool?
     public let items: [BarSpec]?
 }
 
@@ -422,6 +424,18 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// area, and the height under a large title.
     func screenResized(_ s: TernScreen) {
         guard started, s === topScreen else { return }
+        // A small bar's height, from the screen on top once UIKit has laid
+        // it out under one (not in the middle of a push or a pop).
+        if !s.fullBleed, s.navigationItem.largeTitleDisplayMode != .always, s.view.window != nil,
+           let nc = s.navigationController, !nc.isNavigationBarHidden, nc.transitionCoordinator == nil,
+           !modals.contains(where: { $0.nav === nc })
+        {
+            let top = s.view.safeAreaInsets.top
+            if top > view.safeAreaInsets.top, abs(top - smallBarTop) > 0.5 {
+                smallBarTop = top
+                if verbose { log(String(format: "small bar top %.0f (large %.0f)", top, largeBarTop)) }
+            }
+        }
         let area = s.contentArea
         if abs(area.width - viewport.width) > 0.5 {
             viewport = CGSize(width: area.width, height: viewport.height)
@@ -871,9 +885,14 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// lastTapped is the view of the element the user tapped last, if it
     /// is still there.
     func lastTapped() -> UIView? {
-        guard lastTarget != 0 else { return nil }
+        shownView(lastTarget)
+    }
+
+    /// shownView is the view of node, if it has one on screen.
+    func shownView(_ node: Int) -> UIView? {
+        guard node != 0 else { return nil }
         for s in screens.values {
-            if let v = s.views["e\(lastTarget)"], v.window != nil { return v }
+            if let v = s.views["e\(node)"], v.window != nil { return v }
         }
         return nil
     }
@@ -1003,6 +1022,30 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// The screen on top's navigation bar, as navRoom was last told.
     private var topNavbar = ""
 
+    /// The height of the status bar and a navigation bar with a small
+    /// title (a pushed screen's, or data-native-navbar="inline"), as a
+    /// screen with one was last laid out; until then, UIKit's usual 44
+    /// points under the status bar.
+    private var smallBarTop: CGFloat = 0
+
+    /// barTop is how far down the page of a screen with a bar starts: under
+    /// the large title on a stack's first screen (and in a presented stack,
+    /// whose sheet starts lower), under the small bar elsewhere. Subtracting
+    /// the large title's height everywhere made pushed screens' viewport a
+    /// large title's height (52 points) too short: a strip under elements
+    /// fixed at the bottom, and as much between a composer and the keyboard.
+    private func barTop(_ s: TernScreen?) -> CGFloat {
+        // A stack's only screen with nothing to show in a bar has none
+        // (barHidden): its page starts under the status bar.
+        if let s, let nc = s.navigationController, nc.isNavigationBarHidden, nc.topViewController === s {
+            return view.safeAreaInsets.top
+        }
+        guard let s, !modals.contains(where: { $0.index == s.tabIndex }),
+              s.navigationItem.largeTitleDisplayMode != .always
+        else { return largeBarTop }
+        return smallBarTop > 0 ? smallBarTop : view.safeAreaInsets.top + 44
+    }
+
     /// fitViewport sets the viewport's height to the page's visible height
     /// on the screen on top: from below the large title's bar (or from the
     /// display's top under a transparent bar or none) to the tab bar, or
@@ -1013,7 +1056,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         guard started, largeBarTop > 0 else { return }
         let ins = view.safeAreaInsets
         var h = view.bounds.height - ins.bottom
-        if topNavbar != "hidden" && topNavbar != "transparent" { h -= largeBarTop }
+        if topNavbar != "hidden" && topNavbar != "transparent" { h -= barTop(topScreen) }
         if tabBar != nil && !tabsHidden { h -= tabRoom }
         guard h > 0, abs(h - viewport.height) > 0.5 else { return }
         viewport.height = h
@@ -1275,7 +1318,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             case "close":
                 guard let id = p.s else { continue }
                 noTabs.remove(id)
-                screens.removeValue(forKey: id)
+                screens.removeValue(forKey: id)?.closeLayers()
                 order.removeAll { $0 == id }
                 stack = true
             case "title":
@@ -1458,10 +1501,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         switch verb {
         case "fill":
             let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
-            let fields = topScreen?.ordered(TernField.self) ?? []
+            let fields = topScreen?.textFields() ?? []
             if parts.count == 2, let i = Int(parts[0]), i < fields.count {
-                fields[i].text = parts[1]
-                send(fields[i].node, "input", ["value": parts[1]])
+                if let f = fields[i] as? TernField { f.text = parts[1] }
+                if let a = fields[i] as? TernTextArea { a.text = parts[1]; a.updateHint() }
+                send((fields[i] as? TernView)?.node ?? 0, "input", ["value": parts[1]])
+            } else {
+                missing = "no field for \(step)"
+            }
+        case "focus":
+            // focus:N: the Nth field (or text area) takes focus and the keyboard.
+            let fields = topScreen?.textFields() ?? []
+            if let i = Int(arg), i < fields.count {
+                fields[i].becomeFirstResponder()
             } else {
                 missing = "no field for \(step)"
             }
@@ -1691,7 +1743,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 }
 
 /// One screen: a page of the app, with its own views.
-open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate {
+open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate, UIGestureRecognizerDelegate {
     public let id: Int
     public var url = ""
     /// The tab whose stack the screen is in.
@@ -1757,6 +1809,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         insets()
         scroll.addSubview(page)
         view.addSubview(scroll)
+        fill.isHidden = true
+        fill.isUserInteractionEnabled = false
+        view.addSubview(fill)
         setContentScrollView(scroll, for: .top)
         hover = TernHover(screen: self)
         NotificationCenter.default.addObserver(
@@ -1882,8 +1937,19 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         host?.screenResized(self)
     }
 
+    /// fill paints the screen below the viewport (the home indicator's
+    /// area) in the color of what is fixed at the viewport's bottom, such
+    /// as a composer: the "fill" patch.
+    let fill = UIView()
+
+    private func layoutFill() {
+        let b = view.safeAreaInsets.bottom
+        fill.frame = CGRect(x: 0, y: view.bounds.height - b, width: view.bounds.width, height: b)
+    }
+
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        layoutFill()
         layoutOverlay()
         updateTopBackdrop()
         // A Mac window (or an iPad's) changes size without changing its
@@ -1894,8 +1960,28 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     // MARK: Events
 
+    /// A tap on a box that listens to click: the click goes to the
+    /// deepest element under the finger and bubbles up to the box, as in
+    /// a browser.
     @objc private func tapped(_ sender: UITapGestureRecognizer) {
-        if let v = sender.view as? TernView { host?.send(v.node, "click") }
+        guard let box = sender.view else { return }
+        var v: UIView? = box.hitTest(sender.location(in: box), with: nil)
+        while let c = v, c !== box, !(c is TernView) { v = c.superview }
+        if let t = (v as? TernView) ?? (box as? TernView) { host?.send(t.node, "click") }
+    }
+
+    /// A box's tap leaves a touch alone that something inside it handles:
+    /// a control (a button, a field, a switch) or a box with a tap of its
+    /// own, whose click bubbles up to this box anyway.
+    public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard g is UITapGestureRecognizer, let box = g.view else { return true }
+        var v = touch.view
+        while let c = v, c !== box {
+            if c is UIControl || c is UITextView { return false }
+            if c.gestureRecognizers?.contains(where: { $0 is UITapGestureRecognizer && $0.isEnabled && $0.delegate === self }) == true { return false }
+            v = c.superview
+        }
+        return true
     }
 
     @objc private func pressed(_ sender: TernButton) {
@@ -2050,7 +2136,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let node = it.n ?? 0
             if let t = it.s, node != 0 { barNodes[t] = node }
             let a = UIAction(title: it.s ?? "", image: image(it.i)) { [weak self] _ in self?.host?.send(node, "click") }
-            if it.off == true { a.attributes = .disabled }
+            if it.off == true { a.attributes.insert(.disabled) }
+            if it.bad == true { a.attributes.insert(.destructive) }
             return a
         }
         func button(_ it: BarSpec) -> UIBarButtonItem {
@@ -2141,6 +2228,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// ordered returns the screen's views of a kind, top to bottom.
+    /// textFields is the screen's text fields and text areas, in order.
+    func textFields() -> [UIView] {
+        ordered(UIView.self).filter { $0 is TernField || $0 is TernTextArea }
+    }
+
     func ordered<T: UIView>(_: T.Type) -> [T] {
         views.values.compactMap { $0 as? T }.sorted {
             let a = $0.convert(CGPoint.zero, to: page), b = $1.convert(CGPoint.zero, to: page)
@@ -2218,6 +2310,14 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             }
             pageScrolls = p.type ?? ""
             refreshPage(p.n ?? 0)
+        case "fill":
+            if let bg = p.bg, bg[3] > 0 {
+                fill.backgroundColor = color(bg)
+                fill.isHidden = false
+                layoutFill()
+            } else {
+                fill.isHidden = true
+            }
         case "offset":
             // A reload's offsets, and scrolls from script and for the
             // keyboard ("smooth" ones animate).
@@ -2574,6 +2674,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             // As for a text field: only a value Go changed.
             let value = s.s ?? ""
             if a.text != value && a.markedTextRange == nil { a.text = value }
+            a.lineHeight = s.lh ?? 0
+            a.fitLines()
             a.isEditable = s.off != true && s.ro != true
             a.keyboardType = TernKeys.keyboard(s.kb)
             TernKeys.traits(a, s)
@@ -2644,7 +2746,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         // that played an outro, may come with touches off; a label or a
         // shape never takes them.
         if let b = v as? TernBox {
-            b.isUserInteractionEnabled = !b.isRect && s.nh != true
+            b.noHit = s.nh == true
+            b.isUserInteractionEnabled = !b.isRect
         } else if !(v is TernLabel || v is TernShape) {
             v.isUserInteractionEnabled = s.nh != true
         }
@@ -2658,6 +2761,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private func tappable(_ v: UIView, _ tap: inout UITapGestureRecognizer?, _ on: Bool) {
         if on && tap == nil {
             let g = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            g.delegate = self
             v.addGestureRecognizer(g)
             tap = g
         }

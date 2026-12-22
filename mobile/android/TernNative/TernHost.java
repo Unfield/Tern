@@ -453,7 +453,7 @@ public final class TernHost {
     private void edges() {
         boolean bare = "transparent".equals(navbarShown) || "hidden".equals(navbarShown);
         int top = bare ? (topScrolled() ? barColor() : 0) : bar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
-        int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : screenColor();
+        int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : shownScreen != null && shownScreen.fill != 0 ? shownScreen.fill : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
     }
@@ -1426,7 +1426,13 @@ public final class TernHost {
         if (it.s != null && !it.s.isEmpty()) menu.add(Menu.NONE, -1, order++, it.s).setEnabled(false);
         for (int i = 0; i < it.items.size(); i++) {
             BarSpec sub = it.items.get(i);
-            menu.add(Menu.NONE, i, order++, sub.s == null ? "" : sub.s).setEnabled(!sub.off);
+            CharSequence label = sub.s == null ? "" : sub.s;
+            if (sub.bad) {
+                android.text.SpannableString red = new android.text.SpannableString(label);
+                red.setSpan(new android.text.style.ForegroundColorSpan(0xffd93025), 0, red.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                label = red;
+            }
+            menu.add(Menu.NONE, i, order++, label).setEnabled(!sub.off);
         }
         m.setOnMenuItemClickListener(mi -> {
             if (mi.getItemId() < 0) return false;
@@ -1694,7 +1700,8 @@ public final class TernHost {
                     if (!p.hasS) continue;
                     noTabs.remove(p.s);
                     navbars.remove(p.s);
-                    screens.remove(p.s);
+                    TernScreen gone = screens.remove(p.s);
+                    if (gone != null) gone.layers.closeAll();
                     order.remove(Integer.valueOf(p.s));
                     stack = true;
                     break;
@@ -1968,14 +1975,32 @@ public final class TernHost {
         switch (verb) {
             case "fill": {
                 String[] parts = arg.split("=", 2);
-                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input");
+                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input", "textarea");
                 int i = -1;
                 try {
                     i = Integer.parseInt(parts[0]);
                 } catch (NumberFormatException ignored) {
                 }
-                if (parts.length == 2 && i >= 0 && i < fields.size()) ((TernField) fields.get(i)).setText(parts[1]);
+                if (parts.length == 2 && i >= 0 && i < fields.size()) ((android.widget.EditText) fields.get(i)).setText(parts[1]);
                 else missing = "no field for " + step;
+                break;
+            }
+            case "focus": {
+                // focus:N: the Nth field takes focus and the keyboard.
+                List<View> fields = top == null ? new ArrayList<>() : top.ordered("input", "textarea");
+                int i = -1;
+                try {
+                    i = Integer.parseInt(arg);
+                } catch (NumberFormatException ignored) {
+                }
+                if (i >= 0 && i < fields.size()) {
+                    View f = fields.get(i);
+                    f.requestFocus();
+                    android.view.inputmethod.InputMethodManager im = activity.getSystemService(android.view.inputmethod.InputMethodManager.class);
+                    if (im != null) im.showSoftInput(f, 0);
+                } else {
+                    missing = "no field for " + step;
+                }
                 break;
             }
             case "tap": {

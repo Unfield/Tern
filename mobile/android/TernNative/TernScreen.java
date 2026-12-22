@@ -41,6 +41,10 @@ public final class TernScreen extends FrameLayout {
     List<BarSpec> bar = new ArrayList<>();
     String barKey = "";
     final Map<String, Integer> barNodes = new HashMap<>();
+    /** The search field in the bar (data-native-search): its input's
+     * node (0: none), placeholder, accessible name and value. */
+    int searchNode;
+    String searchHint = "", searchLabel = "", searchValue = "";
 
     final PageScroll pageScroll;
     final AbsLayout page;

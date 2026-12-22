@@ -25,6 +25,7 @@
  * calls reject with NotSupportedError.
  */
 export { pan } from './pan.js';
+export type { DeviceInfo } from './info.js';
 export type { PanEvent, PanHandler } from './pan.js';
 export type { Crashes, CrashReport, Haptics, ImpactStyle, NotificationType } from './types.js';
 export { call, nativeModule } from './modules.js';
@@ -66,10 +67,25 @@ export type {
 } from './modules.js';
 import type { Crashes, Haptics } from './types.js';
 import { nativeModule } from './modules.js';
+import { parseUserAgent, type DeviceInfo, type UADataLike } from './info.js';
 import type { AuthSession, AuthSessionOptions, Biometrics, QRScanAvailability, QRScanModule, ScanQROptions, SecureStorage } from './modules.js';
 
 /** Whether the app runs natively (Tern Native): false in a browser. */
 export const native: boolean = false;
+
+/**
+ * The device the app runs on: its platform, model, system and the app's
+ * version. Natively the host says it: `{ platform: 'ios', model: 'iPhone 15 Pro', systemName: 'iOS',
+ * systemVersion: '18.2', appVersion: '1.4.0', appBuild: '42' }`. In a browser platform is 'web'
+ * and the rest comes from the user agent and navigator.userAgentData, which tell less: browsers freeze
+ * or hide the model and version, and what they hide is "" (see DeviceInfo). On the server, everything
+ * but platform is "".
+ */
+export function deviceInfo(): DeviceInfo {
+	if (typeof navigator === 'undefined') return { platform: 'web', model: '', systemName: '', systemVersion: '' };
+	const nav = navigator as Navigator & { userAgentData?: UADataLike };
+	return parseUserAgent(nav.userAgent ?? '', nav.userAgentData);
+}
 
 /**
  * Haptic feedback: an impact, a selection change, or the outcome of a

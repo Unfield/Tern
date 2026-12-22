@@ -36,6 +36,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Field` with `Input`, `Textarea` or `Select` | the label, description and error are wired to the control with `for`, `aria-describedby` and `aria-invalid`. The error is announced |
 | `Checkbox`, `RadioGroup`, `Select` | native inputs, styled: arrow keys and screen readers behave as users expect. `RadioGroup` is a `fieldset` with a `legend` |
 | `Switch` | `role="switch"` with `aria-checked`. It posts `on`/`off` with `name` |
+| `ListGroup`, `ListRow` | grouped rows like a phone's settings: the group is a labelled `group` named by its header, its rows a list. Each row is one control: a link, a button, a `role="switch"` checkbox labelled by the row, or a text field labelled by the row; a disabled row is disabled for the keyboard and screen readers too |
 | `Combobox` | the ARIA combobox with a list: typing filters (or calls `onsearch` for server results), arrow keys move, Enter picks, Escape closes and then clears. Leaving it with other text keeps the chosen option |
 | `MultiCombobox` | the ARIA combobox for several values, such as people: chosen ones show as chips in the field, each with a "Remove Ada Lovelace" button. Picking an option adds it, clears the text and keeps the list open; chosen options are left out of the list. Backspace or Left in the empty field focuses the last chip's remove button, and a second Backspace removes it. Adds and removals are announced |
 | `FilterBar` | faceted filters as chips ("Status: Failed, Error"), each with a "Remove filter Status" button. "Add filter" is a menu button; a filter's values are a listbox, multi-select with `multiple`, with arrow keys, type-ahead and Escape back to the chip. Each value posts as a field named by its filter's key, so a `method="get"` form yields `?status=failed&region=fra`, and `filtersFromQuery` reads it back. Changes are announced |
@@ -455,6 +456,50 @@ On a name or an avatar, put it in an interactive `HoverCard`:
 ```
 
 A tap on the avatar or name opens the card; a long press on the message, the name included, still opens the message's context menu instead.
+
+### Grouped lists
+
+`ListGroup` and `ListRow` make a settings page: rounded groups of rows with a header and a footer, as in iOS Settings.
+
+```svelte
+<script lang="ts">
+	import { ListGroup, ListRow, Avatar } from '@ternkit/tern/ui';
+	let notify = $state(true);
+	let name = $state('Ada Lovelace');
+</script>
+
+<ListGroup>
+	<ListRow label="Ada Lovelace" description="Account, devices and sign-in" href="/account">
+		{#snippet leading()}<Avatar src="/avatar.png" name="Ada Lovelace" size="3.75rem" />{/snippet}
+	</ListRow>
+</ListGroup>
+<ListGroup header="Notifications" footer="Previews show a message's text on the lock screen.">
+	<ListRow label="Allow notifications" bind:checked={notify} iconColor="#ff3b30">
+		{#snippet icon()}<BellIcon />{/snippet}
+	</ListRow>
+	<ListRow label="Language" value="English" href="/language" />
+</ListGroup>
+<ListGroup header="Profile">
+	<ListRow label="Name" bind:text={name} autocomplete="name" />
+</ListGroup>
+<ListGroup>
+	<ListRow label="Sign out" destructive onclick={signOut} />
+</ListGroup>
+```
+
+What a row is follows from its props:
+
+| Props | The row |
+|---|---|
+| `href` | A link, with a chevron. |
+| `onclick` | A button, with a chevron unless it is `destructive`. |
+| `checked` (bind it) | A switch: the whole row toggles it, and screen readers read one switch named by the label. `onchange` gets the new state; `name` posts `on` in a form. |
+| `text` (bind it) | An inline text field after the label, labelled by it; `placeholder`, `type`, `inputmode`, `autocomplete` and `name` go to the input. |
+| none of these | Text: the label and its `value`. |
+
+Every row takes `description` (a second line), `value` (text at the end, such as the current setting), `icon` (a snippet in a coloured tile, `iconColor`), `leading` (anything before the label, such as an `Avatar`), `trailing` (anything before the chevron, such as a `Badge`), `chevron` to show or hide the chevron, `destructive` (red) and `disabled`.
+
+On the web the groups are rounded cards with hairline separators that start after the icon. In [Tern Native](native/ui.md) they take the iOS look: system grouped background colours (`--tern-grouped-*`), inset-grouped rows with the platform's switch, and the larger corners of iOS 26. On Android they are Material lists: no separators or chevrons, section headers in the accent colour, round icons. Give the page the grouped background with `background: var(--tern-grouped-bg)` on the page or its body.
 
 ### Overlays
 

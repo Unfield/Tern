@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: an `<input>` with `data-native-search` is the screen's search field in the navigation bar: a `UISearchController` on iOS, a search field under the toolbar on Android. It takes the input's placeholder, `aria-label` and value, and fires `input` as the user types and `search` on the Search key or when cleared, as `<input type="search">` does in a browser. On the web the input is an ordinary one. Host tests type into it with `search:Text` (`search:Text\n` also presses Search).
+- Tern Native: a bar item with `data-native-avatar` is a round picture, such as the user's on the leading side of a chat list: the item's first image, or initials on a tinted circle.
+- `ListGroup` and `ListRow` in `@ternkit/tern/ui`: grouped rows like a phone's settings, with a header and a footer. A row is a link, a button, a switch (`bind:checked`), an inline text field (`bind:text`) or text, with an optional icon tile, leading snippet, value, description, chevron, destructive style and disabled state. Each row is one control for screen readers. In Tern Native they look like iOS Settings (inset-grouped, the system's grouped colours, the platform's switch) on iOS and like a Material list on Android. New theme tokens `--tern-grouped-*`.
+- `deviceInfo()` in `@ternkit/tern/device` returns the platform (`ios`, `android`, `mac` or `web`), the model as a readable name (`iPhone 15 Pro`, `Google Pixel 8`), the system's name and version, and in Tern Native the app's version and build. In a browser it reads what the user agent tells.
+- The UI gallery has a Chats page (a search field, an avatar and a compose button in the navigation bar) and a Settings page built from `ListGroup` and `ListRow`.
+
+### Changed
+
+- Tern Native: a tap on a `ChatThread` message shows its time under it, as it does in a browser on a phone. Screen readers still hear every message's author and time.
+
+### Fixed
+
+- Tern Native on Android: a tap in a scrolling list that no element in it takes now reaches the element under the finger and bubbles up to a box around the list that listens to `click`, as in a browser. Before, the scroll view kept it.
+- `Alert` styles a plain `<button>` or link in its `action` snippet as a small secondary button. The gallery's chat room used a raw `<button>` there, which Tern Native drew with the default button look (a grey box with a border); it now uses `Button`.
+
 ## [1.55.0] - 2026-12-22
 
 ### Added

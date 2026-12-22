@@ -907,6 +907,41 @@ final class Touches {
         return true;
     }
 
+    /** Where a touch a scroll view took itself went down, on screen. */
+    private static float tapX, tapY;
+    private static long tapAt;
+
+    /**
+     * tapThrough clicks the nearest box around sv that listens to click
+     * when a touch sv took itself (no view in its content took it) ends
+     * where it went down: in a browser that click bubbles up from the
+     * element under the finger to the box, through the scroller.
+     */
+    static void tapThrough(android.widget.FrameLayout sv, MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            tapX = ev.getRawX();
+            tapY = ev.getRawY();
+            tapAt = ev.getEventTime();
+            return;
+        }
+        if (a != MotionEvent.ACTION_UP) return;
+        float slop = android.view.ViewConfiguration.get(sv.getContext()).getScaledTouchSlop();
+        if (Math.abs(ev.getRawX() - tapX) > slop || Math.abs(ev.getRawY() - tapY) > slop) return;
+        if (ev.getEventTime() - tapAt > android.view.ViewConfiguration.getLongPressTimeout()) return;
+        for (android.view.ViewParent p = sv.getParent(); p instanceof View; p = p.getParent()) {
+            if (!(p instanceof AbsLayout)) continue;
+            AbsLayout b = (AbsLayout) p;
+            if (b.noHit || !b.isClickable()) continue;
+            int[] at = new int[2];
+            b.getLocationOnScreen(at);
+            b.downX = ev.getRawX() - at[0];
+            b.downY = ev.getRawY() - at[1];
+            b.performClick();
+            return;
+        }
+    }
+
     /**
      * drags reports whether a view at x, y in g's content takes drags
      * itself. Like AbsLayout's dispatch it looks past boxes that don't
@@ -953,6 +988,7 @@ final class TernScroll extends ScrollView implements Scroller {
 
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
+        Touches.tapThrough(this, ev);
         return refresher.handle(ev) || super.onTouchEvent(ev);
     }
 
@@ -1033,6 +1069,12 @@ final class TernHScroll extends HorizontalScrollView implements Scroller {
         setClipToOutline(true);
         setFillViewport(false);
         setNestedScrollingEnabled(true);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        Touches.tapThrough(this, ev);
+        return super.onTouchEvent(ev);
     }
 
     @Override public String key() { return key; }

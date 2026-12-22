@@ -89,6 +89,8 @@ final class BarSpec {
     String s, i;
     boolean lead, off, bad;
     List<BarSpec> items;
+    /** A round picture (data-native-avatar): its initials and image URL. */
+    String av, img;
 }
 
 /** One change to the views or the screens (mobile.Patch). */
@@ -314,6 +316,8 @@ final class Patch {
                     case "off": b.off = r.nextBoolean(); key.append(b.off); break;
                     case "bad": b.bad = r.nextBoolean(); key.append(b.bad); break;
                     case "items": b.items = bar(r, key); break;
+                    case "av": b.av = r.nextString(); key.append(b.av); break;
+                    case "img": b.img = r.nextString(); key.append(b.img); break;
                     default: r.skipValue();
                 }
                 key.append(';');

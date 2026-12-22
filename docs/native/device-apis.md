@@ -93,6 +93,7 @@ The relative `/upload` URL resolves against the app's server (`mobile.server`, s
 | `scanQR` (`@ternkit/tern/device`) | AVFoundation's `AVCaptureMetadataOutput` with `.qr`, in a full-screen camera view | Not yet: `NotSupportedError` (Android has no QR reader of its own) |
 | `biometrics.availability`, `authenticate` (`@ternkit/tern/device`) | LocalAuthentication: Face ID, Touch ID, Optic ID, and the passcode with `passcode: true` | The framework's `BiometricPrompt`, strong (class 3) biometrics, and the PIN, pattern or password with `passcode: true` |
 | `localStorage`, `sessionStorage` | Go: `localStorage.json` in the app's data directory | The same |
+| `deviceInfo()` (`@ternkit/tern/device`) | The machine identifier (`utsname`) as a marketing name, `UIDevice`'s system name and version, the bundle's version and build | `Build.MANUFACTURER` and `Build.MODEL`, `Build.VERSION.RELEASE`, the package's version name and code |
 | `navigator.onLine`, `online` and `offline` events | `NWPathMonitor` | `ConnectivityManager`'s default network |
 | `navigator.language`, `navigator.languages` | `Locale.preferredLanguages` | `LocaleList` |
 | `Intl`, `toLocaleString`, `localeCompare`: the default locale and time zone | The region format (`AppleLocale`) and `TimeZone.current` | The format locale (`Locale.Category.FORMAT`) and `TimeZone.getDefault()` |
@@ -363,6 +364,27 @@ await openFile('/files/42/invoice.pdf'); // a URL: fetched with the app's cookie
 The file is written to the app's cache directory first, under its name: `options.name`, else the File's name, else the URL's last segment. `options.type` picks the app on Android; by default the Blob's type, else the response's `Content-Type`. The promise resolves when the user closes the preview (natively), and rejects with `InvalidStateError` while another file is open, `NotFoundError` when the file is gone, `NetworkError` when the URL doesn't load, and `NotSupportedError` when Android has no app and no share sheet for it.
 
 A link with `download` to the app's server, or to an object URL (`URL.createObjectURL`), does the same: `<a href="/files/42/invoice.pdf" download>` opens the file in the preview instead of the system's browser. A `download` link to another site still opens in the browser.
+
+## The device
+
+`deviceInfo()` from `@ternkit/tern/device` says what the app runs on, for a settings page, a support form or a crash report. It is synchronous and never throws:
+
+```ts
+import { deviceInfo } from '@ternkit/tern/device';
+
+const d = deviceInfo();
+// { platform: 'ios', model: 'iPhone 15 Pro', systemName: 'iOS', systemVersion: '18.2',
+//   appVersion: '1.4.0', appBuild: '42' }
+```
+
+| Field | iOS | Android | Mac | Browser |
+|---|---|---|---|---|
+| `platform` | `'ios'` (iPad too) | `'android'` | `'mac'` | `'web'` |
+| `model` | The marketing name, such as `iPhone 15 Pro` for `iPhone16,1`; an identifier the table doesn't know yet stays as it is. The Simulator reports the model it simulates | Manufacturer and model, such as `Google Pixel 8` | The Mac's model identifier, such as `Mac15,3` | What the user agent tells: `iPhone`, `iPad`, an Android phone's model when the browser still sends it, `Mac`, `Windows` or `Linux`; else empty |
+| `systemName`, `systemVersion` | `iOS` (`iPadOS` on an iPad), `18.2` | `Android`, `15` | `macOS`, `15.2` | From the user agent; empty where browsers freeze it (macOS stays `10.15.7`, Android `10` with a reduced user agent) |
+| `appVersion`, `appBuild` | `CFBundleShortVersionString`, `CFBundleVersion` | `versionName`, `versionCode` | As on iOS | Not set |
+
+Browsers hide the device on purpose, so on the web treat every field but `platform` as a hint. Don't use `model` to decide what the app can do: ask for the feature (`'share' in navigator`, `matchMedia`) instead.
 
 ## Network and language
 

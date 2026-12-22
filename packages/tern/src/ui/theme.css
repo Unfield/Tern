@@ -79,6 +79,18 @@
 	--tern-heat-3: oklch(0.45 0.09 210);
 	--tern-heat-4: oklch(0.35 0.07 215);
 	--tern-duration: 140ms;
+
+	/* Grouped lists (ListGroup, ListRow): the page behind the groups, a
+	   group's rows, the lines between them, secondary text, chevrons,
+	   a pressed row, destructive rows. Natively these are the system's
+	   grouped colors (below). */
+	--tern-grouped-bg: oklch(0.965 0.006 230);
+	--tern-grouped-surface: var(--tern-surface);
+	--tern-grouped-separator: oklch(0.88 0.008 240);
+	--tern-grouped-muted: var(--tern-muted);
+	--tern-grouped-chevron: oklch(0.75 0.01 240);
+	--tern-grouped-pressed: oklch(0.93 0.006 240);
+	--tern-grouped-destructive: var(--tern-danger);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -130,6 +142,10 @@
 		--tern-heat-2: oklch(0.62 0.11 203);
 		--tern-heat-3: oklch(0.74 0.11 200);
 		--tern-heat-4: oklch(0.86 0.09 195);
+		--tern-grouped-bg: oklch(0.14 0.012 240);
+		--tern-grouped-separator: oklch(0.32 0.015 240);
+		--tern-grouped-chevron: oklch(0.45 0.015 240);
+		--tern-grouped-pressed: oklch(0.28 0.016 240);
 	}
 }
 
@@ -181,6 +197,44 @@
 	--tern-heat-2: oklch(0.62 0.11 203);
 	--tern-heat-3: oklch(0.74 0.11 200);
 	--tern-heat-4: oklch(0.86 0.09 195);
+	--tern-grouped-bg: oklch(0.14 0.012 240);
+	--tern-grouped-separator: oklch(0.32 0.015 240);
+	--tern-grouped-chevron: oklch(0.45 0.015 240);
+	--tern-grouped-pressed: oklch(0.28 0.016 240);
+}
+
+/* Tern Native: the system's grouped colors (iOS's systemGroupedBackground,
+   secondarySystemGroupedBackground, separator and secondaryLabel). */
+@media (display-mode: native) {
+	:root {
+		--tern-grouped-bg: #f2f2f7;
+		--tern-grouped-surface: #ffffff;
+		--tern-grouped-separator: #c6c6c8;
+		--tern-grouped-muted: #8a8a8e;
+		--tern-grouped-chevron: #c4c4c7;
+		--tern-grouped-pressed: #d1d1d6;
+		--tern-grouped-destructive: #ff3b30;
+	}
+	:root[data-theme='dark'] {
+		--tern-grouped-bg: #000000;
+		--tern-grouped-surface: #1c1c1e;
+		--tern-grouped-separator: #38383a;
+		--tern-grouped-muted: #8d8d93;
+		--tern-grouped-chevron: #5a5a5e;
+		--tern-grouped-pressed: #3a3a3c;
+		--tern-grouped-destructive: #ff453a;
+	}
+}
+@media (display-mode: native) and (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--tern-grouped-bg: #000000;
+		--tern-grouped-surface: #1c1c1e;
+		--tern-grouped-separator: #38383a;
+		--tern-grouped-muted: #8d8d93;
+		--tern-grouped-chevron: #5a5a5e;
+		--tern-grouped-pressed: #3a3a3c;
+		--tern-grouped-destructive: #ff453a;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,9 +5,11 @@ import type { CrashReport, Crashes, Haptics, ImpactStyle, NotificationType } fro
 import type { AuthSession, AuthSessionOptions, Biometrics, QRScanAvailability, QRScanModule, ScanQROptions, SecureStorage } from '../device/modules.js';
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
+import type { DeviceInfo } from '../device/info.js';
 import { openFile as open, type OpenFileOptions } from './webapis.js';
 
 export { pan } from '../device/pan.js';
+export type { DeviceInfo } from '../device/info.js';
 export type { PanEvent, PanHandler } from '../device/pan.js';
 export type { Crashes, CrashReport, Haptics, ImpactStyle, NotificationType } from '../device/types.js';
 export { call, nativeModule } from './modules.js';
@@ -50,6 +52,31 @@ export type {
 
 /** Whether the app runs natively (Tern Native): true here. */
 export const native: boolean = true;
+
+let device: DeviceInfo | null = null;
+
+/**
+ * The device the app runs on, as the host said it (see
+ * @ternkit/tern/device). A run without a host (a headless test) has
+ * platform ios, or mac with a desktop's navigator, and empty fields.
+ */
+export function deviceInfo(): DeviceInfo {
+	if (device) return { ...device };
+	let d: Partial<DeviceInfo> | undefined;
+	let mac = false;
+	try {
+		const env = JSON.parse(String(host('env'))) as { device?: Partial<DeviceInfo>; platform?: string };
+		d = env.device;
+		mac = env.platform === 'MacIntel';
+	} catch {
+		// no host: a test
+	}
+	const platform = d?.platform === 'ios' || d?.platform === 'android' || d?.platform === 'mac' ? d.platform : mac ? 'mac' : 'ios';
+	device = { platform, model: d?.model ?? '', systemName: d?.systemName ?? '', systemVersion: d?.systemVersion ?? '' };
+	if (d?.appVersion) device.appVersion = d.appVersion;
+	if (d?.appBuild) device.appBuild = d.appBuild;
+	return { ...device };
+}
 
 /** Haptic feedback, played by the host (see @ternkit/tern/device). */
 export const haptics: Haptics = {

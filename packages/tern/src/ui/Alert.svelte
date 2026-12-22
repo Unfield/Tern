@@ -87,6 +87,30 @@
 	.action :global(form) {
 		display: contents;
 	}
+	/* A plain <button> or link as the action looks like a small secondary
+	   Button rather than the browser's (or Tern Native's) default control. */
+	.action :global(:is(button, a[href]):not(.tern-btn)) {
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: var(--tern-control-height-sm);
+		padding: 0.25rem 0.7rem;
+		border: 1px solid var(--tern-border-strong);
+		border-radius: var(--tern-radius-sm);
+		background: var(--tern-surface);
+		color: var(--tern-fg);
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 550;
+		line-height: 1.2;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.action :global(:is(button, a[href]):not(.tern-btn):focus-visible) {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
+	}
 	.title {
 		margin: 0;
 		font-weight: 650;

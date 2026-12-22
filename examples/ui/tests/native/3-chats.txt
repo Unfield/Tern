@@ -1,0 +1,20 @@
+# Chats: a search field in the navigation bar, an avatar on its leading
+# side and a compose button on its trailing side. The avatar opens a page
+# of grouped rows like Settings.
+tab:4
+tap:Chats
+expect:Grace Hopper
+expect:Deploys
+search:grace\n
+expect:Searched for
+absent:Deploys
+expect:Grace Hopper
+bar:Ada Lovelace
+expect:Allow notifications
+expect:English
+activate:Sounds
+tap:Sign out
+expect:Signed out
+back
+bar:New chat
+expect:Message

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '@ternkit/tern';
-	import { Alert, Composer } from '@ternkit/tern/ui';
+	import { Alert, Button, Composer } from '@ternkit/tern/ui';
 
 	// A chat room as a chat app shows it: the messages fill the screen and
 	// the composer sits at the bottom, right on top of the keyboard while
@@ -59,7 +59,9 @@
 	<div class="notice" onclick={() => (noticeTaps += 1)}>
 		<Alert tone="danger" title="No preview">
 			Invalid URL: http://127.0.0.1:8448http://127.0.0.1:8448/_matrix/media/v3/preview_url
-			<button type="button" class="retry" onclick={() => (status = 'Retrying')}>Retry</button>
+			{#snippet action()}
+				<Button size="sm" variant="secondary" onclick={() => (status = 'Retrying')}>Retry</Button>
+			{/snippet}
 		</Alert>
 	</div>
 	{#if noticeTaps}<p class="status">Notice tapped {noticeTaps}×</p>{/if}
@@ -148,10 +150,6 @@
 	}
 	.notice {
 		padding: 0.5rem 1rem 0;
-	}
-	.retry {
-		display: block;
-		margin-top: 0.25rem;
 	}
 	.veil {
 		position: fixed;

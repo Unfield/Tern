@@ -101,6 +101,10 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         // English would format as en_DE; AppleLocale is the setting itself.
         TernnativeSetLocale(UserDefaults.standard.string(forKey: "AppleLocale") ?? Locale.current.identifier)
         TernnativeSetPasskeys(true)
+        let (platform, model, system, version) = TernDevice.device()
+        let info = Bundle.main.infoDictionary
+        TernnativeSetDevice(platform, model, system, version,
+                            info?["CFBundleShortVersionString"] as? String ?? "", info?["CFBundleVersion"] as? String ?? "")
         network.pathUpdateHandler = { [weak self] path in
             let on = path.status == .satisfied
             DispatchQueue.main.async {
@@ -112,6 +116,27 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         network.start(queue: DispatchQueue(label: "land.tern.network"))
         // The files the last launch picked.
         try? FileManager.default.removeItem(at: filesDir)
+    }
+
+    /// device is deviceInfo()'s platform, model (the machine identifier,
+    /// which Go names), system and version. The Simulator's model is the
+    /// device it simulates.
+    static func device() -> (String, String, String, String) {
+        var u = utsname()
+        uname(&u)
+        var machine = withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        if let sim = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { machine = sim }
+        #if targetEnvironment(macCatalyst)
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        var buf = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname("hw.model", &buf, &size, nil, 0)
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        let mac = String(cString: buf)
+        return ("mac", mac.isEmpty ? "Mac" : mac, "macOS", v.patchVersion > 0 ? "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" : "\(v.majorVersion).\(v.minorVersion)")
+        #else
+        return ("ios", machine, UIDevice.current.systemName, UIDevice.current.systemVersion)
+        #endif
     }
 
     /// reset ends the requests of an app a reload replaced.

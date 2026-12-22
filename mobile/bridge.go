@@ -170,6 +170,16 @@ func (b *Bridge) SetLocale(tag string) { b.opts.Locale = localeTag(tag) }
 // before Start.
 func (b *Bridge) SetPasskeys(on bool) { b.opts.Passkeys = on }
 
+// SetDevice tells the app what device it runs on (deviceInfo() in
+// @ternkit/tern/device): the platform (ios, android or mac), the model
+// (an Apple machine identifier such as iPhone16,1 becomes "iPhone 15
+// Pro"; on Android the manufacturer and model, "Google Pixel 8"), the
+// system's name and version (iOS 18.2, Android 15), and the app's
+// version and build ("" when unknown). Call it before Start.
+func (b *Bridge) SetDevice(platform, model, systemName, systemVersion, appVersion, appBuild string) {
+	b.opts.Device = Device{Platform: platform, Model: modelName(platform, model), SystemName: systemName, SystemVersion: systemVersion, AppVersion: appVersion, AppBuild: appBuild}
+}
+
 // SetDesktop says that the app runs on a desktop (a Mac): a mouse or
 // trackpad that hovers, and a keyboard (Options.Desktop). Before Start.
 func (b *Bridge) SetDesktop(on bool) { b.opts.Desktop = on }

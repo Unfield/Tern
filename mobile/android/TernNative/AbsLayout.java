@@ -193,7 +193,14 @@ public class AbsLayout extends ViewGroup implements TernView {
             if (c instanceof AbsLayout && ((AbsLayout) c).noHit) continue;
             float cx = px - c.getLeft() - c.getTranslationX(), cy = py - c.getTop() - c.getTranslationY();
             if (cx < 0 || cy < 0 || cx >= c.getWidth() || cy >= c.getHeight()) continue;
-            return c instanceof AbsLayout ? ((AbsLayout) c).deepest(cx, cy) : c;
+            if (c instanceof AbsLayout) return ((AbsLayout) c).deepest(cx, cy);
+            // A scrolling box: the element under the finger in its content.
+            AbsLayout content = c instanceof Scroller ? ((Scroller) c).content() : null;
+            if (content != null) {
+                View in = content.deepest(cx + c.getScrollX() - content.getLeft(), cy + c.getScrollY() - content.getTop());
+                return in == content || !(in instanceof TernView) || ((TernView) in).node() == 0 ? c : in;
+            }
+            return c;
         }
         return this;
     }

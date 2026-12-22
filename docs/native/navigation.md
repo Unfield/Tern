@@ -249,6 +249,62 @@ An element with `data-native-bar` puts its links and buttons into the screen's n
 
 What counts as an item: an `<a href>`, a `<button>`, an `<input type="submit|button|reset">`, or an element with a click listener. An item is labeled by its `aria-label`, else its text; with `data-native-icon="name"` it shows that SF Symbol instead (Android draws a Material icon for the names in [Icons](platforms.md#icons)). A disabled button is a disabled item, and `data-native-role="destructive"` makes a menu's item red. A tap on an item is a click on its element: a link navigates, a submit button submits its form.
 
+An item with `data-native-avatar` is a round picture, such as the signed-in user's: the first `<img>` inside the item, or the attribute's value as initials on a tinted circle while there is no image (`data-native-avatar="AL"`; an empty value takes the initials of the label). It is still a button labeled by its `aria-label`, and a tap is a click on its element:
+
+```svelte
+<a href="/account" aria-label="Ada Lovelace" data-native-bar="leading" data-native-avatar="AL">
+	<Avatar src={user.photo} name="Ada Lovelace" />
+</a>
+```
+
+## Search in the navigation bar
+
+An `<input>` with `data-native-search` is the screen's search field in the navigation bar: a `UISearchController` under the title on iOS, a search field under the toolbar on Android. The input itself isn't drawn natively; on the web it is an ordinary input, so put it where a search field fits in the page. An element around an input works too: the first input inside it is the field.
+
+```svelte
+<script lang="ts">
+	let query = $state('');
+	const shown = $derived(chats.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())));
+</script>
+
+<input type="search" data-native-search placeholder="Search" aria-label="Search chats" bind:value={query}
+	onsearch={() => console.log('searched for', query)} />
+```
+
+| Web input | Native search field |
+|---|---|
+| `placeholder` | The field's placeholder. |
+| `aria-label` | What VoiceOver and TalkBack read for the field (else the placeholder). |
+| `value` | The field's text, also when script sets it. |
+| `input` event | Every change as the user types; `bind:value` follows it. |
+| `search` event | The Search key, and clearing the field (its clear or Cancel button), as a browser's `<input type="search">` fires it. A `keydown` for Enter comes before it, so a form's handlers see it too. |
+| `focus`, `blur` | The field starts and ends editing. |
+
+One search field a screen: the first one counts. The field stays visible while the page scrolls. A screen with `data-native-navbar="hidden"` has no bar, so no search field either. A host test types into it with `search:Text`, and `search:Text\n` also presses Search (see [Host tests](development.md#host-tests)).
+
+A chat list with the account on the leading side, a compose button on the trailing side and a search field:
+
+```svelte
+<svelte:head><title>Chats</title></svelte:head>
+
+<header>
+	<a href="/settings" aria-label="Ada Lovelace" data-native-bar="leading" data-native-avatar="AL">
+		<Avatar src="/avatar.png" name="Ada Lovelace" />
+	</a>
+	<h1>Chats</h1>
+	<a href="/chat/new" aria-label="New chat" data-native-bar data-native-icon="square.and.pencil">New chat</a>
+</header>
+<input type="search" data-native-search placeholder="Search" aria-label="Search chats" bind:value={query} />
+
+<style>
+	@media (display-mode: native) {
+		header { display: none; }
+	}
+</style>
+```
+
+The gallery's [chat list](../../examples/ui/src/routes/chat/list/+page.svelte) is this page.
+
 The element can sit anywhere in a layout or a page; its items belong to the screen that renders it, and they follow it when it changes (signed in, signed out). Shelf's account links are a `<nav>` in the layout's header:
 
 ```svelte

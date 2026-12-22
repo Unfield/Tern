@@ -122,6 +122,28 @@ type env struct {
 	passkeys bool
 	// desktop: a Mac (Options.Desktop).
 	desktop bool
+	// device: what the host said of the device (Options.Device).
+	device Device
+}
+
+// Device is the device the app runs on, as deviceInfo() in
+// @ternkit/tern/device returns it. The host fills it in (Bridge.
+// SetDevice); empty fields are unknown.
+type Device struct {
+	// Platform is ios, android or mac.
+	Platform string `json:"platform"`
+	// Model is the model's readable name, such as "iPhone 15 Pro" or
+	// "Google Pixel 8" (iOS: the machine identifier, such as iPhone16,1,
+	// when it isn't in the host's table).
+	Model string `json:"model"`
+	// SystemName and SystemVersion are the system's, such as "iOS" and
+	// "18.2".
+	SystemName    string `json:"systemName"`
+	SystemVersion string `json:"systemVersion"`
+	// AppVersion and AppBuild are the app's (CFBundleShortVersionString
+	// and CFBundleVersion, versionName and versionCode).
+	AppVersion string `json:"appVersion,omitempty"`
+	AppBuild   string `json:"appBuild,omitempty"`
 }
 
 func (e *env) online() bool {
@@ -153,6 +175,9 @@ func (e *env) json() string {
 		e.mu.Unlock()
 	}
 	m := map[string]any{"languages": langs, "online": online, "passkeys": passkeys}
+	if e != nil && e.device.Platform != "" {
+		m["device"] = e.device
+	}
 	if e != nil && e.desktop {
 		// navigator.platform: a Mac's, so that ⌘ is the shortcut key
 		// (hotkey's mod).
@@ -180,7 +205,8 @@ func (e *env) json() string {
 //	                                  file (src) copied, or base64 data
 //	                                  written, under name; returns its path
 //	"env"                             {"languages": [...], "online": bool, "passkeys": bool,
-//	                                  "locale": tag, "timeZone": IANA name}
+//	                                  "locale": tag, "timeZone": IANA name,
+//	                                  "device": Device}
 //	"language", tag                   makes tag the app's language ("" the
 //	                                  phone's, language.go); returns "env"'s
 //	"media", query                    whether a media query matches

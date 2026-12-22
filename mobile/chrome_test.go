@@ -647,3 +647,98 @@ func TestPageScrolls(t *testing.T) {
 		t.Fatalf("overflow-x: hidden: page %q, want it to scroll", m)
 	}
 }
+
+// TestSearchField: an <input data-native-search> is the screen's search
+// field in the navigation bar, not drawn in the page; what the user types
+// isn't sent back, what the app sets is.
+func TestSearchField(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	wrap := tr.el("div", "data-native-search", "")
+	in := tr.el("input", "type", "search", "placeholder", "Search chats")
+	tr.insert(wrap, in, 0)
+	tr.insert(body, wrap, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss := patchesOf(p, "search")
+	if len(ss) != 1 || ss[0].S != 1 || ss[0].N != in || ss[0].Title != "Search chats" || ss[0].Type != "Search chats" || ss[0].Arg != "" {
+		t.Fatalf("search patches %+v", ss)
+	}
+	for _, id := range []int{wrap, in} {
+		if _, ok := a.ScreenViews(1)[elemKey(id)]; ok {
+			t.Errorf("node %d of the search field is drawn", id)
+		}
+	}
+	// The user types: the host has it, no patch.
+	a.searchTyped(in, "ad")
+	tr.ops = nil
+	tr.op(7, in, "value", "ad")
+	if err := a.apply(parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	if ss := patchesOf(a.update(), "search"); len(ss) != 0 {
+		t.Fatalf("typed: %+v", ss)
+	}
+	// The app clears it: a patch with the value.
+	tr.ops = nil
+	tr.op(7, in, "value", "")
+	tr.op(7, in, "aria-label", "Search")
+	if err := a.apply(parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	if ss := patchesOf(a.update(), "search"); len(ss) != 1 || ss[0].N != in || ss[0].Arg != "" || ss[0].Type != "Search" {
+		t.Fatalf("cleared: %+v", ss)
+	}
+	// It leaves: a patch without a node.
+	tr.ops = nil
+	tr.remove(wrap)
+	if err := a.apply(parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	if ss := patchesOf(a.update(), "search"); len(ss) != 1 || ss[0].N != 0 {
+		t.Fatalf("removed: %+v", ss)
+	}
+}
+
+// TestAvatarItem: a bar item with data-native-avatar is a round picture:
+// its <img>, else the initials.
+func TestAvatarItem(t *testing.T) {
+	a, err := build(Options{CSS: testCSS, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := newTree()
+	body := tr.el("body")
+	lead := tr.el("div", "data-native-bar", "leading")
+	me := tr.el("a", "href", "/account", "aria-label", "Ada Lovelace", "data-native-avatar", "")
+	img := tr.el("img", "src", "/me.png", "alt", "")
+	tr.insert(me, img, 0)
+	tr.insert(lead, me, 0)
+	tr.insert(body, lead, 0)
+	trail := tr.el("div", "data-native-bar", "")
+	other := tr.el("button", "aria-label", "Team", "data-native-avatar", "tm")
+	tr.insert(trail, other, 0)
+	tr.insert(body, trail, 0)
+	tr.op(11, 1, body, "http://x/")
+	p, err := a.mount(0, parsed(t, tr.ops))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bars := patchesOf(p, "bar")
+	if len(bars) != 1 || len(bars[0].Bar) != 2 {
+		t.Fatalf("bar patches %+v", bars)
+	}
+	if it := bars[0].Bar[0]; it.Node != me || !it.Lead || it.Avatar != "AL" || !strings.HasSuffix(it.Img, "/me.png") || it.Text != "Ada Lovelace" {
+		t.Errorf("avatar %+v", it)
+	}
+	if it := bars[0].Bar[1]; it.Avatar != "tm" || it.Img != "" || it.Lead {
+		t.Errorf("initials %+v", it)
+	}
+}

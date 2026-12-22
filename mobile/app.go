@@ -41,7 +41,7 @@ input[type=checkbox][switch] { width: 64px; height: 31px; margin: 0; padding: 0;
 input[type=date], input[type=time], input[type=datetime-local] { min-height: 34px; border: 0; background-color: transparent }
 input[type=file] { padding: 0; border: 0; background-color: transparent }
 input[type=color] { box-sizing: border-box; width: 50px; height: 27px; padding: 4px; border: 1px solid #767676; border-radius: 4px; background-color: #efefef }
-[data-native-bar], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu], [data-native-menu] { display: none !important }
+[data-native-bar], [data-native-search], h1[data-tern-title], [data-native-swipe], [data-native-contextmenu], [data-native-menu] { display: none !important }
 `
 
 // nativeUADark is what a browser's defaults become in dark mode, for a
@@ -103,6 +103,9 @@ type Options struct {
 	// Passkeys says that the host can make and use passkeys
 	// (navigator.credentials): iOS 16, Android 14 and later.
 	Passkeys bool
+	// Device is what deviceInfo() in @ternkit/tern/device returns: the
+	// platform, the model and the system, and the app's version.
+	Device Device
 	// Desktop says that the app runs on a desktop (a Mac): a mouse or
 	// trackpad that hovers (hover: hover, pointer: fine, :hover and
 	// pointer events, hover.go) and a keyboard; navigator.platform is
@@ -266,6 +269,8 @@ type App struct {
 	menuSent  string
 	tabHiders map[*html.Node]bool // elements with data-native-tabs
 	navbars   map[*html.Node]bool // elements with data-native-navbar
+	searches  map[*html.Node]bool // elements with data-native-search
+	searchSet bool                // a screen had a search field, as last sent
 	noTabs    bool                // a screen hid the tab bar, as last sent
 	navbarSet bool                // a screen had a data-native-navbar, as last sent
 	// modals are the stacks presented over the tab shown, bottom first:
@@ -377,6 +382,9 @@ type screen struct {
 	// navbar is the screen's navigation bar as last sent
 	// (data-native-navbar): "", hidden or transparent.
 	navbar string
+	// search is the screen's search field as the host has it, JSON
+	// (Search), or "" for none.
+	search string
 }
 
 // New makes an App: the bundle's realm and the layouter.
@@ -440,7 +448,7 @@ func build(o Options) (*App, error) {
 		width: o.Width, height: o.Height, margin: margin,
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
-		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, menus: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, tabOf: map[int]int{},
+		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, menus: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, searches: map[*html.Node]bool{}, tabOf: map[int]int{},
 		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
@@ -452,7 +460,7 @@ func build(o Options) (*App, error) {
 	a.rt.dataDir = o.DataDir
 	a.rt.cache = openPageCache(o.CacheDir)
 	a.rt.cacheDir = o.CacheDir
-	a.rt.env = &env{languages: o.Languages, locale: o.Locale, app: readAppLanguage(o.DataDir), offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys, desktop: o.Desktop}
+	a.rt.env = &env{languages: o.Languages, locale: o.Locale, app: readAppLanguage(o.DataDir), offline: o.Offline, reduced: o.ReducedMotion, notifications: o.Notifications, passkeys: o.Passkeys, desktop: o.Desktop, device: o.Device}
 	// The app's own language, which setLocale kept, comes first, for
 	// mobile.dir auto too.
 	a.opts.Languages = withFirst(a.rt.env.app, o.Languages)
@@ -602,6 +610,7 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			if d.Value != nil {
 				setAttr(n, "value", *d.Value)
 				a.changed(n)
+				a.searchTyped(id, *d.Value)
 			}
 			if d.Checked != nil {
 				if *d.Checked {
@@ -1291,6 +1300,8 @@ func (a *App) apply(ops []op) error {
 					a.tabHiders[n] = true
 				case navbarAttr:
 					a.navbars[n] = true
+				case searchAttr:
+					a.searches[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
 				case modalAttr, popoverAttr:
@@ -1318,6 +1329,8 @@ func (a *App) apply(ops []op) error {
 					delete(a.navbars, n)
 				case navbarAttr:
 					delete(a.navbars, n)
+				case searchAttr:
+					delete(a.searches, n)
 				case swipeAttr, menuAttr:
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
@@ -1467,6 +1480,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.titles, n)
 	delete(a.heads, n)
 	delete(a.bars, n)
+	delete(a.searches, n)
 	delete(a.menus, n)
 	delete(a.tabHiders, n)
 	delete(a.gestures, n)

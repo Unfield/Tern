@@ -28,10 +28,19 @@ import (
 //	                           data-native-icon its SF Symbol
 //
 // A link or button is labeled by its aria-label, else its text; with
-// data-native-icon="name" it shows that SF Symbol instead, and
-// data-native-role="destructive" makes a menu's item red. A tap on an
-// item is a click on its element: a link navigates, a submit button
-// submits its form.
+// data-native-icon="name" it shows that SF Symbol instead, with
+// data-native-avatar a round picture (its first <img>, else the
+// attribute's initials), and data-native-role="destructive" makes a
+// menu's item red. A tap on an item is a click on its element: a link
+// navigates, a submit button submits its form.
+//
+// Search. An <input> with data-native-search (or the first one inside
+// an element with it) is the screen's search field in the navigation
+// bar, and isn't drawn in the page: UISearchController on iOS, a
+// SearchView under the bar on Android. A "search" patch (Search, nil to
+// remove it) tells the host; what the user types comes back as the
+// input's input events, Return as keydown Enter and search, and the
+// clear and Cancel buttons as an empty value with input and search.
 //
 // Tabs: tern.json's mobile.tabs, which the router gets from the native
 // build (see docs/native/navigation.md). A screen with an element
@@ -55,6 +64,8 @@ const (
 	barAttr    = "data-native-bar"
 	tabsAttr   = "data-native-tabs"
 	navbarAttr = "data-native-navbar"
+	searchAttr = "data-native-search"
+	avatarAttr = "data-native-avatar"
 )
 
 // Tab is one tab of the tab bar: the path of its first page, its title
@@ -77,6 +88,21 @@ type BarItem struct {
 	// in a menu.
 	Bad   bool      `json:"bad,omitempty"`
 	Items []BarItem `json:"items,omitempty"`
+	// Avatar is the initials of an item with data-native-avatar, which
+	// the host draws as a circle: Img, the URL of the first <img> in
+	// it, when it has one and it loads, else the initials.
+	Avatar string `json:"av,omitempty"`
+	Img    string `json:"img,omitempty"`
+}
+
+// Search is a screen's search field in the navigation bar (data-native-
+// search): the <input> it stands for (Node), its placeholder, its
+// accessible name and its value.
+type Search struct {
+	Node        int    `json:"n"`
+	Placeholder string `json:"ph,omitempty"`
+	Label       string `json:"s,omitempty"`
+	Value       string `json:"v,omitempty"`
 }
 
 // setTabs sets the tab bar's tabs, from the router's JSON.
@@ -218,7 +244,7 @@ func (a *App) isRoot(sc *screen) bool {
 // chromePatches finds each screen's title and bar items, and returns a
 // patch for each that changed.
 func (a *App) chromePatches() []Patch {
-	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 && len(a.tabHiders) == 0 && !a.noTabs && len(a.navbars) == 0 && !a.navbarSet && (a.opts.Navbar == "" || a.opts.Navbar == "visible") {
+	if len(a.titles) == 0 && len(a.heads) == 0 && len(a.bars) == 0 && len(a.searches) == 0 && !a.searchSet && len(a.tabHiders) == 0 && !a.noTabs && len(a.navbars) == 0 && !a.navbarSet && (a.opts.Navbar == "" || a.opts.Navbar == "visible") {
 		return nil
 	}
 	titles := map[*screen]*html.Node{}
@@ -244,6 +270,19 @@ func (a *App) chromePatches() []Patch {
 			bars[sc] = append(bars[sc], n)
 		}
 	}
+	searches := map[*screen]*html.Node{}
+	for n := range a.searches {
+		in := searchInput(n)
+		if in == nil {
+			continue
+		}
+		if sc := a.screenOf(n); sc != nil {
+			if b := searches[sc]; b == nil || before(in, b) {
+				searches[sc] = in
+			}
+		}
+	}
+	a.searchSet = len(searches) > 0
 	noTabs := map[*screen]bool{}
 	for n := range a.tabHiders {
 		if v, _ := attr(n, tabsAttr); v == "hidden" {
@@ -327,6 +366,9 @@ func (a *App) chromePatches() []Patch {
 			sc.title = title
 			out = append(out, Patch{Op: "title", S: sc.id, Title: title})
 		}
+		if p, ok := a.searchPatch(sc, searches[sc]); ok {
+			out = append(out, p)
+		}
 		list := bars[sc]
 		if len(list) == 0 && sc.bar == "" {
 			continue
@@ -370,7 +412,16 @@ func (a *App) barItems(c *html.Node) []BarItem {
 				if it.Text == "" {
 					it.Text = strings.Join(strings.Fields(textOf(k)), " ")
 				}
-				if it.Text != "" || it.Icon != "" {
+				if av, ok := attr(k, avatarAttr); ok {
+					it.Avatar = strings.TrimSpace(av)
+					if it.Avatar == "" {
+						it.Avatar = initials(it.Text)
+					}
+					if img := firstImg(k); img != "" {
+						it.Img = a.resolve(img)
+					}
+				}
+				if it.Text != "" || it.Icon != "" || it.Avatar != "" {
 					items = append(items, it)
 				}
 			default:
@@ -394,6 +445,101 @@ func (a *App) barItems(c *html.Node) []BarItem {
 		m.Items[i].Lead = false
 	}
 	return []BarItem{m}
+}
+
+// initials are the first letters of a label's first two words, as Tern
+// UI's Avatar shows them, or "?" without any.
+func initials(label string) string {
+	var b strings.Builder
+	for i, w := range strings.Fields(label) {
+		if i == 2 {
+			break
+		}
+		r := []rune(w)
+		b.WriteString(strings.ToUpper(string(r[0])))
+	}
+	if b.Len() == 0 {
+		return "?"
+	}
+	return b.String()
+}
+
+// firstImg returns the src of the first <img> in n that has one.
+func firstImg(n *html.Node) string {
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type != html.ElementNode {
+			continue
+		}
+		if k.Data == "img" {
+			if src := strings.TrimSpace(attrOr(k, "src")); src != "" {
+				return src
+			}
+		}
+		if src := firstImg(k); src != "" {
+			return src
+		}
+	}
+	return ""
+}
+
+// searchInput is the <input> of an element with data-native-search: the
+// element itself, else the first <input> in it.
+func searchInput(n *html.Node) *html.Node {
+	if n.Data == "input" {
+		return n
+	}
+	for k := n.FirstChild; k != nil; k = k.NextSibling {
+		if k.Type != html.ElementNode {
+			continue
+		}
+		if in := searchInput(k); in != nil {
+			return in
+		}
+	}
+	return nil
+}
+
+// searchPatch returns the "search" patch for a screen whose search
+// field is in (nil: none), if it changed since the last one. The value
+// is sent only when the app changed it: what the user types is the
+// host's already (searchTyped).
+func (a *App) searchPatch(sc *screen, in *html.Node) (Patch, bool) {
+	var s *Search
+	if in != nil {
+		s = &Search{Node: a.ids[in], Placeholder: attrOr(in, "placeholder"), Label: attrOr(in, "aria-label"), Value: attrOr(in, "value")}
+		if s.Label == "" {
+			s.Label = s.Placeholder
+		}
+	}
+	var key string
+	if s != nil {
+		b, _ := json.Marshal(s)
+		key = string(b)
+	}
+	if key == sc.search {
+		return Patch{}, false
+	}
+	sc.search = key
+	if s == nil {
+		return Patch{Op: "search", S: sc.id}, true
+	}
+	return Patch{Op: "search", S: sc.id, N: s.Node, Title: s.Placeholder, Type: s.Label, Arg: s.Value}, true
+}
+
+// searchTyped notes that the user typed value into node id: when it is a
+// screen's search field, the host has it already and needs no patch.
+func (a *App) searchTyped(id int, value string) {
+	for _, sc := range a.screens {
+		if sc.search == "" {
+			continue
+		}
+		var s Search
+		if json.Unmarshal([]byte(sc.search), &s) == nil && s.Node == id {
+			s.Value = value
+			b, _ := json.Marshal(s)
+			sc.search = string(b)
+		}
+	}
 }
 
 // actionable reports whether a tap on n does something: a link, a

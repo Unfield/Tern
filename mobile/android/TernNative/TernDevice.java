@@ -102,6 +102,16 @@ public final class TernDevice {
     private ConnectivityManager.NetworkCallback netCallback;
     private boolean online = true;
 
+    /** model is deviceInfo()'s model: the manufacturer and the model,
+     * "Google Pixel 8", without the manufacturer twice when the model
+     * starts with it ("samsung" "SM-S911B" is "Samsung SM-S911B"). */
+    static String model() {
+        String m = android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER.trim();
+        String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL.trim();
+        if (m.isEmpty() || model.toLowerCase(java.util.Locale.ROOT).startsWith(m.toLowerCase(java.util.Locale.ROOT))) return model;
+        return Character.toUpperCase(m.charAt(0)) + m.substring(1) + " " + model;
+    }
+
     /** start tells Go what navigator and matchMedia report, before Start,
      * and watches the network. */
     void start() {
@@ -109,6 +119,14 @@ public final class TernDevice {
         // Intl's default locale: the format locale (dates, numbers).
         Ternnative.setLocale(java.util.Locale.getDefault(java.util.Locale.Category.FORMAT).toLanguageTag());
         Ternnative.setPasskeys(TernPasskeys.supported());
+        String version = "", build = "";
+        try {
+            android.content.pm.PackageInfo pi = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+            version = pi.versionName == null ? "" : pi.versionName;
+            build = String.valueOf(pi.getLongVersionCode());
+        } catch (Exception ignored) {
+        }
+        Ternnative.setDevice("android", model(), "Android", android.os.Build.VERSION.RELEASE, version, build);
         ConnectivityManager cm = activity.getSystemService(ConnectivityManager.class);
         if (cm != null) {
             online = connected(cm);

@@ -44,6 +44,9 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SearchView;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -216,6 +219,30 @@ public final class TernHost {
         actions.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(actions, new LinearLayout.LayoutParams(-2, -1));
         column.addView(bar, new LinearLayout.LayoutParams(-1, px(64)));
+        searchRow = new FrameLayout(activity);
+        searchRow.setPadding(px(16), px(2), px(16), px(8));
+        searchView = new SearchView(activity);
+        searchView.setIconifiedByDefault(false);
+        searchView.setMaxWidth(Integer.MAX_VALUE);
+        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override public boolean onQueryTextChange(String t) {
+                if (settingSearch) return true;
+                searchInput(t);
+                // The clear button: the web's search event, as for Return.
+                if (t.isEmpty() && searchShown != 0) send(searchShown, "search", null);
+                return true;
+            }
+            @Override public boolean onQueryTextSubmit(String t) {
+                searchSubmit(t);
+                return true;
+            }
+        });
+        searchView.setOnQueryTextFocusChangeListener((v, has) -> {
+            if (searchShown != 0) send(searchShown, has ? "focus" : "blur", null);
+        });
+        searchRow.addView(searchView, new FrameLayout.LayoutParams(-1, px(48)));
+        column.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
+        searchRow.setVisibility(View.GONE);
         barLine = new View(activity);
         column.addView(barLine, new LinearLayout.LayoutParams(-1, Math.max(1, Math.round(d * 0.5f))));
 
@@ -1260,6 +1287,80 @@ public final class TernHost {
         if (!screens.containsValue(s)) content.removeView(s);
     }
 
+    // The search field (data-native-search): a SearchView under the bar.
+
+    private final FrameLayout searchRow;
+    private final SearchView searchView;
+    /** The node of the input the search field stands for (0: none shown),
+     * and the text Go has. */
+    private int searchShown;
+    private String searchSent = "";
+    private boolean settingSearch;
+
+    /** showSearch shows the top screen's search field, if it has one and
+     * a bar. */
+    private void showSearch(TernScreen top, String nb) {
+        int node = top == null || "hidden".equals(nb) ? 0 : top.searchNode;
+        int vis = node == 0 ? View.GONE : View.VISIBLE;
+        if (searchRow.getVisibility() != vis) searchRow.setVisibility(vis);
+        searchShown = node;
+        if (node == 0) return;
+        searchView.setQueryHint(top.searchHint);
+        searchView.setContentDescription(top.searchLabel.isEmpty() ? null : top.searchLabel);
+        searchSent = top.searchValue;
+        if (!searchView.getQuery().toString().equals(top.searchValue)) {
+            settingSearch = true;
+            searchView.setQuery(top.searchValue, false);
+            settingSearch = false;
+        }
+        styleSearch();
+    }
+
+    /** styleSearch draws the field as Material 3's search bar: a pill in
+     * the surface's container color, without the platform's underline. */
+    private void styleSearch() {
+        searchRow.setBackgroundColor(bar.getVisibility() == View.VISIBLE ? barBackground() : background());
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(px(24));
+        pill.setColor(appDark ? 0xff2b2930 : 0xffece6f0);
+        searchView.setBackground(pill);
+        android.content.res.Resources res = activity.getResources();
+        View plate = searchView.findViewById(res.getIdentifier("android:id/search_plate", null, null));
+        if (plate != null) plate.setBackground(null);
+        TextView text = searchView.findViewById(res.getIdentifier("android:id/search_src_text", null, null));
+        if (text != null) {
+            text.setTextColor(textColor());
+            text.setHintTextColor(secondaryColor());
+            text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            if (!(searchView.getContentDescription() == null)) text.setContentDescription(searchView.getContentDescription());
+        }
+        for (String name : new String[] {"search_mag_icon", "search_close_btn"}) {
+            View v = searchView.findViewById(res.getIdentifier("android:id/" + name, null, null));
+            if (v instanceof ImageView) ((ImageView) v).setColorFilter(secondaryColor());
+        }
+    }
+
+    /** searchInput tells the app that the field's text is t: an input event. */
+    private void searchInput(String t) {
+        if (searchShown == 0 || t.equals(searchSent)) return;
+        searchSent = t;
+        TernScreen top = topScreen();
+        if (top != null && top.searchNode == searchShown) top.searchValue = t;
+        send(searchShown, "input", "{\"value\":" + org.json.JSONObject.quote(t) + "}");
+    }
+
+    /** searchSubmit is the keyboard's Search key: keydown Enter and the
+     * web's search event, and the keyboard goes. */
+    private void searchSubmit(String t) {
+        if (searchShown == 0) return;
+        searchInput(t);
+        int node = searchShown;
+        send(node, "keydown", "{\"key\":\"Enter\",\"code\":\"Enter\"}");
+        send(node, "search", null);
+        send(node, "keyup", "{\"key\":\"Enter\",\"code\":\"Enter\"}");
+        searchView.clearFocus();
+    }
+
     /** showBar shows the top screen's title, back button and bar items. A
      * stack's only screen without a title has no bar. */
     private void showBar(TernScreen top, int depth) {
@@ -1292,6 +1393,7 @@ public final class TernHost {
         }
         backButton.setVisibility(depth > 1 || closes ? View.VISIBLE : View.GONE);
         ((LinearLayout.LayoutParams) titleView.getLayoutParams()).setMarginStart(depth > 1 || closes ? px(4) : px(12));
+        showSearch(top, nb);
         String key = (top == null ? "" : top.id + ":" + top.barKey) + ":" + appDark;
         if (key.equals(shownBar)) return;
         shownBar = key;
@@ -1357,7 +1459,46 @@ public final class TernHost {
         edges();
     }
 
+    /** avatar is a bar item with data-native-avatar: a round picture, its
+     * image or else its initials on the accent's soft color. */
+    private View avatar(BarSpec it) {
+        FrameLayout box = new FrameLayout(activity);
+        actionsParams(box, px(48));
+        FrameLayout circle = new FrameLayout(activity);
+        int side = px(32);
+        circle.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
+        });
+        circle.setClipToOutline(true);
+        circle.setBackgroundColor((accent() & 0x00ffffff) | 0x29000000);
+        TextView t = new TextView(activity);
+        t.setText(it.av);
+        t.setTextColor(accent());
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTypeface(Typeface.create(Typeface.DEFAULT, 600, false));
+        t.setGravity(Gravity.CENTER);
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        circle.addView(t, new FrameLayout.LayoutParams(-1, -1));
+        if (it.img != null && !it.img.isEmpty()) {
+            ImageView img = new ImageView(activity);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            circle.addView(img, new FrameLayout.LayoutParams(-1, -1));
+            android.graphics.Bitmap b = TernImages.cached(it.img);
+            if (b != null) img.setImageBitmap(b);
+            else TernImages.load(activity, it.img, bm -> { if (bm != null) img.setImageBitmap(bm); });
+        }
+        box.addView(circle, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
+        box.setContentDescription(it.s);
+        box.setEnabled(!it.off);
+        box.setAlpha(it.off ? 0.4f : 1f);
+        box.setClickable(true);
+        box.setOnClickListener(x -> { if (it.n != 0) send(it.n, "click", null); });
+        return box;
+    }
+
     private View barButton(BarSpec it) {
+        if (it.av != null && !it.av.isEmpty() && (it.items == null || it.items.isEmpty())) return avatar(it);
         boolean menu = it.items != null && !it.items.isEmpty();
         String iconName = it.i != null && !it.i.isEmpty() ? it.i : menu ? "ellipsis.circle" : null;
         Drawable icon = Icons.icon(iconName, px(24), barTint());
@@ -1752,6 +1893,18 @@ public final class TernHost {
                     modals.remove(Integer.valueOf(p.tab));
                     stack = true;
                     break;
+                case "search": {
+                    // The screen's search field (data-native-search).
+                    TernScreen s = screens.get(p.s);
+                    if (s != null) {
+                        s.searchNode = p.n;
+                        s.searchHint = p.title == null ? "" : p.title;
+                        s.searchLabel = p.type == null ? "" : p.type;
+                        s.searchValue = p.arg == null ? "" : p.arg;
+                        stack = true;
+                    }
+                    break;
+                }
                 case "navbar":
                     if (!p.hasS) continue;
                     if (p.type == null || p.type.isEmpty()) navbars.remove(p.s);
@@ -2029,6 +2182,17 @@ public final class TernHost {
                     missing = "no tab " + arg;
                 }
                 break;
+            case "search": {
+                // search:Text types Text into the search field; a
+                // backslash and n at the end also presses Search.
+                if (searchShown == 0) {
+                    missing = "no search field";
+                    break;
+                }
+                boolean submit = arg.endsWith("\\n");
+                searchView.setQuery(submit ? arg.substring(0, arg.length() - 2) : arg, submit);
+                break;
+            }
             case "bar": {
                 Integer node = top == null ? null : top.barNodes.get(arg);
                 if (node != null) send(node, "click", null);

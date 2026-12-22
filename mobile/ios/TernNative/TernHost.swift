@@ -124,6 +124,9 @@ public struct BarSpec: Decodable, Equatable {
     public let off: Bool?
     public let bad: Bool?
     public let items: [BarSpec]?
+    /// A round picture (data-native-avatar): its initials, and its image's URL.
+    public let av: String?
+    public let img: String?
 }
 
 /// One change to the views or the screens (mobile.Patch).
@@ -1344,6 +1347,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 }
             case "bar":
                 if let id = p.s, let s = screens[id] { s.showBar(p.bar ?? []) }
+            case "search":
+                // The screen's search field (data-native-search): the
+                // input's node, its placeholder, name and value.
+                if let id = p.s, let s = screens[id] { s.showSearch(p.n ?? 0, placeholder: p.title ?? "", label: p.type ?? "", value: p.arg ?? "") }
             case "present":
                 present(p.tab ?? 0, p.type ?? "sheet")
                 stack = true
@@ -1555,6 +1562,15 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 missing = "no bar item \(arg)"
             }
+        case "search":
+            // search:Text types Text into the screen's search field, as
+            // the keyboard would; search:Text\n (a backslash and n at the end) also
+            // presses Search.
+            if let s = topScreen, s.searchNode != 0 {
+                s.typeSearch(arg)
+            } else {
+                missing = "no search field"
+            }
         case "swipe", "lead":
             // swipe:Text opens the trailing swipe actions of the row that
             // shows Text, lead:Text the leading ones, as a drag would.
@@ -1743,7 +1759,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 }
 
 /// One screen: a page of the app, with its own views.
-open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate, UIGestureRecognizerDelegate {
+open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate, UIScrollViewDelegate, UIColorPickerViewControllerDelegate, UIGestureRecognizerDelegate, UISearchResultsUpdating, UISearchBarDelegate {
     public let id: Int
     public var url = ""
     /// The tab whose stack the screen is in.
@@ -2147,6 +2163,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
                 b.tintColor = host?.tint
                 return b
             }
+            if let av = it.av, !av.isEmpty {
+                return avatar(it, av)
+            }
             let a = action(it)
             let b = image(it.i) != nil ? UIBarButtonItem(image: image(it.i), primaryAction: a) : UIBarButtonItem(title: it.s, primaryAction: a)
             b.accessibilityLabel = it.s
@@ -2167,6 +2186,137 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         navigationItem.leftBarButtonItems = lead.isEmpty ? nil : lead
         navigationItem.leftItemsSupplementBackButton = true
         navigationItem.rightBarButtonItems = trail.isEmpty ? nil : Array(trail)
+    }
+
+    /// avatar is a bar item with data-native-avatar: a round picture, the
+    /// item's image or else its initials on the tint's soft color.
+    private func avatar(_ it: BarSpec, _ initials: String) -> UIBarButtonItem {
+        let node = it.n ?? 0
+        if let t = it.s, node != 0 { barNodes[t] = node }
+        let side: CGFloat = 32
+        let b = UIButton(type: .custom)
+        b.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        b.layer.cornerRadius = side / 2
+        b.clipsToBounds = true
+        let tint = host?.tint ?? view.tintColor ?? .systemBlue
+        b.backgroundColor = tint.withAlphaComponent(0.16)
+        b.setTitle(initials, for: .normal)
+        b.setTitleColor(tint, for: .normal)
+        b.titleLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        b.titleLabel?.adjustsFontSizeToFitWidth = true
+        b.imageView?.contentMode = .scaleAspectFill
+        b.contentHorizontalAlignment = .fill
+        b.contentVerticalAlignment = .fill
+        b.isEnabled = it.off != true
+        b.accessibilityLabel = it.s
+        b.addAction(UIAction { [weak self] _ in self?.host?.send(node, "click") }, for: .touchUpInside)
+        b.widthAnchor.constraint(equalToConstant: side).isActive = true
+        b.heightAnchor.constraint(equalToConstant: side).isActive = true
+        if let url = it.img, !url.isEmpty {
+            func show(_ img: UIImage?) {
+                guard let img else { return }
+                b.setTitle(nil, for: .normal)
+                b.setImage(img, for: .normal)
+                b.backgroundColor = .clear
+            }
+            if let img = TernImages.shared.cached(url) { show(img) } else { TernImages.shared.load(url) { [weak b] img in if b != nil { show(img) } } }
+        }
+        let item = UIBarButtonItem(customView: b)
+        item.accessibilityLabel = it.s
+        item.isEnabled = it.off != true
+        // iOS 26's bar puts items on glass: a picture stands on its own.
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
+    }
+
+    // MARK: The search field (data-native-search)
+
+    /// The node of the input the navigation bar's search field stands
+    /// for (0: none), and the text Go has.
+    public private(set) var searchNode = 0
+    private var searchSent = ""
+
+    /// showSearch puts a search field into the navigation bar, for the
+    /// input node (0 removes it): UISearchController, under the title.
+    func showSearch(_ node: Int, placeholder: String, label: String, value: String) {
+        guard node != 0 else {
+            searchNode = 0
+            navigationItem.searchController = nil
+            return
+        }
+        searchNode = node
+        let sc: UISearchController
+        if let have = navigationItem.searchController {
+            sc = have
+        } else {
+            sc = UISearchController(searchResultsController: nil)
+            sc.obscuresBackgroundDuringPresentation = false
+            sc.searchResultsUpdater = self
+            sc.searchBar.delegate = self
+            navigationItem.searchController = sc
+            navigationItem.hidesSearchBarWhenScrolling = false
+            navigationItem.preferredSearchBarPlacement = .stacked
+            definesPresentationContext = true
+        }
+        sc.searchBar.placeholder = placeholder.isEmpty ? nil : placeholder
+        sc.searchBar.searchTextField.accessibilityLabel = label.isEmpty ? nil : label
+        if let tint = host?.tint { sc.searchBar.tintColor = tint }
+        searchSent = value
+        if (sc.searchBar.text ?? "") != value { sc.searchBar.text = value }
+    }
+
+    /// typeSearch types text into the search field, for a script: a
+    /// trailing "\n" presses Search too.
+    func typeSearch(_ text: String) {
+        guard let sc = navigationItem.searchController else { return }
+        let submit = text.hasSuffix("\\n")
+        let t = submit ? String(text.dropLast(2)) : text
+        sc.isActive = true
+        sc.searchBar.text = t
+        searchInput(t)
+        if submit { searchBarSearchButtonClicked(sc.searchBar) }
+    }
+
+    /// searchInput tells the app that the text is t: an input event.
+    private func searchInput(_ t: String) {
+        guard searchNode != 0, t != searchSent else { return }
+        searchSent = t
+        host?.send(searchNode, "input", ["value": t])
+    }
+
+    public func updateSearchResults(for sc: UISearchController) {
+        searchInput(sc.searchBar.text ?? "")
+    }
+
+    public func searchBar(_ bar: UISearchBar, textDidChange text: String) {
+        searchInput(text)
+        // The clear button: the web's search event, as for Return.
+        if text.isEmpty, searchNode != 0 { host?.send(searchNode, "search") }
+    }
+
+    public func searchBarSearchButtonClicked(_ bar: UISearchBar) {
+        guard searchNode != 0 else { return }
+        searchInput(bar.text ?? "")
+        let node = searchNode
+        host?.send(node, "keydown", ["key": "Enter", "code": "Enter"])
+        host?.send(node, "search")
+        host?.send(node, "keyup", ["key": "Enter", "code": "Enter"])
+        bar.resignFirstResponder()
+    }
+
+    public func searchBarCancelButtonClicked(_ bar: UISearchBar) {
+        guard searchNode != 0 else { return }
+        let had = searchSent
+        searchInput("")
+        if !had.isEmpty { host?.send(searchNode, "search") }
+    }
+
+    public func searchBarTextDidBeginEditing(_ bar: UISearchBar) {
+        if searchNode != 0 { host?.send(searchNode, "focus") }
+    }
+
+    public func searchBarTextDidEndEditing(_ bar: UISearchBar) {
+        if searchNode != 0 { host?.send(searchNode, "blur") }
     }
 
     public func textFieldShouldReturn(_ field: UITextField) -> Bool {

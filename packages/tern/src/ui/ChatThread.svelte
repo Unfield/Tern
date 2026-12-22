@@ -415,18 +415,19 @@
 			}
 		})
 	);
-	// A tap on a bubble shows its time, or hides it again. Only in a browser, and added from script rather than
-	// with onclick: in the app a click listener on the thread would take the taps of the buttons inside it
-	// (reactions, links, Latest messages) and read the whole thread as one button.
+	// A tap on a bubble shows its time, or hides it again, in a browser and in the app: a tap goes to the
+	// element under the finger and bubbles up here, so the buttons inside the thread (reactions, links,
+	// Latest messages) keep their own taps, and the thread, which holds them, isn't read as one button.
 	let threadEl = $state<HTMLDivElement>();
 	$effect(() => {
 		const el = threadEl;
-		if (native || !el) return;
+		if (!el) return;
 		el.addEventListener('click', tapTime);
 		return () => el.removeEventListener('click', tapTime);
 	});
 	function tapTime(e: MouseEvent) {
-		if (pointer !== 'touch' || inMenu(e.target)) return;
+		// A tap in the app that came without a pointerdown before it is a touch too.
+		if (!(pointer === 'touch' || (native && pointer === '')) || inMenu(e.target)) return;
 		const t = e.target as Element | null;
 		if (!t?.closest?.('.bubble') || t.closest('a, button, input, [role="button"]')) return;
 		const m = messageOf(t);

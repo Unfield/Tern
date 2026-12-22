@@ -524,6 +524,13 @@ func SetLocale(tag string) { bridge.SetLocale(tag) }
 // (navigator.credentials). Call it before Start.
 func SetPasskeys(on bool) { bridge.SetPasskeys(on) }
 
+// SetDevice tells the app the device it runs on (deviceInfo()): the
+// platform, the model's readable name, the system's name and version,
+// and the app's version and build. Call it before Start.
+func SetDevice(platform, model, systemName, systemVersion, appVersion, appBuild string) {
+	bridge.SetDevice(platform, model, systemName, systemVersion, appVersion, appBuild)
+}
+
 // SetDesktop says that the app runs on a desktop (a Mac): a pointer that
 // hovers and a keyboard. Before Start.
 func SetDesktop(on bool) { bridge.SetDesktop(on) }

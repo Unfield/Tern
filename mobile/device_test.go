@@ -326,3 +326,34 @@ func TestFileInput(t *testing.T) {
 		t.Fatalf("chosen: %+v", v)
 	}
 }
+
+// TestDeviceInfo: the host's device goes to the app's env, with Apple's
+// machine identifiers as their marketing names.
+func TestDeviceInfo(t *testing.T) {
+	cases := []struct{ platform, model, want string }{
+		{"ios", "iPhone16,1", "iPhone 15 Pro"},
+		{"ios", "iPad16,6", "iPad Pro 13-inch (M4)"},
+		{"ios", "iPhone99,1", "iPhone99,1"},
+		{"android", "Google Pixel 8", "Google Pixel 8"},
+		{"android", "iPhone16,1", "iPhone16,1"},
+	}
+	for _, c := range cases {
+		if got := modelName(c.platform, c.model); got != c.want {
+			t.Errorf("modelName(%q, %q) = %q, want %q", c.platform, c.model, got, c.want)
+		}
+	}
+	var b Bridge
+	b.SetDevice("ios", "iPhone18,4", "iOS", "27.2", "1.4.0", "42")
+	e := &env{device: b.opts.Device}
+	var got struct{ Device Device }
+	if err := json.Unmarshal([]byte(e.json()), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := Device{Platform: "ios", Model: "iPhone Air", SystemName: "iOS", SystemVersion: "27.2", AppVersion: "1.4.0", AppBuild: "42"}
+	if got.Device != want {
+		t.Errorf("env's device %+v, want %+v", got.Device, want)
+	}
+	if strings.Contains((&env{}).json(), "device") {
+		t.Error("a host that said nothing has a device")
+	}
+}

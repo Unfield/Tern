@@ -52,6 +52,9 @@
 	--tern-control-height-md: 2.25rem;
 	--tern-control-height-lg: 2.75rem;
 	--tern-control-height: var(--tern-control-height-md);
+	/* The AppBar's height with the iPhone's status bar area above it, for
+	   sticky things under the bar: top: var(--tern-appbar-height). */
+	--tern-appbar-height: calc(56px + env(safe-area-inset-top, 0px));
 	--tern-control-font: 0.875rem;
 	--tern-control-pad: 1rem;
 	--tern-field-pad: 0.75rem;
@@ -265,6 +268,8 @@
    secondarySystemGroupedBackground, separator and secondaryLabel). */
 @media (display-mode: native) {
 	:root {
+		/* Tern Native draws its own bars and hides the AppBar. */
+		--tern-appbar-height: 0px;
 		--tern-grouped-bg: #f2f2f7;
 		--tern-grouped-surface: #ffffff;
 		--tern-grouped-separator: #c6c6c8;

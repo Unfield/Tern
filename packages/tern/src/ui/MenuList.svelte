@@ -1,7 +1,8 @@
 <script lang="ts">
 	import MenuList from './MenuList.svelte';
 	import { float, type Align, type Side } from './floating.js';
-	import type { MenuClose, MenuItem } from './menu.js';
+	import type { Snippet } from 'svelte';
+	import { claimMenu, type MenuClose, type MenuItem } from './menu.js';
 
 	type Props = {
 		items: MenuItem[];
@@ -21,9 +22,11 @@
 		onkey?: (e: KeyboardEvent) => void;
 		/** Elements whose clicks don't close the menu, such as its button. */
 		inside?: () => (Element | null | undefined)[];
+		/** Content above the items that isn't an item, such as the signed-in user's name and email. */
+		header?: Snippet;
 		class?: string;
 	};
-	let { items, id, labelledby, label, anchor, side = 'bottom', align = 'start', focus = 'first', sub = false, onclose, onkey, inside, class: klass = '' }: Props = $props();
+	let { items, id, labelledby, label, anchor, side = 'bottom', align = 'start', focus = 'first', sub = false, onclose, onkey, inside, header, class: klass = '' }: Props = $props();
 
 	let menu = $state<HTMLDivElement>();
 	let openSub = $state<number | null>(null);
@@ -36,6 +39,9 @@
 	// Items split into groups at each heading, so screen readers announce them.
 	// The check column is there only when something in this list can be checked.
 	const checkable = $derived(items.some((i) => !!i.type));
+	// The icon column is there for every item once one has an icon, so the
+	// labels line up.
+	const withIcons = $derived(items.some((i) => !!i.icon && !i.row));
 	const groups = $derived.by(() => {
 		const out: { heading?: string; entries: { item: MenuItem; index: number }[] }[] = [{ entries: [] }];
 		items.forEach((item, index) => {
@@ -71,6 +77,12 @@
 		if (focus === 'first') list[0]?.focus();
 		else if (focus === 'last') list[list.length - 1]?.focus();
 		return stop;
+	});
+
+	// One menu open at a time: this one closes the one open before it.
+	$effect(() => {
+		if (sub) return;
+		return claimMenu(() => onclose({ all: true, returnFocus: false }));
 	});
 
 	// The root list closes on clicks outside it and everything it opened.
@@ -191,13 +203,15 @@
 	popover="manual"
 	{onkeydown}
 >
+	{#if header}<div class="header" role="none">{@render header()}</div>{/if}
 	{#each groups as group, g (g)}
 		{#snippet entriesOf()}
 			{#each group.entries as { item, index } (index)}
 				{#if item.separator}
 					<div class="separator" role="separator"></div>
 				{:else if item.row}
-					<div class="row" role="group" aria-label={item.label}>
+					<div class="row" class:labelled={!!item.icon} role="group" aria-label={item.label}>
+						{#if item.icon}<span class="row-label" aria-hidden="true"><span class="icon">{@render item.icon()}</span>{item.label}</span>{/if}
 						{#each item.row as cellItem, j (j)}
 							<div
 								role={role(cellItem)}
@@ -225,10 +239,14 @@
 						this={item.href && !item.disabled && !item.items ? 'a' : 'div'}
 						bind:this={itemEls[index]}
 						href={item.href && !item.disabled && !item.items ? item.href : undefined}
+						target={item.href && !item.items ? item.target : undefined}
+						rel={item.href && item.target === '_blank' ? 'noopener noreferrer' : undefined}
+						aria-current={item.current ? 'page' : undefined}
 						role={role(item)}
 						tabindex="-1"
 						class="item"
 						class:danger={item.danger}
+						class:current={item.current}
 						data-tern-menuitem={index}
 						data-label={item.label}
 						aria-label={item.ariaLabel}
@@ -252,9 +270,13 @@
 								<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3" fill="currentColor" /></svg>
 							{/if}
 						</span>{/if}
-						{#if item.icon}<span class="icon" aria-hidden="true">{@render item.icon()}</span>{/if}
+						{#if item.icon}<span class="icon" aria-hidden="true">{@render item.icon()}</span>{:else if withIcons}<span class="icon" aria-hidden="true"></span>{/if}
 						<span class="label">{item.label}</span>
+						{#if item.detail}<span class="detail">{item.detail}</span>{/if}
 						{#if item.shortcut}<kbd class="shortcut">{item.shortcut}</kbd>{/if}
+						{#if item.current}
+							<svg class="current-check" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+						{/if}
 						{#if item.items}
 							<svg class="chevron" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
 						{/if}
@@ -364,7 +386,48 @@
 	}
 	.icon {
 		display: inline-flex;
+		flex: none;
+		justify-content: center;
+		min-width: 1rem;
 		color: var(--tern-muted);
+	}
+	.item.danger .icon {
+		color: inherit;
+	}
+	.item.current {
+		color: var(--tern-accent);
+		font-weight: 550;
+	}
+	.item.current .icon,
+	.current-check {
+		color: var(--tern-accent);
+	}
+	.detail {
+		color: var(--tern-muted);
+		font-size: 0.8125rem;
+	}
+	.header {
+		padding: 0.5rem 0.6rem 0.6rem;
+		margin-bottom: 0.3rem;
+		border-bottom: 1px solid var(--tern-border);
+	}
+	/* A row with an icon is a setting: its name at the start, the choices
+	   at the end, such as Appearance with light, dark and system. */
+	.row.labelled {
+		align-items: center;
+		flex-wrap: nowrap;
+		padding-inline-start: 0.6rem;
+	}
+	.checkable .row.labelled {
+		padding-inline-start: 1.85rem;
+	}
+	.row-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: 1;
+		margin-inline-end: 0.75rem;
+		white-space: nowrap;
 	}
 	.row {
 		display: flex;

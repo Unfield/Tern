@@ -16,6 +16,12 @@ export type MenuItem = {
   onselect?: () => void;
   /** Makes the item a link. */
   href?: string;
+  /** For a link: where it opens, such as "_blank" for a new tab, which also gets rel="noopener noreferrer". */
+  target?: string;
+  /** For a link: the page or app the user is on. It gets aria-current="page" and a check at the end, as the current app in an app switcher. */
+  current?: boolean;
+  /** Short text at the end of the item, such as the language chosen in a Language submenu. */
+  detail?: string;
   danger?: boolean;
   disabled?: boolean;
   /** A keyboard shortcut to show, such as "⌘K". It's only shown: bind the key yourself. */
@@ -38,6 +44,19 @@ export type MenuItem = {
 };
 
 export type MenuClose = { all: boolean; returnFocus: boolean };
+
+// One menu open at a time: a Menu or ContextMenu that opens closes the one
+// that was open, whether it opened by the keyboard or the pointer.
+let openMenu: (() => void) | null = null;
+
+/** Called by a menu as it opens, with how to close it; returns the function to call as it closes. */
+export function claimMenu(close: () => void): () => void {
+  if (openMenu && openMenu !== close) openMenu();
+  openMenu = close;
+  return () => {
+    if (openMenu === close) openMenu = null;
+  };
+}
 
 // A touch that a drag took over. ContextMenu opens on a long press, and a
 // SortableList starts a drag when a long press then moves: the list says

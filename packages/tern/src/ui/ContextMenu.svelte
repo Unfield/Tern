@@ -4,6 +4,7 @@
 	import NativeMenu from './NativeMenu.svelte';
 	import { LONG_PRESS, onPressTaken, type MenuItem } from './menu.js';
 	import { native } from '../device/index.js';
+	import { wantsBrowserMenu } from './contextmenu.js';
 
 	type Props = {
 		items: MenuItem[];
@@ -55,7 +56,7 @@
 	}
 
 	function keydown(e: KeyboardEvent) {
-		if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
+		if (((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') && !(e.target as Element).closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
 			e.preventDefault();
 			const r = (e.target as HTMLElement).getBoundingClientRect();
 			openAt(r.left + 8, r.bottom);
@@ -67,6 +68,8 @@
 	// menu, and a pointer listener there would make the area draggable.
 	const web = {
 		oncontextmenu: (e: MouseEvent) => {
+			// Text fields, selected text and Shift keep the browser's menu.
+			if (wantsBrowserMenu(e)) return cancelPress();
 			e.preventDefault();
 			// Android fires contextmenu on a long press, before the timer below.
 			const by = press?.id ?? null;
@@ -75,7 +78,7 @@
 		},
 		onpointerdown: (e: PointerEvent) => {
 			// iOS doesn't fire contextmenu on a long press.
-			if (e.pointerType !== 'touch') return;
+			if (e.pointerType !== 'touch' || wantsBrowserMenu(e)) return;
 			cancelPress();
 			const { clientX: x, clientY: y, pointerId: id } = e;
 			press = {

@@ -311,7 +311,10 @@ test('editing puts the lists in Tern Native reorder mode, whose moves reach onre
 	await nativeMove(list, 0, 12);
 	await expect(page.getByTestId('room-moves')).toHaveText(`Last move: ${before[0]} (1) from 1 to 3`);
 
-	// In a browser rows still drag with the mouse while editing.
+	// In a browser rows still drag with the mouse while editing. The click
+	// on Reorder scrolled the page: back to the top, away from the edge
+	// where a drag scrolls the window.
+	await page.evaluate(() => window.scrollTo(0, 0));
 	const favs = favourites(page);
 	const rows = favs.locator(':scope > li');
 	await drag(page, rows.nth(0), rows.nth(1));

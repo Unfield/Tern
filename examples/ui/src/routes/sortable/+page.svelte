@@ -103,18 +103,6 @@
 <h1>Sortable list</h1>
 <p class="lead">Rows you reorder by dragging, with the keyboard, or on a phone by holding a row and then moving it.</p>
 
-<!-- In the app these are the navigation bar's: a menu with Reorder, and Done while editing. -->
-<div class="toolbar">
-	{#if editing}
-		<button type="button" data-native-bar onclick={() => (editing = false)}>Done</button>
-	{:else}
-		<div class="toolbar" data-native-bar="menu" data-native-icon="ellipsis.circle">
-			<button type="button" data-native-icon="arrow.up.arrow.down" onclick={() => (editing = true)}>Reorder</button>
-			<button type="button" data-native-icon="textformat.abc" onclick={sortRooms}>Sort rooms by name</button>
-		</div>
-	{/if}
-</div>
-
 <section aria-labelledby="favourites">
 	<h2 id="favourites">Favourites</h2>
 	<p class="muted">Drag a row with the mouse, or focus its handle and press Space, the arrow keys and Space again. The rooms are links. Each move gives the room a new Matrix order between its neighbours.</p>
@@ -135,6 +123,17 @@
 <section aria-labelledby="rooms">
 	<h2 id="rooms">Rooms with a menu</h2>
 	<p class="muted">Right-click a room, or on a phone hold it, for its menu, whose Move submenu moves it. Hold and then move to drag it. The list scrolls by itself when a row is dragged near its edge. In the app, Reorder in the bar's menu gives each row a grip that drags it, as a chat app's edit mode does, until Done.</p>
+	<!-- In the app these are the navigation bar's: a menu with Reorder, and Done while editing. -->
+	<div class="toolbar">
+		{#if editing}
+			<button type="button" data-native-bar onclick={() => (editing = false)}>Done</button>
+		{:else}
+			<div class="toolbar" data-native-bar="menu" data-native-icon="ellipsis.circle">
+				<button type="button" data-native-icon="arrow.up.arrow.down" onclick={() => (editing = true)}>Reorder</button>
+				<button type="button" data-native-icon="textformat.abc" onclick={sortRooms}>Sort rooms by name</button>
+			</div>
+		{/if}
+	</div>
 	<div class="card scroll" data-testid="rooms-scroll">
 		<SortableList
 			items={rooms}
@@ -191,10 +190,10 @@
 	.toolbar {
 		display: flex;
 		gap: 0.5rem;
-		margin-top: 1rem;
+		margin-bottom: 0.75rem;
 	}
 	.toolbar .toolbar {
-		margin-top: 0;
+		margin-bottom: 0;
 	}
 	.space {
 		display: block;

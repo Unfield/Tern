@@ -1067,6 +1067,7 @@ test('look="phone" gives a desktop the phone look', async ({ page }) => {
 	await expect(page.locator('.jumpbar')).toHaveCount(0);
 	const c = page.locator('.tern-chat-composer').first();
 	await expect(c.getByRole('button', { name: 'Send', exact: true })).toBeHidden();
+});
 
 test('a chat that signs out swaps its content in place while the composer has focus', async ({ page }) => {
 	await page.goto('/chat/swap');

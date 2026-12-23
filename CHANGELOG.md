@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.57.2] - 2026-12-23
+
 ### Fixed
 
 - Tern Native on iOS 26: a navigation bar's search field (`data-native-search`) could land in a toolbar at the screen's bottom instead of under the title, when its content replaced another screen's in place, such as a list shown after a sign-in or setup screen. The field now always sits under the title (`searchBarPlacementAllowsToolbarIntegration` is off).
@@ -1486,7 +1488,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.57.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.57.2...HEAD
+[1.57.2]: https://github.com/Unfield/Tern/compare/v1.57.1...v1.57.2
 [1.57.1]: https://github.com/Unfield/Tern/compare/v1.57.0...v1.57.1
 [1.57.0]: https://github.com/Unfield/Tern/compare/v1.56.2...v1.57.0
 [1.56.2]: https://github.com/Unfield/Tern/compare/v1.56.1...v1.56.2

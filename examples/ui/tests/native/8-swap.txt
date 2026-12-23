@@ -5,6 +5,8 @@
 tab:4
 tap:Chat that signs out
 expect:Signing out for today.
+# A draft, so that the composer shows its Send button.
+fill:0=See you tomorrow
 focus:0
 wait:1
 # document.activeElement.blur() closes the keyboard: the composer is at

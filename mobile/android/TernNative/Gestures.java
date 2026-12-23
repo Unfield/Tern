@@ -234,7 +234,15 @@ final class Gestures {
                     boolean moved = Math.abs(dx) > slop || Math.abs(dy) > slop;
                     if (moved) row.removeCallbacks(longPress);
                     if (mode == NONE || (mode == OTHER && isOpen())) {
-                        if (pan && moved) {
+                        if (pan && moved && scrollsUnder(x0, y0, Math.abs(dy) >= Math.abs(dx))) {
+                            // A scroll container inside the box, under the
+                            // finger, scrolls along the drag, as on iOS: a
+                            // chat thread's list in a box with pointer
+                            // listeners. What it can't scroll goes on to
+                            // the page (nested scrolling).
+                            mode = OTHER;
+                            row.getParent().requestDisallowInterceptTouchEvent(false);
+                        } else if (pan && moved) {
                             mode = PAN;
                             send("pointerdown", x0, y0, ev.getEventTime());
                             send("pointermove", x, y, ev.getEventTime());
@@ -288,6 +296,30 @@ final class Gestures {
         private void send(String type, float rawX, float rawY, long time) {
             float[] at = screen.client(rawX, rawY);
             screen.host.send(row.node, type, pointer(at[0], at[1], time, !type.equals("pointerup") && !type.equals("pointercancel")));
+        }
+
+        /** scrollsUnder reports whether a scroll container inside the row
+         * lies under (rawX, rawY) on screen and scrolls along the drag:
+         * vertically, or sideways. */
+        private boolean scrollsUnder(float rawX, float rawY, boolean vertical) {
+            return scrollsUnder(row, rawX, rawY, vertical);
+        }
+
+        private static boolean scrollsUnder(android.view.ViewGroup g, float rawX, float rawY, boolean vertical) {
+            int[] at = new int[2];
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View c = g.getChildAt(i);
+                if (c.getVisibility() != View.VISIBLE) continue;
+                c.getLocationOnScreen(at);
+                if (rawX < at[0] || rawY < at[1] || rawX >= at[0] + c.getWidth() || rawY >= at[1] + c.getHeight()) {
+                    if (!(c instanceof AbsLayout)) continue;
+                }
+                if (vertical ? c instanceof TernScroll : c instanceof TernHScroll) {
+                    if (rawX >= at[0] && rawY >= at[1] && rawX < at[0] + c.getWidth() && rawY < at[1] + c.getHeight()) return true;
+                }
+                if (c instanceof android.view.ViewGroup && scrollsUnder((android.view.ViewGroup) c, rawX, rawY, vertical)) return true;
+            }
+            return false;
         }
 
         /** pressAt long-presses the row at a point on screen, as a finger

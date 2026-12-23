@@ -3,6 +3,8 @@
 # home indicator (Android's navigation bar), and only its end keeps clear.
 # Its fields show their values, a long one in a row one line high.
 tab:4
+# Below the first screenful on a small phone.
+scroll:400
 tap:Account page
 expect:Delete account
 edge:Delete account

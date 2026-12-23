@@ -487,6 +487,14 @@ extension TernScreen: UIContextMenuInteractionDelegate {
             var v: UIView? = l
             while let c = v, c !== page {
                 if let b = c as? TernBox, b.press || !b.menuSpec.isEmpty {
+                    // Into view first, as a finger needs it: the thread or
+                    // the page scrolls to it.
+                    var s: UIView? = l.superview
+                    while let sv = s {
+                        if let sc = sv as? UIScrollView { sc.scrollRectToVisible(l.convert(l.bounds, to: sc), animated: false) }
+                        s = sv.superview
+                    }
+                    view.layoutIfNeeded()
                     if b.press { firePress(b, at: l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: b)) }
                     return GestureAction.menu(b.menuSpec).1.map(\.label)
                 }

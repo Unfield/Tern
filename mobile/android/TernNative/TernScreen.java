@@ -1317,6 +1317,9 @@ public final class TernScreen extends FrameLayout {
                 if (p instanceof AbsLayout && ((AbsLayout) p).hook instanceof Gestures.Row) {
                     Gestures.Row r = (Gestures.Row) ((AbsLayout) p).hook;
                     if (!r.press && r.cm.isEmpty()) continue;
+                    // Into view first, as a finger needs it: the thread or
+                    // the page scrolls to it.
+                    v.requestRectangleOnScreen(new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight()), true);
                     int[] at = new int[2];
                     v.getLocationOnScreen(at);
                     r.pressAt(at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f);

@@ -222,7 +222,7 @@ Script steps:
 | `tab:N` | Shows tab N. |
 | `bar:Text` | Taps a navigation bar item or menu item. |
 | `swipe:Text`, `lead:Text` | Opens the trailing or leading swipe actions of the row that shows Text. |
-| `press:Text` | Long-presses the text Text: the box around it opens its context menu or fires `contextmenu` on the text's element. |
+| `press:Text` | Scrolls the text Text into view and long-presses it: the box around it opens its context menu or fires `contextmenu` on the text's element. |
 | `edge:Label` | Checks that the scroll container around Label reaches the screen's bottom edge, its end clear of the home indicator or navigation bar. |
 | `refresh` | Pulls to refresh. |
 | `scroll:Y`, `scroll:end` | Scrolls the page to Y points, or to its end. |

@@ -1,0 +1,17 @@
+# A context menu with a submenu: a room's menu in the sortable list has
+# Move (a role="menu" from ContextMenu's MenuItem.items), a child UIMenu
+# on iOS and, as the menu has a palette (Star and Pin), a row of
+# Android's popup card that opens a card of its items. Its items are
+# read in English on an English phone.
+tab:4
+tap:Sortable list
+expect:Rooms with a menu
+press:Platform team
+item:Star
+item:Pin
+item:Mute
+item:Move
+item:To top
+item:To bottom
+item:Leave room
+item:-

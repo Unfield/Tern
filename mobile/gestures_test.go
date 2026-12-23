@@ -329,3 +329,66 @@ func TestMenuSections(t *testing.T) {
 		t.Errorf("aligned: %q %+v", title, items)
 	}
 }
+
+// TestMenuSubmenus: a role="menu" with an aria-label in a context menu is
+// a submenu, in its section, with its icon and its items after it; one
+// in it nests; its separators don't part it; an empty one is left out.
+func TestMenuSubmenus(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	row := tr.el("div", "class", "row")
+	tr.insert(row, tr.text("Notes"), 0)
+	m := tr.el("menu", "hidden", "", "data-native-contextmenu", "")
+	button := func(label string) int {
+		b := tr.el("button")
+		tr.insert(b, tr.text(label), 0)
+		return b
+	}
+	tr.insert(m, button("Pin"), 0)
+	tr.insert(m, tr.el("hr"), 0)
+	grp := tr.el("div", "role", "group", "aria-label", "Arrange")
+	move := tr.el("div", "role", "menu", "aria-label", "Move", "data-native-icon", "arrow.up.arrow.down")
+	tr.insert(move, button("To top"), 0)
+	tr.insert(move, tr.el("hr"), 0)
+	tr.insert(move, button("Up"), 0)
+	far := tr.el("div", "role", "menu", "aria-label", "Elsewhere")
+	tr.insert(far, button("To the archive"), 0)
+	tr.insert(move, far, 0)
+	tr.insert(grp, move, 0)
+	tr.insert(grp, tr.el("div", "role", "menu", "aria-label", "Empty"), 0)
+	tr.insert(grp, button("Rename"), 0)
+	tr.insert(m, grp, 0)
+	tr.insert(row, m, 0)
+	tr.insert(body, row, 0)
+	tr.op(11, 1, body, "")
+	a, _ := buildApp(t, tr, 0, false, 0)
+	v := a.Views()[elemKey(row)]
+	_, items := v.MenuItems()
+	type want struct {
+		label            string
+		node             bool
+		section, in, sub int
+		icon             string
+	}
+	wants := []want{
+		{"Pin", true, 0, 0, 0, ""},
+		{"Move", false, 1, 0, 1, "arrow.up.arrow.down"},
+		{"To top", true, 1, 1, 0, ""},
+		{"Up", true, 1, 1, 0, ""},
+		{"Elsewhere", false, 1, 1, 2, ""},
+		{"To the archive", true, 1, 2, 0, ""},
+		{"Rename", true, 1, 0, 0, ""},
+	}
+	if len(items) != len(wants) {
+		t.Fatalf("items %+v (%q)", items, v.Menu)
+	}
+	for i, w := range wants {
+		it := items[i]
+		if it.Label != w.label || (it.Node != 0) != w.node || it.Section != w.section || it.In != w.in || it.Submenu != w.sub || it.Icon != w.icon {
+			t.Errorf("item %d: %+v, want %+v", i, it, w)
+		}
+	}
+	if !strings.Contains(v.Menu, "0\tMove\tarrow.up.arrow.down\tm\t1\t0\t1") || !strings.Contains(v.Menu, "0\tArrange\t\t\t1") || strings.Contains(v.Menu, "Empty") {
+		t.Errorf("lines: %q", v.Menu)
+	}
+}

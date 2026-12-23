@@ -23,7 +23,7 @@ export type MenuItem = {
   /** For type "checkbox" or "radio": whether it's checked. Flip it in onselect. */
   checked?: boolean;
   type?: "checkbox" | "radio";
-  /** Items of a submenu, opened with ArrowRight, Enter or by hovering. */
+  /** Items of a submenu, opened with ArrowRight, Enter or by hovering. In Tern Native's context menu (NativeMenu) a submenu with its nativeIcon. */
   items?: MenuItem[];
   /**
    * Items side by side on one line, such as quick reactions, named by label. Each shows its

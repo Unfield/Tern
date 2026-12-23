@@ -122,6 +122,10 @@ Dark mode follows the phone on both: Go lays out again with `prefers-color-schem
 | `square.and.arrow.down`, `arrow.down.to.line`, `arrow.down.circle` | download |
 | `face.smiling`, `face.smiling.fill` | mood |
 | `pin.slash`, `pin.slash.fill` | push_pin, struck through |
+| `chevron.right`, `chevron.forward` | chevron_right |
+| `arrow.up.arrow.down`, `arrow.up.and.down` | swap_vert |
+| `arrow.up` | arrow_upward |
+| `arrow.down` | arrow_downward |
 
 Only the names listed match; a `.fill` variant that isn't in the table has no icon. A bar item or swipe action with an unknown name shows its text instead, and a tab with an unknown name shows only its title. Pick names from this table if the app should look the same on both platforms.
 

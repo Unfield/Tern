@@ -47,19 +47,26 @@ import (
 // reactions (iOS 17's UIMenu palette; a row on top of Android's popup).
 // A palette item without data-native-icon shows its text, an emoji. An
 // item with aria-checked="true" or aria-pressed="true" is selected: a
-// checkmark, or in a palette a highlighted icon.
+// checkmark, or in a palette a highlighted icon. A role="menu" with an
+// aria-label is a submenu, titled by it, with data-native-icon's symbol:
+// its items open from it (a child UIMenu; a submenu on Android). It may
+// sit in a section, and hold submenus of its own; its separators and
+// groups don't part it.
 //
 // The host gets a view's actions and items as lines (View.Swipe,
 // View.Menu), one per action, fields separated by tabs:
 //
 //	Swipe  side node label icon flags color
-//	Menu   node label icon flags section
+//	Menu   node label icon flags section [submenu [id]]
 //
 // side is l (leading) or t (trailing); flags has d for destructive, o
 // for disabled, s for selected and p for an item of a palette; color is
 // "red green blue alpha" or empty; section numbers the item's section,
 // from 0. A menu line with node 0 is the menu's title, or with a section
-// above 0 that section's title.
+// above 0 that section's title. An item in a submenu has the submenu's
+// id, from 1, as its sixth field. A submenu is a line with node 0, the
+// flag m, the submenu it is in (0 for the menu itself) and its own id,
+// before its items.
 
 const (
 	swipeAttr = "data-native-swipe"
@@ -125,7 +132,14 @@ func (a *App) gestureItems(v *View, n *html.Node) {
 					titled[it.section] = true
 					line(&cm, "0", h, "", "", strconv.Itoa(it.section))
 				}
-				line(&cm, strconv.Itoa(it.node), it.label, it.icon, it.flags, strconv.Itoa(it.section))
+				switch {
+				case it.id > 0:
+					line(&cm, "0", it.label, it.icon, it.flags, strconv.Itoa(it.section), strconv.Itoa(it.sub), strconv.Itoa(it.id))
+				case it.sub > 0:
+					line(&cm, strconv.Itoa(it.node), it.label, it.icon, it.flags, strconv.Itoa(it.section), strconv.Itoa(it.sub))
+				default:
+					line(&cm, strconv.Itoa(it.node), it.label, it.icon, it.flags, strconv.Itoa(it.section))
+				}
 			}
 		}
 	}
@@ -137,6 +151,9 @@ type gestureAction struct {
 	node                      int
 	label, icon, flags, color string
 	section                   int
+	// sub is the submenu the item is in, 0 for none; id is a submenu's
+	// own, from 1, on the submenu itself.
+	sub, id int
 }
 
 // menuActions returns a context menu's items in their sections (see
@@ -152,8 +169,10 @@ func (a *App) menuActions(c *html.Node) (items []gestureAction, title string, he
 			sec++
 		}
 	}
-	var walk func(n *html.Node, palette, grouped bool)
-	walk = func(n *html.Node, palette, grouped bool) {
+	subs := 0
+	// sub is the submenu the walk is in, 0 for the menu itself.
+	var walk func(n *html.Node, palette, grouped bool, sub int)
+	walk = func(n *html.Node, palette, grouped bool, sub int) {
 		for k := n.FirstChild; k != nil; k = k.NextSibling {
 			switch {
 			case k.Type == html.TextNode:
@@ -161,13 +180,27 @@ func (a *App) menuActions(c *html.Node) (items []gestureAction, title string, he
 					text = append(text, t)
 				}
 			case k.Type != html.ElementNode || k.Data == "svg":
+			case attrOr(k, "role") == "menu" && clean(attrOr(k, "aria-label")) != "":
+				// A submenu: its line, then its items; none, no line.
+				subs++
+				id := subs
+				at := len(items)
+				items = append(items, gestureAction{label: clean(attrOr(k, "aria-label")), icon: clean(attrOr(k, "data-native-icon")),
+					flags: "m", section: sec, sub: sub, id: id})
+				walk(k, false, true, id)
+				if len(items) == at+1 {
+					items = items[:at]
+				}
+			case sub > 0 && (k.Data == "hr" || attrOr(k, "role") == "separator"):
+			case sub > 0 && (attrOr(k, "role") == "group" || hasAttr(k, "data-native-palette")):
+				walk(k, false, true, sub)
 			case k.Data == "hr" || attrOr(k, "role") == "separator":
 				next()
 			case attrOr(k, "role") == "group" || hasAttr(k, "data-native-palette"):
 				next()
 				pal := hasAttr(k, "data-native-palette")
 				had := len(items)
-				walk(k, pal, true)
+				walk(k, pal, true, 0)
 				if h := clean(attrOr(k, "aria-label")); h != "" && !pal && len(items) > had {
 					heads[sec] = h
 				}
@@ -187,13 +220,14 @@ func (a *App) menuActions(c *html.Node) (items []gestureAction, title string, he
 					}
 				}
 				it.section = sec
+				it.sub = sub
 				items = append(items, it)
 			default:
-				walk(k, palette, grouped)
+				walk(k, palette, grouped, sub)
 			}
 		}
 	}
-	walk(c, false, false)
+	walk(c, false, false, 0)
 	return items, clean(strings.Join(text, " ")), heads
 }
 
@@ -357,6 +391,10 @@ type Action struct {
 	// its section, from 0.
 	Selected, Palette bool
 	Section           int
+	// In is the submenu the item is in, 0 for the menu itself. A
+	// submenu is an Action too, with Node 0 and its own Submenu id, from
+	// 1, before its items.
+	In, Submenu int
 }
 
 // SwipeActions returns the view's swipe actions, leading and trailing,
@@ -387,13 +425,22 @@ func (v View) MenuItems() (title string, items []Action) {
 		if len(f) > 4 {
 			sec, _ = strconv.Atoi(f[4])
 		}
+		in := 0
+		if len(f) > 5 {
+			in, _ = strconv.Atoi(f[5])
+		}
+		if n == 0 && strings.Contains(f[3], "m") && len(f) > 6 {
+			id, _ := strconv.Atoi(f[6])
+			items = append(items, Action{Label: f[1], Icon: f[2], Section: sec, In: in, Submenu: id})
+			continue
+		}
 		if n == 0 {
 			if sec == 0 {
 				title = f[1]
 			}
 			continue
 		}
-		items = append(items, Action{Node: n, Label: f[1], Icon: f[2], Section: sec,
+		items = append(items, Action{Node: n, Label: f[1], Icon: f[2], Section: sec, In: in,
 			Destructive: strings.Contains(f[3], "d"), Disabled: strings.Contains(f[3], "o"),
 			Selected: strings.Contains(f[3], "s"), Palette: strings.Contains(f[3], "p")})
 	}

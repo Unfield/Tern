@@ -47,7 +47,7 @@
 
 	// Tern Native shows the platform's own menu (UIContextMenuInteraction,
 	// a popup on Android) from these items: NativeMenu's sections, with a
-	// row as a palette.
+	// row as a palette and a submenu as the platform's.
 
 	function release(e: PointerEvent) {
 		cancelPress();

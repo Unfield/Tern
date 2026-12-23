@@ -29,13 +29,15 @@
 
 	// Rooms with a menu each: a long press opens it on a phone, and holding
 	// then moving drags the row instead.
-	type Chat = { id: number; name: string; unread: number; muted: boolean };
+	type Chat = { id: number; name: string; unread: number; muted: boolean; starred: boolean; pinned: boolean };
 	let rooms = $state<Chat[]>(
 		['Ada Lovelace', 'Grace Hopper', 'Platform team', 'Alan Turing', 'Book club', 'Katherine Johnson', 'Hiking', 'Edsger Dijkstra', 'Frontend guild', 'Barbara Liskov', 'Margaret Hamilton', 'Infra alerts'].map((name, i) => ({
 			id: i + 1,
 			name,
 			unread: [3, 0, 12, 0, 1, 0, 0, 5, 0, 0, 2, 40][i]!,
-			muted: false
+			muted: false,
+			starred: false,
+			pinned: false
 		}))
 	);
 	let lastChatMove = $state('none yet');
@@ -44,10 +46,42 @@
 	let spaces = $state(['Home', 'Work', 'Family', 'Projects', 'Archive'].map((name) => ({ id: name.toLowerCase(), name })));
 	let lastSpaceMove = $state('none yet');
 
+	// moveRoom moves a room from the menu's Move submenu, as a drag does.
+	function moveRoom(room: Chat, to: number) {
+		const from = rooms.indexOf(room);
+		to = Math.max(0, Math.min(rooms.length - 1, to));
+		if (from < 0 || from === to) return;
+		rooms = reorder(rooms, from, to);
+		lastChatMove = `${room.name} (${room.id}) from ${from + 1} to ${to + 1}`;
+	}
+
 	function menu(room: Chat): MenuItem[] {
+		const at = rooms.indexOf(room);
+		const last = rooms.length - 1;
 		return [
+			// Quick actions side by side: a palette on a phone, the submenu
+			// beside it.
+			{
+				label: 'Quick actions',
+				row: [
+					{ label: room.starred ? 'Unstar' : 'Star', nativeIcon: 'star', type: 'checkbox', checked: room.starred, onselect: () => (room.starred = !room.starred) },
+					{ label: room.pinned ? 'Unpin' : 'Pin', nativeIcon: 'pin', type: 'checkbox', checked: room.pinned, onselect: () => (room.pinned = !room.pinned) }
+				]
+			},
 			{ label: 'Mark as read', disabled: room.unread === 0, onselect: () => (room.unread = 0) },
 			{ label: room.muted ? 'Unmute' : 'Mute', onselect: () => (room.muted = !room.muted) },
+			// A submenu: on a phone the platform's own (a child UIMenu on
+			// iOS, a submenu on Android).
+			{
+				label: 'Move',
+				nativeIcon: 'arrow.up.arrow.down',
+				items: [
+					{ label: 'To top', nativeIcon: 'arrow.up.to.line', disabled: at === 0, onselect: () => moveRoom(room, 0) },
+					{ label: 'Up', nativeIcon: 'arrow.up', disabled: at === 0, onselect: () => moveRoom(room, at - 1) },
+					{ label: 'Down', nativeIcon: 'arrow.down', disabled: at === last, onselect: () => moveRoom(room, at + 1) },
+					{ label: 'To bottom', nativeIcon: 'arrow.down.to.line', disabled: at === last, onselect: () => moveRoom(room, last) }
+				]
+			},
 			{ separator: true },
 			{ label: 'Leave room', danger: true, onselect: () => toast(`Left ${room.name}`) }
 		];
@@ -78,7 +112,7 @@
 
 <section aria-labelledby="rooms">
 	<h2 id="rooms">Rooms with a menu</h2>
-	<p class="muted">Right-click a room, or on a phone hold it, for its menu. Hold and then move to drag it. The list scrolls by itself when a row is dragged near its edge.</p>
+	<p class="muted">Right-click a room, or on a phone hold it, for its menu, whose Move submenu moves it. Hold and then move to drag it. The list scrolls by itself when a row is dragged near its edge.</p>
 	<div class="card scroll" data-testid="rooms-scroll">
 		<SortableList
 			items={rooms}
@@ -96,6 +130,8 @@
 						<Avatar name={room.name} size="2rem" />
 						<span class="name">{room.name}</span>
 						{#if room.muted}<Badge tone="neutral">Muted</Badge>{/if}
+						{#if room.starred}<Badge tone="neutral">Starred</Badge>{/if}
+						{#if room.pinned}<Badge tone="neutral">Pinned</Badge>{/if}
 						{#if room.unread}<Badge tone="accent">{room.unread}<span class="tern-sr-only"> unread</span></Badge>{/if}
 					</div>
 				</ContextMenu>

@@ -34,6 +34,10 @@ struct GestureAction: Equatable {
     var selected = false
     var palette = false
     var section = 0
+    /// The submenu the item is in (0: the menu itself), and on a submenu
+    /// its own id, from 1 (its node is 0).
+    var parent = 0
+    var submenu = 0
 
     /// The actions of View.sw: "side node label icon flags color" lines.
     static func swipes(_ spec: String) -> [GestureAction] {
@@ -46,8 +50,9 @@ struct GestureAction: Equatable {
         }
     }
 
-    /// The title and items of View.cm: "node label icon flags section"
-    /// lines, node 0 the title (section 0) or a section's title.
+    /// The title and items of View.cm: "node label icon flags section
+    /// [submenu [id]]" lines, node 0 the title (section 0), a section's
+    /// title, or with the flag m a submenu (see mobile/gestures.go).
     static func menu(_ spec: String) -> (String, [GestureAction]) {
         let (title, items, _) = menuSections(spec)
         return (title, items)
@@ -63,12 +68,19 @@ struct GestureAction: Equatable {
             guard f.count >= 4 else { continue }
             let n = Int(f[0]) ?? 0
             let sec = f.count > 4 ? Int(f[4]) ?? 0 : 0
+            let parent = f.count > 5 ? Int(f[5]) ?? 0 : 0
+            if n == 0, f[3].contains("m"), f.count > 6 {
+                // A submenu, before its items.
+                items.append(GestureAction(label: f[1], icon: f[2], disabled: f[3].contains("o"), section: sec,
+                                           parent: parent, submenu: Int(f[6]) ?? 0))
+                continue
+            }
             if n == 0 {
                 if sec == 0 { title = f[1] } else { heads[sec] = f[1] }
                 continue
             }
             items.append(GestureAction(node: n, label: f[1], icon: f[2], destructive: f[3].contains("d"), disabled: f[3].contains("o"),
-                                       selected: f[3].contains("s"), palette: f[3].contains("p"), section: sec))
+                                       selected: f[3].contains("s"), palette: f[3].contains("p"), section: sec, parent: parent))
         }
         return (title, items, heads)
     }
@@ -483,9 +495,15 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     }
 
     /// contextMenu builds a context menu's UIMenu: its sections inline,
-    /// parted by lines, a section's title over it, and a palette's items
-    /// side by side as icons (iOS 17; before, an inline section).
-    func contextMenu(_ title: String, _ items: [GestureAction], _ heads: [Int: String]) -> UIMenu {
+    /// parted by lines, a section's title over it, a palette's items side
+    /// by side as icons (iOS 17; before, an inline section), and a
+    /// submenu as a child UIMenu with its title and symbol.
+    func contextMenu(_ title: String, _ all: [GestureAction], _ heads: [Int: String]) -> UIMenu {
+        let items = all.filter { $0.parent == 0 }
+        func element(_ a: GestureAction) -> UIMenuElement {
+            guard a.submenu > 0 else { return action(a) }
+            return UIMenu(title: a.label, image: a.image, children: all.filter { $0.parent == a.submenu }.map(element))
+        }
         func action(_ a: GestureAction) -> UIAction {
             var attrs: UIMenuElement.Attributes = []
             if a.destructive { attrs.insert(.destructive) }
@@ -502,13 +520,13 @@ extension TernScreen: UIContextMenuInteractionDelegate {
             if let last = sections.last?.last, last.section == a.section { sections[sections.count - 1].append(a) } else { sections.append([a]) }
         }
         if sections.count == 1, !(sections[0].first?.palette ?? false), heads.isEmpty {
-            return UIMenu(title: title, children: sections[0].map(action))
+            return UIMenu(title: title, children: sections[0].map(element))
         }
         let children: [UIMenuElement] = sections.map { sec in
             let head = heads[sec[0].section] ?? ""
             var opts: UIMenu.Options = [.displayInline]
             if sec[0].palette, #available(iOS 17.0, *) { opts.insert(.displayAsPalette) }
-            return UIMenu(title: head, options: opts, children: sec.map(action))
+            return UIMenu(title: head, options: opts, children: sec.map(element))
         }
         return UIMenu(title: title, children: children)
     }

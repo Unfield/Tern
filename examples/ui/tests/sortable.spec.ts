@@ -109,6 +109,24 @@ test('dragging near the edge of a scrolling list scrolls it', async ({ page }) =
 	expect(after.indexOf('Ada Lovelace')).toBeGreaterThan(4);
 });
 
+test('a room’s Move submenu moves it, and its first moves are off at the top', async ({ page }) => {
+	await page.goto('/sortable');
+	const row = rooms(page).locator(':scope > li', { hasText: 'Platform team' });
+	await row.scrollIntoViewIfNeeded();
+	await row.locator('.chat').click({ button: 'right' });
+	const menu = page.getByRole('menu', { name: 'Actions for Platform team' });
+	await expect(menu).toBeVisible();
+	await menu.getByRole('menuitem', { name: 'Move' }).click();
+	await page.getByRole('menuitem', { name: 'To top' }).click();
+	await expect(page.getByTestId('room-moves')).toHaveText('Last move: Platform team (3) from 3 to 1');
+	expect((await names(rooms(page)))[0]).toBe('Platform team');
+	const top = rooms(page).locator(':scope > li', { hasText: 'Platform team' });
+	await top.locator('.chat').click({ button: 'right' });
+	await page.getByRole('menu', { name: 'Actions for Platform team' }).getByRole('menuitem', { name: 'Move' }).click();
+	await expect(page.getByRole('menuitem', { name: 'Up', exact: true })).toBeDisabled();
+	await expect(page.getByRole('menuitem', { name: 'Down', exact: true })).toBeEnabled();
+});
+
 test.describe('touch', () => {
 	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
 

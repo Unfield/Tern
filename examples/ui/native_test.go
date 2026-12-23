@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -357,6 +358,65 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	accountFlow(t, n, more)
 	photosFlow(t, n, more)
 	bigPhotoFlow(t, n, more)
+	submenuFlow(t, n, more)
+}
+
+// submenuFlow: a room's context menu in the sortable list has a Move
+// submenu (ContextMenu's MenuItem.items, a role="menu" in NativeMenu's
+// markup) with its symbol, and its four items in it; choosing one moves
+// the room.
+func submenuFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Sortable list")
+	sc := n.top()
+	n.shows("Rooms with a menu")
+	// The menu of a room below the top one: its To top is enabled.
+	var items []mobile.Action
+	for _, v := range a.ScreenViews(sc) {
+		if strings.Contains(v.Menu, "\tMove\t") && strings.Contains(v.Menu, "Mark as read") {
+			_, its := v.MenuItems()
+			for _, it := range its {
+				if it.Label == "To top" && !it.Disabled {
+					items = its
+				}
+			}
+			if items != nil {
+				break
+			}
+		}
+	}
+	var move mobile.Action
+	var in []string
+	for _, it := range items {
+		if it.Label == "Move" {
+			move = it
+		}
+	}
+	for _, it := range items {
+		if move.Submenu > 0 && it.In == move.Submenu {
+			in = append(in, it.Label)
+		}
+	}
+	if move.Submenu == 0 || move.Icon != "arrow.up.arrow.down" || move.Node != 0 || strings.Join(in, ", ") != "To top, Up, Down, To bottom" {
+		t.Fatalf("Move: %+v with %q of %+v", move, in, items)
+	}
+	for _, it := range items {
+		if it.Label == "Leave room" && (it.In != 0 || !it.Destructive) {
+			t.Errorf("Leave room: %+v", it)
+		}
+	}
+	// Choosing To top, as the platform's menu does: a click on its button.
+	for _, it := range items {
+		if it.Label == "To top" {
+			n.event(it.Node, "click", "")
+		}
+	}
+	n.settle()
+	if !regexp.MustCompile(`Last move: .+ from \d+ to 1\b`).MatchString(n.texts()) {
+		t.Errorf("To top moved nothing: %s", n.texts())
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
 }
 
 // bigPhotoFlow: a 2 MB landscape JPEG, from its URL and from a Blob's

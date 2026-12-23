@@ -22,6 +22,10 @@ import java.util.Map;
 public final class Icons {
     private Icons() {}
 
+    private static final String CHEVRON = "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z";
+    private static final String SWAP_VERT = "M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z";
+    private static final String ARROW_UP = "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z";
+    private static final String ARROW_DOWN = "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z";
     private static final String HOME = "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z";
     private static final String SEARCH = "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z";
     private static final String ACCOUNT = "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z";
@@ -110,6 +114,10 @@ public final class Icons {
         put(DOWNLOAD, "square.and.arrow.down", "arrow.down.to.line", "arrow.down.circle");
         put(MOOD, "face.smiling", "face.smiling.fill");
         put(UNPIN, "pin.slash", "pin.slash.fill");
+        put(CHEVRON, "chevron.right", "chevron.forward");
+        put(SWAP_VERT, "arrow.up.arrow.down", "arrow.up.and.down");
+        put(ARROW_UP, "arrow.up");
+        put(ARROW_DOWN, "arrow.down");
     }
 
     private static void put(String path, String... names) {

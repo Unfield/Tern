@@ -8,10 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Tern Native: context menus (`data-native-contextmenu`) have submenus. A `role="menu"` with an `aria-label` is one, with the symbol `data-native-icon` names: a child `UIMenu` on iOS, a submenu of Android's `PopupMenu`, and in the popup card with a palette a row that opens a card of its items. A submenu can sit in a section next to a palette and hold submenus of its own. `NativeMenu` writes a `MenuItem` with `items` as a submenu, so `ContextMenu`'s submenus are the platform's own; before, its items were a section.
+- Tern Native on Android: Material icons for `chevron.right`, `arrow.up.arrow.down`, `arrow.up` and `arrow.down`.
+- examples/ui: a room's menu in the sortable list has Star and Pin as a palette and a Move submenu, with a Playwright test, a host test (`tests/native/15-menu-submenu.txt`) and a check in `TestNative`.
 - examples/ui: a chat with a big photo (`/chat/big`): a 2 MB landscape JPEG (`/landscape.jpg`, made by the server) from a Blob's object URL and from its URL, an app's flex figure, buttons that save it from each kind of source, a host test (`tests/native/14-big-photo.txt`) and checks in `TestNative` of the time pills' hairline and order over their photos.
 
 ### Fixed
 
+- Tern Native on Android: a palette's icons are centered in their cells. With few items, such as two, each sat at its cell's left edge.
 - Tern Native: `saveToPhotos` saves a `Blob` without a name. The file had no extension, and Photos refused it (`PHPhotosErrorDomain` 3302); it is now named for its type (`image.jpg`), a name without an extension gets one, and iOS also passes the type to Photos. `saveToPhotos` and `openFile` take a `Blob`, a `File`, an object URL, a `data:` URL or an `http(s)` URL, and take no name from a `data:` URL's base64.
 - Tern Native: `fetch` reads `data:` URLs and the object URLs `URL.createObjectURL` makes (`data:` for a Blob in memory, `file:` for a picked file), so `res.blob()`, `arrayBuffer()` and `text()` give the bytes back. Before, it sent them to Go, which only takes `http` and `https`. A `blob:` URL rejects with a `TypeError`.
 - `ChatThread`: the time's pill over a photo has a light hairline, so it keeps its shape over a dark photo, where the dark scrim alone had no visible edge and only the time showed.

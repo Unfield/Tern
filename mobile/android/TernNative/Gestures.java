@@ -63,6 +63,9 @@ final class Gestures {
          * and its section. */
         boolean selected, palette;
         int section;
+        /** The submenu the item is in (0: the menu itself), and on a
+         * submenu its own id, from 1 (its node is 0). */
+        int parent, submenu;
 
         int background() {
             if (color != null) return Frames.color(color);
@@ -96,7 +99,8 @@ final class Gestures {
         return out;
     }
 
-    /** menu reads Spec.cm: "node label icon flags section" lines; node 0
+    /** menu reads Spec.cm: "node label icon flags section [submenu [id]]"
+     * lines (see mobile/gestures.go), a submenu among the items; node 0
      * is the title, returned in title[0], or a section's title, in heads
      * (when given). */
     static List<Action> menu(String spec, String[] title) { return menu(spec, title, null); }
@@ -111,6 +115,18 @@ final class Gestures {
             if (f.length < 4) continue;
             int n = parseInt(f[0]);
             int sec = f.length > 4 ? parseInt(f[4]) : 0;
+            int parent = f.length > 5 ? parseInt(f[5]) : 0;
+            if (n == 0 && f[3].contains("m") && f.length > 6) {
+                // A submenu, before its items.
+                Action a = new Action();
+                a.label = f[1];
+                a.icon = f[2];
+                a.section = sec;
+                a.parent = parent;
+                a.submenu = parseInt(f[6]);
+                out.add(a);
+                continue;
+            }
             if (n == 0) {
                 if (sec == 0) {
                     title[0] = f[1];
@@ -129,6 +145,7 @@ final class Gestures {
             a.selected = f[3].contains("s");
             a.palette = f[3].contains("p");
             a.section = sec;
+            a.parent = parent;
             out.add(a);
         }
         return out;
@@ -378,11 +395,11 @@ final class Gestures {
             screen.lastMenu = new ArrayList<>();
             for (Action a : items) screen.lastMenu.add(a.label);
             boolean palette = false;
-            for (Action a : items) palette |= a.palette;
+            for (Action a : items) palette |= a.palette && a.parent == 0;
             // A palette, such as a chat message's reactions: a popup of its
             // own by the row, on its side.
             if (palette) {
-                new MenuPopup(screen, row, items, heads, lastY, title[1]).show();
+                new MenuPopup(screen, row, items, 0, heads, lastY, title[1]).show();
                 return;
             }
             // A popup menu at the finger, in the app's scheme: the view's
@@ -401,34 +418,50 @@ final class Gestures {
                 if (!title[0].isEmpty()) menu.add(0, -1, i++, title[0]).setEnabled(false);
                 boolean sections = false;
                 for (Action a : items) {
+                    if (a.parent != 0) continue;
                     // Sections as groups, parted by lines (Android 9).
                     int group = a.section + 1;
                     sections |= a.section > 0;
                     String head = heads.remove(a.section);
                     if (head != null) menu.add(group, -1, i++, head).setEnabled(false);
-                    CharSequence label = a.label;
-                    if (a.destructive) {
-                        SpannableString s = new SpannableString(a.label);
-                        s.setSpan(new ForegroundColorSpan(0xffd93025), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        label = s;
-                    }
-                    MenuItem it = menu.add(group, i, i, label);
-                    i++;
-                    it.setEnabled(!a.disabled);
-                    if (a.selected) {
-                        it.setCheckable(true);
-                        it.setChecked(true);
-                    }
-                    final int node = a.node;
-                    it.setOnMenuItemClickListener(m -> {
-                        screen.host.send(node, "click", null);
-                        return true;
-                    });
+                    i = addItem(menu, group, i, a, items);
                 }
                 if (sections && Build.VERSION.SDK_INT >= 28) menu.setGroupDividerEnabled(true);
             }
             pm.setOnDismissListener(m -> screen.removeView(anchor));
             anchor.post(pm::show);
+        }
+
+        /** addItem adds a to a PopupMenu's menu at order i, a submenu
+         * with its items (from all), and returns the next order. */
+        private int addItem(android.view.Menu menu, int group, int i, Action a, List<Action> all) {
+            if (a.submenu > 0) {
+                android.view.SubMenu sm = menu.addSubMenu(group, i, i, a.label);
+                i++;
+                sm.setHeaderTitle(a.label);
+                int j = 0;
+                for (Action c : all) if (c.parent == a.submenu) j = addItem(sm, 0, j, c, all);
+                return i;
+            }
+            CharSequence label = a.label;
+            if (a.destructive) {
+                SpannableString s = new SpannableString(a.label);
+                s.setSpan(new ForegroundColorSpan(0xffd93025), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                label = s;
+            }
+            MenuItem it = menu.add(group, i, i, label);
+            i++;
+            it.setEnabled(!a.disabled);
+            if (a.selected) {
+                it.setCheckable(true);
+                it.setChecked(true);
+            }
+            final int node = a.node;
+            it.setOnMenuItemClickListener(m -> {
+                screen.host.send(node, "click", null);
+                return true;
+            });
+            return i;
         }
 
         // Swipe actions.
@@ -870,6 +903,9 @@ final class Gestures {
         private final TernScreen screen;
         private final View row;
         private final List<Action> items;
+        /** Every item of the menu, its submenus' too; items are those of
+         * the submenu the popup shows (0: the menu itself). */
+        private final List<Action> all;
         private final java.util.Map<Integer, String> heads;
         private final float fingerY;
         private final float d;
@@ -878,11 +914,13 @@ final class Gestures {
         /** The side of the row it lines up with: e (end), l (start), or "" (the side the row is on). */
         private final String align;
 
-        MenuPopup(TernScreen screen, View row, List<Action> items, java.util.Map<Integer, String> heads, float fingerY, String align) {
+        MenuPopup(TernScreen screen, View row, List<Action> all, int submenu, java.util.Map<Integer, String> heads, float fingerY, String align) {
             this.align = align == null ? "" : align;
             this.screen = screen;
             this.row = row;
-            this.items = items;
+            this.all = all;
+            this.items = new ArrayList<>();
+            for (Action a : all) if (a.parent == submenu) items.add(a);
             this.heads = heads;
             this.fingerY = fingerY;
             d = row.getResources().getDisplayMetrics().density;
@@ -918,18 +956,23 @@ final class Gestures {
                         box.addView(pal, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
                         section = a.section;
                     }
-                    TextView t = new TextView(c);
-                    t.setGravity(Gravity.CENTER);
-                    t.setContentDescription(a.label);
+                    // An icon centered in its cell, else its text (an emoji).
                     Drawable icon = Icons.icon(a.icon, 24 * d, fg);
+                    View t;
                     if (icon != null) {
-                        icon.setBounds(0, 0, dp(24), dp(24));
-                        t.setCompoundDrawables(icon, null, null, null);
+                        android.widget.ImageView iv = new android.widget.ImageView(c);
+                        iv.setImageDrawable(icon);
+                        iv.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+                        t = iv;
                     } else {
-                        t.setText(a.icon.isEmpty() ? a.label : a.icon);
-                        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-                        t.setIncludeFontPadding(false);
+                        TextView tv = new TextView(c);
+                        tv.setGravity(Gravity.CENTER);
+                        tv.setText(a.icon.isEmpty() ? a.label : a.icon);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+                        tv.setIncludeFontPadding(false);
+                        t = tv;
                     }
+                    t.setContentDescription(a.label);
                     if (a.selected) {
                         android.graphics.drawable.GradientDrawable sel = new android.graphics.drawable.GradientDrawable();
                         sel.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -974,7 +1017,9 @@ final class Gestures {
                 t.setPadding(dp(16), 0, dp(16), 0);
                 t.setCompoundDrawablePadding(dp(14));
                 Drawable icon = Icons.icon(a.icon, 22 * d, color);
-                Drawable check = a.selected ? Icons.icon("checkmark", 20 * d, color) : null;
+                // A submenu has a chevron; a selected item a check.
+                Drawable check = a.submenu > 0 ? Icons.icon("chevron.right", 20 * d, color)
+                        : a.selected ? Icons.icon("checkmark", 20 * d, color) : null;
                 if (icon != null) icon.setBounds(0, 0, dp(22), dp(22));
                 if (check != null) check.setBounds(0, 0, dp(20), dp(20));
                 if (icon != null || check != null) t.setCompoundDrawablesRelative(icon, null, check, null);
@@ -1034,6 +1079,15 @@ final class Gestures {
                 v.setBackgroundResource(tv.resourceId);
             }
             final int node = a.node;
+            if (a.submenu > 0) {
+                // A submenu: its items in a card of their own, in its place.
+                final int sub = a.submenu;
+                v.setOnClickListener(x -> {
+                    dismiss();
+                    new MenuPopup(screen, row, all, sub, new java.util.HashMap<>(), fingerY, align).show();
+                });
+                return;
+            }
             v.setOnClickListener(x -> {
                 dismiss();
                 screen.host.send(node, "click", null);
@@ -1042,7 +1096,7 @@ final class Gestures {
 
         /** The popup's text, for scripts: whether it shows label. */
         boolean shows(String label) {
-            for (Action a : items) if (a.label.equals(label)) return true;
+            for (Action a : all) if (a.label.equals(label)) return true;
             return false;
         }
 

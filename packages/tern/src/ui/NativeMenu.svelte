@@ -5,8 +5,9 @@
 	// docs/native/gestures.md): the platform's own menu shows them on a
 	// long press on the element this is in. Separators and headings part
 	// the items into sections, a heading titles its section, a row (such
-	// as quick reactions) is a palette, a submenu's items are a section of
-	// their own, and a checked item is selected. Not drawn: it is hidden
+	// as quick reactions) is a palette, an item with items is a submenu
+	// (role="menu", titled by its label, with its nativeIcon) in its
+	// section, and a checked item is selected. Not drawn: it is hidden
 	// markup in a browser, and natively the menu's data.
 	type Props = {
 		items: MenuItem[];
@@ -34,9 +35,6 @@
 			} else if (it.row) {
 				close();
 				out.push({ palette: true, items: it.row.filter((x) => !x.separator && x.heading === undefined) });
-			} else if (it.items) {
-				close();
-				out.push({ head: it.label, items: it.items.filter((x) => !x.separator && x.heading === undefined && !x.row && !x.items) });
 			} else cur.items.push(it);
 		}
 		close();
@@ -49,21 +47,32 @@
 	{#each sections as s, i (i)}
 		<span role="group" aria-label={s.palette ? undefined : s.head} data-native-palette={s.palette ? '' : undefined}>
 			{#each s.items as it, j (j)}
-				{#if it.href && !it.disabled}
-					<a href={it.href} tabindex="-1" aria-label={it.ariaLabel} data-native-icon={it.nativeIcon} data-native-role={it.danger ? 'destructive' : undefined} onclick={() => it.onselect?.()}>{it.label}</a>
-				{:else}
-					<button
-						type="button"
-						tabindex="-1"
-						aria-label={it.ariaLabel}
-						aria-pressed={it.type ? !!it.checked : undefined}
-						disabled={it.disabled}
-						data-native-icon={it.nativeIcon}
-						data-native-role={it.danger ? 'destructive' : undefined}
-						onclick={() => it.onselect?.()}>{it.label}</button
-					>
-				{/if}
+				{@render item(it)}
 			{/each}
 		</span>
 	{/each}
 </span>
+
+{#snippet item(it: MenuItem)}
+	{#if it.items}
+		<!-- A submenu: its items open from it; a row in it is part of it. -->
+		<span role="menu" aria-label={it.label} data-native-icon={it.nativeIcon}>
+			{#each it.items.flatMap((x) => x.row ?? [x]).filter((x) => !x.separator && x.heading === undefined) as sub, k (k)}
+				{@render item(sub)}
+			{/each}
+		</span>
+	{:else if it.href && !it.disabled}
+		<a href={it.href} tabindex="-1" aria-label={it.ariaLabel} data-native-icon={it.nativeIcon} data-native-role={it.danger ? 'destructive' : undefined} onclick={() => it.onselect?.()}>{it.label}</a>
+	{:else}
+		<button
+			type="button"
+			tabindex="-1"
+			aria-label={it.ariaLabel}
+			aria-pressed={it.type ? !!it.checked : undefined}
+			disabled={it.disabled}
+			data-native-icon={it.nativeIcon}
+			data-native-role={it.danger ? 'destructive' : undefined}
+			onclick={() => it.onselect?.()}>{it.label}</button
+		>
+	{/if}
+{/snippet}

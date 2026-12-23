@@ -6,6 +6,8 @@
 tab:4
 tap:Sortable list
 expect:Rooms with a menu
+# The rooms' list into view: on a small screen its rows aren't made yet.
+scroll:800
 press:Platform team
 item:Star
 item:Pin

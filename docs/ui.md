@@ -407,6 +407,37 @@ function moved({ from, to }: SortableMove) {
 
 `gap` sets the space between rows (`0.25rem` by default), such as `gap="0.5rem"`. `handle={false}` hides the handles: the whole row drags, with the mouse once it moves a few pixels and on a touch screen after a hold, and a row's handle shows only while the keyboard focuses it, to move the row by keys. A row dragged past the end of the list, or below it, lands last, and one dragged above it lands first.
 
+#### Edit mode
+
+`editing` (bindable, `false` by default) puts the list in the reorder mode of a phone's list, as Mail's and Reminders' edit mode or a chat list's "Edit Pins". The page turns it on and off from its own controls, such as a "Reorder" item in the bar's menu and a "Done" bar button; `onreorder` is the same as for a drag:
+
+```svelte
+<script lang="ts">
+	import { SortableList, reorder } from '@ternkit/tern/ui';
+
+	let { data } = $props();
+	let chats = $state(data.chats);
+	let editing = $state(false);
+</script>
+
+{#if editing}
+	<button data-native-bar onclick={() => (editing = false)}>Done</button>
+{:else}
+	<div data-native-bar="menu" data-native-icon="ellipsis.circle">
+		<button data-native-icon="arrow.up.arrow.down" onclick={() => (editing = true)}>Reorder</button>
+	</div>
+{/if}
+
+<SortableList items={chats} key="id" label="Chats" itemLabel={(c) => c.name} bind:editing onreorder={({ from, to }) => (chats = reorder(chats, from, to))}>
+	{#snippet row(chat)}<a href="/chats/{chat.id}">{chat.name}</a>{/snippet}
+</SortableList>
+```
+
+- **In Tern Native** each row gets the platform's grip at its trailing edge: a row is dragged by it, lifted, the other rows slide aside, with haptics, and the list scrolls near its edges. Taps on the rows do nothing while editing (links in them don't navigate), and their swipe actions and context menus are off. VoiceOver and TalkBack read each row as one element with the actions Move up, Move down, Move to top and Move to bottom, in the app's language. Without `editing` the native list shows no handles; rows move through their menu, as the gallery's Move submenu does. How it works, and the markup for a list of your own: [Reordering](native/gestures.md#reordering).
+- **In a browser** rows drag as always, so `editing` only shows the handles of a list with `handle={false}`, which a keyboard or mouse user then sees. Links and menus keep working.
+
+`disabled` ends edit mode without changing `editing`.
+
 ### QR codes
 
 `QRCode` draws `value`, such as an invite or sign-in link, as a QR code. It encodes in the page (`encodeQR`, byte mode, versions 1 to 40, the mask with the lowest penalty), so it needs no server round trip, in a browser or in Tern Native, and draws one SVG path: crisp at any size, and native shapes in the app. `QRScanner` reads one: on iOS in Tern Native with [`scanQR()`](native/device-apis.md#scanning-qr-codes), in a browser with the camera and `BarcodeDetector`, and everywhere it offers a field to paste the link.
@@ -904,7 +935,7 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `ColorPicker` | Works with gaps | the area is a grid of cells and the hue a row of segments, as native gradients show one color; dragging moves from where the thumb is rather than jumping to the finger |
 | `Rating` | Works | |
 | `Kanban` | Works with gaps | cards drag by their handle and move through their menu; the drop place is worked out from the board's sizes (no element measurements natively), the board doesn't scroll by itself near its edge, and a dragged card passes under the next column |
-| `SortableList` | Not checked | the gallery's Sortable list page opens in `TestNative`; dragging needs element measurements, which native views don't have, so moving a row natively isn't expected to work yet |
+| `SortableList` | Works with gaps | with `editing`, the platform's reorder mode: a grip on each row drags it, with haptics and autoscroll, and VoiceOver and TalkBack get Move actions (see [Edit mode](#edit-mode)). Without it rows don't drag natively (no element measurements); they move through a menu |
 | `ChatThread` | Works with gaps | it opens at the newest message and keeps to it, loads older messages and jumps to one; it has the phone look: reactions over the bubble's edge, images as bubbles with their time on them, a round ↓ button with the unread count; Return adds a line, so the send button sends; each message's actions button is always shown, as there is no hover |
 | `Composer` | Works with gaps | Return adds a line, so the send button sends; suggestions are tapped, as there are no arrow keys; the attach button is the system's picker (`<input type="file">`), and with `attachOptions` a "+" that opens a Tern menu over the bar, not a system menu; the send button is in the field and shows once there is text; the bar is not translucent; there is no drop or paste of files |
 | `NotificationInbox`, `SwipeRow`, `PullToRefresh` | Works | the bell's list is a popover; swipe actions and pull to refresh are the platform's |

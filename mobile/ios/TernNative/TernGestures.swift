@@ -390,6 +390,7 @@ extension TernBox {
         press = false
         if let d = drag { removeGestureRecognizer(d) }
         drag = nil
+        dropReorder()
     }
 }
 
@@ -401,6 +402,7 @@ extension TernScreen: UIContextMenuInteractionDelegate {
             return
         }
         guard let b = v as? TernBox, !b.isRect else { return }
+        reorder(b, s)
         // Swipe actions.
         let sw = s.sw ?? ""
         if !sw.isEmpty {

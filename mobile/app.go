@@ -283,8 +283,10 @@ type App struct {
 	// (gestures.go).
 	gestures   map[*html.Node]bool
 	refreshers map[*html.Node]bool
-	refreshOf  map[int]int
-	names      map[string]string // intern
+	// reorders are the lists in reorder mode (reorder.go).
+	reorders  map[*html.Node]bool
+	refreshOf map[int]int
+	names     map[string]string // intern
 	// layered are the elements in the top layer (layers.go), and
 	// layerOrder them in the order they opened.
 	layered    map[*html.Node]bool
@@ -450,7 +452,7 @@ func build(o Options) (*App, error) {
 		nodes: map[int]*html.Node{}, ids: map[*html.Node]int{}, fragments: map[int]bool{},
 		listens: map[int]map[string]bool{}, names: map[string]string{}, inputs: map[*html.Node]bool{}, titles: map[*html.Node]bool{},
 		heads: map[*html.Node]bool{}, bars: map[*html.Node]bool{}, menus: map[*html.Node]bool{}, tabHiders: map[*html.Node]bool{}, navbars: map[*html.Node]bool{}, searches: map[*html.Node]bool{}, tabOf: map[int]int{},
-		gestures: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
+		gestures: map[*html.Node]bool{}, reorders: map[*html.Node]bool{}, refreshers: map[*html.Node]bool{}, refreshOf: map[int]int{}, layered: map[*html.Node]bool{},
 		dismissing: map[int]bool{}, keptOpen: map[int]bool{}, observed: map[int]*observation{},
 		screens: map[int]*screen{}, byRoot: map[*html.Node]*screen{}, loose: map[*html.Node]bool{},
 		rt: newRuntime(o.HTTP, o.BaseURL, o.Wake), motion: newMotion(),
@@ -596,6 +598,17 @@ func (a *App) mount(root int, ops []op) ([]Patch, error) {
 // for keydown.
 func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 	t := time.Now()
+	if a.reorderDrops(id, typ) {
+		// A row being reordered: a tap or press does nothing.
+		return nil, nil
+	}
+	if typ == reorderEvent {
+		out, ok, err := a.reorder(id, detail)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return a.after(t, out)
+	}
 	if (typ == "keydown" || typ == "keyup") && a.nodes[id] == nil {
 		// A key pressed with no field focused (a Mac's keyboard): the
 		// focused element's, else the top screen's, as a browser sends
@@ -1186,6 +1199,10 @@ func (a *App) changed(n *html.Node) {
 
 // childrenChanged marks an element that gained or lost children.
 func (a *App) childrenChanged(n *html.Node) {
+	if a.reorders[n] {
+		// The rows' places changed: what each can move to.
+		a.reorderRowsChanged(n)
+	}
 	if len(a.refs) > 0 {
 		a.followRefs(n)
 	}
@@ -1309,6 +1326,8 @@ func (a *App) apply(ops []op) error {
 					a.searches[n] = true
 				case swipeAttr, menuAttr:
 					a.gestures[n] = true
+				case reorderAttr, reorderLabelsAttr:
+					a.reorderChanged(n)
 				case modalAttr, popoverAttr:
 					a.layer(n)
 				case anchorAttr:
@@ -1340,6 +1359,8 @@ func (a *App) apply(ops []op) error {
 					if !hasGestureAttr(n) {
 						delete(a.gestures, n)
 					}
+				case reorderAttr, reorderLabelsAttr:
+					a.reorderChanged(n)
 				case modalAttr, popoverAttr:
 					a.layer(n)
 				}
@@ -1512,6 +1533,7 @@ func (a *App) forget(n *html.Node) {
 	delete(a.menus, n)
 	delete(a.tabHiders, n)
 	delete(a.gestures, n)
+	delete(a.reorders, n)
 	delete(a.refreshers, n)
 	delete(a.live, n)
 	if a.layered[n] {

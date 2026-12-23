@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
 	import { tick, untrack, type Snippet } from 'svelte';
+	import { native } from '../device/index.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { takePress } from './menu.js';
 	import { dropTarget, edgeSpeed, keyStep, shiftFor, slotOffset, type SortableKey, type SortableMove } from './sortable.js';
@@ -24,11 +25,19 @@
 		 * press on touch, and the handle shows only when the keyboard focuses it, to move the row by keys.
 		 */
 		handle?: boolean;
+		/**
+		 * Edit mode, for the page to turn on and off from its own controls, such as a "Reorder" menu item and a "Done"
+		 * button (bindable; false by default). In Tern Native it is the platform's reorder mode: each row gets a grip at
+		 * its end that drags it, the screen reader's Move up, Move down, Move to top and Move to bottom actions, and taps,
+		 * swipe actions and long-press menus in the rows are off. In a browser rows drag as always, and editing shows the
+		 * handles of a list with handle={false}.
+		 */
+		editing?: boolean;
 		/** The space between rows, a CSS length; 0.25rem by default. */
 		gap?: string;
 		class?: string;
 	};
-	let { items, key, row, label, itemLabel, onreorder, disabled = false, handle: showHandle = true, gap, class: klass = '' }: Props = $props();
+	let { items, key, row, label, itemLabel, onreorder, disabled = false, handle: showHandle = true, editing = $bindable(false), gap, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	const id = `tern-sortable-${uid}`;
@@ -299,6 +308,24 @@
 		message = tb('tern.ui.sortable.cancelled', { item: name(from), n: from + 1, count: items.length });
 	}
 
+	// Tern Native's reorder mode (data-native-reorder below): the host
+	// moved a row, with its grip or a screen reader's action.
+	const reordering = $derived(editing && !disabled);
+	const moveLabels = $derived(
+		[tb('tern.ui.sortable.moveUp'), tb('tern.ui.sortable.moveDown'), tb('tern.ui.sortable.moveTop'), tb('tern.ui.sortable.moveBottom')].join('|')
+	);
+
+	function nativeReorder(e: Event) {
+		const d = (e as CustomEvent<{ from?: unknown; to?: unknown } | null>).detail;
+		if (!reordering || !d) return;
+		const { from, to } = d;
+		if (typeof from !== 'number' || typeof to !== 'number' || from === to || to < 0 || to >= items.length) return;
+		const item = items[from];
+		if (item === undefined) return;
+		message = tb('tern.ui.sortable.dropped', { item: name(from), n: to + 1, count: items.length });
+		onreorder?.({ key: keyOf(item, from), from, to });
+	}
+
 	// The rows changed under a drag, such as a room that arrived: the
 	// positions it measured are gone, so the drag ends where it started.
 	$effect(() => {
@@ -339,8 +366,15 @@
 	});
 </script>
 
-<div class="tern-sortable {klass}" class:active={drag !== null} class:settling class:bare={!showHandle} style:--tern-sortable-gap={gap}>
-	<ul class="rows" aria-label={label} bind:this={list}>
+<div class="tern-sortable {klass}" class:active={drag !== null} class:settling class:bare={!showHandle && !reordering} class:editing={reordering} style:--tern-sortable-gap={gap}>
+	<ul
+		class="rows"
+		aria-label={label}
+		bind:this={list}
+		data-native-reorder={reordering ? '' : undefined}
+		data-native-reorder-labels={reordering ? moveLabels : undefined}
+		onreorder={nativeReorder}
+	>
 		{#each items as item, i (keyOf(item, i))}
 			{@const k = keyOf(item, i)}
 			{@const y = offset(i)}
@@ -355,23 +389,28 @@
 				style:translate={y ? `0 ${y}px` : undefined}
 				onpointerdown={(e) => down(e, i)}
 			>
-				<button
-					type="button"
-					class="handle"
-					aria-label={tb('tern.ui.sortable.handle', { item: name(i), n: i + 1, count: items.length })}
-					aria-describedby="{id}-help"
-					aria-pressed={drag?.key === k && drag.mode === 'keyboard'}
-					{disabled}
-					onkeydown={(e) => keydown(e, i)}
-					onblur={() => blurred(i)}
-				>
-					<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
-				</button>
+				<!-- Tern Native moves rows in its reorder mode (editing), with a grip of its own. -->
+				{#if !native}
+					<button
+						type="button"
+						class="handle"
+						aria-label={tb('tern.ui.sortable.handle', { item: name(i), n: i + 1, count: items.length })}
+						aria-describedby="{id}-help"
+						aria-pressed={drag?.key === k && drag.mode === 'keyboard'}
+						{disabled}
+						onkeydown={(e) => keydown(e, i)}
+						onblur={() => blurred(i)}
+					>
+						<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
+					</button>
+				{/if}
 				<div class="body">{@render row(item, i)}</div>
 			</li>
 		{/each}
 	</ul>
-	<span class="tern-sr-only" id="{id}-help">{tb('tern.ui.sortable.help')}</span>
+	{#if !native}
+		<span class="tern-sr-only" id="{id}-help">{tb('tern.ui.sortable.help')}</span>
+	{/if}
 	<span class="tern-sr-only" aria-live="assertive">{message}</span>
 </div>
 
@@ -470,6 +509,12 @@
 	.body {
 		flex: 1;
 		min-width: 0;
+	}
+	/* Tern Native's grip covers the end of each row in reorder mode. */
+	@media (display-mode: native) {
+		.editing .row {
+			padding-inline-end: 2.75rem;
+		}
 	}
 	/* Without handles the row is what you grab, and the handle shows only
 	   while the keyboard has it, at the row's start as usual. */

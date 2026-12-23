@@ -65,6 +65,8 @@ public final class TernScreen extends FrameLayout {
     private int pageBg;
     /** The row whose swipe actions show. */
     Gestures.Row openSwipe;
+    /** The row being dragged by its handle (Reorder). */
+    Reorder.Drag reorderDrag;
     /** The top layer: popovers over the page, sheets and alerts (Layers). */
     final Layers layers;
 
@@ -1184,13 +1186,36 @@ public final class TernScreen extends FrameLayout {
             if (!b.kind.equals("rect")) tappable(b, s.tap);
         }
         A11y.apply(this, v, s);
-        if (v instanceof AbsLayout && !((AbsLayout) v).kind.equals("rect")) gestures((AbsLayout) v, s);
+        if (v instanceof AbsLayout && !((AbsLayout) v).kind.equals("rect")) {
+            reorder((AbsLayout) v, s);
+            gestures((AbsLayout) v, s);
+        }
+    }
+
+    /** reorder gives a row of a list in reorder mode its drag handle
+     * (Reorder), or takes it off. */
+    private void reorder(AbsLayout b, Spec s) {
+        Reorder.Row r = b.hook instanceof Reorder.Row ? (Reorder.Row) b.hook : null;
+        if (!s.rr) {
+            if (r != null) {
+                r.remove();
+                b.hook = null;
+            }
+            return;
+        }
+        if (r == null) {
+            if (b.hook instanceof Gestures.Row) ((Gestures.Row) b.hook).remove();
+            b.hook = r = new Reorder.Row(this, b);
+        }
+        r.place();
+        r.moves = s.mv == null ? "" : s.mv;
     }
 
     // Gestures (Gestures.java).
 
     /** gestures gives a box the gestures its spec asks for. */
     private void gestures(AbsLayout b, Spec s) {
+        if (b.hook instanceof Reorder.Row) return;
         boolean any = (s.sw != null && !s.sw.isEmpty()) || (s.cm != null && !s.cm.isEmpty()) || s.lp || s.pan;
         Gestures.Row r = b.hook instanceof Gestures.Row ? (Gestures.Row) b.hook : null;
         if (!any) {
@@ -1206,6 +1231,9 @@ public final class TernScreen extends FrameLayout {
 
     private static void dropGestures(AbsLayout b) {
         if (b.hook instanceof Gestures.Row) ((Gestures.Row) b.hook).remove();
+        if (b.hook instanceof Reorder.Row) ((Reorder.Row) b.hook).remove();
+        b.setTranslationY(0);
+        b.setTranslationZ(0);
         b.hook = null;
         b.setOnCreateContextMenuListener(null);
         b.setTranslationX(0);
@@ -1256,6 +1284,50 @@ public final class TernScreen extends FrameLayout {
             closeSwipes(null);
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    /** reorderRow returns the row in reorder mode that shows text. */
+    Reorder.Row reorderRow(String text) {
+        for (View v : views.values()) {
+            if (!(v instanceof TernLabel) || !text.equals(((TernLabel) v).text.trim())) continue;
+            for (android.view.ViewParent p = v.getParent(); p instanceof AbsLayout && p != page; p = p.getParent()) {
+                if (((AbsLayout) p).hook instanceof Reorder.Row) return (Reorder.Row) ((AbsLayout) p).hook;
+            }
+        }
+        return null;
+    }
+
+    /** scriptDrag drags the row in reorder mode that shows text by n rows
+     * (down when n is positive) from its handle, as a finger would, and
+     * drops it unless hold: then it stays lifted until scriptDrop. null,
+     * or what is missing. */
+    String scriptDrag(String text, int n, boolean hold) {
+        Reorder.Row r = reorderRow(text);
+        if (r == null || !(r.row.getParent() instanceof AbsLayout)) return "no row in reorder mode shows " + text;
+        java.util.List<AbsLayout> rows = Reorder.rows((AbsLayout) r.row.getParent());
+        rows.sort((a, b) -> Integer.compare(Reorder.top(a), Reorder.top(b)));
+        int i = rows.indexOf(r.row);
+        if (n == 0 || i < 0 || i + n < 0 || i + n >= rows.size()) return "no row " + n + " from " + text;
+        AbsLayout target = rows.get(i + n);
+        if (reorderDrag != null) reorderDrag.end(true);
+        int[] at = new int[2];
+        r.grip.getLocationOnScreen(at);
+        float y0 = at[1] + r.grip.getHeight() / 2f;
+        float dy = (Reorder.top(target) + Reorder.height(target) / 2f) - (Reorder.top(r.row) + Reorder.height(r.row) / 2f)
+                + (n > 0 ? 1 : -1) * Math.min(8 * d, Reorder.height(target) / 4f);
+        Reorder.Drag drag = new Reorder.Drag(this, r.row, y0);
+        for (int k = 1; k <= 8; k++) drag.move(y0 + dy * k / 8f);
+        if (hold) reorderDrag = drag;
+        else drag.end(false);
+        return null;
+    }
+
+    /** scriptDrop drops the row a scriptDrag holds. */
+    boolean scriptDrop() {
+        if (reorderDrag == null) return false;
+        reorderDrag.end(false);
+        reorderDrag = null;
+        return true;
     }
 
     /** swipeRow returns the gestures of the row that shows text. */

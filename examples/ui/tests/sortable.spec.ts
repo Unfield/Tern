@@ -280,3 +280,69 @@ test('without handles the whole row drags, rows have a gap, and the keyboard sti
 	await page.keyboard.press('Space');
 	await expect.poll(spaceNames).toEqual(['Family', 'Work', 'Projects', 'Archive', 'Home']);
 });
+
+/** Fires the reorder event Tern Native's host sends a list in reorder mode. */
+function nativeMove(list: Locator, from: number, to: number) {
+	return list.evaluate((el, d) => el.dispatchEvent(new CustomEvent('reorder', { detail: d })), { from, to });
+}
+
+test('editing puts the lists in Tern Native reorder mode, whose moves reach onreorder', async ({ page }) => {
+	await page.goto('/sortable');
+	const list = rooms(page);
+	await expect(list).not.toHaveAttribute('data-native-reorder');
+	await expect(list).not.toHaveAttribute('data-native-reorder-labels');
+	// Not editing: a move from the host is ignored.
+	await nativeMove(list, 0, 2);
+	await expect(page.getByTestId('room-moves')).toHaveText('Last move: none yet');
+
+	await page.getByRole('button', { name: 'Reorder' }).click();
+	await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+	for (const l of [favourites(page), list, page.getByRole('list', { name: 'Spaces' })]) {
+		await expect(l).toHaveAttribute('data-native-reorder', '');
+		await expect(l).toHaveAttribute('data-native-reorder-labels', 'Move up|Move down|Move to top|Move to bottom');
+	}
+	const before = await names(list);
+	await nativeMove(list, 0, 2);
+	await expect.poll(() => names(list)).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+	await expect(page.getByTestId('room-moves')).toHaveText(`Last move: ${before[0]} (1) from 1 to 3`);
+	await expect(page.getByText(`Dropped ${before[0]} at position 3 of 12.`)).toBeAttached();
+	// A move to where the row is, or out of the list, is ignored.
+	await nativeMove(list, 3, 3);
+	await nativeMove(list, 0, 12);
+	await expect(page.getByTestId('room-moves')).toHaveText(`Last move: ${before[0]} (1) from 1 to 3`);
+
+	// In a browser rows still drag with the mouse while editing.
+	const favs = favourites(page);
+	const rows = favs.locator(':scope > li');
+	await drag(page, rows.nth(0), rows.nth(1));
+	await expect.poll(() => names(favs)).toEqual(['Releases', 'Design', 'Support', 'Random', 'Ops']);
+
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect(page.getByRole('button', { name: 'Reorder' })).toBeVisible();
+	await expect(list).not.toHaveAttribute('data-native-reorder');
+	await nativeMove(list, 0, 1);
+	await expect(page.getByTestId('room-moves')).toHaveText(`Last move: ${before[0]} (1) from 1 to 3`);
+});
+
+test('editing shows the handles of a list without them', async ({ page }) => {
+	await page.goto('/sortable');
+	const handle = page.getByRole('list', { name: 'Spaces' }).getByRole('button', { name: /^Move Home/ });
+	expect((await handle.boundingBox())!.width).toBeLessThanOrEqual(1);
+	await page.getByRole('button', { name: 'Reorder' }).click();
+	expect((await handle.boundingBox())!.width).toBeGreaterThan(10);
+	// The keyboard moves rows as before.
+	await handle.focus();
+	await page.keyboard.press('Space');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Space');
+	await expect(page.getByTestId('space-moves')).toHaveText('Last move: home from 1 to 2');
+	await page.getByRole('button', { name: 'Done' }).click();
+	await expect.poll(async () => (await handle.boundingBox())!.width).toBeLessThanOrEqual(1);
+});
+
+test('the bar menu sorts the rooms by name', async ({ page }) => {
+	await page.goto('/sortable');
+	await page.getByRole('button', { name: 'Sort rooms by name' }).click();
+	const sorted = [...(await names(rooms(page)))].sort((a, b) => a.localeCompare(b));
+	await expect.poll(() => names(rooms(page))).toEqual(sorted);
+});

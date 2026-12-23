@@ -2353,6 +2353,33 @@ public final class TernHost {
                 else missing = "no swipe actions on " + arg;
                 break;
             }
+            case "drag":
+            case "lift": {
+                // drag:Text=N drags the row in reorder mode that shows Text
+                // by N rows (down; -N up) from its handle, as a finger
+                // would, and drops it; lift:Text=N holds it until drop.
+                int eq = arg.lastIndexOf('=');
+                int n = 0;
+                try {
+                    n = eq < 0 ? 0 : Integer.parseInt(arg.substring(eq + 1));
+                } catch (NumberFormatException ignored) {
+                }
+                String miss = top == null || eq < 0 ? "no row for " + step : top.scriptDrag(arg.substring(0, eq), n, verb.equals("lift"));
+                if (miss != null) missing = miss;
+                break;
+            }
+            case "drop":
+                if (top == null || !top.scriptDrop()) missing = "no row lifted";
+                break;
+            case "action": {
+                // action:Label=Name does the TalkBack action Name (a custom
+                // action, such as a row's Move up) of the element read as Label.
+                int eq = arg.lastIndexOf('=');
+                View v = eq < 0 ? null : A11y.find(activity.getWindow().getDecorView(), arg.substring(0, eq));
+                if (v == null) missing = "nothing reads " + (eq < 0 ? arg : arg.substring(0, eq));
+                else if (!A11y.action(v, arg.substring(eq + 1))) missing = arg.substring(0, eq) + " has no action " + arg.substring(eq + 1);
+                break;
+            }
             case "press":
                 // press:Text long-presses the text Text, as a finger would:
                 // the context menu of the box around it, or contextmenu on

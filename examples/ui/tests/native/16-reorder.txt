@@ -1,0 +1,22 @@
+# Reorder mode: Reorder in the sortable page's bar menu (SortableList's
+# editing) gives each room a grip, as a chat app's edit mode does. drag:
+# moves a room by its grip, as a finger would; action: is the screen
+# reader's Move to top (a row is read as one element, by its text, the
+# avatar's name once). Done ends it, and the rooms' menus are back.
+tab:4
+tap:Sortable list
+expect:Rooms with a menu
+# The rooms' list into view: on a small screen its rows aren't made yet.
+scroll:800
+bar:Reorder
+drag:Ada Lovelace=2
+expect:Last move: Ada Lovelace (1) from 1 to 3
+action:Alan Turing=Move to top
+expect:Last move: Alan Turing (4) from 4 to 1
+drag:Book club=-2
+expect:Last move: Book club (5) from 5 to 3
+bar:Done
+press:Platform team
+item:Mute
+item:Move
+item:-

@@ -115,6 +115,50 @@ On iOS a submenu is a child `UIMenu` with its title and image, which opens in pl
 
 `NativeMenu` (in `@ternkit/tern/ui`) writes this markup from a list of `MenuItem`s: a `row` becomes a palette, separators and headings start sections, an item with `items` is a submenu with its `nativeIcon`, a checked item is selected, and `nativeIcon` names an item's SF Symbol. `ContextMenu` and `ChatThread` use it, so their menus are the platform's own.
 
+## Reordering
+
+A list with `data-native-reorder` is in reorder mode, as Mail's or Reminders' list is in edit mode: each row gets a grip at its trailing edge that drags it. The list's element children are its rows, in the order of the app's array. Without the attribute, or with `data-native-reorder="false"`, the list is an ordinary one again. The page turns the mode on and off from its own controls, such as a "Reorder" item in the bar's menu and a "Done" bar button.
+
+The list never moves a row itself. When the user drops a row somewhere else, the list gets a `reorder` event whose `detail` is `{ from, to }`: the row's index and its index in the reordered list, as `SortableList`'s `onreorder` and `reorder()` have them. Move the row in the app's array in the handler; until the array changes, the row goes back to its place.
+
+```svelte
+<script>
+  import { reorder } from '@ternkit/tern/ui';
+
+  let chats = $state([...]);
+  let editing = $state(false);
+</script>
+
+{#if editing}
+  <button data-native-bar onclick={() => (editing = false)}>Done</button>
+{:else}
+  <div data-native-bar="menu">
+    <button data-native-icon="arrow.up.arrow.down" onclick={() => (editing = true)}>Reorder</button>
+  </div>
+{/if}
+
+<ul data-native-reorder={editing ? '' : undefined} onreorder={(e) => (chats = reorder(chats, e.detail.from, e.detail.to))}>
+  {#each chats as chat (chat.id)}
+    <li class:editing>{chat.name}</li>
+  {/each}
+</ul>
+
+<style>
+  /* Room for the grip, which covers the row's end. */
+  li.editing { padding-inline-end: 44px }
+</style>
+```
+
+`SortableList` writes this markup for its `editing` prop, with the room for the grip and translated screen reader actions (see [Tern UI](../ui.md#sortable-lists)). The `onreorder` attribute's type comes with `@ternkit/tern/device`, as `onrefresh`'s does.
+
+While the list is in reorder mode:
+
+- **Dragging.** The grip lifts the row at a touch, with an impact. The row follows the finger, raised and with a shadow; the rows it passes slide out of its way, with a selection tick each time the place it would land on changes. Near the top or bottom edge of the scroll view the list is in, or the page, the view scrolls, faster nearer the edge. On the drop the row settles into its place with a light impact and the list gets `reorder`. Rows that windowing hasn't made views for yet (see [Long lists](lists.md)) get them as the list scrolls.
+- **The rest of the row.** Taps on the rows do nothing, links and buttons in them included, and their swipe actions, context menus, long presses and drags are off: a drag elsewhere on a row scrolls the list.
+- **Screen readers.** Each row is read as one element, by its text, with the actions Move up, Move down, Move to top and Move to bottom, those its place allows (VoiceOver's actions rotor, TalkBack's actions menu). One moves the row as a drop does, and the screen reader stays on it. `data-native-reorder-labels="Move up|Move down|Move to top|Move to bottom"` on the list names them in the app's language; English without it.
+
+In a browser both attributes are ignored and `reorder` never fires: show your own handles there, or use `SortableList`, which drags rows on the web.
+
 ## Pull to refresh
 
 `onrefresh` on an element gives pull to refresh to the nearest scroll view at or above it (an element with `overflow: auto` or `scroll`), or to the page if there is none. The handler may return a promise, or pass one to `event.waitUntil`; the spinner stops when it settles.
@@ -233,6 +277,7 @@ Prefer markup that works in both places (as the gestures above do) over branchin
 | Context menu | `UIContextMenuInteraction` with a `UIMenu` (SF Symbols, destructive and disabled items, sections, a palette, selected items, submenus); the row lifts out of the dimmed screen | With a palette: a popup card by the row, on its side, with the palette on top and Material icons; otherwise a `PopupMenu` with its sections as groups and its submenus. After `LONG_PRESS` feedback; destructive items in red | `contextmenu` on right click or long press; the items as markup |
 | Pull to refresh | `UIRefreshControl` | A Material-style circular indicator drawn by the host (no AndroidX) | Never fired |
 | Drag | `UIPanGestureRecognizer`, as Pointer Events | Touch events, as Pointer Events | Pointer Events |
+| Reordering | A grip in the look of `UITableView`'s reorder control (`line.3.horizontal`), which Tern's rows, plain views, don't get from UIKit; the lifted row has a shadow, `UIImpactFeedbackGenerator` on the lift and the drop and `UISelectionFeedbackGenerator` while it crosses rows; the Move actions are `UIAccessibilityCustomAction`s | Material's drag handle, with a drag in the manner of `ItemTouchHelper` (not in the platform without AndroidX): the row is raised (`translationZ`), with `LONG_PRESS` on the lift, `SEGMENT_FREQUENT_TICK` while it crosses rows (Android 14 and later, `CLOCK_TICK` before) and `GESTURE_END` on the drop; the Move actions are custom `AccessibilityAction`s | Ignored |
 
 How the hosts read these from the markup is in [`mobile/gestures.go`](../../mobile/gestures.go). Screenshots: `examples/native-todo/screenshots/gestures-ios-*.png` (`swipe`, `swipe-leading`, `contextmenu`, `refresh`, `drag`) and `gestures-android-*.png`.
 
@@ -242,4 +287,5 @@ How the hosts read these from the markup is in [`mobile/gestures.go`](../../mobi
 - Android's `PopupMenu` (a menu without a palette) shows neither icons nor the menu's title (Android shows titles only in dialog context menus).
 - An iOS palette has room for about six items; more scroll sideways. A script can't open a `UIMenu`: the host test step `item:Label` checks the items the last `press:` found, a submenu's and its items too.
 - There are no pinch, rotation or multi-finger gestures; `pan` follows one pointer.
+- Reorder mode moves one row at a time, within one list; there is no multiple selection, and rows don't move between lists. A drag can only reach rows that have views, which the list makes as it scrolls.
 - CSS transitions and animations other than a rotating spinner aren't supported (see [Styling and layout](styling.md)), so a drag that snaps back jumps rather than animates.

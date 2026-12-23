@@ -61,6 +61,10 @@ final class Spec {
      * pan: pointer listeners for a drag. */
     String sw, cm;
     boolean lp, pan;
+    /** Reorder mode (Reorder): rr, a row of a list in reorder mode; mv,
+     * its TalkBack moves, "move label" lines. */
+    boolean rr;
+    String mv;
     int rf;
     /** A CSS animation (@keyframes) the view plays: see Motion.css. */
     String ca;
@@ -260,6 +264,8 @@ final class Patch {
                 case "cm": s.cm = r.nextString(); break;
                 case "lp": s.lp = r.nextBoolean(); break;
                 case "pan": s.pan = r.nextBoolean(); break;
+                case "rr": s.rr = r.nextBoolean(); break;
+                case "mv": s.mv = r.nextString(); break;
                 case "rf": s.rf = r.nextInt(); break;
                 case "sp": s.sp = r.nextDouble(); break;
                 case "ca": s.ca = r.nextString(); break;

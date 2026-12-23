@@ -224,6 +224,7 @@ absent:Host-Test im CI
 | `search:Text`, `search:Text\n` | Types Text into the screen's [search field](navigation.md#search-in-the-navigation-bar); with a backslash and n at the end it also presses Search. |
 | `swipe:Text`, `lead:Text`, `refresh`, `scroll:Y`, `scroll:end` | Opens a row's swipe actions, pulls to refresh, scrolls the page. |
 | `activate:Label`, `increment:Label`, `decrement:Label` | Does what the screen reader's actions do, such as checking a checkbox. |
+| `drag:Text=N`, `lift:Text=N`, `drop`, `action:Label=Name` | In a list in [reorder mode](gestures.md#reordering): drags the row that shows Text by its grip N rows down (up when N is negative) and drops it, as a finger does; `lift` holds it there, raised, until `drop` (a script that ends lifted shows the drag in its screenshot). `action` does the screen reader's custom action Name, such as Move to top, on the element read as Label. |
 | `wait:S`, `ax` | Waits S seconds more; logs what the screen reader reads. |
 | `hover:Text`, `key:combo`, `menu:Text`, `shot:path` | On a Mac: points the mouse at Text, presses keys (`key:mod+k`), clicks a menu item, saves a screenshot. See [Mac apps](macos.md#develop). |
 | `crash:go`, `crash:host` | Crashes the app with a Go panic, or in Swift or Java: for testing [crash reports](device-apis.md#crash-reports). A script that ends this way passes when the app stops. |

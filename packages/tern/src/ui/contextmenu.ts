@@ -55,17 +55,21 @@ export function contextMenu(items: MenuItem[], options: ContextMenuOptions = {})
 			const m = menu;
 			menu = null;
 			openedBy = null;
-			void unmount(m);
+			// It plays its exit (out:floatOut) and is removed after.
+			void unmount(m, { outro: true });
 			if (how.returnFocus) returnTo?.focus();
 		};
 		const openAt = (x: number, y: number, by: number | null = null) => {
 			close({ all: true, returnFocus: false });
 			returnTo = document.activeElement as HTMLElement | null;
 			openedBy = by;
-			menu = mount(MenuList, {
+			// A menu still playing its exit closes only itself, not the one
+			// open now.
+			const m: Record<string, unknown> = mount(MenuList, {
 				target: document.body,
-				props: { items, id, label: options.label ?? tb('tern.ui.contextMenu.label'), anchor: { x, y }, onclose: close }
+				props: { items, id, label: options.label ?? tb('tern.ui.contextMenu.label'), anchor: { x, y }, onclose: (how: MenuClose) => menu === m && close(how) }
 			});
+			menu = m;
 		};
 		const cancelPress = () => {
 			if (press) clearTimeout(press.timer);

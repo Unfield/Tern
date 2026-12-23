@@ -147,6 +147,7 @@ export { dismiss, toast, toasts, type Toast, type ToastButton, type ToastHandle,
 export { sizeClass, type ControlSize } from './size.js';
 export type { MenuItem } from './menu.js';
 export type { Align, Side } from './floating.js';
+export { floatOut } from './floating.js';
 export type { Option } from './options.js';
 export type { AdminField, AdminPage } from './admin.js';
 export type { SearchItem, Segment } from './search.js';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import MenuList from './MenuList.svelte';
-	import { float, type Align, type Side } from './floating.js';
+	import { float, floatOut, REOPEN, type Align, type Side } from './floating.js';
 	import type { Snippet } from 'svelte';
 	import { claimMenu, type MenuClose, type MenuItem } from './menu.js';
 
@@ -69,8 +69,19 @@
 		return cell === undefined ? items[index] : items[index]?.row?.[Number(cell)];
 	};
 
+	// Opened again during its exit, it is the same element: it takes focus again.
+	let opens = $state(0);
+	$effect(() => {
+		const m = menu;
+		if (!m) return;
+		const again = () => opens++;
+		m.addEventListener(REOPEN, again);
+		return () => m.removeEventListener(REOPEN, again);
+	});
+
 	$effect(() => {
 		if (!menu) return;
+		void opens;
 		menu.showPopover?.();
 		const stop = float(menu, anchor, { side, align, offset: sub ? 2 : 6 });
 		const list = entries();
@@ -82,7 +93,9 @@
 	// One menu open at a time: this one closes the one open before it.
 	$effect(() => {
 		if (sub) return;
-		return claimMenu(() => onclose({ all: true, returnFocus: false }));
+		// A list playing its exit (inert) has closed already: it must not close
+		// what its owner opened since.
+		return claimMenu(() => !menu?.inert && onclose({ all: true, returnFocus: false }));
 	});
 
 	// The root list closes on clicks outside it and everything it opened.
@@ -90,7 +103,7 @@
 		if (sub) return;
 		const away = (e: PointerEvent) => {
 			const t = e.target as Node;
-			if (menu?.contains(t) || inside?.().some((el) => el?.contains(t))) return;
+			if (menu?.inert || menu?.contains(t) || inside?.().some((el) => el?.contains(t))) return;
 			onclose({ all: true, returnFocus: false });
 		};
 		document.addEventListener('pointerdown', away, true);
@@ -193,8 +206,9 @@
 
 <div
 	bind:this={menu}
-	class="tern-menu-list {klass}"
+	class="tern-menu-list tern-float {klass}"
 	class:checkable
+	out:floatOut
 	role="menu"
 	{id}
 	aria-labelledby={labelledby}
@@ -325,7 +339,6 @@
 		box-shadow: var(--tern-shadow-lg);
 		font-size: 0.875rem;
 		outline: none;
-		animation: tern-menu-in var(--tern-duration) ease-out;
 	}
 	.item {
 		display: flex;
@@ -454,16 +467,5 @@
 		height: 1px;
 		margin: 0.3rem 0.2rem;
 		background: var(--tern-border);
-	}
-	@keyframes tern-menu-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tern-menu-list {
-			animation: none;
-		}
 	}
 </style>

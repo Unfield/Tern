@@ -4,7 +4,7 @@
 	import MenuList from './MenuList.svelte';
 	import { announce } from './announce.js';
 	import { filterLabels, toggleFilter, type Filter, type FilterValue } from './filters.js';
-	import { float } from './floating.js';
+	import { float, floatOut } from './floating.js';
 	import { sizeClass, type ControlSize } from './size.js';
 
 	type Props = {
@@ -243,7 +243,8 @@
 	<div
 		bind:this={panel}
 		id="{id}-values"
-		class="tern-filterbar-values"
+		class="tern-filterbar-values tern-float"
+		out:floatOut
 		role="listbox"
 		aria-label={editFilter.label}
 		aria-multiselectable={editFilter.multiple || undefined}
@@ -447,7 +448,6 @@
 		box-shadow: var(--tern-shadow-lg);
 		font-size: 0.875rem;
 		outline: none;
-		animation: tern-filter-in var(--tern-duration) ease-out;
 		position: relative;
 	}
 	.tern-filterbar-values:focus-visible {
@@ -490,17 +490,6 @@
 		width: 0.75rem;
 		height: 0.75rem;
 		stroke-width: 2;
-	}
-	@keyframes tern-filter-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tern-filterbar-values {
-			animation: none;
-		}
 	}
 	@media (pointer: coarse) {
 		.search input {

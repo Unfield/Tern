@@ -4,6 +4,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
 	import { float } from './floating.js';
+	import { presence } from './presence.svelte.js';
 	import { grouped, type Option } from './options.js';
 
 	type Props = {
@@ -33,6 +34,8 @@
 	let button = $state<HTMLButtonElement>();
 	let list = $state<HTMLDivElement>();
 	let open = $state(false);
+	// The list stays shown for its exit after it closes.
+	const present = presence(() => open, () => list);
 	let active = $state(-1);
 	let typed = '';
 	let typedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +128,7 @@
 	}
 
 	$effect(() => {
-		if (!open || !list || !button) return;
+		if (!present.shown || !list || !button) return;
 		list.showPopover?.();
 		const stop = float(list, button, { side: 'bottom', align: 'start', offset: 4, matchWidth: true });
 		document.getElementById(`${id}-opt-${active}`)?.scrollIntoView?.({ block: 'nearest' });
@@ -165,8 +168,8 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
 </button>
 {#if name}<input type="hidden" {name} value={value ?? ''} use:announce={value} />{/if}
-<div bind:this={list} id="{id}-list" class="tern-selectmenu-list" class:open role="listbox" aria-label={label} aria-labelledby={field?.labelId} tabindex="-1" popover="manual">
-	{#if open}
+<div bind:this={list} id="{id}-list" class="tern-selectmenu-list tern-float" class:open={present.shown} role="listbox" aria-label={label} aria-labelledby={field?.labelId} tabindex="-1" popover="manual">
+	{#if present.shown}
 		{#each grouped(options) as g, gi (gi)}
 			{#snippet items()}
 				{#each g.options as o (o.value)}

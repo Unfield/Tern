@@ -86,6 +86,11 @@
 	--tern-heat-3: oklch(0.45 0.09 210);
 	--tern-heat-4: oklch(0.35 0.07 215);
 	--tern-duration: 140ms;
+	/* Closing is a little faster than opening. */
+	--tern-duration-exit: 100ms;
+	/* Entering eases out (fast, then settles); leaving eases in. */
+	--tern-ease-out: cubic-bezier(0.2, 0, 0, 1);
+	--tern-ease-in: cubic-bezier(0.4, 0, 1, 1);
 
 	/* Avatar initials: a calm colour per name (avatarTone), each pair at least
 	   6:1 in light and dark mode. */
@@ -303,6 +308,65 @@
 @media (prefers-reduced-motion: reduce) {
 	:root {
 		--tern-duration: 0ms;
+		--tern-duration-exit: 0ms;
+	}
+}
+
+/* Floating surfaces (menus, listboxes, popovers, tooltips, hover cards):
+   they open out of what they're anchored to with a fade, a small scale and
+   a 4px slide from its side, and close back the same way, a little faster.
+   float() sets data-side and data-align; markClosing sets data-closing for
+   the exit. Under prefers-reduced-motion the durations are 0, so they
+   appear and go at once; Tern Native uses the platform's own motion. */
+.tern-float {
+	--tern-float-shift: translateY(-4px);
+	--tern-float-ox: left;
+	--tern-float-oy: top;
+	transform-origin: var(--tern-float-ox) var(--tern-float-oy);
+	transition:
+		opacity var(--tern-duration) var(--tern-ease-out),
+		transform var(--tern-duration) var(--tern-ease-out);
+}
+.tern-float[data-side='top'] {
+	--tern-float-shift: translateY(4px);
+	--tern-float-oy: bottom;
+}
+.tern-float[data-side='left'] {
+	--tern-float-shift: translateX(4px);
+	--tern-float-ox: right;
+}
+.tern-float[data-side='right'] {
+	--tern-float-shift: translateX(-4px);
+	--tern-float-ox: left;
+}
+.tern-float:not([data-side='left'], [data-side='right'])[data-align='center'] {
+	--tern-float-ox: center;
+}
+.tern-float:not([data-side='left'], [data-side='right'])[data-align='end'] {
+	--tern-float-ox: right;
+}
+.tern-float:is([data-side='left'], [data-side='right'])[data-align='center'] {
+	--tern-float-oy: center;
+}
+.tern-float:is([data-side='left'], [data-side='right'])[data-align='end'] {
+	--tern-float-oy: bottom;
+}
+@starting-style {
+	.tern-float {
+		opacity: 0;
+		transform: var(--tern-float-shift) scale(0.96);
+	}
+}
+.tern-float[data-closing] {
+	opacity: 0;
+	transform: var(--tern-float-shift) scale(0.96);
+	pointer-events: none;
+	transition-duration: var(--tern-duration-exit);
+	transition-timing-function: var(--tern-ease-in);
+}
+@media (display-mode: native) {
+	.tern-float {
+		transition: none;
 	}
 }
 

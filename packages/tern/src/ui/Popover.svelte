@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { float, focusables, type Align, type Side } from './floating.js';
+	import { float, floatOut, focusables, type Align, type Side } from './floating.js';
 
 	export type PopoverTrigger = {
 		id: string;
@@ -76,7 +76,8 @@
 	<div
 		bind:this={panel}
 		{id}
-		class="tern-popover {klass}"
+		class="tern-popover tern-float {klass}"
+		out:floatOut
 		role="dialog"
 		aria-labelledby={title ? `${id}-title` : undefined}
 		aria-label={title ? undefined : label}
@@ -110,22 +111,10 @@
 		box-shadow: var(--tern-shadow-lg);
 		font-size: 0.875rem;
 		outline: none;
-		animation: tern-pop-in var(--tern-duration) ease-out;
 	}
 	.title {
 		margin: 0 0 0.5rem;
 		font-size: 0.9375rem;
 		font-weight: 600;
-	}
-	@keyframes tern-pop-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tern-popover {
-			animation: none;
-		}
 	}
 </style>

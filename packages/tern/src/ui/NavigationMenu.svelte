@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { page } from '../runtime/state.svelte.js';
-	import { float } from './floating.js';
+	import { float, floatOut } from './floating.js';
 
 	type Link = { label: string; href: string; description?: string };
 	type Entry = { label: string; href?: string; items?: Link[] };
@@ -72,7 +72,8 @@
 					{#if open === i}
 						<div
 							bind:this={panel}
-							class="panel"
+							class="panel tern-float"
+							out:floatOut
 							id="tern-navmenu-{uid}-{i}"
 							popover="manual"
 							role="none"
@@ -161,7 +162,6 @@
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		box-shadow: var(--tern-shadow-lg);
-		animation: tern-nav-in var(--tern-duration) ease-out;
 	}
 	.links {
 		display: grid;
@@ -195,16 +195,5 @@
 		font-size: 0.8125rem;
 		color: var(--tern-muted);
 		line-height: 1.4;
-	}
-	@keyframes tern-nav-in {
-		from {
-			opacity: 0;
-			transform: translateY(-4px);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.panel {
-			animation: none;
-		}
 	}
 </style>

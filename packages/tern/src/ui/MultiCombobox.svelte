@@ -5,6 +5,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
 	import { dropdown } from './floating.js';
+	import { presence } from './presence.svelte.js';
 	import { debounced, filterOptions, grouped, step, type Option } from './options.js';
 	import Avatar from './Avatar.svelte';
 	import Spinner from './Spinner.svelte';
@@ -77,6 +78,8 @@
 	let chips = $state<HTMLUListElement>();
 	let popped = $state(false);
 	const open = $derived(inline ? !off : popped);
+	// The popped list stays shown for its exit after it closes.
+	const present = presence(() => open, () => (inline ? undefined : list));
 	let query = $state('');
 	let active = $state<string | null>(null);
 	let searching = $state(false);
@@ -255,7 +258,7 @@
 	}
 
 	$effect(() => {
-		if (inline || !popped || !list || !box) return;
+		if (inline || !present.shown || !list || !box) return;
 		return dropdown(list, box, hide);
 	});
 </script>
@@ -320,8 +323,8 @@
 			{#each value as v (v)}<input type="hidden" {name} value={v} />{/each}
 		{/if}
 	</div>
-	<div bind:this={list} id="{id}-list" class="list" role="listbox" aria-label={label} aria-labelledby={field?.labelId} aria-multiselectable="true" popover={inline ? undefined : 'manual'} class:open>
-		{#if open}
+	<div bind:this={list} id="{id}-list" class="list" role="listbox" aria-label={label} aria-labelledby={field?.labelId} aria-multiselectable="true" popover={inline ? undefined : 'manual'} class:tern-float={!inline} class:open={present.shown}>
+		{#if present.shown}
 			{#if full}
 				<div class="empty" role="status">{tb('tern.ui.multiCombobox.max', { max })}</div>
 			{:else}

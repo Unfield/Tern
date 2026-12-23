@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Menu`: `chevron={false}` for a trigger without the chevron, `header` for content above the items, and `bind:open`.
 - `MenuItem`: `target` for links (`_blank` gets `rel="noopener noreferrer"`), `current` for the page or app the user is on (`aria-current="page"` and a check), and `detail` for short text at the end. A `row` with an `icon` shows its label at the start, as a setting.
 - `Avatar`: `decorative`, for an avatar inside something that already names the person: no alt text, and initials that screen readers and voice control don't read.
+- `tern-float` and `floatOut`: the motion of Tern's floating surfaces for your own, with `--tern-duration-exit`, `--tern-ease-out` and `--tern-ease-in`.
 - examples/ui: an app shell page (`/shell`) with the AppBar, a Sidebar under it and context menus on table rows and list items, with Playwright tests.
 
 ### Changed
@@ -36,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Only one `Menu` or `ContextMenu` is open at a time: opening one closes the other, also when it opens by the keyboard.
 - `ContextMenu` leaves the browser's own menu in text fields, on selected text and on Shift+right-click.
 - Menus with icons on only some items keep the icon column for all of them, so the labels line up.
+- Floating surfaces open and close with one short motion: menus and context menus, `SelectMenu`, `Combobox` and `MultiCombobox` lists, `Popover` (and so `DatePicker` and `TimePicker`), `Tooltip`, `HoverCard`, `NavigationMenu` and `FilterBar`. They fade, scale from 0.96 and slide 4px out of their anchor's side, and close back the same way, a little faster. Before, menus had no exit and most surfaces no motion out at all. Focus return and Escape don't wait for it, and with `prefers-reduced-motion` there is no motion. Tern Native keeps the platform's own.
 
 ### Fixed
 

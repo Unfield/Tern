@@ -557,6 +557,8 @@ On the web the groups are rounded cards with hairline separators that start afte
 
 Popovers, menus, tooltips and hover cards open in the browser's top layer, through the Popover API. A scrolling container or a `z-index` never clips them, and they flip and shift to stay on screen. Choose where they go with `side` (`top`, `bottom`, `left`, `right`) and `align` (`start`, `center`, `end`).
 
+Every floating surface (menus and context menus, `SelectMenu`, `Combobox` and `MultiCombobox` lists, popovers, `DatePicker` and `TimePicker`, tooltips, hover cards, `NavigationMenu` panels and `FilterBar` values) opens out of what it's anchored to: a fade, a scale from 0.96 and a 4px slide from that side, with `transform-origin` toward it. It closes the same way back, a little faster. Closing never waits for the motion: focus returns and Escape is done at once, and the closing surface takes no clicks and is hidden from screen readers right away. The timing comes from `--tern-duration` and `--tern-ease-out` for opening and `--tern-duration-exit` and `--tern-ease-in` for closing. With `prefers-reduced-motion` they appear and go at once. Your own floating element gets the same motion with class `tern-float` and `data-side` set to the side of its anchor it opens on (`bottom` when unset); when an `{#if}` removes it, `out:floatOut` from `@ternkit/tern/ui` plays the exit.
+
 Triggers are your own elements. The component passes the attributes they need through a snippet, so spread them on:
 
 ```svelte
@@ -860,7 +862,7 @@ Every color, radius and shadow is a CSS custom property, so a theme is a few ove
 
 - **Dark mode:** it follows the system. Set `data-theme="dark"` or `"light"` on `<html>` to choose.
 - **Part of a page:** overrides on any element apply to the components inside it.
-- **Motion:** it respects `prefers-reduced-motion`.
+- **Motion:** `--tern-duration` (140ms) and `--tern-ease-out` for things that appear, `--tern-duration-exit` (100ms) and `--tern-ease-in` for things that leave. Under `prefers-reduced-motion` both durations are 0.
 - **Tones:** `--tern-danger`, `--tern-success`, `--tern-warning` and `--tern-info`, each with a `-soft` background. Info is a blue apart from the accent; its text on its soft background has 4.5:1 or more in light and dark.
 - **The full list:** see [theme.css](../packages/tern/src/ui/theme.css).
 
@@ -874,7 +876,7 @@ Where a platform has its own control, the component becomes it (see [Tern UI on 
 |---|---|
 | `AlertDialog` without fields | The system alert (`UIAlertController`, `AlertDialog`). `data-native-role="cancel"` and `"destructive"` (or class `danger`) on its buttons set their roles |
 | `Dialog`, `Sheet`, `Drawer`, `AlertDialog` with a field | A bottom sheet with a grabber, sized to its content; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
-| `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
+| `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | Without the web's open and close motion (`tern-float`): the component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
 | `ContextMenu` | A long press opens the platform's context menu (`UIContextMenuInteraction`, Android's popup menu) with its items as `NativeMenu` writes them: separators and headings start sections, a `row` is a palette, an item with `items` is a submenu with its `nativeIcon`, and a checked item is selected; no shortcuts (see [Gestures](native/gestures.md#submenus)). The long press doesn't click what is under the finger |
 | `Toaster` | Fixed above the tab bar, over the page, as a stack that a tap opens; a swipe toward the edge uses the platform's pan gesture. New toasts are announced by VoiceOver and TalkBack |
 | `SwipeRow` | The platform's swipe actions (with icons and a haptic when a full swipe arms), from the row's `data-native-swipe` markup ([gestures](native/gestures.md)) |

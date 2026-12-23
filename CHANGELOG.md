@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `AppBar`: the shared bar of an app among several, with a menu button for the sidebar, an app switcher, the logo linking home, a `start` slot such as a workspace picker, search (behind a button in a narrow bar), `actions` and an account menu with the user, the app's items, Appearance, Language and Sign out. 56px plus the iPhone's top safe area, sticky on whole pixels, laid out by its own width with container queries, its height in `--tern-appbar-height`, and hidden in Tern Native.
 - `Sidebar`: `belowAppBar` starts it under an `AppBar` without a header or a phone bar of its own, and `bind:open` opens its phone drawer from outside, such as from the AppBar's menu button.
 - `contextMenu(items, { label })`: a context menu as a Svelte attachment, for table rows and list items without a wrapper element, with the same items as a ⋯ `Menu`. In Tern Native it adds `NativeMenu`'s markup inside the element.
+- `contextMenu(items, { links: true })` and `ContextMenu`'s `links`: the app's menu on links inside too, instead of the browser's. By default a link keeps the browser's menu (open in a new tab, copy the link).
+- `AppBar`'s `signOut` takes a function, called by the last item, which is disabled until its promise settles.
 - `Menu`: `chevron={false}` for a trigger without the chevron, `header` for content above the items, and `bind:open`.
 - `MenuItem`: `target` for links (`_blank` gets `rel="noopener noreferrer"`), `current` for the page or app the user is on (`aria-current="page"` and a check), and `detail` for short text at the end. A `row` with an `icon` shows its label at the start, as a setting.
 - `Avatar`: `decorative`, for an avatar inside something that already names the person: no alt text, and initials that screen readers and voice control don't read.
@@ -35,7 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Empty` inside a `Section` has no frame of its own, as the section is one.
 - `KeyValueItem`: a value with badges and a button wraps onto more lines instead of overflowing the list.
 - Only one `Menu` or `ContextMenu` is open at a time: opening one closes the other, also when it opens by the keyboard.
-- `ContextMenu` leaves the browser's own menu in text fields, on selected text and on Shift+right-click.
+- `ContextMenu` leaves the browser's own menu in text fields, on links (open in a new tab, copy the link), on selected text and on Shift+right-click.
 - Menus with icons on only some items keep the icon column for all of them, so the labels line up.
 - Floating surfaces open and close with one short motion: menus and context menus, `SelectMenu`, `Combobox` and `MultiCombobox` lists, `Popover` (and so `DatePicker` and `TimePicker`), `Tooltip`, `HoverCard`, `NavigationMenu` and `FilterBar`. They fade, scale from 0.96 and slide 4px out of their anchor's side, and close back the same way, a little faster. Before, menus had no exit and most surfaces no motion out at all. Focus return and Escape don't wait for it, and with `prefers-reduced-motion` there is no motion. Tern Native keeps the platform's own.
 

@@ -10,14 +10,17 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 
 /**
  * Whether a right-click or long press should get the browser's own menu
- * rather than the app's: in a text field, on selected text (to copy it),
- * and with Shift held, the usual way to ask for the browser's menu.
+ * rather than the app's: in a text field, on a link (to open it in a new
+ * tab or copy it; links: true gives links the app's menu), on selected
+ * text (to copy it), and with Shift held, the usual way to ask for the
+ * browser's menu.
  */
-export function wantsBrowserMenu(e: MouseEvent | PointerEvent): boolean {
+export function wantsBrowserMenu(e: MouseEvent | PointerEvent, links = false): boolean {
 	if (e.shiftKey) return true;
 	const t = e.target as Element | null;
 	if (t?.closest?.(EDITABLE)) return true;
 	const sel = typeof getSelection === 'function' ? getSelection() : null;
+	if (!links && t?.closest?.('a[href]')) return true;
 	return !!sel && !sel.isCollapsed && sel.toString().trim() !== '' && !!t && sel.containsNode(t, true);
 }
 
@@ -26,6 +29,8 @@ let seq = 0;
 export type ContextMenuOptions = {
 	/** Names the menu for screen readers, such as "Actions for invoice.pdf". */
 	label?: string;
+	/** Opens this menu on links inside the element too, instead of the browser's (open in a new tab, copy the link). Fields, selected text and Shift still get the browser's. */
+	links?: boolean;
 };
 
 /**
@@ -77,14 +82,14 @@ export function contextMenu(items: MenuItem[], options: ContextMenuOptions = {})
 		};
 
 		const oncontextmenu = (e: MouseEvent) => {
-			if (wantsBrowserMenu(e)) return cancelPress();
+			if (wantsBrowserMenu(e, options.links)) return cancelPress();
 			e.preventDefault();
 			const by = press?.id ?? null;
 			cancelPress();
 			openAt(e.clientX, e.clientY, by);
 		};
 		const onpointerdown = (e: PointerEvent) => {
-			if (e.pointerType !== 'touch' || wantsBrowserMenu(e)) return;
+			if (e.pointerType !== 'touch' || wantsBrowserMenu(e, options.links)) return;
 			cancelPress();
 			const { clientX: x, clientY: y, pointerId: pid } = e;
 			press = { x, y, id: pid, timer: setTimeout(() => ((press = null), openAt(x, y, pid)), LONG_PRESS) };

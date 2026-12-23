@@ -12,9 +12,11 @@
 		label: string;
 		/** The area that has the menu. Right-click, a long press, Shift+F10 or the menu key opens it. */
 		children: Snippet;
+		/** Opens this menu on links inside the area too, instead of the browser's (open in a new tab, copy the link). Fields, selected text and Shift still get the browser's. */
+		links?: boolean;
 		class?: string;
 	};
-	let { items, label, children, class: klass = '' }: Props = $props();
+	let { items, label, children, links = false, class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
 	let at = $state<{ x: number; y: number } | null>(null);
@@ -68,8 +70,8 @@
 	// menu, and a pointer listener there would make the area draggable.
 	const web = {
 		oncontextmenu: (e: MouseEvent) => {
-			// Text fields, selected text and Shift keep the browser's menu.
-			if (wantsBrowserMenu(e)) return cancelPress();
+			// Text fields, links, selected text and Shift keep the browser's menu.
+			if (wantsBrowserMenu(e, links)) return cancelPress();
 			e.preventDefault();
 			// Android fires contextmenu on a long press, before the timer below.
 			const by = press?.id ?? null;
@@ -78,7 +80,7 @@
 		},
 		onpointerdown: (e: PointerEvent) => {
 			// iOS doesn't fire contextmenu on a long press.
-			if (e.pointerType !== 'touch' || wantsBrowserMenu(e)) return;
+			if (e.pointerType !== 'touch' || wantsBrowserMenu(e, links)) return;
 			cancelPress();
 			const { clientX: x, clientY: y, pointerId: id } = e;
 			press = {

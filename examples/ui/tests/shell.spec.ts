@@ -130,7 +130,7 @@ test('a context menu on a table row: the same items as its ⋯ button, without a
 	expect(Math.abs(a!.x - b!.x)).toBeLessThan(1);
 });
 
-test('a context menu on a list item, and its exceptions: text fields, selected text and Shift', async ({ page }) => {
+test('a context menu on a list item, and its exceptions: text fields, links, selected text and Shift', async ({ page }) => {
 	await page.goto('/shell');
 	const li = page.locator('.recent li').first();
 	await li.click({ button: 'right' });
@@ -148,9 +148,51 @@ test('a context menu on a list item, and its exceptions: text fields, selected t
 	await page.keyboard.press('Escape');
 	expect(await prevented(li, { shiftKey: true })).toBe(false);
 	expect(await prevented(page.locator('[data-testid=projects] tbody tr').first().getByRole('textbox'))).toBe(false);
+	// A link keeps the browser's menu: open in a new tab, copy the link.
+	expect(await prevented(li.getByRole('link'))).toBe(false);
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await li.getByRole('link').click({ button: 'right' });
+	await expect(page.getByRole('menu')).toHaveCount(0);
 	await li.evaluate((el) => getSelection()!.selectAllChildren(el));
 	expect(await prevented(li)).toBe(false);
 	await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('links: true opens the app\'s menu on a link in a row; fields and Shift keep the browser\'s', async ({ page }) => {
+	await page.goto('/shell');
+	const row = page.locator('[data-testid=projects] tbody tr').first();
+	await row.getByRole('link').click({ button: 'right' });
+	await expect(page.getByRole('menu', { name: /^Actions for / })).toBeVisible();
+	await page.keyboard.press('Escape');
+	const prevented = async (target: ReturnType<Page['locator']>, init: MouseEventInit = {}) =>
+		target.evaluate((el, init) => {
+			const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, ...init });
+			el.dispatchEvent(e);
+			return e.defaultPrevented;
+		}, init);
+	expect(await prevented(row.getByRole('link'), { shiftKey: true })).toBe(false);
+	expect(await prevented(row.getByRole('textbox'))).toBe(false);
+
+	// ContextMenu takes the same prop.
+	await page.goto('/overlays');
+	await page.getByTestId('context-link').click({ button: 'right' });
+	await expect(page.getByRole('menu', { name: 'Link actions' })).toBeVisible();
+});
+
+test('a sign-out function: its item is disabled while it runs, and a failure leaves the rest alone', async ({ page }) => {
+	await page.goto('/shell');
+	const account = bar(page).getByRole('button', { name: 'Account: Ada Lovelace' });
+	await account.click();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
+	await account.click();
+	await expect(page.getByRole('menuitem', { name: 'Sign out' })).toHaveAttribute('aria-disabled', 'true');
+	await expect(page.getByTestId('last')).toHaveText('Sign-out failed');
+	await expect(page.getByRole('menuitem', { name: 'Sign out' })).not.toHaveAttribute('aria-disabled', 'true');
+	// The menu stayed as it was: open, the user still there.
+	await expect(page.getByRole('menu', { name: 'Account: Ada Lovelace' })).toBeVisible();
+	await page.getByRole('menuitem', { name: 'Sign out' }).click();
+	await expect(page.getByTestId('last')).toHaveText('Signed out');
+	await expect(page.locator('form[action]')).toHaveCount(0);
 });
 
 test('on a phone the menu button opens the sidebar as a drawer, bound from outside', async ({ page }) => {

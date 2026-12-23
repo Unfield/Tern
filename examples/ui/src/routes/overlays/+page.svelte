@@ -127,6 +127,10 @@
 	>
 		<button type="button" class="context" data-testid="context-area">Right-click, long-press or press Shift+F10 here</button>
 	</ContextMenu>
+	<!-- links: the app's menu on the link, not the browser's. -->
+	<ContextMenu label="Link actions" links items={[{ label: 'Open in a new tab', href: '/overlays', target: '_blank' }, { label: 'Copy link', onselect: () => (last = 'Copy link') }]}>
+		<a href="/overlays" data-testid="context-link">Release notes</a>
+	</ContextMenu>
 	<p data-testid="last">Last chosen: {last || 'nothing yet'} · wrap {wrap ? 'on' : 'off'} · zoom {zoom}%</p>
 </section>
 

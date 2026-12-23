@@ -22,6 +22,20 @@
 	let collapsed = $state(false);
 	let workspace = $state('Acme GmbH');
 	let last = $state('');
+	// Sign out as a function: the first try fails, as a lost connection would, the next one works.
+	let signOuts = 0;
+	const signOut = () =>
+		new Promise<void>((resolve, reject) =>
+			setTimeout(() => {
+				if (signOuts++ === 0) {
+					last = 'Sign-out failed';
+					reject(new Error('offline'));
+				} else {
+					last = 'Signed out';
+					resolve();
+				}
+			}, 600)
+		);
 
 	function setTheme(v: AppBarTheme) {
 		theme = v;
@@ -67,7 +81,7 @@
 		{ label: 'Account settings', icon: pencil, href: '/shell#account' },
 		{ label: 'Help and support', icon: open, href: 'https://example.com/help', target: '_blank' }
 	]}
-	signOut="/shell"
+	{signOut}
 	theme={{ value: theme, onchange: setTheme }}
 	locale={{ value: locale, options: [{ value: 'en', label: 'English' }, { value: 'de', label: 'Deutsch' }], onchange: (v) => (locale = v) }}
 	menu
@@ -97,8 +111,8 @@
 					<thead><tr><th scope="col">Name</th><th scope="col">Branch</th><th scope="col">Status</th><th scope="col">Note</th><th scope="col"><span class="tern-sr-only">Actions</span></th></tr></thead>
 					<tbody>
 						{#each projects as p (p.name)}
-							<tr {@attach contextMenu(actionsFor(p.name), { label: `Actions for ${p.name}` })}>
-								<td class="name">{p.name}</td>
+							<tr {@attach contextMenu(actionsFor(p.name), { label: `Actions for ${p.name}`, links: true })}>
+								<td class="name"><a href="/shell#{p.name}">{p.name}</a></td>
 								<td>{p.branch}</td>
 								<td><Badge tone={p.status === 'Ready' ? 'success' : p.status === 'Failed' ? 'danger' : 'warning'}>{p.status}</Badge></td>
 								<td><Input size="sm" aria-label="Note for {p.name}" placeholder="Add a note" /></td>
@@ -111,7 +125,7 @@
 			<Section title="Recent">
 				<ul class="recent">
 					{#each projects as p (p.name)}
-						<li tabindex="-1" {@attach contextMenu(actionsFor(p.name), { label: `Actions for ${p.name}` })}>{p.name} deployed from {p.branch}</li>
+						<li tabindex="-1" {@attach contextMenu(actionsFor(p.name), { label: `Actions for ${p.name}` })}><a href="/shell#{p.name}">{p.name}</a> deployed from {p.branch}</li>
 					{/each}
 				</ul>
 				<p role="status" data-testid="last">{last}</p>

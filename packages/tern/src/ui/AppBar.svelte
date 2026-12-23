@@ -41,8 +41,8 @@
 		user?: { name?: string | null; email: string; image?: string | null } | null;
 		/** The app's items in the account menu, such as Account settings and Help; Appearance, Language and Sign out follow them. */
 		account?: MenuItem[];
-		/** Where Sign out posts, as the account menu's last item; false leaves it out. Only with a user. */
-		signOut?: string | false;
+		/** Sign out, the account menu's last item (only with a user): a URL it posts to, or a function it calls, whose item is disabled while its promise is pending (show your own error if it rejects); false leaves it out. */
+		signOut?: string | false | (() => void | Promise<void>);
 		/** Appearance in the account menu: light, dark or system. Left out without it. */
 		theme?: { value: AppBarTheme; onchange: (value: AppBarTheme) => void };
 		/** Language in the account menu, a submenu of the options. Left out without it. */
@@ -77,6 +77,19 @@
 	let searching = $state(false);
 	let searchEl = $state<HTMLDivElement>();
 	let signOutForm = $state<HTMLFormElement>();
+	// A sign-out function's promise is pending: the item is disabled meanwhile.
+	let signingOut = $state(false);
+	async function runSignOut(fn: () => void | Promise<void>) {
+		if (signingOut) return;
+		signingOut = true;
+		try {
+			await fn();
+		} catch {
+			// The app shows its own error; the bar does nothing more.
+		} finally {
+			signingOut = false;
+		}
+	}
 
 	const appItems = $derived<MenuItem[]>(apps.map((a) => ({ label: a.label, href: a.href, icon: a.icon, current: a.id === current })));
 
@@ -108,7 +121,13 @@
 		}
 		if (user && signOut !== false) {
 			if (out.length) out.push({ separator: true });
-			out.push({ label: tb('tern.ui.appBar.signOut'), icon: exit, onselect: () => signOutForm?.requestSubmit() });
+			const so = signOut;
+			out.push({
+				label: tb('tern.ui.appBar.signOut'),
+				icon: exit,
+				disabled: signingOut,
+				onselect: () => (typeof so === 'function' ? void runSignOut(so) : signOutForm?.requestSubmit())
+			});
 		}
 		return out;
 	});
@@ -199,7 +218,7 @@
 			{/if}
 		</div>
 	</div>
-	{#if user && signOut !== false}<form method="POST" action={signOut} bind:this={signOutForm} hidden></form>{/if}
+	{#if user && typeof signOut === 'string'}<form method="POST" action={signOut} bind:this={signOutForm} hidden></form>{/if}
 </header>
 
 <style>

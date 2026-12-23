@@ -112,6 +112,9 @@
 	function aim() {
 		if (!scroller || !target) return;
 		const t = target;
+		// A jump up the list leaves the end, as the reader's own scrolling does: rows that load or grow after it
+		// keep the row in its place rather than following the end.
+		if (t.kind !== 'end') stuck = false;
 		place(t.kind === 'end' ? scroller.scrollHeight : scrollFor(heights, t.i, t.align, scroller.scrollTop, scroller.clientHeight));
 		// Corrections stop once the rows on the way have stopped changing.
 		clearTimeout(settle);
@@ -125,6 +128,10 @@
 	let armEnd = true;
 	let busyStart = false;
 	let busyEnd = false;
+	// The rows at an end: two, as the first row can stay while the rows after it change, such as a chat's day
+	// separator when earlier messages of that day load, or another conversation of the same day opens.
+	const edgeOf = (k: unknown[], which: 'start' | 'end') => (which === 'start' ? k.slice(0, 2) : k.slice(-2));
+	const moved = (a: unknown[], b: unknown[]) => a.length !== b.length || a.some((x, i) => x !== b[i]);
 	function reach(which: 'start' | 'end', fn: () => unknown) {
 		if (which === 'start') armStart = false;
 		else armEnd = false;
@@ -132,7 +139,7 @@
 		// the reader to leave and come back. A loader that resolves at once
 		// with nothing new would otherwise be called again in a loop of
 		// microtasks that leaves the page no time for anything else.
-		const edge = which === 'start' ? keys[0] : keys[keys.length - 1];
+		const edge = edgeOf(keys, which);
 		const r = fn();
 		if (r && typeof (r as Promise<unknown>).then === 'function') {
 			if (which === 'start') busyStart = true;
@@ -140,10 +147,10 @@
 			const done = () => {
 				if (which === 'start') {
 					busyStart = false;
-					if (keys[0] !== edge) armStart = true;
+					if (moved(edgeOf(keys, 'start'), edge)) armStart = true;
 				} else {
 					busyEnd = false;
-					if (keys[keys.length - 1] !== edge) armEnd = true;
+					if (moved(edgeOf(keys, 'end'), edge)) armEnd = true;
 				}
 				tick().then(() => measure());
 			};
@@ -186,6 +193,7 @@
 	/** Scrolls to the first row. */
 	export function scrollToStart() {
 		target = null;
+		stuck = false;
 		place(0);
 	}
 
@@ -309,9 +317,15 @@
 		void rowHeight;
 		void estimate;
 		untrack(() => {
-			const firstChanged = keys[0] !== next[0];
-			const lastChanged = keys[keys.length - 1] !== next[next.length - 1];
-			const before = scroller && keys.length ? anchorAt(heights, keys, scroller.scrollTop) : null;
+			const firstChanged = moved(edgeOf(keys, 'start'), edgeOf(next, 'start'));
+			const lastChanged = moved(edgeOf(keys, 'end'), edgeOf(next, 'end'));
+			let before = scroller && keys.length ? anchorAt(heights, keys, scroller.scrollTop) : null;
+			// The reader is on the first row, which stays first while rows come in right after it, such as a
+			// chat's day separator when earlier messages of that day load: keep the row that followed it in its
+			// place instead, or the reader would be taken to the new rows.
+			if (scroller && before && keys.length > 1 && before.key === keys[0] && next[0] === keys[0] && next.indexOf(keys[1]) > 1) {
+				before = { key: keys[1], delta: scroller.scrollTop - heights.offset(1) };
+			}
 			const wasEnd = stuck;
 			rebuild(next);
 			if (firstChanged && !busyStart) armStart = true;

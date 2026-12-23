@@ -1,17 +1,18 @@
 # A screen pushed from one with a search field in its navigation bar
 # starts under its own small bar: a composer at the bottom of the room
 # ends at the viewport's bottom, fixed or at the end of a 100dvh column.
+# (Send shows only once the field has text, so the emoji button is read.)
 # The composer's buttons are read in English on an English phone.
 tab:4
 tap:Chats
 expect:Grace Hopper
 tap:Deploys
 expect:Retry
-bottom:Send
+bottom:Add emoji
 # The paperclip, an opacity: 0 file input, is still read.
 expect:Attach files
 back
 expect:Grace Hopper
 tap:Grace Hopper
 expect:Retry
-bottom:Send
+bottom:Add emoji

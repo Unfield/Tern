@@ -711,5 +711,9 @@
 	"tern.validate.pattern": "{field} hat nicht das erwartete Format.",
 	"tern.validate.required": "{field} ist ein Pflichtfeld.",
 	"tern.validate.same": "{field} muss mit {otherLower} übereinstimmen.",
-	"tern.validate.url": "{field} muss eine Webadresse sein, die mit http:// oder https:// beginnt."
+	"tern.validate.url": "{field} muss eine Webadresse sein, die mit http:// oder https:// beginnt.",
+	"tern.ui.chat.delivered": "Zugestellt",
+	"tern.ui.chat.read": "Gelesen",
+	"tern.ui.composer.attachMenu": "Anhängen",
+	"tern.ui.composer.attachFile": "Foto oder Datei…"
 }

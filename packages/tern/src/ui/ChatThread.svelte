@@ -12,7 +12,7 @@
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
 	import VirtualList from './VirtualList.svelte';
-	import { chatItems, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend, type ChatTimes } from './chat.js';
+	import { chatItems, lastOwn, manyAuthors, mediaKind, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend, type ChatTimes } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
 	import { formatTime } from './clock.js';
 	import { format } from './dates.js';
@@ -54,6 +54,24 @@
 		 * screens narrower than 40rem, true always, false never. Place it at the screen's edges yourself.
 		 */
 		flush?: boolean | 'phone';
+		/**
+		 * The look of a phone's chat app: images as their own bubbles, reactions on the bubble's edge, a sharper
+		 * corner on the last bubble of a group, a round button that floats over the thread for the latest messages,
+		 * and the composer's send button inside its field. 'auto' (default): in Tern Native and on touch screens
+		 * (pointer: coarse). 'phone': everywhere, such as on a desktop too. 'desktop': never.
+		 */
+		look?: 'auto' | 'phone' | 'desktop';
+		/**
+		 * The names over others' messages, at the start of each group. 'auto' (default): when more than one other
+		 * person wrote, as in a group; a conversation with one other person shows none. 'always' or 'never'.
+		 * Screen readers hear each message's author either way.
+		 */
+		authors?: 'auto' | 'always' | 'never';
+		/**
+		 * Where my messages show delivered and read (their status). 'last' (default): under my last message only,
+		 * as a phone's chat app does. 'every': under each of mine. 'never'.
+		 */
+		status?: 'last' | 'every' | 'never';
 		locale?: string;
 		/** A 12-hour clock for the times; the locale's by default. */
 		hour12?: boolean;
@@ -112,6 +130,8 @@
 		onattach?: (files: File[]) => unknown;
 		/** File types the attach button offers. */
 		accept?: string;
+		/** The composer's attach menu, such as a poll or a location: see Composer. */
+		attachOptions?: MenuItem[];
 		/** What Enter does in the composer. */
 		enter?: EnterMode;
 		/** The composer's text; bind it to keep a draft or to set it. */
@@ -133,6 +153,9 @@
 		gap = 5,
 		times = 'pause',
 		flush = 'phone',
+		look = 'auto',
+		authors = 'auto',
+		status: receipts = 'last',
 		locale,
 		hour12,
 		reads,
@@ -159,6 +182,7 @@
 		triggers,
 		onattach,
 		accept,
+		attachOptions,
 		enter,
 		draft = $bindable(''),
 		oninput,
@@ -182,6 +206,111 @@
 	let heard = $state<{ key: string; text: string }[]>([]);
 
 	const older = $derived(hasOlder ?? !!onloadolder);
+
+	// The phone look (see look): in the app and on touch screens with 'auto'.
+	let coarse = $state(false);
+	$effect(() => {
+		if (typeof matchMedia !== 'function') return;
+		const q = matchMedia('(pointer: coarse)');
+		coarse = q.matches;
+		const on = () => (coarse = q.matches);
+		q.addEventListener?.('change', on);
+		return () => q.removeEventListener?.('change', on);
+	});
+	const phone = $derived(look === 'phone' || (look === 'auto' && (native || coarse)));
+	const showNames = $derived(authors === 'always' || (authors === 'auto' && manyAuthors(messages, me)));
+	const lastMine = $derived(receipts === 'last' ? lastOwn(messages, me)?.id : undefined);
+	/** Delivered or Read under my message, where status shows it. */
+	const receiptOf = (m: ChatMessage) => {
+		if (receipts === 'never' || !mine(m) || m.deleted || (receipts === 'last' && m.id !== lastMine)) return '';
+		return m.status === 'read' ? tb('tern.ui.chat.read') : m.status === 'delivered' ? tb('tern.ui.chat.delivered') : '';
+	};
+
+	// Messages whose snippet draws only an image or a video, or one at the top: told from the bubble's elements.
+	let found = $state<Record<string, 'only' | 'top' | undefined>>({});
+	const notContent = (e: Element) => {
+		const c = e.classList;
+		return !!c && (c.contains('tern-sr-only') || c.contains('edited') || c.contains('stamp'));
+	};
+	function detectMedia(el: HTMLElement, m: ChatMessage | null) {
+		const run = () => {
+			if (!m) return;
+			let r: ReturnType<typeof mediaKind> = null;
+			try {
+				r = mediaKind(el, notContent);
+			} catch {
+				r = null;
+			}
+			if (r?.kind === 'top') {
+				// The bubble's child that holds the image goes to the bubble's edges.
+				let top: Element = r.lead;
+				while (top.parentElement && top.parentElement !== el) top = top.parentElement;
+				if (!top.hasAttribute('data-tern-lead')) top.setAttribute('data-tern-lead', '');
+			}
+			const k = String(m.id);
+			if (found[k] !== r?.kind) found[k] = r?.kind;
+		};
+		run();
+		// A snippet that draws its image later, such as after loading it.
+		const mo = typeof MutationObserver === 'function' ? new MutationObserver(run) : undefined;
+		mo?.observe(el, { childList: true, subtree: true });
+		return {
+			update(next: ChatMessage | null) {
+				m = next;
+				run();
+			},
+			destroy() {
+				mo?.disconnect();
+			}
+		};
+	}
+	const mediaOf = (m: ChatMessage): 'only' | 'top' | null => {
+		if (m.deleted || m.media === false) return null;
+		if (m.media === true) return 'only';
+		if (m.media === 'top') return 'top';
+		return messageSnippet ? (found[String(m.id)] ?? null) : null;
+	};
+
+	// Loading at the ends. The indicator shows once a load takes a moment, and goes when the load settles, when
+	// there is nothing more to load, or when the thread shows another conversation: a load of the one before that
+	// never settles (an app that drops it on leaving the room) doesn't hold the new one's indicator or its loads.
+	let epoch = 0;
+	const cuts = new Set<() => void>();
+	async function loadEnd(which: 'older' | 'newer', fn: () => unknown) {
+		const at = epoch;
+		const show = (v: boolean) => {
+			if (at !== epoch) return;
+			if (which === 'older') loadingOlder = v;
+			else loadingNewer = v;
+		};
+		const timer = setTimeout(() => show(true), 150);
+		let cut = () => {};
+		const stop = new Promise<void>((r) => (cut = r));
+		cuts.add(cut);
+		try {
+			await Promise.race([fn(), stop]);
+		} finally {
+			clearTimeout(timer);
+			cuts.delete(cut);
+			show(false);
+		}
+	}
+	let ends: [string, string] | null = null;
+	$effect(() => {
+		const f = messages[0];
+		const l = messages[messages.length - 1];
+		const next: [string, string] | null = f && l ? [String(f.id), String(l.id)] : null;
+		untrack(() => {
+			// Emptied, or neither end of what was shown is still there: another conversation.
+			if (ends && (!next || (!byKey.has(ends[0]) && !byKey.has(ends[1])))) {
+				epoch++;
+				loadingOlder = loadingNewer = false;
+				for (const c of cuts) c();
+				cuts.clear();
+			}
+			ends = next;
+		});
+	});
 	// The message whose time a tap showed (touch screens).
 	let tapped = $state<ChatID | null>(null);
 	let pointer = '';
@@ -507,7 +636,7 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 {/snippet}
 
-<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'}>
+<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'} class:phone={look === 'phone'} class:look-auto={look === 'auto'}>
 	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -567,28 +696,12 @@
 			follow={!hasNewer}
 			overscan={6}
 			class="tern-chat-list"
-			onreachstart={older && onloadolder && !jumping
-				? async () => {
-						loadingOlder = true;
-						try {
-							await onloadolder();
-						} finally {
-							loadingOlder = false;
-						}
-					}
-				: undefined}
-			onreachend={hasNewer && onloadnewer && !jumping
-				? async () => {
-						loadingNewer = true;
-						try {
-							await onloadnewer();
-						} finally {
-							loadingNewer = false;
-						}
-					}
-				: undefined}
+			onreachstart={older && onloadolder && !jumping ? () => loadEnd('older', onloadolder) : undefined}
+			onreachend={hasNewer && onloadnewer && !jumping ? () => loadEnd('newer', onloadnewer) : undefined}
 		>
 			{#snippet row(it, i)}
+				<!-- A spinner above the first row while earlier messages load, as part of the thread: it covers no day or message. -->
+				{#if i === 0 && loadingOlder && older}<div class="loading top" role="status" aria-label={tb('tern.ui.chat.loadingOlder')}><span class="ring" aria-hidden="true"></span></div>{/if}
 				{#if it.kind === 'day'}
 					<div class="item day" class:top={i === 0}><span>{dayText(it.day)}</span></div>
 				{:else}
@@ -596,9 +709,12 @@
 					{@const q = quoteOf(m, byId)}
 					{@const seen = readers.get(m.id)}
 					{@const showTime = timed(it)}
+					{@const kind = mediaOf(m)}
+					{@const receipt = receiptOf(m)}
 					<div
 						class="item message"
 						class:own={it.own}
+						class:tail={it.last && kind !== 'only'}
 						class:first={it.first}
 						class:last={it.last}
 						class:timed={showTime}
@@ -606,33 +722,17 @@
 						class:flash={flash === m.id}
 						data-tern-chat={String(m.id)}
 					>
-						{#if !it.own}
-							{#if authorCard && it.last}
-								<span class="avatar">
-									<HoverCard interactive label={m.author.name} align="start">
-										{#snippet trigger(props)}
-											<!-- The name, a button, opens the card for the keyboard; the avatar is for the pointer. -->
-											<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-											<span class="face" aria-hidden="true" data-tern-author={String(m.author.id)} {...props} aria-describedby={undefined} aria-haspopup={undefined} aria-expanded={undefined}><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
-										{/snippet}
-										{@render authorCard(m.author, m)}
-									</HoverCard>
-								</span>
-							{:else}
-								<span class="avatar" aria-hidden="true">
-									{#if it.last}<Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" />{/if}
-								</span>
-							{/if}
-						{/if}
+						<!-- Room for the avatar, which sits at the bottom edge of the group's last bubble. -->
+						{#if !it.own}<span class="gutter" aria-hidden="true"></span>{/if}
 						<div class="stack" id="{uid}-m-{m.id}" tabindex="-1">
-							{#if it.first && !it.own && authorCard}
+							{#if it.first && !it.own && authorCard && authors !== 'never'}
 								<HoverCard interactive label={m.author.name} align="start">
 									{#snippet trigger(props)}
 										<button type="button" class="author author-button" data-tern-author={String(m.author.id)} {...props}>{m.author.name}</button>
 									{/snippet}
 									{@render authorCard(m.author, m)}
 								</HoverCard>
-							{:else if it.first && !it.own}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
+							{:else if it.first && !it.own && showNames}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
 							{#if q && !m.deleted}
 								{@const ownQuote = !!q.author && me !== undefined && q.author.id === me}
 								{@const who = q.author ? (ownQuote ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
@@ -643,10 +743,30 @@
 								</button>
 							{/if}
 							<div class="line">
-								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted}>
-									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited">({tb('tern.ui.chat.edited')})</span>{/if}
+								{#if !it.own && it.last}
+									{#if authorCard}
+										<span class="avatar">
+											<HoverCard interactive label={m.author.name} align="start">
+												{#snippet trigger(props)}
+													<!-- The name, a button, opens the card for the keyboard; the avatar is for the pointer. -->
+													<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+													<span class="face" aria-hidden="true" data-tern-author={String(m.author.id)} {...props} aria-describedby={undefined} aria-haspopup={undefined} aria-expanded={undefined}><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
+												{/snippet}
+												{@render authorCard(m.author, m)}
+											</HoverCard>
+										</span>
+									{:else}
+										<span class="avatar" aria-hidden="true"><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
+									{/if}
+								{/if}
+								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted} class:media={kind === 'only'} class:media-top={kind === 'top'} use:detectMedia={messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null}>
+									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited" class:tern-sr-only={kind === 'only'}>({tb('tern.ui.chat.edited')})</span>{/if}
+									{#if kind === 'only'}
+										<!-- An image's time is on it, over a scrim, as a phone's chat app shows it. -->
+										<span class="stamp" aria-hidden="true">{#if m.edited}{tb('tern.ui.chat.edited')} · {/if}{timeOf(m)}</span>
+									{/if}
 								</div>
-								{#if !showTime}
+								{#if !showTime && kind !== 'only'}
 									<!-- Its time, beside the bubble while a pointer hovers it. -->
 									<span class="when" aria-hidden="true">{timeOf(m)}</span>
 								{/if}
@@ -732,12 +852,13 @@
 									{/if}
 								</div>
 							{/if}
-							{#if showTime}
+							{#if showTime && (kind !== 'only' || m.status === 'sending' || m.status === 'failed')}
 								<span class="meta" aria-hidden={m.status === 'sending' || m.status === 'failed' ? undefined : 'true'}>
 									<time datetime={new Date(toTime(m.at)).toISOString()}>{timeOf(m)}</time>
 									{#if m.status === 'sending'}· {tb('tern.ui.chat.sending')}{:else if m.status === 'failed'}<span class="error">· {tb('tern.ui.chat.failed')}</span>{/if}
 								</span>
 							{/if}
+							{#if receipt}<span class="receipt">{receipt}</span>{/if}
 							{#if seen?.length}
 								<span class="reads">
 									<span class="faces" aria-hidden="true">
@@ -750,18 +871,25 @@
 						</div>
 					</div>
 				{/if}
+				{#if i === items.length - 1 && loadingNewer && hasNewer}<div class="loading bottom" role="status" aria-label={tb('tern.ui.chat.loadingNewer')}><span class="ring" aria-hidden="true"></span></div>{/if}
 			{/snippet}
 		</VirtualList>
-		{#if loadingOlder}<div class="loading top" role="status">{tb('tern.ui.chat.loadingOlder')}</div>{/if}
-		{#if loadingNewer}<div class="loading bottom" role="status">{tb('tern.ui.chat.loadingNewer')}</div>{/if}
-		<!-- A strip across the thread's foot, rather than a button floating over the messages: it covers no sender or bubble in the middle, and the list keeps its size, so nothing moves under the pointer when it shows. -->
 		{#if unseen > 0 || hasNewer || !atEnd}
-			<div class="jumpbar">
-				<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
-					<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
-					{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
+			{#if phone}
+				<!-- A round button over the thread's bottom corner, as a phone's chat app has, with the count of new messages. -->
+				<button type="button" class="jump float" aria-label={unseen > 0 ? tb('tern.ui.chat.newMessages', { n: unseen }) : tb('tern.ui.chat.latest')} onclick={latest}>
+					<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+					{#if unseen > 0}<span class="badge" aria-hidden="true">{unseen > 99 ? '99+' : unseen}</span>{/if}
 				</button>
-			</div>
+			{:else}
+				<!-- A strip across the thread's foot, rather than a button floating over the messages: it covers no sender or bubble in the middle, and the list keeps its size, so nothing moves under the pointer when it shows. -->
+				<div class="jumpbar">
+					<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
+						<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+						{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
+					</button>
+				</div>
+			{/if}
 		{/if}
 	</div>
 	<span class="tern-sr-only" id="{uid}-show">{tb('tern.ui.chat.showOriginal')}</span>
@@ -787,6 +915,8 @@
 			{enter}
 			{oninput}
 			{emoji}
+			{look}
+			{attachOptions}
 			class="tern-chat-composer"
 		/>
 	{/if}
@@ -855,10 +985,24 @@
 		height: 28rem;
 		min-height: 0;
 		color: var(--tern-fg);
-		background: var(--tern-surface);
+		background: var(--tern-chat-bg, var(--tern-surface));
 		border: 1px solid var(--tern-border);
 		border-radius: var(--tern-radius);
 		overflow: hidden;
+	}
+	/* The phone look (see look): reactions on the bubble's bottom edge, a
+	   sharper corner where a group ends. Set these on .tern-chat to tune it. */
+	.tern-chat.phone {
+		--tern-chat-reaction-overlap: 0.625rem;
+		--tern-chat-chip-height: 1.625rem;
+		--tern-chat-tail: 0.3125rem;
+	}
+	@media (pointer: coarse) {
+		.tern-chat.look-auto {
+			--tern-chat-reaction-overlap: 0.625rem;
+			--tern-chat-chip-height: 1.625rem;
+			--tern-chat-tail: 0.3125rem;
+		}
 	}
 	.tern-chat.flush {
 		border: 0;
@@ -926,13 +1070,17 @@
 	.message.own {
 		flex-direction: row-reverse;
 	}
-	.avatar {
+	.gutter {
 		flex: none;
 		width: 1.75rem;
-		margin-bottom: 1.25rem;
 	}
-	.message:not(.timed) .avatar {
-		margin-bottom: 0;
+	/* The avatar at the bottom edge of the group's last bubble, in the gutter
+	   before it: not by its reactions, time or readers under it. */
+	.avatar {
+		position: absolute;
+		bottom: 0;
+		inset-inline-end: calc(100% + 0.5rem);
+		display: flex;
 	}
 	.stack {
 		display: flex;
@@ -1015,26 +1163,82 @@
 		font-size: var(--tern-chat-font, 0.875rem);
 		line-height: 1.4;
 		overflow-wrap: anywhere;
-		color: var(--tern-fg);
-		background: var(--tern-surface-2);
-		border-radius: 1rem;
+		color: var(--tern-chat-other-fg, var(--tern-fg));
+		background: var(--tern-chat-other-bg, var(--tern-surface-2));
+		border-radius: var(--tern-chat-radius, 1rem);
 		transition: box-shadow 0.3s;
 	}
+	/* A group's bubbles: the corners where they meet, on the sender's side, are
+	   small; the last one's bottom corner there is the group's tail. */
 	.message:not(.first):not(.own) .bubble {
-		border-top-left-radius: 0.375rem;
+		border-top-left-radius: var(--tern-chat-joined, 0.375rem);
 	}
 	.message:not(.last):not(.own) .bubble {
-		border-bottom-left-radius: 0.375rem;
+		border-bottom-left-radius: var(--tern-chat-joined, 0.375rem);
+	}
+	.message.tail:not(.own) .bubble {
+		border-bottom-left-radius: var(--tern-chat-tail, var(--tern-chat-radius, 1rem));
 	}
 	.own .bubble {
-		color: var(--tern-accent-fg);
-		background: var(--tern-accent);
+		color: var(--tern-chat-own-fg, var(--tern-accent-fg));
+		background: var(--tern-chat-own-bg, var(--tern-accent));
 	}
 	.own:not(.first) .bubble {
-		border-top-right-radius: 0.375rem;
+		border-top-right-radius: var(--tern-chat-joined, 0.375rem);
 	}
 	.own:not(.last) .bubble {
-		border-bottom-right-radius: 0.375rem;
+		border-bottom-right-radius: var(--tern-chat-joined, 0.375rem);
+	}
+	.own.tail .bubble {
+		border-bottom-right-radius: var(--tern-chat-tail, var(--tern-chat-radius, 1rem));
+	}
+	/* Only an image or a video: it is the bubble, with the bubble's corners and
+	   no frame, and its time on it. */
+	.bubble.media {
+		padding: 0;
+		background: transparent;
+		overflow: hidden;
+	}
+	.bubble.media :global(:is(img, video, picture, a)) {
+		display: block;
+	}
+	/* Rounded themselves too: Tern Native doesn't clip a view's children to its rounded corners. */
+	.bubble.media :global(:is(img, video)) {
+		border-radius: var(--tern-chat-radius, 1rem);
+	}
+	.stamp {
+		position: absolute;
+		bottom: 0.375rem;
+		inset-inline-end: 0.5rem;
+		padding: 0.0625rem 0.4375rem;
+		font-size: 0.6875rem;
+		line-height: 1.35;
+		white-space: nowrap;
+		color: #fff;
+		/* At least 4.5:1 for the white text, over a white image too. */
+		background: rgb(0 0 0 / 0.56);
+		border-radius: 999px;
+		pointer-events: none;
+	}
+	/* An image with text under it: at the bubble's top, edge to edge. */
+	.bubble.media-top {
+		overflow: hidden;
+	}
+	.bubble.media-top > :global([data-tern-lead]) {
+		display: block;
+		max-width: none;
+		margin: -0.4375rem -0.75rem 0.375rem;
+	}
+	.bubble.media-top > :global([data-tern-lead]),
+	.bubble.media-top > :global([data-tern-lead] :is(img, video)) {
+		border-top-left-radius: var(--tern-chat-radius, 1rem);
+		border-top-right-radius: var(--tern-chat-radius, 1rem);
+	}
+	/* The text under it wraps at the image's width rather than widening the bubble. */
+	.bubble.media-top > :global(:not([data-tern-lead]):not(.tern-sr-only):not(.edited)) {
+		display: block;
+		width: 0;
+		min-width: 100%;
 	}
 	.flash .bubble {
 		box-shadow: 0 0 0 3px var(--tern-ring);
@@ -1221,12 +1425,17 @@
 		outline-offset: 0;
 	}
 	.reactions {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-wrap: wrap;
 		min-width: 0;
 		max-width: 100%;
 		gap: 0.25rem;
 		padding: 0 0.25rem;
+		/* The phone look: over the bubble's bottom edge, a little in from its outer corner. */
+		margin-top: calc(-1 * var(--tern-chat-reaction-overlap, 0px));
+		padding-inline: calc(0.25rem + var(--tern-chat-reaction-overlap, 0px) / 2);
 	}
 	.own .reactions {
 		justify-content: flex-end;
@@ -1235,16 +1444,18 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25rem;
-		min-height: 1.5rem;
+		min-height: var(--tern-chat-chip-height, 1.5rem);
 		margin: 0;
 		padding: 0 0.5rem;
 		font: inherit;
 		font-size: 0.75rem;
 		line-height: 1;
 		color: var(--tern-fg);
-		background: var(--tern-surface);
+		background: var(--tern-chat-reaction-bg, var(--tern-surface));
 		border: 1px solid var(--tern-border);
 		border-radius: 999px;
+		/* A ring in the thread's colour keeps a chip apart from the bubble it overlaps. */
+		box-shadow: 0 0 0 calc(var(--tern-chat-reaction-overlap, 0px) / 5) var(--tern-chat-bg, var(--tern-surface));
 	}
 	button.chip {
 		cursor: pointer;
@@ -1280,13 +1491,15 @@
 		}
 		.reactions {
 			gap: 0.375rem;
-			padding-block: 0.375rem;
+			/* Room for a finger above and below; none above where the chips overlap the bubble. */
+			padding-top: max(0px, calc(0.375rem - var(--tern-chat-reaction-overlap, 0px)));
+			padding-bottom: 0.375rem;
 		}
 		.chip {
 			position: relative;
-			min-height: 2rem;
-			padding: 0 0.625rem;
-			font-size: 0.875rem;
+			min-height: var(--tern-chat-chip-height, 2rem);
+			padding: 0 0.5rem;
+			font-size: 0.8125rem;
 		}
 		button.chip::before {
 			content: '';
@@ -1347,10 +1560,14 @@
 		white-space: nowrap;
 		border: 0;
 	}
-	.meta {
+	.meta,
+	.receipt {
 		padding: 0 0.5rem;
 		font-size: 0.6875rem;
 		color: var(--tern-muted);
+	}
+	.receipt {
+		font-weight: 550;
 	}
 	.error {
 		color: var(--tern-danger);
@@ -1376,28 +1593,35 @@
 		color: var(--tern-muted);
 		box-shadow: none;
 	}
-	/* Over the messages, whatever layers they make. */
+	/* A small spinner, centred above the first row (or below the last). */
 	.loading {
-		z-index: 3;
-	}
-	.loading {
-		position: absolute;
-		left: 50%;
-		translate: -50% 0;
-		padding: 0.25rem 0.75rem;
-		font-size: 0.75rem;
-		color: var(--tern-muted);
-		background: var(--tern-surface);
-		border: 1px solid var(--tern-border);
-		border-radius: 999px;
-		box-shadow: var(--tern-shadow);
-	}
-	.loading.top {
-		top: 0.5rem;
+		display: flex;
+		justify-content: center;
+		padding: 0.625rem 0 0.25rem;
 	}
 	.loading.bottom {
-		bottom: 0.5rem;
+		padding: 0.25rem 0 0.625rem;
 	}
+	.loading .ring {
+		box-sizing: border-box;
+		width: 1.375rem;
+		height: 1.375rem;
+		border: 2px solid color-mix(in oklch, var(--tern-muted) 25%, transparent);
+		border-top-color: var(--tern-muted);
+		border-radius: 50%;
+		animation: tern-chat-spin 0.8s linear infinite;
+	}
+	@keyframes tern-chat-spin {
+		to {
+			transform: rotate(1turn);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.loading .ring {
+			animation-duration: 2s;
+		}
+	}
+
 	.jumpbar {
 		position: absolute;
 		inset: auto 0 0;
@@ -1426,6 +1650,39 @@
 		color: var(--tern-fg);
 		background: var(--tern-surface);
 		border: 1px solid var(--tern-border);
+	}
+	/* The phone look's button: round, over the thread's bottom end corner. */
+	.jump.float {
+		position: absolute;
+		bottom: 0.75rem;
+		inset-inline-end: 0.75rem;
+		z-index: 3;
+		justify-content: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0;
+		color: var(--tern-fg);
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+		border-radius: 50%;
+		box-shadow: var(--tern-shadow-lg);
+	}
+	.badge {
+		position: absolute;
+		top: -0.375rem;
+		inset-inline-end: -0.25rem;
+		box-sizing: border-box;
+		min-width: 1.25rem;
+		height: 1.25rem;
+		padding: 0 0.3125rem;
+		font-size: 0.6875rem;
+		font-weight: 650;
+		line-height: 1.25rem;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+		color: var(--tern-accent-fg);
+		background: var(--tern-accent);
+		border-radius: 999px;
 	}
 	.jump:focus-visible {
 		outline: 2px solid var(--tern-ring);

@@ -12,8 +12,17 @@ export type ChatMessage = {
 	text: string;
 	/** When it was sent: a Date, a timestamp in milliseconds or an ISO string. */
 	at: Date | number | string;
-	/** sending while it's on its way, failed if it didn't arrive. */
-	status?: 'sending' | 'sent' | 'failed';
+	/**
+	 * sending while it's on its way, failed if it didn't arrive; sent, delivered and read after. My messages'
+	 * delivered and read show under the last of them (see ChatThread's status).
+	 */
+	status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+	/**
+	 * What the message snippet draws: true for only an image or a video, which is then the bubble itself, with
+	 * rounded corners and its time on it; 'top' for an image or a video with text under it, at the bubble's top
+	 * edge. ChatThread tells by itself when a snippet draws nothing but an img, video or picture; false turns that off.
+	 */
+	media?: boolean | 'top';
 	/** The message it answers: its id, or its id with its author and text for when it isn't loaded. */
 	replyTo?: ChatID | ChatQuote;
 	/** Reactions under the message, in the order shown. */
@@ -122,6 +131,71 @@ export function quoteOf(m: ChatMessage, byId: Map<ChatID, ChatMessage>): { id: C
 	if (o) return { id, author: o.author, text: o.text, deleted: o.deleted };
 	return typeof m.replyTo === 'object' && m.replyTo ? { ...m.replyTo } : { id };
 }
+
+/** The last of my messages that isn't deleted, or undefined: where ChatThread shows delivered or read. */
+export function lastOwn(messages: ChatMessage[], me: ChatID | undefined): ChatMessage | undefined {
+	if (me === undefined) return undefined;
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const m = messages[i]!;
+		if (m.author.id === me && !m.deleted) return m;
+	}
+	return undefined;
+}
+
+/** Whether the messages are from more than one person besides me: a group, whose messages show their authors' names. */
+export function manyAuthors(messages: ChatMessage[], me: ChatID | undefined): boolean {
+	let one: ChatID | undefined;
+	for (const m of messages) {
+		if (m.author.id === me) continue;
+		if (one === undefined) one = m.author.id;
+		else if (m.author.id !== one) return true;
+	}
+	return false;
+}
+
+/**
+ * What a message's content is, from its bubble's elements: 'only' when it is
+ * nothing but images or videos (an img, video or picture, alone or in a
+ * wrapper of its own, such as a link), 'top' when one comes first and text
+ * or more follows, else null. The lead is that first image or video. skip
+ * tells which elements aren't content, such as screen reader text.
+ */
+export function mediaKind(el: Element, skip: (e: Element) => boolean): { kind: 'only' | 'top'; lead: Element } | null {
+	// firstChild and nextSibling rather than childNodes, which Tern Native's nodes don't have.
+	const content = (p: Node) => {
+		const out: Node[] = [];
+		for (let n = p.firstChild; n; n = n.nextSibling) {
+			if (n.nodeType === 1 ? !skip(n as Element) : n.nodeType === 3 && (n.textContent ?? '').trim() !== '') out.push(n);
+		}
+		return out;
+	};
+	const isMedia = (n: Node) => n.nodeType === 1 && MEDIA.has((n as Element).tagName.toLowerCase());
+	// The image a node is, or holds as its only content.
+	const alone = (n: Node | undefined): Element | null => {
+		while (n && n.nodeType === 1) {
+			if (isMedia(n)) return n as Element;
+			const kids = content(n);
+			if (kids.length !== 1) return null;
+			n = kids[0];
+		}
+		return null;
+	};
+	// The image a node is, or starts with.
+	const first = (n: Node | undefined): Element | null => {
+		while (n && n.nodeType === 1) {
+			if (isMedia(n)) return n as Element;
+			n = content(n)[0];
+		}
+		return null;
+	};
+	const nodes = content(el);
+	if (!nodes.length) return null;
+	const lead = alone(nodes[0]);
+	if (lead && nodes.every((n) => alone(n))) return { kind: 'only', lead };
+	const top = lead ?? first(nodes[0]);
+	return top ? { kind: 'top', lead: top } : null;
+}
+const MEDIA = new Set(['img', 'video', 'picture']);
 
 /** The readers to show under each message: each reader once, at the last message they read, without me. */
 export function readsByMessage(reads: ChatRead[] | undefined, me: ChatID | undefined): Map<ChatID, ChatAuthor[]> {

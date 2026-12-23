@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avatarPlace, avatarSlots, initials } from './avatargroup.js';
+import { AVATAR_TONES, avatarPlace, avatarSlots, avatarTone, initials } from './avatargroup.js';
 
 const p = (...names: string[]) => names.map((name) => ({ name }));
 
@@ -48,5 +48,20 @@ describe('avatarPlace', () => {
 	it('puts two faces on the diagonal, like a group chat picture', () => {
 		expect(avatarPlace(0, 2)).toEqual({ x: 0, y: 0, d: 0.66 });
 		expect(avatarPlace(1, 2)).toEqual({ x: 0.34, y: 0.34, d: 0.66 });
+	});
+});
+
+describe('avatarTone', () => {
+	it('is stable, in range, and ignores case and outer spaces', () => {
+		expect(avatarTone('Ada Lovelace')).toBe(avatarTone(' ada lovelace '));
+		for (const n of ['Ada Lovelace', 'Grace Hopper', 'Linus Torvalds', 'You', '', 'é']) {
+			const t = avatarTone(n);
+			expect(t).toBeGreaterThanOrEqual(1);
+			expect(t).toBeLessThanOrEqual(AVATAR_TONES);
+		}
+	});
+	it('spreads names over the colours', () => {
+		const used = new Set(Array.from({ length: 64 }, (_, i) => avatarTone(`Person ${i}`)));
+		expect(used.size).toBe(AVATAR_TONES);
 	});
 });

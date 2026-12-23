@@ -714,5 +714,9 @@ export const builtin: Record<string, string> = {
 	"tern.validate.pattern": "{field} isn't in the expected format.",
 	"tern.validate.required": "{field} is required.",
 	"tern.validate.same": "{field} must match {otherLower}.",
-	"tern.validate.url": "{field} must be a web address starting with http:// or https://."
+	"tern.validate.url": "{field} must be a web address starting with http:// or https://.",
+	"tern.ui.chat.delivered": "Delivered",
+	"tern.ui.chat.read": "Read",
+	"tern.ui.composer.attachMenu": "Attach",
+	"tern.ui.composer.attachFile": "Photo or file…"
 };

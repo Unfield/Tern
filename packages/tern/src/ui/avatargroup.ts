@@ -42,3 +42,22 @@ export function avatarPlace(i: number, n: number): { x: number; y: number; d: nu
 			return { x: (i % 2) * 0.5, y: Math.floor(i / 2) * 0.5, d: 0.5 };
 	}
 }
+
+/** How many colours Avatar and AvatarGroup choose from: --tern-avatar-1 to --tern-avatar-8. */
+export const AVATAR_TONES = 8;
+
+/**
+ * The colour of a person's initials circle, 1 to AVATAR_TONES: a stable
+ * hash of their name (FNV-1a over its UTF-16 code units, case and outer
+ * spaces ignored), so the same name has the same colour on every page,
+ * on the web and in the app.
+ */
+export function avatarTone(name: string): number {
+	let h = 0x811c9dc5;
+	const s = name.trim().toLowerCase();
+	for (let i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = Math.imul(h, 0x01000193) >>> 0;
+	}
+	return (h % AVATAR_TONES) + 1;
+}

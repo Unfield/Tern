@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { uiLocale } from './dates.js';
-	import { avatarPlace, avatarSlots, initials, type AvatarPerson } from './avatargroup.js';
+	import { avatarPlace, avatarSlots, avatarTone, initials, type AvatarPerson } from './avatargroup.js';
 
 	type Props = {
 		/** The people, in the order their circles go: top left first. */
@@ -41,7 +41,7 @@
 <span class="tern-avatar-group {klass}" style:--size={size} role="img" aria-label={said}>
 	{#each slots.shown as p, i (i)}
 		{@const at = avatarPlace(i, count)}
-		<span class="face" class:solo={count === 1} style:--x={at.x} style:--y={at.y} style:--d={at.d} aria-hidden="true">
+		<span class="face" class:solo={count === 1} style:--x={at.x} style:--y={at.y} style:--d={at.d} style:--tone="var(--tern-avatar-{avatarTone(p.name)}-bg)" style:--tone-fg="var(--tern-avatar-{avatarTone(p.name)}-fg)" aria-hidden="true">
 			{#if p.src && !failed[`${i}:${p.src}`]}
 				<img src={p.src} alt="" onerror={() => (failed[`${i}:${p.src}`] = true)} />
 			{:else}
@@ -77,8 +77,8 @@
 		overflow: hidden;
 		/* A ring in the colour behind the group, so overlapping faces stay apart. */
 		border: max(1px, calc(var(--size) * 0.04)) solid var(--tern-avatar-group-ring, var(--tern-bg));
-		background: var(--tern-accent-soft);
-		color: var(--tern-accent);
+		background: var(--tone, var(--tern-accent-soft));
+		color: var(--tone-fg, var(--tern-accent));
 		font-size: calc(var(--size) * var(--d) * 0.4);
 		font-weight: 650;
 		line-height: 1;

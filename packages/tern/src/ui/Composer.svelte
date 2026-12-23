@@ -6,7 +6,9 @@
 	import { applyTrigger, filesOf, findTrigger, sends, type ComposerQuote, type ComposerSend, type ComposerTrigger, type EnterMode, type TriggerMatch } from './composer.js';
 	import { formatBytes } from './FileUpload.svelte';
 	import Spinner from './Spinner.svelte';
+	import MenuList from './MenuList.svelte';
 	import type { ComposerEmoji } from './emoji.js';
+	import type { MenuItem } from './menu.js';
 
 	type Props = {
 		/** The text; bind it to keep a draft. */
@@ -51,6 +53,17 @@
 		before?: Snippet;
 		/** Controls between the field and the send button. */
 		after?: Snippet;
+		/**
+		 * The look of a phone's chat app: a + button for attachments, and the send button inside the field, shown
+		 * once there is something to send. 'auto' (default): in Tern Native and on touch screens (pointer: coarse).
+		 * 'phone': everywhere. 'desktop': never.
+		 */
+		look?: 'auto' | 'phone' | 'desktop';
+		/**
+		 * What the + button offers, such as a poll or a location: a menu of these items. With onattach it starts
+		 * with "Photo or file…", which opens the system's picker. Without attachOptions, the button is the picker.
+		 */
+		attachOptions?: MenuItem[];
 		class?: string;
 	};
 	let {
@@ -74,8 +87,20 @@
 		emoji,
 		before,
 		after,
+		look = 'auto',
+		attachOptions,
 		class: klass = ''
 	}: Props = $props();
+
+	// The + button's menu, when the app gives attachOptions.
+	let fileInput = $state<HTMLInputElement>();
+	let plus = $state<HTMLButtonElement>();
+	let menuOpen = $state(false);
+	const attachMenu = $derived.by((): MenuItem[] => {
+		if (!attachOptions?.length) return [];
+		const file: MenuItem[] = onattach ? [{ label: tb('tern.ui.composer.attachFile'), onselect: () => setTimeout(() => fileInput?.click()) }] : [];
+		return [...file, ...attachOptions];
+	});
 
 	const uid = $props.id();
 	const id = `tern-composer-${uid}`;
@@ -269,6 +294,12 @@
 	});
 	const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 
+	function picked(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		add(Array.from(input.files ?? []));
+		input.value = '';
+	}
+
 	function cancel(mode: 'reply' | 'edit') {
 		if (mode === 'edit') editing = null;
 		else replying = null;
@@ -348,9 +379,16 @@
 	const status = $derived(match && trigger && !searching ? tb('tern.ui.composer.suggestions', { n: results.length }) : '');
 </script>
 
+{#snippet plusIcon()}
+	<svg class="plus-icon" aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 2.5v11M2.5 8h11" /></svg>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions (drops of files: the attach button does the same for the keyboard) -->
 <div
 	class="tern-composer {klass}"
+	class:phone={look === 'phone'}
+	class:look-auto={look === 'auto'}
+	class:has-after={!!after}
 	class:native
 	class:over
 	class:disabled
@@ -416,23 +454,32 @@
 		</ul>
 	{/if}
 	<div class="row">
-		{#if onattach}
+		{#if attachMenu.length}
+			<button
+				bind:this={plus}
+				type="button"
+				class="attach plus"
+				aria-label={tb('tern.ui.composer.attachMenu')}
+				title={tb('tern.ui.composer.attachMenu')}
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				{disabled}
+				onclick={() => (menuOpen = !menuOpen)}
+			>
+				{@render plusIcon()}
+			</button>
+			{#if menuOpen && plus}
+				<MenuList items={attachMenu} id="{id}-attach" label={tb('tern.ui.composer.attachMenu')} anchor={plus} side="top" align="start" inside={() => [plus ?? null]} onclose={(how) => ((menuOpen = false), how.returnFocus && plus?.focus())} />
+			{/if}
+			{#if onattach}
+				<input bind:this={fileInput} class="picker" type="file" multiple {accept} {disabled} tabindex="-1" aria-hidden="true" onchange={picked} />
+			{/if}
+		{:else if onattach}
 			<span class="attach" class:off={disabled}>
-				<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path d="M13.5 7.5l-5.6 5.6a3.3 3.3 0 0 1-4.7-4.7l5.8-5.8a2.2 2.2 0 0 1 3.1 3.1L6.3 11.5a1.1 1.1 0 0 1-1.6-1.6l5.3-5.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				<svg class="clip" aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path d="M13.5 7.5l-5.6 5.6a3.3 3.3 0 0 1-4.7-4.7l5.8-5.8a2.2 2.2 0 0 1 3.1 3.1L6.3 11.5a1.1 1.1 0 0 1-1.6-1.6l5.3-5.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+				{@render plusIcon()}
 				<!-- The real input covers the button, so a tap opens the system's picker on the web and in Tern Native. -->
-				<input
-					type="file"
-					multiple
-					{accept}
-					{disabled}
-					aria-label={tb('tern.ui.composer.attach')}
-					title={tb('tern.ui.composer.attach')}
-					onchange={(e) => {
-						const input = e.currentTarget;
-						add(Array.from(input.files ?? []));
-						input.value = '';
-					}}
-				/>
+				<input type="file" multiple {accept} {disabled} aria-label={tb('tern.ui.composer.attach')} title={tb('tern.ui.composer.attach')} onchange={picked} />
 			</span>
 		{/if}
 		{#if picker}
@@ -531,7 +578,7 @@
 			</div>
 		</div>
 		{@render after?.()}
-		<button type="button" class="send" aria-label={editing ? tb('tern.ui.composer.save') : tb('tern.ui.chat.send')} disabled={!canSend} aria-busy={sending || undefined} onclick={send}>
+		<button type="button" class="send" class:idle={!sending && value.trim() === '' && !(files.length && !editing)} aria-label={editing ? tb('tern.ui.composer.save') : tb('tern.ui.chat.send')} disabled={!canSend} aria-busy={sending || undefined} onclick={send}>
 			{#if sending}
 				<Spinner size="1rem" label={tb('tern.ui.chat.sending')} />
 			{:else if editing}
@@ -672,6 +719,90 @@
 		background: var(--tern-accent);
 		cursor: pointer;
 	}
+	.attach .plus-icon {
+		display: none;
+	}
+	.attach.plus .plus-icon {
+		display: block;
+	}
+	.attach.plus {
+		cursor: pointer;
+	}
+	.attach.plus:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.attach.plus[aria-expanded='true'] {
+		color: var(--tern-fg);
+		background: var(--tern-surface-2);
+	}
+	.attach.plus:focus-visible {
+		outline: 2px solid var(--tern-ring);
+		outline-offset: 2px;
+	}
+	.picker {
+		display: none;
+	}
+	/* The phone look (see look): a + for attachments, and the send button
+	   inside the field, shown once there is something to send. */
+	.tern-composer.phone .send {
+		/* Inside the field, at its end: over the field's padding there. */
+		width: calc(var(--tern-composer-height) - 0.5rem);
+		height: calc(var(--tern-composer-height) - 0.5rem);
+		margin-block-end: 0.25rem;
+		margin-inline-start: calc(-1 * var(--tern-composer-height));
+		inset-inline-end: 0.25rem;
+		z-index: 1;
+	}
+	.tern-composer.phone .send.idle {
+		display: none;
+	}
+	.tern-composer.phone textarea {
+		padding-inline-end: var(--tern-composer-height);
+	}
+	.tern-composer.phone .placeholder {
+		right: calc(var(--tern-composer-height) + 1px);
+	}
+	.tern-composer.phone.has-after .send {
+		margin-inline-start: 0;
+		inset-inline-end: 0;
+	}
+	.tern-composer.phone .clip {
+		display: none;
+	}
+	.tern-composer.phone .plus-icon {
+		display: block;
+	}
+	@media (pointer: coarse) {
+		.tern-composer.look-auto .send {
+			/* Inside the field, at its end: over the field's padding there. */
+			width: calc(var(--tern-composer-height) - 0.5rem);
+			height: calc(var(--tern-composer-height) - 0.5rem);
+			margin-block-end: 0.25rem;
+			margin-inline-start: calc(-1 * var(--tern-composer-height));
+			inset-inline-end: 0.25rem;
+			z-index: 1;
+		}
+		.tern-composer.look-auto .send.idle {
+			display: none;
+		}
+		.tern-composer.look-auto textarea {
+			padding-inline-end: var(--tern-composer-height);
+		}
+		.tern-composer.look-auto .placeholder {
+			right: calc(var(--tern-composer-height) + 1px);
+		}
+		.tern-composer.look-auto.has-after .send {
+			margin-inline-start: 0;
+			inset-inline-end: 0;
+		}
+		.tern-composer.look-auto .clip {
+			display: none;
+		}
+		.tern-composer.look-auto .plus-icon {
+			display: block;
+		}
+	}
 	.send:hover:not(:disabled) {
 		background: var(--tern-accent-hover);
 	}
@@ -706,7 +837,7 @@
 		outline: 2px solid var(--tern-ring);
 		outline-offset: 2px;
 	}
-	.attach:hover:not(.off) {
+	.attach:hover:not(.off):not(:disabled) {
 		color: var(--tern-fg);
 		background: var(--tern-surface-2);
 	}

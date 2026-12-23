@@ -10,7 +10,7 @@ export { default as AreaChart } from './AreaChart.svelte';
 export { default as AspectRatio } from './AspectRatio.svelte';
 export { default as Avatar } from './Avatar.svelte';
 export { default as AvatarGroup } from './AvatarGroup.svelte';
-export { avatarPlace, avatarSlots, type AvatarPerson } from './avatargroup.js';
+export { AVATAR_TONES, avatarPlace, avatarSlots, avatarTone, type AvatarPerson } from './avatargroup.js';
 export { default as Badge } from './Badge.svelte';
 export { default as Banner } from './Banner.svelte';
 export { default as BarChart } from './BarChart.svelte';

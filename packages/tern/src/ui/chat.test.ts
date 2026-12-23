@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byDay, chatItems, localDay, quoteOf, readsByMessage, relativeDay, replyId, typingText, type ChatMessage } from './chat.js';
+import { byDay, chatItems, lastOwn, localDay, manyAuthors, mediaKind, quoteOf, readsByMessage, relativeDay, replyId, typingText, type ChatMessage } from './chat.js';
 
 const ada = { id: 'ada', name: 'Ada' };
 const bo = { id: 'bo', name: 'Bo' };
@@ -70,5 +70,48 @@ describe('chat extensions', () => {
 		expect(typingText(['Ada'])).toEqual({ key: 'typingOne', params: { name: 'Ada' } });
 		expect(typingText(['Ada', 'Bo'])).toEqual({ key: 'typingTwo', params: { a: 'Ada', b: 'Bo' } });
 		expect(typingText(['Ada', 'Bo', 'Cy', 'Di'])).toEqual({ key: 'typingMany', params: { a: 'Ada', b: 'Bo', n: 2 } });
+	});
+});
+
+describe('lastOwn and manyAuthors', () => {
+	const msg = (id: number, author: { id: string; name: string }, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id, author, text: '', at: id, ...extra });
+	const me = { id: 'me', name: 'Me' };
+	it('finds my last message that is not deleted', () => {
+		expect(lastOwn([msg(1, me), msg(2, ada), msg(3, me, { deleted: true }), msg(4, ada)], 'me')?.id).toBe(1);
+		expect(lastOwn([msg(1, ada)], 'me')).toBeUndefined();
+		expect(lastOwn([msg(1, me)], undefined)).toBeUndefined();
+	});
+	it('tells a group from a conversation with one other person', () => {
+		expect(manyAuthors([msg(1, me), msg(2, ada), msg(3, ada)], 'me')).toBe(false);
+		expect(manyAuthors([msg(1, ada), msg(2, bo)], 'me')).toBe(true);
+		expect(manyAuthors([], 'me')).toBe(false);
+	});
+});
+
+describe('mediaKind', () => {
+	type N = { nodeType: number; tagName?: string; textContent?: string; className?: string; firstChild: N | null; nextSibling: N | null };
+	const link = (kids: N[]) => {
+		kids.forEach((k, i) => (k.nextSibling = kids[i + 1] ?? null));
+		return kids[0] ?? null;
+	};
+	const el = (tag: string, kids: N[] = [], className = ''): N => ({ nodeType: 1, tagName: tag.toUpperCase(), className, firstChild: link(kids), nextSibling: null });
+	const text = (t: string): N => ({ nodeType: 3, textContent: t, firstChild: null, nextSibling: null });
+	const skip = (e: Element) => (e as unknown as N).className === 'sr';
+	const kind = (n: N) => mediaKind(n as unknown as Element, skip)?.kind ?? null;
+	it('finds a bubble of only images', () => {
+		expect(kind(el('div', [el('span', [], 'sr'), el('img')]))).toBe('only');
+		expect(kind(el('div', [el('span', [], 'sr'), text(' '), el('a', [el('picture', [el('img')])])]))).toBe('only');
+		expect(kind(el('div', [el('img'), el('video')]))).toBe('only');
+	});
+	it('finds an image with text under it', () => {
+		expect(kind(el('div', [el('img'), el('p', [text('A caption')])]))).toBe('top');
+		expect(kind(el('div', [el('figure', [el('img'), el('figcaption', [text('Caption')])])]))).toBe('top');
+		const lead = el('img');
+		expect(mediaKind(el('div', [lead, text('hi')]) as unknown as Element, skip)?.lead).toBe(lead);
+	});
+	it('leaves text, and text before an image, alone', () => {
+		expect(kind(el('div', [el('span', [text('Hello')])]))).toBe(null);
+		expect(kind(el('div', [text('Look:'), el('img')]))).toBe(null);
+		expect(kind(el('div', [el('span', [], 'sr')]))).toBe(null);
 	});
 });

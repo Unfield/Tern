@@ -80,6 +80,24 @@
 	--tern-heat-4: oklch(0.35 0.07 215);
 	--tern-duration: 140ms;
 
+	/* Avatar initials: a calm colour per name (avatarTone), each pair at least
+	   6:1 in light and dark mode. */
+	--tern-avatar-1-bg: oklch(0.92 0.05 25);
+	--tern-avatar-1-fg: oklch(0.42 0.11 25);
+	--tern-avatar-2-bg: oklch(0.92 0.05 60);
+	--tern-avatar-2-fg: oklch(0.42 0.11 60);
+	--tern-avatar-3-bg: oklch(0.92 0.05 95);
+	--tern-avatar-3-fg: oklch(0.42 0.11 95);
+	--tern-avatar-4-bg: oklch(0.92 0.05 145);
+	--tern-avatar-4-fg: oklch(0.42 0.11 145);
+	--tern-avatar-5-bg: oklch(0.92 0.05 185);
+	--tern-avatar-5-fg: oklch(0.42 0.11 185);
+	--tern-avatar-6-bg: oklch(0.92 0.05 230);
+	--tern-avatar-6-fg: oklch(0.42 0.11 230);
+	--tern-avatar-7-bg: oklch(0.92 0.05 275);
+	--tern-avatar-7-fg: oklch(0.42 0.11 275);
+	--tern-avatar-8-bg: oklch(0.92 0.05 330);
+	--tern-avatar-8-fg: oklch(0.42 0.11 330);
 	/* Grouped lists (ListGroup, ListRow): the page behind the groups, a
 	   group's rows, the lines between them, secondary text, chevrons,
 	   a pressed row, destructive rows. Natively these are the system's
@@ -146,6 +164,22 @@
 		--tern-grouped-separator: oklch(0.32 0.015 240);
 		--tern-grouped-chevron: oklch(0.45 0.015 240);
 		--tern-grouped-pressed: oklch(0.28 0.016 240);
+		--tern-avatar-1-bg: oklch(0.36 0.07 25);
+		--tern-avatar-1-fg: oklch(0.9 0.06 25);
+		--tern-avatar-2-bg: oklch(0.36 0.07 60);
+		--tern-avatar-2-fg: oklch(0.9 0.06 60);
+		--tern-avatar-3-bg: oklch(0.36 0.07 95);
+		--tern-avatar-3-fg: oklch(0.9 0.06 95);
+		--tern-avatar-4-bg: oklch(0.36 0.07 145);
+		--tern-avatar-4-fg: oklch(0.9 0.06 145);
+		--tern-avatar-5-bg: oklch(0.36 0.07 185);
+		--tern-avatar-5-fg: oklch(0.9 0.06 185);
+		--tern-avatar-6-bg: oklch(0.36 0.07 230);
+		--tern-avatar-6-fg: oklch(0.9 0.06 230);
+		--tern-avatar-7-bg: oklch(0.36 0.07 275);
+		--tern-avatar-7-fg: oklch(0.9 0.06 275);
+		--tern-avatar-8-bg: oklch(0.36 0.07 330);
+		--tern-avatar-8-fg: oklch(0.9 0.06 330);
 	}
 }
 
@@ -201,6 +235,22 @@
 	--tern-grouped-separator: oklch(0.32 0.015 240);
 	--tern-grouped-chevron: oklch(0.45 0.015 240);
 	--tern-grouped-pressed: oklch(0.28 0.016 240);
+	--tern-avatar-1-bg: oklch(0.36 0.07 25);
+	--tern-avatar-1-fg: oklch(0.9 0.06 25);
+	--tern-avatar-2-bg: oklch(0.36 0.07 60);
+	--tern-avatar-2-fg: oklch(0.9 0.06 60);
+	--tern-avatar-3-bg: oklch(0.36 0.07 95);
+	--tern-avatar-3-fg: oklch(0.9 0.06 95);
+	--tern-avatar-4-bg: oklch(0.36 0.07 145);
+	--tern-avatar-4-fg: oklch(0.9 0.06 145);
+	--tern-avatar-5-bg: oklch(0.36 0.07 185);
+	--tern-avatar-5-fg: oklch(0.9 0.06 185);
+	--tern-avatar-6-bg: oklch(0.36 0.07 230);
+	--tern-avatar-6-fg: oklch(0.9 0.06 230);
+	--tern-avatar-7-bg: oklch(0.36 0.07 275);
+	--tern-avatar-7-fg: oklch(0.9 0.06 275);
+	--tern-avatar-8-bg: oklch(0.36 0.07 330);
+	--tern-avatar-8-fg: oklch(0.9 0.06 330);
 }
 
 /* Tern Native: the system's grouped colors (iOS's systemGroupedBackground,

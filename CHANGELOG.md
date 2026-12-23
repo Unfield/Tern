@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `ChatThread` has a phone look, as a phone's chat app: on by default in Tern Native and on touch screens, and `look="phone"` or `"desktop"` chooses it anywhere. Reactions are small badges over the bubble's bottom edge, the last bubble of a group has a tail corner, and the "Latest messages" button is a round ↓ button floating over the thread with the count of new messages, not a strip.
+- `ChatThread`: a message that is only an image or a video is the bubble itself, rounded and without a frame, with its time on it; with text under it, the image fills the top of the coloured bubble. The thread finds such a message in the `message` snippet, and `ChatMessage.media` (`true`, `'top'` or `false`) says so itself.
+- `ChatThread`: "Delivered" or "Read" under your last message, from `ChatMessage.status` (`'delivered'`, `'read'`); `status="every"` or `"never"` changes that.
+- `ChatThread`: `authors="auto"` (the default) names others' groups only when more than one other person writes; `"always"` and `"never"` choose.
+- `ChatThread`: tokens for its colours and shapes: `--tern-chat-bg`, `--tern-chat-own-bg`, `--tern-chat-own-fg`, `--tern-chat-other-bg`, `--tern-chat-other-fg`, `--tern-chat-radius`, `--tern-chat-joined`, `--tern-chat-tail`, `--tern-chat-reaction-bg`, `--tern-chat-reaction-overlap` and `--tern-chat-chip-height`.
+- `Composer` and `ChatThread`: `attachOptions` (`MenuItem[]`) makes the attach button a "+" that opens a menu of "Photo or file…" and the app's items. In the phone look (`look`), the send button is inside the field and shows once there is something to send.
+- `Avatar`: initials are on one of eight calm colours, picked from the name, the same on the web and natively, each at 4.5:1 or more in light and dark (`--tern-avatar-1-bg` to `--tern-avatar-8-fg`, `avatarTone(name)`). `AvatarGroup`'s faces use them too. `color` sets one colour instead.
+
+### Changed
+
+- `ChatThread`: an avatar sits at the bottom of its bubble, not beside the reactions under it.
+- `ChatThread`: loading earlier messages shows a small spinner centred at the top of the thread instead of a "Loading earlier messages" pill over the first message. It shows only when the load takes longer than 150 ms; screen readers still hear it.
+
+### Fixed
+
+- `ChatThread`: the loading indicator could stay up after opening another room: a load of the previous conversation that never settled kept it, and the thread wouldn't ask for older messages again. Replacing the messages with another conversation now ends the load, and the indicator also goes when `hasOlder` turns false.
+- `VirtualList`: loading earlier rows while at the very top could throw the reader to the end, or to the top of the new rows, when the first row stayed first, such as a day separator shared by the old and new rows. The place is now kept by the row after it. A jump to a row, as `ChatThread`'s `scrollToMessage`, also leaves the end, so rows loaded after it no longer pull the list back down.
+
 ## [1.56.2] - 2026-12-22
 
 ### Added

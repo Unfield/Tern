@@ -48,7 +48,9 @@
 	];
 	const authors = [ada, grace, me, linus];
 	const total = 160;
-	let all = $state<ChatMessage[]>(
+	// A message the app's snippet draws: its text, or a photo.
+	type Message = ChatMessage & { image?: string };
+	let all = $state<Message[]>(
 		Array.from({ length: total }, (_, i) => ({
 			id: i + 1,
 			author: authors[(i * 7 + (i >> 2)) % authors.length]!,
@@ -61,7 +63,10 @@
 	Object.assign(all[total - 6]!, { reactions: [{ key: '🎉', count: 3, mine: true, by: 'You, Ada, Grace' }, { key: '👀', count: 1, by: 'Linus' }] });
 	Object.assign(all[total - 4]!, { author: grace, replyTo: total - 6, text: 'Agreed, that was the slow part.', edited: true });
 	Object.assign(all[total - 3]!, { author: linus, deleted: true });
-	Object.assign(all[total - 2]!, { author: me, text: 'I’ll keep an eye on the error rate.', replyTo: { id: 2, author: grace, text: lines[1] } });
+	Object.assign(all[total - 2]!, { author: me, text: 'I’ll keep an eye on the error rate.', replyTo: { id: 2, author: grace, text: lines[1] }, status: 'read' });
+	// Photos: one alone, which is its own bubble, and one with a caption under it.
+	Object.assign(all[total - 10]!, { author: grace, text: '', image: '/sunset.jpg' });
+	Object.assign(all[total - 8]!, { author: me, text: 'The view from the offsite. Back on Monday.', image: '/sunset.jpg' });
 	Object.assign(all[total - 1]!, { author: ada, text: 'Sounds good. Who is on call tonight?', reactions: [{ key: '👍', count: 2, by: 'Grace, Linus' }] });
 
 	// The loaded window of all: [from, to).
@@ -71,8 +76,10 @@
 	const page = (ms: number) => new Promise((r) => setTimeout(r, ms));
 	let loads = $state(0);
 
+	// ?slow: earlier pages take three seconds, to see the spinner at the top.
+	let slow = $state(false);
 	async function older() {
-		await page(400);
+		await page(slow ? 3000 : 400);
 		from = Math.max(0, from - 30);
 		loads++;
 	}
@@ -110,8 +117,13 @@
 		// ?times=group or every: which messages show their time.
 		const t = new URLSearchParams(location.search).get('times');
 		if (t === 'group' || t === 'every') times = t;
+		// ?look=phone: the phone look on a desktop too; ?look=desktop: never.
+		const l = new URLSearchParams(location.search).get('look');
+		if (l === 'phone' || l === 'desktop') look = l;
+		slow = new URLSearchParams(location.search).has('slow');
 	});
 	let moderator = $state(false);
+	let look = $state<'auto' | 'phone' | 'desktop'>('auto');
 	let times = $state<'pause' | 'group' | 'every'>('pause');
 	let next = 1000;
 	let thread = $state<ReturnType<typeof ChatThread>>();
@@ -126,6 +138,10 @@
 			const m = all.find((x) => x.id === id);
 			if (m) m.status = 'sent';
 		}, 400);
+		setTimeout(() => {
+			const m = all.find((x) => x.id === id);
+			if (m) m.status = 'delivered';
+		}, 1200);
 	}
 	function receive() {
 		const atLatest = to === all.length;
@@ -195,6 +211,11 @@
 	}
 </script>
 
+{#snippet body(m: ChatMessage)}
+	{@const image = (m as Message).image}
+	{#if image}<img src={image} alt="A sunset over the sea" width="240" height="180" class="photo" />{/if}{#if m.text}<span class="text">{m.text}</span>{/if}
+{/snippet}
+
 {#snippet person(p: ChatAuthor)}
 	<Avatar name={p.name} size="1.5rem" />
 	<span>{p.name}</span>
@@ -212,6 +233,10 @@
 		<Button variant="secondary" onclick={() => thread?.scrollToMessage(1)}>Jump to the first message</Button>
 		<Button variant="secondary" onclick={receive}>Receive a message</Button>
 		<Button variant="secondary" aria-pressed={typing.length > 0} onclick={() => (typing = typing.length ? [] : ['Ada', 'Linus'])}>Others typing</Button>
+		<Button variant="secondary" onclick={() => thread?.scrollToMessage(messages[0]!.id, { highlight: false })}>Scroll to the top</Button>
+		<Button variant="secondary" onclick={() => thread?.scrollToMessage(all[total - 9]!.id, { highlight: false })}>Show the photos</Button>
+		<label class="check"><input type="checkbox" bind:checked={slow} /> Slow loading</label>
+		<label class="check"><input type="checkbox" checked={look === 'phone'} onchange={(e) => (look = e.currentTarget.checked ? 'phone' : 'auto')} /> Phone look</label>
 	</div>
 	<ChatThread
 		bind:this={thread}
@@ -222,6 +247,8 @@
 		{reads}
 		{typing}
 		{times}
+		{look}
+		message={body}
 		{triggers}
 		bind:draft={threadDraft}
 		oninput={(text) => (meTyping = text.trim() !== '')}
@@ -233,6 +260,10 @@
 		canDelete={(m) => moderator || m.author.id === 'me'}
 		onpin={pin}
 		onattach={() => {}}
+		attachOptions={[
+			{ label: 'Location', onselect: () => toast('Share a location') },
+			{ label: 'Poll', onselect: () => toast('Start a poll') }
+		]}
 		onloadolder={older}
 		hasOlder={from > 0}
 		onloadnewer={newer}
@@ -316,6 +347,16 @@
 	}
 	.check :global(.num) {
 		width: 4.5rem;
+	}
+	.photo {
+		width: 15rem;
+		max-width: 100%;
+		height: auto;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+	}
+	.text {
+		white-space: pre-wrap;
 	}
 	.composer {
 		max-width: 40rem;

@@ -419,11 +419,11 @@ test.describe('touch', () => {
 		return { down: (x: number, y: number) => at('touchStart', x, y), up: () => at('touchEnd', 0, 0) };
 	}
 
-	test('targets a finger hits: 44px buttons, 17px text, 32px chips', async ({ page }) => {
+	test('targets a finger hits: 44px buttons, 17px text, chips with room around them', async ({ page }) => {
 		await page.goto('/chat');
 		const c = page.locator('.tern-chat-composer').first();
 		await c.scrollIntoViewIfNeeded();
-		for (const name of ['Send', 'Add emoji']) {
+		for (const name of ['Attach', 'Add emoji']) {
 			const b = (await c.getByRole('button', { name, exact: true }).boundingBox())!;
 			expect(b.width).toBeGreaterThanOrEqual(44);
 			expect(b.height).toBeGreaterThanOrEqual(44);
@@ -432,11 +432,24 @@ test.describe('touch', () => {
 		expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 		// 16px or more keeps iOS from zooming into the field.
 		expect(parseFloat(await field.evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(16);
+		// The send button shows once there is something to send, inside the field.
+		await expect(c.getByRole('button', { name: 'Send', exact: true })).toBeHidden();
+		await field.fill('Hi');
+		const send = (await c.getByRole('button', { name: 'Send', exact: true }).boundingBox())!;
+		const f = (await field.boundingBox())!;
+		expect(send.height).toBeGreaterThanOrEqual(36);
+		expect(send.x).toBeGreaterThan(f.x);
+		expect(send.x + send.width).toBeLessThanOrEqual(f.x + f.width);
+		expect(send.y).toBeGreaterThanOrEqual(f.y);
+		expect(send.y + send.height).toBeLessThanOrEqual(f.y + f.height);
 		const bubble = thread(page).locator('.bubble').first();
 		expect(parseFloat(await bubble.evaluate((e) => getComputedStyle(e).fontSize))).toBe(17);
+		// A chip is small, as a phone's reaction badge, and a finger's touch a little around it still reaches it.
 		const chip = thread(page).locator('button.chip:not(.add)').first();
 		await chip.scrollIntoViewIfNeeded();
-		expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+		const b = (await chip.boundingBox())!;
+		expect(b.height).toBeGreaterThanOrEqual(26);
+		expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('button.chip'), [b.x + b.width / 2, b.y + b.height + 4])).toBe(true);
 	});
 
 	test('no bar; a long press opens the context menu, and the picker as a sheet', async ({ page }) => {
@@ -701,7 +714,8 @@ test('times="group" and times="every" show more times', async ({ page }) => {
 	await page.goto('/chat?times=every');
 	const rows = thread(page).locator('[data-tern-chat]');
 	await expect(rows.first()).toBeVisible();
-	expect(await rows.count()).toBe(await thread(page).locator('[data-tern-chat] .meta time').count());
+	// A photo's time is on it.
+	expect(await rows.count()).toBe(await thread(page).locator('[data-tern-chat] .meta time, [data-tern-chat] .stamp').count());
 });
 
 test('a reaction chip is not cut off: it lies inside its row and below the bubble', async ({ page }) => {
@@ -819,3 +833,238 @@ for (const width of [375, 1000]) {
 		});
 	});
 }
+
+// The phone look: photos as bubbles, reactions on the bubble's edge, the round Latest button, the spinner.
+const photo = (page: Page) => thread(page).locator('[data-tern-chat]').filter({ has: page.locator('img') }).filter({ hasNotText: 'The view from the offsite.' }).last();
+const captioned = (page: Page) => rowOf(page, 'The view from the offsite.');
+
+test('a photo alone is its own bubble, with its time on it; with text under it, it fills the bubble’s top', async ({ page }) => {
+	await page.goto('/chat');
+	const list = thread(page);
+	await list.evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 700));
+	const alone = photo(page).locator('.bubble');
+	await expect(alone).toHaveClass(/\bmedia\b/);
+	const s = await alone.evaluate((el) => ({ pad: getComputedStyle(el).padding, bg: getComputedStyle(el).backgroundColor, radius: getComputedStyle(el).borderTopLeftRadius }));
+	expect(s).toEqual({ pad: '0px', bg: 'rgba(0, 0, 0, 0)', radius: '16px' });
+	const b = (await alone.boundingBox())!;
+	const img = (await alone.locator('img').boundingBox())!;
+	expect(Math.round(img.width)).toBe(Math.round(b.width));
+	expect(Math.round(img.height)).toBe(Math.round(b.height));
+	// Its time, at the image's bottom end corner; screen readers hear it with the message.
+	const stamp = (await alone.locator('.stamp').boundingBox())!;
+	expect(stamp.x + stamp.width).toBeGreaterThan(b.x + b.width - 16);
+	expect(stamp.y + stamp.height).toBeGreaterThan(b.y + b.height - 16);
+	await expect(alone.locator('.stamp')).toHaveText(/^\d{1,2}:\d{2}/);
+	await expect(alone.locator('.stamp')).toHaveAttribute('aria-hidden', 'true');
+	await expect(alone).toContainText(/Grace Hopper, \d{1,2}:\d{2}/);
+
+	const top = captioned(page).locator('.bubble');
+	await expect(top).toHaveClass(/media-top/);
+	const t = (await top.boundingBox())!;
+	const timg = (await top.locator('img').boundingBox())!;
+	expect(Math.abs(timg.x - t.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(timg.y - t.y)).toBeLessThanOrEqual(1);
+	expect(Math.abs(timg.width - t.width)).toBeLessThanOrEqual(1);
+	const text = (await top.locator('.text').boundingBox())!;
+	expect(text.y).toBeGreaterThanOrEqual(timg.y + timg.height);
+	await audit(page);
+});
+
+test('the loading spinner shows over the first message while earlier ones load, and goes', async ({ page }) => {
+	await page.goto('/chat?slow');
+	const list = thread(page);
+	await expect(list).toContainText('Sounds good. Who is on call tonight?');
+	await list.evaluate((el) => (el.scrollTop = 0));
+	const spinner = list.getByRole('status', { name: 'Loading earlier messages…' });
+	await expect(spinner).toBeVisible();
+	await expect(spinner).toHaveText('');
+	// Centred, above the first row, over no message.
+	const s = (await spinner.locator('.ring').boundingBox())!;
+	const l = (await list.boundingBox())!;
+	expect(Math.abs(s.x + s.width / 2 - (l.x + l.width / 2))).toBeLessThan(10);
+	const first = (await list.locator('.day').first().boundingBox())!;
+	expect(s.y + s.height).toBeLessThanOrEqual(first.y + 1);
+	await expect(page.getByTestId('window')).toContainText('1 earlier pages', { timeout: 6000 });
+	await expect(spinner).toHaveCount(0);
+});
+
+test('a load that resolves at once shows no spinner; one that never settles goes with its room', async ({ page }) => {
+	await page.goto('/chat/short');
+	const list = page.getByRole('region', { name: 'Short' });
+	await expect(list).toContainText('Third of three.');
+	await page.waitForTimeout(400);
+	await expect(list.locator('.loading')).toHaveCount(0);
+
+	await page.goto('/chat/short?hang');
+	await expect(list.getByRole('status', { name: 'Loading earlier messages…' })).toBeVisible();
+	await expect(page.getByTestId('calls')).toHaveText('1');
+	await page.getByRole('button', { name: 'Open Grace’s room' }).click();
+	await expect(list).toContainText('Nothing older here.');
+	await expect(list.locator('.loading')).toHaveCount(0);
+	// The new room loads its own: the old load doesn't hold the list.
+	await expect(page.getByTestId('calls')).toHaveText('2');
+	await page.waitForTimeout(400);
+	await expect(list.locator('.loading')).toHaveCount(0);
+});
+
+test('names over messages show in a group, not with one other person', async ({ page }) => {
+	await page.goto('/chat/short');
+	const list = page.getByRole('region', { name: 'Short' });
+	await expect(list).toContainText('Third of three.');
+	await expect(list.locator('.author')).toHaveCount(0);
+	// Screen readers still hear who wrote each message.
+	await expect(list.locator('.bubble').first()).toContainText(/Ada Lovelace, \d{1,2}:\d{2}/);
+	await page.goto('/chat');
+	await expect(thread(page).locator('.author').first()).toBeVisible();
+});
+
+test('delivered and read show under my last message only', async ({ page }) => {
+	await page.goto('/chat');
+	const list = thread(page);
+	await expect(rowOf(page, 'I’ll keep an eye on the error rate.').locator('.receipt')).toHaveText('Read');
+	await expect(list.locator('.receipt')).toHaveCount(1);
+	const composer = page.getByRole('textbox', { name: 'Message' });
+	await composer.fill('On it.');
+	await composer.press('Enter');
+	await expect(rowOf(page, 'On it.').locator('.receipt')).toHaveText('Delivered');
+	await expect(list.locator('.receipt')).toHaveCount(1);
+});
+
+test('avatars have a colour per name, the same each time, with contrast of 4.5:1 or more in light and dark', async ({ page }) => {
+	await page.goto('/chat');
+	// The avatars by the messages are hidden from screen readers, as each message says who wrote it.
+	const faces = (name: string) => thread(page).locator('.avatar .tern-avatar').filter({ has: page.locator(`[aria-label="${name}"]`) });
+	await expect(thread(page).locator('.avatar').first()).toBeVisible();
+	const colours = new Set<string>();
+	for (const name of ['Ada Lovelace', 'Grace Hopper', 'Linus Torvalds']) {
+		const all = await faces(name).evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+		// The same name, the same colour.
+		expect(new Set(all).size).toBeLessThanOrEqual(1);
+		if (all[0]) colours.add(all[0]);
+	}
+	expect(colours.size).toBeGreaterThan(1);
+	// Every colour's initials against their circle, computed from the drawn sRGB values.
+	for (const theme of ['light', 'dark']) {
+		await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+		const ratios = await page.evaluate(() => {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 1;
+			const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+			const rgb = (css: string) => {
+				ctx.clearRect(0, 0, 1, 1);
+				ctx.fillStyle = css;
+				ctx.fillRect(0, 0, 1, 1);
+				return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+			};
+			const lum = (c: number[]) => {
+				const [r, g, b] = c.map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+				return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+			};
+			const out: number[] = [];
+			for (let i = 1; i <= 8; i++) {
+				const probe = document.createElement('span');
+				probe.style.cssText = `background: var(--tern-avatar-${i}-bg); color: var(--tern-avatar-${i}-fg)`;
+				document.body.append(probe);
+				const s = getComputedStyle(probe);
+				const a = lum(rgb(s.backgroundColor));
+				const b = lum(rgb(s.color));
+				out.push((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
+				probe.remove();
+			}
+			return out;
+		});
+		expect(ratios).toHaveLength(8);
+		for (const r of ratios) expect(r).toBeGreaterThanOrEqual(4.5);
+	}
+});
+
+test('the bubble colours are tokens', async ({ page }) => {
+	await page.goto('/chat');
+	const chat = page.locator('.tern-chat').first();
+	await chat.evaluate((el) => {
+		el.style.setProperty('--tern-chat-own-bg', 'rgb(1, 2, 3)');
+		el.style.setProperty('--tern-chat-own-fg', 'rgb(250, 251, 252)');
+		el.style.setProperty('--tern-chat-other-bg', 'rgb(4, 5, 6)');
+	});
+	const own = rowOf(page, 'I’ll keep an eye on the error rate.').locator('.bubble');
+	await expect(own).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+	await expect(own).toHaveCSS('color', 'rgb(250, 251, 252)');
+	await expect(rowOf(page, 'Sounds good. Who is on call tonight?').locator('.bubble')).toHaveCSS('background-color', 'rgb(4, 5, 6)');
+});
+
+test('the avatar sits at the bottom edge of the bubble, not by the reactions under it', async ({ page }) => {
+	await page.goto('/chat');
+	const row = rowOf(page, 'Sounds good. Who is on call tonight?');
+	const face = (await row.locator('.avatar').boundingBox())!;
+	const bubble = (await row.locator('.bubble').boundingBox())!;
+	expect(Math.abs(face.y + face.height - (bubble.y + bubble.height))).toBeLessThanOrEqual(1);
+	expect(face.x + face.width).toBeLessThanOrEqual(bubble.x);
+});
+
+test.describe('the phone look on touch screens', () => {
+	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
+
+	test('reactions sit on the bubble’s bottom edge at its outer corner; the last bubble of a group has the sharper corner', async ({ page }) => {
+		await page.goto('/chat');
+		for (const [text, own] of [
+			['Sounds good. Who is on call tonight?', false],
+			['Here it is. The slow part', false]
+		] as const) {
+			const row = rowOf(page, text);
+			await row.scrollIntoViewIfNeeded();
+			const chip = (await row.locator('button.chip:not(.add)').first().boundingBox())!;
+			const bubble = (await row.locator('.bubble').boundingBox())!;
+			expect(chip.y).toBeLessThan(bubble.y + bubble.height);
+			expect(chip.y + chip.height).toBeGreaterThan(bubble.y + bubble.height);
+			if (!own) expect(chip.x - bubble.x).toBeLessThan(16);
+		}
+		const last = rowOf(page, 'Sounds good. Who is on call tonight?').locator('.bubble');
+		expect(parseFloat(await last.evaluate((el) => getComputedStyle(el).borderBottomLeftRadius))).toBeLessThanOrEqual(6);
+		expect(parseFloat(await last.evaluate((el) => getComputedStyle(el).borderTopLeftRadius))).toBeGreaterThanOrEqual(16);
+	});
+
+	test('the Latest button is a round button over the thread’s corner, with the count of new messages', async ({ page }) => {
+		await page.goto('/chat');
+		const list = thread(page);
+		await expect(list).toContainText('Sounds good. Who is on call tonight?');
+		await list.evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 600));
+		const jump = page.getByRole('button', { name: 'Latest messages' });
+		await expect(jump).toBeVisible();
+		await expect(page.locator('.jumpbar')).toHaveCount(0);
+		const b = (await jump.boundingBox())!;
+		const l = (await list.boundingBox())!;
+		expect(Math.round(b.width)).toBe(Math.round(b.height));
+		expect(l.x + l.width - (b.x + b.width)).toBeLessThan(24);
+		expect(l.y + l.height - (b.y + b.height)).toBeLessThan(24);
+		expect(b.y + b.height).toBeLessThanOrEqual(l.y + l.height);
+		await page.getByRole('button', { name: 'Receive a message' }).click();
+		const counted = page.getByRole('button', { name: '1 new message' });
+		await expect(counted).toBeVisible();
+		await expect(counted.locator('.badge')).toHaveText('1');
+		await counted.click();
+		await expect(list.getByText('A new message from Grace.')).toBeInViewport();
+		await expect(counted).toHaveCount(0);
+	});
+
+	test('the + button offers the app’s attach options and the picker', async ({ page }) => {
+		await page.goto('/chat');
+		const c = page.locator('.tern-chat-composer').first();
+		await c.scrollIntoViewIfNeeded();
+		await c.getByRole('button', { name: 'Attach' }).click();
+		const menu = page.getByRole('menu', { name: 'Attach' });
+		await expect(menu.getByRole('menuitem')).toHaveText(['Photo or file…', 'Location', 'Poll']);
+		await menu.getByRole('menuitem', { name: 'Poll' }).click();
+		await expect(page.getByText('Start a poll')).toBeVisible();
+	});
+});
+
+test('look="phone" gives a desktop the phone look', async ({ page }) => {
+	await page.goto('/chat?look=phone');
+	const list = thread(page);
+	await expect(list).toContainText('Sounds good. Who is on call tonight?');
+	await list.evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 600));
+	await expect(page.locator('.jump.float')).toBeVisible();
+	await expect(page.locator('.jumpbar')).toHaveCount(0);
+	const c = page.locator('.tern-chat-composer').first();
+	await expect(c.getByRole('button', { name: 'Send', exact: true })).toBeHidden();
+});

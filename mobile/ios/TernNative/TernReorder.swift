@@ -18,8 +18,8 @@ final class TernGrip: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let cfg = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
-        icon.image = UIImage(systemName: "line.3.horizontal", withConfiguration: cfg)
+        let cfg = UIKit.UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+        icon.image = UIKit.UIImage(systemName: "line.3.horizontal", withConfiguration: cfg)
         icon.tintColor = .tertiaryLabel
         icon.contentMode = .center
         addSubview(icon)

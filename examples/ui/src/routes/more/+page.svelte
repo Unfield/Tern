@@ -21,6 +21,8 @@
 		{ href: '/chat/room', title: 'Chat room', description: 'A room on the whole screen, with the composer at the bottom' },
 		{ href: '/chat/swap', title: 'Chat that signs out', description: 'Content that changes in place while the composer has the keyboard' },
 		{ href: '/chat/account', title: 'Account page', description: 'A 100dvh grid that scrolls inside, under the home indicator; fields with values at the end' },
+		{ href: '/chat/photos', title: 'Chat with photos', description: 'Photos as bubbles, the platform’s message menu with reactions, Save and Share' },
+		{ href: '/chat/members', title: 'Room details', description: 'A 100dvh flex column whose section scrolls under the home indicator, with a Toaster after it' },
 		{ href: '/chat/edge', title: 'Chat edge cases', description: 'Long words and URLs, code, a file, many reactions: a thread that never scrolls sideways' },
 		{ href: '/people', title: 'People picker', description: 'Several people as chips, searched on a Go endpoint, in a sheet, and keyboard shortcuts' },
 		{ href: '/profiles', title: 'Profile cards', description: 'Profile cards with presence and contacts, in a hover card and on a chat’s authors' },

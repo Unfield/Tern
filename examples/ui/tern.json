@@ -10,6 +10,7 @@
       { "path": "/overlays", "title": "Overlays", "icon": "rectangle.stack" },
       { "path": "/form", "title": "Form", "icon": "doc.text" },
       { "path": "/more", "title": "More", "icon": "ellipsis" }
-    ]
+    ],
+    "permissions": { "photos": "The gallery saves a chat's photos to your library." }
   }
 }

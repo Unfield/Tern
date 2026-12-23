@@ -59,6 +59,10 @@ final class Gestures {
         String label = "", icon = "";
         boolean leading, destructive, disabled;
         double[] color;
+        /** A context menu item's state: selected (checked), in a palette,
+         * and its section. */
+        boolean selected, palette;
+        int section;
 
         int background() {
             if (color != null) return Frames.color(color);
@@ -92,18 +96,28 @@ final class Gestures {
         return out;
     }
 
-    /** menu reads Spec.cm: "node label icon flags" lines; node 0 is the
-     * title, returned in title[0]. */
-    static List<Action> menu(String spec, String[] title) {
+    /** menu reads Spec.cm: "node label icon flags section" lines; node 0
+     * is the title, returned in title[0], or a section's title, in heads
+     * (when given). */
+    static List<Action> menu(String spec, String[] title) { return menu(spec, title, null); }
+
+    static List<Action> menu(String spec, String[] title, java.util.Map<Integer, String> heads) {
         List<Action> out = new ArrayList<>();
         title[0] = "";
+        if (title.length > 1) title[1] = "";
         if (spec == null) return out;
         for (String line : spec.split("\n")) {
             String[] f = line.split("\t", -1);
             if (f.length < 4) continue;
             int n = parseInt(f[0]);
+            int sec = f.length > 4 ? parseInt(f[4]) : 0;
             if (n == 0) {
-                title[0] = f[1];
+                if (sec == 0) {
+                    title[0] = f[1];
+                    // The side a popup lines up with (data-native-align).
+                    if (title.length > 1) title[1] = f[3];
+                }
+                else if (heads != null) heads.put(sec, f[1]);
                 continue;
             }
             Action a = new Action();
@@ -112,6 +126,9 @@ final class Gestures {
             a.icon = f[2];
             a.destructive = f[3].contains("d");
             a.disabled = f[3].contains("o");
+            a.selected = f[3].contains("s");
+            a.palette = f[3].contains("p");
+            a.section = sec;
             out.add(a);
         }
         return out;
@@ -354,9 +371,20 @@ final class Gestures {
                 screen.host.send(target, "contextmenu", String.format(Locale.US, "{\"clientX\":%.2f,\"clientY\":%.2f,\"button\":2,\"pointerType\":\"touch\"}", at[0], at[1]));
             }
             // The event may have changed the items: they are read now.
-            String[] title = new String[1];
-            List<Action> items = menu(cm, title);
+            String[] title = new String[2];
+            java.util.Map<Integer, String> heads = new java.util.HashMap<>();
+            List<Action> items = menu(cm, title, heads);
             if (items.isEmpty() || !row.isAttachedToWindow()) return;
+            screen.lastMenu = new ArrayList<>();
+            for (Action a : items) screen.lastMenu.add(a.label);
+            boolean palette = false;
+            for (Action a : items) palette |= a.palette;
+            // A palette, such as a chat message's reactions: a popup of its
+            // own by the row, on its side.
+            if (palette) {
+                new MenuPopup(screen, row, items, heads, lastY, title[1]).show();
+                return;
+            }
             // A popup menu at the finger, in the app's scheme: the view's
             // own context menu would take the phone's.
             int[] sl = new int[2];
@@ -371,22 +399,33 @@ final class Gestures {
             {
                 int i = 0;
                 if (!title[0].isEmpty()) menu.add(0, -1, i++, title[0]).setEnabled(false);
+                boolean sections = false;
                 for (Action a : items) {
+                    // Sections as groups, parted by lines (Android 9).
+                    int group = a.section + 1;
+                    sections |= a.section > 0;
+                    String head = heads.remove(a.section);
+                    if (head != null) menu.add(group, -1, i++, head).setEnabled(false);
                     CharSequence label = a.label;
                     if (a.destructive) {
                         SpannableString s = new SpannableString(a.label);
                         s.setSpan(new ForegroundColorSpan(0xffd93025), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         label = s;
                     }
-                    MenuItem it = menu.add(0, i, i, label);
+                    MenuItem it = menu.add(group, i, i, label);
                     i++;
                     it.setEnabled(!a.disabled);
+                    if (a.selected) {
+                        it.setCheckable(true);
+                        it.setChecked(true);
+                    }
                     final int node = a.node;
                     it.setOnMenuItemClickListener(m -> {
                         screen.host.send(node, "click", null);
                         return true;
                     });
                 }
+                if (sections && Build.VERSION.SDK_INT >= 28) menu.setGroupDividerEnabled(true);
             }
             pm.setOnDismissListener(m -> screen.removeView(anchor));
             anchor.post(pm::show);
@@ -818,6 +857,197 @@ final class Gestures {
             } else {
                 c.drawArc(oval, -90 + 200 * alpha, 300 * alpha, false, arc);
             }
+        }
+    }
+
+    /** MenuPopup is a context menu with a palette, as a chat app's
+     * message menu on Android: a card next to the row (a message's
+     * bubble), on its side of the screen, below it or else above, with
+     * the palette's items as a row on top (emoji, or icons) and the
+     * other items under it, a line between sections. A selected palette
+     * item is on a tinted circle, a selected item has a check. */
+    static final class MenuPopup {
+        private final TernScreen screen;
+        private final View row;
+        private final List<Action> items;
+        private final java.util.Map<Integer, String> heads;
+        private final float fingerY;
+        private final float d;
+        private android.widget.PopupWindow pw;
+
+        /** The side of the row it lines up with: e (end), l (start), or "" (the side the row is on). */
+        private final String align;
+
+        MenuPopup(TernScreen screen, View row, List<Action> items, java.util.Map<Integer, String> heads, float fingerY, String align) {
+            this.align = align == null ? "" : align;
+            this.screen = screen;
+            this.row = row;
+            this.items = items;
+            this.heads = heads;
+            this.fingerY = fingerY;
+            d = row.getResources().getDisplayMetrics().density;
+        }
+
+        private int dp(float v) { return Math.round(v * d); }
+
+        void show() {
+            Context c = screen.host.themed();
+            boolean dark = screen.host.dark();
+            int fg = dark ? 0xffe6e1e5 : 0xff1c1b1f;
+            int red = dark ? 0xfff2b8b5 : 0xffb3261e;
+            int line = dark ? 0x33ffffff : 0x1f000000;
+            int tint = dark ? 0x40ffffff : 0x1f000000;
+            android.widget.LinearLayout box = new android.widget.LinearLayout(c);
+            box.setOrientation(android.widget.LinearLayout.VERTICAL);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(dark ? 0xff2b2930 : 0xfff7f2fa);
+            bg.setCornerRadius(dp(16));
+            box.setBackground(bg);
+            box.setPadding(0, dp(6), 0, dp(6));
+            box.setClipToOutline(true);
+            int width = dp(232);
+            android.widget.LinearLayout pal = null;
+            int section = -1;
+            for (Action a : items) {
+                if (a.palette) {
+                    if (pal == null) {
+                        pal = new android.widget.LinearLayout(c);
+                        pal.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                        pal.setGravity(Gravity.CENTER_VERTICAL);
+                        pal.setPadding(dp(6), 0, dp(6), dp(4));
+                        box.addView(pal, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                        section = a.section;
+                    }
+                    TextView t = new TextView(c);
+                    t.setGravity(Gravity.CENTER);
+                    t.setContentDescription(a.label);
+                    Drawable icon = Icons.icon(a.icon, 24 * d, fg);
+                    if (icon != null) {
+                        icon.setBounds(0, 0, dp(24), dp(24));
+                        t.setCompoundDrawables(icon, null, null, null);
+                    } else {
+                        t.setText(a.icon.isEmpty() ? a.label : a.icon);
+                        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+                        t.setIncludeFontPadding(false);
+                    }
+                    if (a.selected) {
+                        android.graphics.drawable.GradientDrawable sel = new android.graphics.drawable.GradientDrawable();
+                        sel.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                        sel.setColor(tint);
+                        t.setBackground(sel);
+                    }
+                    t.setSelected(a.selected);
+                    t.setEnabled(!a.disabled);
+                    action(t, a);
+                    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(dp(42), dp(42), 1);
+                    lp.setMargins(dp(1), 0, dp(1), 0);
+                    pal.addView(t, lp);
+                    continue;
+                }
+                if (section != -1 && a.section != section) {
+                    View sep = new View(c);
+                    sep.setBackgroundColor(line);
+                    android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+                    lp.setMargins(0, dp(4), 0, dp(4));
+                    box.addView(sep, lp);
+                }
+                if (a.section != section) {
+                    section = a.section;
+                    String head = heads.get(section);
+                    if (head != null && !head.isEmpty()) {
+                        TextView h = new TextView(c);
+                        h.setText(head);
+                        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                        h.setTextColor((fg & 0x00ffffff) | 0x99000000);
+                        h.setPadding(dp(16), dp(6), dp(16), dp(2));
+                        box.addView(h);
+                    }
+                }
+                TextView t = new TextView(c);
+                t.setText(a.label);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                int color = a.destructive ? red : fg;
+                t.setTextColor(color);
+                t.setGravity(Gravity.CENTER_VERTICAL);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setPadding(dp(16), 0, dp(16), 0);
+                t.setCompoundDrawablePadding(dp(14));
+                Drawable icon = Icons.icon(a.icon, 22 * d, color);
+                Drawable check = a.selected ? Icons.icon("checkmark", 20 * d, color) : null;
+                if (icon != null) icon.setBounds(0, 0, dp(22), dp(22));
+                if (check != null) check.setBounds(0, 0, dp(20), dp(20));
+                if (icon != null || check != null) t.setCompoundDrawablesRelative(icon, null, check, null);
+                t.setEnabled(!a.disabled);
+                if (a.disabled) t.setAlpha(0.38f);
+                t.setSelected(a.selected);
+                action(t, a);
+                box.addView(t, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+            }
+            // The palette sets the width: its items at 44 dp each.
+            if (pal != null) width = Math.max(width, pal.getChildCount() * dp(44) + dp(12));
+            int screenW = screen.getWidth();
+            width = Math.min(width, screenW - dp(16));
+            box.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int h = box.getMeasuredHeight();
+            pw = new android.widget.PopupWindow(box, width, h, true);
+            pw.setElevation(dp(8));
+            pw.setOutsideTouchable(true);
+            // The card's shape, for the elevation's shadow.
+            pw.setBackgroundDrawable(bg.getConstantState().newDrawable());
+            pw.setOnDismissListener(() -> {
+                if (screen.menuPopup == this) screen.menuPopup = null;
+            });
+            // Next to the row, on its side: the side data-native-align
+            // names (a chat's own messages: the end), else a row in the
+            // screen's right half lines up with its right edge.
+            int[] rl = new int[2], sl = new int[2];
+            row.getLocationOnScreen(rl);
+            screen.getLocationOnScreen(sl);
+            int left = rl[0] - sl[0], top = rl[1] - sl[1];
+            boolean end = left + row.getWidth() / 2f > screenW / 2f;
+            if (!align.isEmpty()) {
+                end = align.equals("e");
+                if (screen.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) end = !end;
+            }
+            int x = end ? left + row.getWidth() - width : left;
+            x = Math.max(dp(8), Math.min(x, screenW - width - dp(8)));
+            int gap = dp(8);
+            int screenH = screen.getHeight();
+            int y;
+            if (top + row.getHeight() + gap + h <= screenH - dp(8)) y = top + row.getHeight() + gap;
+            else if (top - gap - h >= dp(8)) y = top - gap - h;
+            else y = Math.round(fingerY - sl[1]) - h / 2;
+            y = Math.max(dp(8), Math.min(y, screenH - h - dp(8)));
+            screen.menuPopup = this;
+            final int px = x + sl[0], py = y + sl[1];
+            row.post(() -> {
+                if (row.isAttachedToWindow()) pw.showAtLocation(screen, Gravity.TOP | Gravity.LEFT, px, py);
+            });
+        }
+
+        private void action(View v, Action a) {
+            v.setClickable(!a.disabled);
+            v.setFocusable(!a.disabled);
+            android.util.TypedValue tv = new android.util.TypedValue();
+            if (v.getBackground() == null && v.getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+                v.setBackgroundResource(tv.resourceId);
+            }
+            final int node = a.node;
+            v.setOnClickListener(x -> {
+                dismiss();
+                screen.host.send(node, "click", null);
+            });
+        }
+
+        /** The popup's text, for scripts: whether it shows label. */
+        boolean shows(String label) {
+            for (Action a : items) if (a.label.equals(label)) return true;
+            return false;
+        }
+
+        void dismiss() {
+            if (pw != null && pw.isShowing()) pw.dismiss();
         }
     }
 }

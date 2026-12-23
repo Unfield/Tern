@@ -252,3 +252,80 @@ func TestMenuAroundLink(t *testing.T) {
 		t.Errorf("link view %+v", l)
 	}
 }
+
+// TestMenuSections: a context menu's palette (data-native-palette), its
+// groups and separators become numbered sections; a group's aria-label
+// titles it; aria-pressed and aria-checked select an item; a palette
+// item without an icon shows its text. A reaction set later selects it.
+func TestMenuSections(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	bubble := tr.el("div", "class", "bubble")
+	tr.insert(bubble, tr.text("Hello"), 0)
+	m := tr.el("span", "hidden", "", "data-native-contextmenu", "")
+	pal := tr.el("span", "role", "group", "aria-label", "Reactions", "data-native-palette", "")
+	up := tr.el("button", "aria-label", "React with 👍", "aria-pressed", "false")
+	tr.insert(up, tr.text("👍"), 0)
+	heart := tr.el("button", "aria-label", "React with ❤️", "aria-pressed", "true")
+	tr.insert(heart, tr.text("❤️"), 0)
+	more := tr.el("button", "aria-label", "Add reaction…", "data-native-icon", "face.smiling")
+	tr.insert(pal, up, 0)
+	tr.insert(pal, heart, 0)
+	tr.insert(pal, more, 0)
+	tr.insert(m, pal, 0)
+	reply := tr.el("button", "data-native-icon", "arrowshape.turn.up.left")
+	tr.insert(reply, tr.text("Reply"), 0)
+	tr.insert(m, reply, 0)
+	tr.insert(m, tr.el("hr"), 0)
+	grp := tr.el("span", "role", "group", "aria-label", "Danger")
+	del := tr.el("button", "data-native-icon", "trash", "data-native-role", "destructive")
+	tr.insert(del, tr.text("Delete"), 0)
+	tr.insert(grp, del, 0)
+	tr.insert(m, grp, 0)
+	// An empty group and a separator at the end add no section.
+	tr.insert(m, tr.el("span", "role", "group", "aria-label", "Nothing"), 0)
+	tr.insert(m, tr.el("hr"), 0)
+	tr.insert(bubble, m, 0)
+	tr.insert(body, bubble, 0)
+	tr.op(11, 1, body, "")
+	a, _ := buildApp(t, tr, 0, false, 0)
+	from := len(tr.ops)
+	v := a.Views()[elemKey(bubble)]
+	title, items := v.MenuItems()
+	if title != "" || len(items) != 5 {
+		t.Fatalf("menu %q %+v (%q)", title, items, v.Menu)
+	}
+	if it := items[0]; !it.Palette || it.Selected || it.Icon != "👍" || it.Label != "React with 👍" || it.Section != 0 {
+		t.Errorf("👍 %+v", it)
+	}
+	if it := items[1]; !it.Palette || !it.Selected || it.Section != 0 {
+		t.Errorf("❤️ %+v", it)
+	}
+	if it := items[2]; !it.Palette || it.Icon != "face.smiling" {
+		t.Errorf("add %+v", it)
+	}
+	if it := items[3]; it.Palette || it.Section != 1 || it.Label != "Reply" {
+		t.Errorf("reply %+v", it)
+	}
+	if it := items[4]; it.Section != 2 || !it.Destructive {
+		t.Errorf("delete %+v", it)
+	}
+	if !strings.Contains(v.Menu, "0\tDanger\t\t\t2") || strings.Contains(v.Menu, "Reactions") || strings.Contains(v.Menu, "Nothing") {
+		t.Errorf("section titles: %q", v.Menu)
+	}
+	// The user reacts with 👍: it is selected now.
+	tr.op(7, up, "aria-pressed", "true")
+	steps(t, a, tr, &from)
+	if _, items := a.Views()[elemKey(bubble)].MenuItems(); len(items) != 5 || !items[0].Selected {
+		t.Errorf("after reacting: %+v", items)
+	}
+	// data-native-align: the side a popup lines up with, on the title line.
+	tr.op(7, m, "data-native-align", "end")
+	steps(t, a, tr, &from)
+	if v := a.Views()[elemKey(bubble)]; !strings.HasPrefix(v.Menu, "0\t\t\te\t0\n") {
+		t.Errorf("aligned: %q", v.Menu)
+	}
+	if title, items := a.Views()[elemKey(bubble)].MenuItems(); title != "" || len(items) != 5 {
+		t.Errorf("aligned: %q %+v", title, items)
+	}
+}

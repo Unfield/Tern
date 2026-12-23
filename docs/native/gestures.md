@@ -71,6 +71,31 @@ An element with `data-native-contextmenu` holds the items of its parent's contex
 
 A long press also fires `contextmenu` on an element that listens for it, the event a long press or right click fires in a browser, with `clientX` and `clientY`. An element with an `oncontextmenu` listener and no items gets the event and a haptic tap, so the app can show a menu of its own.
 
+### Sections, palettes and selected items
+
+The items can be grouped. An `<hr>` (or `role="separator"`) starts a new section, and an element with `role="group"` is a section of its own, titled by its `aria-label`. A group with `data-native-palette` is a palette: a row of small items across the menu's top, such as a chat message's quick reactions. A palette item without `data-native-icon` shows its text, such as an emoji. An item with `aria-pressed="true"` or `aria-checked="true"` is selected: it shows as on (a checkmark, or a tinted palette item). `data-native-align="start"` or `"end"` on the menu element says which side of the row a popup menu lines up with (Android; iOS places its menu itself). By default the popup lines up with the side of the screen the row is on.
+
+```svelte
+<div class="bubble">
+  {message.text}
+  <span hidden data-native-contextmenu data-native-align="end">
+    <span role="group" aria-label="Reactions" data-native-palette>
+      {#each ['👍', '❤️', '😂'] as k}
+        <button aria-label="React with {k}" aria-pressed={mine(message, k)} onclick={() => react(message, k)}>{k}</button>
+      {/each}
+    </span>
+    <button data-native-icon="arrowshape.turn.up.left" onclick={() => reply(message)}>Reply</button>
+    <button data-native-icon="doc.on.doc" onclick={() => copy(message)}>Copy</button>
+    <hr />
+    <button data-native-icon="trash" data-native-role="destructive" onclick={() => remove(message)}>Delete</button>
+  </span>
+</div>
+```
+
+On iOS 17 and later a palette is a `UIMenu` with `.displayAsPalette`, with its items' selected state; earlier versions show it as an inline section. The other sections are inline `UIMenu`s, a titled one with its title. On Android a menu with a palette opens a popup card by the row, under it or over it where there is room, with the palette as its top row; a menu without one is a `PopupMenu` with its sections as groups, and selected items checked.
+
+`NativeMenu` (in `@ternkit/tern/ui`) writes this markup from a list of `MenuItem`s: a `row` becomes a palette, separators and headings start sections, a submenu's items are a section titled by its label, a checked item is selected, and `nativeIcon` names an item's SF Symbol. `ContextMenu` and `ChatThread` use it, so their menus are the platform's own.
+
 ## Pull to refresh
 
 `onrefresh` on an element gives pull to refresh to the nearest scroll view at or above it (an element with `overflow: auto` or `scroll`), or to the page if there is none. The handler may return a promise, or pass one to `event.waitUntil`; the spinner stops when it settles.
@@ -186,7 +211,7 @@ Prefer markup that works in both places (as the gestures above do) over branchin
 | Gesture | iOS | Android | Browser |
 |---|---|---|---|
 | Swipe actions | A `UIPanGestureRecognizer` on the row, with buttons behind it in the look of `UIContextualAction` (which exists only for table cells); an impact when a full swipe arms | The row's own touch handling with the system's touch slop; the `GESTURE_THRESHOLD_ACTIVATE` haptic when a full swipe arms (Android 14 and later, `CLOCK_TICK` before) | The element, as markup |
-| Context menu | `UIContextMenuInteraction` with a `UIMenu` (SF Symbols, destructive and disabled items); the row lifts | The floating context menu at the finger (`View.showContextMenu`), after `LONG_PRESS` feedback; destructive items in red, no icons, no title | `contextmenu` on right click or long press; the items as markup |
+| Context menu | `UIContextMenuInteraction` with a `UIMenu` (SF Symbols, destructive and disabled items, sections, a palette, selected items); the row lifts out of the dimmed screen | With a palette: a popup card by the row, on its side, with the palette on top and Material icons; otherwise a `PopupMenu` with its sections as groups. After `LONG_PRESS` feedback; destructive items in red | `contextmenu` on right click or long press; the items as markup |
 | Pull to refresh | `UIRefreshControl` | A Material-style circular indicator drawn by the host (no AndroidX) | Never fired |
 | Drag | `UIPanGestureRecognizer`, as Pointer Events | Touch events, as Pointer Events | Pointer Events |
 
@@ -195,6 +220,7 @@ How the hosts read these from the markup is in [`mobile/gestures.go`](../../mobi
 ## Limits
 
 - Swipe actions and context menus attach to the parent of the marked element; there is no way to attach them to an element further up.
-- Android's context menu shows neither icons nor the menu's title (Android shows titles only in dialog context menus).
+- Android's `PopupMenu` (a menu without a palette) shows neither icons nor the menu's title (Android shows titles only in dialog context menus).
+- An iOS palette has room for about six items; more scroll sideways. A script can't open a `UIMenu`: the host test step `item:Label` checks the items the last `press:` found.
 - There are no pinch, rotation or multi-finger gestures; `pan` follows one pointer.
 - CSS transitions and animations other than a rotating spinner aren't supported (see [Styling and layout](styling.md)), so a drag that snaps back jumps rather than animates.

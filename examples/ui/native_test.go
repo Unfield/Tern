@@ -355,6 +355,93 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	groupsFlow(t, n, more)
 	swapFlow(t, n, more)
 	accountFlow(t, n, more)
+	photosFlow(t, n, more)
+}
+
+// photosFlow: a chat's bubbles carry the platform's context menu
+// (NativeMenu): the quick reactions as a palette, mine selected, then
+// Reply, Copy and Edit with their symbols; a photo's menu has Save and
+// Share, and neither Copy nor Edit.
+func photosFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Chat with photos")
+	sc := n.top()
+	n.shows("Great shots")
+	menus := map[string][]mobile.Action{}
+	for k, v := range a.ScreenViews(sc) {
+		if v.Menu == "" {
+			continue
+		}
+		_, items := v.MenuItems()
+		var text []string
+		for c := range a.ScreenViews(sc) {
+			for p := a.Parent(c); p != ""; p = a.Parent(p) {
+				if p == k {
+					text = append(text, a.ScreenViews(sc)[c].Text)
+				}
+			}
+		}
+		menus[strings.Join(text, " ")] = items
+	}
+	find := func(part string) []mobile.Action {
+		for k, items := range menus {
+			if strings.Contains(k, part) {
+				return items
+			}
+		}
+		t.Fatalf("no menu on a bubble with %q: %d menus", part, len(menus))
+		return nil
+	}
+	labels := func(items []mobile.Action) string {
+		var l []string
+		for _, it := range items {
+			l = append(l, it.Label+"/"+it.Icon)
+		}
+		return strings.Join(l, " ")
+	}
+	mine := find("Yes, ten works")
+	if l := labels(mine); !strings.Contains(l, "Reply/arrowshape.turn.up.left") || !strings.Contains(l, "Copy text/doc.on.doc") ||
+		!strings.Contains(l, "Edit/pencil") || !strings.Contains(l, "Delete/trash") {
+		t.Errorf("my message's menu: %s", l)
+	}
+	if len(mine) == 0 || !mine[0].Palette || mine[0].Icon != "👍" {
+		t.Errorf("the menu doesn't start with the reactions' palette: %+v", mine)
+	}
+	// The first message has my 👍: only it is selected.
+	first := find("Here are the photos")
+	sel := 0
+	for _, it := range first {
+		if it.Selected {
+			sel++
+			if it.Icon != "👍" {
+				t.Errorf("%s is selected", it.Icon)
+			}
+		}
+	}
+	if sel != 1 {
+		t.Errorf("%d reactions selected: %s", sel, labels(first))
+	}
+	// The photos' bubbles hold no text but their time.
+	photos := 0
+	for k, items := range menus {
+		l := labels(items)
+		if !strings.Contains(l, "Save/") {
+			continue
+		}
+		photos++
+		if !strings.Contains(l, "Share/square.and.arrow.up") || strings.Contains(l, "Copy") || strings.Contains(l, "Edit") {
+			t.Errorf("a photo's menu (%q): %s", k, l)
+		}
+	}
+	if photos != 4 {
+		keys := []string{}
+		for k, items := range menus {
+			keys = append(keys, k+": "+labels(items))
+		}
+		t.Errorf("%d photos with Save in their menus: %q", photos, keys)
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
 }
 
 // swapFlow: a screen whose content changes in place while its composer

@@ -1,0 +1,8 @@
+# A pushed page whose scroll container is nested in flex boxes, with a
+# Toaster after it: the list runs on under the home indicator (or
+# Android's navigation bar), and nothing paints over it there.
+tab:4
+scroll:400
+tap:Room details
+expect:Projekt Nord
+edge:Leave room

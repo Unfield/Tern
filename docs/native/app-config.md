@@ -206,6 +206,7 @@ The built-in permissions, used by the [device APIs](device-apis.md), [biometrics
 | `microphone` | "The app records audio when you ask for it." | `NSMicrophoneUsageDescription` | `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`. Only when `mobile.permissions` names it: a [web view](web-views.md#camera-microphone-and-media) page's `getUserMedia` |
 | `notifications` | "The app shows notifications you allow." | none: iOS asks without a reason | `POST_NOTIFICATIONS`, asked for by `Notification.requestPermission()` (Android 13 and later) |
 | `biometrics` | "The app uses Face ID to confirm it's you." | `NSFaceIDUsageDescription`, shown the first time the app asks for Face ID | `USE_BIOMETRIC`, granted at install |
+| `photos` | "The app saves photos and videos to your library when you ask it to." | `NSPhotoLibraryAddUsageDescription` (adding only, no reading), asked for by the first [`saveToPhotos()`](device-apis.md#saving-to-photos). Only when `mobile.permissions` names it: without it, `saveToPhotos` rejects with `NotAllowedError` | none: `MediaStore` takes the file (Android 10 and later) |
 
 Every Android app also gets `INTERNET`, `VIBRATE` and `ACCESS_NETWORK_STATE`, which are granted at install. Picking photos needs no permission on either platform: the system's picker runs outside the app.
 

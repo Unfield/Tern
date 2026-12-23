@@ -6,8 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: context menus (`data-native-contextmenu`) have sections, palettes and selected items. An `<hr>` or `role="separator"` starts a section, a `role="group"` is one titled by its `aria-label`, a group with `data-native-palette` is a row of small items across the menu's top (`UIMenu` with `.displayAsPalette` on iOS 17 and later), and an item with `aria-pressed="true"` or `aria-checked="true"` is selected. On Android a menu with a palette is a popup card by the row, on its side (`data-native-align="start"` or `"end"`), with Material icons; one without stays a `PopupMenu`, now with its sections as groups.
+- `NativeMenu` (`@ternkit/tern/ui`) writes a list of `MenuItem`s as that markup, and `MenuItem.nativeIcon` names an item's SF Symbol. `ContextMenu` uses it: its long press now opens the platform's menu with its sections, row and submenus instead of a flat list.
+- `ChatThread` in Tern Native: a long press on a bubble opens the platform's own menu, as in a phone's chat app. On iOS the bubble lifts out of the dimmed thread, with the quick reactions as a palette (yours selected) and Reply, Copy text, Edit, Pin and Delete under it with SF Symbols; on Android a popup by the bubble, on its side, with the reactions on top. "Add reaction…" opens the picker as a sheet.
+- `ChatThread`: `onsave(message)` and `onshare(message)` add Save and Share to a media message's menu.
+- `saveToPhotos(source, options)` in `@ternkit/tern/device` adds an image or a video to the photo library: `PHPhotoLibrary` (add-only) on iOS, with the new `photos` permission in `mobile.permissions`; `MediaStore` on Android 10 and later; a download in a browser.
+- Tern Native: Material icons on Android for `arrowshape.turn.up.left`, `doc.on.doc`, `square.and.arrow.down`, `face.smiling` and `pin.slash`.
+- Tern Native host tests: the step `item:Label` checks that the menu the last `press:` opened has the item Label (`item:-` closes Android's popup). `press:` also finds an image by its alt text.
+
+### Changed
+
+- `ChatThread`: a media message's menu has no Edit, and no Copy text when its text is only the file name. The context menu in a browser lines up with the bubble's side (the end for your messages, the start for others'), under or over it rather than at the pointer. A long press no longer focuses the menu's first reaction, so no focus ring shows on touch; only the reactions you gave are checked.
+- `ChatThread`: a media bubble has a hairline over its edge (`--tern-chat-media-ring`, the separators' colour by default), so a light image keeps its rounded corners on a light thread. In the phone look a media bubble's time sits above its reaction badges instead of under them.
+
 ### Fixed
 
+- Tern Native: a scroll container nested in flex boxes on a pushed page that fits the screen, such as a room's details (`height: 100dvh` shell, a flex body, a grid section with `overflow-y: auto`) with a `Toaster` after it, stopped at the home indicator's line with an empty strip under it. It already ran on under the home indicator (fitEdges), but the page's bottom fill, which paints the home indicator's area in the colour along the page's bottom, lay over it there and hid its rows. While a scroll view runs to the screen's edge, the fill now lies under the page, so the rows scroll under the home indicator over the page's colour. The `edge:` host-test step also fails when the fill covers the scroll view.
+- Tern Native: `ChatThread`'s add-reaction chip, hidden on touch screens with `clip-path`, which Tern Native doesn't support, still drew its 2rem height, background and ring as a thin white line at a media bubble's edge, by its reactions. It now has no height, background or ring while hidden.
 - Tern Native on iOS 26: a navigation bar's search field (`data-native-search`) could land in a toolbar at the screen's bottom instead of under the title, when its content replaced another screen's in place, such as a list shown after a sign-in or setup screen. The field now always sits under the title (`searchBarPlacementAllowsToolbarIntegration` is off).
 
 ## [1.57.1] - 2026-12-23

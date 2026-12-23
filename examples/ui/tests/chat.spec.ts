@@ -1088,3 +1088,97 @@ test('a chat that signs out swaps its content in place while the composer has fo
 	await page.getByRole('button', { name: 'Sign in again' }).click();
 	await expect(message).toBeFocused();
 });
+
+test('the context menu lines up with the bubble’s side: start for others, end for mine', async ({ page }) => {
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await page.goto('/chat');
+	const other = thread(page).locator('[data-tern-chat]').filter({ has: page.getByRole('toolbar', { name: ada }) }).last();
+	await other.getByText('Sounds good. Who is on call tonight?').click({ button: 'right', position: { x: 4, y: 4 } });
+	let menu = page.getByRole('menu', { name: ada });
+	await expect(menu).toBeVisible();
+	let m = (await menu.boundingBox())!;
+	let bubble = (await other.locator('.bubble').boundingBox())!;
+	expect(Math.abs(m.x - bubble.x)).toBeLessThan(2);
+	// Under the bubble or over it, not on it.
+	expect(m.y >= bubble.y + bubble.height - 1 || m.y + m.height <= bubble.y + 1).toBe(true);
+	await page.keyboard.press('Escape');
+	const own = (await bar(page, mine)).row;
+	const ob = (await own.locator('.bubble').boundingBox())!;
+	await page.mouse.click(ob.x + ob.width / 2, ob.y + ob.height - 4, { button: 'right' });
+	menu = page.getByRole('menu', { name: mine });
+	await expect(menu).toBeVisible();
+	m = (await menu.boundingBox())!;
+	bubble = (await own.locator('.bubble').boundingBox())!;
+	expect(Math.abs(m.x + m.width - (bubble.x + bubble.width))).toBeLessThan(2);
+	await page.keyboard.press('Escape');
+});
+
+test.describe('photos', () => {
+	const photos = (page: Page) => page.locator('[data-tern-chat]').filter({ has: page.locator('figure img') });
+
+	test('a media message’s menu offers Save and Share, not Edit or Copy text', async ({ page }) => {
+		await page.goto('/chat/photos');
+		const own = photos(page).nth(1);
+		await own.locator('.bubble').click({ button: 'right' });
+		const menu = page.getByRole('menu');
+		await expect(menu.getByRole('menuitem', { name: 'Save' })).toBeVisible();
+		await expect(menu.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+		await expect(menu.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
+		await expect(menu.getByRole('menuitem', { name: 'Copy text' })).toHaveCount(0);
+		await expect(menu.getByRole('menuitem', { name: 'Reply' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		// A text message still has them.
+		const text = page.locator('[data-tern-chat]').filter({ hasText: 'Yes, ten works.' });
+		await text.locator('.bubble').click({ button: 'right' });
+		await expect(menu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+		await expect(menu.getByRole('menuitem', { name: 'Copy text' })).toBeVisible();
+		await expect(menu.getByRole('menuitem', { name: 'Save' })).toHaveCount(0);
+	});
+
+	test('a media bubble has a hairline, and its time sits above its reactions', async ({ page }) => {
+		await page.goto('/chat/photos');
+		// Over the image's edge, so it takes no room.
+		const bubble = photos(page).first().locator('.bubble');
+		const ring = await bubble.evaluate((e) => getComputedStyle(e, '::after').borderTopWidth);
+		expect(parseFloat(ring)).toBeGreaterThan(0);
+		expect(parseFloat(ring)).toBeLessThanOrEqual(1);
+		const b = (await bubble.boundingBox())!;
+		const img = (await bubble.locator('img').boundingBox())!;
+		expect(Math.round(img.width)).toBe(Math.round(b.width));
+		for (const row of await photos(page).filter({ has: page.locator('button.chip:not(.add)') }).all()) {
+			await row.scrollIntoViewIfNeeded();
+			const stamp = (await row.locator('.stamp').boundingBox())!;
+			const chip = (await row.locator('button.chip:not(.add)').first().boundingBox())!;
+			expect(stamp.y + stamp.height).toBeLessThanOrEqual(chip.y + 0.5);
+		}
+	});
+});
+
+test.describe('touch: the menu', () => {
+	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
+
+	test('a long press opens the menu with no item focused, and only my reactions checked', async ({ page }) => {
+		await page.goto('/chat/photos');
+		const row = page.locator('[data-tern-chat]').filter({ hasText: 'Morning! Here are the photos' });
+		const text = row.getByText('Morning! Here are the photos');
+		await text.scrollIntoViewIfNeeded();
+		const b = (await text.boundingBox())!;
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 10, y: b.y + b.height / 2, id: 1 }] });
+		await page.waitForTimeout(800);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		const menu = page.getByRole('menu');
+		const reactions = menu.getByRole('group', { name: 'Reactions' });
+		await expect(reactions).toBeVisible();
+		// No focus ring on a reaction from a touch.
+		expect(await page.evaluate(() => !!document.activeElement?.closest('[role=menu]'))).toBe(false);
+		await expect(reactions.getByRole('menuitemcheckbox', { name: 'React with 👍' })).toHaveAttribute('aria-checked', 'true');
+		for (const k of ['❤️', '😂', '🎉', '😮', '🙏']) {
+			await expect(reactions.getByRole('menuitemcheckbox', { name: `React with ${k}` })).toHaveAttribute('aria-checked', 'false');
+		}
+		// The menu lines up with the bubble's start, as far as the screen lets it.
+		const m = (await menu.boundingBox())!;
+		const bubble = (await row.locator('.bubble').boundingBox())!;
+		expect(m.x).toBeLessThanOrEqual(bubble.x + 2);
+	});
+});

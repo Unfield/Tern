@@ -177,6 +177,8 @@ export const builtin: Record<string, string> = {
 	"tern.ui.chat.reactions": "Reactions",
 	"tern.ui.chat.readBy": "Read by {names}",
 	"tern.ui.chat.reply": "Reply",
+	"tern.ui.chat.save": "Save",
+	"tern.ui.chat.share": "Share",
 	"tern.ui.chat.send": "Send",
 	"tern.ui.chat.sending": "Sending…",
 	"tern.ui.chat.showOriginal": "Show the message it answers",

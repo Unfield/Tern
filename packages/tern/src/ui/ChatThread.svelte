@@ -11,6 +11,7 @@
 	import { pickerOf, quickReactions as pickerReactions, type ComposerEmoji } from './emoji.js';
 	import Menu from './Menu.svelte';
 	import MenuList from './MenuList.svelte';
+	import NativeMenu from './NativeMenu.svelte';
 	import VirtualList from './VirtualList.svelte';
 	import { chatItems, lastOwn, manyAuthors, mediaKind, quoteOf, readsByMessage, relativeDay, typingText, type ChatAuthor, type ChatID, type ChatMessage, type ChatRead, type ChatSend, type ChatTimes } from './chat.js';
 	import type { ComposerQuote, ComposerTrigger, EnterMode } from './composer.js';
@@ -104,6 +105,14 @@
 		onpin?: (message: ChatMessage) => unknown;
 		/** Which messages can be pinned. By default all. */
 		canPin?: (message: ChatMessage) => boolean;
+		/**
+		 * Saves a photo or video message, such as to the photo library with saveToPhotos from
+		 * @ternkit/tern/device. Shows Save in the menus of media messages (media set, or a snippet that draws only an
+		 * image or a video, or one at the top).
+		 */
+		onsave?: (message: ChatMessage) => unknown;
+		/** Shares a media message, such as its file with navigator.share. Shows Share in the menus of media messages. */
+		onshare?: (message: ChatMessage) => unknown;
 		/** Replaces each message's action bar. The context menu stays. */
 		actions?: Snippet<[ChatMessage]>;
 		/** Changes a message's menu items, of the bar's More menu or of the context menu: add to or remove from the ones given. */
@@ -169,6 +178,8 @@
 		canDelete,
 		onpin,
 		canPin,
+		onsave,
+		onshare,
 		actions,
 		menu,
 		onloadolder,
@@ -230,7 +241,7 @@
 	let found = $state<Record<string, 'only' | 'top' | undefined>>({});
 	const notContent = (e: Element) => {
 		const c = e.classList;
-		return !!c && (c.contains('tern-sr-only') || c.contains('edited') || c.contains('stamp'));
+		return !!c && (c.contains('tern-sr-only') || c.contains('edited') || c.contains('stamp') || e.hasAttribute('data-native-contextmenu'));
 	};
 	function detectMedia(el: HTMLElement, m: ChatMessage | null) {
 		const run = () => {
@@ -464,15 +475,26 @@
 	function itemsFor(m: ChatMessage, where: 'more' | 'context'): MenuItem[] {
 		if (m.deleted) return [];
 		const own = mine(m);
+		const kind = mediaOf(m);
 		const out: MenuItem[] = [];
 		if (where === 'context' && onreact && (quick.length || picker)) {
+			// Only the reactions I set are checked (selected in Tern Native's palette).
 			const row: MenuItem[] = quick.map((k) => ({ label: k, ariaLabel: tb('tern.ui.chat.reactWith', { emoji: k }), type: 'checkbox', checked: reacted(m, k), onselect: () => onreact(m, k) }));
 			// The menu as it is now: it has closed by the time the item runs.
 			const menuNow = open;
 			if (picker && menuNow) row.push({ label: tb('tern.ui.chat.addReactionMore'), icon: smileIcon, onselect: () => pickFromMenu(m, menuNow) });
 			out.push({ label: tb('tern.ui.chat.reactions'), row }, { separator: true });
+			// Natively the platform's palette has room for six: the picker is the first action under it, and
+			// opens as a sheet (the platform's menu has no open).
+			if (picker && native) {
+				out.push({
+					label: tb('tern.ui.chat.addReactionMore'),
+					nativeIcon: 'face.smiling',
+					onselect: () => later(() => pick({ m, anchor: bubbleOf(m) ?? { x: 0, y: 0 }, sheet: true, align: barAlign(m), back: null, from: 'menu' }))
+				});
+			}
 		}
-		if (where === 'context' && canReply) out.push({ label: tb('tern.ui.chat.reply'), onselect: () => reply(m) });
+		if (where === 'context' && canReply) out.push({ label: tb('tern.ui.chat.reply'), nativeIcon: 'arrowshape.turn.up.left', onselect: () => reply(m) });
 		if (where === 'more' && onreact && picker) {
 			out.push({
 				label: tb('tern.ui.chat.addReactionMore'),
@@ -486,17 +508,22 @@
 				}
 			});
 		}
-		if (onedit && own) out.push({ label: tb('tern.ui.chat.edit'), onselect: () => ((replyingTo = null), (editing = m)) });
-		if (m.text) out.push({ label: tb('tern.ui.chat.copy'), onselect: () => copy(m) });
-		if (onpin && (canPin ? canPin(m) : true)) out.push({ label: tb(m.pinned ? 'tern.ui.chat.unpin' : 'tern.ui.chat.pin'), onselect: () => onpin(m) });
+		// A photo's or a video's text is its file's name or a caption: only a caption is copied, and neither is edited here.
+		if (m.text && kind !== 'only') out.push({ label: tb('tern.ui.chat.copy'), nativeIcon: 'doc.on.doc', onselect: () => copy(m) });
+		if (onedit && own && !kind) out.push({ label: tb('tern.ui.chat.edit'), nativeIcon: 'pencil', onselect: () => ((replyingTo = null), (editing = m)) });
+		if (kind && onsave) out.push({ label: tb('tern.ui.chat.save'), nativeIcon: 'square.and.arrow.down', onselect: () => onsave(m) });
+		if (kind && onshare) out.push({ label: tb('tern.ui.chat.share'), nativeIcon: 'square.and.arrow.up', onselect: () => onshare(m) });
+		if (onpin && (canPin ? canPin(m) : true)) out.push({ label: tb(m.pinned ? 'tern.ui.chat.unpin' : 'tern.ui.chat.pin'), nativeIcon: m.pinned ? 'pin.slash' : 'pin', onselect: () => onpin(m) });
 		if (ondelete && (canDelete ? canDelete(m) : own)) {
-			if (own) out.push({ label: tb('tern.ui.chat.delete'), danger: true, onselect: () => ondelete(m) });
-			else out.push({ label: tb('tern.ui.chat.remove'), danger: true, onselect: () => askRemove(m) });
+			if (own) out.push({ label: tb('tern.ui.chat.delete'), nativeIcon: 'trash', danger: true, onselect: () => ondelete(m) });
+			else out.push({ label: tb('tern.ui.chat.remove'), nativeIcon: 'trash', danger: true, onselect: () => askRemove(m) });
 		}
 		const items = menu ? menu(m, out, where) : out;
 		// No separator at either end.
 		return items.filter((it, i) => !it.separator || (i > 0 && i < items.length - 1 && !items[i + 1]?.separator));
 	}
+	/** A message's bubble on screen, if it is rendered. */
+	const bubbleOf = (m: ChatMessage) => document.getElementById(`${uid}-m-${m.id}`)?.querySelector<HTMLElement>('.bubble') ?? null;
 
 	// Removing another's message, such as by a moderator, is confirmed first,
 	// with an optional reason.
@@ -522,9 +549,11 @@
 		const row = (t as Element | null)?.closest?.<HTMLElement>('[data-tern-chat]');
 		return row ? byKey.get(row.dataset.ternChat!) : undefined;
 	};
+	// The menu opens by the message's bubble, on its side (the end for mine), as a phone's chat app shows it;
+	// at the point when the bubble isn't rendered.
 	function contextAt(m: ChatMessage, x: number, y: number, touch: boolean) {
 		if (!itemsFor(m, 'context').length) return false;
-		open = { m, anchor: { x, y }, kind: 'context', touch, back: document.activeElement as HTMLElement | null };
+		open = { m, anchor: bubbleOf(m) ?? { x, y }, kind: 'context', touch, back: document.activeElement as HTMLElement | null };
 		return true;
 	}
 
@@ -642,20 +671,21 @@
 	<div
 		bind:this={threadEl}
 		class="thread"
-		oncontextmenu={(e) => {
-			if (inMenu(e.target)) return;
-			const m = messageOf(e.target);
-			// Android fires contextmenu on a long press, before the timer below;
-			// the native app's long press is a touch too (pointerType "touch"),
-			// on the element under the finger.
-			const by = press?.id ?? null;
-			cancelPress();
-			const touch = by !== null || (e as { pointerType?: string }).pointerType === 'touch';
-			if (m && contextAt(m, e.clientX, e.clientY, touch)) {
-				e.preventDefault();
-				openedBy = by;
-			}
-		}}
+		oncontextmenu={native
+			? undefined
+			: (e) => {
+				if (inMenu(e.target)) return;
+				const m = messageOf(e.target);
+				// Android's browser fires contextmenu on a long press, before the timer below.
+				// Tern Native shows the platform's menu (NativeMenu in each bubble) instead.
+				const by = press?.id ?? null;
+				cancelPress();
+				const touch = by !== null || (e as { pointerType?: string }).pointerType === 'touch';
+				if (m && contextAt(m, e.clientX, e.clientY, touch)) {
+					e.preventDefault();
+					openedBy = by;
+				}
+			}}
 		onkeydown={(e) => {
 			if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') || inMenu(e.target)) return;
 			const m = messageOf(e.target);
@@ -666,8 +696,8 @@
 		}}
 		onpointerdown={(e) => {
 			pointer = e.pointerType;
-			// iOS doesn't fire contextmenu on a long press.
-			if (e.pointerType !== 'touch' || inMenu(e.target)) return;
+			// iOS doesn't fire contextmenu on a long press. Tern Native opens the platform's menu itself.
+			if (e.pointerType !== 'touch' || native || inMenu(e.target)) return;
 			cancelPress();
 			const m = messageOf(e.target);
 			if (!m) return;
@@ -762,11 +792,15 @@
 										<span class="avatar" aria-hidden="true"><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
 									{/if}
 								{/if}
-								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted} class:media={kind === 'only'} class:media-top={kind === 'top'} use:detectMedia={messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null}>
+								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted} class:media={kind === 'only'} class:media-top={kind === 'top'} class:reacted={!!m.reactions?.length && !m.deleted} use:detectMedia={messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null}>
 									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited" class:tern-sr-only={kind === 'only'}>({tb('tern.ui.chat.edited')})</span>{/if}
 									{#if kind === 'only'}
 										<!-- An image's time is on it, over a scrim, as a phone's chat app shows it. -->
 										<span class="stamp" aria-hidden="true">{#if m.edited}{tb('tern.ui.chat.edited')} · {/if}{timeOf(m)}</span>
+									{/if}
+									{#if native && !m.deleted}
+										<!-- Tern Native: a long press lifts the bubble with the platform's own menu, the quick reactions on top. -->
+										<NativeMenu items={itemsFor(m, 'context')} align={barAlign(m)} />
 									{/if}
 								</div>
 								{#if !showTime && kind !== 'only'}
@@ -955,6 +989,7 @@
 			label={open?.kind === 'react' ? tb('tern.ui.chat.addReaction') : open ? actionsLabel(open.m) : ''}
 			anchor={open?.anchor ?? { x: 0, y: 0 }}
 			align={open && mine(open.m) ? 'end' : 'start'}
+			focus={open?.touch ? 'none' : 'first'}
 			inside={() => [open?.anchor instanceof Element ? open.anchor : null]}
 			onclose={(how) => {
 				const back = open?.back;
@@ -1202,6 +1237,17 @@
 		background: transparent;
 		overflow: hidden;
 	}
+	/* A hairline over its edge keeps a light image's rounded corners apart
+	   from a light thread (--tern-chat-media-ring, the separators' colour by
+	   default): over the image, inside it, so it takes no room. */
+	.bubble.media::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border: 0.5px solid var(--tern-chat-media-ring, var(--tern-border));
+		border-radius: inherit;
+		pointer-events: none;
+	}
 	.bubble.media :global(:is(img, video, picture, a)) {
 		display: block;
 	}
@@ -1222,6 +1268,10 @@
 		background: rgb(0 0 0 / 0.56);
 		border-radius: 999px;
 		pointer-events: none;
+	}
+	/* Reactions on the bubble's bottom edge (the phone look): the time goes above them. */
+	.bubble.media.reacted .stamp {
+		bottom: calc(0.375rem + var(--tern-chat-reaction-overlap, 0px));
 	}
 	/* An image with text under it: at the bubble's top, edge to edge. */
 	.bubble.media-top {
@@ -1396,6 +1446,10 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 		border: 0;
+		/* Nor a chip's height, colour and ring: Tern Native doesn't clip it away, and they drew a white line. */
+		min-height: 0;
+		background: none;
+		box-shadow: none;
 	}
 	.act {
 		display: grid;
@@ -1562,6 +1616,10 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 		border: 0;
+		/* Nor a chip's height, colour and ring: Tern Native doesn't clip it away, and they drew a white line. */
+		min-height: 0;
+		background: none;
+		box-shadow: none;
 	}
 	.meta,
 	.receipt {

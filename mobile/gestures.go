@@ -40,15 +40,26 @@ import (
 // swipe action data-native-color sets its color (a CSS color). Choosing
 // one is a click on its element, as with bar items.
 //
+// A context menu's items come in sections, as a bar menu's do: an <hr>
+// (or role="separator") parts them, and a role="group" holds one, titled
+// by its aria-label. A group with data-native-palette is a palette: its
+// items side by side, as icons, such as a chat message's quick
+// reactions (iOS 17's UIMenu palette; a row on top of Android's popup).
+// A palette item without data-native-icon shows its text, an emoji. An
+// item with aria-checked="true" or aria-pressed="true" is selected: a
+// checkmark, or in a palette a highlighted icon.
+//
 // The host gets a view's actions and items as lines (View.Swipe,
 // View.Menu), one per action, fields separated by tabs:
 //
 //	Swipe  side node label icon flags color
-//	Menu   node label icon flags
+//	Menu   node label icon flags section
 //
-// side is l (leading) or t (trailing); flags has d for destructive and
-// o for disabled; color is "red green blue alpha" or empty. A menu line
-// with node 0 is the menu's title.
+// side is l (leading) or t (trailing); flags has d for destructive, o
+// for disabled, s for selected and p for an item of a palette; color is
+// "red green blue alpha" or empty; section numbers the item's section,
+// from 0. A menu line with node 0 is the menu's title, or with a section
+// above 0 that section's title.
 
 const (
 	swipeAttr = "data-native-swipe"
@@ -92,15 +103,29 @@ func (a *App) gestureItems(v *View, n *html.Node) {
 			}
 		}
 		if _, ok := attr(c, menuAttr); ok {
-			items, title := a.gestureActions(c)
+			items, title, heads := a.menuActions(c)
 			if len(items) == 0 {
 				continue
 			}
-			if title != "" {
-				line(&cm, "0", title, "", "")
+			// data-native-align on the menu: the side of the box a popup
+			// menu lines up with (Android; iOS places its own), e or l.
+			align := ""
+			switch attrOr(c, "data-native-align") {
+			case "end":
+				align = "e"
+			case "start":
+				align = "l"
 			}
+			if title != "" || align != "" {
+				line(&cm, "0", title, "", align, "0")
+			}
+			titled := map[int]bool{}
 			for _, it := range items {
-				line(&cm, strconv.Itoa(it.node), it.label, it.icon, it.flags)
+				if h := heads[it.section]; h != "" && !titled[it.section] {
+					titled[it.section] = true
+					line(&cm, "0", h, "", "", strconv.Itoa(it.section))
+				}
+				line(&cm, strconv.Itoa(it.node), it.label, it.icon, it.flags, strconv.Itoa(it.section))
 			}
 		}
 	}
@@ -111,6 +136,94 @@ func (a *App) gestureItems(v *View, n *html.Node) {
 type gestureAction struct {
 	node                      int
 	label, icon, flags, color string
+	section                   int
+}
+
+// menuActions returns a context menu's items in their sections (see
+// above), c's other text outside its groups (the menu's title) and the
+// sections' titles. The sections are numbered from 0 without gaps.
+func (a *App) menuActions(c *html.Node) (items []gestureAction, title string, heads map[int]string) {
+	heads = map[int]string{}
+	var text []string
+	sec := 0
+	// next starts a new section, unless the current one is still empty.
+	next := func() {
+		if len(items) > 0 && items[len(items)-1].section == sec {
+			sec++
+		}
+	}
+	var walk func(n *html.Node, palette, grouped bool)
+	walk = func(n *html.Node, palette, grouped bool) {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			switch {
+			case k.Type == html.TextNode:
+				if t := strings.TrimSpace(k.Data); t != "" && !grouped {
+					text = append(text, t)
+				}
+			case k.Type != html.ElementNode || k.Data == "svg":
+			case k.Data == "hr" || attrOr(k, "role") == "separator":
+				next()
+			case attrOr(k, "role") == "group" || hasAttr(k, "data-native-palette"):
+				next()
+				pal := hasAttr(k, "data-native-palette")
+				had := len(items)
+				walk(k, pal, true)
+				if h := clean(attrOr(k, "aria-label")); h != "" && !pal && len(items) > had {
+					heads[sec] = h
+				}
+				next()
+			case a.actionable(k):
+				it, ok := a.gestureAction(k)
+				if !ok {
+					continue
+				}
+				if v := attrOr(k, "aria-checked"); v == "true" || attrOr(k, "aria-pressed") == "true" {
+					it.flags += "s"
+				}
+				if palette {
+					it.flags += "p"
+					if it.icon == "" {
+						it.icon = clean(strings.Join(strings.Fields(textOf(k)), " "))
+					}
+				}
+				it.section = sec
+				items = append(items, it)
+			default:
+				walk(k, palette, grouped)
+			}
+		}
+	}
+	walk(c, false, false)
+	return items, clean(strings.Join(text, " ")), heads
+}
+
+// gestureAction reads a link or button as an action: its label, icon,
+// flags and color; false when it has neither label nor icon.
+func (a *App) gestureAction(k *html.Node) (gestureAction, bool) {
+	it := gestureAction{node: a.ids[k]}
+	it.icon = clean(attrOr(k, "data-native-icon"))
+	it.label = attrOr(k, "aria-label")
+	if it.label == "" {
+		it.label = strings.Join(strings.Fields(textOf(k)), " ")
+	}
+	it.label = clean(it.label)
+	if it.label == "" && it.icon == "" {
+		return it, false
+	}
+	if attrOr(k, "data-native-role") == "destructive" {
+		it.flags += "d"
+	}
+	if hasAttr(k, "disabled") {
+		it.flags += "o"
+	}
+	if s := attrOr(k, "data-native-color"); s != "" {
+		if c, ok := layout.ParseColor(s); ok {
+			c = col(c)
+			it.color = strconv.FormatFloat(c[0], 'f', -1, 64) + " " + strconv.FormatFloat(c[1], 'f', -1, 64) + " " +
+				strconv.FormatFloat(c[2], 'f', -1, 64) + " " + strconv.FormatFloat(c[3], 'f', -1, 64)
+		}
+	}
+	return it, true
 }
 
 // gestureActions returns the links and buttons under c, and c's other
@@ -128,28 +241,9 @@ func (a *App) gestureActions(c *html.Node) ([]gestureAction, string) {
 				}
 			case k.Type != html.ElementNode || k.Data == "svg":
 			case a.actionable(k):
-				it := gestureAction{node: a.ids[k]}
-				it.icon = clean(attrOr(k, "data-native-icon"))
-				it.label = attrOr(k, "aria-label")
-				if it.label == "" {
-					it.label = strings.Join(strings.Fields(textOf(k)), " ")
-				}
-				it.label = clean(it.label)
-				if it.label == "" && it.icon == "" {
+				it, ok := a.gestureAction(k)
+				if !ok {
 					continue
-				}
-				if attrOr(k, "data-native-role") == "destructive" {
-					it.flags += "d"
-				}
-				if hasAttr(k, "disabled") {
-					it.flags += "o"
-				}
-				if s := attrOr(k, "data-native-color"); s != "" {
-					if c, ok := layout.ParseColor(s); ok {
-						c = col(c)
-						it.color = strconv.FormatFloat(c[0], 'f', -1, 64) + " " + strconv.FormatFloat(c[1], 'f', -1, 64) + " " +
-							strconv.FormatFloat(c[2], 'f', -1, 64) + " " + strconv.FormatFloat(c[3], 'f', -1, 64)
-					}
 				}
 				items = append(items, it)
 			default:
@@ -259,6 +353,10 @@ type Action struct {
 	// Color is a swipe action's color, "red green blue alpha" from 0 to
 	// 1, or "".
 	Color string
+	// A context menu item's state: selected (checked), in a palette, and
+	// its section, from 0.
+	Selected, Palette bool
+	Section           int
 }
 
 // SwipeActions returns the view's swipe actions, leading and trailing,
@@ -285,12 +383,19 @@ func (v View) MenuItems() (title string, items []Action) {
 			continue
 		}
 		n, _ := strconv.Atoi(f[0])
+		sec := 0
+		if len(f) > 4 {
+			sec, _ = strconv.Atoi(f[4])
+		}
 		if n == 0 {
-			title = f[1]
+			if sec == 0 {
+				title = f[1]
+			}
 			continue
 		}
-		items = append(items, Action{Node: n, Label: f[1], Icon: f[2],
-			Destructive: strings.Contains(f[3], "d"), Disabled: strings.Contains(f[3], "o")})
+		items = append(items, Action{Node: n, Label: f[1], Icon: f[2], Section: sec,
+			Destructive: strings.Contains(f[3], "d"), Disabled: strings.Contains(f[3], "o"),
+			Selected: strings.Contains(f[3], "s"), Palette: strings.Contains(f[3], "p")})
 	}
 	return title, items
 }

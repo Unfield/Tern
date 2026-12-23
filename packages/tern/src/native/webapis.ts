@@ -609,41 +609,61 @@ export async function openFile(source: Blob | globalThis.Blob | string | URL, op
 	if (opening) throw domError('InvalidStateError', 'A file is already open');
 	opening = true;
 	try {
-		let file: File;
-		let name = options.name ? String(options.name) : '';
-		let type = options.type ? String(options.type) : '';
-		if (source instanceof Blob) {
-			name ||= source instanceof File ? source.name : '';
-			type ||= source.type;
-			file = source instanceof File && name === source.name ? source : onDisk(source, name || 'file', type);
-		} else {
-			const href = resolve(String(source));
-			name ||= urlName(href);
-			if (href.startsWith('data:')) {
-				// An object URL of a blob in memory.
-				const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
-				if (!m) throw new TypeError('openFile: a malformed data: URL');
-				type ||= m[1]!;
-				const bytes = m[2] ? fromBase64(m[3]!) : new TextEncoder().encode(decodeURIComponent(m[3]!));
-				file = new File([bytes], name || 'file', { type });
-			} else if (href.startsWith('file:')) {
-				// An object URL of a picked file.
-				const path = decodeURI(href.slice('file://'.length));
-				file = pickedFile({ path, name: name || 'file', type, size: 0 });
-			} else {
-				const r = await fetch(href);
-				if (!r.ok) throw domError('NetworkError', `openFile: ${href}: ${r.status}`);
-				const b = (await r.blob()) as unknown as Blob;
-				type ||= (b.type || r.headers.get('content-type') || '').split(';')[0]!.trim();
-				file = new File([b], name || 'file', { type });
-			}
-		}
+		const { file, type } = await fileOf(source, options, 'openFile');
 		const f = shareFile(file);
 		const a = await ask('file.open', { path: f.path, name: f.name, type: type || f.type });
 		if (a.error) throw failure(a);
 	} finally {
 		opening = false;
 	}
+}
+
+/**
+ * Saves a photo or a video to the photo library: Photos on iOS, MediaStore
+ * on Android (see @ternkit/tern/device's saveToPhotos). The file goes to
+ * disk as for a share, then the host adds it.
+ */
+export async function saveToPhotos(source: Blob | globalThis.Blob | string | URL, options: OpenFileOptions = {}): Promise<void> {
+	const { file, type } = await fileOf(source, options, 'saveToPhotos');
+	const t = type || file.type;
+	if (!/^(image|video)\//.test(t)) throw domError('NotSupportedError', `saveToPhotos: ${t || 'a file without a type'} is no image or video`);
+	const f = shareFile(file);
+	const a = await ask('file.photos', { path: f.path, name: f.name, type: t });
+	if (a.error) throw failure(a);
+}
+
+/** source as a File, from a Blob or a URL, and its type. */
+async function fileOf(source: Blob | globalThis.Blob | string | URL, options: OpenFileOptions, fn: string): Promise<{ file: File; type: string }> {
+	let file: File;
+	let name = options.name ? String(options.name) : '';
+	let type = options.type ? String(options.type) : '';
+	if (source instanceof Blob) {
+		name ||= source instanceof File ? source.name : '';
+		type ||= source.type;
+		file = source instanceof File && name === source.name ? source : onDisk(source, name || 'file', type);
+	} else {
+		const href = resolve(String(source));
+		name ||= urlName(href);
+		if (href.startsWith('data:')) {
+			// An object URL of a blob in memory.
+			const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
+			if (!m) throw new TypeError(`${fn}: a malformed data: URL`);
+			type ||= m[1]!;
+			const bytes = m[2] ? fromBase64(m[3]!) : new TextEncoder().encode(decodeURIComponent(m[3]!));
+			file = new File([bytes], name || 'file', { type });
+		} else if (href.startsWith('file:')) {
+			// An object URL of a picked file.
+			const path = decodeURI(href.slice('file://'.length));
+			file = pickedFile({ path, name: name || 'file', type, size: 0 });
+		} else {
+			const r = await fetch(href);
+			if (!r.ok) throw domError('NetworkError', `${fn}: ${href}: ${r.status}`);
+			const b = (await r.blob()) as unknown as Blob;
+			type ||= (b.type || r.headers.get('content-type') || '').split(';')[0]!.trim();
+			file = new File([b], name || 'file', { type });
+		}
+	}
+	return { file, type };
 }
 
 nav.geolocation = geolocation;

@@ -839,6 +839,8 @@ const (
 	// The microphone is opt-in: an <iframe allow="microphone"> page's
 	// getUserMedia (docs/native/web-views.md).
 	defaultMicrophoneReason = "The app records audio when you ask for it."
+	// Photos is opt-in too: saveToPhotos (docs/native/device-apis.md).
+	defaultPhotosReason = "The app saves photos and videos to your library when you ask it to."
 	// iOS's notification prompt shows no reason; the default documents
 	// the permission in tern.json.
 	defaultNotificationsReason = "The app shows notifications you allow."
@@ -855,6 +857,9 @@ var builtinPermissions = []module.Permission{
 	{Name: "notifications", Reason: defaultNotificationsReason, Android: []string{"android.permission.POST_NOTIFICATIONS"}},
 	{Name: "microphone", Reason: defaultMicrophoneReason, IOS: "NSMicrophoneUsageDescription",
 		Android: []string{"android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"}},
+	// saveToPhotos: adding to Photos on iOS; Android 10's MediaStore needs
+	// no permission.
+	{Name: "photos", Reason: defaultPhotosReason, IOS: "NSPhotoLibraryAddUsageDescription"},
 }
 
 // optInPermissions are built-in permissions an app declares only when
@@ -862,7 +867,7 @@ var builtinPermissions = []module.Permission{
 // false. Naming camera also declares Android's CAMERA, which an
 // <iframe allow="camera"> page's getUserMedia needs (Android's camera app
 // takes photos for <input capture> without it).
-var optInPermissions = map[string]bool{"microphone": true}
+var optInPermissions = map[string]bool{"microphone": true, "photos": true}
 
 // grant is a permission the app declares: its Info.plist key and reason,
 // and its manifest permissions.

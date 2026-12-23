@@ -52,6 +52,10 @@ public final class TernScreen extends FrameLayout {
     final Map<String, View> views = new HashMap<>();
     final TernHost host;
     final float d;
+    /** The items of the last context menu a long press opened, for
+     * scripts' item step, and the palette popup on screen, if any. */
+    List<String> lastMenu = new ArrayList<>();
+    Gestures.MenuPopup menuPopup;
 
     private final Map<String, ArrayList<View>> pool = new HashMap<>();
     private final Map<Integer, float[]> reported = new HashMap<>();
@@ -1313,7 +1317,7 @@ public final class TernScreen extends FrameLayout {
     boolean pressRow(String text) {
         // The label that reads the text, else one that holds it, as a
         // bubble whose text runs on into "(edited)" on a narrow screen,
-        // else a box whose description holds it.
+        // else a box or an image whose description holds it.
         View found = null;
         int rank = 3;
         String want = spaced(text);
@@ -1324,7 +1328,7 @@ public final class TernScreen extends FrameLayout {
                 String t = spaced(String.valueOf(((TernLabel) v).text));
                 if (t.equals(want)) r = 0;
                 else if (t.contains(want)) r = 1;
-            } else if (v instanceof AbsLayout && v.getContentDescription() != null && spaced(v.getContentDescription().toString()).contains(want)) {
+            } else if (v.getContentDescription() != null && spaced(v.getContentDescription().toString()).contains(want)) {
                 r = 2;
             }
             if (r < rank && pressBox(v) != null) {

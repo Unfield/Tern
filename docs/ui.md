@@ -161,6 +161,23 @@ Delete shows on your own messages and deletes at once. `canDelete(message)` wide
 <ChatThread {messages} me={me.id} canDelete={(m) => m.author.id === me.id || isModerator} ondelete={(m, reason) => redact(m.id, reason)} onpin={(m) => togglePin(m.id)} />
 ```
 
+A media message (an image or video alone, or one over text) has no Edit, and no Copy text when the file name is all its text. `onsave(message)` adds Save and `onshare(message)` adds Share to a media message's menu, for the app to save the file to the device's photos (`saveToPhotos` from `@ternkit/tern/device`, see [Device APIs](native/device-apis.md#saving-to-photos)) and to share it (`navigator.share` with the file):
+
+```svelte
+<ChatThread
+	{messages}
+	me={me.id}
+	onsave={(m) => saveToPhotos(photos[m.id].url, { name: photos[m.id].name })}
+	onshare={async (m) => navigator.share({ files: [new File([await (await fetch(photos[m.id].url)).blob()], photos[m.id].name)] })}
+/>
+```
+
+(`photos` is where the app keeps each message's file.)
+
+In Tern Native a long press on a bubble opens the platform's own context menu: on iOS the bubble lifts out of the dimmed thread with a `UIMenu` of the quick reactions as a palette on top (iOS 17 and later; the ones you gave are selected) and the actions under it with SF Symbols (Reply, Copy text, Edit, Save, Share, Pin, Delete in red), and on Android a popup card by the bubble, on its side, with the reactions as its top row. "Add reaction…" is the first action and opens the picker as a sheet. In a browser the context menu lines up with the bubble's side, under it or over it: the end for yours, the start for others'. A touch doesn't focus its first item, so no focus ring shows; the keyboard still does.
+
+Media bubbles have a hairline over their edge (`--tern-chat-media-ring`, the separators' colour by default), so a light image keeps its rounded corners on a light thread, and in the phone look a media bubble's time sits above its reaction badges.
+
 ### Phone look
 
 On a phone a thread looks like a phone's chat app; on a desktop as before. `look="auto"` (the default) gives Tern Native and touch screens (`pointer: coarse`) the phone look, `look="phone"` gives it to every screen and `look="desktop"` to none. In the phone look:

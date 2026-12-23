@@ -365,6 +365,24 @@ The file is written to the app's cache directory first, under its name: `options
 
 A link with `download` to the app's server, or to an object URL (`URL.createObjectURL`), does the same: `<a href="/files/42/invoice.pdf" download>` opens the file in the preview instead of the system's browser. A `download` link to another site still opens in the browser.
 
+## Saving to Photos
+
+`saveToPhotos` from `@ternkit/tern/device` adds an image or a video to the device's photo library, such as a chat's photo the user wants to keep. It takes the same sources and options as `openFile`:
+
+```ts
+import { saveToPhotos } from '@ternkit/tern/device';
+
+await saveToPhotos('/files/42/sunset.jpg', { name: 'sunset.jpg', type: 'image/jpeg' });
+```
+
+| | |
+|---|---|
+| iOS | `PHPhotoLibrary`, with add-only access: the first save asks, with the reason from tern.json's `mobile.permissions.photos` (see [App configuration](app-config.md)). Without that entry it rejects with `NotAllowedError`, as it does when the user declines. |
+| Android | `MediaStore`, into Pictures or Movies under the app's name, with no permission (Android 10 and later; earlier versions reject with `NotSupportedError`). |
+| Browser | A download, as `openFile` does. |
+
+It rejects with `NotSupportedError` for a type other than `image/*` or `video/*`, and with the errors `openFile` gives for a source that doesn't load.
+
 ## The device
 
 `deviceInfo()` from `@ternkit/tern/device` says what the app runs on, for a settings page, a support form or a crash report. It is synchronous and never throws:

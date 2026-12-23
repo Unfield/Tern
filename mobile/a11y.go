@@ -572,7 +572,10 @@ func (vs *views) interactiveInside(n *html.Node) bool {
 		if c.Type != html.ElementNode {
 			continue
 		}
-		if axHiddenNode(c) {
+		// Not what isn't shown, nor a swipe row's or a context menu's items,
+		// which are the host's data: a bubble with a menu is still read
+		// as one block of text.
+		if axHiddenNode(c) || hasAttr(c, "hidden") || hasAttr(c, swipeAttr) || hasAttr(c, menuAttr) {
 			continue
 		}
 		switch c.Data {

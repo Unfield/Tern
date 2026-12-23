@@ -793,14 +793,13 @@
 									{/if}
 								{/if}
 								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted} class:media={kind === 'only'} class:media-top={kind === 'top'} class:reacted={!!m.reactions?.length && !m.deleted} use:detectMedia={messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null}>
-									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited" class:tern-sr-only={kind === 'only'}>({tb('tern.ui.chat.edited')})</span>{/if}
+									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited" class:tern-sr-only={kind === 'only'}>({tb('tern.ui.chat.edited')})</span>{/if}<!--
+									Tern Native: a long press lifts the bubble with the platform's own menu, the quick reactions on top.
+									Right after the text: a space before it would end the text's line, and could wrap its last word.
+									-->{#if native && !m.deleted}<NativeMenu items={itemsFor(m, 'context')} align={barAlign(m)} />{/if}
 									{#if kind === 'only'}
 										<!-- An image's time is on it, over a scrim, as a phone's chat app shows it. -->
 										<span class="stamp" aria-hidden="true">{#if m.edited}{tb('tern.ui.chat.edited')} · {/if}{timeOf(m)}</span>
-									{/if}
-									{#if native && !m.deleted}
-										<!-- Tern Native: a long press lifts the bubble with the platform's own menu, the quick reactions on top. -->
-										<NativeMenu items={itemsFor(m, 'context')} align={barAlign(m)} />
 									{/if}
 								</div>
 								{#if !showTime && kind !== 'only'}

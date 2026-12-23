@@ -438,11 +438,7 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     public func contextMenuInteraction(_ i: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let b = i.view as? TernBox else { return nil }
         closeSwipes()
-        if b.press {
-            let p = i.location(in: view)
-            let inset = pageInset
-            host?.send(b.node, "contextmenu", ["clientX": p.x - inset.left, "clientY": p.y - inset.top, "button": 2])
-        }
+        if b.press { firePress(b, at: i.location(in: b)) }
         // The event may have changed the items: they are read now.
         let (title, items) = GestureAction.menu(b.menuSpec)
         if items.isEmpty {
@@ -457,6 +453,47 @@ extension TernScreen: UIContextMenuInteractionDelegate {
                 return UIAction(title: a.label, image: a.image, attributes: attrs) { _ in self?.host?.send(a.node, "click") }
             })
         }
+    }
+
+    /// firePress fires contextmenu for a long press at `at` in b: on the
+    /// element under the finger, from which it bubbles up to the box that
+    /// listens, as in a browser (a chat's bubble in its thread, not the
+    /// thread). The press isn't also a tap when the finger lifts: the taps
+    /// under it and the box's own stop recognizing this touch.
+    func firePress(_ b: TernBox, at: CGPoint) {
+        let p = b.convert(at, to: view)
+        let inset = pageInset
+        var v: UIView? = b.hitTest(at, with: nil)
+        while let c = v, c !== b, !((c as? TernView).map { $0.node != 0 } ?? false) { v = c.superview }
+        let target = (v as? TernView)?.node ?? b.node
+        host?.send(target, "contextmenu", ["clientX": p.x - inset.left, "clientY": p.y - inset.top, "button": 2, "pointerType": "touch"])
+        var t: UIView? = v ?? b
+        while let c = t {
+            for g in c.gestureRecognizers ?? [] where g is UITapGestureRecognizer && g.isEnabled {
+                g.isEnabled = false
+                g.isEnabled = true
+            }
+            if c === b { break }
+            t = c.superview
+        }
+    }
+
+    /// pressRow long-presses the text Text, as a finger would, for a
+    /// script's press step: the box around it that has a context menu or
+    /// listens to contextmenu fires it on the text's element. Its native
+    /// menu's items, if any, are returned (a script can't open a UIMenu).
+    func pressRow(showing text: String) -> [String]? {
+        for l in ordered(TernLabel.self) where l.text?.trimmingCharacters(in: .whitespaces) == text {
+            var v: UIView? = l
+            while let c = v, c !== page {
+                if let b = c as? TernBox, b.press || !b.menuSpec.isEmpty {
+                    if b.press { firePress(b, at: l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: b)) }
+                    return GestureAction.menu(b.menuSpec).1.map(\.label)
+                }
+                v = c.superview
+            }
+        }
+        return nil
     }
 
     public func contextMenuInteraction(_ i: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {

@@ -89,3 +89,59 @@ func TestNaturalImageSize(t *testing.T) {
 		}
 	}
 }
+
+// TestTallFigureRatio: a figure 17rem wide with aspect-ratio 276 / 1200
+// and max-height: 20rem is 20rem tall (its ratio's height, 1182px,
+// capped), as a block, a flex and a grid container, and the tall
+// picture inside (width: 100%; height: auto; max-height: 20rem;
+// object-fit: contain) fills it once loaded, as in a browser. A flex or
+// grid figure gave its content the uncapped height: the grid was 1182
+// tall, and a centered image sat below the figure.
+func TestTallFigureRatio(t *testing.T) {
+	const css = `html,body{margin:0} figure{width:17rem;max-height:20rem;aspect-ratio:276 / 1200;margin:0} img{width:100%;height:auto;max-height:20rem;object-fit:contain}`
+	for _, display := range []string{"block", "flex", "grid", "flex; align-items: center"} {
+		lv := NewLive(css, "", mustFonts(t))
+		root := liveDoc(t, `<html><body><figure style="display: `+display+`"><img src="/tall.png"></figure><p>after</p></body></html>`)
+		fig, img, p := findTag(root, "figure"), findTag(root, "img"), findTag(root, "p")
+		lv.Lay(root, 400, 800)
+		lv.Natural(img, "/tall.png", 276, 1200)
+		f := lv.Lay(root, 400, 800)
+		ff, fi, fp := frameOf(f, fig), frameOf(f, img), frameOf(f, p)
+		if ff == nil || fi == nil || fp == nil {
+			t.Fatalf("%s: missing frames", display)
+		}
+		if ff.W != 272 || ff.H != 320 {
+			t.Errorf("%s: the figure is %vx%v, want 272x320", display, ff.W, ff.H)
+		}
+		if fi.X != 0 || fi.Y != 0 || fi.W != 272 || fi.H != 320 {
+			t.Errorf("%s: the image is %vx%v at %v,%v, want 272x320 at 0,0", display, fi.W, fi.H, fi.X, fi.Y)
+		}
+		if fp.Y < 320 || fp.Y > 340 {
+			t.Errorf("%s: the paragraph after the figure is at %v", display, fp.Y)
+		}
+	}
+}
+
+// TestGridScrollRow: a scroll container in a minmax(0, 1fr) row of a
+// 100dvh grid, under a header, is the row's height, and its content
+// scrolls in it, as in a browser (an account page's list): it was as
+// tall as its content, past the viewport.
+func TestGridScrollRow(t *testing.T) {
+	const css = `html,body{margin:0} .g{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh} .h{height:73px} .l{overflow-y:auto;padding:16px} .r{height:50px}`
+	for _, inner := range []string{"block", "grid; align-content: start"} {
+		lv := NewLive(css, "", mustFonts(t))
+		rows := ""
+		for range 20 {
+			rows += `<div class="r">x</div>`
+		}
+		root := liveDoc(t, `<html><body><div class="g"><div class="h">h</div><section class="l" style="display: `+inner+`">`+rows+`</section></div></body></html>`)
+		f := lv.Lay(root, 400, 700)
+		g, l := frameOf(f, findTag(root, "div")), frameOf(f, findTag(root, "section"))
+		if g == nil || l == nil {
+			t.Fatalf("%s: missing frames", inner)
+		}
+		if g.H != 700 || l.Y != 73 || l.H != 627 {
+			t.Errorf("%s: the grid is %v tall, its scroll row at %v is %v tall, want 700, 73 and 627", inner, g.H, l.Y, l.H)
+		}
+	}
+}

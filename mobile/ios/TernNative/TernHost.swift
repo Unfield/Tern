@@ -53,6 +53,8 @@ public struct ViewSpec: Decodable, Equatable {
     public let p: [Double]
     public let ph: String?
     public let lh: Double?
+    /// A text field's text-align: nil for the start edge, or left, right or center.
+    public let ta: String?
     public let it: String?
     public let on: Bool?
     public let tap: Bool?
@@ -1747,6 +1749,15 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 missing = "no swipe actions for \(arg)"
             }
+        case "press":
+            // press:Text long-presses the text Text, as a finger would: the
+            // context menu of the box around it (its items are logged), or
+            // contextmenu on the text's element.
+            if let items = topScreen?.pressRow(showing: arg) {
+                if !items.isEmpty { log("script: menu: \(items.joined(separator: ", "))") }
+            } else {
+                missing = "nothing to long-press shows \(arg)"
+            }
         case "refresh":
             // refresh pulls the first scroll view (or page) that refreshes.
             if topScreen?.pullToRefresh() != true { missing = "nothing to refresh" }
@@ -1778,6 +1789,25 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 let end = view.bounds.height - view.safeAreaInsets.bottom - (tabBar != nil && !tabsHidden ? tabRoom : 0)
                 let gap = end - e.convert(e.bounds, to: view).maxY
                 if gap < -8 || gap > 32 { missing = String(format: "%@ ends %.0f points above the viewport's bottom", arg, gap) }
+            } else {
+                missing = "nothing reads \(arg)"
+            }
+        case "edge":
+            // edge:Label: the scroll container around the element read as
+            // Label runs on to the screen's bottom edge (under the home
+            // indicator, or the tab bar), and its end keeps clear of them.
+            if let w = axRoot, let e = TernHostController.axElement(w, arg) {
+                var v: UIView? = e
+                while let c = v, !(c is TernScroll) { v = c.superview }
+                if let sc = v as? TernScroll, sc !== topScreen?.scroll {
+                    let end = sc.convert(sc.bounds, to: view).maxY
+                    let want = view.bounds.height
+                    if abs(end - want) > 1 || sc.contentInset.bottom < view.safeAreaInsets.bottom - 0.5 {
+                        missing = String(format: "%@'s scroll view ends %.0f points above the screen's bottom (inset %.0f): %@", arg, want - end, sc.contentInset.bottom, topScreen?.edgeReason(sc) ?? "")
+                    }
+                } else {
+                    missing = "\(arg) is in no scroll container"
+                }
             } else {
                 missing = "nothing reads \(arg)"
             }
@@ -2179,9 +2209,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         }
     }
 
-    /// fitEdges lets a scroll view that fills the page (a pushed page
-    /// whose root is an overflow container, such as a settings list)
-    /// reach the screen's bottom edge, as a UITableView does: its frame
+    /// fitEdges lets a scroll view that ends at the page's bottom (a
+    /// pushed page whose root is an overflow container, such as a settings
+    /// list, or the scrolling part of a `height: 100dvh` page under a
+    /// header, a grid's row) reach the screen's bottom edge, as a
+    /// UITableView does: its frame
     /// runs down past the home indicator (and under a tab bar), with that
     /// area as its content inset, so its content scrolls under them and
     /// its end clears them. Its top stays at the bar's bottom edge: the
@@ -2199,8 +2231,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         for sc in ordered(TernScroll.self) {
             var want = UIEdgeInsets.zero
             if pageFits, !sc.styled.isNull, let sup = sc.superview, !inScroll(sup) {
+                // Wherever its top is, and however wide: what reaches the
+                // viewport's bottom runs on under the home indicator, as
+                // long as nothing around it clips it there.
                 let f = sup.convert(sc.styled, to: page)
-                if abs(f.minX) < 0.5, abs(f.minY) < 0.5, abs(f.width - area.width) < 0.5, abs(f.maxY - area.height) < 0.5 {
+                if f.minY < area.height - 0.5, abs(f.maxY - area.height) < 0.5, f.minX > -0.5, f.maxX < area.width + 0.5, !clipped(sup) {
                     want = UIEdgeInsets(top: 0, left: 0, bottom: outer.bottom, right: 0)
                     follow = sc
                 }
@@ -2256,7 +2291,31 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// inScroll reports whether v is in a scroll view other than the page.
-    private func inScroll(_ v: UIView) -> Bool {
+    /// edgeReason says why sc doesn't run on to the screen's bottom edge,
+    /// for a failing edge step.
+    func edgeReason(_ sc: TernScroll) -> String {
+        let area = contentArea
+        guard let sup = sc.superview else { return "not in the page" }
+        let f = sc.styled.isNull ? .null : sup.convert(sc.styled, to: page)
+        return String(format: "page %.0f tall in %.0f; its frame %.0f,%.0f %.0fx%.0f; in a scroll view: %@; clipped: %@",
+                      page.frame.height, area.height, f.minX, f.minY, f.width, f.height,
+                      inScroll(sup) ? "yes" : "no", clipped(sup) ? "yes" : "no")
+    }
+
+    /// clipped reports whether a box from v up to the page clips its
+    /// content at its bottom edge, short of the screen's: a scroll view in
+    /// it can't reach past the viewport.
+    private func clipped(_ v: UIView) -> Bool {
+        let area = contentArea
+        var p: UIView? = v
+        while let c = p, c !== page {
+            if c.clipsToBounds, c.convert(c.bounds, to: page).maxY < area.height + 0.5 { return true }
+            p = c.superview
+        }
+        return false
+    }
+
+        private func inScroll(_ v: UIView) -> Bool {
         var p: UIView? = v
         while let c = p, c !== page {
             if c is TernScroll { return true }
@@ -3164,7 +3223,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             if sc.edges != .zero, s.tf == nil {
                 sc.frame = frame.inset(by: UIEdgeInsets(top: -sc.edges.top, left: 0, bottom: -sc.edges.bottom, right: 0))
             }
-            if sc.edges != .zero || frame.minY == 0 { fitEdgesSoon() }
+            // Wherever it is: one that ends at the page's bottom runs on.
+            fitEdgesSoon()
         }
         stick(v, s.sk)
         if let sh = v as? TernShape {
@@ -3216,6 +3276,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             f.textColor = color(s.fg)
             f.placeholder = s.ph
             f.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
+            f.textAlignment = TernKeys.alignment(s.ta)
             f.keyboardType = TernKeys.keyboard(s.kb)
             TernKeys.traits(f, s)
             // autocomplete first; the type's guess without one.
@@ -3238,6 +3299,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             a.tintColor = nil
             a.padding = UIEdgeInsets(top: s.p[0], left: s.p[3], bottom: s.p[2], right: s.p[1])
             a.hint.text = s.ph
+            a.textAlignment = TernKeys.alignment(s.ta)
+            a.hint.textAlignment = a.textAlignment
             // As for a text field: only a value Go changed.
             let value = s.s ?? ""
             if a.text != value && a.markedTextRange == nil { a.text = value }

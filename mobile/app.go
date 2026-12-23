@@ -26,6 +26,7 @@ const nativeUA = `
 html { font-size: 100%; line-height: normal; font-family: system-ui, -apple-system, sans-serif }
 button { display: inline-block; box-sizing: border-box; text-align: center; padding: 1px 6px; border: 2px solid #767676; background-color: #e9e9ed }
 input, textarea, select { display: inline-block; padding: 1px 2px; border: 2px solid #767676; background-color: white }
+input { white-space: pre; max-width: 100% }
 input[type=checkbox], input[type=radio] { width: 13px; height: 13px; padding: 0; margin: 3px 3px 3px 4px; border: 1px solid #767676 }
 input[type=radio] { border-radius: 50% }
 textarea { white-space: pre-wrap }

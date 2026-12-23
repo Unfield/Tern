@@ -8,11 +8,12 @@ expect:Signing out for today.
 focus:0
 wait:1
 # document.activeElement.blur() closes the keyboard: the composer is at
-# the bottom again.
+# the bottom again (its Send button: in CI the text area itself was
+# sometimes missing from VoiceOver's tree right after the blur).
 bar:Hide keyboard
 expect:The composer let go of the keyboard.
 wait:1
-bottom:Message
+bottom:Send
 focus:0
 wait:1
 bar:Sign out

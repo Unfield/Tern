@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Menu;
@@ -79,6 +80,10 @@ public final class TernScreen extends FrameLayout {
         page.contentH = 0;
         pageScroll.addView(page, new ScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         addView(pageScroll, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // A page that now fits, or scroll views placed anew: those that
+        // end at its bottom may run on under the navigation bar.
+        pageScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.fitEdgesSoon());
+        page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> host.fitEdgesSoon());
         pageScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             followHeader();
             scrolled(0, v);
@@ -1043,6 +1048,7 @@ public final class TernScreen extends FrameLayout {
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(f.label())) f.setHint(hint);
             pad(f, s);
+            f.setGravity(Gravity.CENTER_VERTICAL | align(s.ta));
             f.setType(s.it, s.kb, s.ac, s.cp, s.cr, s.sc);
             f.setImeOptions(TernKeys.imeAction(s.ek, EditorInfo.IME_ACTION_DONE));
             f.setEnabled(!s.off);
@@ -1069,6 +1075,7 @@ public final class TernScreen extends FrameLayout {
             String hint = s.ph == null ? "" : s.ph;
             if (!hint.equals(a.label())) a.setHint(hint);
             pad(a, s);
+            a.setGravity(Gravity.TOP | align(s.ta));
             lineHeight(a, s);
             String value = s.s == null ? "" : s.s;
             if (!value.equals(a.getText().toString()) && !composing(a)) {
@@ -1258,6 +1265,68 @@ public final class TernScreen extends FrameLayout {
         return null;
     }
 
+    /** fitEdges lets each scroll view that ends at the page's bottom (the
+     * scrolling part of a `height: 100dvh` page, a page whose root is an
+     * overflow container) run px on under the navigation bar, as on iOS
+     * under the home indicator: its rows scroll under the bar and its end
+     * stops above it. Only while the page itself doesn't scroll and no
+     * keyboard is up; px 0 ends it. True when one does. */
+    boolean fitEdges(int px) {
+        boolean any = false;
+        for (View v : views.values()) {
+            if (!(v instanceof TernScroll)) continue;
+            TernScroll sc = (TernScroll) v;
+            int want = px > 0 && edgeReason(sc) == null ? px : 0;
+            sc.edge(want);
+            any |= want > 0;
+        }
+        return any;
+    }
+
+    /** edgeReason says why sc doesn't end at the page's bottom, where it
+     * may run on under the navigation bar (fitEdges); null when it does. */
+    String edgeReason(TernScroll sc) {
+        int viewH = pageScroll.getHeight() - pageScroll.getPaddingTop() - pageScroll.getPaddingBottom();
+        int pageH = page.contentH;
+        if (keyboardPx > 0) return "the keyboard is up";
+        if (pageH > viewH + 1) return "the page is " + pageH + " px tall in " + viewH;
+        if (sc.getVisibility() != VISIBLE || !sc.isAttachedToWindow()) return "not shown";
+        // Only what is laid out in the page (not a sheet's or a popover's
+        // layer): frames read, never given (Frames.frame would replace a
+        // layer's own layout params).
+        if (!(sc.getLayoutParams() instanceof Frames.Frame)) return "not in the page";
+        Frames.Frame f = (Frames.Frame) sc.getLayoutParams();
+        int bottom = f.t + f.h;
+        for (android.view.ViewParent p = sc.getParent(); p != page; p = p.getParent()) {
+            if (!(p instanceof AbsLayout) || !(((View) p).getLayoutParams() instanceof Frames.Frame)) return "not in the page";
+            if (((AbsLayout) p).clip) return "a box around it clips";
+            if (p.getParent() instanceof TernScroll) return "in a scroll container";
+            bottom += ((Frames.Frame) ((View) p).getLayoutParams()).t;
+        }
+        if (Math.abs(bottom - viewH) > 1) return "it ends at " + bottom + " px, the page at " + viewH;
+        return null;
+    }
+
+    /** pressRow long-presses the text text, as a finger would, for a
+     * script's press step: the box around it with a context menu, or
+     * that listens to contextmenu. False when there is none. */
+    boolean pressRow(String text) {
+        for (View v : views.values()) {
+            if (!(v instanceof TernLabel) || !text.equals(((TernLabel) v).text.trim()) || !v.isAttachedToWindow()) continue;
+            for (android.view.ViewParent p = v.getParent(); p instanceof View && p != page; p = p.getParent()) {
+                if (p instanceof AbsLayout && ((AbsLayout) p).hook instanceof Gestures.Row) {
+                    Gestures.Row r = (Gestures.Row) ((AbsLayout) p).hook;
+                    if (!r.press && r.cm.isEmpty()) continue;
+                    int[] at = new int[2];
+                    v.getLocationOnScreen(at);
+                    r.pressAt(at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** pullToRefresh starts the first refresh, as a pull would: for scripts. */
     boolean pullToRefresh() {
         if (pageScroll.refresher.node != 0) {
@@ -1310,7 +1379,18 @@ public final class TernScreen extends FrameLayout {
         a.setPadding(a.getPaddingLeft(), a.getPaddingTop() + half, a.getPaddingRight(), Math.max(0, a.getPaddingBottom() - half));
     }
 
-    private void pad(View v, Spec s) {
+    /** align is a text field's horizontal gravity for CSS text-align
+     * (Spec.ta): left and right are physical, "" the start edge. */
+    private static int align(String ta) {
+        switch (ta == null ? "" : ta) {
+            case "left": return Gravity.LEFT;
+            case "right": return Gravity.RIGHT;
+            case "center": return Gravity.CENTER_HORIZONTAL;
+            default: return Gravity.START;
+        }
+    }
+
+        private void pad(View v, Spec s) {
         v.setPadding((int) Math.round(s.p[3] * d), (int) Math.round(s.p[0] * d), (int) Math.round(s.p[1] * d), (int) Math.round(s.p[2] * d));
     }
 

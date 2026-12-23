@@ -271,6 +271,7 @@ public final class TernHost {
             navInset = sys.bottom;
             imeInset = ime.bottom;
             keyboard();
+            fitEdgesSoon();
             return WindowInsets.CONSUMED;
         });
         content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -504,6 +505,9 @@ public final class TernHost {
         int bottom = tabBar.getVisibility() == View.VISIBLE ? barColor() : shownScreen != null && shownScreen.fill != 0 ? shownScreen.fill : screenColor();
         topSpace.setBackgroundColor(top);
         bottomSpace.setBackgroundColor(bottom);
+        // A tab bar that came or went, a bar shown or hidden: whether a
+        // scroll view runs on under the navigation bar.
+        fitEdgesSoon();
     }
 
     private int screenColor() {
@@ -1879,6 +1883,40 @@ public final class TernHost {
             for (Runnable f : fs) f.run();
         }
         keyboard();
+        fitEdgesSoon();
+    }
+
+    /** fitEdges lets the shown screen's scroll view that ends at the
+     * page's bottom run on under the navigation bar (TernScreen.fitEdges),
+     * drawn over the bar's area, which stops clipping it. With a tab bar
+     * the page ends at the tab bar, as before. */
+    private boolean fitPending;
+
+    /** fitEdgesSoon fits the scroll views to the screen's edges once the
+     * views are laid out. */
+    void fitEdgesSoon() {
+        if (fitPending) return;
+        fitPending = true;
+        main.post(() -> {
+            fitPending = false;
+            fitEdges();
+        });
+    }
+
+    private void fitEdges() {
+        boolean on = false;
+        int px = tabBar.getVisibility() == View.VISIBLE ? 0 : navInset;
+        for (TernScreen s : screens.values()) {
+            boolean shown = s == shownScreen;
+            boolean e = s.fitEdges(shown ? px : 0);
+            s.setClipChildren(!(shown && e));
+            s.pageScroll.setClipChildren(!(shown && e));
+            on |= shown && e;
+        }
+        column.setClipChildren(!on);
+        content.setClipChildren(!on);
+        // Over the bar's area, which is painted as before.
+        content.setTranslationZ(on ? 1 : 0);
     }
 
     private int applyPatches(String json) {
@@ -2315,6 +2353,12 @@ public final class TernHost {
                 else missing = "no swipe actions on " + arg;
                 break;
             }
+            case "press":
+                // press:Text long-presses the text Text, as a finger would:
+                // the context menu of the box around it, or contextmenu on
+                // the text's element.
+                if (top == null || !top.pressRow(arg)) missing = "nothing to long-press shows " + arg;
+                break;
             case "refresh":
                 if (top == null || !top.pullToRefresh()) missing = "nothing to refresh";
                 break;
@@ -2349,6 +2393,33 @@ public final class TernHost {
                 float d = activity.getResources().getDisplayMetrics().density;
                 float gap = ((page[1] + top.pageScroll.getHeight()) - (at[1] + e.getHeight())) / d;
                 if (gap < -8 || gap > 32) missing = arg + " ends " + Math.round(gap) + " dp above the viewport's bottom";
+                break;
+            }
+            case "edge": {
+                // edge:Label: the scroll container around the element read
+                // as Label runs on to the screen's bottom edge, under the
+                // navigation bar, and its end keeps clear of the bar.
+                View e = top == null ? null : A11y.findLabeled(top, arg);
+                if (e == null) {
+                    missing = "nothing reads " + arg;
+                    break;
+                }
+                android.view.ViewParent p = e.getParent();
+                while (p != null && !(p instanceof TernScroll)) p = p.getParent();
+                if (!(p instanceof TernScroll)) {
+                    missing = arg + " is in no scroll container";
+                    break;
+                }
+                TernScroll sc = (TernScroll) p;
+                int[] at = new int[2], end = new int[2];
+                sc.getLocationOnScreen(at);
+                bottomSpace.getLocationOnScreen(end);
+                int screenEnd = end[1] + bottomSpace.getHeight();
+                int gap = screenEnd - (at[1] + sc.getHeight());
+                if (Math.abs(gap) > 2 || sc.getPaddingBottom() < navInset - 1) {
+                    String why = top.edgeReason(sc);
+                    missing = arg + "'s scroll view ends " + Math.round(gap / d) + " dp above the screen's bottom (padding " + sc.getPaddingBottom() + " px): " + (why == null ? "it should run on (navigation bar " + navInset + " px, tab bar " + (tabBar.getVisibility() == View.VISIBLE ? "shown" : "hidden") + ")" : why);
+                }
                 break;
             }
             case "expect":

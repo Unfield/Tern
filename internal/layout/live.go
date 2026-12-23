@@ -78,7 +78,10 @@ type Look struct {
 	FontSize float64
 	// LineHeight is the used line height, for a text field's lines.
 	LineHeight float64
-	Color      [4]float64
+	// TextAlign is where a text field's text goes: "" for the start
+	// edge (left in left-to-right text), or "left", "right" or "center".
+	TextAlign string
+	Color     [4]float64
 	// Fixed is position: fixed: the frame stays on screen, above the
 	// page, where its layout put it against the viewport.
 	Fixed bool
@@ -594,6 +597,18 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	}
 	lk.Font, lk.FontSize, lk.Color = face.Key(), st.fontSize*ptToPx, col(st.color)
 	lk.LineHeight = st.lineHeightPt(face) * ptToPx
+	switch a := st.textAlign; {
+	case a == "center" || a == "left" || a == "right":
+		lk.TextAlign = a
+	case a == "end" && st.rtl, a == "start" && st.rtl:
+		if a == "end" {
+			lk.TextAlign = "left"
+		} else {
+			lk.TextAlign = "right"
+		}
+	case a == "end":
+		lk.TextAlign = "right"
+	}
 	lk.Clip = st.clips()
 	lk.ScrollX, lk.ScrollY = st.scrollsX(), st.scrollsY()
 	lk.ClipY = st.overflowY == "hidden" || st.overflowY == "clip"
@@ -639,7 +654,9 @@ func (c *liveCtx) close(f *Frame, b *box, fb frameBox, face *Face) {
 	f.ContentW = math.Max(f.W, ext[2]+f.Padding[1]+f.Border[1].Width)
 	f.ContentH = math.Max(f.H, math.Max(ext[3], (fb.bd[Top]+fb.pd[Top]+fb.ch)*ptToPx)+f.Padding[2]+f.Border[2].Width)
 	f.Extent = [4]float64{0, 0, f.W, f.H}
-	if !f.Clip && len(f.Kids) > 0 {
+	// A text field's text is drawn by the native field, which scrolls it
+	// within its box: a long value doesn't widen the page.
+	if !f.Clip && len(f.Kids) > 0 && (b.src == nil || b.src.Data != "input") {
 		f.Extent = [4]float64{math.Min(0, ext[0]), math.Min(0, ext[1]), math.Max(f.W, ext[2]), math.Max(f.H, ext[3])}
 	}
 	if turn != (matrix{}) {

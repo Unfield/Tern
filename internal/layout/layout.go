@@ -440,6 +440,9 @@ func (l *layouter) blockAt(b *box, x, y, cw float64, o blockOpts) float64 {
 		l.ratioH[b] = given
 		defer delete(l.ratioH, b)
 	} else if ah := st.ratioHeight(w, cw); ah > 0 && b.kind != kImage && o.height == 0 && (st.isFlex() || st.isGrid()) {
+		// Within min-height and max-height: a tall ratio that max-height
+		// caps gives its content the capped height.
+		ah = st.clampHeight(ah, cw)
 		if _, ok := st.specHeight(cw); !ok {
 			if st.isGrid() {
 				o.height = ah

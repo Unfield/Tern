@@ -354,6 +354,7 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	historyFlow(t, n, more)
 	groupsFlow(t, n, more)
 	swapFlow(t, n, more)
+	accountFlow(t, n, more)
 }
 
 // swapFlow: a screen whose content changes in place while its composer
@@ -430,6 +431,51 @@ func swapFlow(t *testing.T, n *nativeRun, more int) {
 	}
 	if bottom < 660 || bottom > 700 {
 		t.Errorf("signed out, Sign in again ends at %v, not at the bottom of 700", bottom)
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
+}
+
+// accountFlow: an account page laid out as a 100dvh grid whose lower row
+// scrolls: the page fits the viewport and the scroll container ends at
+// its bottom (where the host runs it on to the screen's edge). Its text
+// fields' values sit at the rows' end, and the long email keeps its row
+// as tall as the name's.
+func accountFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Account page")
+	sc := n.top()
+	n.shows("Delete account")
+	vs := a.ScreenViews(sc)
+	abs := func(k string) (y float64) {
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			y += vs[p].Y
+		}
+		return y + vs[k].Y
+	}
+	var scroll string
+	for k, v := range vs {
+		if v.ScrollY && v.Kind == "scroll" {
+			scroll = k
+		}
+	}
+	if scroll == "" {
+		t.Fatalf("no scroll container on the account page: %s", n.texts())
+	}
+	if end := abs(scroll) + vs[scroll].H; math.Abs(end-700) > 1 {
+		t.Errorf("the account page's scroll container ends at %v, not at the viewport's bottom (700)", end)
+	}
+	var rows []float64
+	for k, v := range vs {
+		if v.Kind == "input" {
+			if v.Align != "right" {
+				t.Errorf("field %q is aligned %q, want right", v.Text, v.Align)
+			}
+			rows = append(rows, vs[a.Parent(k)].H)
+		}
+	}
+	if len(rows) != 2 || math.Abs(rows[0]-rows[1]) > 1 || rows[0] > 60 {
+		t.Errorf("the account fields' rows are %v tall", rows)
 	}
 	n.rec(n.bridge.Back(more))
 	n.settle()

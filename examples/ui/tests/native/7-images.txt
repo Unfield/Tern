@@ -21,3 +21,6 @@ wait:2
 scroll:end
 expect:Unsized avatar
 expect:Unsized image loaded
+# A tall picture in a figure with aspect-ratio and max-height, a flex
+# container: the figure is 20rem tall, and the image shows in it.
+expect:Tall image loaded

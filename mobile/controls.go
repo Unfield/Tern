@@ -82,8 +82,20 @@ func fieldText(in *html.Node) string {
 		// would be only its padding tall, too small to tap.
 		return "\u00a0"
 	}
-	return strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	// A browser's field is as wide as its size attribute's characters (20)
+	// whatever its value, and the value scrolls inside: a long value
+	// counts that much, so it neither widens the field's row nor, on one
+	// line (white-space: pre), makes it taller.
+	if r := []rune(s); len(r) > fieldChars {
+		s = string(r[:fieldChars])
+	}
+	return s
 }
+
+// fieldChars is how many characters of a text field's value its box is
+// measured with at most: HTML's default size.
+const fieldChars = 20
 
 // options returns a select's options: label and value, in order.
 func options(sel *html.Node) [][2]string {

@@ -744,6 +744,18 @@ public final class TernDate: UIDatePicker, TernView {
 /// Keyboards: what a text field's View.kb, ek and ac ask for
 /// (mobile/keyboard.go), with the type's defaults where they say nothing.
 enum TernKeys {
+    /// alignment is a text field's NSTextAlignment for CSS text-align
+    /// (View.Align): left and right are physical, nil the start edge
+    /// (natural, which follows the writing direction).
+    static func alignment(_ ta: String?) -> NSTextAlignment {
+        switch ta {
+        case "left": return .left
+        case "right": return .right
+        case "center": return .center
+        default: return .natural
+        }
+    }
+
     static func keyboard(_ kb: String?) -> UIKeyboardType {
         switch kb {
         case "numeric": return .numberPad

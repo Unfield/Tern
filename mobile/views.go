@@ -90,9 +90,12 @@ type View struct {
 	Hint string     `json:"ph,omitempty"`
 	// LineH is a text field's line height (CSS line-height), which its
 	// lines are drawn at, as layout measured them.
-	LineH   float64 `json:"lh,omitempty"`
-	Type    string  `json:"it,omitempty"`
-	Checked bool    `json:"on,omitempty"`
+	LineH float64 `json:"lh,omitempty"`
+	// Align is where a text field's text goes: "" the start edge, or
+	// left, right or center (CSS text-align).
+	Align   string `json:"ta,omitempty"`
+	Type    string `json:"it,omitempty"`
+	Checked bool   `json:"on,omitempty"`
 	// Text fields (keyboard.go): the keyboard to show (Keys: text,
 	// numeric, decimal, tel, email, url, search or none), the return
 	// key's label (Enter: enter, done, go, next, previous, search or
@@ -801,6 +804,7 @@ func (vs *views) frameView(f *layout.Frame) View {
 			v.Text, _ = attr(n, "value")
 			v.Hint, _ = attr(n, "placeholder")
 			v.LineH = round(f.LineHeight)
+			v.Align = f.TextAlign
 			if n.Data == "textarea" {
 				typ = "textarea"
 			}

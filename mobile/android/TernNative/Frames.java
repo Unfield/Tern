@@ -48,6 +48,10 @@ final class Frames {
     /** A child's frame in its parent, in pixels. */
     static final class Frame extends ViewGroup.LayoutParams {
         int l, t, w, h;
+        /** How far the view reaches below its frame: a scroll view that
+         * ends at the page's bottom runs on under the navigation bar
+         * (TernScreen.fitEdges). */
+        int below;
 
         Frame() { super(0, 0); }
     }
@@ -101,14 +105,14 @@ final class Frames {
         if (!(lp instanceof Frame)) return;
         Frame f = (Frame) lp;
         v.measure(View.MeasureSpec.makeMeasureSpec(f.w, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(f.h, View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(f.h + f.below, View.MeasureSpec.EXACTLY));
     }
 
     static void layout(View v) {
         ViewGroup.LayoutParams lp = v.getLayoutParams();
         if (!(lp instanceof Frame)) return;
         Frame f = (Frame) lp;
-        v.layout(f.l, f.t, f.l + f.w, f.t + f.h);
+        v.layout(f.l, f.t, f.l + f.w, f.t + f.h + f.below);
     }
 
     static int color(double[] c) {

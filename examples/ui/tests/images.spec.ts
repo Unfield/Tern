@@ -23,3 +23,16 @@ test('blob images load and an unsized image takes its picture’s size', async (
 	expect(Math.round(contained!.height)).toBe(120);
 	expect(problems).toEqual([]);
 });
+
+test('a tall picture in a figure with aspect-ratio and max-height fills the capped height', async ({ page }) => {
+	await page.goto('/images');
+	await expect(page.getByText('Tall image loaded')).toBeVisible();
+	// The figure: 17rem wide, its ratio's height (1182px) capped at 20rem.
+	const fig = (await page.getByTestId('tall').boundingBox())!;
+	expect(Math.round(fig.width)).toBe(272 + 2);
+	expect(Math.round(fig.height)).toBe(320 + 2);
+	// The image fills it; object-fit: contain shows the picture about 4.6rem wide.
+	const img = (await page.getByAltText('A tall gradient').boundingBox())!;
+	expect(Math.round(img.width)).toBe(272);
+	expect(Math.round(img.height)).toBe(320);
+});

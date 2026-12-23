@@ -1188,6 +1188,10 @@ func (l *layouter) gridLayout(b *box, x, y, w, cb float64, o blockOpts) float64 
 		case autoT:
 			off = free
 		case autoB:
+		case align == "stretch" && !specH && c.kind != kImage && cst.clips():
+			// A scroll container is its area's height, as stretched: a
+			// minmax(0, 1fr) row shorter than its content scrolls it.
+			ow.height = math.Max(0, ah-it.m[Top]-it.m[Bottom])
 		case align == "stretch" && !specH && c.kind != kImage:
 			ow.minH = math.Max(0, ah-it.m[Top]-it.m[Bottom])
 		case align == "center":

@@ -39,6 +39,8 @@ final class Spec {
     double[] p = new double[4];
     String ph, it;
     double lh;
+    /** A text field's text-align: "" for the start edge, left, right or center. */
+    String ta = "";
     boolean on, tap;
     /** Accessibility (A11y.java): role, name, flags (mobile.View.AX), a
      * heading's level, value, hint, a range's "min max now", an item's
@@ -227,6 +229,7 @@ final class Patch {
                 case "p": color(r, s.p); break;
                 case "ph": s.ph = r.nextString(); break;
                 case "lh": s.lh = r.nextDouble(); break;
+                case "ta": s.ta = r.nextString(); break;
                 case "it": s.it = r.nextString(); break;
                 case "on": s.on = r.nextBoolean(); break;
                 case "tap": s.tap = r.nextBoolean(); break;

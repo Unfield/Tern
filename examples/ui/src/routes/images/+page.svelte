@@ -52,6 +52,7 @@
 	});
 
 	let figure = $state('loading');
+	let tall = $state('loading');
 </script>
 
 <svelte:head><title>Images · Tern UI</title></svelte:head>
@@ -110,6 +111,11 @@
 	<img src="/avatar.png" alt="Unsized avatar" onload={() => (figure = 'loaded')} />
 </figure>
 <p>Unsized image {figure}</p>
+<p>A tall picture (276 by 1200) in a figure 17rem wide with <code>aspect-ratio</code> and <code>max-height: 20rem</code>: the figure is 20rem tall, and the picture, contained, is about 4.6rem wide in it, the figure a flex container.</p>
+<figure class="tall" data-testid="tall">
+	<img src="/tall.png" alt="A tall gradient" onload={() => (tall = 'loaded')} />
+</figure>
+<p>Tall image {tall}</p>
 
 <style>
 	.lead {
@@ -143,6 +149,22 @@
 	}
 	.contain {
 		height: 120px;
+	}
+	.tall {
+		display: flex;
+		width: 17rem;
+		max-height: 20rem;
+		aspect-ratio: 276 / 1200;
+		margin: 0;
+		border: 1px solid var(--tern-border, #ccc);
+		box-sizing: content-box;
+	}
+	.tall img {
+		width: 100%;
+		height: auto;
+		max-height: 20rem;
+		object-fit: contain;
+		display: block;
 	}
 	.contain img {
 		object-fit: contain;

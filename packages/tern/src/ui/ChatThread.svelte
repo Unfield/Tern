@@ -645,10 +645,13 @@
 		oncontextmenu={(e) => {
 			if (inMenu(e.target)) return;
 			const m = messageOf(e.target);
-			// Android fires contextmenu on a long press, before the timer below.
+			// Android fires contextmenu on a long press, before the timer below;
+			// the native app's long press is a touch too (pointerType "touch"),
+			// on the element under the finger.
 			const by = press?.id ?? null;
 			cancelPress();
-			if (m && contextAt(m, e.clientX, e.clientY, by !== null)) {
+			const touch = by !== null || (e as { pointerType?: string }).pointerType === 'touch';
+			if (m && contextAt(m, e.clientX, e.clientY, touch)) {
 				e.preventDefault();
 				openedBy = by;
 			}

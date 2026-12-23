@@ -2,6 +2,7 @@ package mobile
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -225,5 +226,70 @@ func TestEmptyFieldHeight(t *testing.T) {
 	}
 	if v, r := vs[elemKey(inRow)], vs[elemKey(row)]; v.H != r.H || v.Y != 0 {
 		t.Errorf("the field in the row is %v tall at %v, the row %v", v.H, v.Y, r.H)
+	}
+}
+
+// TestLongFieldValue: a text field is one line tall however long its
+// value, as a browser's (and UITextField, Android's single-line field)
+// is: the text scrolls sideways in it rather than wrapping. In a row
+// like ListRow's it keeps the row's height, and text-align: end reaches
+// the host (View.Align), so the value sits at the row's end.
+func TestLongFieldValue(t *testing.T) {
+	a, err := build(Options{CSS: testCSS + `input { padding: 4px 0; border: 0; font: inherit }
+.r { display: flex; align-items: center; min-height: 44px; padding: 8px 0 }
+.r input { flex: 1.4; min-width: 0; align-self: stretch; margin: -8px 0; padding: 12px 0; text-align: end }
+.g { display: grid; align-content: start }`, Width: 390, Height: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a long value that does not fit ", 6)
+	tr := newTree()
+	body := tr.el("body")
+	short := tr.el("input", "value", "Ada")
+	wide := tr.el("input", "value", long)
+	row := tr.el("label", "class", "r")
+	tr.insert(row, tr.text("Name"), 0)
+	inRow := tr.el("input", "value", long)
+	tr.insert(row, inRow, 0)
+	row2 := tr.el("label", "class", "r")
+	tr.insert(row2, tr.text("Name"), 0)
+	inRow2 := tr.el("input", "value", "Ada")
+	tr.insert(row2, inRow2, 0)
+	// In an auto grid column too, which sizes to its rows' content.
+	grid := tr.el("div", "class", "g")
+	row3 := tr.el("label", "class", "r")
+	tr.insert(row3, tr.text("Email"), 0)
+	tr.insert(row3, tr.el("input", "value", long), 0)
+	tr.insert(grid, row3, 0)
+	for _, n := range []int{short, wide, row, row2, grid} {
+		d := tr.el("div")
+		tr.insert(d, n, 0)
+		tr.insert(body, d, 0)
+	}
+	tr.op(11, 1, body, "")
+	if _, err := a.mount(0, parsed(t, tr.ops)); err != nil {
+		t.Fatal(err)
+	}
+	vs := a.Views()
+	if h, w := vs[elemKey(wide)].H, vs[elemKey(short)].H; h != w {
+		t.Errorf("a field with a long value is %v tall, one with a short one %v", h, w)
+	}
+	if w := vs[elemKey(wide)].W; w > 390 {
+		t.Errorf("a field with a long value is %v wide, wider than the page", w)
+	}
+	if h, w := vs[elemKey(row)].H, vs[elemKey(row2)].H; h != w {
+		t.Errorf("a row with a long value is %v tall, one with a short one %v", h, w)
+	}
+	if w := vs[elemKey(row3)].W; w > 390 {
+		t.Errorf("a row with a long value in a grid is %v wide", w)
+	}
+	if v, w := vs[elemKey(wide)].W, vs[elemKey(short)].W; v > 200 || v < w {
+		t.Errorf("a field with a long value is %v wide (a short one %v): it should be about 20 characters wide", v, w)
+	}
+	if f := a.top().frame; f.X+f.Extent[2] > 390.5 {
+		t.Errorf("the page is %v wide: the long value's text overflows its field", f.X+f.Extent[2])
+	}
+	if v := vs[elemKey(inRow)]; v.Align != "right" || vs[elemKey(short)].Align != "" {
+		t.Errorf("align: the row's field %q, a plain one %q", v.Align, vs[elemKey(short)].Align)
 	}
 }

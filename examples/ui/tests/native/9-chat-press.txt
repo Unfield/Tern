@@ -1,0 +1,11 @@
+# A long press on a message's bubble in ChatThread opens the message's
+# menu: contextmenu goes to the bubble under the finger and bubbles up to
+# the thread, which listens. Its items are read in English on an English
+# phone.
+tab:4
+tap:Chat
+expect:Sounds good. Who is on call tonight?
+absent:Copy text
+press:Sounds good. Who is on call tonight?
+expect:Copy text
+expect:Reply

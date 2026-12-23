@@ -290,6 +290,15 @@ final class Gestures {
             screen.host.send(row.node, type, pointer(at[0], at[1], time, !type.equals("pointerup") && !type.equals("pointercancel")));
         }
 
+        /** pressAt long-presses the row at a point on screen, as a finger
+         * would: for a script's press step. */
+        void pressAt(float rawX, float rawY) {
+            lastX = rawX;
+            lastY = rawY;
+            mode = NONE;
+            longPressed();
+        }
+
         /** longPressed shows the context menu, or fires contextmenu. */
         private void longPressed() {
             if (mode != NONE || !row.isAttachedToWindow()) return;
@@ -303,7 +312,14 @@ final class Gestures {
             screen.closeSwipes(null);
             float[] at = screen.client(lastX, lastY);
             if (press) {
-                screen.host.send(row.node, "contextmenu", String.format(Locale.US, "{\"clientX\":%.2f,\"clientY\":%.2f,\"button\":2}", at[0], at[1]));
+                // To the element under the finger, from which it bubbles up
+                // to the box that listens, as in a browser: a chat's bubble
+                // in its thread, not the thread.
+                int[] rl = new int[2];
+                row.getLocationOnScreen(rl);
+                View t = row.deepest(lastX - rl[0], lastY - rl[1]);
+                int target = t instanceof TernView && ((TernView) t).node() != 0 ? ((TernView) t).node() : row.node;
+                screen.host.send(target, "contextmenu", String.format(Locale.US, "{\"clientX\":%.2f,\"clientY\":%.2f,\"button\":2,\"pointerType\":\"touch\"}", at[0], at[1]));
             }
             // The event may have changed the items: they are read now.
             String[] title = new String[1];

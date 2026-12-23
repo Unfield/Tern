@@ -1022,6 +1022,25 @@ final class TernScroll extends ScrollView implements Scroller {
 
     @Override public String key() { return key; }
     @Override public int node() { return node; }
+    /** edge lets the scroll view run px on below its frame, under the
+     * navigation bar, with that much padding at its end, so its content
+     * scrolls under the bar and its end clears it (TernScreen.fitEdges).
+     * Its scroll position is unchanged. */
+    boolean edge(int px) {
+        // Only one laid out by frames: never give a layer's its own.
+        if (!(getLayoutParams() instanceof Frames.Frame)) return false;
+        Frames.Frame f = (Frames.Frame) getLayoutParams();
+        if (f.below == px) return false;
+        f.below = px;
+        setPadding(0, 0, 0, px);
+        setClipToPadding(px == 0);
+        if (getParent() instanceof AbsLayout) {
+            Frames.measure(this);
+            Frames.layout(this);
+        }
+        return true;
+    }
+
     @Override public String kind() { return "scroll"; }
     @Override public String label() { return ""; }
     @Override public boolean checked() { return false; }

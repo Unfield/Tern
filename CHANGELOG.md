@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.58.0] - 2026-12-23
+
 ### Added
 
 - Toasts stack like cards: the newest in front and up to `visibleToasts` (3) behind it, smaller and peeking out. Hovering, focusing or tapping the stack opens it into a list, new toasts come in from the toaster's edge and closed ones leave toward it, and with `prefers-reduced-motion` they only fade. A toast swiped toward the edge flies off, and a short or slow drag snaps back. In Tern Native the stack and its transitions run as native animations and the swipe uses the platform's pan recognizer.
@@ -1524,7 +1526,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.57.3...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.58.0...HEAD
+[1.58.0]: https://github.com/Unfield/Tern/compare/v1.57.3...v1.58.0
 [1.57.3]: https://github.com/Unfield/Tern/compare/v1.57.2...v1.57.3
 [1.57.2]: https://github.com/Unfield/Tern/compare/v1.57.1...v1.57.2
 [1.57.1]: https://github.com/Unfield/Tern/compare/v1.57.0...v1.57.1

@@ -471,3 +471,26 @@ func TestAccessibilityLabels(t *testing.T) {
 		t.Errorf("switch label: ax %d", v.AX)
 	}
 }
+
+// TestMenuKeepsTextBlock: a box whose context menu (hidden markup of
+// buttons) is in it is still read as one block of text, as a chat
+// bubble whose text wraps onto two lines.
+func TestMenuKeepsTextBlock(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body", "style", "margin: 0")
+	b := tr.el("div", "style", "width: 120px")
+	tx := tr.el("span")
+	tr.insert(tx, tr.text("Agreed, that was the slow part."), 0)
+	tr.insert(b, tx, 0)
+	m := tr.el("span", "hidden", "", "data-native-contextmenu", "")
+	reply := tr.el("button")
+	tr.insert(reply, tr.text("Reply"), 0)
+	tr.insert(m, reply, 0)
+	tr.insert(b, m, 0)
+	tr.insert(body, b, 0)
+	a, _ := buildApp(t, tr, body, false, 1e6)
+	v := a.Views()[elemKey(b)]
+	if v.Label != "Agreed, that was the slow part." || v.AX&axElement == 0 {
+		t.Errorf("the bubble reads %q (%b)", v.Label, v.AX)
+	}
+}

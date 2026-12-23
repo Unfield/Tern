@@ -1,6 +1,7 @@
 import Foundation
 import CoreLocation
 import Network
+import Photos
 import PhotosUI
 import QuickLook
 import Ternnative
@@ -180,6 +181,7 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         case "clip.read": paste(id)
         case "share": share(id, args)
         case "file.open": openFile(id, args)
+        case "file.photos": saveToPhotos(id, args)
         case "passkey.create", "passkey.get": passkeys.handle(id, api, args)
         case "locale.set": setLanguage(id, args["locale"] as? String ?? "")
         case "file.pick":
@@ -474,6 +476,44 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
         }
         vc.completionWithItemsHandler = { [weak self] _, _, _, _ in self?.answer(id, ["value": NSNull()], generation: g) }
         top.present(vc, animated: true)
+    }
+
+    /// saveToPhotos adds an image or a video file to the photo library,
+    /// asking to add to it the first time (NSPhotoLibraryAddUsageDescription:
+    /// tern.json's mobile.permissions names "photos").
+    private func saveToPhotos(_ id: Int, _ args: [String: Any]) {
+        guard let path = args["path"] as? String, !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
+            return fail(id, "NotFoundError", "No such file")
+        }
+        let type = args["type"] as? String ?? ""
+        guard type.hasPrefix("image/") || type.hasPrefix("video/") else {
+            return fail(id, "NotSupportedError", "Only images and videos go to Photos")
+        }
+        guard Foundation.Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription") != nil else {
+            return fail(id, "NotAllowedError", "The app doesn't ask to add to Photos: name \"photos\" in tern.json's mobile.permissions")
+        }
+        let url = Foundation.URL(fileURLWithPath: path)
+        let g = generation
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+            guard status == .authorized || status == .limited else {
+                DispatchQueue.main.async { self?.fail(id, "NotAllowedError", "Adding to Photos isn't allowed") }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges({
+                let r = PHAssetCreationRequest.forAsset()
+                let o = PHAssetResourceCreationOptions()
+                o.originalFilename = args["name"] as? String
+                r.addResource(with: type.hasPrefix("video/") ? .video : .photo, fileURL: url, options: o)
+            }) { ok, error in
+                DispatchQueue.main.async {
+                    if ok {
+                        self?.answer(id, ["value": NSNull()], generation: g)
+                    } else {
+                        self?.fail(id, "DataError", error?.localizedDescription ?? "Photos didn't take the file")
+                    }
+                }
+            }
+        }
     }
 
     private func presenter() -> UIViewController? {

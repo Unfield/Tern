@@ -1645,6 +1645,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// seconds, then fails: it logs "script: FAIL …" and the script goes
     /// on. The last line is "script: done, N failed". Store builds
     /// (tern native build -release) run no scripts.
+    /// The items of the context menu the last press step found, for the
+    /// item step.
+    private var lastMenu: [String] = []
+
     public func run(_ steps: [String]) {
         guard TernnativeScripts() else {
             log("script: ignored in a store build")
@@ -1754,9 +1758,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             // context menu of the box around it (its items are logged), or
             // contextmenu on the text's element.
             if let items = topScreen?.pressRow(showing: arg) {
+                lastMenu = items
                 if !items.isEmpty { log("script: menu: \(items.joined(separator: ", "))") }
             } else {
                 missing = "nothing to long-press shows \(arg)"
+            }
+        case "item":
+            // item:Label: the context menu the last press opens has an item
+            // Label (a script can't open a UIMenu; item:- is for Android,
+            // where it closes the menu).
+            if arg != "-", !lastMenu.contains(arg) {
+                missing = "the menu has no \(arg): \(lastMenu.joined(separator: ", "))"
             }
         case "refresh":
             // refresh pulls the first scroll view (or page) that refreshes.
@@ -1804,6 +1816,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                     let want = view.bounds.height
                     if abs(end - want) > 1 || sc.contentInset.bottom < view.safeAreaInsets.bottom - 0.5 {
                         missing = String(format: "%@'s scroll view ends %.0f points above the screen's bottom (inset %.0f): %@", arg, want - end, sc.contentInset.bottom, topScreen?.edgeReason(sc) ?? "")
+                    } else if let t = topScreen, !t.fill.isHidden, t.fill.superview === t.view {
+                        // The fill below the viewport would cover its rows there.
+                        missing = "\(arg)'s scroll view runs under the home indicator, and the page's fill covers it there"
                     }
                 } else {
                     missing = "\(arg) is in no scroll container"
@@ -2179,6 +2194,24 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     /// area) in the color of what is fixed at the viewport's bottom, such
     /// as a composer: the "fill" patch.
     let fill = UIView()
+    /// Whether the fill patch has a color, and whether a scroll view runs
+    /// on under the home indicator itself (fitEdges): then the fill goes
+    /// behind the page, which would otherwise hide its rows there.
+    private var fillWanted = false
+    private var edgeScrolls = false
+
+    private func showFill() {
+        fill.isHidden = !fillWanted
+        // In the page's scroll view, under the page, the scroll view's
+        // rows that run on under the home indicator draw over it.
+        if edgeScrolls, fill.superview !== scroll {
+            scroll.insertSubview(fill, belowSubview: page)
+            layoutFill()
+        } else if !edgeScrolls, fill.superview !== view {
+            view.addSubview(fill)
+            layoutFill()
+        }
+    }
 
     /// topFill paints the scroll view above the page (under the bar) in
     /// the color along the page's top edge: the "fill" patch of type top.
@@ -2194,6 +2227,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     private func layoutFill() {
         let b = view.safeAreaInsets.bottom
         fill.frame = CGRect(x: 0, y: view.bounds.height - b, width: view.bounds.width, height: b)
+        if fill.superview === scroll {
+            fill.frame = view.convert(fill.frame, to: scroll)
+        }
     }
 
     private var fitPending = false
@@ -2250,6 +2286,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             sc.contentInset = want
             sc.verticalScrollIndicatorInsets = want
             sc.contentOffset.y = y - want.top
+        }
+        if edgeScrolls != (follow !== scroll) {
+            edgeScrolls = follow !== scroll
+            showFill()
         }
         if contentScrollView(for: .bottom) !== follow {
             setContentScrollView(follow, for: .bottom)
@@ -2924,11 +2964,12 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         case "fill":
             if let bg = p.bg, bg[3] > 0 {
                 fill.backgroundColor = color(bg)
-                fill.isHidden = false
+                fillWanted = true
                 layoutFill()
             } else {
-                fill.isHidden = true
+                fillWanted = false
             }
+            showFill()
         case "offset":
             // A reload's offsets, and scrolls from script and for the
             // keyboard ("smooth" ones animate).

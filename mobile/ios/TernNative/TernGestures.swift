@@ -29,6 +29,11 @@ struct GestureAction: Equatable {
     var destructive = false
     var disabled = false
     var color: [Double]?
+    /// A context menu item's state: selected (checked), in a palette, and
+    /// its section.
+    var selected = false
+    var palette = false
+    var section = 0
 
     /// The actions of View.sw: "side node label icon flags color" lines.
     static func swipes(_ spec: String) -> [GestureAction] {
@@ -41,25 +46,52 @@ struct GestureAction: Equatable {
         }
     }
 
-    /// The title and items of View.cm: "node label icon flags" lines,
-    /// node 0 the title.
+    /// The title and items of View.cm: "node label icon flags section"
+    /// lines, node 0 the title (section 0) or a section's title.
     static func menu(_ spec: String) -> (String, [GestureAction]) {
+        let (title, items, _) = menuSections(spec)
+        return (title, items)
+    }
+
+    /// menuSections is menu with the sections' titles.
+    static func menuSections(_ spec: String) -> (String, [GestureAction], [Int: String]) {
         var title = ""
+        var heads: [Int: String] = [:]
         var items: [GestureAction] = []
         for line in spec.split(separator: "\n") {
             let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard f.count >= 4 else { continue }
             let n = Int(f[0]) ?? 0
+            let sec = f.count > 4 ? Int(f[4]) ?? 0 : 0
             if n == 0 {
-                title = f[1]
+                if sec == 0 { title = f[1] } else { heads[sec] = f[1] }
                 continue
             }
-            items.append(GestureAction(node: n, label: f[1], icon: f[2], destructive: f[3].contains("d"), disabled: f[3].contains("o")))
+            items.append(GestureAction(node: n, label: f[1], icon: f[2], destructive: f[3].contains("d"), disabled: f[3].contains("o"),
+                                       selected: f[3].contains("s"), palette: f[3].contains("p"), section: sec))
         }
-        return (title, items)
+        return (title, items, heads)
     }
 
-    var image: UIKit.UIImage? { icon.isEmpty ? nil : UIKit.UIImage(systemName: icon) }
+    var image: UIKit.UIImage? {
+        if icon.isEmpty { return nil }
+        if let i = UIKit.UIImage(systemName: icon) { return i }
+        // Not a symbol: its text, such as an emoji in a palette.
+        return palette ? GestureAction.glyph(icon) : nil
+    }
+
+    /// glyph draws text, an emoji, as an image the size of a symbol in a
+    /// menu's palette.
+    static func glyph(_ text: String) -> UIKit.UIImage {
+        let font = UIFont.systemFont(ofSize: 26)
+        let s = (text as NSString).size(withAttributes: [.font: font])
+        let size = CGSize(width: max(30, ceil(s.width)), height: max(30, ceil(s.height)))
+        let img = UIGraphicsImageRenderer(size: size).image { _ in
+            (text as NSString).draw(at: CGPoint(x: (size.width - s.width) / 2, y: (size.height - s.height) / 2), withAttributes: [.font: font])
+        }
+        // Drawn in its own colors, not tinted as a symbol.
+        return img.withRenderingMode(.alwaysOriginal)
+    }
 
     var background: UIColor {
         if let c = color { return UIColor(red: c[0], green: c[1], blue: c[2], alpha: c[3]) }
@@ -440,19 +472,45 @@ extension TernScreen: UIContextMenuInteractionDelegate {
         closeSwipes()
         if b.press { firePress(b, at: i.location(in: b)) }
         // The event may have changed the items: they are read now.
-        let (title, items) = GestureAction.menu(b.menuSpec)
+        let (title, items, heads) = GestureAction.menuSections(b.menuSpec)
         if items.isEmpty {
             if b.press { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
             return nil
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(title: title, children: items.map { a in
-                var attrs: UIMenuElement.Attributes = []
-                if a.destructive { attrs.insert(.destructive) }
-                if a.disabled { attrs.insert(.disabled) }
-                return UIAction(title: a.label, image: a.image, attributes: attrs) { _ in self?.host?.send(a.node, "click") }
-            })
+            self?.contextMenu(title, items, heads)
         }
+    }
+
+    /// contextMenu builds a context menu's UIMenu: its sections inline,
+    /// parted by lines, a section's title over it, and a palette's items
+    /// side by side as icons (iOS 17; before, an inline section).
+    func contextMenu(_ title: String, _ items: [GestureAction], _ heads: [Int: String]) -> UIMenu {
+        func action(_ a: GestureAction) -> UIAction {
+            var attrs: UIMenuElement.Attributes = []
+            if a.destructive { attrs.insert(.destructive) }
+            if a.disabled { attrs.insert(.disabled) }
+            // A palette shows images: its label goes to VoiceOver.
+            let img = a.image
+            let u = UIAction(title: a.palette && img != nil ? "" : a.label, image: img, attributes: attrs,
+                             state: a.selected ? .on : .off) { [weak self] _ in self?.host?.send(a.node, "click") }
+            if a.palette { u.accessibilityLabel = a.label }
+            return u
+        }
+        var sections: [[GestureAction]] = []
+        for a in items {
+            if let last = sections.last?.last, last.section == a.section { sections[sections.count - 1].append(a) } else { sections.append([a]) }
+        }
+        if sections.count == 1, !(sections[0].first?.palette ?? false), heads.isEmpty {
+            return UIMenu(title: title, children: sections[0].map(action))
+        }
+        let children: [UIMenuElement] = sections.map { sec in
+            let head = heads[sec[0].section] ?? ""
+            var opts: UIMenu.Options = [.displayInline]
+            if sec[0].palette, #available(iOS 17.0, *) { opts.insert(.displayAsPalette) }
+            return UIMenu(title: head, options: opts, children: sec.map(action))
+        }
+        return UIMenu(title: title, children: children)
     }
 
     /// firePress fires contextmenu for a long press at `at` in b: on the
@@ -484,13 +542,15 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     /// menu's items, if any, are returned (a script can't open a UIMenu).
     func pressRow(showing text: String) -> [String]? {
         // The label that reads the text, else one that holds it, as a
-        // bubble whose text runs on into "(edited)".
+        // bubble whose text runs on into "(edited)", else an image whose
+        // description (alt) holds it.
         func spaced(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let want = spaced(text)
         let labels = ordered(TernLabel.self)
         let exact = labels.filter { spaced($0.text ?? "") == want }
         let holding = labels.filter { spaced($0.text ?? "") != want && spaced($0.text ?? "").contains(want) }
-        for l in exact + holding {
+        let images: [UIView] = ordered(TernImage.self).filter { spaced($0.accessibilityLabel ?? "").contains(want) }
+        for l in (exact + holding) as [UIView] + images {
             var v: UIView? = l
             while let c = v, c !== page {
                 if let b = c as? TernBox, b.press || !b.menuSpec.isEmpty {

@@ -149,6 +149,17 @@ export async function openFile(source: Blob | string | URL, options: OpenFileOpt
 }
 
 /**
+ * Saves a photo or a video to the device's photo library: natively to Photos on iOS (it asks to add to the
+ * library the first time; tern.json's mobile.permissions names "photos") and to the Pictures or Movies
+ * collection on Android 10 and later. source is a Blob or File, or a URL the app fetches as fetch does. It
+ * rejects with NotAllowedError when the user doesn't allow it, NotSupportedError for a type that isn't an
+ * image or a video, or on Android 9 and earlier. In a browser it downloads the file, as openFile does.
+ */
+export async function saveToPhotos(source: Blob | string | URL, options: OpenFileOptions = {}): Promise<void> {
+	return openFile(source, options);
+}
+
+/**
  * Opens url, a sign-in page such as an OAuth authorization URL, in the
  * system's browser and resolves to the URL it redirected to with
  * callbackScheme (such as "shelf://auth?code=..."), or null when the user

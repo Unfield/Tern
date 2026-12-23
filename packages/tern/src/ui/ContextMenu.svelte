@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import MenuList from './MenuList.svelte';
+	import NativeMenu from './NativeMenu.svelte';
 	import { LONG_PRESS, onPressTaken, type MenuItem } from './menu.js';
 	import { native } from '../device/index.js';
 
@@ -45,12 +46,8 @@
 	);
 
 	// Tern Native shows the platform's own menu (UIContextMenuInteraction,
-	// a PopupMenu) from these items, flattened: rows and submenus become
-	// plain items, headings and separators are left out.
-	function flat(list: MenuItem[]): MenuItem[] {
-		return list.flatMap((it) => (it.separator || it.heading ? [] : it.row ? flat(it.row) : it.items ? flat(it.items) : [it]));
-	}
-	const nativeItems = $derived(native ? flat(items) : []);
+	// a popup on Android) from these items: NativeMenu's sections, with a
+	// row as a palette.
 
 	function release(e: PointerEvent) {
 		cancelPress();
@@ -102,17 +99,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="tern-context {klass}" {...native ? {} : web} onkeydown={keydown}>
 	{@render children()}
-	{#if nativeItems.length}
+	{#if native && items.length}
 		<!-- Tern Native: the platform's own context menu (see docs/native/gestures.md). -->
-		<span hidden data-native-contextmenu>
-			{#each nativeItems as it, i (i)}
-				{#if it.href && !it.disabled}
-					<a href={it.href} tabindex="-1" aria-label={it.ariaLabel} data-native-role={it.danger ? 'destructive' : undefined} onclick={() => it.onselect?.()}>{it.label}</a>
-				{:else}
-					<button type="button" tabindex="-1" aria-label={it.ariaLabel} disabled={it.disabled} data-native-role={it.danger ? 'destructive' : undefined} onclick={() => it.onselect?.()}>{it.checked ? `✓ ${it.label ?? ''}` : it.label}</button>
-				{/if}
-			{/each}
-		</span>
+		<NativeMenu {items} />
 	{/if}
 </div>
 {#if at}

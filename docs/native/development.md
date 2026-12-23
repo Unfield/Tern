@@ -219,7 +219,8 @@ absent:Host-Test im CI
 | `alert:Text` | Taps the button Text of the system alert the screen shows (an `AlertDialog` without fields), which closes it, as a finger does. |
 | `bottom:Label` | Checks that the element read as Label ends at the bottom of the page's visible area: at most 32 points above it and 8 below it. |
 | `edge:Label` | Checks that the scroll container around the element read as Label runs on to the screen's bottom edge, under the home indicator or Android's navigation bar, with its end kept clear of it. |
-| `press:Text` | Scrolls the text Text into view and long-presses it, as a finger would: the context menu of the box around it (iOS logs its items), or `contextmenu` on the text's element. |
+| `press:Text` | Scrolls the text Text (or an image whose alt text holds it) into view and long-presses it, as a finger would: the context menu of the box around it (iOS logs its items), or `contextmenu` on the text's element. |
+| `item:Label` | Checks that the context menu the last `press` opened has an item Label (on iOS, where a script can't open a `UIMenu`, the menu the press would open). `item:-` closes the menu on Android. |
 | `search:Text`, `search:Text\n` | Types Text into the screen's [search field](navigation.md#search-in-the-navigation-bar); with a backslash and n at the end it also presses Search. |
 | `swipe:Text`, `lead:Text`, `refresh`, `scroll:Y`, `scroll:end` | Opens a row's swipe actions, pulls to refresh, scrolls the page. |
 | `activate:Label`, `increment:Label`, `decrement:Label` | Does what the screen reader's actions do, such as checking a checkbox. |

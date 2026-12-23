@@ -117,6 +117,11 @@ Dark mode follows the phone on both: Go lays out again with `prefers-color-schem
 | `phone`, `phone.fill` | call |
 | `video`, `video.fill` | videocam |
 | `info.circle`, `info.circle.fill` | info |
+| `arrowshape.turn.up.left`, `arrowshape.turn.up.left.fill`, `arrowshape.left` | reply |
+| `doc.on.doc`, `doc.on.doc.fill`, `doc.on.clipboard` | content_copy |
+| `square.and.arrow.down`, `arrow.down.to.line`, `arrow.down.circle` | download |
+| `face.smiling`, `face.smiling.fill` | mood |
+| `pin.slash`, `pin.slash.fill` | push_pin, struck through |
 
 Only the names listed match; a `.fill` variant that isn't in the table has no icon. A bar item or swipe action with an unknown name shows its text instead, and a tab with an unknown name shows only its title. Pick names from this table if the app should look the same on both platforms.
 

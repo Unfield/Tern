@@ -226,6 +226,9 @@ public final class TernDevice {
             case "file.open":
                 openFile(id, a);
                 break;
+            case "file.photos":
+                saveToPhotos(id, a);
+                break;
             case "locale.set":
                 setLanguage(id, a.optString("locale"));
                 break;
@@ -536,6 +539,56 @@ public final class TernDevice {
             pendingOpen = 0;
             fail(id, "NotSupportedError", e.getMessage() == null ? "No app opens this file" : e.getMessage(), 0);
         }
+    }
+
+    /** saveToPhotos copies an image or a video into the shared Pictures
+     * or Movies collection (MediaStore, Android 10 and later, without a
+     * permission), in a folder named for the app. */
+    private void saveToPhotos(int id, JSONObject a) {
+        String path = a.optString("path"), type = a.optString("type"), name = a.optString("name");
+        File f = new File(path);
+        if (path.isEmpty() || !f.isFile()) {
+            fail(id, "NotFoundError", "No such file", 0);
+            return;
+        }
+        boolean video = type.startsWith("video/");
+        if (!video && !type.startsWith("image/")) {
+            fail(id, "NotSupportedError", "Only images and videos go to the gallery", 0);
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            fail(id, "NotSupportedError", "Saving to the gallery needs Android 10", 0);
+            return;
+        }
+        int gen = generation;
+        String app = String.valueOf(activity.getApplicationInfo().loadLabel(activity.getPackageManager()));
+        new Thread(() -> {
+            ContentResolver cr = activity.getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name.isEmpty() ? f.getName() : name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, type);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? android.os.Environment.DIRECTORY_MOVIES : android.os.Environment.DIRECTORY_PICTURES) + "/" + app);
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri collection = video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            Uri u = null;
+            try {
+                u = cr.insert(collection, v);
+                if (u == null) throw new java.io.IOException("The gallery didn't take the file");
+                try (InputStream in = new java.io.FileInputStream(f); OutputStream out = cr.openOutputStream(u)) {
+                    if (out == null) throw new java.io.IOException("The gallery didn't take the file");
+                    byte[] buf = new byte[64 * 1024];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                cr.update(u, done, null, null);
+                answerLater(id, value(JSONObject.NULL), gen);
+            } catch (Exception e) {
+                if (u != null) cr.delete(u, null, null);
+                answerLater(id, error("DataError", e.getMessage() == null ? "The gallery didn't take the file" : e.getMessage()), gen);
+            }
+        }).start();
     }
 
     /** The MIME type that covers both: image/png and image/jpeg are image/*. */

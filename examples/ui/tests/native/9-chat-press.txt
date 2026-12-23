@@ -1,12 +1,14 @@
-# A long press on a message's bubble in ChatThread opens the message's
-# menu: contextmenu goes to the bubble under the finger and bubbles up to
-# the thread, which listens. Its items are read in English on an English
-# phone. press scrolls the message into view first; the message is
-# short, one line on a narrow screen.
+# A long press on a message's bubble in ChatThread opens the platform's
+# own context menu (UIContextMenuInteraction on iOS, a popup on Android):
+# ChatThread hands it the message's items as data-native-contextmenu.
+# Its items are read in English on an English phone. press scrolls the
+# message into view first; the message is short, one line on a narrow
+# screen.
 tab:4
 tap:Chat
 expect:Agreed, that was the slow part.
-absent:Copy text
 press:Agreed, that was the slow part.
-expect:Copy text
-expect:Reply
+item:React with 👍
+item:Copy text
+item:Reply
+item:-

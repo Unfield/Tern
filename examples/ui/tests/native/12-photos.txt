@@ -1,0 +1,13 @@
+# A media message's menu: Save and Share from the app's onsave and
+# onshare (no Edit, and no Copy text from the file name; the headless
+# test in native_test.go checks what is missing). press finds the photo
+# by its alt text.
+tab:4
+scroll:400
+tap:Chat with photos
+expect:Great shots
+press:panorama.jpg
+item:Save
+item:Share
+item:Reply
+item:-

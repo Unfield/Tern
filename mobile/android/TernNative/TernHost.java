@@ -2359,6 +2359,15 @@ public final class TernHost {
                 // the text's element.
                 if (top == null || !top.pressRow(arg)) missing = "nothing to long-press shows " + arg;
                 break;
+            case "item":
+                // item:Label: the context menu the last press opened has
+                // an item Label (or, with item:-, close it).
+                if (arg.equals("-")) {
+                    if (top != null && top.menuPopup != null) top.menuPopup.dismiss();
+                } else if (top == null || !top.lastMenu.contains(arg)) {
+                    missing = "the menu has no " + arg + (top == null ? "" : ": " + String.join(", ", top.lastMenu));
+                }
+                break;
             case "refresh":
                 if (top == null || !top.pullToRefresh()) missing = "nothing to refresh";
                 break;

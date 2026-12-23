@@ -6,7 +6,7 @@ import type { AuthSession, AuthSessionOptions, Biometrics, QRScanAvailability, Q
 import { nativeModule } from './modules.js';
 import { host } from './timers.js';
 import type { DeviceInfo } from '../device/info.js';
-import { openFile as open, type OpenFileOptions } from './webapis.js';
+import { openFile as open, saveToPhotos as save, type OpenFileOptions } from './webapis.js';
 
 export { pan } from '../device/pan.js';
 export type { DeviceInfo } from '../device/info.js';
@@ -148,6 +148,11 @@ export type { OpenFileOptions } from './webapis.js';
  */
 export function openFile(source: Blob | string | URL, options?: OpenFileOptions): Promise<void> {
 	return open(source, options);
+}
+
+/** Saves a photo or a video to the photo library (see @ternkit/tern/device). */
+export function saveToPhotos(source: Blob | string | URL, options?: OpenFileOptions): Promise<void> {
+	return save(source, options);
 }
 
 /** Crash reports of earlier runs: Go keeps them in the app's data directory (see @ternkit/tern/device). */

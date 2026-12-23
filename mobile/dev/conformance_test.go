@@ -30,7 +30,7 @@ func TestConformance(t *testing.T) {
 	if err := json.Unmarshal(raw, &data); err != nil {
 		t.Fatal(err)
 	}
-	run := map[string]bool{"integrity": true, "queue_microtask": true}
+	run := map[string]bool{"data_url": true, "integrity": true, "queue_microtask": true}
 	ran := 0
 	for _, c := range data.Cases {
 		if !run[c.Name] {

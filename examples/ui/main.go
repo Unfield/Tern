@@ -13,7 +13,10 @@ func main() {
 	app, err := ternApp(kit.WithHook(func(ctx *kit.Ctx) error {
 		ctx.SetHeader("X-Frame-Options", "DENY")
 		return nil
-	}))
+	}),
+		// The chat with a big photo reads its object URL back with fetch,
+		// which the default policy's connect-src 'self' doesn't allow.
+		kit.WithCSPSources("connect-src", "blob:", "data:"))
 	if err != nil {
 		log.Fatal(err)
 	}

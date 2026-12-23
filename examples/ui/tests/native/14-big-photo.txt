@@ -1,0 +1,12 @@
+# A big photo: a 2 MB landscape JPEG from a Blob (fetch, res.blob(),
+# URL.createObjectURL) and from its URL, in an app's flex figure. The
+# time's pill over each has a light hairline, which keeps its edge over
+# the dark rocks (the screenshot shows it); fetch reads the object URL
+# (a data: URL in Tern Native) back.
+tab:4
+scroll:400
+tap:Chat with a big photo
+expect:Photo loaded:
+tap:Fetch the object URL
+expect:bytes, a JPEG
+wait:3

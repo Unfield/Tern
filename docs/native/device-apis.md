@@ -353,6 +353,7 @@ import { openFile } from '@ternkit/tern/device';
 
 await openFile(blob, { name: 'invoice.pdf', type: 'application/pdf' }); // a Blob or File
 await openFile('/files/42/invoice.pdf'); // a URL: fetched with the app's cookies, as fetch does
+await openFile(URL.createObjectURL(blob)); // an object URL or a data: URL
 ```
 
 | | |
@@ -361,7 +362,7 @@ await openFile('/files/42/invoice.pdf'); // a URL: fetched with the app's cookie
 | Android | The app that opens the type (`ACTION_VIEW` with a read-only `content:` URI), or the share sheet when none does. |
 | Browser | A download, as a link with `download` does; a URL of another origin opens in a new tab. |
 
-The file is written to the app's cache directory first, under its name: `options.name`, else the File's name, else the URL's last segment. `options.type` picks the app on Android; by default the Blob's type, else the response's `Content-Type`. The promise resolves when the user closes the preview (natively), and rejects with `InvalidStateError` while another file is open, `NotFoundError` when the file is gone, `NetworkError` when the URL doesn't load, and `NotSupportedError` when Android has no app and no share sheet for it.
+The file is written to the app's cache directory first, under its name: `options.name`, else the File's name, else an `http(s)` URL's last segment, else one for its type (`image.jpg`); a name without an extension gets its type's. `options.type` picks the app on Android; by default the Blob's type, else the response's `Content-Type`. The promise resolves when the user closes the preview (natively), and rejects with `InvalidStateError` while another file is open, `NotFoundError` when the file is gone, `NetworkError` when the URL doesn't load, and `NotSupportedError` when Android has no app and no share sheet for it.
 
 A link with `download` to the app's server, or to an object URL (`URL.createObjectURL`), does the same: `<a href="/files/42/invoice.pdf" download>` opens the file in the preview instead of the system's browser. A `download` link to another site still opens in the browser.
 
@@ -373,7 +374,17 @@ A link with `download` to the app's server, or to an object URL (`URL.createObje
 import { saveToPhotos } from '@ternkit/tern/device';
 
 await saveToPhotos('/files/42/sunset.jpg', { name: 'sunset.jpg', type: 'image/jpeg' });
+await saveToPhotos(blob); // the Blob a fetch gave: saved as image.jpg
 ```
+
+| Source | |
+|---|---|
+| A `Blob` or `File` | Its bytes, or a picked file copied on disk. Its type is the Blob's unless `options.type` says otherwise. |
+| An object URL (`URL.createObjectURL`) | The Blob it was made of: in Tern Native a `data:` URL, or a picked file's `file:` URL. |
+| A `data:` URL | Its bytes and media type, base64 or percent-encoded. |
+| An `http(s)` URL or a path | Fetched with the app's cookies, as `fetch` does; the type is the response's `Content-Type`. |
+
+The file needs a name with an extension, which Photos goes by: `options.name`, else the File's name, else an `http(s)` URL's last segment, else one for its type (`image.jpg`, `video.mp4`). A name without an extension gets its type's (`photo` and `image/jpeg` make `photo.jpg`). A `blob:` URL, which only a browser makes, rejects with `NetworkError`.
 
 | | |
 |---|---|

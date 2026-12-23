@@ -269,6 +269,10 @@
 			update(next: ChatMessage | null) {
 				m = next;
 				run();
+				// And once the snippet has drawn the change: Tern Native's
+				// MutationObserver doesn't call back, so an image the message
+				// now has (its object URL once loaded) is seen there.
+				void tick().then(run);
 			},
 			destroy() {
 				mo?.disconnect();
@@ -1258,13 +1262,16 @@
 		position: absolute;
 		bottom: 0.375rem;
 		inset-inline-end: 0.5rem;
-		padding: 0.0625rem 0.4375rem;
+		padding: calc(0.0625rem - 0.5px) calc(0.4375rem - 0.5px);
 		font-size: 0.6875rem;
 		line-height: 1.35;
 		white-space: nowrap;
 		color: #fff;
 		/* At least 4.5:1 for the white text, over a white image too. */
 		background: rgb(0 0 0 / 0.56);
+		/* Over a dark photo the scrim is as dark as the photo, and the pill
+		   would have no edge: a light hairline keeps its shape. */
+		border: 0.5px solid rgb(255 255 255 / 0.3);
 		border-radius: 999px;
 		pointer-events: none;
 	}

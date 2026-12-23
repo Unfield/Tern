@@ -1154,6 +1154,30 @@ test.describe('photos', () => {
 	});
 });
 
+test.describe('a big photo', () => {
+	test('from a Blob and from its URL: media messages whose time keeps its edge, and the object URL fetched back', async ({ page }) => {
+		await page.goto('/chat/big');
+		await expect(page.getByText(/Photo loaded: \d+ bytes/)).toBeVisible();
+		// Both landscape photos, the Blob's too, which came after its bubble.
+		const photos = page.locator('[data-tern-chat]').filter({ has: page.locator('img[alt^="waterfall"]') });
+		await expect(photos).toHaveCount(2);
+		for (const row of await photos.all()) {
+			const bubble = row.locator('.bubble');
+			await expect(bubble).toHaveClass(/\bmedia\b/);
+			const stamp = bubble.locator('.stamp');
+			const s = await stamp.evaluate((e) => {
+				const c = getComputedStyle(e);
+				return { bg: c.backgroundColor, width: parseFloat(c.borderTopWidth), border: c.borderTopColor };
+			});
+			expect(s.bg).toBe('rgba(0, 0, 0, 0.56)');
+			expect(s.width).toBeGreaterThan(0);
+			expect(s.border).toBe('rgba(255, 255, 255, 0.3)');
+		}
+		await page.getByRole('button', { name: 'Fetch the object URL' }).click();
+		await expect(page.getByText(/Fetched \d+ bytes, a JPEG/)).toBeVisible();
+	});
+});
+
 test.describe('touch: the menu', () => {
 	test.use({ hasTouch: true, viewport: { width: 375, height: 740 } });
 

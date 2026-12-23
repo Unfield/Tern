@@ -503,6 +503,9 @@ public final class TernDevice: NSObject, CLLocationManagerDelegate, PHPickerView
                 let r = PHAssetCreationRequest.forAsset()
                 let o = PHAssetResourceCreationOptions()
                 o.originalFilename = args["name"] as? String
+                // The type, which Photos otherwise takes from the file's
+                // extension: a file without one is refused (3302).
+                if let ut = UTType(mimeType: type) { o.uniformTypeIdentifier = ut.identifier }
                 r.addResource(with: type.hasPrefix("video/") ? .video : .photo, fileURL: url, options: o)
             }) { ok, error in
                 DispatchQueue.main.async {

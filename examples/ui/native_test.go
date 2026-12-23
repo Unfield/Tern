@@ -356,6 +356,77 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	swapFlow(t, n, more)
 	accountFlow(t, n, more)
 	photosFlow(t, n, more)
+	bigPhotoFlow(t, n, more)
+}
+
+// bigPhotoFlow: a 2 MB landscape JPEG, from its URL and from a Blob's
+// object URL (a data: URL in Tern Native), in an app's flex figure. The
+// photo from the object URL is a media message too, though its image
+// came after the bubble (ChatThread looks again once the snippet has
+// drawn it). Each photo's time is a pill drawn over it: a later sibling
+// of the view that holds the image, with its scrim and a light hairline
+// that keeps its edge over a dark photo. fetch reads the object URL back.
+func bigPhotoFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Chat with a big photo")
+	for i := 0; i < 20 && !n.has("Photo loaded"); i++ {
+		n.settle()
+	}
+	n.shows("Photo loaded: ")
+	sc := n.top()
+	vs := a.ScreenViews(sc)
+	holds := func(k, kind string) bool {
+		var walk func(string) bool
+		walk = func(k string) bool {
+			if vs[k].Kind == kind {
+				return true
+			}
+			for _, c := range a.Children(k) {
+				if walk(c) {
+					return true
+				}
+			}
+			return false
+		}
+		return walk(k)
+	}
+	pills := 0
+	for k, v := range vs {
+		if v.Kind != "box" || v.Fill[3] < 0.5 || v.Fill[3] > 0.6 || v.Fill[0] != 0 || v.Radius < v.H/2 {
+			continue
+		}
+		pills++
+		if v.BorderW <= 0 || v.BorderC[0] < 0.99 || v.BorderC[3] < 0.2 {
+			t.Errorf("a time's pill without its hairline: %+v", v)
+		}
+		kids := a.Children(a.Parent(k))
+		img, at := -1, -1
+		for i, c := range kids {
+			if c == k {
+				at = i
+			} else if img < 0 && holds(c, "image") {
+				img = i
+			}
+		}
+		if img < 0 || at < img {
+			t.Errorf("a time's pill isn't over its photo: at %d, the photo at %d of %q", at, img, kids)
+		}
+	}
+	// The light PNG and the tall one have pills too.
+	if pills != 4 {
+		t.Errorf("%d pills over photos, want 4", pills)
+	}
+	n.tap("Fetch the object URL")
+	// The status wraps: its lines are runs of their own.
+	fetched := func() bool { return strings.Contains(strings.ReplaceAll(n.texts(), " | ", " "), "bytes, a JPEG") }
+	for i := 0; i < 10 && !fetched(); i++ {
+		n.settle()
+	}
+	if !fetched() {
+		t.Errorf("fetch didn't read the object URL back: %s", n.texts())
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
 }
 
 // photosFlow: a chat's bubbles carry the platform's context menu

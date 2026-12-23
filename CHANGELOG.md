@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- examples/ui: a chat with a big photo (`/chat/big`): a 2 MB landscape JPEG (`/landscape.jpg`, made by the server) from a Blob's object URL and from its URL, an app's flex figure, buttons that save it from each kind of source, a host test (`tests/native/14-big-photo.txt`) and checks in `TestNative` of the time pills' hairline and order over their photos.
+
+### Fixed
+
+- Tern Native: `saveToPhotos` saves a `Blob` without a name. The file had no extension, and Photos refused it (`PHPhotosErrorDomain` 3302); it is now named for its type (`image.jpg`), a name without an extension gets one, and iOS also passes the type to Photos. `saveToPhotos` and `openFile` take a `Blob`, a `File`, an object URL, a `data:` URL or an `http(s)` URL, and take no name from a `data:` URL's base64.
+- Tern Native: `fetch` reads `data:` URLs and the object URLs `URL.createObjectURL` makes (`data:` for a Blob in memory, `file:` for a picked file), so `res.blob()`, `arrayBuffer()` and `text()` give the bytes back. Before, it sent them to Go, which only takes `http` and `https`. A `blob:` URL rejects with a `TypeError`.
+- `ChatThread`: the time's pill over a photo has a light hairline, so it keeps its shape over a dark photo, where the dark scrim alone had no visible edge and only the time showed.
+- `ChatThread` in Tern Native: a message whose snippet draws its image later, such as from an object URL once loaded, becomes a media message: the thread looks again once the snippet has drawn the change, as the native `MutationObserver` doesn't call back.
+
 ## [1.58.0] - 2026-12-23
 
 ### Added

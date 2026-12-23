@@ -226,7 +226,9 @@ export class Request {
 	readonly signal: AbortSignal | null;
 	constructor(input: string | URL | Request, init: RequestInit = {}) {
 		const from = input instanceof Request ? input : null;
-		this.url = from ? from.url : resolve(String(input));
+		// A data: URL is its own, without parsing megabytes of it.
+		const href = String(input);
+		this.url = from ? from.url : /^(data|blob):/i.test(href) ? href : resolve(href);
 		this.method = (init.method ?? from?.method ?? 'GET').toUpperCase();
 		this.headers = new Headers(init.headers ?? from?.headers);
 		this.body = init.body ?? from?.body ?? null;
@@ -342,12 +344,75 @@ function abortError(): Error {
 	return e;
 }
 
-/** fetch, through the host. Relative URLs are relative to the page the app shows, on its server. */
+/**
+ * The response to a fetch of a URL that names its bytes itself, without
+ * the network: a data: URL, or a file: URL of a file the user picked. In
+ * Tern Native URL.createObjectURL makes these (see blob.ts), so fetch
+ * reads an object URL back as a browser reads a blob: one. null for
+ * another URL. A blob: URL, which only a browser makes, is a network
+ * error, as a revoked one is in a browser.
+ */
+export function localResponse(req: { url: string; method: string }): Response | null {
+	const u = req.url;
+	const scheme = u.slice(0, u.indexOf(':') + 1).toLowerCase();
+	if (scheme !== 'data:' && scheme !== 'file:' && scheme !== 'blob:') return null;
+	if (req.method !== 'GET' && req.method !== 'HEAD') throw new TypeError(`fetch ${scheme}: only GET`);
+	if (scheme === 'data:') {
+		const m = /^data:([^,]*?)(;base64)?,(.*)$/is.exec(u);
+		if (!m) throw new TypeError('fetch failed: a malformed data: URL');
+		const type = m[1] || 'text/plain;charset=US-ASCII';
+		let bytes: Uint8Array;
+		if (m[2]) bytes = fromBase64(m[3]!.replace(/[\s]/g, ''));
+		else {
+			// Percent-decoded bytes: %FF is one byte, not a character.
+			const raw = m[3]!;
+			const out: number[] = [];
+			for (let i = 0; i < raw.length; i++) {
+				const c = raw.charCodeAt(i);
+				if (c === 37 && /^[0-9a-f]{2}$/i.test(raw.slice(i + 1, i + 3))) {
+					out.push(parseInt(raw.slice(i + 1, i + 3), 16));
+					i += 2;
+				} else if (c < 128) out.push(c);
+				else for (const b of new TextEncoder().encode(raw[i]!)) out.push(b);
+			}
+			bytes = new Uint8Array(out);
+		}
+		return new Response(req.method === 'HEAD' ? null : bytes, { status: 200, statusText: 'OK', headers: [['content-type', type]], url: u });
+	}
+	if (scheme === 'file:') {
+		// Only a picked file: Go refuses any other path.
+		const path = decodeURI(u.slice(u.startsWith('file://') ? 'file://'.length : 'file:'.length));
+		let b64: string;
+		try {
+			b64 = String(host('file', 'read', path));
+		} catch (err) {
+			throw new TypeError(`fetch failed: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return new Response(req.method === 'HEAD' ? null : fromBase64(b64), { status: 200, statusText: 'OK', url: u });
+	}
+	throw new TypeError(`fetch failed: ${u}: no such blob (URL.createObjectURL makes data: and file: URLs in Tern Native)`);
+}
+
+/**
+ * fetch, through the host. Relative URLs are relative to the page the
+ * app shows, on its server. data: URLs and the file: URLs of picked
+ * files, which URL.createObjectURL makes, are read without the host.
+ */
 export function fetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
 	const req = new Request(input, init);
 	return new Promise((resolve, reject) => {
 		if (req.signal?.aborted) {
 			reject(abortError());
+			return;
+		}
+		try {
+			const local = localResponse(req);
+			if (local) {
+				resolve(local);
+				return;
+			}
+		} catch (err) {
+			reject(err);
 			return;
 		}
 		const id = nextRequest++;

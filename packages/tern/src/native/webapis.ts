@@ -22,7 +22,7 @@
 import { Blob, File, FileReader, createObjectURL, fileList, fromBase64, pickedFile, toBase64, type PickedFile } from './blob.js';
 import { host } from './timers.js';
 import { dispatch, documentListeners, documentNode, measure, record, setFilePicker, setWindowPhase, type NativeEvent, type NativeNode, type ScrollToOptions } from './renderer.js';
-import { resolve } from './web.js';
+import { fetch as nativeFetch, resolve, type Response as NativeResponse } from './web.js';
 import { setIntlDefaults } from '../server/intl.js';
 import { i18n, setNativeLocale, tb } from '../runtime/i18n.svelte.js';
 import { nativeTexts } from './texts.js';
@@ -576,7 +576,7 @@ async function share(d: ShareData): Promise<void> {
 
 /** OpenFileOptions name the file and its type: the preview shows the name, and the type picks the app. */
 export interface OpenFileOptions {
-	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else "file". */
+	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else one for its type ("image.jpg"); a name without an extension gets its type's. */
 	name?: string;
 	/** Its MIME type. Default: the Blob's, else the response's Content-Type. */
 	type?: string;
@@ -632,6 +632,49 @@ export async function saveToPhotos(source: Blob | globalThis.Blob | string | URL
 	if (a.error) throw failure(a);
 }
 
+// The extensions of the types a file is shared, opened or saved as: the
+// receiving app, Quick Look and Photos go by a file's extension, and
+// Photos refuses a picture without one.
+const EXTENSIONS: Record<string, string> = {
+	'image/jpeg': 'jpg',
+	'image/png': 'png',
+	'image/gif': 'gif',
+	'image/webp': 'webp',
+	'image/heic': 'heic',
+	'image/heif': 'heif',
+	'image/avif': 'avif',
+	'image/bmp': 'bmp',
+	'image/tiff': 'tiff',
+	'image/svg+xml': 'svg',
+	'video/mp4': 'mp4',
+	'video/quicktime': 'mov',
+	'video/webm': 'webm',
+	'video/x-m4v': 'm4v',
+	'video/3gpp': '3gp',
+	'audio/mpeg': 'mp3',
+	'audio/mp4': 'm4a',
+	'application/pdf': 'pdf',
+	'application/json': 'json',
+	'application/zip': 'zip',
+	'text/plain': 'txt',
+	'text/csv': 'csv',
+	'text/html': 'html',
+};
+
+/**
+ * A file's name with an extension for its type: name as given when it
+ * has one, else with the type's ("photo" and image/jpeg: "photo.jpg"); a
+ * file without a name is named for its kind ("image.jpg"). Experimental.
+ */
+export function fileName(name: string, type: string): string {
+	const t = type.split(';')[0]!.trim().toLowerCase();
+	const ext = EXTENSIONS[t] ?? '';
+	const kind = t.startsWith('image/') ? 'image' : t.startsWith('video/') ? 'video' : t.startsWith('audio/') ? 'audio' : 'file';
+	const base = name.trim() || kind;
+	if (/\.[A-Za-z0-9]{1,8}$/.test(base) || !ext) return base;
+	return `${base}.${ext}`;
+}
+
 /** source as a File, from a Blob or a URL, and its type. */
 async function fileOf(source: Blob | globalThis.Blob | string | URL, options: OpenFileOptions, fn: string): Promise<{ file: File; type: string }> {
 	let file: File;
@@ -640,27 +683,40 @@ async function fileOf(source: Blob | globalThis.Blob | string | URL, options: Op
 	if (source instanceof Blob) {
 		name ||= source instanceof File ? source.name : '';
 		type ||= source.type;
-		file = source instanceof File && name === source.name ? source : onDisk(source, name || 'file', type);
+		name = fileName(name, type);
+		file = source instanceof File && name === source.name ? source : onDisk(source, name, type);
+	} else if (source !== null && typeof source === 'object' && 'size' in source && typeof (source as { arrayBuffer?: unknown }).arrayBuffer === 'function') {
+		// A Blob of another realm, such as one an engine has of its own.
+		const b = source as unknown as globalThis.Blob & { name?: string };
+		name ||= typeof b.name === 'string' ? b.name : '';
+		type ||= b.type ?? '';
+		name = fileName(name, type);
+		file = new File([new Uint8Array(await b.arrayBuffer())], name, { type });
 	} else {
-		const href = resolve(String(source));
-		name ||= urlName(href);
-		if (href.startsWith('data:')) {
-			// An object URL of a blob in memory.
-			const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(href);
-			if (!m) throw new TypeError(`${fn}: a malformed data: URL`);
-			type ||= m[1]!;
-			const bytes = m[2] ? fromBase64(m[3]!) : new TextEncoder().encode(decodeURIComponent(m[3]!));
-			file = new File([bytes], name || 'file', { type });
-		} else if (href.startsWith('file:')) {
+		const raw = String(source);
+		// data: and blob: URLs are their own: no name in them, and no
+		// parsing megabytes as a URL.
+		const local = /^(data|blob):/i.test(raw);
+		const href = local ? raw : resolve(raw);
+		if (!local) name ||= urlName(href);
+		if (href.startsWith('file:')) {
 			// An object URL of a picked file.
 			const path = decodeURI(href.slice('file://'.length));
-			file = pickedFile({ path, name: name || 'file', type, size: 0 });
+			name = fileName(name, type);
+			file = pickedFile({ path, name, type, size: 0 });
 		} else {
-			const r = await fetch(href);
-			if (!r.ok) throw domError('NetworkError', `${fn}: ${href}: ${r.status}`);
-			const b = (await r.blob()) as unknown as Blob;
+			// The network, or a data: URL (an object URL of a blob in memory).
+			let r: NativeResponse;
+			try {
+				r = await nativeFetch(href);
+			} catch (err) {
+				throw domError('NetworkError', `${fn}: ${err instanceof Error ? err.message : String(err)}`);
+			}
+			if (!r.ok) throw domError('NetworkError', `${fn}: ${local ? href.slice(0, 5) : href}: ${r.status}`);
+			const b = await r.blob();
 			type ||= (b.type || r.headers.get('content-type') || '').split(';')[0]!.trim();
-			file = new File([b], name || 'file', { type });
+			name = fileName(name, type);
+			file = new File([b], name, { type });
 		}
 	}
 	return { file, type };

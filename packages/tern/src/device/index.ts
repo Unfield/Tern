@@ -115,7 +115,7 @@ export const biometrics: Biometrics = nativeModule<Biometrics>('biometrics');
 
 /** OpenFileOptions name the file and its type: the preview shows the name, and the type picks the app. */
 export interface OpenFileOptions {
-	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else "file". */
+	/** The file's name, such as "invoice.pdf". Default: the File's name, else the URL's last segment, else one for its type ("image.jpg"); a name without an extension gets its type's. */
 	name?: string;
 	/** Its MIME type. Default: the Blob's, else the response's Content-Type. */
 	type?: string;
@@ -151,7 +151,9 @@ export async function openFile(source: Blob | string | URL, options: OpenFileOpt
 /**
  * Saves a photo or a video to the device's photo library: natively to Photos on iOS (it asks to add to the
  * library the first time; tern.json's mobile.permissions names "photos") and to the Pictures or Movies
- * collection on Android 10 and later. source is a Blob or File, or a URL the app fetches as fetch does. It
+ * collection on Android 10 and later. source is a Blob or File, an object URL (URL.createObjectURL), a data:
+ * URL, or an http(s) URL or path the app fetches as fetch does; a file without a name is named for its type
+ * (image.jpg). It
  * rejects with NotAllowedError when the user doesn't allow it, NotSupportedError for a type that isn't an
  * image or a video, or on Android 9 and earlier. In a browser it downloads the file, as openFile does.
  */

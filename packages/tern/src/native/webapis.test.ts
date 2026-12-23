@@ -8,7 +8,7 @@ vi.mock('../runtime/router.svelte.js', () => ({ invalidateAll: async () => void 
 import { dispatch, drain, NativeNode, nodes } from './renderer.js';
 import { Blob as NBlob, File as NFile, FileReader as NReader, createObjectURL, fromBase64, pickedFile, toBase64 } from './blob.js';
 import { FormData as NFormData, fetch as nfetch } from './web.js';
-import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, openFile, fileTexts, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
+import { GeolocationPositionError, PublicKeyCredential as NCredential, creationJSON, fileName, openFile, saveToPhotos, fileTexts, mediaChanged, nativeText, requestJSON, setOnline, settleDevice } from './webapis.js';
 import { passkeysSupported, toBase64url } from '../runtime/passkeys.js';
 import { configureI18n, i18n, setLocale, useLocaleSync } from '../runtime/i18n.svelte.js';
 
@@ -242,6 +242,53 @@ describe('native web APIs', () => {
 		expect(JSON.parse(dargs).type).toBe('application/pdf');
 		settleDevice(did, JSON.stringify({ error: 'NotSupportedError', message: 'No app opens this file' }));
 		await expect(d).rejects.toMatchObject({ name: 'NotSupportedError' });
+	});
+
+	it('saves to Photos from a Blob, a File, an object URL, a data: URL and a URL, each with an extension', async () => {
+		const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+		const blob = new NBlob([jpeg], { type: 'image/jpeg' });
+		const save = async (src: unknown, options?: { name?: string }) => {
+			calls.length = 0;
+			const p = saveToPhotos(src as Blob, options);
+			for (let i = 0; i < 5; i++) await settle();
+			const shared = calls.filter((c) => c[0] === 'file');
+			const [[id, api, args]] = requests();
+			settleDevice(id, JSON.stringify({ value: null }));
+			await p;
+			return { api, args: JSON.parse(args), shared };
+		};
+		// A Blob has no name: the file is named for its type, as Photos needs.
+		let r = await save(blob);
+		expect(r.api).toBe('file.photos');
+		expect(r.args).toEqual({ path: '/shared/image.jpg', name: 'image.jpg', type: 'image/jpeg' });
+		expect(r.shared).toEqual([['file', 'share', 'image.jpg', '', toBase64(jpeg)]]);
+		// A File keeps its name; one without an extension gets one.
+		r = await save(new NFile([jpeg], 'IMG_7.JPG', { type: 'image/jpeg' }));
+		expect(r.args.name).toBe('IMG_7.JPG');
+		r = await save(new NFile([jpeg], 'waterfall', { type: 'image/jpeg' }));
+		expect(r.args.name).toBe('waterfall.jpg');
+		// An object URL (a data: URL in Tern Native) and a data: URL: the
+		// bytes and type from the URL, no name from its base64.
+		for (const url of [createObjectURL(blob), 'data:image/jpeg;base64,' + toBase64(jpeg)]) {
+			r = await save(url);
+			expect(r.args).toEqual({ path: '/shared/image.jpg', name: 'image.jpg', type: 'image/jpeg' });
+			expect(r.shared).toEqual([['file', 'share', 'image.jpg', '', toBase64(jpeg)]]);
+		}
+		r = await save(createObjectURL(blob), { name: 'sunset.jpg' });
+		expect(r.args.name).toBe('sunset.jpg');
+		// No image or video: rejected before the host.
+		await expect(saveToPhotos(new NBlob(['x'], { type: 'text/plain' }) as unknown as Blob)).rejects.toMatchObject({ name: 'NotSupportedError' });
+		// A blob: URL, which only a browser makes, is a network error.
+		await expect(saveToPhotos('blob:http://localhost/1234')).rejects.toMatchObject({ name: 'NetworkError' });
+	});
+
+	it('names files for their types', () => {
+		expect(fileName('', 'image/jpeg')).toBe('image.jpg');
+		expect(fileName('', 'video/quicktime')).toBe('video.mov');
+		expect(fileName('photo', 'image/png;charset=x')).toBe('photo.png');
+		expect(fileName('a.heic', 'image/jpeg')).toBe('a.heic');
+		expect(fileName('', 'application/x-unknown')).toBe('file');
+		expect(fileName('notes', '')).toBe('notes');
 	});
 
 	it('keeps localStorage through the host', () => {

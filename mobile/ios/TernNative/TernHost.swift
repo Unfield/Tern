@@ -2679,6 +2679,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             navigationItem.searchController = sc
             navigationItem.hidesSearchBarWhenScrolling = false
             navigationItem.preferredSearchBarPlacement = .stacked
+            // iOS 26 may move a search field into a toolbar at the
+            // screen's bottom, as when it arrives while the bar was
+            // hidden (content that replaces a signed-out screen): it
+            // belongs under the title, as the page put it.
+            if #available(iOS 26.0, *) { navigationItem.searchBarPlacementAllowsToolbarIntegration = false }
             definesPresentationContext = true
             if let nc = navigationController, nc.viewControllers.first === self { host?.expandBar(nc) }
         }

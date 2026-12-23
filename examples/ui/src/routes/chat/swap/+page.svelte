@@ -8,7 +8,9 @@
 	// without a navigation bar, fills the whole screen again. Sign out
 	// (the bar's button) swaps it; ?after=N swaps by itself N seconds
 	// after the composer took focus. Hide keyboard blurs what has focus
-	// (document.activeElement.blur()), which closes the keyboard.
+	// (document.activeElement.blur()), which closes the keyboard. Its search
+	// field goes into the navigation bar, under the title, also after signing
+	// in again from the screen without a bar.
 	const after = Number(page.url.searchParams.get('after') ?? 0);
 	let signedIn = $state(true);
 	let text = $state('');
@@ -36,6 +38,7 @@
 			<button type="button" data-native-icon="keyboard.chevron.compact.down" onclick={hideKeyboard}>Hide keyboard</button>
 			<button type="button" data-native-icon="rectangle.portrait.and.arrow.right" onclick={() => (signedIn = false)}>Sign out</button>
 		</div>
+		<input class="search" type="search" data-native-search placeholder="Search messages" aria-label="Search messages" />
 		{#if status}<p class="status" role="status">{status}</p>{/if}
 		<ol class="messages" aria-label="Messages">
 			{#each ['Morning!', 'The deploy is out.', 'Signing out for today.'] as m (m)}
@@ -70,8 +73,12 @@
 		gap: 0.5rem;
 		padding: 0.5rem 1rem;
 	}
+	.search {
+		margin: 0 1rem;
+	}
 	@media (display-mode: native) {
-		.actions {
+		.actions,
+		.search {
 			display: none;
 		}
 	}

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tern Native on iOS 26: a navigation bar's search field (`data-native-search`) could land in a toolbar at the screen's bottom instead of under the title, when its content replaced another screen's in place, such as a list shown after a sign-in or setup screen. The field now always sits under the title (`searchBarPlacementAllowsToolbarIntegration` is off).
+
 ## [1.57.1] - 2026-12-23
 
 ### Added

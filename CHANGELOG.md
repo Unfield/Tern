@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ChatThread`: the time's pill over a photo has a light hairline, so it keeps its shape over a dark photo, where the dark scrim alone had no visible edge and only the time showed.
 - `ChatThread` in Tern Native: a message whose snippet draws its image later, such as from an object URL once loaded, becomes a media message: the thread looks again once the snippet has drawn the change, as the native `MutationObserver` doesn't call back.
 
+### Changed
+
+- `scripts/native-host-tests.sh` skips native-todo's crash scripts on iOS and the Mac when `CI` is unset, as a crash there opens macOS's crash dialog in front of the Mac's user; it says so when it does. CI and Android run them all.
+
 ## [1.58.0] - 2026-12-23
 
 ### Added

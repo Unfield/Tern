@@ -232,6 +232,8 @@ Steps run a second apart. A step that finds nothing to act on, or a check that d
 
 Store builds (`-release`) ignore scripts, so another app can't drive yours through them on Android, where the launch arguments are intent extras. All flags are in the [CLI reference](cli.md#tern-native-test). Tern's own CI runs the examples' scripts on every change (see [Internals](internals.md#tests)).
 
+Script paths after the flags run only those scripts: `go tool tern native test -android tests/native/1-todos.txt`. `scripts/native-host-tests.sh`, which runs the examples' scripts as CI does, skips `examples/native-todo`'s crash scripts (and the ones that read the reports they leave) on iOS and the Mac when `CI` is unset: an app that crashes in the Simulator or on the Mac opens macOS's "quit unexpectedly" dialog in front of whoever uses the Mac. CI and Android run them all.
+
 ## Troubleshooting
 
 | Message | What to do |

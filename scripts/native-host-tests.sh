@@ -11,6 +11,10 @@
 #   scripts/native-host-tests.sh mac
 #
 # Each example's logs and screenshots go to examples/<name>/.tern/native/test.
+# Off CI (CI unset), on ios and mac, native-todo's crash scripts are
+# skipped: a crash of the app in the Simulator or on the Mac opens macOS's
+# "quit unexpectedly" dialog in front of whoever uses the Mac. CI and
+# Android run them all.
 set -euo pipefail
 
 platform="${1:?usage: native-host-tests.sh ios|android|mac [flags for tern native test]}"
@@ -62,14 +66,25 @@ serve shelf 5181 DATABASE="$work/shelf.db"
 serve ui 5182
 
 failed=0
-run() { # run example [server]
+run() { # run example [server [script...]]
 	local ex="$1" server="${2:-}"
+	shift 2 2>/dev/null || shift $#
 	echo "==> $ex: tern native test ${flags[*]-}"
 	local args=(${flags[@]+"${flags[@]}"})
 	if [ -n "$server" ]; then args+=(-server "$server"); fi
-	(cd "$repo/examples/$ex" && go tool tern native test ${args[@]+"${args[@]}"}) || failed=1
+	(cd "$repo/examples/$ex" && go tool tern native test ${args[@]+"${args[@]}"} "$@") || failed=1
 }
-run native-todo
+if [ -z "${CI:-}" ] && [ "$platform" != android ]; then
+	# The crash scripts, and the ones that read the reports they leave.
+	todo=()
+	for f in "$repo"/examples/native-todo/tests/native/*.txt; do
+		case "$(basename "$f")" in *crash* | *reports*) ;; *) todo+=("tests/native/$(basename "$f")") ;; esac
+	done
+	echo "==> native-todo: skipping the crash scripts off CI: a crash in the Simulator or on the Mac opens macOS's crash dialog"
+	run native-todo "" "${todo[@]}"
+else
+	run native-todo
+fi
 # native-modules' prebuilt fixture framework has no Mac Catalyst slice.
 if [ "$platform" != mac ]; then run native-modules; fi
 run shelf http://127.0.0.1:5181

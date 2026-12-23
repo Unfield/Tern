@@ -111,7 +111,7 @@ The menus follow the screen on top: when it changes, the menu bar changes with i
 Checked on macOS 27 with `examples/native-todo`, `examples/native-offline`, `examples/shelf` and the UI gallery (`examples/ui`), through `tern native test -mac` scripts and their screenshots:
 
 - **Development.** `tern native dev -mac` builds and starts the dev host, and a saved change reloads it in under a second. Stopping `tern native dev` quits the app.
-- **Host tests.** `scripts/native-host-tests.sh mac` runs the examples' scripts on the Mac: `native-todo`'s (crash reports included), `shelf`'s and the UI gallery's pass, but the gallery's QR script, which expects a device without a camera. `native-offline`'s pass too. `native-modules` is left out: its prebuilt test framework has no Mac Catalyst slice. CI runs `native-todo`'s on its macOS runner.
+- **Host tests.** `scripts/native-host-tests.sh mac` runs the examples' scripts on the Mac: `native-todo`'s (its crash scripts only with `CI` set, as a crash opens macOS's dialog), `shelf`'s and the UI gallery's pass, but the gallery's QR script, which expects a device without a camera. `native-offline`'s pass too. `native-modules` is left out: its prebuilt test framework has no Mac Catalyst slice. CI runs `native-todo`'s on its macOS runner.
 - **Hover.** `:hover` styles the row under the pointer; `onpointerenter` and `onpointerleave` handlers run; moving out clears both.
 - **Keys and menus.** `hotkey('mod+k')` and `hotkey('/')` run; a `data-native-menu` item runs from its shortcut and from the menu; Tab and Shift-Tab move between fields.
 - **Window size.** The window opens at `mobile.mac.windowSize`, and the layout follows it as it is resized, down to `mobile.mac.minWindowSize`.

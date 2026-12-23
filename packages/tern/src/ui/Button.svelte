@@ -4,8 +4,8 @@
 	import { sizeClass, type ControlSize } from './size.js';
 
 	type Common = {
-		/** primary for the main action, secondary for the others, ghost for toolbars, danger for destructive actions */
-		variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+		/** primary for the main action, secondary for the others, ghost for toolbars, danger for destructive actions, danger-outline for a quieter destructive action repeated in a list, such as Remove on each table row */
+		variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-outline';
 		/** Without one, it takes the size of the toolbar or form it is in: md unless that sets another. */
 		size?: ControlSize;
 		/** Shows a spinner and blocks clicks, while staying focusable. */
@@ -117,6 +117,15 @@
 	}
 	.danger:hover:not([aria-disabled='true']) {
 		background: var(--tern-danger-hover);
+	}
+	.danger-outline {
+		background: var(--tern-surface);
+		color: var(--tern-danger);
+		border-color: color-mix(in srgb, var(--tern-danger) 55%, var(--tern-surface));
+	}
+	.danger-outline:hover:not([aria-disabled='true']) {
+		background: var(--tern-danger-soft);
+		border-color: var(--tern-danger);
 	}
 	.spinner {
 		width: 1em;

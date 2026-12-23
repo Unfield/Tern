@@ -35,6 +35,10 @@
 	--tern-success-soft: oklch(0.96 0.04 155);
 	--tern-warning: oklch(0.6 0.13 75);
 	--tern-warning-soft: oklch(0.97 0.05 85);
+	/* Information: a calm blue, apart from the accent, so an info notice
+	   doesn't read as a link or a selected state. */
+	--tern-info: oklch(0.5 0.14 255);
+	--tern-info-soft: oklch(0.96 0.025 250);
 
 	--tern-ring: oklch(0.6 0.12 205);
 	--tern-radius: 10px;
@@ -133,6 +137,8 @@
 		--tern-success-soft: oklch(0.29 0.05 155);
 		--tern-warning: oklch(0.78 0.13 80);
 		--tern-warning-soft: oklch(0.31 0.05 80);
+		--tern-info: oklch(0.8 0.1 250);
+		--tern-info-soft: oklch(0.3 0.06 255);
 		--tern-ring: oklch(0.75 0.11 200);
 		--tern-shadow: 0 1px 2px oklch(0 0 0 / 0.4);
 		--tern-shadow-lg: 0 16px 40px -8px oklch(0 0 0 / 0.6), 0 2px 8px oklch(0 0 0 / 0.4);
@@ -204,6 +210,8 @@
 	--tern-success-soft: oklch(0.29 0.05 155);
 	--tern-warning: oklch(0.78 0.13 80);
 	--tern-warning-soft: oklch(0.31 0.05 80);
+	--tern-info: oklch(0.8 0.1 250);
+	--tern-info-soft: oklch(0.3 0.06 255);
 	--tern-ring: oklch(0.75 0.11 200);
 	--tern-shadow: 0 1px 2px oklch(0 0 0 / 0.4);
 	--tern-shadow-lg: 0 16px 40px -8px oklch(0 0 0 / 0.6), 0 2px 8px oklch(0 0 0 / 0.4);
@@ -398,6 +406,65 @@
 }
 .tern-table tbody tr:hover {
 	background: var(--tern-surface-2);
+}
+
+/* A Table or DataTable with stack="phone": on phones each row is a card
+   and each value has its column's name beside it. The names are hidden
+   from screen readers, which read the column headers as in any table. */
+.tern-cell-label {
+	display: none;
+}
+@media (max-width: 40rem) {
+	.tern-stack-phone :is(table, caption, tbody, tr, td) {
+		display: block;
+	}
+	.tern-stack-phone thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+	}
+	.tern-stack-phone caption {
+		padding-inline: 0;
+	}
+	.tern-stack-phone tbody {
+		display: grid;
+		gap: 0.75rem;
+	}
+	.tern-stack-phone tbody tr,
+	.tern-stack-phone tbody tr:hover {
+		padding: 0.125rem 0.875rem;
+		background: var(--tern-surface);
+		border: 1px solid var(--tern-border);
+		border-radius: var(--tern-radius);
+	}
+	.tern-stack-phone tbody td {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--tern-border);
+	}
+	.tern-stack-phone tbody tr td:last-child {
+		border-bottom: 0;
+	}
+	.tern-stack-phone .tern-cell-label {
+		display: block;
+		flex: 0 1 auto;
+		max-width: 45%;
+		color: var(--tern-muted);
+		font-size: 0.8125rem;
+		text-align: start;
+	}
+	.tern-stack-phone .tern-cell-value {
+		flex: 1 1 auto;
+		min-width: 0;
+		text-align: end;
+		overflow-wrap: anywhere;
+	}
 }
 
 /* Hidden visually, still read by screen readers. */

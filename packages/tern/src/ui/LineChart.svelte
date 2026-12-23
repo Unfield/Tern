@@ -1,4 +1,5 @@
 <script lang="ts" generics="Row extends object">
+	import { tb } from '../runtime/i18n.svelte.js';
 	import ChartFrame from './ChartFrame.svelte';
 	import { lastIndex, formatNumber, formatX, isTime, niceTicks, numericX, seriesColor, textWidth, timeTicks, type Series, type XValue } from './chart.js';
 
@@ -112,7 +113,7 @@
 		} else if (e.key === 'Escape') active = null;
 	}
 
-	const describe = (i: number) => `${formatX(xs[i]!, time)}: ` + series.map((s, k) => `${s.label} ${values[k]![i] === null ? 'no data' : format(values[k]![i]!)}`).join(', ');
+	const describe = (i: number) => `${formatX(xs[i]!, time)}: ` + series.map((s, k) => `${s.label} ${values[k]![i] === null ? tb('tern.ui.chart.noData') : format(values[k]![i]!)}`).join(', ');
 	const table = $derived({
 		headers: [x, ...series.map((s) => s.label)],
 		rows: data.map((_, i) => [formatX(xs[i]!, time), ...values.map((v) => (v[i] === null ? '–' : format(v[i]!)))])
@@ -125,8 +126,8 @@
 		class="tern-plot"
 		bind:clientWidth={width}
 		role="group"
-		aria-roledescription="chart"
-		aria-label="{title}. Use the arrow keys to read values."
+		aria-roledescription={tb('tern.ui.chart.role')}
+		aria-label={tb('tern.ui.chart.label', { title })}
 		tabindex="0"
 		onpointermove={(e) => (active = nearest(e.clientX, e.currentTarget))}
 		onpointerleave={() => (active = null)}

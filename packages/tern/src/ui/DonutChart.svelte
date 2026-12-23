@@ -35,7 +35,7 @@
 			.sort((a, b) => b.value - a.value);
 		if (rows.length <= max) return rows;
 		const keep = rows.slice(0, max - 1);
-		return [...keep, { label: 'Other', value: rows.slice(max - 1).reduce((a, r) => a + r.value, 0) }];
+		return [...keep, { label: tb('tern.ui.chart.other'), value: rows.slice(max - 1).reduce((a, r) => a + r.value, 0) }];
 	});
 	const total = $derived(parts.reduce((a, p) => a + p.value, 0));
 	const r = $derived(size / 2);
@@ -84,8 +84,8 @@
 	<div
 		class="tern-plot donut"
 		role="group"
-		aria-roledescription="chart"
-		aria-label="{title}. Use the arrow keys to read values."
+		aria-roledescription={tb('tern.ui.chart.role')}
+		aria-label={tb('tern.ui.chart.label', { title })}
 		tabindex="0"
 		style:width="{size}px"
 		onpointerleave={() => (active = null)}

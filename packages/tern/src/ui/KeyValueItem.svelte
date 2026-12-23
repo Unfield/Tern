@@ -48,13 +48,21 @@
 		color: var(--tern-muted);
 		font-size: 0.8125rem;
 	}
+	/* A value with a badge and a button wraps them onto the next line
+	   instead of running out of the list. */
 	dd {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 0.35rem 0.5rem;
+		overflow-wrap: anywhere;
 		min-width: 0;
 		margin: 0;
 		font-size: 0.875rem;
+	}
+	dd > :global(*) {
+		min-width: 0;
+		max-width: 100%;
 	}
 	.value {
 		min-width: 0;

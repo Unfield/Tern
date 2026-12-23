@@ -97,6 +97,7 @@ var categories = []struct {
 		{"FileUpload", "A drop zone around a native file input, with previews and checks.", "new"},
 		{"KeyValueEditor", "Environment variables and other pairs, with masked values and .env pasting.", "new"},
 		{"Field", "A label, description and error wired to the control inside."},
+		{"FieldRow", "Fields and a button in one row, at one height, wrapping on phones.", "new"},
 		{"Label", "A label for layouts without Field."},
 		{"Form", "Checks Go's validation rules as the user types, and shows the server's errors."},
 		{"SearchBox", "A search form that works without JavaScript and suggests results with it."},

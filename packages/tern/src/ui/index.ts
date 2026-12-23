@@ -40,6 +40,7 @@ export { default as Drawer } from './Drawer.svelte';
 export { default as EmojiPicker } from './EmojiPicker.svelte';
 export { default as Empty } from './Empty.svelte';
 export { default as Field } from './Field.svelte';
+export { default as FieldRow } from './FieldRow.svelte';
 export { default as Form } from './Form.svelte';
 export { default as Highlight } from './Highlight.svelte';
 export { default as HoverCard } from './HoverCard.svelte';

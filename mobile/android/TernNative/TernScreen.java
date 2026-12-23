@@ -1311,23 +1311,53 @@ public final class TernScreen extends FrameLayout {
      * script's press step: the box around it with a context menu, or
      * that listens to contextmenu. False when there is none. */
     boolean pressRow(String text) {
+        // The label that reads the text, else one that holds it, as a
+        // bubble whose text runs on into "(edited)" on a narrow screen,
+        // else a box whose description holds it.
+        View found = null;
+        int rank = 3;
+        String want = spaced(text);
         for (View v : views.values()) {
-            if (!(v instanceof TernLabel) || !text.equals(((TernLabel) v).text.trim()) || !v.isAttachedToWindow()) continue;
-            for (android.view.ViewParent p = v.getParent(); p instanceof View && p != page; p = p.getParent()) {
-                if (p instanceof AbsLayout && ((AbsLayout) p).hook instanceof Gestures.Row) {
-                    Gestures.Row r = (Gestures.Row) ((AbsLayout) p).hook;
-                    if (!r.press && r.cm.isEmpty()) continue;
-                    // Into view first, as a finger needs it: the thread or
-                    // the page scrolls to it.
-                    v.requestRectangleOnScreen(new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight()), true);
-                    int[] at = new int[2];
-                    v.getLocationOnScreen(at);
-                    r.pressAt(at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f);
-                    return true;
-                }
+            if (!v.isAttachedToWindow()) continue;
+            int r = 3;
+            if (v instanceof TernLabel) {
+                String t = spaced(String.valueOf(((TernLabel) v).text));
+                if (t.equals(want)) r = 0;
+                else if (t.contains(want)) r = 1;
+            } else if (v instanceof AbsLayout && v.getContentDescription() != null && spaced(v.getContentDescription().toString()).contains(want)) {
+                r = 2;
+            }
+            if (r < rank && pressBox(v) != null) {
+                rank = r;
+                found = v;
             }
         }
-        return false;
+        if (found == null) return false;
+        View v = found;
+        Gestures.Row r = pressBox(v);
+        // Into view first, as a finger needs it: the thread or the page
+        // scrolls to it.
+        v.requestRectangleOnScreen(new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight()), true);
+        int[] at = new int[2];
+        v.getLocationOnScreen(at);
+        r.pressAt(at[0] + v.getWidth() / 2f, at[1] + v.getHeight() / 2f);
+        return true;
+    }
+
+    private static String spaced(String s) {
+        return s.replaceAll("\\s+", " ").trim();
+    }
+
+    /** pressBox is the box around v, or v itself, with a context menu or
+     * that listens to contextmenu. */
+    private Gestures.Row pressBox(View v) {
+        for (android.view.ViewParent p = v instanceof AbsLayout ? (android.view.ViewParent) v : v.getParent(); p instanceof View && p != page; p = p.getParent()) {
+            if (p instanceof AbsLayout && ((AbsLayout) p).hook instanceof Gestures.Row) {
+                Gestures.Row r = (Gestures.Row) ((AbsLayout) p).hook;
+                if (r.press || !r.cm.isEmpty()) return r;
+            }
+        }
+        return null;
     }
 
     /** pullToRefresh starts the first refresh, as a pull would: for scripts. */

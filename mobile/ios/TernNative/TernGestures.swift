@@ -483,7 +483,14 @@ extension TernScreen: UIContextMenuInteractionDelegate {
     /// listens to contextmenu fires it on the text's element. Its native
     /// menu's items, if any, are returned (a script can't open a UIMenu).
     func pressRow(showing text: String) -> [String]? {
-        for l in ordered(TernLabel.self) where l.text?.trimmingCharacters(in: .whitespaces) == text {
+        // The label that reads the text, else one that holds it, as a
+        // bubble whose text runs on into "(edited)".
+        func spaced(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        let want = spaced(text)
+        let labels = ordered(TernLabel.self)
+        let exact = labels.filter { spaced($0.text ?? "") == want }
+        let holding = labels.filter { spaced($0.text ?? "") != want && spaced($0.text ?? "").contains(want) }
+        for l in exact + holding {
             var v: UIView? = l
             while let c = v, c !== page {
                 if let b = c as? TernBox, b.press || !b.menuSpec.isEmpty {

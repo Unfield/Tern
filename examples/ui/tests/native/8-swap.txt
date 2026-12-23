@@ -3,6 +3,8 @@
 # the signed-out content, without a navigation bar, reaches the bottom of
 # the screen again, not the keyboard's top.
 tab:4
+# Below the first screenful on a small phone.
+scroll:400
 tap:Chat that signs out
 expect:Signing out for today.
 # A draft, so that the composer shows its Send button.

@@ -112,10 +112,12 @@
 		padding: var(--s-12) var(--s-8);
 		box-sizing: border-box;
 	}
-	.stage > :global(*) {
+	/* Not popovers: a component's popover is a direct child here too, and it
+	   sizes and places itself on the page. */
+	.stage > :global(:not([popover])) {
 		max-width: 100%;
 	}
-	.stage > :global(:is(div, figure, section, form, ol, ul, table)) {
+	.stage > :global(:is(div, figure, section, form, ol, ul, table):not([popover])) {
 		width: min(100%, 640px);
 	}
 	.stage > :global(.row) {

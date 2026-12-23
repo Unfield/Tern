@@ -196,7 +196,9 @@
 	.tern-inbox {
 		display: flex;
 		flex-direction: column;
-		width: min(22rem, calc(100vw - 3rem));
+		/* The popover's widest, less its 1px borders: the list runs out over
+		   its padding (the margins) and would overflow it by 2px. */
+		width: min(calc(22rem - 2px), calc(100vw - 3rem));
 		margin: -1rem;
 		color: var(--tern-fg);
 	}

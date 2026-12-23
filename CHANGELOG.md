@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `NotificationInbox`: the list in the bell's popover overflowed it by its 2px of borders, so the popover showed a horizontal scrollbar.
+- tern.land: a component preview sized popovers like its own blocks (640px wide), so a popover such as `NotificationInbox`'s opened far off its trigger.
+
 ## [1.58.1] - 2026-12-23
 
 ### Added

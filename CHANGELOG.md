@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.57.3] - 2026-12-23
+
 ### Added
 
 - Tern Native: context menus (`data-native-contextmenu`) have sections, palettes and selected items. An `<hr>` or `role="separator"` starts a section, a `role="group"` is one titled by its `aria-label`, a group with `data-native-palette` is a row of small items across the menu's top (`UIMenu` with `.displayAsPalette` on iOS 17 and later), and an item with `aria-pressed="true"` or `aria-checked="true"` is selected. On Android a menu with a palette is a popup card by the row, on its side (`data-native-align="start"` or `"end"`), with Material icons; one without stays a `PopupMenu`, now with its sections as groups.
@@ -1509,7 +1511,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.57.2...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.57.3...HEAD
+[1.57.3]: https://github.com/Unfield/Tern/compare/v1.57.2...v1.57.3
 [1.57.2]: https://github.com/Unfield/Tern/compare/v1.57.1...v1.57.2
 [1.57.1]: https://github.com/Unfield/Tern/compare/v1.57.0...v1.57.1
 [1.57.0]: https://github.com/Unfield/Tern/compare/v1.56.2...v1.57.0

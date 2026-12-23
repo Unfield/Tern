@@ -65,7 +65,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `Sheet`, `Drawer` | modal dialogs against an edge, with `Dialog`'s `dismissable`. A `Drawer` is a bottom sheet that closes when dragged down, edited or not |
 | `Tooltip` | `role="tooltip"`, linked to its trigger with `aria-describedby`. It shows on hover and focus, Escape hides it, and it can sit on any `side` |
 | `Accordion` | buttons with `aria-expanded` inside headings of the level you choose, and labelled regions |
-| `Toaster` and `toast()` | a labelled notifications region. Errors are announced at once, the rest politely. Timers pause on hover and focus |
+| `Toaster` and `toast()` | a labelled notifications region. Errors and `important` toasts are announced at once, the rest politely. Timers pause while the stack is open (hover, focus or a tap). Alt+T moves the focus to the newest toast and Escape closes the focused one. See [Toasts](#toasts) |
 | `Alert` | with `live`, `role="alert"` (danger, warning) or `role="status"`. An `action` snippet puts a button at the end, or under the text in a narrow alert |
 | `Banner` | a notice across the top of the page in a tone, with an icon and text, so the tone isn't color alone. It isn't a live region unless `announce` is set (`role="status"`). `dismissible` adds a labelled close button; with an `id`, the dismissal is kept in localStorage and a script in `<head>` hides the server-rendered banner before the page paints on later visits |
 | `Progress` | `role="progressbar"` with values; with no value, it is indeterminate |
@@ -587,6 +587,82 @@ A `HoverCard` opens after `openDelay` (500 ms) of hovering, at once on focus, an
 
 An item can have an `icon` (a snippet) before its label, and an `ariaLabel` when its label says too little. `row` puts items side by side on one line, each showing its icon or label, such as reactions: `{ label: 'Reactions', row: [{ label: '👍', ariaLabel: 'React with 👍', type: 'checkbox', checked: mine, onselect }] }`.
 
+### Toasts
+
+Put one `Toaster` in the root layout and call `toast()` from anywhere. Toasts stack like cards: the newest in front, at most `visibleToasts` of them, the older ones smaller and peeking out behind it. Hovering, focusing or tapping the stack opens it into a list. A toast swiped toward the toaster's edge flies off; a shorter or slower drag snaps back.
+
+```svelte
+<script lang="ts">
+	import { Button, toast } from '@ternkit/tern/ui';
+
+	async function save() {
+		toast.promise(api.save(draft), {
+			loading: 'Saving…',
+			success: (r) => `Saved ${r.name}`,
+			error: (e) => `Could not save: ${(e as Error).message}`
+		});
+	}
+</script>
+
+<Button onclick={save}>Save</Button>
+<Button onclick={() => toast('Message archived', { action: { label: 'Undo', onClick: restore } })}>Archive</Button>
+```
+
+| Call | Shows |
+|---|---|
+| `toast(message, options?)` | a neutral toast; returns its id |
+| `toast.success`, `toast.error`, `toast.warning`, `toast.info` | a toast in that tone, with its icon |
+| `toast.loading(message, options?)` | a spinner; it stays until it is updated by its id or dismissed |
+| `toast.promise(promise, { loading, success, error, description?, finally? })` | a loading toast that turns into the success or the error toast. `success` and `error` may be functions of the result or the error. Without `error`, a rejection closes it. Takes a promise or a function that returns one |
+| `toast.custom(snippet, options?)` | a toast drawn by a snippet, which gets `{ id, dismiss }` |
+| `toast.dismiss(id?)`, `dismiss(id?)` | closes one toast, or all of them without an id |
+
+The options:
+
+| Option | Meaning |
+|---|---|
+| `id` | an id of your own. A toast with the id of one that is shown updates it in place, and its timer starts again |
+| `description` | a second line |
+| `tone` | `neutral`, `success`, `danger`, `warning`, `info` or `loading` |
+| `duration` | milliseconds; `0` or `Infinity` keeps it until it is dismissed. By default 5 s, 8 s for errors, or the Toaster's `duration` |
+| `action`, `cancel` | `{ label, onClick }`: a button, and a quieter one beside it. A click runs `onClick` and closes the toast, unless `onClick` calls `event.preventDefault()` |
+| `icon` | text such as an emoji, a snippet, or `null` for none, instead of the tone's icon |
+| `important` | announced at once (`aria-live="assertive"`), as errors are |
+| `dismissible` | `false`: no close button, swipe or Escape |
+| `closeButton`, `richColors` | this toast's own value of the Toaster's prop |
+| `onDismiss(t)`, `onAutoClose(t)` | run when it is closed by a button, a swipe, Escape or `dismiss()`, or when its time is up |
+
+`Toaster`'s props:
+
+| Prop | Default | Meaning |
+|---|---|---|
+| `position` | `bottom-right` | `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right`. New toasts come in from that edge |
+| `expand` | `false` | always show the list, not the stack |
+| `richColors` | `false` | backgrounds tinted in the tone; otherwise a neutral surface with a coloured icon |
+| `closeButton` | `true` | a close button on each toast. On by default, so a toast can be closed without a swipe or a keyboard |
+| `visibleToasts` | `3` | how many show at once; the rest wait, and their timers with them |
+| `duration` | | the time for toasts that don't give their own |
+| `gap` | `14` | pixels between toasts in the open list |
+| `offset` | `1.5rem` | the distance from the screen's edges, in pixels or any CSS length |
+| `hotkey` | `alt+t` | the keys that move the focus to the toasts (see [Keyboard shortcuts](#keyboard-shortcuts)), or `false` |
+
+Under 600px the toasts span the screen, `1rem` from its edges. With `prefers-reduced-motion` they fade in and out instead of moving. A toast's timer waits while the stack is open, while one is dragged and while the page is hidden.
+
+The look is tokens, on the Toaster or any parent:
+
+| Token | What it sets |
+|---|---|
+| `--tern-toast-width` | a toast's width (`356px`) |
+| `--tern-toast-offset`, `--tern-toast-offset-mobile` | the distance from the edges (`1.5rem`, and `1rem` under 600px) |
+| `--tern-toast-gap` | set from `gap` |
+| `--tern-toast-bg`, `--tern-toast-fg`, `--tern-toast-muted`, `--tern-toast-border` | the surface, its text, the description and close button, and the border |
+| `--tern-toast-radius`, `--tern-toast-shadow` | the corners and the shadow |
+| `--tern-toast-success`, `-danger`, `-warning`, `-info` | the icons' colours (success, danger, warning, accent) |
+| `--tern-toast-success-bg`, `-fg` (and for `danger`, `warning`, `info`) | the rich colours |
+| `--tern-toast-action-bg`, `--tern-toast-action-fg`, `--tern-toast-cancel-bg` | the action and cancel buttons |
+
+[examples/ui](../examples/ui)'s Toasts page (`/toasts`, under More in the app) shows every kind, position and option.
+
 ### Charts
 
 ```svelte
@@ -798,7 +874,7 @@ Where a platform has its own control, the component becomes it (see [Tern UI on 
 | `Dialog`, `Sheet`, `Drawer`, `AlertDialog` with a field | A bottom sheet with a grabber, sized to its content; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
 | `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, placed next to its anchor (flipped and shifted to stay on screen); a tap outside closes it. Not `UIMenu`/`PopupMenu`: the items are the component's markup, with checkboxes, radios, separators and submenus |
 | `ContextMenu` | A long press opens the platform's context menu (`UIContextMenuInteraction`, Android's popup menu) with the items flattened: a `row`'s and a submenu's items as plain items, a checked one with ✓, no separators, headings or shortcuts. The long press doesn't click what is under the finger |
-| `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
+| `Toaster` | Fixed above the tab bar, over the page, as a stack that a tap opens; a swipe toward the edge uses the platform's pan gesture. New toasts are announced by VoiceOver and TalkBack |
 | `SwipeRow` | The platform's swipe actions (with icons and a haptic when a full swipe arms), from the row's `data-native-swipe` markup ([gestures](native/gestures.md)) |
 | `PullToRefresh` | `UIRefreshControl` on iOS, Android's circular indicator, on the list's scroll view (`onrefresh`) |
 | `Select` | The platform's menu of options, as for any `<select>` |
@@ -843,7 +919,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |
 | `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | |
 | `AccountSection`, `Devices`, `TwoStep`, `BillingSettings`, `PricingTable`, `TeamMembers`, `TeamInvitations`, `TeamSettings`, `NewTeam`, `AcceptInvitation`, `ActivityLog` | Works | |
-| `Tabs`, `Toaster` | Works | |
+| `Tabs` | Works | |
+| `Toaster` | Works | the stack, its transitions and swipe to dismiss as on the web; a tap opens it, and a tap on the stack or on a button or link elsewhere closes it (a tap on plain text doesn't); no Alt+T |
 | `AreaChart`, `BarChart`, `LineChart`, `DonutChart`, `Heatmap` | Works with gaps | drawn as native shapes, with "Show data"; the values on hover are web-only |
 | `ChartFrame`, `Sparkline` | Works | |
 | `Progress` | Works with gaps | the indeterminate bar stands still (only rotating animations run) |

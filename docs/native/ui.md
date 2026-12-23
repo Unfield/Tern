@@ -23,7 +23,7 @@ Screenshots, light and dark, are in [examples/ui/screenshots](../../examples/ui/
 | `Dialog`, `Sheet`, `Drawer`, and `AlertDialog` with a field | A bottom sheet sized to its content, with the system's grabber on iOS; swiping it down closes it as Escape does. A side `Sheet` is a bottom sheet too |
 | `Menu`, `DropdownMenu`, `Popover`, `Combobox`, `SelectMenu`, `DatePicker` and other popovers | The component's own popover above the page, next to its anchor (flipped and shifted to stay on screen); a tap outside closes it |
 | `ContextMenu` | The platform's context menu on a long press: `UIContextMenuInteraction` on iOS, a popup menu at the finger on Android. A long press doesn't click the link or button under the finger |
-| `Toaster` | Fixed above the tab bar, over the page; new toasts are announced by VoiceOver and TalkBack |
+| `Toaster` | Fixed above the tab bar, over the page; the stack, its transitions and swipe to dismiss run as on the web. New toasts are announced by VoiceOver and TalkBack |
 | `SwipeRow` | The platform's swipe actions, with the actions' icons and a haptic when a full swipe arms (the row's `data-native-swipe` markup, see [Gestures and haptics](gestures.md)) |
 | `PullToRefresh` | `UIRefreshControl` on iOS and the host's circular indicator on Android, on the list's own scroll view (`onrefresh`); the component's indicator is hidden |
 | `Select` | The platform's menu of options, as for any `<select>` |
@@ -100,7 +100,7 @@ Some components have native-only code, in markup and CSS that browsers ignore:
 - Menus (`Menu`, `DropdownMenu`) stay the component's popover rather than `UIMenu` or `PopupMenu`: their items are markup, with checkboxes, radios, separators, shortcuts and submenus, which the platform menus can't hold. `ContextMenu` is the exception: a long press opens the platform's menu, with its separators and headings as sections, a `row` as a palette, a submenu's items as a titled section, and checked items selected (shortcuts aren't shown; see [Gestures and haptics](gestures.md#sections-palettes-and-selected-items)). For a menu in the navigation bar, use `data-native-bar="menu"` (see [Pages and navigation](navigation.md)); for a long-press menu on a row, `data-native-contextmenu` (see [Gestures and haptics](gestures.md)).
 - `Tabs` stay the component's segmented tabs rather than `UISegmentedControl`: the panels and keyboard handling are the component's.
 - `Tooltip` opens on hover, so it never opens on a phone. `HoverCard` opens on a tap instead, as a sheet or popover.
-- Toasts are the component's own, as neither platform has an in-app banner.
+- Toasts are the component's own, as neither platform has an in-app banner. The stack's transforms and opacity are CSS transitions, which run as native animations (with Reduce Motion, toasts only fade). A swipe is the toast's pointer events, so it gets the platform's pan recognizer (see [Gestures and haptics](gestures.md#drags)). There is no hover, so a tap opens the stack; a tap on the stack, or on a button or link elsewhere, closes it, but a tap on plain text doesn't, as only taps on tap targets reach the app. Alt+T and the hover pause are web-only. Host-test steps can't drag, so `tests/native/13-toasts.txt` checks the text, the action button and Dismiss all; swiping was checked by hand. Screenshots: `examples/ui/screenshots/native-{ios,android}-{light,dark}-toasts-{stack,rich,action,promise}.png`.
 
 ## Accessibility
 
@@ -134,7 +134,8 @@ Each component was checked in the gallery: on the iOS Simulator and the Android 
 | `Field`, `Form`, `Input`, `InputGroup`, `InputOTP`, `NumberInput`, `PasswordInput`, `Select`, `Textarea`, `KeyValueEditor`, `FileUpload` | Works | errors from the Go action, the platform's keyboard and pickers |
 | `AuthCard`, `SignIn`, `SignUp`, `ForgotPassword`, `ResetPassword`, `TwoStepCode`, `ConsentScreen` | Works | `SignIn`'s `passkey` button uses the platform's passkey sheet (see [Passkeys](device-apis.md#passkeys)) |
 | `AccountSection`, `Devices`, `TwoStep`, `BillingSettings`, `PricingTable`, `TeamMembers`, `TeamInvitations`, `TeamSettings`, `NewTeam`, `AcceptInvitation`, `ActivityLog` | Works | |
-| `Tabs`, `Toaster` | Works | |
+| `Tabs` | Works | |
+| `Toaster` | Works | stacked, with swipe to dismiss; a tap opens the stack |
 | `ChartFrame`, `Sparkline` | Works | |
 | `Timeline` | Works | vertical and `horizontal` |
 | `TraceWaterfall` | Works | the tree, the bars on the time axis and the attributes panel |

@@ -3,6 +3,7 @@
 	import { page } from '@ternkit/tern';
 	import { native } from '@ternkit/tern/device';
 	import { Button, Toaster } from '@ternkit/tern/ui';
+	import { toaster } from '$lib/toaster.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -42,7 +43,7 @@
 	{@render children()}
 </main>
 
-<Toaster />
+<Toaster position={toaster.position} expand={toaster.expand} richColors={toaster.richColors} closeButton={toaster.closeButton} duration={toaster.duration} />
 
 <style>
 	:global(body) {

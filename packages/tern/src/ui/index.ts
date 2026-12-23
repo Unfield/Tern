@@ -140,7 +140,7 @@ export { encodeQR, maxBytes as qrMaxBytes, type QRLevel, type QRMatrix, type QRO
 export { scanProblem, type ScanProblem } from './qrscan.js';
 export { default as SortableList } from './SortableList.svelte';
 export { default as MultiCombobox } from './MultiCombobox.svelte';
-export { dismiss, toast, toasts, type Toast, type Tone } from './toast.svelte.js';
+export { dismiss, toast, toasts, type Toast, type ToastButton, type ToastHandle, type ToastId, type ToastOptions, type ToastPromiseMessages, type Tone } from './toast.svelte.js';
 export { sizeClass, type ControlSize } from './size.js';
 export type { MenuItem } from './menu.js';
 export type { Align, Side } from './floating.js';

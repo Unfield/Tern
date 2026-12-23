@@ -1,0 +1,17 @@
+# Toasts on the Toasts page (the last one under More): a toast's text is
+# read by the screen reader, its action button runs and closes it, and
+# Dismiss all closes the rest. Steps can't drag, so swiping is checked
+# by hand (docs/native/ui.md).
+tab:4
+scroll:end
+tap:Toasts
+expect:Short messages that stack
+tap:Action
+expect:Message archived
+tap:Undo
+absent:Message archived
+expect:Last button: undo
+tap:Success
+expect:Changes saved
+tap:Dismiss all
+absent:Changes saved

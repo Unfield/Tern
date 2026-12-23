@@ -39,7 +39,8 @@
 		{ href: '/auth/signup', title: 'Sign up', description: 'Creating an account' },
 		{ href: '/auth/consent', title: 'Consent', description: 'Allowing an app access' },
 		{ href: '/editor', title: 'Editor', description: 'The code editor' },
-		{ href: '/qr', title: 'QR codes', description: 'Showing an invite link as a QR code, and scanning one' }
+		{ href: '/qr', title: 'QR codes', description: 'Showing an invite link as a QR code, and scanning one' },
+		{ href: '/toasts', title: 'Toasts', description: 'Stacked toasts in every kind and position, with actions, promises and swipe to dismiss' }
 	];
 </script>
 

@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Toasts stack like cards: the newest in front and up to `visibleToasts` (3) behind it, smaller and peeking out. Hovering, focusing or tapping the stack opens it into a list, new toasts come in from the toaster's edge and closed ones leave toward it, and with `prefers-reduced-motion` they only fade. A toast swiped toward the edge flies off, and a short or slow drag snaps back. In Tern Native the stack and its transitions run as native animations and the swipe uses the platform's pan recognizer.
+- `toast.info`, `toast.loading` (a spinner that stays until updated), `toast.promise(promise, { loading, success, error })` with `success` and `error` as texts or functions of the result, `toast.custom(snippet)`, and `toast.dismiss(id?)`, which closes every toast without an id (so does `dismiss()`). A toast given the `id` of one that is shown updates it in place.
+- Toast options: `action` and `cancel` buttons (`{ label, onClick }`), `onDismiss` and `onAutoClose`, `icon` (text, a snippet or `null`), `important` (announced at once, as errors are), `dismissible`, and per-toast `closeButton` and `richColors`. Ids may be strings.
+- `Toaster` props: `position` adds `top-center` and `bottom-center`; `expand`, `richColors`, `closeButton` (on by default), `visibleToasts`, `duration`, `gap`, `offset` and `hotkey`. Alt+T moves the focus to the newest toast, and Escape closes the focused one. Under 600px toasts span the screen.
+- Icons for the success, error, warning, info and loading tones, and `--tern-toast-*` tokens for the toasts' colours, sizes and buttons (see docs/ui.md, Toasts).
+- examples/ui: a Toasts page with every kind, position and option, Playwright tests for the stack, swiping, promises, buttons, updates, Dismiss all, Alt+T, reduced motion and phone widths, and a host test (`tests/native/13-toasts.txt`).
+
+### Changed
+
+- Toasts have a tone icon instead of a coloured left border, and the timers of toasts that wait behind the visible ones don't run until they show.
+
 ## [1.57.3] - 2026-12-23
 
 ### Added

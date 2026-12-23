@@ -21,7 +21,7 @@
 <!-- Inside a KeyValueList. A div may group a dt with its dd; it takes the list's columns. -->
 <div class="tern-kv-item {klass}">
 	<dt>{label}</dt>
-	<dd>
+	<dd class:content={!!children}>
 		{#if children}{@render children()}{:else}<span class="value" class:mono>{value ?? ''}</span>{/if}
 		{#if copied}<CopyButton text={copied} label={tb('tern.ui.keyValueItem.copy', { label })} />{/if}
 	</dd>
@@ -48,19 +48,23 @@
 		color: var(--tern-muted);
 		font-size: 0.8125rem;
 	}
-	/* A value with a badge and a button wraps them onto the next line
-	   instead of running out of the list. */
 	dd {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.35rem 0.5rem;
-		overflow-wrap: anywhere;
+		gap: 0.35rem;
 		min-width: 0;
 		margin: 0;
 		font-size: 0.875rem;
 	}
-	dd > :global(*) {
+	/* Content, such as a badge and a button, wraps onto the next line
+	   instead of running out of the list. A text value keeps its copy
+	   button beside it. */
+	dd.content {
+		flex-wrap: wrap;
+		gap: 0.35rem 0.5rem;
+		overflow-wrap: anywhere;
+	}
+	dd.content > :global(*) {
 		min-width: 0;
 		max-width: 100%;
 	}

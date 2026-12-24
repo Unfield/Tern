@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-24
+
 ### Added
 
 - Tern Native: `mobile.icon` takes four optional images. `dark` and `tinted` are the icon of iOS 18's dark and tinted home screens (1024-pixel `luminosity` appearances in the `AppIcon` set; transparency kept, the tinted one made grayscale). `monochrome` is Android 13's themed icon, the adaptive icon's `<monochrome>` layer, placed in the same 72 dp as the icon. `small` is the icon at iOS's 20 and 29 points and Android's legacy mdpi and hdpi icons. `tern.json` checks each file exists, is a PNG or JPEG and is square, and `tern native doctor` checks the generated files. Without them the build writes the same files as before.
@@ -1618,7 +1620,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.60.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.61.0...HEAD
+[1.61.0]: https://github.com/Unfield/Tern/compare/v1.60.1...v1.61.0
 [1.60.1]: https://github.com/Unfield/Tern/compare/v1.60.0...v1.60.1
 [1.60.0]: https://github.com/Unfield/Tern/compare/v1.59.0...v1.60.0
 [1.59.0]: https://github.com/Unfield/Tern/compare/v1.58.2...v1.59.0

@@ -22,7 +22,7 @@ func TestUsedKeysExist(t *testing.T) {
 	key := regexp.MustCompile(`\btb\(\s*'(tern\.[A-Za-z0-9_.]+)'`)
 	seen := 0
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !(strings.HasSuffix(path, ".svelte") || strings.HasSuffix(path, ".ts")) {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".svelte") && !strings.HasSuffix(path, ".ts") {
 			return err
 		}
 		b, err := os.ReadFile(path)

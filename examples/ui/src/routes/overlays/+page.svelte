@@ -129,7 +129,7 @@
 	</ContextMenu>
 	<!-- links: the app's menu on the link, not the browser's. -->
 	<ContextMenu label="Link actions" links items={[{ label: 'Open in a new tab', href: '/overlays', target: '_blank' }, { label: 'Copy link', onselect: () => (last = 'Copy link') }]}>
-		<a href="/overlays" data-testid="context-link">Release notes</a>
+		<a href="/overlays" class="context-link" data-testid="context-link">Release notes</a>
 	</ContextMenu>
 	<p data-testid="last">Last chosen: {last || 'nothing yet'} · wrap {wrap ? 'on' : 'off'} · zoom {zoom}%</p>
 </section>
@@ -221,6 +221,12 @@
 	.profile p {
 		margin: 0.15rem 0 0;
 		color: var(--tern-muted);
+	}
+	/* A tap target of 24px or more, apart from the area above. */
+	.context-link {
+		display: inline-block;
+		margin-top: 0.75rem;
+		padding-block: 0.25rem;
 	}
 	.context {
 		display: grid;

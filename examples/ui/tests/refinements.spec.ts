@@ -17,6 +17,8 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.setViewportSize(phone);
 		await page.goto('/pages');
 		if (theme === 'dark') await page.getByTestId('theme').click();
+		// Colours transition to the dark theme: audit them once they have.
+		await page.waitForFunction(() => document.getAnimations().length === 0);
 		await audit(page);
 	});
 }

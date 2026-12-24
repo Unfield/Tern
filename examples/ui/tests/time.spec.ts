@@ -192,6 +192,26 @@ test('cron presets fill the input from a menu', async ({ page }) => {
 	]);
 });
 
+test('a menu opened by keyboard under a resting pointer keeps keyboard focus', async ({ page }) => {
+	await page.goto('/time');
+	const presets = page.getByRole('button', { name: 'Presets' });
+	const input = page.getByRole('textbox', { name: 'Schedule', exact: true });
+	for (let i = 0; i < 5; i++) {
+		// The pointer rests on an item, and the menu closes under it.
+		await presets.click();
+		await page.getByRole('menuitem', { name: /Every hour/ }).click();
+		await expect(input).toHaveValue('0 * * * *');
+		// Reopened by keyboard while the pointer stays put, during the exit.
+		await presets.focus();
+		await page.keyboard.press('ArrowDown');
+		await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
+		await page.keyboard.press('End');
+		await expect(page.locator('[role=menuitem]:focus')).toHaveAttribute('data-label', /first of every month/);
+		await page.keyboard.press('Enter');
+		await expect(input).toHaveValue('0 0 1 * *');
+	}
+});
+
 test('cron next runs follow the time zone', async ({ page }) => {
 	await page.goto('/time');
 	const backup = page.getByRole('textbox', { name: 'Backup schedule' });

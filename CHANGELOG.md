@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Menus: a menu opened by keyboard under a pointer at rest no longer moves focus to the item under the pointer. That happened when the menu appeared or slid in beneath it, so End then Enter could pick that item instead of the last. Items now follow the pointer only when it moves.
 - Tern UI's own texts that were still English in every locale are translated (English and German): `ChartFrame`'s "Show data" and its table's name, `Sidebar`'s "Collapse sidebar" and "Expand sidebar", `Carousel`'s play and stop buttons, its role descriptions and "1 of 5", the charts' role description, keyboard hint, "Other", "total" and "no data", `Stat`'s up, down and default period and its trend's name, `Header`'s navigation name, `Combobox`'s searching spinner, `DataTable`'s row count, selection status, row checkboxes and pagination name, and `Breadcrumb`'s "Show 2 more".
 
 ## [1.58.2] - 2026-12-24

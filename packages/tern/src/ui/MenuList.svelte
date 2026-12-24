@@ -214,8 +214,14 @@
 		}
 	}
 
+	// On pointermove, not pointerenter: a menu that opens or slides in under a
+	// pointer at rest gets pointerenter without the pointer moving, and that
+	// must not take focus from the keyboard (End, then Enter, picked the item
+	// under the pointer).
+	let hovered: HTMLElement | null = null;
 	function hover(item: MenuItem, index: number, el: HTMLElement) {
-		if (item.disabled) return;
+		if (item.disabled || (hovered === el && document.activeElement === el)) return;
+		hovered = el;
 		el.focus({ preventScroll: true });
 		clearTimeout(hoverTimer);
 		if (item.items) hoverTimer = setTimeout(() => activate(item, index, 'pointer'), 120);
@@ -263,7 +269,8 @@
 									e.preventDefault();
 									activate(cellItem, index, 'pointer');
 								}}
-								onpointerenter={(e: PointerEvent) => hover(cellItem, index, e.currentTarget as HTMLElement)}
+								onpointermove={(e: PointerEvent) => hover(cellItem, index, e.currentTarget as HTMLElement)}
+								onpointerleave={() => (hovered = null)}
 							>
 								{#if cellItem.icon}{@render cellItem.icon()}{:else}<span aria-hidden={cellItem.ariaLabel ? 'true' : undefined}>{cellItem.label}</span>{/if}
 							</div>
@@ -295,8 +302,11 @@
 							e.preventDefault();
 							activate(item, index, 'pointer');
 						}}
-						onpointerenter={(e: PointerEvent) => hover(item, index, e.currentTarget as HTMLElement)}
-						onpointerleave={() => clearTimeout(hoverTimer)}
+						onpointermove={(e: PointerEvent) => hover(item, index, e.currentTarget as HTMLElement)}
+						onpointerleave={() => {
+							hovered = null;
+							clearTimeout(hoverTimer);
+						}}
 					>
 						{#if checkable}<span class="check" aria-hidden="true">
 							{#if item.type === 'checkbox' && item.checked}

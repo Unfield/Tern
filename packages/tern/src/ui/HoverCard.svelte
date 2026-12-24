@@ -5,6 +5,7 @@
 	import { float, type Align, type Side } from './floating.js';
 	import { cardRoom, hoverCardKey, opensOnTap } from './person.js';
 	import Popover from './Popover.svelte';
+	import { presence } from './presence.svelte.js';
 	import Sheet from './Sheet.svelte';
 
 	export type HoverCardTrigger = {
@@ -72,6 +73,8 @@
 	// popover or sheet, opened by a tap on a touch screen or natively.
 	let mode = $state<'hover' | 'tap'>('hover');
 	let card = $state<HTMLDivElement>();
+	// The hover card stays shown for its exit after it closes.
+	const hoverCard = presence(() => open && mode === 'hover', () => card);
 	let anchorEl = $state<Element | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	// The last press on the trigger: its pointer type, and when.
@@ -150,7 +153,7 @@
 	}
 
 	$effect(() => {
-		if (!open || mode !== 'hover' || !card || !anchorEl) return;
+		if (!hoverCard.shown || !card || !anchorEl) return;
 		card.showPopover?.();
 		const s = fit(card.querySelector<HTMLElement>('.tern-hovercard-body'), 2);
 		return float(card, anchorEl, { side: s, align, offset: 8 });
@@ -217,8 +220,8 @@
 <div
 	bind:this={card}
 	{id}
-	class="tern-hovercard {klass}"
-	class:open={open && mode === 'hover'}
+	class="tern-hovercard tern-float {klass}"
+	class:open={hoverCard.shown}
 	class:interactive
 	popover="manual"
 	role={interactive ? 'dialog' : 'none'}
@@ -235,7 +238,7 @@
 		}
 	}}
 >
-	{#if open && mode === 'hover'}<div class="tern-hovercard-body">{@render children()}</div>{/if}
+	{#if hoverCard.shown}<div class="tern-hovercard-body">{@render children()}</div>{/if}
 </div>
 {#if mode === 'tap' && asSheet}
 	<Sheet bind:open={() => open, setOpen} title={title} side="bottom" draggable dismissable="always" class="tern-hovercard-sheet {klass}">
@@ -280,19 +283,5 @@
 	}
 	.tern-hovercard:not(.open) {
 		display: none;
-	}
-	.open {
-		animation: tern-hover-in var(--tern-duration) ease-out;
-	}
-	@keyframes tern-hover-in {
-		from {
-			opacity: 0;
-			transform: translateY(2px);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.open {
-			animation: none;
-		}
 	}
 </style>

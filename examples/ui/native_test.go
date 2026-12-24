@@ -69,15 +69,16 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 		t.Fatal("no view with role status")
 	}
 
-	// The radio group's bound value is checked.
+	// Each radio group's value is checked: Plan's bound one and Build
+	// machine's (in columns).
 	checked := 0
 	for _, v := range all {
 		if v.Kind == "check" && v.Type == "radio" && v.Checked {
 			checked++
 		}
 	}
-	if checked != 1 {
-		t.Fatalf("%d radio buttons checked", checked)
+	if checked != 2 {
+		t.Fatalf("%d radio buttons checked, want 2", checked)
 	}
 
 	// Inputs.

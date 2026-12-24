@@ -35,8 +35,8 @@
 	{/if}
 	{@render children()}
 	<p class="tern-sr-only" aria-live="polite">{readout}</p>
-	<Collapsible label="Show data">
-		<ScrollArea label="{title} data" maxHeight="16rem" class="table">
+	<Collapsible label={tb('tern.ui.chart.showData')}>
+		<ScrollArea label={tb('tern.ui.chart.data', { title })} maxHeight="16rem" class="table">
 			<table class="tern-table">
 				<caption class="tern-sr-only">{title}</caption>
 				<thead><tr>{#each table.headers as h, i (i)}<th scope="col" style:text-align={i ? 'end' : undefined}>{h}</th>{/each}</tr></thead>

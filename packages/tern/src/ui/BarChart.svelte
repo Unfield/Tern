@@ -98,7 +98,7 @@
 		active = i >= 0 && i < data.length ? i : null;
 	}
 
-	const describe = (i: number) => `${cats[i]}: ` + series.map((s, k) => `${s.label} ${format(values[i]![k]!)}`).join(', ') + (stacked && series.length > 1 ? `, total ${format(totals[i]!)}` : '');
+	const describe = (i: number) => `${cats[i]}: ` + series.map((s, k) => `${s.label} ${format(values[i]![k]!)}`).join(', ') + (stacked && series.length > 1 ? `, ${tb('tern.ui.chart.total', { value: format(totals[i]!) })}` : '');
 	const table = $derived({
 		headers: [x, ...series.map((s) => s.label), ...(stacked && series.length > 1 ? ['Total'] : [])],
 		rows: data.map((_, i) => [cats[i]!, ...values[i]!.map(format), ...(stacked && series.length > 1 ? [format(totals[i]!)] : [])])
@@ -112,8 +112,8 @@
 		class="tern-plot"
 		bind:clientWidth={width}
 		role="group"
-		aria-roledescription="chart"
-		aria-label="{title}. Use the arrow keys to read values."
+		aria-roledescription={tb('tern.ui.chart.role')}
+		aria-label={tb('tern.ui.chart.label', { title })}
 		tabindex="0"
 		onpointermove={(e) => hit(e, e.currentTarget)}
 		onpointerleave={() => (active = null)}

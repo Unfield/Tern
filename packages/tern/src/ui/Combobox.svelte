@@ -4,6 +4,7 @@
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { getField } from './field.js';
 	import { dropdown } from './floating.js';
+	import { presence } from './presence.svelte.js';
 	import { debounced, filterOptions, grouped, step, type Option } from './options.js';
 	import Spinner from './Spinner.svelte';
 
@@ -52,6 +53,8 @@
 	let input = $state<HTMLInputElement>();
 	let list = $state<HTMLDivElement>();
 	let open = $state(false);
+	// The list stays shown for its exit after it closes.
+	const present = presence(() => open, () => list);
 	let query = $state('');
 	let typing = $state(false);
 	let active = $state<string | null>(null);
@@ -159,7 +162,7 @@
 	}
 
 	$effect(() => {
-		if (!open || !list || !input) return;
+		if (!present.shown || !list || !input) return;
 		return dropdown(list, input.parentElement ?? input, hide);
 	});
 
@@ -194,11 +197,11 @@
 		}}
 	/>
 	<span class="icon" aria-hidden="true">
-		{#if searching}<Spinner size="0.875rem" label="Searching" />{:else}<svg viewBox="0 0 16 16" width="14" height="14"><path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
+		{#if searching}<Spinner size="0.875rem" label={tb('tern.ui.combobox.searching')} />{:else}<svg viewBox="0 0 16 16" width="14" height="14"><path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
 	</span>
 	{#if name}<input type="hidden" {name} value={value ?? ''} use:announce={value} />{/if}
-	<div bind:this={list} id="{id}-list" class="list" role="listbox" aria-label={label} aria-labelledby={field?.labelId} popover="manual" class:open>
-		{#if open}
+	<div bind:this={list} id="{id}-list" class="list tern-float" role="listbox" aria-label={label} aria-labelledby={field?.labelId} popover="manual" class:open={present.shown}>
+		{#if present.shown}
 			{#each grouped(shown) as g, gi (gi)}
 				{#snippet items()}
 					{#each g.options as o (o.value)}

@@ -46,7 +46,7 @@
 
 <section
 	class="tern-carousel {klass}"
-	aria-roledescription="carousel"
+	aria-roledescription={tb('tern.ui.carousel.role')}
 	aria-label={label}
 	onpointerenter={() => (paused = true)}
 	onpointerleave={() => (paused = false)}
@@ -56,7 +56,7 @@
 >
 	<div class="controls">
 		{#if autoplay}
-			<button type="button" class="control" aria-label={playing ? 'Stop slides' : 'Start slides'} onclick={() => (playing = !playing)}>
+			<button type="button" class="control" aria-label={tb(playing ? 'tern.ui.carousel.stop' : 'tern.ui.carousel.play')} onclick={() => (playing = !playing)}>
 				{#if playing}
 					<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M5 3.5v9M11 3.5v9" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
 				{:else}
@@ -89,7 +89,7 @@
 		}}
 	>
 		{#each items as item, i (i)}
-			<div class="slide" role="group" aria-roledescription="slide" aria-label="{i + 1} of {items.length}" inert={i < current || i >= current + perView ? true : undefined}>
+			<div class="slide" role="group" aria-roledescription={tb('tern.ui.carousel.slideRole')} aria-label={tb('tern.ui.carousel.slide', { n: i + 1, total: items.length })} inert={i < current || i >= current + perView ? true : undefined}>
 				{@render slide(item, i)}
 			</div>
 		{/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tb } from '../runtime/i18n.svelte.js';
 	import Sparkline from './Sparkline.svelte';
 	import { formatNumber } from './chart.js';
 
@@ -17,8 +18,9 @@
 		format?: (v: number) => string;
 		class?: string;
 	};
-	let { label, value, delta, period = 'vs the previous period', upIsGood = true, trend, format = (v) => formatNumber(v), class: klass = '' }: Props = $props();
+	let { label, value, delta, period: periodProp, upIsGood = true, trend, format = (v) => formatNumber(v), class: klass = '' }: Props = $props();
 
+	const period = $derived(periodProp ?? tb('tern.ui.stat.period'));
 	const good = $derived(delta === undefined || delta === 0 ? null : delta > 0 === upIsGood);
 	const deltaText = $derived(delta === undefined ? '' : `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${Math.abs(Math.round(delta * 10) / 10)}%`);
 </script>
@@ -30,13 +32,13 @@
 		{#if delta !== undefined}
 			<span class="delta" class:good={good === true} class:bad={good === false}>
 				<span aria-hidden="true">{delta > 0 ? '↑' : delta < 0 ? '↓' : '→'}</span>
-				<span class="tern-sr-only">{delta > 0 ? 'Up' : delta < 0 ? 'Down' : 'No change'}</span>
+				<span class="tern-sr-only">{tb(delta > 0 ? 'tern.ui.stat.up' : delta < 0 ? 'tern.ui.stat.down' : 'tern.ui.stat.unchanged')}</span>
 				{deltaText}
 			</span>
 			<span class="period">{period}</span>
 		{/if}
 		{#if trend && trend.length > 1}
-			<Sparkline values={trend} label="{label}, trend over the last {trend.length} periods" class="spark" />
+			<Sparkline values={trend} label={tb('tern.ui.stat.trend', { label, n: trend.length })} class="spark" />
 		{/if}
 	</div>
 </div>

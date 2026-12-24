@@ -6,12 +6,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `FieldRow`: fields and a button in one row. Labels sit above, every control is the same height on one line, a button lines up with the controls rather than the labels, an error under one field moves nothing, and on phones each field takes the width and the buttons share the last line.
+- `Table` and `DataTable`: `stack="phone"` shows each row as a card on phones, each value beside its column's name (hidden from screen readers, which read the column headers). A stacked `DataTable` keeps its sort buttons and select-all box above the cards.
+- `Table`: an `actions` snippet for buttons at the end of each row, under a column header screen readers read as Actions, as in `DataTable`.
+- `Tabs`: `wrap` puts many tabs on as many lines as they need, as pills, instead of a row that scrolls.
+- `Button`: `variant="danger-outline"`, a quieter destructive button with a red label and border, for an action on every row of a table.
+- `RadioGroup`: `columns` lays the options out in equal columns, one column on phones.
+- `Breadcrumb`: `current={false}` for a trail of only the pages above, all links, without `aria-current`.
+- `Page`: `currentCrumb` repeats the title as the last crumb, marked as the current page.
+- Theme: `--tern-info` and `--tern-info-soft`, a blue for information, in light and dark.
+- `AppBar`: the shared bar of an app among several, with a menu button for the sidebar, an app switcher, the logo linking home, a `start` slot such as a workspace picker, search (behind a button in a narrow bar), `actions` and an account menu with the user, the app's items, Appearance, Language and Sign out. 56px plus the iPhone's top safe area, sticky on whole pixels, laid out by its own width with container queries, its height in `--tern-appbar-height`, and hidden in Tern Native.
+- `Sidebar`: `belowAppBar` starts it under an `AppBar` without a header or a phone bar of its own (its collapse button sits at the bottom, above the footer), and `bind:open` opens its phone drawer from outside, such as from the AppBar's menu button.
+- `contextMenu(items, { label })`: a context menu as a Svelte attachment, for table rows and list items without a wrapper element, with the same items as a ⋯ `Menu`. In Tern Native it adds `NativeMenu`'s markup inside the element.
+- `contextMenu(() => items)`: items as a function, for live lists (chats, logs, deployments). With an array or a function, and in `Menu`, items that change while the menu is open update it in place: it stays open and keeps focus on the same item.
+- `contextMenu(items, { links: true })` and `ContextMenu`'s `links`: the app's menu on links inside too, instead of the browser's. By default a link keeps the browser's menu (open in a new tab, copy the link).
+- `AppBar`'s `signOut` takes a function, called by the last item, which is disabled until its promise settles.
+- `Menu`: `chevron={false}` for a trigger without the chevron, `header` for content above the items, and `bind:open`.
+- `MenuItem`: `target` for links (`_blank` gets `rel="noopener noreferrer"`), `current` for the page or app the user is on (`aria-current="page"` and a check), and `detail` for short text at the end. A `row` with an `icon` shows its label at the start, as a setting.
+- `Avatar`: `decorative`, for an avatar inside something that already names the person: no alt text, and initials that screen readers and voice control don't read.
+- `tern-float` and `floatOut`: the motion of Tern's floating surfaces for your own, with `--tern-duration-exit`, `--tern-ease-out` and `--tern-ease-in`.
+- examples/ui: an app shell page (`/shell`) with the AppBar, a Sidebar under it and context menus on table rows and list items, with Playwright tests.
+
+### Changed
+
+- `Page` no longer repeats its title as the last crumb, right above the h1: the crumbs are the pages above, all links. `currentCrumb` brings the old trail back.
+- `Page`: on phones the actions take the row under the title and share it in equal columns.
+- `Tabs`: a row with more tabs than fit keeps the selected tab in view and fades at the edge that has more tabs.
+- `Alert`, `Banner` and toasts: the `info` tone is blue (`--tern-info`) rather than the accent, so a notice doesn't read as a link or a selected state.
+- `Empty` inside a `Section` has no frame of its own, as the section is one.
+- `KeyValueItem`: a value with badges and a button wraps onto more lines instead of overflowing the list.
+- Only one `Menu` or `ContextMenu` is open at a time: opening one closes the other, also when it opens by the keyboard.
+- `ContextMenu` leaves the browser's own menu in text fields, on links (open in a new tab, copy the link), on selected text and on Shift+right-click.
+- Menus with icons on only some items keep the icon column for all of them, so the labels line up.
+- Menus highlight an item in a neutral tone, under the pointer or on keyboard focus only: a menu opened by the pointer focuses its first item without showing it, so nothing looks selected. The accent stays for what is current or checked.
+- Floating surfaces open and close with one short motion: menus and context menus, `SelectMenu`, `Combobox` and `MultiCombobox` lists, `Popover` (and so `DatePicker` and `TimePicker`), `Tooltip`, `HoverCard`, `NavigationMenu` and `FilterBar`. They fade, scale from 0.96 and slide 4px out of their anchor's side, and close back the same way, a little faster. Before, menus had no exit and most surfaces no motion out at all. Focus return and Escape don't wait for it, and with `prefers-reduced-motion` there is no motion. Tern Native keeps the platform's own.
+
+### Fixed
+
+- Tern UI's own texts that were still English in every locale are translated (English and German): `ChartFrame`'s "Show data" and its table's name, `Sidebar`'s "Collapse sidebar" and "Expand sidebar", `Carousel`'s play and stop buttons, its role descriptions and "1 of 5", the charts' role description, keyboard hint, "Other", "total" and "no data", `Stat`'s up, down and default period and its trend's name, `Header`'s navigation name, `Combobox`'s searching spinner, `DataTable`'s row count, selection status, row checkboxes and pagination name, and `Breadcrumb`'s "Show 2 more".
+
 ## [1.58.2] - 2026-12-24
 
 ### Fixed
 
 - `NotificationInbox`: the list in the bell's popover overflowed it by its 2px of borders, so the popover showed a horizontal scrollbar.
 - tern.land: a component preview sized popovers like its own blocks (640px wide), so a popover such as `NotificationInbox`'s opened far off its trigger.
+
 
 ## [1.58.1] - 2026-12-23
 

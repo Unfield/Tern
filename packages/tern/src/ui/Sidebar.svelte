@@ -30,6 +30,14 @@
 		signOut?: string | false;
 		/** Show icons only on wide screens; bind it. */
 		collapsed?: boolean;
+		/** Whether the navigation is open as a drawer on a phone; bind it to open it from outside, such as from an AppBar's menu button. */
+		open?: boolean;
+		/**
+		 * Under an AppBar: the sidebar starts below the bar (var(--tern-appbar-height)) and shows no header,
+		 * and on phones it has no bar of its own: the AppBar's menu button opens it (bind open to both).
+		 * In Tern Native, where the AppBar is hidden, it keeps its own bar on phones.
+		 */
+		belowAppBar?: boolean;
 		/** Names the navigation. */
 		label?: string;
 		/**
@@ -42,10 +50,9 @@
 		children: Snippet;
 		class?: string;
 	};
-	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), label: labelProp, current, children, class: klass = '' }: Props = $props();
+	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), open = $bindable(false), belowAppBar = false, label: labelProp, current, children, class: klass = '' }: Props = $props();
 	const label = $derived(labelProp ?? tb('tern.ui.sidebar.label'));
 
-	let mobileOpen = $state(false);
 	const path = $derived(page.url?.pathname ?? '');
 	// The one link where the user is; current overrides the URL.
 	const match = $derived(sidebarMatch(groups.flatMap((g) => g.items.flatMap((l) => [l.href, ...(l.items?.map((s) => s.href) ?? [])])), current ?? path));
@@ -55,7 +62,7 @@
 	// Close the mobile sheet after navigating.
 	$effect(() => {
 		void path;
-		mobileOpen = false;
+		open = false;
 	});
 </script>
 
@@ -111,15 +118,24 @@
 	{/if}
 {/snippet}
 
-<div class="tern-sidebar-layout {klass}" class:collapsed>
+<div class="tern-sidebar-layout {klass}" class:collapsed class:below={belowAppBar}>
 	<aside class="sidebar">
-		<div class="top">
-			{#if header && !collapsed}<div class="header">{@render header()}</div>{/if}
-			<button type="button" class="collapse" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-pressed={collapsed} onclick={() => (collapsed = !collapsed)}>
+		{#snippet collapseButton()}
+			<button type="button" class="collapse" aria-label={tb(collapsed ? 'tern.ui.sidebar.expand' : 'tern.ui.sidebar.collapse')} aria-pressed={collapsed} onclick={() => (collapsed = !collapsed)}>
 				<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M6 2.5v11" /></svg>
 			</button>
-		</div>
-		{@render nav(collapsed)}
+		{/snippet}
+		{#if belowAppBar}
+			{@render nav(collapsed)}
+			<!-- Under an AppBar there is no header row: the button sits at the bottom, above the footer. -->
+			<div class="bottom">{@render collapseButton()}</div>
+		{:else}
+			<div class="top">
+				{#if header && !collapsed}<div class="header">{@render header()}</div>{/if}
+				{@render collapseButton()}
+			</div>
+			{@render nav(collapsed)}
+		{/if}
 		{#if (footer && !collapsed) || user}
 			<div class="footer">
 				{#if footer && !collapsed}{@render footer()}{/if}
@@ -128,7 +144,7 @@
 		{/if}
 	</aside>
 	<div class="mobilebar">
-		<button type="button" class="collapse" aria-label={tb('tern.ui.sidebar.open')} aria-expanded={mobileOpen} onclick={() => (mobileOpen = true)}>
+		<button type="button" class="collapse" aria-label={tb('tern.ui.sidebar.open')} aria-expanded={open} onclick={() => (open = true)}>
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" /></svg>
 		</button>
 		{#if header}<div class="header">{@render header()}</div>{/if}
@@ -137,7 +153,7 @@
 </div>
 
 <!-- Navigation, not a form: a tap outside always closes it. -->
-<Dialog bind:open={mobileOpen} title={tb('tern.ui.sidebar.title')} side="left" dismissable="always" class="tern-sidebar-sheet">
+<Dialog bind:open={open} title={tb('tern.ui.sidebar.title')} side="left" dismissable="always" class="tern-sidebar-sheet">
 	{@render nav(false)}
 	{#if footer || user}
 		<div class="footer">
@@ -347,6 +363,24 @@
 	.mobilebar {
 		display: none;
 	}
+	/* Under an AppBar: below the bar, which stays on top as the page scrolls. */
+	.below {
+		min-height: calc(100vh - var(--tern-appbar-height, 56px));
+		min-height: calc(100dvh - var(--tern-appbar-height, 56px));
+	}
+	.below .sidebar {
+		top: var(--tern-appbar-height, 56px);
+		height: calc(100vh - var(--tern-appbar-height, 56px));
+		height: calc(100dvh - var(--tern-appbar-height, 56px));
+	}
+	.bottom {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: auto;
+	}
+	.collapsed .bottom {
+		justify-content: center;
+	}
 	@media (max-width: 48rem) {
 		.tern-sidebar-layout,
 		.collapsed {
@@ -356,6 +390,12 @@
 			grid-template-rows: auto 1fr;
 		}
 		.sidebar {
+			display: none;
+		}
+		.below {
+			grid-template-rows: 1fr;
+		}
+		.below .mobilebar {
 			display: none;
 		}
 		.mobilebar {
@@ -368,6 +408,15 @@
 			padding: 0.5rem 0.75rem;
 			background: var(--tern-surface);
 			border-bottom: 1px solid var(--tern-border);
+		}
+	}
+	/* Tern Native hides the AppBar, so a sidebar under one keeps its own bar. */
+	@media (display-mode: native) and (max-width: 48rem) {
+		.below {
+			grid-template-rows: auto 1fr;
+		}
+		.below .mobilebar {
+			display: flex;
 		}
 	}
 	:global(.tern-sidebar-sheet.left) {

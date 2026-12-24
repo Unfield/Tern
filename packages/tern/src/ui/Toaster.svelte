@@ -586,7 +586,7 @@
 		color: var(--tern-toast-warning, var(--tern-warning));
 	}
 	.info .icon {
-		color: var(--tern-toast-info, var(--tern-accent));
+		color: var(--tern-toast-info, var(--tern-info));
 	}
 	.loading .icon {
 		color: var(--tern-toast-muted, var(--tern-muted));
@@ -692,9 +692,9 @@
 		--tern-toast-fg: var(--tern-toast-warning-fg, color-mix(in oklch, var(--tern-warning) 60%, var(--tern-fg)));
 	}
 	.rich.info {
-		--tern-toast-bg: var(--tern-toast-info-bg, var(--tern-accent-soft));
-		--tern-toast-border: color-mix(in oklch, var(--tern-accent) 35%, var(--tern-accent-soft));
-		--tern-toast-fg: var(--tern-toast-info-fg, color-mix(in oklch, var(--tern-accent) 70%, var(--tern-fg)));
+		--tern-toast-bg: var(--tern-toast-info-bg, var(--tern-info-soft));
+		--tern-toast-border: color-mix(in oklch, var(--tern-info) 35%, var(--tern-info-soft));
+		--tern-toast-fg: var(--tern-toast-info-fg, color-mix(in oklch, var(--tern-info) 70%, var(--tern-fg)));
 	}
 	.rich .description {
 		color: inherit;

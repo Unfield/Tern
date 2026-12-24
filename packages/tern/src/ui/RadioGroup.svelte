@@ -8,16 +8,18 @@
 		value?: string;
 		/** Lay the options out in a row. */
 		inline?: boolean;
+		/** Lay the options out in this many equal columns, read row by row; one column on phones. For options with descriptions, where inline would leave them ragged. */
+		columns?: number;
 		required?: boolean;
 		disabled?: boolean;
 		class?: string;
 	};
-	let { label, name, options, value = $bindable(), inline = false, required = false, disabled = false, class: klass = '' }: Props = $props();
+	let { label, name, options, value = $bindable(), inline = false, columns, required = false, disabled = false, class: klass = '' }: Props = $props();
 	const uid = $props.id();
 </script>
 
 <!-- Native radios: arrow keys move between options, as screen readers expect. -->
-<fieldset class="tern-radios {klass}" class:inline {disabled}>
+<fieldset class="tern-radios {klass}" class:inline class:columns={!inline && !!columns && columns > 1} style:--tern-radio-columns={columns} {disabled}>
 	<legend>{label}</legend>
 	<div class="options">
 		{#each options as o, i (o.value)}
@@ -49,6 +51,16 @@
 	.options {
 		display: grid;
 		gap: 0.5rem;
+	}
+	.columns .options {
+		grid-template-columns: repeat(var(--tern-radio-columns), minmax(0, 1fr));
+		gap: 0.75rem 1.25rem;
+	}
+	@media (max-width: 40rem) {
+		.columns .options {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.5rem;
+		}
 	}
 	.inline .options {
 		display: flex;

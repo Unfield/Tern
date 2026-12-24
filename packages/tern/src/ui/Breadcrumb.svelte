@@ -6,11 +6,13 @@
 	type Props = {
 		/** From the top level down to the current page, which is last. */
 		items: Crumb[];
+		/** Whether the last item is the current page (aria-current="page"). False when the items are only the pages above, such as above a page's heading: then every item is a link. */
+		current?: boolean;
 		/** With more items than this, the middle ones move into a menu. */
 		max?: number;
 		class?: string;
 	};
-	let { items, max = 4, class: klass = '' }: Props = $props();
+	let { items, max = 4, current = true, class: klass = '' }: Props = $props();
 
 	const collapsed = $derived(items.length > max);
 	const head = $derived(collapsed ? items.slice(0, 1) : items);
@@ -32,14 +34,14 @@
 
 <nav class="tern-breadcrumb {klass}" aria-label={tb('tern.ui.breadcrumb.label')}>
 	<ol>
-		{#each head as item, i (i)}{@render crumb(item, !collapsed && i === items.length - 1)}{/each}
+		{#each head as item, i (i)}{@render crumb(item, current && !collapsed && i === items.length - 1)}{/each}
 		{#if collapsed}
 			<li>
 				<Menu variant="ghost" items={middle.map((m) => ({ label: m.label, href: m.href }))} class="more">
-					<span class="tern-sr-only">Show {middle.length} more</span><span aria-hidden="true">…</span>
+					<span class="tern-sr-only">{tb('tern.ui.breadcrumb.more', { n: middle.length })}</span><span aria-hidden="true">…</span>
 				</Menu>
 			</li>
-			{#each tail as item, i (i)}{@render crumb(item, i === tail.length - 1)}{/each}
+			{#each tail as item, i (i)}{@render crumb(item, current && i === tail.length - 1)}{/each}
 		{/if}
 	</ol>
 </nav>

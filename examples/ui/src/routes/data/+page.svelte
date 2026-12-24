@@ -55,6 +55,7 @@
 
 <DataTable
 	caption="Top pages"
+	stack="phone"
 	rows={pages}
 	key={(p) => p.path}
 	pageSize={5}

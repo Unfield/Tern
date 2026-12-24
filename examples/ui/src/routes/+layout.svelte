@@ -12,9 +12,14 @@
 	$effect(() => {
 		if (dark !== undefined) document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 	});
+	// /shell is a whole app's frame (AppBar and Sidebar), without the gallery's header.
+	const bare = $derived(page.url.pathname.startsWith('/shell'));
 </script>
 
 <a class="skip" href="#main">Skip to content</a>
+{#if bare}
+	{@render children()}
+{:else}
 <header>
 	<a class="brand" href="/">Tern UI</a>
 	<nav aria-label="Main">
@@ -28,6 +33,7 @@
 		<a href="/dashboards" aria-current={page.url.pathname === '/dashboards' ? 'page' : undefined}>Dashboards</a>
 		<a href="/inspect" aria-current={page.url.pathname === '/inspect' ? 'page' : undefined}>Inspect</a>
 		<a href="/time" aria-current={page.url.pathname === '/time' ? 'page' : undefined}>Time</a>
+		<a href="/shell">App shell</a>
 		<a href="/apps" aria-current={page.url.pathname === '/apps' ? 'page' : undefined}>Apps</a>
 		<a href="/chat" aria-current={page.url.pathname === '/chat' ? 'page' : undefined}>Chat</a>
 		<a href="/sizes" aria-current={page.url.pathname === '/sizes' ? 'page' : undefined}>Sizes</a>
@@ -42,6 +48,7 @@
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
+{/if}
 
 <Toaster position={toaster.position} expand={toaster.expand} richColors={toaster.richColors} closeButton={toaster.closeButton} duration={toaster.duration} />
 

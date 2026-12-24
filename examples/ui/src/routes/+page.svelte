@@ -31,6 +31,8 @@
 	let notify = $state(true);
 	let agree = $state(false);
 	let tab = $state('overview');
+	const sections = ['Deployments', 'Analytics', 'Logs', 'Storage', 'Domains', 'Integrations', 'Environment variables', 'Members', 'Usage', 'Audit log'].map((label) => ({ id: label.toLowerCase().replace(/ /g, '-'), label }));
+	let section = $state('deployments');
 	let region = $state('');
 	let name = $state('');
 	let saving = $state(false);
@@ -58,6 +60,7 @@
 		<Button variant="secondary" onclick={() => toast('Draft kept')}>Keep draft</Button>
 		<Button variant="ghost">Cancel</Button>
 		<Button variant="danger" onclick={() => (dialogOpen = true)} data-testid="open-dialog">Delete project</Button>
+		<Button variant="danger-outline">Remove</Button>
 		<Button size="sm" variant="secondary">Small</Button>
 		<Button size="lg">Large</Button>
 		<Button disabled>Disabled</Button>
@@ -125,6 +128,19 @@
 			<p class="muted" data-testid="choices">Plan: {plan} · notify: {notify ? 'on' : 'off'} · share: {agree ? 'yes' : 'no'}</p>
 		</div>
 	</div>
+	<RadioGroup
+		label="Build machine"
+		name="machine"
+		columns={2}
+		value="standard"
+		class="machine"
+		options={[
+			{ value: 'standard', label: 'Standard', description: '2 vCPUs, 4 GB' },
+			{ value: 'performance', label: 'Performance', description: '4 vCPUs, 8 GB' },
+			{ value: 'turbo', label: 'Turbo', description: '8 vCPUs, 16 GB' },
+			{ value: 'custom', label: 'Custom', description: 'Set in tern.json' }
+		]}
+	/>
 </section>
 
 <section aria-labelledby="navigation">
@@ -141,6 +157,16 @@
 	>
 		{#snippet panel(id)}
 			<p data-testid="panel">This is the {id} panel.</p>
+		{/snippet}
+	</Tabs>
+	<Tabs label="Project sections" bind:value={section} tabs={sections} class="many-tabs">
+		{#snippet panel(id)}
+			<p class="muted">{sections.find((t) => t.id === id)?.label}: more tabs than fit scroll sideways, with a fade at the edge that has more.</p>
+		{/snippet}
+	</Tabs>
+	<Tabs label="Settings sections" wrap tabs={sections.map((t) => ({ ...t, id: `w-${t.id}`, label: t.label }))} class="wrapped-tabs">
+		{#snippet panel()}
+			<p class="muted">With wrap, every tab stays in view on as many lines as it takes.</p>
 		{/snippet}
 	</Tabs>
 	<div class="row">

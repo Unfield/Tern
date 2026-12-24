@@ -3,6 +3,8 @@
 // it to stay in the viewport. The floating element is position: fixed,
 // usually in the top layer through the Popover API.
 
+import { native } from '../device/index.js';
+
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 export type Align = 'start' | 'center' | 'end';
 
@@ -71,6 +73,10 @@ export function float(el: HTMLElement, anchor: Element | { x: number; y: number 
 	el.style.position = 'fixed';
 	el.style.margin = '0';
 	el.style.inset = 'auto';
+	// The side it asks for until it is placed, so it opens out of the
+	// anchor (.tern-float) from its first frame.
+	el.dataset.side = o.side ?? 'bottom';
+	el.dataset.align = o.align ?? 'start';
 	const update = () => {
 		const r: Rect = anchor instanceof Element ? anchor.getBoundingClientRect() : { x: anchor.x, y: anchor.y, width: 0, height: 0 };
 		if (o.matchWidth) {
@@ -81,8 +87,12 @@ export function float(el: HTMLElement, anchor: Element | { x: number; y: number 
 		const pos = compute(r, { width: el.offsetWidth, height: el.offsetHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight }, o);
 		el.style.left = `${pos.x}px`;
 		el.style.top = `${pos.y}px`;
+		const flipped = first && el.dataset.side !== pos.side;
 		el.dataset.side = pos.side;
+		if (flipped) reenter(el);
+		first = false;
 	};
+	let first = true;
 	update();
 	let frame = 0;
 	const schedule = () => {
@@ -144,4 +154,82 @@ export function trapTab(root: Element, e: KeyboardEvent) {
 		e.preventDefault();
 		first.focus();
 	}
+}
+
+// A surface that flipped to the other side as it was placed starts its
+// entry again from that side, so it still opens out of its anchor.
+function reenter(el: HTMLElement) {
+	if (!el.classList.contains('tern-float') || el.dataset.closing !== undefined) return;
+	el.style.transition = 'none';
+	el.style.opacity = '0';
+	el.style.transform = 'var(--tern-float-shift) scale(0.96)';
+	void el.offsetWidth;
+	el.style.transition = el.style.opacity = el.style.transform = '';
+}
+
+/**
+ * How long a floating surface (.tern-float) takes to close: the
+ * --tern-duration-exit token, 0 under prefers-reduced-motion and in Tern
+ * Native, whose menus and popovers use the platform's own motion.
+ */
+export function exitMs(el: Element | null | undefined): number {
+	if (native || !el || typeof getComputedStyle !== 'function') return 0;
+	const v = getComputedStyle(el).getPropertyValue('--tern-duration-exit').trim();
+	const n = parseFloat(v);
+	if (!n) return 0;
+	return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n;
+}
+
+/**
+ * Marks a floating surface as closing: it plays .tern-float's exit (a fade
+ * and scale back into its anchor), takes no clicks, and is hidden from
+ * assistive technology and focus at once, so nothing waits for the motion.
+ * Its floating surfaces inside (an open submenu) close with it.
+ */
+export function markClosing(el: HTMLElement) {
+	for (const e of [el, ...el.querySelectorAll<HTMLElement>('.tern-float')]) {
+		e.dataset.closing = '';
+		e.setAttribute('aria-hidden', 'true');
+		e.inert = true;
+	}
+}
+
+/** Undoes markClosing, for a surface that opens again before it closed. */
+export function unmarkClosing(el: HTMLElement) {
+	for (const e of [el, ...el.querySelectorAll<HTMLElement>('.tern-float')]) {
+		if (e.dataset.closing === undefined) continue;
+		delete e.dataset.closing;
+		e.removeAttribute('aria-hidden');
+		e.inert = false;
+	}
+}
+
+/** The event a surface gets when it opens again during its exit (floatOut). */
+export const REOPEN = 'tern-float-reopen';
+
+/**
+ * A Svelte out transition for a floating surface that an {#if} removes:
+ * out:floatOut keeps it for --tern-duration-exit while .tern-float's exit
+ * plays. Nothing else waits: focus has moved and Escape has done its work.
+ * Opened again before it is gone, Svelte keeps the same element, and it is
+ * open again.
+ */
+export function floatOut(node: HTMLElement): () => { duration: number } {
+	// A function, so Svelte asks again at every exit.
+	return () => {
+		const duration = exitMs(node);
+		if (duration) {
+			markClosing(node);
+			// Svelte gives the element its inert back when the exit is
+			// called off.
+			const mo = new MutationObserver(() => {
+				if (node.inert) return;
+				mo.disconnect();
+				unmarkClosing(node);
+				node.dispatchEvent(new Event(REOPEN));
+			});
+			mo.observe(node, { attributes: true, attributeFilter: ['inert'] });
+		}
+		return { duration };
+	};
 }

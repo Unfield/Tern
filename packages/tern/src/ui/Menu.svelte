@@ -18,12 +18,17 @@
 		label?: string;
 		/** A square button for an icon alone, such as "…", without the chevron. Give it a label. */
 		icon?: boolean;
+		/** The chevron after the content; false for a trigger that says what it opens by itself, such as an avatar or an app switcher's grid. Off for icon buttons. */
+		chevron?: boolean;
+		/** Content above the items that isn't an item, such as the signed-in user's name and email. */
+		header?: Snippet;
+		/** Whether the menu is open; bind it to open or close it from outside. */
+		open?: boolean;
 		class?: string;
 	};
-	let { items, children, align = 'start', variant = 'secondary', size, label, icon = false, class: klass = '' }: Props = $props();
+	let { items, children, align = 'start', variant = 'secondary', size, label, icon = false, chevron, header, open = $bindable(false), class: klass = '' }: Props = $props();
 
 	const uid = $props.id();
-	let open = $state(false);
 	let focus = $state<'first' | 'last'>('first');
 	let button = $state<HTMLButtonElement>();
 
@@ -56,7 +61,7 @@
 		}}
 	>
 		{@render children()}
-		{#if !icon}
+		{#if chevron ?? !icon}
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
 		{/if}
 	</button>
@@ -69,6 +74,7 @@
 			{align}
 			{focus}
 			inside={() => [button]}
+			{header}
 			onclose={(how) => {
 				open = false;
 				if (how.returnFocus) button?.focus();

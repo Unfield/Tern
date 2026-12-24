@@ -32,6 +32,8 @@
 		/** Actions at the end of each row. */
 		actions?: Snippet<[Row]>;
 		empty?: string;
+		/** phone: on phones each row is a card, with each value beside its column's name; the sortable headers stay above the cards as buttons. */
+		stack?: 'phone';
 		/** Dims the rows while new ones load, keeping the frame. */
 		loading?: boolean;
 		class?: string;
@@ -52,6 +54,7 @@
 		actions,
 		empty: emptyProp,
 		loading = false,
+		stack,
 		class: klass = ''
 	}: Props = $props();
 	const empty = $derived(emptyProp ?? tb('tern.ui.dataTable.empty'));
@@ -106,7 +109,13 @@
 		selected = selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k];
 	}
 	const status = $derived(
-		count === 0 ? empty : `${pageSize ? `${(page - 1) * pageSize + 1}–${Math.min(count, page * pageSize)} of ` : ''}${count} ${count === 1 ? 'row' : 'rows'}${selected.length ? `, ${selected.length} selected` : ''}`
+		count === 0
+			? empty
+			: (() => {
+					const rows = tb('tern.ui.dataTable.rows', { n: count });
+					const shown = pageSize ? tb('tern.ui.dataTable.range', { from: (page - 1) * pageSize + 1, to: Math.min(count, page * pageSize), rows }) : rows;
+					return selected.length ? tb('tern.ui.dataTable.selected', { rows: shown, n: selected.length }) : shown;
+				})()
 	);
 </script>
 
@@ -128,7 +137,7 @@
 			{#if toolbar}<div class="tools">{@render toolbar(selected)}</div>{/if}
 		</div>
 	{/if}
-	<div class="wrap" class:loading>
+	<div class="wrap" class:loading class:tern-stack-phone={stack === 'phone'} class:heads={selectable || columns.some((c) => c.sortable)}>
 		<table class="tern-table" id="tern-datatable-{uid}" aria-busy={loading || undefined}>
 			<caption class:tern-sr-only={hideCaption}>{caption}</caption>
 			<thead>
@@ -139,7 +148,7 @@
 						</th>
 					{/if}
 					{#each columns as col (col.key)}
-						<th scope="col" style:text-align={col.align} style:width={col.width} aria-sort={sort && sort.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : col.sortable ? 'none' : undefined}>
+						<th scope="col" class:sortable={col.sortable} style:text-align={col.align} style:width={col.width} aria-sort={sort && sort.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : col.sortable ? 'none' : undefined}>
 							{#if col.sortable}
 								<button type="button" class="sort" onclick={() => toggleSort(col)}>
 									{col.header}
@@ -160,11 +169,14 @@
 					{@const k = key(row)}
 					<tr class:selected={selected.includes(k)}>
 						{#if selectable}
-							<td class="select"><Checkbox checked={selected.includes(k)} onchange={() => toggle(k)} aria-label="Select row {String(cell(row, columns[0]!) ?? k)}" /></td>
+							<td class="select"><Checkbox checked={selected.includes(k)} onchange={() => toggle(k)} aria-label={tb('tern.ui.dataTable.selectRow', { row: String(cell(row, columns[0]!) ?? k) })} /></td>
 						{/if}
 						{#each columns as col (col.key)}
 							<td style:text-align={col.align}>
-								{#if col.cell}{@render col.cell(row)}{:else}{(row as Record<string, unknown>)[col.key] ?? ''}{/if}
+								{#if stack}
+									{#if col.header}<span class="tern-cell-label" aria-hidden="true">{col.header}</span>{/if}
+									<div class="tern-cell-value">{#if col.cell}{@render col.cell(row)}{:else}{(row as Record<string, unknown>)[col.key] ?? ''}{/if}</div>
+								{:else if col.cell}{@render col.cell(row)}{:else}{(row as Record<string, unknown>)[col.key] ?? ''}{/if}
 							</td>
 						{/each}
 						{#if actions}<td class="actions">{@render actions(row)}</td>{/if}
@@ -177,7 +189,7 @@
 	</div>
 	<div class="foot">
 		<span class="status" role="status">{status}</span>
-		{#if pages > 1}<Pagination bind:page {pages} label="{caption} pages" />{/if}
+		{#if pages > 1}<Pagination bind:page {pages} label={tb('tern.ui.dataTable.pages', { caption })} />{/if}
 	</div>
 </div>
 
@@ -260,6 +272,59 @@
 	}
 	.wrap :global(tbody tr:last-child td) {
 		border-bottom: 0;
+	}
+	/* Stacked on phones: no frame around the cards, and the sortable
+	   headers and the select-all box stay in view above them. */
+	@media (max-width: 40rem) {
+		.tern-stack-phone {
+			overflow: visible;
+			border: 0;
+			border-radius: 0;
+			background: transparent;
+		}
+		.tern-stack-phone.heads thead {
+			position: static;
+			display: block;
+			width: auto;
+			height: auto;
+			overflow: visible;
+			clip: auto;
+			margin-bottom: 0.5rem;
+		}
+		.tern-stack-phone thead tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.25rem 1rem;
+		}
+		.tern-stack-phone th {
+			display: block;
+			padding: 0.25rem 0;
+			border: 0;
+			width: auto !important;
+		}
+		.tern-stack-phone th:not(.sortable, .select) {
+			position: absolute;
+			width: 1px !important;
+			height: 1px;
+			padding: 0;
+			overflow: hidden;
+			clip: rect(0, 0, 0, 0);
+			white-space: nowrap;
+		}
+		.tern-stack-phone td.select {
+			width: auto;
+			justify-content: flex-start;
+		}
+		.tern-stack-phone td.actions {
+			justify-content: flex-end;
+		}
+		.tern-stack-phone .empty {
+			display: block;
+			background: var(--tern-surface);
+			border: 1px solid var(--tern-border);
+			border-radius: var(--tern-radius);
+		}
 	}
 	.empty {
 		padding: 2rem;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { float, type Side } from './floating.js';
+	import { presence } from './presence.svelte.js';
 
 	type Props = {
 		/** The tooltip's text. It describes the trigger; don't put anything interactive in it. */
@@ -28,8 +29,10 @@
 		open = false;
 	};
 
+	// Shown for its exit after it closes.
+	const shown = presence(() => open, () => tip);
 	$effect(() => {
-		if (!open || !tip || !wrap) return;
+		if (!shown.shown || !tip || !wrap) return;
 		tip.showPopover?.();
 		const stop = float(tip, wrap.firstElementChild ?? wrap, { side, align: 'center', offset: 6 });
 		return () => {
@@ -50,7 +53,7 @@
 	onkeydown={(e) => e.key === 'Escape' && hide()}
 >
 	{@render children({ 'aria-describedby': `tern-tooltip-${uid}` })}
-	<span bind:this={tip} role="tooltip" id="tern-tooltip-{uid}" class="tip" class:open popover="manual">{text}</span>
+	<span bind:this={tip} role="tooltip" id="tern-tooltip-{uid}" class="tip tern-float" popover="manual">{text}</span>
 </span>
 
 <style>
@@ -68,18 +71,5 @@
 		font-size: 0.75rem;
 		line-height: 1.35;
 		pointer-events: none;
-	}
-	.tip.open {
-		animation: tern-tip-in var(--tern-duration) ease-out;
-	}
-	@keyframes tern-tip-in {
-		from {
-			opacity: 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tip.open {
-			animation: none;
-		}
 	}
 </style>

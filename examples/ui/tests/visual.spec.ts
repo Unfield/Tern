@@ -50,7 +50,7 @@ const pages: { path: string; name: string; extra?: Target[]; mask?: (page: Page)
 		name: 'pages',
 		extra: [
 			{ name: 'header', at: (p) => p.locator('main header').first() },
-			...['General', 'Preview deployments', 'Domains', 'Delete project'].map((name) => ({ name: `section-${name.toLowerCase().replace(/ /g, '-')}`, at: (p: Page) => p.getByRole('region', { name }) }))
+			...['General', 'Preview deployments', 'Domains', 'Members', 'Invite', 'Webhooks', 'Delete project'].map((name) => ({ name: `section-${name.toLowerCase().replace(/ /g, '-')}`, at: (p: Page) => p.getByRole('region', { name }) }))
 		]
 	},
 	{ path: '/auth/signin', name: 'signin', extra: [{ name: 'form', at: (p) => p.locator('main .center > *').first() }] },

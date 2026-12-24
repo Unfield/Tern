@@ -6,13 +6,14 @@
 	screen differently from frame to frame.
 -->
 <script lang="ts">
+	import { tb } from '../runtime/i18n.svelte.js';
 	import type { Snippet } from 'svelte';
 
 	let {
 		brand,
 		children,
 		actions,
-		label = 'Main',
+		label: labelProp,
 		translucent = false,
 		class: klass = ''
 	}: {
@@ -28,6 +29,7 @@
 		translucent?: boolean;
 		class?: string;
 	} = $props();
+	const label = $derived(labelProp ?? tb('tern.ui.header.label'));
 </script>
 
 <header class="tern-header {klass}" class:translucent>

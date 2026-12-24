@@ -121,6 +121,18 @@
 	.body > :global(:is(p, h3, h4, h5, ul, ol, dl, form, table)) {
 		margin: 0;
 	}
+	/* A table stacked into cards on phones keeps them off a flush
+	   section's edges. */
+	@media (max-width: 40rem) {
+		.flush > .body > :global(.tern-stack-phone) {
+			padding: 0.875rem var(--pad-x) var(--pad-y);
+		}
+	}
+	/* An Empty state in a section: the section is its frame already. */
+	.body > :global(.tern-empty) {
+		border: 0;
+		padding-block: 1.5rem;
+	}
 	footer {
 		display: flex;
 		flex-wrap: wrap;

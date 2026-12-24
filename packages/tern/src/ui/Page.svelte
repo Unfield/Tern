@@ -8,18 +8,20 @@
 		title?: string;
 		/** A sentence under the title. */
 		lead?: string;
-		/** The pages above this one; the title follows as the current page. */
+		/** The pages above this one, as links above the title. */
 		crumbs?: { label: string; href?: string }[];
+		/** Repeat the title as the last crumb, marked as the current page. Off by default: the h1 right under the crumbs already says where the user is. */
+		currentCrumb?: boolean;
 		/** The content column's width, without the padding: narrow (48rem) for settings and forms, default (72rem), or full. */
 		width?: 'narrow' | 'default' | 'full';
 		/** The element to render; main when the layout has none. */
 		as?: 'div' | 'main' | 'article';
-		/** Buttons beside the title; they wrap under it on narrow screens. */
+		/** Buttons beside the title; on phones they wrap under it and share its width. */
 		actions?: Snippet;
 		/** The page's sections, stacked with a gap. */
 		children?: Snippet;
 	};
-	let { title, lead, crumbs, width = 'default', as = 'div', class: klass = '', actions, children, ...rest }: Props = $props();
+	let { title, lead, crumbs, currentCrumb = false, width = 'default', as = 'div', class: klass = '', actions, children, ...rest }: Props = $props();
 </script>
 
 <svelte:element this={as} class="tern-page {width} {klass}" {...rest}>
@@ -27,7 +29,7 @@
 		<header class="head">
 			<div class="text">
 				{#if crumbs?.length}
-					<Breadcrumb class="crumbs" items={title ? [...crumbs, { label: title }] : crumbs} />
+					<Breadcrumb class="crumbs" items={currentCrumb && title ? [...crumbs, { label: title }] : crumbs} current={currentCrumb && !!title} />
 				{/if}
 				{#if title}<h1>{title}</h1>{/if}
 				{#if lead}<p class="lead">{lead}</p>{/if}
@@ -96,6 +98,19 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
+	}
+	/* On phones the actions take the row under the title and share it in
+	   equal columns, so each is a full-size target instead of a small button
+	   off to one side. Many actions wrap onto more rows. */
+	@media (max-width: 40rem) {
+		.actions {
+			flex: 1 1 100%;
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+		}
+		.actions > :global(*) > :global(.trigger) {
+			width: 100%;
+		}
 	}
 	/* Sections and cards stack with one gap, so none needs its own margin. */
 	.body {

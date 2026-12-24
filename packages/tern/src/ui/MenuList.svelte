@@ -1,7 +1,8 @@
 <script lang="ts">
 	import MenuList from './MenuList.svelte';
-	import { float, type Align, type Side } from './floating.js';
-	import type { MenuClose, MenuItem } from './menu.js';
+	import { float, floatOut, REOPEN, type Align, type Side } from './floating.js';
+	import { untrack, type Snippet } from 'svelte';
+	import { claimMenu, type MenuClose, type MenuItem } from './menu.js';
 
 	type Props = {
 		items: MenuItem[];
@@ -21,9 +22,11 @@
 		onkey?: (e: KeyboardEvent) => void;
 		/** Elements whose clicks don't close the menu, such as its button. */
 		inside?: () => (Element | null | undefined)[];
+		/** Content above the items that isn't an item, such as the signed-in user's name and email. */
+		header?: Snippet;
 		class?: string;
 	};
-	let { items, id, labelledby, label, anchor, side = 'bottom', align = 'start', focus = 'first', sub = false, onclose, onkey, inside, class: klass = '' }: Props = $props();
+	let { items, id, labelledby, label, anchor, side = 'bottom', align = 'start', focus = 'first', sub = false, onclose, onkey, inside, header, class: klass = '' }: Props = $props();
 
 	let menu = $state<HTMLDivElement>();
 	let openSub = $state<number | null>(null);
@@ -36,6 +39,9 @@
 	// Items split into groups at each heading, so screen readers announce them.
 	// The check column is there only when something in this list can be checked.
 	const checkable = $derived(items.some((i) => !!i.type));
+	// The icon column is there for every item once one has an icon, so the
+	// labels line up.
+	const withIcons = $derived(items.some((i) => !!i.icon && !i.row));
 	const groups = $derived.by(() => {
 		const out: { heading?: string; entries: { item: MenuItem; index: number }[] }[] = [{ entries: [] }];
 		items.forEach((item, index) => {
@@ -63,8 +69,19 @@
 		return cell === undefined ? items[index] : items[index]?.row?.[Number(cell)];
 	};
 
+	// Opened again during its exit, it is the same element: it takes focus again.
+	let opens = $state(0);
+	$effect(() => {
+		const m = menu;
+		if (!m) return;
+		const again = () => opens++;
+		m.addEventListener(REOPEN, again);
+		return () => m.removeEventListener(REOPEN, again);
+	});
+
 	$effect(() => {
 		if (!menu) return;
+		void opens;
 		menu.showPopover?.();
 		const stop = float(menu, anchor, { side, align, offset: sub ? 2 : 6 });
 		const list = entries();
@@ -73,12 +90,41 @@
 		return stop;
 	});
 
+	// New items while it is open (a live list): it stays open and keeps focus
+	// on the same item, by its label, where that item is still there.
+	let kept: string | undefined;
+	$effect.pre(() => {
+		void items;
+		const a = untrack(() => menu && document.activeElement instanceof HTMLElement && document.activeElement.closest('[role="menu"]') === menu ? document.activeElement : null);
+		kept = a?.dataset.label;
+	});
+	$effect(() => {
+		void items;
+		const label = kept;
+		kept = undefined;
+		if (label === undefined || !menu) return;
+		const active = document.activeElement as HTMLElement | null;
+		if (active?.dataset.label === label && active.closest('[role="menu"]') === menu) return;
+		const list = untrack(entries);
+		// Gone: the first item, so the keyboard still works in the menu.
+		const to = list.find((el) => el.dataset.label === label) ?? (menu.contains(active) ? null : list[0]);
+		to?.focus({ preventScroll: true });
+	});
+
+	// One menu open at a time: this one closes the one open before it.
+	$effect(() => {
+		if (sub) return;
+		// A list playing its exit (inert) has closed already: it must not close
+		// what its owner opened since.
+		return claimMenu(() => !menu?.inert && onclose({ all: true, returnFocus: false }));
+	});
+
 	// The root list closes on clicks outside it and everything it opened.
 	$effect(() => {
 		if (sub) return;
 		const away = (e: PointerEvent) => {
 			const t = e.target as Node;
-			if (menu?.contains(t) || inside?.().some((el) => el?.contains(t))) return;
+			if (menu?.inert || menu?.contains(t) || inside?.().some((el) => el?.contains(t))) return;
 			onclose({ all: true, returnFocus: false });
 		};
 		document.addEventListener('pointerdown', away, true);
@@ -181,8 +227,9 @@
 
 <div
 	bind:this={menu}
-	class="tern-menu-list {klass}"
+	class="tern-menu-list tern-float {klass}"
 	class:checkable
+	out:floatOut
 	role="menu"
 	{id}
 	aria-labelledby={labelledby}
@@ -191,13 +238,15 @@
 	popover="manual"
 	{onkeydown}
 >
+	{#if header}<div class="header" role="none">{@render header()}</div>{/if}
 	{#each groups as group, g (g)}
 		{#snippet entriesOf()}
 			{#each group.entries as { item, index } (index)}
 				{#if item.separator}
 					<div class="separator" role="separator"></div>
 				{:else if item.row}
-					<div class="row" role="group" aria-label={item.label}>
+					<div class="row" class:labelled={!!item.icon} role="group" aria-label={item.label}>
+						{#if item.icon}<span class="row-label" aria-hidden="true"><span class="icon">{@render item.icon()}</span>{item.label}</span>{/if}
 						{#each item.row as cellItem, j (j)}
 							<div
 								role={role(cellItem)}
@@ -225,10 +274,14 @@
 						this={item.href && !item.disabled && !item.items ? 'a' : 'div'}
 						bind:this={itemEls[index]}
 						href={item.href && !item.disabled && !item.items ? item.href : undefined}
+						target={item.href && !item.items ? item.target : undefined}
+						rel={item.href && item.target === '_blank' ? 'noopener noreferrer' : undefined}
+						aria-current={item.current ? 'page' : undefined}
 						role={role(item)}
 						tabindex="-1"
 						class="item"
 						class:danger={item.danger}
+						class:current={item.current}
 						data-tern-menuitem={index}
 						data-label={item.label}
 						aria-label={item.ariaLabel}
@@ -252,9 +305,13 @@
 								<svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="3" fill="currentColor" /></svg>
 							{/if}
 						</span>{/if}
-						{#if item.icon}<span class="icon" aria-hidden="true">{@render item.icon()}</span>{/if}
+						{#if item.icon}<span class="icon" aria-hidden="true">{@render item.icon()}</span>{:else if withIcons}<span class="icon" aria-hidden="true"></span>{/if}
 						<span class="label">{item.label}</span>
+						{#if item.detail}<span class="detail">{item.detail}</span>{/if}
 						{#if item.shortcut}<kbd class="shortcut">{item.shortcut}</kbd>{/if}
+						{#if item.current}
+							<svg class="current-check" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+						{/if}
 						{#if item.items}
 							<svg class="chevron" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
 						{/if}
@@ -303,7 +360,6 @@
 		box-shadow: var(--tern-shadow-lg);
 		font-size: 0.875rem;
 		outline: none;
-		animation: tern-menu-in var(--tern-duration) ease-out;
 	}
 	.item {
 		display: flex;
@@ -317,14 +373,19 @@
 		outline: none;
 		user-select: none;
 	}
-	.item:focus,
+	/* A neutral tone under the pointer and on keyboard focus. A menu opened
+	   by the pointer focuses its first item without showing it, as native
+	   menus do; the accent stays for what is current or checked. */
+	.item:hover,
+	.item:focus-visible,
 	.item[aria-expanded='true'] {
-		background: var(--tern-accent-soft);
+		background: var(--tern-surface-2);
 	}
 	.item.danger {
 		color: var(--tern-danger);
 	}
-	.item.danger:focus {
+	.item.danger:hover,
+	.item.danger:focus-visible {
 		background: var(--tern-danger-soft);
 	}
 	.item[aria-disabled='true'] {
@@ -364,7 +425,50 @@
 	}
 	.icon {
 		display: inline-flex;
+		flex: none;
+		justify-content: center;
+		min-width: 1rem;
 		color: var(--tern-muted);
+	}
+	.item.danger .icon {
+		color: inherit;
+	}
+	.item.current {
+		color: var(--tern-accent);
+		font-weight: 550;
+	}
+	.item.current .icon,
+	.current-check {
+		color: var(--tern-accent);
+	}
+	.detail {
+		color: var(--tern-muted);
+		font-size: 0.8125rem;
+	}
+	.header {
+		padding: 0.5rem 0.6rem 0.6rem;
+		margin-bottom: 0.3rem;
+		border-bottom: 1px solid var(--tern-border);
+	}
+	/* A row with an icon is a setting: its name at the start, the choices
+	   at the end, such as Appearance with light, dark and system. */
+	/* As tall as an item: its padding and one line. */
+	.row.labelled {
+		align-items: center;
+		flex-wrap: nowrap;
+		min-height: calc(0.8rem + 1lh);
+		padding-inline-start: 0.6rem;
+	}
+	.checkable .row.labelled {
+		padding-inline-start: 1.85rem;
+	}
+	.row-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: 1;
+		margin-inline-end: 0.75rem;
+		white-space: nowrap;
 	}
 	.row {
 		display: flex;
@@ -383,7 +487,10 @@
 		box-shadow: inset 0 0 0 1px var(--tern-accent);
 		background: var(--tern-accent-soft);
 	}
-	.cell:focus {
+	.cell:hover {
+		background: var(--tern-surface-2);
+	}
+	.cell:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: -2px;
 	}
@@ -391,16 +498,5 @@
 		height: 1px;
 		margin: 0.3rem 0.2rem;
 		background: var(--tern-border);
-	}
-	@keyframes tern-menu-in {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tern-menu-list {
-			animation: none;
-		}
 	}
 </style>

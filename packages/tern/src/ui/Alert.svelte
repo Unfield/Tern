@@ -122,9 +122,9 @@
 		margin-top: 0.2rem;
 	}
 	.info {
-		background: var(--tern-accent-soft);
-		border-color: color-mix(in oklch, var(--tern-accent) 30%, transparent);
-		color: var(--tern-accent);
+		background: var(--tern-info-soft);
+		border-color: color-mix(in oklch, var(--tern-info) 30%, transparent);
+		color: var(--tern-info);
 	}
 	.success {
 		background: var(--tern-success-soft);

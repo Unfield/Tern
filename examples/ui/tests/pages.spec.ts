@@ -15,13 +15,14 @@ for (const theme of ['light', 'dark'] as const) {
 	});
 }
 
-test('the page has a title, crumbs ending at it, and named sections', async ({ page }) => {
+test('the page has a title, crumbs to the pages above it, and named sections', async ({ page }) => {
 	await page.goto('/pages');
 	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 	const crumbs = page.getByRole('navigation', { name: /breadcrumb/i });
 	await expect(crumbs.getByRole('link', { name: 'Projects' })).toBeVisible();
-	await expect(crumbs.locator('[aria-current=page]')).toHaveText('Settings');
-	for (const name of ['General', 'Preview deployments', 'Domains', 'Delete project']) {
+	await expect(crumbs.getByRole('link', { name: 'web' })).toBeVisible();
+	await expect(crumbs.locator('[aria-current=page]')).toHaveCount(0);
+	for (const name of ['General', 'Preview deployments', 'Domains', 'Members', 'Invite', 'Webhooks', 'Delete project']) {
 		await expect(page.getByRole('region', { name })).toBeVisible();
 		await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
 	}

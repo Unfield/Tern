@@ -79,6 +79,10 @@ public struct ViewSpec: Decodable, Equatable {
     public let lp: Bool?
     public let rf: Int?
     public let pan: Bool?
+    /// Reorder mode (TernReorder.swift): a row of a list in reorder mode,
+    /// and its VoiceOver moves, "move label" lines.
+    public let rr: Bool?
+    public let mv: String?
     /// Seconds a turn takes: the view spins (a CSS spinner).
     public let sp: Double?
     /// A CSS animation (@keyframes) the view plays (TernMotion.swift css).
@@ -1632,7 +1636,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// tap:Text taps the button or link that shows Text (tap:Text@1 the
     /// second one), back goes back, tab:N shows tab N, bar:Text taps a
     /// bar item or menu item, swipe:Text and lead:Text open the trailing
-    /// or leading swipe actions of the row that shows Text, refresh pulls
+    /// or leading swipe actions of the row that shows Text, drag:Text=N
+    /// drags the row in reorder mode that shows Text by N rows (lift:Text=N
+    /// holds it there, drop drops it), action:Label=Name does the VoiceOver
+    /// action Name of the element read as Label, refresh pulls
     /// to refresh, scroll:Y scrolls the page to Y (scroll:end to its end),
     /// wait:S waits S seconds more, log:what logs what, ax logs what
     /// VoiceOver reads on screen, activate:Label, increment:Label and
@@ -1752,6 +1759,32 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 sw.open(verb == "swipe" ? -1 : 1)
             } else {
                 missing = "no swipe actions for \(arg)"
+            }
+        case "drag", "lift":
+            // drag:Text=N drags the row in reorder mode that shows Text by
+            // N rows (down; -N up) from its grip, as a finger would, and
+            // drops it; lift:Text=N holds it there until drop.
+            let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2, let n = Int(parts[1]), let s = topScreen {
+                if let miss = s.scriptDrag(parts[0], by: n, hold: verb == "lift") { missing = miss }
+            } else {
+                missing = "no row for \(step)"
+            }
+        case "drop":
+            // drop drops the row lift holds.
+            if topScreen?.scriptDrop() != true { missing = "no row lifted" }
+        case "action":
+            // action:Label=Name does the VoiceOver action Name (a custom
+            // action, such as a row's Move up) of the element read as Label.
+            let parts = arg.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2, let w = axRoot, let e = TernHostController.axElement(w, parts[0]) {
+                if let a = e.accessibilityCustomActions?.first(where: { $0.name == parts[1] }) {
+                    if let h = a.actionHandler { _ = h(a) } else if let t = a.target as? NSObject { t.perform(a.selector, with: a) }
+                } else {
+                    missing = "\(parts[0]) has no action \(parts[1]): \((e.accessibilityCustomActions ?? []).map(\.name).joined(separator: ", "))"
+                }
+            } else {
+                missing = "nothing reads \(parts.first ?? arg)"
             }
         case "press":
             // press:Text long-presses the text Text, as a finger would: the
@@ -2021,6 +2054,8 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     // open, the refreshes running by the node they fired on, and the node
     // a pull to refresh of the page fires on.
     weak var openSwipe: TernSwipe?
+    /// The row being dragged by its grip (TernReorder.swift).
+    var reorderDrag: TernReorderDrag?
     var refreshing: [Int: UIRefreshControl] = [:]
     var pageRefresh = 0
     /// How the page scrolls (the page patch's type): "", contain, none or

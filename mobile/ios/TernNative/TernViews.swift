@@ -28,6 +28,10 @@ public final class TernBox: UIView, TernView {
     var menuSpec = ""
     var press = false
     var drag: UIPanGestureRecognizer?
+    // Reorder mode (TernReorder.swift): the grip of a row of a list in
+    // reorder mode, and its VoiceOver moves (move, label).
+    var grip: TernGrip?
+    var moves: [(String, String)] = []
     // Accessibility (TernAccessibility.swift): what VoiceOver's actions
     // do. activates: a double tap clicks it; adjustable: swiping up and
     // down presses the arrow keys (vertical: up and down).
@@ -51,6 +55,11 @@ public final class TernBox: UIView, TernView {
     /// Children may lie outside the box (position: absolute, such as a
     /// dropdown below a field): unless it clips, they get touches there.
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let g = grip, !isHidden, alpha > 0.01, self.point(inside: point, with: event) {
+            // A row in reorder mode: its grip drags it, the rest takes
+            // touches from its content (a scroll still scrolls).
+            return g.frame.contains(point) ? g : self
+        }
         if let v = super.hitTest(point, with: event) { return noHit && v === self ? nil : v }
         guard !clipsToBounds, !isHidden, isUserInteractionEnabled, alpha > 0.01 else { return nil }
         for s in subviews.reversed() {
@@ -83,6 +92,13 @@ public final class TernScroll: UIScrollView, TernView {
         alwaysBounceHorizontal = false
     }
     public let content = UIView()
+
+    /// A pan that starts on a row's grip (reorder mode) is the row's drag.
+    public override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === panGestureRecognizer, startsOnGrip(self, g) { return false }
+        return super.gestureRecognizerShouldBegin(g)
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         addSubview(content)
@@ -100,6 +116,7 @@ public final class TernScroll: UIScrollView, TernView {
 /// give it to the page, which bounces too.
 final class TernPageScroll: UIScrollView {
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if g === panGestureRecognizer, startsOnGrip(self, g) { return false }
         if g === panGestureRecognizer, panGestureRecognizer.velocity(in: self).y > 0 {
             var v = hitTest(g.location(in: self), with: nil)
             while let c = v, c !== self {
@@ -112,6 +129,12 @@ final class TernPageScroll: UIScrollView {
         }
         return super.gestureRecognizerShouldBegin(g)
     }
+}
+
+/// startsOnGrip reports whether g's touch began on a row's reorder grip
+/// in sv.
+func startsOnGrip(_ sv: UIScrollView, _ g: UIGestureRecognizer) -> Bool {
+    sv.hitTest(g.location(in: sv), with: nil) is TernGrip
 }
 
 /// A <button>; its label is a child.

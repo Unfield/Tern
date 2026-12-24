@@ -25,6 +25,30 @@ final class A11y {
 
     private A11y() {}
 
+    /** The ids of a reordered row's custom actions (Spec.mv), from MOVE. */
+    static final int MOVE = 0x7e0f0201;
+
+    /** moves reads Spec.mv: {move, label} pairs. */
+    static String[][] moves(Spec s) {
+        if (s.mv == null || s.mv.isEmpty()) return new String[0][];
+        List<String[]> out = new ArrayList<>();
+        for (String l : s.mv.split("\n")) {
+            String[] f = l.split("\t", 2);
+            if (f.length == 2) out.add(f);
+        }
+        return out.toArray(new String[0][]);
+    }
+
+    /** action does the custom action labeled name of v (a reordered
+     * row's Move up), as TalkBack's actions menu does: false when v has none. */
+    static boolean action(View v, String name) {
+        AccessibilityNodeInfo info = v.createAccessibilityNodeInfo();
+        for (AccessibilityAction a : info.getActionList()) {
+            if (a.getLabel() != null && a.getLabel().toString().equals(name)) return v.performAccessibilityAction(a.getId(), null);
+        }
+        return false;
+    }
+
     /** apply gives v what TalkBack reads of s. Views are reused, so it
      * sets everything each time. */
     static void apply(TernScreen screen, View v, Spec s) {
@@ -311,6 +335,9 @@ final class A11y {
                 state.add(0, "collapsed");
                 info.setStateDescription(String.join(", ", state));
             }
+            // A row in reorder mode: its moves (Move up, …) as custom actions.
+            String[][] moves = moves(s);
+            for (int i = 0; i < moves.length; i++) info.addAction(new AccessibilityAction(MOVE + i, moves[i][1]));
             if ((ax & ADJUSTABLE) != 0) {
                 info.addAction(AccessibilityAction.ACTION_SCROLL_FORWARD);
                 info.addAction(AccessibilityAction.ACTION_SCROLL_BACKWARD);
@@ -346,6 +373,13 @@ final class A11y {
                         now = next;
                     }
                     afterAdjust(host);
+                    return true;
+                }
+                String[][] moves = moves(s);
+                if (action >= MOVE && action < MOVE + moves.length) {
+                    screen.host.send(s.n, "reorder", "{\"move\":\"" + moves[action - MOVE][0] + "\"}");
+                    // TalkBack stays on the row, in its new place.
+                    host.post(() -> host.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
                     return true;
                 }
                 if ((action == AccessibilityNodeInfo.ACTION_EXPAND && (ax & COLLAPSED) != 0)

@@ -118,6 +118,7 @@ public final class Icons {
         put(SWAP_VERT, "arrow.up.arrow.down", "arrow.up.and.down");
         put(ARROW_UP, "arrow.up");
         put(ARROW_DOWN, "arrow.down");
+        put(Reorder.HANDLE, "line.3.horizontal", "line.horizontal.3");
     }
 
     private static void put(String path, String... names) {

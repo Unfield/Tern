@@ -360,6 +360,7 @@ func nativeFlow(t *testing.T, n *nativeRun) {
 	photosFlow(t, n, more)
 	bigPhotoFlow(t, n, more)
 	submenuFlow(t, n, more)
+	reorderFlow(t, n, more)
 }
 
 // submenuFlow: a room's context menu in the sortable list has a Move
@@ -418,6 +419,124 @@ func submenuFlow(t *testing.T, n *nativeRun, more int) {
 	}
 	n.rec(n.bridge.Back(more))
 	n.settle()
+}
+
+// reorderFlow: Reorder in the sortable page's bar menu puts its lists in
+// the platform's reorder mode (SortableList's editing): each room is a
+// row with a grip and the screen reader's moves, read as one element,
+// without its context menu. The host's reorder events move rooms, by a
+// drag (the row whose place it takes) and by a screen reader's action;
+// taps in the rows do nothing. Done ends it, and the menus are back.
+func reorderFlow(t *testing.T, n *nativeRun, more int) {
+	a := n.bridge.App()
+	n.tapScrolling("Sortable list")
+	sc := n.top()
+	n.shows("Rooms with a menu")
+	bar := func(text string) int {
+		var find func(its []mobile.BarItem) int
+		find = func(its []mobile.BarItem) int {
+			for _, it := range its {
+				if it.Text == text && it.Node != 0 {
+					return it.Node
+				}
+				if k := find(it.Items); k != 0 {
+					return k
+				}
+			}
+			return 0
+		}
+		k := find(a.ScreenBar(sc))
+		if k == 0 {
+			t.Fatalf("no %s in the bar: %+v", text, a.ScreenBar(sc))
+		}
+		return k
+	}
+	// The rooms' rows: the views whose label is a room's name.
+	rows := func() map[string]mobile.View {
+		out := map[string]mobile.View{}
+		for _, v := range a.ScreenViews(sc) {
+			for _, name := range []string{"Ada Lovelace", "Grace Hopper", "Platform team", "Alan Turing"} {
+				if v.Reorder && strings.HasPrefix(v.Label, name) {
+					out[name] = v
+				}
+			}
+		}
+		return out
+	}
+	if len(rows()) != 0 {
+		t.Fatal("rows in reorder mode before Reorder")
+	}
+	n.event(bar("Reorder"), "click", "")
+	bar("Done")
+	r := rows()
+	if len(r) != 4 {
+		t.Fatalf("rooms in reorder mode: %+v", r)
+	}
+	if r["Ada Lovelace"].RowMoves != "down\tMove down\nbottom\tMove to bottom" || len(r["Grace Hopper"].ReorderMoves()) != 4 {
+		t.Errorf("moves %q, %q", r["Ada Lovelace"].RowMoves, r["Grace Hopper"].RowMoves)
+	}
+	for _, v := range a.ScreenViews(sc) {
+		if strings.Contains(v.Menu, "Mark as read") {
+			t.Fatalf("a room still has its menu in reorder mode: %+v", v)
+		}
+	}
+	// A tap in a row does nothing: a room's avatar or name.
+	if p, err := n.bridge.Event(r["Alan Turing"].Node, "click", ""); err != nil || p != "" && p != "[]" && p != "null" {
+		t.Errorf("a tap on a row in reorder mode: %q %v", p, err)
+	}
+	// A drag: Ada Lovelace onto Platform team's place.
+	n.event(r["Ada Lovelace"].Node, "reorder", fmt.Sprintf(`{"to":%d}`, r["Platform team"].Node))
+	if !strings.Contains(n.texts(), "Last move: Ada Lovelace (1) from 1 to 3") {
+		t.Fatalf("the drag moved nothing: %s", n.texts())
+	}
+	// Ada is in the middle now: all four moves.
+	if got := rows()["Ada Lovelace"].ReorderMoves(); len(got) != 4 {
+		t.Errorf("Ada's moves at 3: %+v", got)
+	}
+	// The screen reader's Move to top.
+	n.event(rows()["Alan Turing"].Node, "reorder", `{"move":"top"}`)
+	if !strings.Contains(n.texts(), "Last move: Alan Turing (4) from 4 to 1") {
+		t.Fatalf("Move to top moved nothing: %s", n.texts())
+	}
+	n.event(bar("Done"), "click", "")
+	bar("Reorder")
+	if len(rows()) != 0 {
+		t.Error("rows in reorder mode after Done")
+	}
+	menus := 0
+	for _, v := range a.ScreenViews(sc) {
+		if strings.Contains(v.Menu, "Mark as read") {
+			menus++
+		}
+	}
+	if menus == 0 {
+		t.Error("no room has its menu back after Done")
+	}
+	// Out of reorder mode a move from the host does nothing.
+	before := n.texts()
+	n.event(roomRow(a, sc, "Grace Hopper"), "reorder", `{"move":"top"}`)
+	if n.texts() != before {
+		t.Errorf("a move outside reorder mode: %s", n.texts())
+	}
+	n.rec(n.bridge.Back(more))
+	n.settle()
+}
+
+// roomRow returns the node of the sortable list's row of a room by its
+// name, whatever its mode: the <li> around the room's name.
+func roomRow(a *mobile.App, sc int, name string) int {
+	vs := a.ScreenViews(sc)
+	for k, v := range vs {
+		if v.Text != name {
+			continue
+		}
+		for p := a.Parent(k); p != ""; p = a.Parent(p) {
+			if pv := vs[p]; pv.Role == "listitem" {
+				return pv.Node
+			}
+		}
+	}
+	return 0
 }
 
 // bigPhotoFlow: a 2 MB landscape JPEG, from its URL and from a Blob's

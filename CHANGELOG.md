@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Avatar`: `decorative`, for an avatar inside something that already names the person: no alt text, and initials that screen readers and voice control don't read.
 - `tern-float` and `floatOut`: the motion of Tern's floating surfaces for your own, with `--tern-duration-exit`, `--tern-ease-out` and `--tern-ease-in`.
 - examples/ui: an app shell page (`/shell`) with the AppBar, a Sidebar under it and context menus on table rows and list items, with Playwright tests.
+- `SortableList` has an edit mode: `editing` (bindable) puts the list in the platform's reorder mode in Tern Native, as Mail's or a chat list's edit mode. Each row gets a grip at its trailing edge that drags it: the row lifts with a shadow, the other rows slide aside, with haptics on the lift, while crossing rows and on the drop, and the scroll view scrolls near its edges. `onreorder({ key, from, to })` is the same as for a drag on the web. VoiceOver and TalkBack read each row as one element with the actions Move up, Move down, Move to top and Move to bottom, translated (English and German built in). In a browser `editing` shows the handles of a list with `handle={false}`.
+- Tern Native: `data-native-reorder` on a list puts its element children in reorder mode, for a plain `<ul>` too; the list gets a `reorder` event with `{ from, to }`, and `data-native-reorder-labels` names the screen reader actions. While a list is in reorder mode its rows' taps, swipe actions, context menus and drags are off. See [Reordering](docs/native/gestures.md#reordering).
+- Host test steps `drag:Text=N`, `lift:Text=N`, `drop` and `action:Label=Name`, on iOS and Android: drag a row in reorder mode by its grip, hold it mid-drag for a screenshot, and do a screen reader's custom action.
+- The gallery's Sortable list page has Reorder and Sort rooms by name in its bar's menu, and Done while reordering; host test `16-reorder`.
 
 ### Changed
 
@@ -53,7 +57,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `NotificationInbox`: the list in the bell's popover overflowed it by its 2px of borders, so the popover showed a horizontal scrollbar.
 - tern.land: a component preview sized popovers like its own blocks (640px wide), so a popover such as `NotificationInbox`'s opened far off its trigger.
-
 
 ## [1.58.1] - 2026-12-23
 

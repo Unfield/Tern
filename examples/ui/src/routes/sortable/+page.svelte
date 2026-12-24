@@ -42,6 +42,16 @@
 	);
 	let lastChatMove = $state('none yet');
 
+	// Edit mode, as in a chat app's list: "Reorder" in the bar's menu turns
+	// it on and Done off. On a phone it is the platform's reorder mode: a
+	// grip on each row, and no taps or menus on the rows meanwhile.
+	let editing = $state(false);
+
+	function sortRooms() {
+		rooms = [...rooms].sort((a, b) => a.name.localeCompare(b.name));
+		lastChatMove = 'sorted by name';
+	}
+
 	// Without handles: the whole row drags; the keyboard still has a handle.
 	let spaces = $state(['Home', 'Work', 'Family', 'Projects', 'Archive'].map((name) => ({ id: name.toLowerCase(), name })));
 	let lastSpaceMove = $state('none yet');
@@ -97,7 +107,7 @@
 	<h2 id="favourites">Favourites</h2>
 	<p class="muted">Drag a row with the mouse, or focus its handle and press Space, the arrow keys and Space again. The rooms are links. Each move gives the room a new Matrix order between its neighbours.</p>
 	<div class="card">
-		<SortableList items={favourites} key="id" label="Favourites" itemLabel={(r) => r.name} onreorder={moveFavourite}>
+		<SortableList items={favourites} key="id" label="Favourites" itemLabel={(r) => r.name} onreorder={moveFavourite} bind:editing>
 			{#snippet row(room)}
 				<a class="room" href="#{room.id}">
 					<span class="name">{room.name}</span>
@@ -112,13 +122,25 @@
 
 <section aria-labelledby="rooms">
 	<h2 id="rooms">Rooms with a menu</h2>
-	<p class="muted">Right-click a room, or on a phone hold it, for its menu, whose Move submenu moves it. Hold and then move to drag it. The list scrolls by itself when a row is dragged near its edge.</p>
+	<p class="muted">Right-click a room, or on a phone hold it, for its menu, whose Move submenu moves it. Hold and then move to drag it. The list scrolls by itself when a row is dragged near its edge. In the app, Reorder in the bar's menu gives each row a grip that drags it, as a chat app's edit mode does, until Done.</p>
+	<!-- In the app these are the navigation bar's: a menu with Reorder, and Done while editing. -->
+	<div class="toolbar">
+		{#if editing}
+			<button type="button" data-native-bar onclick={() => (editing = false)}>Done</button>
+		{:else}
+			<div class="toolbar" data-native-bar="menu" data-native-icon="ellipsis.circle">
+				<button type="button" data-native-icon="arrow.up.arrow.down" onclick={() => (editing = true)}>Reorder</button>
+				<button type="button" data-native-icon="textformat.abc" onclick={sortRooms}>Sort rooms by name</button>
+			</div>
+		{/if}
+	</div>
 	<div class="card scroll" data-testid="rooms-scroll">
 		<SortableList
 			items={rooms}
 			key={(r) => r.id}
 			label="Rooms"
 			itemLabel={(r) => r.name}
+			bind:editing
 			onreorder={({ key, from, to }) => {
 				rooms = reorder(rooms, from, to);
 				lastChatMove = `${rooms[to]?.name} (${key}) from ${from + 1} to ${to + 1}`;
@@ -132,7 +154,7 @@
 						{#if room.muted}<Badge tone="neutral">Muted</Badge>{/if}
 						{#if room.starred}<Badge tone="neutral">Starred</Badge>{/if}
 						{#if room.pinned}<Badge tone="neutral">Pinned</Badge>{/if}
-						{#if room.unread}<Badge tone="accent">{room.unread}<span class="tern-sr-only"> unread</span></Badge>{/if}
+						{#if room.unread}<Badge tone="accent">{room.unread}<span class="tern-sr-only">{' unread'}</span></Badge>{/if}
 					</div>
 				</ContextMenu>
 			{/snippet}
@@ -152,6 +174,7 @@
 			itemLabel={(s) => s.name}
 			handle={false}
 			gap="0.5rem"
+			bind:editing
 			onreorder={({ key, from, to }) => {
 				spaces = reorder(spaces, from, to);
 				lastSpaceMove = `${key} from ${from + 1} to ${to + 1}`;
@@ -164,6 +187,14 @@
 </section>
 
 <style>
+	.toolbar {
+		display: flex;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+	.toolbar .toolbar {
+		margin-bottom: 0;
+	}
 	.space {
 		display: block;
 		box-sizing: border-box;

@@ -141,6 +141,12 @@ type View struct {
 	Press   bool   `json:"lp,omitempty"`
 	Refresh int    `json:"rf,omitempty"`
 	Pan     bool   `json:"pan,omitempty"`
+	// Reorder mode (reorder.go): Reorder is a row of a list in reorder
+	// mode, which the host gives a grip that drags it, and RowMoves the
+	// screen reader's actions it can take, "move label" lines (move is
+	// up, down, top or bottom).
+	Reorder  bool   `json:"rr,omitempty"`
+	RowMoves string `json:"mv,omitempty"`
 	// The pointer (hover.go), where a mouse points: Cursor is the
 	// cursor over the element (pointer: a link's, or CSS cursor:
 	// pointer; "" the arrow), Tip its title attribute, a tooltip, and
@@ -842,6 +848,9 @@ func (vs *views) frameView(f *layout.Frame) View {
 		v.Refresh = vs.a.refreshOf[id]
 	}
 	vs.access(&v, f)
+	if len(vs.a.reorders) > 0 {
+		vs.reorderView(&v, n)
+	}
 	return v
 }
 

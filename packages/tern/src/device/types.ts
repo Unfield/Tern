@@ -26,6 +26,13 @@ declare module 'svelte/elements' {
 		 * it settles. Browsers never fire it.
 		 */
 		onrefresh?: ((event: Event & { currentTarget: EventTarget & T; waitUntil(promise: PromiseLike<unknown>): void }) => unknown) | null;
+		/**
+		 * A row moved in reorder mode (Tern Native, data-native-reorder):
+		 * detail.from is the row's index among the list's element children
+		 * and detail.to its index in the reordered list. The list doesn't
+		 * move the row: move it in the app's array. Browsers never fire it.
+		 */
+		onreorder?: ((event: CustomEvent<{ from: number; to: number }> & { currentTarget: EventTarget & T }) => unknown) | null;
 	}
 }
 

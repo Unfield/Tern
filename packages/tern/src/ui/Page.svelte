@@ -100,13 +100,19 @@
 		gap: 0.5rem;
 	}
 	/* On phones the actions take the row under the title and share it in
-	   equal columns, so each is a full-size target instead of a small button
-	   off to one side. Many actions wrap onto more rows. */
+	   equal widths, so each is a full-size target instead of a small button
+	   off to one side. A label is never squeezed onto two lines, which would
+	   make its button taller than the others: one too long for a share gets
+	   a row of its own, and all stay one height. */
 	@media (max-width: 40rem) {
 		.actions {
 			flex: 1 1 100%;
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+			align-items: stretch;
+		}
+		.actions > :global(*) {
+			flex: 1 1 8rem;
+			min-width: max-content;
+			max-width: 100%;
 		}
 		.actions > :global(*) > :global(.trigger) {
 			width: 100%;

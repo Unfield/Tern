@@ -106,3 +106,18 @@ test('a small menu button matches a small button beside it', async ({ page }) =>
 	expect(more!.height).toBe(visit!.height);
 	expect(more!.y).toBe(visit!.y);
 });
+
+test('on a phone a long action label does not wrap and make its button taller', async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 });
+	await page.goto('/pages');
+	const actions = page.locator('.tern-page > .head > .actions');
+	// A label just too long for an equal share of the row beside Visit.
+	await actions.getByRole('button', { name: 'Visit' }).evaluate((v) => {
+		const c = v.cloneNode(true) as HTMLElement;
+		c.textContent = 'Rechnung hinzufügen';
+		v.after(c);
+	});
+	const boxes = await Promise.all(['Visit', 'Rechnung hinzufügen', 'More actions'].map((name) => actions.getByRole('button', { name }).boundingBox()));
+	for (const b of boxes) expect(Math.round(b!.height)).toBe(Math.round(boxes[0]!.height));
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-24
+
 ### Added
 
 - `Empty` takes `illustration` for a wide drawing above the title, such as an inline SVG: shown at its own width up to the box, without the icon's round tinted badge, hidden from screen readers. It wins over `icon`.
@@ -1606,7 +1608,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.59.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.60.0...HEAD
+[1.60.0]: https://github.com/Unfield/Tern/releases/tag/v1.60.0
 [1.59.0]: https://github.com/Unfield/Tern/compare/v1.58.2...v1.59.0
 [1.58.2]: https://github.com/Unfield/Tern/compare/v1.58.1...v1.58.2
 [1.58.1]: https://github.com/Unfield/Tern/compare/v1.58.0...v1.58.1

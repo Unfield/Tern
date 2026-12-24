@@ -5,7 +5,13 @@
     "entry": "src/native.js",
     "version": "1.1.0",
     "build": "2",
-    "icon": "assets/icon.png",
+    "icon": {
+      "image": "assets/icon.png",
+      "dark": "assets/icon-dark.png",
+      "tinted": "assets/icon-tinted.png",
+      "monochrome": "assets/icon-monochrome.png",
+      "small": "assets/icon-small.png"
+    },
     "splash": { "background": "#3a4ce0", "image": "assets/splash.png", "imageWidth": 160 },
     "modules": ["nativetodo/native/battery"],
     "push": true,

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: `mobile.icon` takes four optional images. `dark` and `tinted` are the icon of iOS 18's dark and tinted home screens (1024-pixel `luminosity` appearances in the `AppIcon` set; transparency kept, the tinted one made grayscale). `monochrome` is Android 13's themed icon, the adaptive icon's `<monochrome>` layer, placed in the same 72 dp as the icon. `small` is the icon at iOS's 20 and 29 points and Android's legacy mdpi and hdpi icons. `tern.json` checks each file exists, is a PNG or JPEG and is square, and `tern native doctor` checks the generated files. Without them the build writes the same files as before.
+
 ## [1.60.1] - 2026-12-24
 
 ### Fixed

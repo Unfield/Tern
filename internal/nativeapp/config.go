@@ -375,7 +375,8 @@ func (c Config) ServiceExtensionID() string { return c.BundleID + ".Notification
 // service extension (mobile.push).
 func (c Config) HasServiceExtension() bool { return c.Push.Enabled && c.Push.ServiceExtension }
 
-// Icon is mobile.icon: a path, or {"image", "background"}.
+// Icon is mobile.icon: a path, or {"image", "background", "dark",
+// "tinted", "monochrome", "small"}.
 type Icon struct {
 	// Image is the icon's file, relative to the app.
 	Image string `json:"image"`
@@ -383,6 +384,37 @@ type Icon struct {
 	// transparency) and Android's adaptive icon's background layer.
 	// Default: white.
 	Background string `json:"background"`
+	// Dark is the icon of iOS 18's dark home screen: kept transparent,
+	// as the system draws its own dark background behind it.
+	Dark string `json:"dark"`
+	// Tinted is the icon of iOS 18's tinted home screen, made grayscale:
+	// the system tints it.
+	Tinted string `json:"tinted"`
+	// Monochrome is Android 13's themed icon: only its alpha counts, in
+	// the adaptive icon's 72 dp like Image.
+	Monochrome string `json:"monochrome"`
+	// Small is the icon at small sizes, with less detail: iOS's 20 and
+	// 29 points (notifications, Settings) and Android's legacy mdpi and
+	// hdpi icons.
+	Small string `json:"small"`
+}
+
+// iconVariant is one of mobile.icon's optional images: its key, file, and
+// the fewest pixels on a side it needs.
+type iconVariant struct {
+	key, file string
+	min       int
+}
+
+// variants are the icon's optional images that are set.
+func (i Icon) variants() []iconVariant {
+	var out []iconVariant
+	for _, v := range []iconVariant{{"dark", i.Dark, 1024}, {"tinted", i.Tinted, 1024}, {"monochrome", i.Monochrome, monochromeMin}, {"small", i.Small, smallMin}} {
+		if v.file != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // UnmarshalJSON reads a path or an object.
@@ -651,8 +683,16 @@ func (c *Config) check(dir string) error {
 		return fmt.Errorf("tern.json: mobile.android.exactAlarms %q: use schedule, use or none", c.Android.ExactAlarms)
 	}
 	if c.Icon.Image != "" {
-		if err := checkImage(filepath.Join(dir, c.Icon.Image), true); err != nil {
+		if err := checkImage(filepath.Join(dir, c.Icon.Image), 1024); err != nil {
 			return fmt.Errorf("tern.json: mobile.icon %q: %w", c.Icon.Image, err)
+		}
+	}
+	for _, v := range c.Icon.variants() {
+		if c.Icon.Image == "" {
+			return fmt.Errorf("tern.json: mobile.icon.%s needs mobile.icon.image", v.key)
+		}
+		if err := checkImage(filepath.Join(dir, v.file), v.min); err != nil {
+			return fmt.Errorf("tern.json: mobile.icon.%s %q: %w", v.key, v.file, err)
 		}
 	}
 	if c.Icon.Background != "" && !colorRe.MatchString(c.Icon.Background) {
@@ -667,7 +707,7 @@ func (c *Config) check(dir string) error {
 		return fmt.Errorf("tern.json: mobile.splash.imageWidth %v: use points between 1 and 1000", c.Splash.ImageWidth)
 	}
 	if c.Splash.Image != "" {
-		if err := checkImage(filepath.Join(dir, c.Splash.Image), false); err != nil {
+		if err := checkImage(filepath.Join(dir, c.Splash.Image), 0); err != nil {
 			return fmt.Errorf("tern.json: mobile.splash.image %q: %w", c.Splash.Image, err)
 		}
 	}

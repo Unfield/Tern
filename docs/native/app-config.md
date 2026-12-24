@@ -77,7 +77,7 @@ A key the section doesn't know is an error that names it, so a typo doesn't go u
 | `server` | The app's server, an `http` or `https` URL. Pages load their data and post their forms there, and `fetch` resolves relative URLs against it. Optional when every page renders on the device. See [The app's server](#the-apps-server). |
 | `version` | The version users see: `CFBundleShortVersionString` on iOS, `versionName` on Android. One to three numbers with dots, such as `1.2.0`. Default: `1.0`. |
 | `build` | The build number: `CFBundleVersion`, and Android's `versionCode` unless `android.versionCode` is set. One to three numbers with dots. A dotted build number needs `android.versionCode`, since `versionCode` is one integer. Default: `1`. `tern native build -build-number` replaces it for one build. |
-| `icon` | The app icon: a path, or `{ "image", "background" }`. See [Icon](#icon). |
+| `icon` | The app icon: a path, or `{ "image", "background", "dark", "tinted", "monochrome", "small" }`. See [Icon](#icon). |
 | `splash` | The launch screen: `background`, `darkBackground`, `image` and `imageWidth`. See [Launch screen](#launch-screen). |
 | `orientation` | `portrait` (the default), `landscape` or `all`. |
 | `dir` | The app's direction: `ltr` (the default), `rtl`, or `auto`, right to left when the phone's first language is written right to left (Arabic, Hebrew, Persian, Urdu and others). Every screen's `<html>` gets `dir="rtl"`, and the host mirrors its bars. See [Right to left](styling.md#right-to-left). |
@@ -165,7 +165,41 @@ The icon is one square PNG or JPEG of at least 1024×1024 pixels. The build scal
 { "mobile": { "icon": { "image": "assets/icon.png", "background": "#3a4ce0" } } }
 ```
 
-Without an icon the app gets the platform's default; `tern native doctor` reports that as an error for the App Store and a warning for Google Play.
+### Dark, tinted, themed and small icons
+
+Four optional images change the icon where the system asks for something else. Each is a square PNG or JPEG, relative to the app's directory, and each needs `icon.image`. Without them the build writes the same files as before.
+
+| Key | Used for | Size |
+| --- | --- | --- |
+| `dark` | iOS 18 and newer, home screen set to Dark. Transparent parts stay transparent: the system draws its dark background behind the icon. | At least 1024×1024 |
+| `tinted` | iOS 18 and newer, home screen set to Tinted. The build makes it grayscale, keeping transparency, and the system tints it. | At least 1024×1024 |
+| `monochrome` | Android 13 and newer with themed icons on: the adaptive icon's `<monochrome>` layer. Only its alpha counts; the system colors it. It is placed like the icon, in the 72 dp the mask shows of 108 dp, so leave a margin in the image for a smaller glyph. | At least 288×288 |
+| `small` | The smallest sizes, where detail is lost: iOS's 20 and 29 points at 2x and 3x (notifications and Settings), and Android's legacy launcher icon at mdpi and hdpi (48 and 72 pixels). | At least 87×87 |
+
+```json
+{
+  "mobile": {
+    "icon": {
+      "image": "assets/icon.png",
+      "background": "#3a4ce0",
+      "dark": "assets/icon-dark.png",
+      "tinted": "assets/icon-tinted.png",
+      "monochrome": "assets/icon-monochrome.png",
+      "small": "assets/icon-small.png"
+    }
+  }
+}
+```
+
+On iOS, `dark` and `tinted` are 1024-pixel entries of the `AppIcon` set with a `luminosity` appearance, as Xcode writes them (`icon-dark-1024.png`, `icon-tinted-1024.png`); iOS scales them to every size. Without them, iOS 18 makes its own dark and tinted versions of `icon.image`. `small` replaces the default appearance only; at 40 points (Spotlight) and up iOS uses `icon.image`, and in dark and tinted mode iOS scales `dark` and `tinted`.
+
+On Android, the system launcher shows the adaptive icon on every version Tern supports (Android 11 and newer), so `small` reaches only launchers that use the legacy icon. Without `monochrome`, Android 13 shows the app's normal icon when themed icons are on.
+
+[`examples/native-todo`](../../examples/native-todo) sets all four.
+
+### Checks
+
+Without an icon the app gets the platform's default; `tern native doctor` reports that as an error for the App Store and a warning for Google Play. `tern.json` is checked when it is read: every icon image must exist, be a PNG or JPEG, be square and be at least its size above. The doctor also checks the generated files: every iOS size, the dark and tinted icons, and Android's legacy and themed icons at every density.
 
 ## Launch screen
 

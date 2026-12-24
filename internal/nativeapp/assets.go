@@ -26,8 +26,8 @@ import (
 // build's own.
 
 // checkImage reports whether path is a PNG or JPEG the build can use: for
-// an icon, square and at least 1024×1024 pixels.
-func checkImage(path string, icon bool) error {
+// an icon (minIcon > 0), square and at least minIcon pixels on a side.
+func checkImage(path string, minIcon int) error {
 	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -43,12 +43,16 @@ func checkImage(path string, icon bool) error {
 	if format != "png" && format != "jpeg" {
 		return fmt.Errorf("a %s image: use a PNG or JPEG", format)
 	}
-	if icon {
+	if minIcon > 0 {
 		if cfg.Width != cfg.Height {
 			return fmt.Errorf("%d×%d pixels: an icon must be square", cfg.Width, cfg.Height)
 		}
-		if cfg.Width < 1024 {
-			return fmt.Errorf("%d×%d pixels: an icon must be at least 1024×1024 (the App Store's size)", cfg.Width, cfg.Height)
+		if cfg.Width < minIcon {
+			why := ""
+			if minIcon == 1024 {
+				why = " (the App Store's size)"
+			}
+			return fmt.Errorf("%d×%d pixels: an icon must be at least %d×%d%s", cfg.Width, cfg.Height, minIcon, minIcon, why)
 		}
 	}
 	return nil
@@ -156,6 +160,29 @@ var iosIcons = []struct {
 	{"ios-marketing", 1024, 1},
 }
 
+// smallPt is the size, in points, below which iOS uses mobile.icon.small:
+// 20 (notifications) and 29 (Settings), but not 40 (Spotlight) or 60
+// (the home screen). Their pixel sizes (40, 58, 60, 87) are none of the
+// larger icons', so the files keep their names.
+const smallPt = 40
+
+// smallMin and monochromeMin are the fewest pixels on a side
+// mobile.icon.small and mobile.icon.monochrome need: the largest icon
+// each becomes (iOS's 29 points at 3x; Android's 72 dp at xxxhdpi).
+const (
+	smallMin      = 87
+	monochromeMin = 288
+)
+
+// grayscale turns img's colors to their luminance, keeping alpha.
+func grayscale(img *image.NRGBA) {
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		r, g, b := float64(img.Pix[i]), float64(img.Pix[i+1]), float64(img.Pix[i+2])
+		y := uint8(math.Round(0.299*r + 0.587*g + 0.114*b))
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2] = y, y, y
+	}
+}
+
 // macIcons are the Mac's icon sizes (Mac Catalyst): points, at 1x and 2x.
 var macIcons = []float64{16, 32, 128, 256, 512}
 
@@ -208,17 +235,51 @@ func (p *Project) iosAssets(dir string) (icon, launch bool, err error) {
 		if err != nil {
 			return false, false, fmt.Errorf("mobile.icon: %w", err)
 		}
+		small := src
+		if c.Icon.Small != "" {
+			if small, err = loadImage(filepath.Join(p.AppDir, c.Icon.Small)); err != nil {
+				return false, false, fmt.Errorf("mobile.icon.small: %w", err)
+			}
+		}
 		bg := parseColor(c.Icon.Background, white)
 		bg.A = 255
-		var images []map[string]string
+		var images []map[string]any
 		for _, s := range iosIcons {
 			px := int(math.Round(s.pt * float64(s.scale)))
 			name := fmt.Sprintf("icon-%d.png", px)
-			if err := writePNG(filepath.Join(cat, "AppIcon.appiconset", name), scaled(src, px, px, px, px, bg)); err != nil {
+			img := src
+			if s.pt < smallPt {
+				img = small
+			}
+			if err := writePNG(filepath.Join(cat, "AppIcon.appiconset", name), scaled(img, px, px, px, px, bg)); err != nil {
 				return false, false, err
 			}
 			pt := strconv.FormatFloat(s.pt, 'f', -1, 64)
-			images = append(images, map[string]string{"idiom": s.idiom, "size": pt + "x" + pt, "scale": fmt.Sprintf("%dx", s.scale), "filename": name})
+			images = append(images, map[string]any{"idiom": s.idiom, "size": pt + "x" + pt, "scale": fmt.Sprintf("%dx", s.scale), "filename": name})
+		}
+		// iOS 18's dark and tinted icons: one 1024-pixel image each, as
+		// Xcode writes them, which iOS scales to every size. Both keep
+		// their transparency: the system draws the background.
+		for _, v := range []struct{ appearance, file string }{{"dark", c.Icon.Dark}, {"tinted", c.Icon.Tinted}} {
+			if v.file == "" {
+				continue
+			}
+			img, err := loadImage(filepath.Join(p.AppDir, v.file))
+			if err != nil {
+				return false, false, fmt.Errorf("mobile.icon.%s: %w", v.appearance, err)
+			}
+			out := scaled(img, 1024, 1024, 1024, 1024, color.NRGBA{})
+			if v.appearance == "tinted" {
+				grayscale(out)
+			}
+			name := "icon-" + v.appearance + "-1024.png"
+			if err := writePNG(filepath.Join(cat, "AppIcon.appiconset", name), out); err != nil {
+				return false, false, err
+			}
+			images = append(images, map[string]any{
+				"appearances": []map[string]string{{"appearance": "luminosity", "value": v.appearance}},
+				"filename":    name, "idiom": "universal", "platform": "ios", "size": "1024x1024",
+			})
 		}
 		if p.Mac {
 			for _, pt := range macIcons {
@@ -229,7 +290,7 @@ func (p *Project) iosAssets(dir string) (icon, launch bool, err error) {
 						return false, false, err
 					}
 					sz := strconv.Itoa(int(pt))
-					images = append(images, map[string]string{"idiom": "mac", "size": sz + "x" + sz, "scale": fmt.Sprintf("%dx", scale), "filename": name})
+					images = append(images, map[string]any{"idiom": "mac", "size": sz + "x" + sz, "scale": fmt.Sprintf("%dx", scale), "filename": name})
 				}
 			}
 		}
@@ -316,9 +377,26 @@ func (p *Project) androidRes(dir string) error {
 			iconBG = corner(src)
 			files["values/colors.xml"] = strings.Replace(colors, hex(white), hex(iconBG), 1)
 		}
+		// mobile.icon.small is the legacy icon at mdpi and hdpi (48 and 72
+		// pixels); mobile.icon.monochrome is Android 13's themed icon.
+		small, mono := src, image.Image(nil)
+		if c.Icon.Small != "" {
+			if small, err = loadImage(filepath.Join(p.AppDir, c.Icon.Small)); err != nil {
+				return fmt.Errorf("mobile.icon.small: %w", err)
+			}
+		}
+		if c.Icon.Monochrome != "" {
+			if mono, err = loadImage(filepath.Join(p.AppDir, c.Icon.Monochrome)); err != nil {
+				return fmt.Errorf("mobile.icon.monochrome: %w", err)
+			}
+		}
 		for _, d := range androidDensities {
 			px := int(math.Round(48 * d.scale))
-			if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher.png"), scaled(src, px, px, px, px, iconBG)); err != nil {
+			legacy := src
+			if d.scale < 2 {
+				legacy = small
+			}
+			if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher.png"), scaled(legacy, px, px, px, px, iconBG)); err != nil {
 				return err
 			}
 			// The adaptive icon's layers are 108 dp, of which the mask
@@ -328,11 +406,20 @@ func (p *Project) androidRes(dir string) error {
 			if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher_foreground.png"), scaled(src, inner, inner, canvas, canvas, color.NRGBA{})); err != nil {
 				return err
 			}
+			if mono != nil {
+				if err := writePNG(filepath.Join(res, "mipmap-"+d.name, "ic_launcher_monochrome.png"), scaled(mono, inner, inner, canvas, canvas, color.NRGBA{})); err != nil {
+					return err
+				}
+			}
+		}
+		monochrome := ""
+		if mono != nil {
+			monochrome = "    <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />\n"
 		}
 		files["mipmap-anydpi-v26/ic_launcher.xml"] = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by tern native. DO NOT EDIT. -->\n" +
 			"<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
 			"    <background android:drawable=\"@color/tern_icon_background\" />\n" +
-			"    <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n</adaptive-icon>\n"
+			"    <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n" + monochrome + "</adaptive-icon>\n"
 	}
 	// The launch theme. Before Android 12 the window's background is the
 	// splash: the color with the image in its middle. From 12 on the

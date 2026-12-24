@@ -36,7 +36,7 @@ Each finding is printed as `level platform rule: message`, errors first:
 |---|---|---|
 | `bundle-id` | error | No `mobile.bundleId`, or a `com.example.` bundle identifier or application ID. |
 | `icon` | error (iOS), warning (Android) | No `mobile.icon`. |
-| `icon` | error | A generated icon that isn't its size in pixels; an iOS icon that isn't opaque. |
+| `icon` | error | A generated icon that isn't its size in pixels, among them the dark and tinted iOS icons and Android's themed icon when `mobile.icon` has them; an iOS icon that isn't opaque (the dark and tinted ones may be transparent). |
 | `permissions` | error | The app's source uses an API (`navigator.geolocation`, `<input capture>` or `getUserMedia`, `Notification`, `pushManager.subscribe`, `notifications.schedule`) whose permission `mobile.permissions` turns off; an iOS permission without a reason; an empty `NS…UsageDescription` in `mobile.ios.info`. |
 | `permissions` | warning | `location` or `camera` turned off while Tern's iOS host links the API (App Store Connect may answer with ITMS-90683). |
 | `permissions` | info | A permission with the default reason, which App Review may find too vague. |

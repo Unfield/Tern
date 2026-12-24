@@ -20,7 +20,7 @@ Every key of [App config](app-config.md) is stable, with its defaults and checks
 | Keys | Decision |
 |---|---|
 | `name`, `bundleId`, `entry`, `props`, `server`, `version`, `build` | Keep. |
-| `icon` (a path, or `image` and `background`), `splash` (`background`, `darkBackground`, `image`, `imageWidth`), `orientation`, `dir` | Keep. |
+| `icon` (a path, or `image`, `background`, `dark`, `tinted`, `monochrome` and `small`), `splash` (`background`, `darkBackground`, `image`, `imageWidth`), `orientation`, `dir` | Keep. |
 | `appearance` (`system`, `dark`, `light`), `tint`, `navbar` (`visible`, `inline`, `hidden`, `transparent`), `locales` | Keep. |
 | `tabs` (`path`, `title`, `icon`), `offlineBanner`, `crashReports` | Keep. |
 | `permissions` with the built-in `location`, `camera` and `notifications`, and modules' names | Keep. |

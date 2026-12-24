@@ -181,6 +181,15 @@ func (p *Project) iosChecks(grants []grant, env doctorEnv) []Finding {
 				add(LevelError, "icon", "%s %gpt@%dx: %v", s.idiom, s.pt, s.scale, err)
 			}
 		}
+		// iOS 18's dark and tinted icons may be transparent.
+		for _, v := range []struct{ appearance, file string }{{"dark", c.Icon.Dark}, {"tinted", c.Icon.Tinted}} {
+			if v.file == "" {
+				continue
+			}
+			if err := checkIconFile(filepath.Join(set, "icon-"+v.appearance+"-1024.png"), 1024, false); err != nil {
+				add(LevelError, "icon", "%s icon (mobile.icon.%s): %v", v.appearance, v.appearance, err)
+			}
+		}
 	}
 	// Usage descriptions: every permission the app declares needs its
 	// reason, and Apple asks for reasons that say what the app does.
@@ -300,6 +309,11 @@ func (p *Project) androidChecks(env doctorEnv) []Finding {
 			px := int(48 * d.scale)
 			if err := checkIconFile(filepath.Join(p.Dir, "res", "mipmap-"+d.name, "ic_launcher.png"), px, false); err != nil {
 				add(LevelError, "icon", "mipmap-%s: %v", d.name, err)
+			}
+			if c.Icon.Monochrome != "" {
+				if err := checkIconFile(filepath.Join(p.Dir, "res", "mipmap-"+d.name, "ic_launcher_monochrome.png"), int(108*d.scale), false); err != nil {
+					add(LevelError, "icon", "mipmap-%s themed icon (mobile.icon.monochrome): %v", d.name, err)
+				}
 			}
 		}
 	}

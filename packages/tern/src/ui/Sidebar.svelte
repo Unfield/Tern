@@ -120,13 +120,22 @@
 
 <div class="tern-sidebar-layout {klass}" class:collapsed class:below={belowAppBar}>
 	<aside class="sidebar">
-		<div class="top">
-			{#if header && !collapsed && !belowAppBar}<div class="header">{@render header()}</div>{/if}
+		{#snippet collapseButton()}
 			<button type="button" class="collapse" aria-label={tb(collapsed ? 'tern.ui.sidebar.expand' : 'tern.ui.sidebar.collapse')} aria-pressed={collapsed} onclick={() => (collapsed = !collapsed)}>
 				<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M6 2.5v11" /></svg>
 			</button>
-		</div>
-		{@render nav(collapsed)}
+		{/snippet}
+		{#if belowAppBar}
+			{@render nav(collapsed)}
+			<!-- Under an AppBar there is no header row: the button sits at the bottom, above the footer. -->
+			<div class="bottom">{@render collapseButton()}</div>
+		{:else}
+			<div class="top">
+				{#if header && !collapsed}<div class="header">{@render header()}</div>{/if}
+				{@render collapseButton()}
+			</div>
+			{@render nav(collapsed)}
+		{/if}
 		{#if (footer && !collapsed) || user}
 			<div class="footer">
 				{#if footer && !collapsed}{@render footer()}{/if}
@@ -364,10 +373,12 @@
 		height: calc(100vh - var(--tern-appbar-height, 56px));
 		height: calc(100dvh - var(--tern-appbar-height, 56px));
 	}
-	.below .top {
+	.bottom {
+		display: flex;
 		justify-content: flex-end;
+		margin-top: auto;
 	}
-	.below.collapsed .top {
+	.collapsed .bottom {
 		justify-content: center;
 	}
 	@media (max-width: 48rem) {

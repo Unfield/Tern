@@ -135,6 +135,11 @@
 </Sidebar>
 
 <style>
+	.name a,
+	.recent a {
+		color: var(--tern-accent);
+		text-underline-offset: 2px;
+	}
 	.usage {
 		margin: 0;
 		font-size: 0.8125rem;

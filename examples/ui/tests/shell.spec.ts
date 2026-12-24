@@ -42,6 +42,13 @@ test('the bar is 56px, sticky, on whole pixels, and the sidebar starts under it'
 	await expect.poll(async () => (await bar(page).boundingBox())!.y).toBe(0);
 	// No header of the Sidebar's own under the bar.
 	await expect(page.locator('aside .header')).toHaveCount(0);
+	// The collapse button sits at the bottom, above the footer, not in a row of its own above the nav.
+	const collapse = (await page.getByRole('button', { name: 'Collapse sidebar' }).boundingBox())!;
+	const nav = (await page.locator('aside.sidebar nav').boundingBox())!;
+	const footer = (await page.locator('aside.sidebar .footer').boundingBox())!;
+	expect(nav.y).toBeLessThan(aside.y + 20);
+	expect(collapse.y).toBeGreaterThan(nav.y + nav.height - 1);
+	expect(collapse.y + collapse.height).toBeLessThanOrEqual(footer.y + 1);
 	// Collapsing still works, and the footer is there.
 	await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 	await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-pressed', 'true');
@@ -193,6 +200,38 @@ test('a sign-out function: its item is disabled while it runs, and a failure lea
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 	await expect(page.getByTestId('last')).toHaveText('Signed out');
 	await expect(page.locator('form[action]')).toHaveCount(0);
+});
+
+test('a menu opened by the pointer shows no highlight on its focused first item; by the keyboard it does', async ({ page }) => {
+	await page.goto('/shell');
+	const account = bar(page).getByRole('button', { name: 'Account: Ada Lovelace' });
+	const first = page.getByRole('menu').getByRole('menuitemradio').first();
+	const bg = () => first.evaluate((el) => getComputedStyle(el).backgroundColor);
+	await account.click();
+	await expect(first).toBeFocused();
+	await page.mouse.move(0, 400);
+	expect(await bg()).toBe('rgba(0, 0, 0, 0)');
+	await page.keyboard.press('Escape');
+	await account.press('Enter');
+	await expect(first).toBeFocused();
+	const keyboard = await bg();
+	expect(keyboard).not.toBe('rgba(0, 0, 0, 0)');
+	// A neutral tone, not the accent of what is current.
+	const accentSoft = await page.evaluate(() => {
+		const d = document.createElement('div');
+		d.style.background = 'var(--tern-accent-soft)';
+		document.body.append(d);
+		const c = getComputedStyle(d).backgroundColor;
+		d.remove();
+		return c;
+	});
+	expect(keyboard).not.toBe(accentSoft);
+	// The Appearance row is as tall as the items.
+	const heights = await page.getByRole('menu').evaluate((m) =>
+		[...m.querySelectorAll(':scope > .item, :scope > [role=group] > .item, .row.labelled')].map((e) => Math.round(e.getBoundingClientRect().height))
+	);
+	expect(heights.length).toBeGreaterThan(4);
+	expect(new Set(heights).size).toBe(1);
 });
 
 test('on a phone the menu button opens the sidebar as a drawer, bound from outside', async ({ page }) => {

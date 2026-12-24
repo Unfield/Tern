@@ -352,14 +352,19 @@
 		outline: none;
 		user-select: none;
 	}
-	.item:focus,
+	/* A neutral tone under the pointer and on keyboard focus. A menu opened
+	   by the pointer focuses its first item without showing it, as native
+	   menus do; the accent stays for what is current or checked. */
+	.item:hover,
+	.item:focus-visible,
 	.item[aria-expanded='true'] {
-		background: var(--tern-accent-soft);
+		background: var(--tern-surface-2);
 	}
 	.item.danger {
 		color: var(--tern-danger);
 	}
-	.item.danger:focus {
+	.item.danger:hover,
+	.item.danger:focus-visible {
 		background: var(--tern-danger-soft);
 	}
 	.item[aria-disabled='true'] {
@@ -426,9 +431,11 @@
 	}
 	/* A row with an icon is a setting: its name at the start, the choices
 	   at the end, such as Appearance with light, dark and system. */
+	/* As tall as an item: its padding and one line. */
 	.row.labelled {
 		align-items: center;
 		flex-wrap: nowrap;
+		min-height: calc(0.8rem + 1lh);
 		padding-inline-start: 0.6rem;
 	}
 	.checkable .row.labelled {
@@ -459,7 +466,10 @@
 		box-shadow: inset 0 0 0 1px var(--tern-accent);
 		background: var(--tern-accent-soft);
 	}
-	.cell:focus {
+	.cell:hover {
+		background: var(--tern-surface-2);
+	}
+	.cell:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: -2px;
 	}

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Empty` takes `illustration` for a wide drawing above the title, such as an inline SVG: shown at its own width up to the box, without the icon's round tinted badge, hidden from screen readers. It wins over `icon`.
+
 ## [1.59.0] - 2026-12-24
 
 ### Added

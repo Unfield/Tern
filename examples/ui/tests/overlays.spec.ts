@@ -318,3 +318,23 @@ test('an alert dialog wraps buttons too wide for one line inside it', async ({ p
 		expect(b.x + b.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
 	}
 });
+
+test('an Empty with an illustration shows the drawing at its own width, without the badge', async ({ page }) => {
+	await page.goto('/overlays/extras');
+	const empty = page.locator('.tern-empty').filter({ hasText: 'No deploys yet' });
+	const drawing = empty.getByTestId('drawing');
+	await expect(drawing).toBeVisible();
+	await expect(empty.getByTestId('badge')).toHaveCount(0);
+	const box = (await drawing.boundingBox())!;
+	expect(Math.round(box.width)).toBe(200);
+	const wrap = empty.locator('.illustration');
+	await expect(wrap).toHaveAttribute('aria-hidden', 'true');
+	expect(await wrap.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+	const title = (await empty.getByRole('heading', { name: 'No deploys yet' }).boundingBox())!;
+	const gap = title.y - (box.y + box.height);
+	expect(gap).toBeGreaterThan(10);
+	expect(gap).toBeLessThan(14);
+	// Without one, the icon keeps its round badge.
+	const other = page.locator('.tern-empty').filter({ hasText: 'No members' }).locator('.icon');
+	expect(await other.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('50%');
+});

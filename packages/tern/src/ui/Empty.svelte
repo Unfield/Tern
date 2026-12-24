@@ -8,16 +8,19 @@
 		level?: 2 | 3 | 4;
 		/** An illustration or icon above the title. */
 		icon?: Snippet;
+		/** A wide drawing above the title, such as an inline SVG, in place of the icon's round badge: no background, as wide as it is, up to the box. Wins over icon. */
+		illustration?: Snippet;
 		/** What to do next, such as a Create button. */
 		actions?: Snippet;
 		class?: string;
 	};
-	let { title, description, level = 3, icon, actions, class: klass = '' }: Props = $props();
+	let { title, description, level = 3, icon, illustration, actions, class: klass = '' }: Props = $props();
 </script>
 
 <!-- What a list or page shows when it has nothing yet: what it is for and what to do. -->
 <div class="tern-empty {klass}">
-	{#if icon}<div class="icon" aria-hidden="true">{@render icon()}</div>{/if}
+	{#if illustration}<div class="illustration" aria-hidden="true">{@render illustration()}</div>
+	{:else if icon}<div class="icon" aria-hidden="true">{@render icon()}</div>{/if}
 	<svelte:element this={`h${level}`} class="title">{title}</svelte:element>
 	{#if description}<p>{description}</p>{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -42,6 +45,18 @@
 		color: var(--tern-accent);
 		background: var(--tern-accent-soft);
 		border-radius: 50%;
+	}
+	.illustration {
+		display: grid;
+		place-items: center;
+		max-width: 100%;
+		margin-bottom: 0.25rem;
+		line-height: 0;
+	}
+	.illustration > :global(svg),
+	.illustration > :global(img) {
+		max-width: 100%;
+		height: auto;
 	}
 	.title {
 		margin: 0;

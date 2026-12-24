@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MenuList from './MenuList.svelte';
 	import { float, floatOut, REOPEN, type Align, type Side } from './floating.js';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { claimMenu, type MenuClose, type MenuItem } from './menu.js';
 
 	type Props = {
@@ -88,6 +88,27 @@
 		if (focus === 'first') list[0]?.focus();
 		else if (focus === 'last') list[list.length - 1]?.focus();
 		return stop;
+	});
+
+	// New items while it is open (a live list): it stays open and keeps focus
+	// on the same item, by its label, where that item is still there.
+	let kept: string | undefined;
+	$effect.pre(() => {
+		void items;
+		const a = untrack(() => menu && document.activeElement instanceof HTMLElement && document.activeElement.closest('[role="menu"]') === menu ? document.activeElement : null);
+		kept = a?.dataset.label;
+	});
+	$effect(() => {
+		void items;
+		const label = kept;
+		kept = undefined;
+		if (label === undefined || !menu) return;
+		const active = document.activeElement as HTMLElement | null;
+		if (active?.dataset.label === label && active.closest('[role="menu"]') === menu) return;
+		const list = untrack(entries);
+		// Gone: the first item, so the keyboard still works in the menu.
+		const to = list.find((el) => el.dataset.label === label) ?? (menu.contains(active) ? null : list[0]);
+		to?.focus({ preventScroll: true });
 	});
 
 	// One menu open at a time: this one closes the one open before it.

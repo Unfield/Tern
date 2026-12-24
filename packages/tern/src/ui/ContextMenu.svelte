@@ -4,7 +4,7 @@
 	import NativeMenu from './NativeMenu.svelte';
 	import { LONG_PRESS, onPressTaken, type MenuItem } from './menu.js';
 	import { native } from '../device/index.js';
-	import { wantsBrowserMenu } from './contextmenu.js';
+	import { wantsBrowserMenu } from './contextmenu.svelte.js';
 
 	type Props = {
 		items: MenuItem[];

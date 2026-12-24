@@ -43,13 +43,25 @@
 		else document.documentElement.dataset.theme = v;
 	}
 
-	const projects = [
+	const projects = $state([
 		{ name: 'shop-web', branch: 'main', status: 'Ready' },
 		{ name: 'billing-api', branch: 'main', status: 'Building' },
 		{ name: 'invoice-worker', branch: 'release', status: 'Failed' }
-	];
+	]);
+	// /shell?live: a live list, as a deployments feed is. A row and a menu
+	// item arrive every half second; open menus stay open meanwhile.
+	let ticks = $state(0);
+	$effect(() => {
+		if (!new URLSearchParams(location.search).has('live')) return;
+		const t = setInterval(() => {
+			ticks++;
+			projects.push({ name: `job-${ticks}`, branch: 'main', status: 'Building' });
+		}, 500);
+		return () => clearInterval(t);
+	});
 	// The same items for the row's ⋯ button and its context menu.
 	const actionsFor = (name: string): MenuItem[] => [
+		...(ticks ? [{ label: `Latest: job-${ticks}`, href: `/shell#job-${ticks}` }] : []),
 		{ label: 'Open', icon: open, href: `/shell#${name}` },
 		{ label: 'Open in a new tab', href: `/shell#${name}`, target: '_blank' },
 		{ label: 'Rename', icon: pencil, onselect: () => (last = `Rename ${name}`) },
@@ -125,7 +137,8 @@
 			<Section title="Recent">
 				<ul class="recent">
 					{#each projects as p (p.name)}
-						<li tabindex="-1" {@attach contextMenu(actionsFor(p.name), { label: `Actions for ${p.name}` })}><a href="/shell#{p.name}">{p.name}</a> deployed from {p.branch}</li>
+						<!-- A function: the attachment reads the items as the menu opens and follows them. -->
+						<li tabindex="-1" {@attach contextMenu(() => actionsFor(p.name), { label: `Actions for ${p.name}` })}><a href="/shell#{p.name}">{p.name}</a> deployed from {p.branch}</li>
 					{/each}
 				</ul>
 				<p role="status" data-testid="last">{last}</p>

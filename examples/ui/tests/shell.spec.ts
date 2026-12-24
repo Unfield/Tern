@@ -290,3 +290,36 @@ test('a menu link opens in a new tab with target', async ({ page, context }) => 
 	expect(tab.url()).toContain('/shell#shop-web');
 	expect(await tab.evaluate(() => window.opener)).toBeNull();
 });
+
+// A live list: rows and menu items arrive while a menu is open (/shell?live
+// adds both every half second). The menu stays open, updates in place and
+// keeps focus on the same item.
+for (const [what, open] of [
+	['a context menu attached with an array', (page: Page) => page.locator('[data-testid=projects] tbody tr').first().getByRole('cell').nth(1).click({ button: 'right' })],
+	['a context menu attached with a function', (page: Page) => page.locator('.recent li').first().click({ button: 'right', position: { x: 200, y: 8 } })],
+	['the ⋯ Menu', (page: Page) => page.getByRole('button', { name: 'Actions for shop-web' }).press('Enter')]
+] as const) {
+	test(`in a live list, ${what} stays open and keeps focus as items and rows arrive`, async ({ page }) => {
+		await page.goto('/shell?live');
+		const rows = page.locator('[data-testid=projects] tbody tr');
+		await expect(rows).toHaveCount(4);
+		await open(page);
+		const menu = page.getByRole('menu', { name: 'Actions for shop-web' });
+		await expect(menu).toBeVisible();
+		const rename = menu.getByRole('menuitem', { name: 'Rename' });
+		await rename.focus();
+		const before = await rows.count();
+		const latest = await menu.getByRole('menuitem', { name: /^Latest/ }).textContent();
+		// New rows and a new first item arrive while it is open.
+		await expect.poll(() => rows.count()).toBeGreaterThan(before + 1);
+		await expect(menu.getByRole('menuitem', { name: /^Latest/ })).not.toHaveText(latest!);
+		await expect(menu).toBeVisible();
+		await expect(page.getByRole('menu')).toHaveCount(1);
+		await expect(rename).toBeFocused();
+		// The keyboard still works in it.
+		await page.keyboard.press('ArrowDown');
+		await expect(page.locator('[role=menu] [data-tern-menuitem]:focus')).toHaveText('Delete');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+	});
+}

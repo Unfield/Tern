@@ -32,7 +32,7 @@ export { default as Combobox } from './Combobox.svelte';
 export { default as Command } from './Command.svelte';
 export { default as ConsentScreen } from './ConsentScreen.svelte';
 export { default as ContextMenu } from './ContextMenu.svelte';
-export { contextMenu, wantsBrowserMenu, type ContextMenuOptions } from './contextmenu.js';
+export { contextMenu, wantsBrowserMenu, type ContextMenuItems, type ContextMenuOptions } from './contextmenu.svelte.js';
 export { default as DataTable } from './DataTable.svelte';
 export { default as DatePicker } from './DatePicker.svelte';
 export { default as DateRangePicker } from './DateRangePicker.svelte';

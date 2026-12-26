@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.62.0] - 2026-12-26
+
 ### Added
 
 - `Command`: items take `hint` (muted text after the label, searched too and shortened before the label is), `icon` (a snippet before the label) and `searchOnly` (left out until something is typed). `limit` shows at most that many matches, the best ones, and says how many more there are.
@@ -1630,7 +1632,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.61.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.62.0...HEAD
+[1.62.0]: https://github.com/Unfield/Tern/compare/v1.61.0...v1.62.0
 [1.61.0]: https://github.com/Unfield/Tern/compare/v1.60.1...v1.61.0
 [1.60.1]: https://github.com/Unfield/Tern/compare/v1.60.0...v1.60.1
 [1.60.0]: https://github.com/Unfield/Tern/compare/v1.59.0...v1.60.0

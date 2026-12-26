@@ -676,6 +676,12 @@ test('a quick exchange shows one time, under its last message; each message keep
 	for (const text of exchange.slice(0, -1)) await expect(rowOf(page, text).locator('.meta')).toHaveCount(0);
 	const last = rowOf(page, exchange.at(-1)!);
 	await expect(last.locator('.meta time')).toHaveText(/^\d{1,2}:\d{2}/);
+	// The same just after midnight: the exchange isn't split over two days.
+	const midnight = new Date();
+	midnight.setHours(0, 4, 0, 0);
+	await page.clock.install({ time: midnight });
+	await page.reload();
+	for (const text of exchange.slice(0, -1)) await expect(rowOf(page, text).locator('.meta')).toHaveCount(0);
 	// Screen readers hear the author and time of each message, shown or not.
 	await expect(rowOf(page, 'Agreed, that was the slow part.').locator('.bubble')).toContainText(/Grace Hopper, \d{1,2}:\d{2}.*:/);
 	await expect(rowOf(page, 'I’ll keep an eye on the error rate.').locator('.bubble')).toContainText(/You, \d{1,2}:\d{2}.*:/);

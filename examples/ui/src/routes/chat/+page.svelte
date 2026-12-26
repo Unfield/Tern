@@ -33,7 +33,12 @@
 
 	// A long conversation: the thread loads it a page at a time as you
 	// scroll up, and loads the messages around one it jumps to.
-	const ago = (min: number) => Date.now() - min * 60_000;
+	// Just after midnight, the conversation ended the evening before, so that
+	// its last messages are always of one day.
+	const now = Date.now();
+	const day = new Date(now).setHours(0, 0, 0, 0);
+	const end = now - day < 30 * 60_000 ? day - 1 : now;
+	const ago = (min: number) => end - min * 60_000;
 	const lines = [
 		'Morning! The canary looks healthy.',
 		'p99 is down to 41 ms after the cache change. The flame graph shows the time going into JSON encoding now, which we can look at next week.',

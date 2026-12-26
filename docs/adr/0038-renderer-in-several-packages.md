@@ -21,6 +21,7 @@ The code hangs together through one type, the realm, whose fields are the module
 - **The packages live in `.tern/native/go`.** Go imports from directories that start with a dot, but leaves them out of `./...`, so `go vet` and `go test` don't work through generated code. Projects already ignore `.tern`.
 - **A build tag adds the renderer:** `tern_native`, which `tern build` sets. Tests and development render with the JavaScript engine, as they did before the first `tern build`.
 - **Data stays data.** A literal of 40 or more plain values at a module's top level compiles to a JSON string, parsed when the module runs. A locale's messages were a single 400 kB function.
+- **A native app's bundle stays one file.** Vite bundles it to a single module, which can't be cut. It is also much smaller.
 
 ## Consequences
 
@@ -37,4 +38,4 @@ On the dashboard example (1,149 modules, an M-series Mac with ten cores):
 - **Binary:** 2 % larger.
 - **A plain `go build`** after `tern build` no longer has the compiled renderer. It renders the same pages, slower. Deployments use `tern build`; those that don't need `-tags tern_native`.
 - **A new library module** can move the cuts after it, and then about half the packages compile again.
-- **The conformance test** compiles every module to a package of its own, so each reference between modules crosses one.
+- **The conformance test** compiles every case twice: with each module in a package of its own, so that each reference between modules crosses one, and as one file.

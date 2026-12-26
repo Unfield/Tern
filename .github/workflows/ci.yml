@@ -241,7 +241,7 @@ jobs:
         run: pnpm test:e2e
       - name: Go tests
         working-directory: examples/${{ matrix.example }}
-        run: go test -count=1 ./...
+        run: go test -count=1 -tags tern_native ./...
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

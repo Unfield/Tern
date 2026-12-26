@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `tern build` writes the compiled server renderer as several Go packages in `.tern/native/go` instead of one 14 MB file in the main package. On the dashboard example, the largest compile needs 354 MB of memory instead of 2.7 GB, all compilers together at most 830 MB, and the build takes 19 seconds instead of 29. After a change to a page, Go compiles only the packages it touches and takes the others from its build cache. The rendered HTML and its speed are the same.
+- Large literals of plain data at a module's top level, such as a locale's messages, compile to JSON the renderer parses once instead of to code.
+- The compiled renderer is part of a build only with the build tag `tern_native`, which `tern build` sets. `go test`, `go vet`, `tern dev`, a plain `go build` and editors no longer compile it: `go test` on the dashboard example took 4.5 GB for it. They render with the JavaScript engine; `go test -tags tern_native ./...` uses the compiled renderer.
+- Build tags in `GOFLAGS` no longer keep the JavaScript engine in the binary: `tern build` adds its own to them.
+
 ## [1.62.1] - 2026-12-26
 
 ### Fixed

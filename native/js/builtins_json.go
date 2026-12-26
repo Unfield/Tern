@@ -341,6 +341,16 @@ func (rt *Realm) ParseJSON(s string) (Value, error) {
 	return v, nil
 }
 
+// JSONData is the value of a data literal, which compiled code keeps as
+// JSON: tern build checked it.
+func (rt *Realm) JSONData(s string) Value {
+	v, err := rt.ParseJSON(s)
+	if err != nil {
+		panic("js: a data literal: " + err.Error())
+	}
+	return v
+}
+
 type jsonParser struct {
 	rt *Realm
 	s  string

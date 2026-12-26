@@ -98,7 +98,7 @@ func (c *Compiler) declareModule(m *module) {
 	m.exports = map[string]string{}
 	field := func(name, kind string) {
 		if _, ok := m.scope.names[name]; !ok {
-			m.scope.names[name] = &binding{expr: m.goVar + "." + goIdent(name), kind: kind, assign: true}
+			m.scope.names[name] = &binding{expr: m.field(name), kind: kind, assign: true}
 		}
 	}
 	if m.cjs {
@@ -148,15 +148,15 @@ func (c *Compiler) declareModule(m *module) {
 		case "ExportDefaultDeclaration":
 			d := n.Child("declaration")
 			if (d.Type == "FunctionDeclaration" || d.Type == "ClassDeclaration") && d.Child("id") != nil {
-				m.exports["default"] = m.goVar + "." + goIdent(d.Child("id").Str("name"))
+				m.exports["default"] = m.field(d.Child("id").Str("name"))
 			} else {
 				field("*default*", "const")
-				m.exports["default"] = m.goVar + "." + goIdent("*default*")
+				m.exports["default"] = m.field("*default*")
 			}
 		case "ExportNamedDeclaration":
 			if d := n.Child("declaration"); d != nil {
 				for _, name := range declaredNames(d) {
-					m.exports[name] = m.goVar + "." + goIdent(name)
+					m.exports[name] = m.field(name)
 				}
 			}
 		}
@@ -201,7 +201,7 @@ func (c *Compiler) importExpr(ref *importRef) string {
 		return fmt.Sprintf("js.Get(%s, %s)", ns, quote(ref.name))
 	}
 	if ref.name == "*" {
-		return fmt.Sprintf("r.ns%d()", ref.from.index)
+		return fmt.Sprintf("r.Ns%d()", ref.from.index)
 	}
 	c.resolveExports(ref.from, map[*module]bool{})
 	if e, ok := ref.from.exports[ref.name]; ok {
@@ -276,7 +276,7 @@ func (c *Compiler) resolveExports(m *module, seen map[*module]bool) {
 func (c *Compiler) compileModule(m *module) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "// %s\n", m.id)
-	fmt.Fprintf(&b, "type %s struct {\n", m.goType)
+	fmt.Fprintf(&b, "type M%d struct {\n", m.local)
 	var fields []string
 	for name, bd := range m.scope.names {
 		if bd.lazyImp == nil {
@@ -285,21 +285,21 @@ func (c *Compiler) compileModule(m *module) string {
 	}
 	sort.Strings(fields)
 	for _, name := range fields {
-		fmt.Fprintf(&b, "\t%s js.Value\n", goIdent(name))
+		fmt.Fprintf(&b, "\t%s js.Value\n", fieldIdent(name))
 	}
 	b.WriteString("\tns *js.Object\n}\n\n")
 	// The fields start as undefined. Many fields are set by one call over
 	// them, rather than a store each: smaller code in the realm's New.
 	var zero strings.Builder
 	if len(fields) >= 4 {
-		fmt.Fprintf(&zero, "js.SetUndefined(&%s.%s, %d)", m.goVar, goIdent(fields[0]), len(fields))
+		fmt.Fprintf(&zero, "js.SetUndefined(&%s.%s, %d)", m.goVar, fieldIdent(fields[0]), len(fields))
 	} else {
-		fmt.Fprintf(&zero, "%s = %s{", m.goVar, m.goType)
+		fmt.Fprintf(&zero, "%s = M%d{", m.goVar, m.local)
 		for i, name := range fields {
 			if i > 0 {
 				zero.WriteString(", ")
 			}
-			fmt.Fprintf(&zero, "%s: js.Undefined", goIdent(name))
+			fmt.Fprintf(&zero, "%s: js.Undefined", fieldIdent(name))
 		}
 		zero.WriteString("}")
 	}
@@ -324,14 +324,14 @@ func (c *Compiler) compileModule(m *module) string {
 	for _, n := range body {
 		c.moduleItem(w, m, n)
 	}
-	fmt.Fprintf(&b, "func (r *realm) init%d() {\n%s}\n\n", m.index, w.String())
+	fmt.Fprintf(&b, "func (r *Realm) Init%d() {\n%s}\n\n", m.index, w.String())
 
 	names := make([]string, 0, len(m.exports))
 	for name := range m.exports {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	fmt.Fprintf(&b, "func (r *realm) ns%d() js.Value {\n\tif %s.ns == nil {\n\t\t%s.ns = js.NewNamespace()\n", m.index, m.goVar, m.goVar)
+	fmt.Fprintf(&b, "func (r *Realm) Ns%d() js.Value {\n\tif %s.ns == nil {\n\t\t%s.ns = js.NewNamespace()\n", m.index, m.goVar, m.goVar)
 	for _, name := range names {
 		fmt.Fprintf(&b, "\t\tjs.ExportLive(%s.ns, %s, func() js.Value { return %s })\n", m.goVar, quote(name), m.exports[name])
 	}
@@ -359,7 +359,7 @@ func (c *Compiler) moduleItem(w *writer, m *module, n *Node) {
 			// An anonymous default function or class is named "default".
 			d.Type = map[string]string{"FunctionDeclaration": "FunctionExpression", "ClassDeclaration": "ClassExpression"}[d.Type]
 		}
-		w.line("%s.%s = %s", m.goVar, goIdent("*default*"), c.namedExpr(m.scope, d, "default"))
+		w.line("%s = %s", m.field("*default*"), c.namedExpr(m.scope, d, "default"))
 		return
 	}
 	c.statement(w, m.scope, n)

@@ -64,7 +64,7 @@ func allTrivial(ns []*Node) bool {
 	return true
 }
 
-var plainRead = regexp.MustCompile(`^(?:r\.M\d+\.)?v_[A-Za-z0-9_]+$`)
+var plainRead = regexp.MustCompile(`^(?:r\.M\d+\.V|v)_[A-Za-z0-9_]+$`)
 
 // pin makes a variable read keep its place among calls.
 func pin(code string) string {
@@ -166,7 +166,7 @@ func (c *Compiler) namespaceMember(s *scope, n *Node) (expr, ns string, ok bool)
 	if !ok {
 		return "", "", false
 	}
-	return e, fmt.Sprintf("r.ns%d()", from.index), true
+	return e, fmt.Sprintf("r.Ns%d()", from.index), true
 }
 
 // chain compiles an optional chain's element, returning early with

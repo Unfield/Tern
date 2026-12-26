@@ -12,7 +12,7 @@ import "fmt"
 // declareCommonJS adds a CommonJS module's parameters to its scope.
 func (c *Compiler) declareCommonJS(m *module, field func(name, kind string)) {
 	m.scope.fn.cjs = true
-	m.scope.fn.this = m.goVar + "." + goIdent("*this*")
+	m.scope.fn.this = m.field("*this*")
 	// *module* is the module object require() reads module.exports from,
 	// whatever the code does with the name module.
 	for _, name := range []string{"*module*", "*this*", "module", "exports", "require"} {
@@ -23,20 +23,20 @@ func (c *Compiler) declareCommonJS(m *module, field func(name, kind string)) {
 
 // commonJSPrelude sets a CommonJS module's parameters, before its code.
 func (c *Compiler) commonJSPrelude(w *writer, m *module) {
-	mod := m.goVar + "." + goIdent("*module*")
+	mod := m.field("*module*")
 	w.line("%s = js.CJSModule()", mod)
-	w.line("%s = %s", m.goVar+"."+goIdent("module"), mod)
-	w.line("%s = %s", m.goVar+"."+goIdent("exports"), cjsExports(m))
-	w.line("%s = %s", m.goVar+"."+goIdent("*this*"), m.goVar+"."+goIdent("exports"))
+	w.line("%s = %s", m.field("module"), mod)
+	w.line("%s = %s", m.field("exports"), cjsExports(m))
+	w.line("%s = %s", m.field("*this*"), m.field("exports"))
 	// require as a value, such as require(name): bundlers leave it to
 	// Node's require, which Tern's engine hasn't either, so calling it
 	// falls back.
-	w.line("%s = js.Value(js.NewFunction(\"require\", 1, func(_ js.Value, args []js.Value) js.Value {\nreturn js.MissingRequire(js.ToString(js.Arg(args, 0)))\n}))", m.goVar+"."+goIdent("require"))
+	w.line("%s = js.Value(js.NewFunction(\"require\", 1, func(_ js.Value, args []js.Value) js.Value {\nreturn js.MissingRequire(js.ToString(js.Arg(args, 0)))\n}))", m.field("require"))
 }
 
 // cjsExports is the Go expression of a CommonJS module's module.exports.
 func cjsExports(m *module) string {
-	return fmt.Sprintf("js.Get(%s.%s, \"exports\")", m.goVar, goIdent("*module*"))
+	return fmt.Sprintf("js.Get(%s, \"exports\")", m.field("*module*"))
 }
 
 // interopFor is the field of m holding its ES module view of the CommonJS
@@ -49,7 +49,7 @@ func (c *Compiler) interopFor(m, dep *module) string {
 		m.interop = map[*module]string{}
 	}
 	name := fmt.Sprintf("*cjs%d*", dep.index)
-	m.scope.names[name] = &binding{expr: m.goVar + "." + goIdent(name), kind: "const", assign: true}
+	m.scope.names[name] = &binding{expr: m.field(name), kind: "const", assign: true}
 	m.interop[dep] = m.scope.names[name].expr
 	m.interopOrder = append(m.interopOrder, dep)
 	return m.interop[dep]
@@ -91,7 +91,7 @@ func (c *Compiler) requireCall(s *scope, n *Node) (string, bool) {
 func (c *Compiler) requireOf(m *module, spec string) string {
 	if dep := c.resolveModule(m, spec); dep != nil {
 		dep.isRequired = true
-		return fmt.Sprintf("r.require%d()", dep.index)
+		return fmt.Sprintf("r.Require%d()", dep.index)
 	}
 	// Not in the IR, such as a Node built-in, or left out of the bundle:
 	// calling it raises Unsupported, so the page falls back to the engine.
@@ -101,9 +101,9 @@ func (c *Compiler) requireOf(m *module, spec string) string {
 // requireFunc writes require() of a module: it runs the module once, then
 // gives module.exports, or an ES module's js.ToCommonJS view.
 func (c *Compiler) requireFunc(m *module) string {
-	value := fmt.Sprintf("js.ToCommonJS(r.ns%d())", m.index)
+	value := fmt.Sprintf("js.ToCommonJS(r.Ns%d())", m.index)
 	if m.cjs {
 		value = cjsExports(m)
 	}
-	return fmt.Sprintf("func (r *realm) require%d() js.Value {\n\tr.load%d()\n\treturn %s\n}\n\n", m.index, m.index, value)
+	return fmt.Sprintf("func (r *Realm) Require%d() js.Value {\n\tr.Load%d()\n\treturn %s\n}\n\n", m.index, m.index, value)
 }

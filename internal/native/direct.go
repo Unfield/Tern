@@ -56,7 +56,7 @@ func (c *Compiler) declareDirect(m *module) {
 			continue
 		}
 		id := fmt.Sprintf("%d_%s", m.index, goIdent(name))
-		b.direct = &directFn{method: "fn" + id, call: "call" + id, params: len(fn.List("params"))}
+		b.direct = &directFn{method: "Fn" + id, call: "Call" + id, params: len(fn.List("params"))}
 	}
 }
 
@@ -181,7 +181,7 @@ func (c *Compiler) directMethods(d *directFn, this string, params []string, body
 	if len(params) > 0 {
 		decl = ", " + ps + " js.Value"
 	}
-	fmt.Fprintf(&c.direct, "func (r *realm) %s(%s js.Value%s) js.Value {\n%s}\n\n", d.method, this, decl, body)
+	fmt.Fprintf(&c.group.direct, "func (r *Realm) %s(%s js.Value%s) js.Value {\n%s}\n\n", d.method, this, decl, body)
 	var as []string
 	for i := range params {
 		as = append(as, fmt.Sprintf("a%d", i))
@@ -194,5 +194,5 @@ func (c *Compiler) directMethods(d *directFn, this string, params []string, body
 	if len(as) > 0 {
 		targs += ", " + strings.Join(as, ", ")
 	}
-	fmt.Fprintf(&c.direct, "func (r *realm) %s(%s) js.Value {\n\tr.Enter()\n\tv := r.%s(%s)\n\tr.Exit()\n\treturn v\n}\n\n", d.call, adecl, d.method, targs)
+	fmt.Fprintf(&c.group.direct, "func (r *Realm) %s(%s) js.Value {\n\tr.Enter()\n\tv := r.%s(%s)\n\tr.Exit()\n\treturn v\n}\n\n", d.call, adecl, d.method, targs)
 }

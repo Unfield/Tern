@@ -41,6 +41,7 @@ An ADR captures one significant decision: the context, what was decided, and the
 | [0035](0035-native-gestures-and-device-apis.md) | Tern Native: gestures and device APIs, web standards first | Proposed |
 | [0036](0036-tern-ui-on-tern-native.md) | Tern UI on Tern Native: the top layer and native mappings | Proposed |
 | [0037](0037-native-accessibility.md) | Tern Native accessibility: one mapping in Go, thin hosts | Proposed |
+| [0038](0038-renderer-in-several-packages.md) | The compiled renderer in several Go packages | Accepted |
 
 ## Template
 

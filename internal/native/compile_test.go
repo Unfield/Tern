@@ -7,7 +7,7 @@ import (
 )
 
 // TestCompileIR compiles $TERN_NATIVE_IR and writes the Go to
-// $TERN_NATIVE_OUT, for working on the compiler with a real app.
+// $TERN_NATIVE_OUT, a directory imported as $TERN_NATIVE_IMPORT, for working on the compiler with a real app.
 func TestCompileIR(t *testing.T) {
 	in, out := os.Getenv("TERN_NATIVE_IR"), os.Getenv("TERN_NATIVE_OUT")
 	if in == "" || out == "" {
@@ -17,10 +17,14 @@ func TestCompileIR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Compile(ir, Options{})
+	res, err := Compile(ir, Options{Package: "native", ImportPath: os.Getenv("TERN_NATIVE_IMPORT")})
 	if res != nil {
 		_ = os.MkdirAll(out, 0o755)
 		_ = os.WriteFile(filepath.Join(out, "native.go"), res.Source, 0o644)
+		for name, src := range res.Files {
+			_ = os.MkdirAll(filepath.Dir(filepath.Join(out, name)), 0o755)
+			_ = os.WriteFile(filepath.Join(out, name), src, 0o644)
+		}
 		t.Logf("%d modules, %d problems", res.Modules, len(res.Problems))
 		for _, p := range res.Problems {
 			t.Logf("  %s", p)

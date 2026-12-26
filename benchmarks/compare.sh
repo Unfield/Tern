@@ -17,7 +17,7 @@ build() { # tree out
 	# The base may be older than the benchmarks: use this tree's.
 	if [ "$tree" != "$root" ]; then cp "$root/benchmarks/vs-sveltekit/tern/render_bench_test.go" "$tree/benchmarks/vs-sveltekit/tern/"; fi
 	(cd "$tree/benchmarks/vs-sveltekit/tern" && npm ci --silent >/dev/null && go tool tern build -o build/ternbench >/dev/null &&
-		go test -gcflags=-l -c -o "$out" .)
+		go test -tags tern_native -gcflags=-l "-gcflags=$(go list)/.tern/native/go/...=-l" -c -o "$out" .)
 }
 
 git -C "$root" worktree add --detach "$work/base" "$base_ref" >/dev/null

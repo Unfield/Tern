@@ -39,6 +39,9 @@ func TestConformance(t *testing.T) {
 	dir := t.TempDir()
 	gomod := fmt.Sprintf("module conformance\n\ngo 1.25\n\nrequire github.com/Unfield/Tern v0.0.0\n\nreplace github.com/Unfield/Tern => %q\n", root)
 	write := func(name, s string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -53,17 +56,24 @@ func TestConformance(t *testing.T) {
 	main.WriteString("\trt := newRealm(nil)\n\trt.RunJobs()\n\ts, _ := rt.Stringify(rt.Global.Get(\"out\"), js.Undefined, js.Undefined)\n\tfmt.Printf(\"%s\\t%s\\n\", name, s)\n}\n\nfunc main() {\n")
 	for i, c := range data.Cases {
 		prefix := fmt.Sprintf("c%d", i)
-		res, err := Compile(c.IR, Options{Package: "main", Prefix: prefix})
+		// Every module in a package of its own, unless they import each
+		// other in a circle: each reference between modules crosses one.
+		res, err := Compile(c.IR, Options{Package: "main", Prefix: prefix, ImportPath: "conformance/" + prefix, GroupSize: 1})
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
 		for _, p := range res.Problems {
 			t.Errorf("%s: not compiled: %s", c.Name, p)
 		}
+		var all strings.Builder
+		for name, src := range res.Files {
+			write(prefix+"/"+name, string(src))
+			all.Write(src)
+		}
 		if c.Name == "svelte_helpers" {
 			// The case is there to check the Go versions against Node.
 			for _, want := range []string{"svelte.EscapeHTML(", "svelte.Attr(", "svelte.ToClass(", "svelte.AttrClass(", "svelte.Stringify(", "svelte.EnsureArrayLike("} {
-				if !strings.Contains(string(res.Source), want) {
+				if !strings.Contains(all.String(), want) {
 					t.Errorf("svelte_helpers doesn't use %s…): %v", want, res.Mismatches)
 				}
 			}

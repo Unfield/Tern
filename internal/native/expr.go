@@ -264,8 +264,14 @@ func (c *Compiler) expr(s *scope, n *Node) string {
 	case "ThisExpression":
 		return c.thisExpr(s, n)
 	case "ArrayExpression":
+		if e, ok := c.data(s, n); ok {
+			return e
+		}
 		return c.array(s, n.List("elements"))
 	case "ObjectExpression":
+		if e, ok := c.data(s, n); ok {
+			return e
+		}
 		return c.object(s, n)
 	case "FunctionExpression", "ArrowFunctionExpression":
 		name := ""
@@ -383,9 +389,9 @@ func (c *Compiler) expr(s *scope, n *Node) string {
 		if src := n.Child("source"); src != nil && src.Type == "Literal" {
 			if dep := c.resolveModule(c.cur, src.Str("value")); dep != nil {
 				if dep.cjs {
-					return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.load%d()\nreturn js.ToESM(%s, %t)\n}))", dep.index, cjsExports(dep), c.cur.nodeMode)
+					return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.Load%d()\nreturn js.ToESM(%s, %t)\n}))", dep.index, cjsExports(dep), c.cur.nodeMode)
 				}
-				return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.load%d()\nreturn r.ns%d()\n}))", dep.index, dep.index)
+				return fmt.Sprintf("js.Value(r.DynamicImport(func() js.Value {\nr.Load%d()\nreturn r.Ns%d()\n}))", dep.index, dep.index)
 			}
 		}
 		// A module no bundle has, such as a Node built-in: the promise
@@ -458,14 +464,14 @@ func (c *Compiler) importMeta() string {
 
 // globalRead reads an undeclared name from globalThis, with a cache.
 func (c *Compiler) globalRead(name string) string {
-	c.globalRefs++
-	return fmt.Sprintf("js.GlobalGetCached(&globals[%d], %s)", c.globalRefs-1, quote(name))
+	c.group.globalRefs++
+	return fmt.Sprintf("js.GlobalGetCached(&globals[%d], %s)", c.group.globalRefs-1, quote(name))
 }
 
 // ic allocates an inline cache for one property access.
 func (c *Compiler) ic() string {
-	c.ics++
-	return fmt.Sprintf("&ics[%d]", c.ics-1)
+	c.group.ics++
+	return fmt.Sprintf("&ics[%d]", c.group.ics-1)
 }
 
 func (c *Compiler) site() int {

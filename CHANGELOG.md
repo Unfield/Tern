@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `Command`: items take `hint` (muted text after the label, searched too and shortened before the label is), `icon` (a snippet before the label) and `searchOnly` (left out until something is typed). `limit` shows at most that many matches, the best ones, and says how many more there are.
+
+### Changed
+
+- `Command` ranks what it finds: labels that start with the query, then labels with it at the start of a word, then inside a word, then keywords, hints and groups. Equal matches keep their order.
+- `Command` in a dialog sits near the top of a phone's screen and stays short enough to fit above the keyboard.
+- `Command` prepares its search text once per list instead of on every key, so thousands of items stay fast to search.
+
 ## [1.61.0] - 2026-12-24
 
 ### Added

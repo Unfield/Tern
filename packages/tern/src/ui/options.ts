@@ -11,15 +11,20 @@ export type Option = {
 	avatar?: string | null;
 };
 
+/** Text for comparing: lower case, without accents. */
+export function fold(s: string): string {
+	return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
+/** matches, for a text and query words that fold was applied to. With starts, every word must start a word of the text. */
+export function matchesFolded(text: string, words: string[], starts = false): boolean {
+	let split: string[] | undefined;
+	return words.every((q) => (!starts && q.length >= 3 ? text.includes(q) : (split ??= text.split(/[\s\-_/.@]+/)).some((w) => w.startsWith(q))));
+}
+
 /** Matches when every word of the query starts a word of the text, or, from three letters, appears anywhere in it. Ignores case and accents. */
 export function matches(text: string, query: string): boolean {
-	const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-	const words = norm(text).split(/[\s\-_/.@]+/);
-	const hay = norm(text);
-	return norm(query)
-		.split(/\s+/)
-		.filter(Boolean)
-		.every((q) => words.some((w) => w.startsWith(q)) || (q.length >= 3 && hay.includes(q)));
+	return matchesFolded(fold(text), fold(query).split(/\s+/).filter(Boolean));
 }
 
 /** Splits options into groups, keeping their order. */

@@ -80,7 +80,19 @@
 		{ label: 'Toggle dark mode', group: 'App', keywords: ['theme'], onselect: () => (ran = 'Toggle dark mode') },
 		{ label: 'Sign out', group: 'Account', onselect: () => (ran = 'Sign out') }
 	];
+	// A long list to search: left out until something is typed, and cut at the best matches.
+	const services = $derived([
+		...commands,
+		...Array.from({ length: 3000 }, (_, i) => {
+			const label = `${['web', 'api', 'worker'][i % 3]}-${i + 1}`;
+			return { label, hint: `${['Shop', 'Blog', 'Analytics and reporting for the whole company'][i % 3]} · ${i % 2 ? 'staging' : 'production'}`, icon: box, group: 'Services', searchOnly: true, onselect: () => (ran = label) };
+		})
+	]);
 </script>
+
+{#snippet box()}
+	<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 1.75l5.5 3v6.5L8 14.25l-5.5-3v-6.5zM2.5 4.75L8 7.75l5.5-3M8 7.75v6.5" /></svg>
+{/snippet}
 
 <svelte:head><title>Inputs · Tern UI</title></svelte:head>
 
@@ -247,7 +259,7 @@
 		Or press <Kbd>⌘</Kbd> <Kbd>K</Kbd>, or
 		<Button size="sm" variant="secondary" onclick={() => (paletteOpen = true)} data-testid="open-palette">open the palette</Button>.
 	</p>
-	<Command items={commands} dialog bind:open={paletteOpen} hotkey="k" label="Command palette" />
+	<Command items={services} limit={50} dialog bind:open={paletteOpen} hotkey="k" label="Command palette" />
 	<p data-testid="ran">Ran: {ran || 'nothing yet'}</p>
 </section>
 

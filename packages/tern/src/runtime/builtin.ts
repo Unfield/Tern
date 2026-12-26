@@ -232,6 +232,7 @@ export const builtin: Record<string, string> = {
 	"tern.ui.contextMenu.label": "Actions",
 	"tern.ui.command.empty": "No results",
 	"tern.ui.command.label": "Commands",
+	"tern.ui.command.more": "{n, plural, one {# more match. Keep typing to narrow the list.} other {# more matches. Keep typing to narrow the list.}}",
 	"tern.ui.command.placeholder": "Type a command or search…",
 	"tern.ui.composer.attach": "Attach files",
 	"tern.ui.composer.attachments": "Attachments",

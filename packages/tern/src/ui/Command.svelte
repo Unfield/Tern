@@ -1,12 +1,17 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
-	import { matches } from './options.js';
+	import { indexCommands, searchCommands } from './command.js';
 	import { trapTab } from './floating.js';
 	import { hotkey as listen } from './hotkey.js';
 
 	export type CommandItem = {
 		label: string;
 		onselect: () => void;
+		/** Muted text after the label, such as "Shop · production". It is searched too, and shortened before the label is. */
+		hint?: string;
+		/** Shown before the label. Decorative: the label names the command. */
+		icon?: Snippet;
 		/** Groups commands under this heading. */
 		group?: string;
 		/** Other words that find it, such as ["preferences"] for Settings. */
@@ -14,6 +19,8 @@
 		/** A shortcut to show, such as "⌘S". */
 		shortcut?: string;
 		disabled?: boolean;
+		/** Leaves it out until something is typed, for long lists. */
+		searchOnly?: boolean;
 	};
 
 	type Props = {
@@ -22,6 +29,8 @@
 		label?: string;
 		placeholder?: string;
 		empty?: string;
+		/** Shows at most this many matches, the best ones, and says how many more there are. */
+		limit?: number;
 		/** Show it as a modal palette, opened with open or the hotkey. */
 		dialog?: boolean;
 		/** Whether the palette is open, with dialog; bind it. */
@@ -30,7 +39,7 @@
 		hotkey?: string;
 		class?: string;
 	};
-	let { items, label: labelProp, placeholder: placeholderProp, empty: emptyProp, dialog = false, open = $bindable(false), hotkey, class: klass = '' }: Props = $props();
+	let { items, label: labelProp, placeholder: placeholderProp, empty: emptyProp, limit, dialog = false, open = $bindable(false), hotkey, class: klass = '' }: Props = $props();
 	const empty = $derived(emptyProp ?? tb('tern.ui.command.empty'));
 	const placeholder = $derived(placeholderProp ?? tb('tern.ui.command.placeholder'));
 	const label = $derived(labelProp ?? tb('tern.ui.command.label'));
@@ -43,8 +52,12 @@
 	let active = $state(0);
 	let input = $state<HTMLInputElement>();
 	let modal = $state<HTMLDialogElement>();
+	let list = $state<HTMLElement>();
 
-	const shown = $derived(query ? items.filter((it) => matches(`${it.label} ${(it.keywords ?? []).join(' ')} ${it.group ?? ''}`, query)) : items);
+	const index = $derived(indexCommands(items));
+	const found = $derived(searchCommands(index, query, limit));
+	const shown = $derived(found.items);
+	const more = $derived(found.total - shown.length);
 	const groups = $derived.by(() => {
 		const out: { group?: string; entries: { it: CommandItem; i: number }[] }[] = [];
 		shown.forEach((it, i) => {
@@ -60,6 +73,11 @@
 	$effect(() => {
 		void query;
 		active = order[0] ?? -1;
+	});
+	// The best match is at the top: show it, wherever the last list was scrolled to.
+	$effect(() => {
+		void query;
+		list?.scrollTo?.({ top: 0 });
 	});
 
 	function run(i: number) {
@@ -126,7 +144,7 @@
 				{onkeydown}
 			/>
 		</div>
-		<div class="list" id="{id}-list" role="listbox" aria-label={label}>
+		<div bind:this={list} class="list" id="{id}-list" role="listbox" aria-label={label}>
 			{#each groups as g, gi (gi)}
 				{#snippet entries()}
 					{#each g.entries as { it, i } (i)}
@@ -143,7 +161,9 @@
 							onpointermove={() => !it.disabled && (active = i)}
 							onclick={() => run(i)}
 						>
-							<span>{it.label}</span>
+							{#if it.icon}<span class="icon" aria-hidden="true">{@render it.icon()}</span>{/if}
+							<span class="label">{it.label}</span>
+							{#if it.hint}<span class="hint">{it.hint}</span>{/if}
 							{#if it.shortcut}<kbd>{it.shortcut}</kbd>{/if}
 						</div>
 					{/each}
@@ -157,8 +177,9 @@
 					{@render entries()}
 				{/if}
 			{/each}
-			{#if shown.length === 0}<div class="empty" role="status">{empty}</div>{/if}
+			{#if shown.length === 0 && (query.trim() || !items.length)}<div class="empty" role="status">{empty}</div>{/if}
 		</div>
+		{#if more > 0}<div class="more" role="status">{tb('tern.ui.command.more', { n: more })}</div>{/if}
 	</div>
 {/snippet}
 
@@ -228,8 +249,7 @@
 	.item {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
+		gap: 0.6rem;
 		padding: 0.5rem 0.65rem;
 		border-radius: calc(var(--tern-radius-sm) - 2px);
 		cursor: pointer;
@@ -241,7 +261,27 @@
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
+	.icon {
+		display: inline-flex;
+		flex: none;
+		color: var(--tern-muted);
+	}
+	.label {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	/* Gives way before the label does. */
+	.hint {
+		flex: 0 9999 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--tern-muted);
+	}
 	kbd {
+		flex: none;
+		margin-inline-start: auto;
 		font-family: var(--tern-font-mono);
 		font-size: 0.75rem;
 		color: var(--tern-muted);
@@ -257,6 +297,12 @@
 		text-align: center;
 		color: var(--tern-muted);
 	}
+	.more {
+		padding: 0.5rem 0.95rem;
+		border-top: 1px solid var(--tern-border);
+		font-size: 0.75rem;
+		color: var(--tern-muted);
+	}
 	.tern-command-dialog {
 		width: min(36rem, calc(100vw - 2rem));
 		margin: 12vh auto auto;
@@ -268,6 +314,15 @@
 	.tern-command-dialog::backdrop {
 		background: oklch(0.2 0.02 240 / 0.45);
 		backdrop-filter: blur(2px);
+	}
+	/* Near the top, and short enough to stay above a phone's keyboard. */
+	@media (max-width: 40rem) {
+		.tern-command-dialog {
+			margin-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+		}
+		.in-dialog .list {
+			max-height: min(20rem, 38vh);
+		}
 	}
 	/* iOS zooms into a field under 16px on focus, and stays zoomed. */
 	@media (pointer: coarse) {

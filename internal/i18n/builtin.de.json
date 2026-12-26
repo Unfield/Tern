@@ -229,6 +229,7 @@
 	"tern.ui.contextMenu.label": "Aktionen",
 	"tern.ui.command.empty": "Keine Ergebnisse",
 	"tern.ui.command.label": "Befehle",
+	"tern.ui.command.more": "{n, plural, one {# weiterer Treffer. Tippe weiter, um die Liste einzugrenzen.} other {# weitere Treffer. Tippe weiter, um die Liste einzugrenzen.}}",
 	"tern.ui.command.placeholder": "Befehl eingeben oder suchen…",
 	"tern.ui.composer.attach": "Dateien anhängen",
 	"tern.ui.composer.attachments": "Anhänge",

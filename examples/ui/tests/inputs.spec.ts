@@ -28,6 +28,8 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.keyboard.press('Escape');
 		await page.getByTestId('open-palette').click();
 		await audit(page);
+		await page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox').fill('worker');
+		await audit(page);
 		expect(problems).toEqual([]);
 	});
 }
@@ -221,6 +223,49 @@ test('the command palette filters and runs, inline and with ⌘K', async ({ page
 	await page.keyboard.press('ControlOrMeta+k');
 	await page.keyboard.press('Escape');
 	await expect(palette).toBeHidden();
+});
+
+test('the command palette ranks, limits and searches hints in thousands of items', async ({ page }) => {
+	await page.goto('/inputs');
+	await page.getByTestId('open-palette').click();
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	const input = palette.getByRole('combobox');
+	const options = palette.getByRole('option');
+	await expect(options).toHaveCount(5);
+	await expect(palette.getByRole('status')).toHaveCount(0);
+
+	await input.fill('blog staging');
+	await expect(options).toHaveCount(50);
+	await expect(options.first()).toContainText('api-2');
+	await expect(palette.getByRole('status')).toHaveText('450 more matches. Keep typing to narrow the list.');
+	// Up from the first goes to the last one shown, not to one the limit cut.
+	await input.press('ArrowUp');
+	await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+	await expect(input).toHaveAttribute('aria-activedescendant', (await options.last().getAttribute('id'))!);
+	await expect(options.last()).toBeInViewport();
+
+	await input.fill('worker-30');
+	await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+	await expect(options.first()).toBeInViewport();
+	await input.press('Enter');
+	await expect(palette).toBeHidden();
+	await expect(page.getByTestId('ran')).toHaveText('Ran: worker-30');
+});
+
+test('on a phone the command palette sits at the top, and a long hint gives way to the label', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 667 });
+	await page.goto('/inputs');
+	await page.getByTestId('open-palette').click();
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	await palette.getByRole('combobox').fill('worker');
+	const box = (await palette.boundingBox())!;
+	expect(box.y).toBeLessThan(20);
+	// An iPhone's keyboard leaves about 400 px of this screen.
+	expect(box.y + box.height).toBeLessThan(400);
+	const row = palette.getByRole('option').first();
+	const cut = (s: string) => row.locator(s).evaluate((e) => e.scrollWidth > e.clientWidth);
+	expect(await cut('.hint')).toBe(true);
+	expect(await cut('.label')).toBe(false);
 });
 
 test('an input group is as tall as an input', async ({ page }) => {

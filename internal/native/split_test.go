@@ -67,6 +67,18 @@ func TestSplit(t *testing.T) {
 	}
 }
 
+// TestOneFile: without an import path, everything is in one file, as the
+// native app's bundle is.
+func TestOneFile(t *testing.T) {
+	res, err := Compile(groupsIR(t), Options{Package: "bundle", GroupSize: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 0 || !strings.Contains(string(res.Source), "package bundle\n") || strings.Contains(string(res.Source), "embed") {
+		t.Errorf("%d more files, and a source that starts %.200s", len(res.Files), res.Source)
+	}
+}
+
 // TestSplitStable: the same modules give the same code, and a change in one
 // module changes only its package, so Go's build cache has the others.
 func TestSplitStable(t *testing.T) {

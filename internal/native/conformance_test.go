@@ -51,7 +51,8 @@ func TestConformance(t *testing.T) {
 		write("go.sum", string(sum))
 	}
 	var main strings.Builder
-	main.WriteString("package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/Unfield/Tern/native/js\"\n)\n\nfunc run(name string, newRealm func(func(*js.Realm)) *js.Realm) {\n")
+	imports, runs := "", ""
+	main.WriteString("\nfunc run(name string, newRealm func(func(*js.Realm)) *js.Realm) {\n")
 	main.WriteString("\tdefer func() {\n\t\tif r := recover(); r != nil {\n\t\t\tfmt.Printf(\"%s\\tpanic: %v\\n\", name, r)\n\t\t}\n\t}()\n")
 	main.WriteString("\trt := newRealm(nil)\n\trt.RunJobs()\n\ts, _ := rt.Stringify(rt.Global.Get(\"out\"), js.Undefined, js.Undefined)\n\tfmt.Printf(\"%s\\t%s\\n\", name, s)\n}\n\nfunc main() {\n")
 	for i, c := range data.Cases {
@@ -65,6 +66,14 @@ func TestConformance(t *testing.T) {
 		for _, p := range res.Problems {
 			t.Errorf("%s: not compiled: %s", c.Name, p)
 		}
+		// And all in one package, as a native app's bundle.
+		one, err := Compile(c.IR, Options{Package: "one" + prefix})
+		if err != nil {
+			t.Fatalf("%s in one package: %v", c.Name, err)
+		}
+		write("one"+prefix+"/bundle.go", string(one.Source))
+		imports += fmt.Sprintf("\t%q\n", "conformance/one"+prefix)
+		runs += fmt.Sprintf("\trun(%q, one%s.New)\n", c.Name+" in one package", prefix)
 		var all strings.Builder
 		for name, src := range res.Files {
 			write(prefix+"/"+name, string(src))
@@ -81,8 +90,7 @@ func TestConformance(t *testing.T) {
 		write(c.Name+".go", string(res.Source))
 		fmt.Fprintf(&main, "\trun(%q, %sNew)\n", c.Name, prefix)
 	}
-	main.WriteString("}\n")
-	write("main.go", main.String())
+	write("main.go", "package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/Unfield/Tern/native/js\"\n"+imports+")\n"+main.String()+runs+"}\n")
 	cmd := exec.Command("go", "run", ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
@@ -97,13 +105,16 @@ func TestConformance(t *testing.T) {
 		name, v, _ := strings.Cut(line, "\t")
 		got[name] = v
 	}
-	if len(got) != len(data.Cases) {
-		t.Errorf("ran %d of %d cases:\n%s", len(got), len(data.Cases), out)
+	if len(got) != 2*len(data.Cases) {
+		t.Errorf("ran %d of %d cases, each twice:\n%s", len(got), len(data.Cases), out)
 	}
 	for _, c := range data.Cases {
 		t.Logf("%s: %s", c.Name, got[c.Name])
 		if got[c.Name] != c.Want {
 			t.Errorf("%s:\n got %s\nwant %s", c.Name, got[c.Name], c.Want)
+		}
+		if one := got[c.Name+" in one package"]; one != c.Want {
+			t.Errorf("%s in one package:\n got %s\nwant %s", c.Name, one, c.Want)
 		}
 	}
 }

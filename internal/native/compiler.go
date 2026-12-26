@@ -103,6 +103,9 @@ type Options struct {
 	// Tag, if set, is the build tag Result.Source needs.
 	Tag string
 	// ImportPath is the import path of the directory Result.Files go to.
+	// Without one, everything is in Result.Source, whose names have no
+	// prefix then: a bundle, which is one module, gains nothing from more
+	// packages.
 	ImportPath string
 	// GroupSize is about how much JavaScript, in bytes, one package holds;
 	// 0 means DefaultGroupSize.
@@ -155,6 +158,10 @@ func Compile(ir *IR, opts Options) (*Result, error) {
 	}
 	res := &Result{Problems: c.problems, Modules: len(c.order), Mismatches: c.mismatches}
 	sort.SliceStable(c.problems, func(i, j int) bool { return c.mods[c.problems[i].Module].index < c.mods[c.problems[j].Module].index })
+	if opts.ImportPath == "" {
+		res.Source, err = c.groupFile(groups[0], entry)
+		return res, err
+	}
 	res.Files, err = c.groupFiles(groups)
 	if err != nil {
 		return res, err

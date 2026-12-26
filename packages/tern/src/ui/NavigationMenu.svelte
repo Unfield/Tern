@@ -27,7 +27,7 @@
 		const stop = float(panel, buttons[open]!, { side: 'bottom', align: 'start', offset: 8 });
 		const away = (e: PointerEvent) => {
 			const t = e.target as Node;
-			if (!panel?.contains(t) && !buttons.some((b) => b?.contains(t))) open = null;
+			if (!panel?.contains(t) && !buttons.some((b) => b?.contains(t))) set(null);
 		};
 		document.addEventListener('pointerdown', away, true);
 		return () => {
@@ -35,6 +35,13 @@
 			document.removeEventListener('pointerdown', away, true);
 		};
 	});
+
+	// Opens or closes at once. A hover still waiting must not undo it: a click
+	// and a quick Escape closed the panel, and the pointer's timer reopened it.
+	function set(i: number | null) {
+		clearTimeout(hoverTimer);
+		open = i;
+	}
 
 	function hover(i: number | null) {
 		clearTimeout(hoverTimer);
@@ -54,12 +61,12 @@
 						type="button"
 						aria-expanded={open === i}
 						aria-controls="tern-navmenu-{uid}-{i}"
-						onclick={() => (open = open === i ? null : i)}
+						onclick={() => set(open === i ? null : i)}
 						onpointerenter={() => hover(i)}
 						onpointerleave={() => hover(null)}
 						onkeydown={(e) => {
 							if (e.key === 'Escape' && open === i) {
-								open = null;
+								set(null);
 							} else if (e.key === 'ArrowDown' && open === i) {
 								e.preventDefault();
 								panel?.querySelector('a')?.focus();
@@ -81,19 +88,19 @@
 							onpointerleave={() => hover(null)}
 							onkeydown={(e) => {
 								if (e.key === 'Escape') {
-									open = null;
+									set(null);
 									buttons[i]?.focus();
 								}
 							}}
 							onfocusout={(e) => {
 								const to = e.relatedTarget as Node | null;
-								if (to && !panel?.contains(to) && !buttons[i]?.contains(to)) open = null;
+								if (to && !panel?.contains(to) && !buttons[i]?.contains(to)) set(null);
 							}}
 						>
 							<ul class="links">
 								{#each entry.items as link (link.href)}
 									<li>
-										<a href={link.href} aria-current={current(link.href) ? 'page' : undefined} onclick={() => (open = null)}>
+										<a href={link.href} aria-current={current(link.href) ? 'page' : undefined} onclick={() => set(null)}>
 											<span class="title">{link.label}</span>
 											{#if link.description}<span class="description">{link.description}</span>{/if}
 										</a>

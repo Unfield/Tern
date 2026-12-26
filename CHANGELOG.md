@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `NavigationMenu` stays closed when Escape, a click outside or a link closes it right after the pointer reached its button. The hover delay was still running and opened the panel again.
+
 ## [1.62.0] - 2026-12-26
 
 ### Added

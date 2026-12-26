@@ -126,6 +126,23 @@ test('navigation, pagination, panes and the carousel', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a navigation menu closed right after a click stays closed', async ({ page }) => {
+	await page.goto('/layout');
+	const product = page.getByRole('button', { name: 'Product' });
+	// The pointer comes in, clicks and Escape follows, all before the menu's hover delay ends.
+	const states = await product.evaluate(async (el) => {
+		const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		el.dispatchEvent(new PointerEvent('pointerenter'));
+		el.click();
+		await settle(20);
+		const opened = el.getAttribute('aria-expanded');
+		el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		await settle(300);
+		return [opened, el.getAttribute('aria-expanded')];
+	});
+	expect(states).toEqual(['true', 'false']);
+});
+
 test('the sidebar becomes a sheet on phones', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await page.goto('/layout');

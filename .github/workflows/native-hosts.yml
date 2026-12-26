@@ -69,6 +69,8 @@ jobs:
         run: scripts/native-host-tests.sh ios -sim ${{ steps.sim.outputs.udid }}
       - uses: actions/upload-artifact@v7
         if: always()
+        # The logs only help with debugging: a failed upload must not fail the tests.
+        continue-on-error: true
         with:
           name: native-hosts-ios
           path: |
@@ -111,6 +113,8 @@ jobs:
           grep -iE "exception|terminat|assert|fault" "$d/todos.log" | tail -60 || true
       - uses: actions/upload-artifact@v7
         if: always()
+        # The logs only help with debugging: a failed upload must not fail the tests.
+        continue-on-error: true
         with:
           name: native-hosts-mac
           path: examples/native-todo/.tern/native/test/
@@ -164,6 +168,8 @@ jobs:
           script: scripts/native-host-tests.sh android
       - uses: actions/upload-artifact@v7
         if: always()
+        # The logs only help with debugging: a failed upload must not fail the tests.
+        continue-on-error: true
         with:
           name: native-hosts-android
           path: |

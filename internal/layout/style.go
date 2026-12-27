@@ -357,10 +357,11 @@ type styler struct {
 	// <svg>'s width and height as hints: live layout draws inline SVG.
 	svg bool
 	// shared, if not nil, shares computed styles between elements with
-	// the same parent style and attributes: with no selector that looks
-	// at siblings, they match the same rules (their ancestors' styles
-	// are shared too, so their tags and attributes are the same).
-	shared map[sharedKey]*style
+	// the same parent style and attributes that pass the same sibling
+	// tests: they match the same rules (their ancestors' styles are
+	// shared too, so all of that is the same for them).
+	shared   map[sharedKey]*style
+	siblings *siblingTests
 	// pseudo are the styles of ::before and ::after (live layout), by
 	// their element's style.
 	pseudo map[pseudoKey]pseudoStyle
@@ -375,6 +376,8 @@ type cachedStyle struct {
 	parent *style
 	attrs  string
 	st     *style
+	// siblings is what siblingTests.passed was for the element.
+	siblings string
 }
 
 type matched struct {
@@ -396,6 +399,11 @@ func (st *styler) compute(n *html.Node, parent *style) *style {
 		sig.WriteByte('=')
 		sig.WriteString(a.Val)
 	}
+	siblings := st.siblings.passed(n)
+	if siblings != "" {
+		sig.WriteString("\x00\x00") // no attribute's name is empty
+		sig.WriteString(siblings)
+	}
 	if c, ok := st.cache[n]; ok && c.parent == parent && c.attrs == sig.String() {
 		if n.Data == "html" {
 			st.rootFont = c.st.fontSize
@@ -408,12 +416,12 @@ func (st *styler) compute(n *html.Node, parent *style) *style {
 			if n.Data == "html" {
 				st.rootFont = s.fontSize
 			}
-			st.cache[n] = cachedStyle{parent, key, s}
+			st.cache[n] = cachedStyle{parent, key, s, siblings}
 			return s
 		}
 	}
 	s := st.computeStyle(n, parent)
-	st.cache[n] = cachedStyle{parent, key, s}
+	st.cache[n] = cachedStyle{parent, key, s, siblings}
 	if st.shared != nil {
 		if len(st.shared) > 1<<14 {
 			clear(st.shared)

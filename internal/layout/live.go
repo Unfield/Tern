@@ -173,12 +173,13 @@ type Live struct {
 	css   stylesheet
 	opts  Options
 	root  *style
-	// styles keep computed styles between layouts unless a selector
-	// depends on siblings (structural).
-	styles     map[*html.Node]cachedStyle
-	shared     map[sharedKey]*style
-	structural bool
-	faces      map[*style]*Face
+	// styles keep computed styles between layouts, and shared shares them
+	// between elements; siblings is what their keys need to know of the
+	// selectors that look at siblings.
+	styles   map[*html.Node]cachedStyle
+	shared   map[sharedKey]*style
+	siblings siblingTests
+	faces    map[*style]*Face
 	// blocked and anon share the styles derived from a computed style:
 	// blockified (flex items) and anonymous blocks'; autoH, a style with
 	// height: auto (contentHeight).
@@ -263,11 +264,11 @@ func NewLiveMedia(css, ua string, fonts *FontSet, m Media) *Live {
 	if m.TextScale > 0 {
 		lv.root.fontSize *= m.TextScale
 	}
-	lv.structural = structural(lv.ua.rules) || structural(lv.css.rules)
-	if !lv.structural {
-		lv.styles = map[*html.Node]cachedStyle{}
-		lv.shared = map[sharedKey]*style{}
+	for _, rules := range [][]rule{lv.ua.rules, lv.css.rules, lv.css.pseudo} {
+		lv.siblings.add(rules)
 	}
+	lv.styles = map[*html.Node]cachedStyle{}
+	lv.shared = map[sharedKey]*style{}
 	return lv
 }
 
@@ -319,8 +320,9 @@ func (lv *Live) ChildrenChanged(n *html.Node) {
 		return
 	}
 	lv.dirty[n] |= dirtyKids
-	// A child's style or list number can depend on its siblings.
-	if lv.structural || n.Data == "ol" {
+	// A child's list number can depend on its siblings. (A style that
+	// does is checked at the next layout: reuse.)
+	if n.Data == "ol" {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode {
 				lv.dirty[c] |= dirtySelf
@@ -345,9 +347,7 @@ func (lv *Live) Removed(n *html.Node) {
 	delete(lv.boxes, n)
 	delete(lv.dirty, n)
 	delete(lv.natural, n)
-	if lv.styles != nil {
-		delete(lv.styles, n)
-	}
+	delete(lv.styles, n)
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		lv.Removed(c)
 	}
@@ -362,10 +362,8 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 		// Styles with vw and vh units are stale: start over.
 		lv.vp = vp
 		lv.boxes = map[*html.Node]*box{}
-		if lv.styles != nil {
-			lv.styles = map[*html.Node]cachedStyle{}
-			lv.shared = map[sharedKey]*style{}
-		}
+		lv.styles = map[*html.Node]cachedStyle{}
+		lv.shared = map[sharedKey]*style{}
 		clear(lv.faces)
 		lv.blocked, lv.anon, lv.pcts, lv.pseudo = nil, nil, nil, nil
 	}
@@ -377,7 +375,7 @@ func (lv *Live) Lay(root *html.Node, width, height float64) *Frame {
 	if lv.pseudo == nil && len(lv.css.pseudo) > 0 {
 		lv.pseudo = map[pseudoKey]pseudoStyle{}
 	}
-	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, pseudo: lv.pseudo, viewport: vp, safeArea: lv.css.media.SafeArea, svg: true}
+	st := &styler{ua: lv.ua, author: lv.css, cache: lv.styles, shared: lv.shared, siblings: &lv.siblings, pseudo: lv.pseudo, viewport: vp, safeArea: lv.css.media.SafeArea, svg: true}
 	b := &builder{d: d, st: st, live: lv}
 	rb := b.element(root, lv.root)
 	clear(lv.dirty)
@@ -412,9 +410,8 @@ func (lv *Live) look(lk Look) *Look {
 	return p
 }
 
-// derived returns fn(st), made once per style and kept in *m. Without
-// the style cache (structural selectors) styles are made anew at each
-// build, so the map is emptied when it grows large.
+// derived returns fn(st), made once per style and kept in *m, which is
+// emptied when it grows large.
 func (lv *Live) derived(m *map[*style]*style, st *style, fn func(*style) *style) *style {
 	if d, ok := (*m)[st]; ok {
 		return d
@@ -457,6 +454,10 @@ func (lv *Live) reuse(n *html.Node, parent *style) (*box, bool) {
 	}
 	bx, ok := lv.boxes[n]
 	if !ok || (bx != nil && bx.parentStyle != parent) {
+		return nil, false
+	}
+	// A sibling that came, went or changed can change which rules match.
+	if lv.siblings.passed(n) != lv.styles[n].siblings {
 		return nil, false
 	}
 	return bx, true
@@ -745,45 +746,6 @@ func (c *liveCtx) draw(it Item) {
 	}
 	o.f.Kids = append(o.f.Kids, Kid{Draw: &d})
 	o.add(d.X, d.Y, d.X+d.W, d.Y+d.H)
-}
-
-// structural reports whether a rule's selector depends on an element's
-// siblings, such as :first-child or a + b.
-func structural(rules []rule) bool {
-	var sel func(c complexSelector) bool
-	sel = func(c complexSelector) bool {
-		for _, cb := range c.combs {
-			if cb == '+' || cb == '~' {
-				return true
-			}
-		}
-		for _, p := range c.parts {
-			for _, ps := range p.pseudos {
-				switch ps.name {
-				case "is", "where", "not":
-					for _, a := range ps.args {
-						if sel(a) {
-							return true
-						}
-					}
-				case "root":
-				// What depends on the element alone (its attributes, which
-				// the shared styles' key holds) or never matches here.
-				case "hover", "focus", "active", "visited", "focus-visible", "focus-within",
-					"link", "any-link", "checked", "disabled", "user-invalid":
-				default:
-					return true
-				}
-			}
-		}
-		return false
-	}
-	for _, r := range rules {
-		if sel(r.sel) {
-			return true
-		}
-	}
-	return false
 }
 
 // Rendered reports whether element n was laid out as a box the last

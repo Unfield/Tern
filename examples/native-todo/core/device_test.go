@@ -229,14 +229,14 @@ func TestDeviceAPIs(t *testing.T) {
 
 			// A photo from the picker: shown from its file, uploaded.
 			h.tap("Kamera")
-			if p := h.request("file.pick"); p.Arg != `{"accept":"image/*","multiple":false,"capture":"environment"}` {
+			if p := h.request("file.pick"); !strings.HasPrefix(p.Arg, `{"accept":"image/*","multiple":false,"capture":"environment","labels":{"library":"Fotomediathek","camera":"Foto aufnehmen",`) {
 				t.Fatalf("camera %s", p.Arg)
 			} else {
 				h.answer(p, `{"value":[]}`) // canceled
 			}
 			h.tap("Foto wählen")
 			pick := h.request("file.pick")
-			if pick.Arg != `{"accept":"image/*","multiple":false,"capture":null}` {
+			if !strings.HasPrefix(pick.Arg, `{"accept":"image/*","multiple":false,"capture":null,"labels":{`) {
 				t.Fatalf("file.pick %s", pick.Arg)
 			}
 			h.answer(pick, fmt.Sprintf(`{"value":[{"path":%q,"name":"IMG_0001.jpg","type":"image/jpeg","size":%d,"lastModified":1765900000000}]}`, photo, 3*1024+100))

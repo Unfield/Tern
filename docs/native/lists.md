@@ -92,15 +92,15 @@ A tap, a keystroke or a scroll runs the Svelte update, the layout and the view p
 
 Layout keeps each element's box between updates. When an element's attributes, text or children change, Go lays out again only that element and its ancestors; a subtree that didn't change is reused, and the rows below a changed one are moved, not laid out again. When a row is deleted from a list of 500, the rows below it move with one patch, not one each. Typing in a field above a list of 1000 rows lays out a few hundredths of a millisecond of work, not the whole list.
 
-Two things lay out more than the changed element:
+What a change lays out besides the changed element:
 
-- A change that can affect a structural selector (`:nth-child`, `:first-child`, `+`, `~`) or an `<ol>`'s numbering lays out the element's siblings too.
+- Rows with the same tag, attributes and position-dependent matches (`:last-child`, `:nth-child`, `.row + .row`) share one computed style. When rows come, go or change, only the siblings for which such a selector starts or stops matching are laid out again; an `<ol>`'s children all are, for their numbers.
 - A change of the screen's size (rotation) lays out everything again.
 
 ## Tips
 
 - **Key your rows** (`{#each rows as row (row.id)}`), as on the web: a keyed block moves rows when the array is reordered instead of rewriting them.
-- **Avoid structural selectors on long lists.** `.row:nth-child(odd)` makes every insert or delete lay out all siblings. Set a class from the index instead (`class:odd={i % 2}`), or use a border between rows.
+- **Mind `:nth-child` on long lists.** After an insert at the top, `.row:nth-child(odd)` matches other rows than before, so all of them are laid out again. `:first-child`, `:last-child` and `.row + .row` cost only the rows at the change.
 - **Keep per-row work small.** Most of the time when a long list is created or changed is Svelte's own work for each row (creating its elements and its reactive state), which runs as compiled Go in a release build. A derived value that filters all rows (`rows.filter(...)`) runs over all of them on every change it depends on.
 - **Deleting from a long `$state` array** costs a reactive update for each item after it, since `splice` moves them through Svelte's proxy. For lists where items are replaced rather than edited in place, `$state.raw` avoids the per-item proxies.
 - **Give images a size**, so rows don't depend on an image's load (see [Images](images.md)).

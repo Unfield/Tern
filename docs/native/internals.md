@@ -178,11 +178,11 @@ Run `go run ./cmd/headless -v` in `examples/native-todo` to print the patches of
 
 ## Incremental layout
 
-Layout keeps each element's box between updates. When an element's attributes, text or children change, it is marked dirty; the next pass lays out again only the dirty elements and their ancestors. Each box remembers its result for the width it was given, so a clean subtree is reused, and siblings below a change are moved, not laid out again. Elements with the same parent style and the same attributes share their computed style.
+Layout keeps each element's box between updates. When an element's attributes, text or children change, it is marked dirty; the next pass lays out again only the dirty elements and their ancestors. Each box remembers its result for the width it was given, so a clean subtree is reused, and siblings below a change are moved, not laid out again.
 
-Two things lay out more than the changed element:
+Two more things to know:
 
-- If any rule in the app's CSS uses a structural selector (`:nth-child`, `:first-child`, `+`, `~`), a change to an element's children marks those children dirty too, as does any change to an `<ol>`'s items (their numbers).
+- Elements with the same parent style, tag and attributes share one computed style. Selectors that look at siblings or children (`:nth-child`, `:first-child`, `:empty`, `+`, `~`) are tested for the elements they could match, and which of them match is part of what must be the same (`internal/layout/siblings.go`). An element's siblings are laid out again only when that changes for them; an `<ol>`'s children always are.
 - A change of the viewport's size lays out everything again.
 
 `TestIncrementalMatchesFull` in `mobile` applies random edits (insert, remove, move, restyle, text, scroll) and checks after each that the views equal those of a full layout. `FullLayout(true)` on an `App` (and `cmd/headless -full`) lays out from scratch on every change, for comparisons.

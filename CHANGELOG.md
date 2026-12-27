@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tern Native: long lists take far less memory and time in apps whose CSS has a `:hover`, `:disabled`, `:last-child` or sibling rule anywhere, which `@ternkit/tern/ui` brings along. One such rule gave every element its own computed style; now elements share them again. 1,000 rows of the todo example keep 25 MB instead of 65 MB and are laid out about ten times as fast. A change to a list also no longer lays out all its siblings because of such a rule.
+- Tern Native: `:first-child::before` and other sibling selectors on `::before` and `::after` match each element for itself, where all elements styled alike took the first one's match.
+
 ## [1.63.1] - 2026-12-27
 
 ### Changed

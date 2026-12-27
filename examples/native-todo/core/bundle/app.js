@@ -28,7 +28,7 @@ function arm(id, ms) {
 	host("timer", id, Math.max(0, Number(ms) || 0));
 }
 function setTimeout_(fn, ms, ...args) {
-	const id = next$1++;
+	const id = next$2++;
 	if (typeof fn !== "function") return id;
 	timers.set(id, {
 		fn,
@@ -38,7 +38,7 @@ function setTimeout_(fn, ms, ...args) {
 	return id;
 }
 function setInterval_(fn, ms, ...args) {
-	const id = next$1++;
+	const id = next$2++;
 	if (typeof fn !== "function") return id;
 	const every = Math.max(1, Number(ms) || 0);
 	timers.set(id, {
@@ -67,19 +67,19 @@ function fireTimer(id) {
 	else timers.delete(id);
 	t.fn(...t.args);
 }
-var timers, next$1, g$5;
+var timers, next$2, g$6;
 var init_timers = __esmMin((() => {
 	timers = /* @__PURE__ */ new Map();
-	next$1 = 1;
-	g$5 = globalThis;
-	g$5.setTimeout = setTimeout_;
-	g$5.setInterval = setInterval_;
-	g$5.clearTimeout = clear;
-	g$5.clearInterval = clear;
-	g$5.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
-	g$5.clearImmediate = clear;
-	g$5.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
-	g$5.cancelAnimationFrame = clear;
+	next$2 = 1;
+	g$6 = globalThis;
+	g$6.setTimeout = setTimeout_;
+	g$6.setInterval = setInterval_;
+	g$6.clearTimeout = clear;
+	g$6.clearInterval = clear;
+	g$6.setImmediate = (fn, ...args) => setTimeout_(fn, 0, ...args);
+	g$6.clearImmediate = clear;
+	g$6.requestAnimationFrame = (fn) => setTimeout_(() => fn(Date.now()), 16);
+	g$6.cancelAnimationFrame = clear;
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/flags/index.js
 function enable_legacy_mode_flag() {
@@ -131,7 +131,7 @@ var init_renderer$1 = __esmMin((() => {
 	init_custom_renderer$1();
 }));
 // ../../packages/tern/dist/native/motion.js
-function run$1(node, fn, params, options) {
+function run$2(node, fn, params, options) {
 	const g = globalThis;
 	const before = g.getComputedStyle;
 	const style = new Proxy(neutral, { get: (t, k) => typeof k === "string" && k in t ? t[k] : "" });
@@ -172,7 +172,7 @@ function frames(d) {
 */
 function transitionSpec(node, fn, params, dir) {
 	if (typeof fn !== "function") return null;
-	const c = run$1(node, fn, params, { direction: dir });
+	const c = run$2(node, fn, params, { direction: dir });
 	if (!c || typeof c.css !== "function") return null;
 	const d = typeof c.duration === "function" ? c.duration(0) : c.duration ?? 0;
 	if (!(d > 0)) return null;
@@ -200,7 +200,7 @@ function flipSpec(node, fn, params) {
 	const ds = [];
 	let config = null;
 	for (const dist of DISTANCES) {
-		const c = run$1(node, fn, {
+		const c = run$2(node, fn, {
 			from: {
 				left: 0,
 				top: dist,
@@ -231,7 +231,7 @@ function flipSpec(node, fn, params) {
 	const easing = config.easing ?? linear;
 	const n = 60;
 	const e = [];
-	for (let i = 0; i <= n; i++) e.push(round(easing(i / n)));
+	for (let i = 0; i <= n; i++) e.push(round$1(easing(i / n)));
 	return JSON.stringify({
 		l: Math.round(config.delay ?? 0),
 		e,
@@ -245,7 +245,7 @@ function specRef(spec) {
 	sent.set(spec, sent.size);
 	return spec;
 }
-var neutral, linear, round, DISTANCES, sent;
+var neutral, linear, round$1, DISTANCES, sent;
 var init_motion = __esmMin((() => {
 	neutral = {
 		opacity: "1",
@@ -272,7 +272,7 @@ var init_motion = __esmMin((() => {
 		strokeWidth: "1"
 	};
 	linear = (t) => t;
-	round = (v) => Math.round(v * 1e4) / 1e4;
+	round$1 = (v) => Math.round(v * 1e4) / 1e4;
 	DISTANCES = [
 		0,
 		25,
@@ -666,7 +666,15 @@ function scrolled(id) {
 	n.listeners?.scroll?.call(n, event);
 	for (const f of [...n.extra?.scroll ?? []]) f.call(n, event);
 }
-/** Sets what a click on a file input does: open the picker (webapis.ts). Experimental. */
+/**
+* Sets what an iframe's contentWindow is and what a message from its page
+* does (frames.ts). Experimental.
+*/
+function setFrames(win, message) {
+	frameWindow$1 = win;
+	frameMessage$1 = message;
+}
+/** Sets what a click on a file input does: open the picker (webapis.ts), from the element clicked. Experimental. */
 function setFilePicker(fn) {
 	picker = fn;
 }
@@ -702,17 +710,69 @@ function fire(target, type, detail, waits) {
 		},
 		waitUntil: wait
 	};
-	documentPhase(event, type, true);
+	const bubbles = !noBubble.has(type);
+	if (bubbles) documentPhase(event, type, true);
 	for (let n = target; n && !stopped; n = n.parent) {
 		const h = n.listeners?.[type];
 		const more = n.extra?.[type];
-		if (!h && !more) continue;
-		event.currentTarget = n;
-		if (h) wait(h.call(n, event));
-		if (more) for (const f of [...more]) wait(f.call(n, event));
+		if (h || more) {
+			event.currentTarget = n;
+			if (h) wait(h.call(n, event));
+			if (more) for (const f of [...more]) wait(f.call(n, event));
+		}
+		if (!bubbles) break;
 	}
-	if (!stopped) documentPhase(event, type, false);
+	if (!stopped && bubbles) documentPhase(event, type, false);
+	if (!stopped && windowPhase && windowTypes.has(type)) {
+		const current = event.currentTarget;
+		windowPhase(event);
+		event.currentTarget = current;
+	}
 	return event;
+}
+/** Sets what runs window's listeners for an event that bubbled (webapis.ts). Experimental. */
+function setWindowPhase(fn) {
+	windowPhase = fn;
+}
+function hover(from, to, x, y) {
+	const chain = (n) => {
+		const out = [];
+		for (let p = n; p; p = p.parent) if (p.kind === "element") out.push(p);
+		return out;
+	};
+	const left = chain(from);
+	const entered = chain(to);
+	const inTo = new Set(entered);
+	const inFrom = new Set(left);
+	const base = {
+		clientX: x,
+		clientY: y,
+		pointerType: "mouse",
+		pointerId: 1,
+		isPrimary: true,
+		button: -1,
+		buttons: 0
+	};
+	for (const kind of ["pointer", "mouse"]) if (from) {
+		fire(from, kind + "out", {
+			...base,
+			relatedTarget: to
+		});
+		for (const n of left) if (!inTo.has(n)) fire(n, kind + "leave", {
+			...base,
+			relatedTarget: to
+		});
+	}
+	for (const kind of ["pointer", "mouse"]) if (to) {
+		fire(to, kind + "over", {
+			...base,
+			relatedTarget: from
+		});
+		for (const n of [...entered].reverse()) if (!inFrom.has(n)) fire(n, kind + "enter", {
+			...base,
+			relatedTarget: from
+		});
+	}
 }
 function documentPhase(event, type, capture) {
 	const list = documentListeners.get(type);
@@ -746,8 +806,13 @@ function refresh(target, detail) {
 	if (waits.length === 0) return done();
 	Promise.all(waits.map((p) => Promise.resolve(p).catch((err) => console.error(err)))).then(done);
 }
-/** Submits a form as a browser would: a submit event, then the default action. Experimental. */
+/**
+* Submits a form as a browser would: its fields' constraints are checked
+* first (unless the form has novalidate or the submitter formnovalidate),
+* then a submit event, then the default action. Experimental.
+*/
 function submit(form, submitter) {
+	if (!truthy(form.attrs.novalidate) && !truthy(submitter?.attrs.formnovalidate) && !form.reportValidity()) return;
 	if (!fire(form, "submit", { submitter }).defaultPrevented) defaults.submit?.(form, submitter);
 }
 function submitsForm(n) {
@@ -768,6 +833,15 @@ function submitsForm(n) {
 function dispatch(id, type, detail) {
 	const target = nodes.get(id);
 	if (!target) return false;
+	if (type === "tern:hover") {
+		const d = detail ?? {};
+		hover(nodes.get(Number(d.from)) ?? null, nodes.get(Number(d.to)) ?? null, d.x, d.y);
+		return true;
+	}
+	if (type === "tern:message") {
+		frameMessage$1?.(target, detail ?? {});
+		return true;
+	}
 	if (detail && "value" in detail) {
 		const v = detail.value;
 		const vals = target.tag === "select" && truthy(target.attrs.multiple) ? multiValues(v) : null;
@@ -779,11 +853,28 @@ function dispatch(id, type, detail) {
 			target.attrs.value = v;
 		}
 	}
+	if (type === "load" && target.tag === "img" && detail && typeof detail.naturalWidth === "number") {
+		target.naturalWidth = detail.naturalWidth;
+		target.naturalHeight = Number(detail.naturalHeight) || 0;
+	}
 	if (detail && typeof detail.checked === "boolean") {
 		target.checked = detail.checked;
 		target.attrs.checked = detail.checked;
 	}
-	if (type === "focus") focused = target;
+	if (target.userInvalid && (type === "input" || type === "change")) {
+		for (const f of target.type === "radio" ? radioGroup(target) : [target]) if (f.userInvalid && f.validity.valid) markInvalid(f, false);
+	}
+	if (type === "focus") {
+		blurred.delete(target);
+		focused = target;
+	}
+	if (type === "blur" || type === "focusout") {
+		if (blurred.has(target)) {
+			if (type === "focusout") blurred.delete(target);
+			return true;
+		}
+		if (focused === target) focused = null;
+	}
 	if (type === "refresh") {
 		refresh(target, detail);
 		return true;
@@ -808,8 +899,24 @@ function dispatch(id, type, detail) {
 		documentPhase(down, "pointerdown", true);
 		documentPhase(down, "pointerdown", false);
 	}
+	if (type === "outside") {
+		const outside = (typeof detail?.at === "number" ? nodes.get(detail.at) : void 0) ?? documentNode();
+		const down = {
+			type: "pointerdown",
+			target: outside,
+			currentTarget: outside,
+			defaultPrevented: false,
+			pointerType: "touch",
+			preventDefault() {},
+			stopPropagation() {},
+			waitUntil() {}
+		};
+		documentPhase(down, "pointerdown", true);
+		documentPhase(down, "pointerdown", false);
+		return true;
+	}
 	if (type === "dismiss") {
-		dismiss(target);
+		dismiss$1(target);
 		return true;
 	}
 	if (fire(target, type, detail).defaultPrevented) return true;
@@ -820,33 +927,65 @@ function dispatch(id, type, detail) {
 			break;
 		}
 		if (isFileInput(n)) {
-			picker?.(n);
+			picker?.(n, target);
 			break;
 		}
 		if (n.tag === "label") {
 			const c = labeled(n);
 			if (c && isFileInput(c) && !c.contains(target)) {
-				picker?.(c);
+				picker?.(c, target);
 				break;
 			}
 			if (c && isToggle(c) && !c.contains(target) && !c.disabled) {
 				toggle(c);
 				break;
 			}
+			if (c && isTextField(c) && !c.contains(target) && !c.disabled) {
+				c.focus();
+				break;
+			}
 		}
 		if ((n.tag === "button" || n.tag === "input") && !n.disabled) {
-			if (submitsForm(n)) {
-				const form = n.closest("form");
-				if (form) submit(form, n);
+			const form = formOwner(n);
+			if (form && submitsForm(n)) submit(form, n);
+			else if (form && n.type === "reset") {
+				if (!fire(form, "reset").defaultPrevented) form.reset();
 			}
 			break;
 		}
 	}
 	else if (type === "keydown" && detail?.key === "Enter" && target.tag === "input") {
-		const form = target.closest("form");
-		if (form) submit(form, form.querySelectorAll("button, input").find((b) => submitsForm(b) && !b.disabled) ?? null);
+		const form = formOwner(target);
+		if (form) submit(form, formControls(form, "button, input").find((b) => submitsForm(b) && !b.disabled) ?? null);
 	}
 	return true;
+}
+function intAttr(v) {
+	if (v == null || v === false || v === "") return null;
+	const n = Number(v);
+	return Number.isInteger(n) && n >= 0 ? n : null;
+}
+function numAttr(v) {
+	if (v == null || v === false || v === "") return null;
+	const n = Number(v);
+	return Number.isFinite(n) ? n : null;
+}
+function radioGroup(r) {
+	if (!r.name) return [r];
+	let root = r;
+	const form = r.closest("form");
+	if (form) root = form;
+	else while (root.parent) root = root.parent;
+	return root.querySelectorAll("input").filter((i) => i.type === "radio" && i.name === r.name);
+}
+function markInvalid(n, on) {
+	if (on === !!n.userInvalid) return;
+	n.userInvalid = on;
+	if (on) ops.push(7, n.id, userInvalidAttr, "");
+	else ops.push(8, n.id, userInvalidAttr);
+}
+function isTextField(n) {
+	return n.tag === "textarea" || n.tag === "input" && textTypes.has(String(n.attrs.type ?? "").toLowerCase());
 }
 function isToggle(n) {
 	const t = String(n.attrs.type ?? "").toLowerCase();
@@ -864,6 +1003,22 @@ function toggle(c) {
 	fire(c, "input");
 	fire(c, "change");
 }
+function formOwner(n) {
+	const id = n.attrs.form;
+	if (id == null || id === false) return n.closest("form");
+	let root = n;
+	while (root.parent) root = root.parent;
+	return root.querySelectorAll("form").find((x) => x.attrs.id === String(id)) ?? null;
+}
+/** The elements matching sel whose form is form: those inside it without a form attribute of their own, and those anywhere in its tree that name it, in tree order. Experimental. */
+function formControls(form, sel) {
+	let root = form;
+	while (root.parent) root = root.parent;
+	const id = form.attrs.id;
+	const inside = form.querySelectorAll(sel);
+	if (id == null || id === false || id === "") return inside.filter((c) => formOwner(c) === form);
+	return root.querySelectorAll(sel).filter((c) => formOwner(c) === form);
+}
 /** The element with the given id attribute, on any screen, or null. Experimental. */
 function byId(id) {
 	for (const n of nodes.values()) if (n.attrs.id === id && n.isConnected) return n;
@@ -873,7 +1028,7 @@ function byId(id) {
 function activeElement() {
 	return focused;
 }
-function dismiss(target) {
+function dismiss$1(target) {
 	if (target.attrs["tern-modal"] != null || target.tag === "dialog" && target.open) {
 		target.requestClose();
 		return;
@@ -897,7 +1052,7 @@ function dismiss(target) {
 	});
 	target.hidePopover();
 }
-var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, kebab, focused, screens, booleanAttrs, motionAttrs, TOKEN, renderer, defaults, picker, documentListeners, docNode;
+var ops, fresh, nodes, ids, noAttrs, styleProto, NativeNode, kebab, focused, blurred, screens, booleanAttrs, motionAttrs, TOKEN, renderer, defaults, frameWindow$1, frameMessage$1, picker, noBubble, windowTypes, windowPhase, documentListeners, docNode, emailRe, urlRe, userInvalidAttr, textTypes;
 var init_renderer = __esmMin((() => {
 	init_renderer$1();
 	init_motion();
@@ -936,6 +1091,17 @@ var init_renderer = __esmMin((() => {
 			this.tag = tag;
 			this.id = ++ids;
 			this.attrs = kind === "element" ? {} : noAttrs;
+		}
+		/**
+		* An <iframe>'s window, which the app posts messages to (frames.ts);
+		* null for other elements and an iframe that isn't connected.
+		*/
+		get contentWindow() {
+			return this.tag === "iframe" && this.isConnected ? frameWindow$1?.(this) ?? null : null;
+		}
+		/** An iframe's document: null, as for a page of another origin. */
+		get contentDocument() {
+			return null;
 		}
 		get tagName() {
 			return (this.tag ?? "").toUpperCase();
@@ -980,9 +1146,13 @@ var init_renderer = __esmMin((() => {
 		get disabled() {
 			return truthy(this.attrs.disabled);
 		}
-		/** The form an input belongs to. */
+		/** The form a control belongs to: the one its form attribute names, else its closest. */
 		get form() {
-			return this.closest("form");
+			return formOwner(this);
+		}
+		/** A form's controls, in tree order: its own and those that name it with a form attribute. */
+		get elements() {
+			return this.tag === "form" ? formControls(this, "input, textarea, select, button, fieldset, output, object") : [];
 		}
 		get isConnected() {
 			let n = this;
@@ -1034,13 +1204,24 @@ var init_renderer = __esmMin((() => {
 		}
 		/** Shows the keyboard for a text field, and moves VoiceOver's or TalkBack's focus to the element. */
 		focus() {
-			if (this.kind === "element") {
+			if (this.kind === "element" && nodes.get(this.id) === this) {
+				blurred.delete(this);
 				focused = this;
 				ops.push(14, this.id);
 			}
 		}
+		/**
+		* Takes focus away, as in a browser: a text field gives up the
+		* keyboard, and blur and focusout fire. document.activeElement is
+		* then document.body.
+		*/
 		blur() {
-			if (focused === this) focused = null;
+			if (focused !== this) return;
+			focused = null;
+			blurred.add(this);
+			ops.push(28, this.id);
+			fire(this, "blur");
+			fire(this, "focusout");
 		}
 		click() {
 			dispatch(this.id, "click");
@@ -1212,32 +1393,92 @@ var init_renderer = __esmMin((() => {
 			this.customError = String(message ?? "");
 		}
 		get validationMessage() {
-			return this.validity.valid ? "" : this.customError || "Please fill out this field.";
+			const v = this.validity;
+			if (v.valid) return "";
+			if (v.customError) return this.customError;
+			if (v.valueMissing) return this.type === "checkbox" ? "Please check this box." : this.type === "radio" ? "Please select one of these options." : "Please fill out this field.";
+			if (v.typeMismatch) return this.type === "email" ? "Please enter an email address." : "Please enter a URL.";
+			if (v.tooShort) return `Please use at least ${this.attrs.minlength} characters.`;
+			if (v.tooLong) return `Please use no more than ${this.attrs.maxlength} characters.`;
+			if (v.rangeUnderflow) return `Value must be ${this.attrs.min} or more.`;
+			if (v.rangeOverflow) return `Value must be ${this.attrs.max} or less.`;
+			return "Please match the requested format.";
 		}
 		get validity() {
-			const custom = !!this.customError;
-			const missing = (this.tag === "input" || this.tag === "textarea" || this.tag === "select") && !this.disabled && truthy(this.attrs.required) && (this.type === "checkbox" || this.type === "radio" ? !this.checked : this.value === "");
-			return {
-				valid: !custom && !missing,
-				customError: custom,
-				valueMissing: missing
+			const v = {
+				valid: true,
+				customError: !!this.customError,
+				valueMissing: false,
+				typeMismatch: false,
+				patternMismatch: false,
+				tooShort: false,
+				tooLong: false,
+				rangeUnderflow: false,
+				rangeOverflow: false
 			};
+			if (this.willValidate) {
+				const t = this.type;
+				const value = this.value;
+				if (truthy(this.attrs.required)) {
+					if (t === "checkbox") v.valueMissing = !this.checked;
+					else if (t === "radio") v.valueMissing = !radioGroup(this).some((r) => r.checked);
+					else v.valueMissing = value === "";
+				}
+				if (value !== "" && t !== "checkbox" && t !== "radio" && this.tag !== "select") {
+					if (t === "email") v.typeMismatch = !value.split(truthy(this.attrs.multiple) ? "," : "\0").every((e) => emailRe.test(e.trim()));
+					else if (t === "url") v.typeMismatch = !urlRe.test(value);
+					const len = [...value].length;
+					const min = intAttr(this.attrs.minlength);
+					const max = intAttr(this.attrs.maxlength);
+					v.tooShort = min !== null && len < min;
+					v.tooLong = max !== null && len > max;
+					const pattern = this.attrs.pattern;
+					if (pattern != null && pattern !== false && this.tag === "input") try {
+						v.patternMismatch = !new RegExp(`^(?:${String(pattern)})$`, "u").test(value);
+					} catch {}
+					if (t === "number" || t === "range") {
+						const n = Number(value);
+						const lo = numAttr(this.attrs.min);
+						const hi = numAttr(this.attrs.max);
+						v.rangeUnderflow = lo !== null && n < lo;
+						v.rangeOverflow = hi !== null && n > hi;
+					}
+				}
+			}
+			v.valid = !(v.customError || v.valueMissing || v.typeMismatch || v.patternMismatch || v.tooShort || v.tooLong || v.rangeUnderflow || v.rangeOverflow);
+			return v;
 		}
+		/** Whether the control is checked: not disabled, read-only, hidden or a button. */
 		get willValidate() {
-			return (this.tag === "input" || this.tag === "textarea" || this.tag === "select") && !this.disabled;
+			if (this.tag !== "input" && this.tag !== "textarea" && this.tag !== "select") return false;
+			if (this.disabled || this.closest("fieldset[disabled]")) return false;
+			if (this.tag === "select") return true;
+			if (truthy(this.attrs.readonly)) return false;
+			const t = this.type;
+			return t !== "hidden" && t !== "submit" && t !== "reset" && t !== "button" && t !== "image";
 		}
 		checkValidity() {
 			if (this.tag === "form") {
 				let ok = true;
-				for (const f of this.querySelectorAll("input, textarea, select")) if (!f.checkValidity()) ok = false;
+				for (const f of formControls(this, "input, textarea, select")) if (!f.checkValidity()) ok = false;
 				return ok;
 			}
 			if (!this.willValidate || this.validity.valid) return true;
 			fire(this, "invalid");
 			return false;
 		}
+		/** checkValidity, and marks what's invalid for :user-invalid; the first invalid field gets the keyboard. */
 		reportValidity() {
-			return this.checkValidity();
+			const fields = this.tag === "form" ? formControls(this, "input, textarea, select") : [this];
+			let first = null;
+			for (const f of fields) {
+				if (!f.willValidate || f.validity.valid) continue;
+				const e = fire(f, "invalid");
+				markInvalid(f, true);
+				if (!first && !e.defaultPrevented) first = f;
+			}
+			if (first) first.focus();
+			return fields.every((f) => !f.willValidate || f.validity.valid);
 		}
 		/** A form's reset: its fields get their first values back. */
 		/** A form's requestSubmit: the submit event, then the default action. */
@@ -1245,7 +1486,7 @@ var init_renderer = __esmMin((() => {
 			submit(this, submitter ?? null);
 		}
 		reset() {
-			for (const f of this.querySelectorAll("input, textarea, select")) {
+			for (const f of formControls(this, "input, textarea, select")) {
 				const t = f.type;
 				if (t === "checkbox" || t === "radio") continue;
 				if (t === "hidden" || t === "submit" || t === "button") continue;
@@ -1359,6 +1600,27 @@ var init_renderer = __esmMin((() => {
 		set lang(v) {
 			setAttr(this, "lang", v);
 		}
+		/** An <img>'s picture's size in pixels, once it loaded; 0 before. */
+		naturalWidth = 0;
+		naturalHeight = 0;
+		/**
+		* The src attribute, as img.src = … sets it (a URL, or the data: URL
+		* of URL.createObjectURL). Unlike a browser's, it reads the attribute
+		* as written, not resolved against the page's URL.
+		*/
+		get src() {
+			return String(this.attrs.src ?? "");
+		}
+		set src(v) {
+			if (String(v) !== this.src) this.naturalWidth = this.naturalHeight = 0;
+			setAttr(this, "src", String(v));
+		}
+		get alt() {
+			return String(this.attrs.alt ?? "");
+		}
+		set alt(v) {
+			setAttr(this, "alt", String(v));
+		}
 		/** The dir attribute: rtl lays the element out right to left (document.documentElement.dir: every screen). */
 		get dir() {
 			const v = String(this.attrs.dir ?? "").toLowerCase();
@@ -1395,6 +1657,7 @@ var init_renderer = __esmMin((() => {
 		value: "",
 		checked: false,
 		customError: "",
+		userInvalid: false,
 		defaultValue: void 0,
 		returnValue: "",
 		files: null,
@@ -1405,6 +1668,7 @@ var init_renderer = __esmMin((() => {
 		measuring: null
 	});
 	focused = null;
+	blurred = /* @__PURE__ */ new WeakSet();
 	screens = /* @__PURE__ */ new Set();
 	booleanAttrs = /* @__PURE__ */ new Set([
 		"disabled",
@@ -1470,9 +1734,47 @@ var init_renderer = __esmMin((() => {
 		}
 	});
 	defaults = {};
+	frameWindow$1 = null;
+	frameMessage$1 = null;
 	picker = null;
+	noBubble = /* @__PURE__ */ new Set([
+		"pointerenter",
+		"pointerleave",
+		"mouseenter",
+		"mouseleave"
+	]);
+	windowTypes = /* @__PURE__ */ new Set([
+		"keydown",
+		"keyup",
+		"click",
+		"contextmenu",
+		"pointerdown",
+		"pointerup",
+		"pointermove",
+		"pointerover",
+		"pointerout",
+		"mousedown",
+		"mouseup",
+		"mousemove",
+		"mouseover",
+		"mouseout"
+	]);
+	windowPhase = null;
 	documentListeners = /* @__PURE__ */ new Map();
 	docNode = null;
+	emailRe = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+	urlRe = /^[a-zA-Z][a-zA-Z0-9+.-]*:\S*$/;
+	userInvalidAttr = "tern-user-invalid";
+	textTypes = /* @__PURE__ */ new Set([
+		"",
+		"text",
+		"search",
+		"email",
+		"password",
+		"tel",
+		"url",
+		"number"
+	]);
 }));
 // ../../packages/tern/dist/native/blob.js
 /** Encodes bytes as base64. Experimental. */
@@ -1710,7 +2012,7 @@ var init_esm_env = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/shared/utils.js
 /** @param {Function} fn */
-function run(fn) {
+function run$1(fn) {
 	return fn();
 }
 /** @param {Array<() => void>} arr */
@@ -1833,7 +2135,7 @@ function reset(node) {
 	}
 	hydrate_node = node;
 }
-function next(count = 1) {
+function next$1(count = 1) {
 	if (hydrating) {
 		var i = count;
 		var node = hydrate_node;
@@ -3385,7 +3687,7 @@ var init_tracing = __esmMin((() => {
 * @param {Error | null} [stack]
 * @returns {Source<V>}
 */
-function source(v, stack) {
+function source$1(v, stack) {
 	return {
 		f: 0,
 		v,
@@ -3402,7 +3704,7 @@ function source(v, stack) {
 */
 /*#__NO_SIDE_EFFECTS__*/
 function state$1(v, stack) {
-	const s = source(v, stack);
+	const s = source$1(v, stack);
 	push_reaction_value(s);
 	return s;
 }
@@ -3414,7 +3716,7 @@ function state$1(v, stack) {
 */
 /*#__NO_SIDE_EFFECTS__*/
 function mutable_source(initial_value, immutable = false, trackable = true) {
-	const s = source(initial_value);
+	const s = source$1(initial_value);
 	if (!immutable) s.equals = safe_equals;
 	if (legacy_mode_flag && trackable && component_context !== null && component_context.l !== null) (component_context.l.s ??= []).push(s);
 	return s;
@@ -6405,7 +6707,7 @@ var init_boundary = __esmMin((() => {
 			}
 			if (hydrating) {
 				set_hydrate_node(this.#hydrate_open);
-				next();
+				next$1();
 				set_hydrate_node(skip_nodes());
 			}
 			let failed = this.#props.failed;
@@ -7319,6 +7621,13 @@ var init_css_props = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/internal/client/dom/blocks/each.js
 /**
+* @param {any} _
+* @param {number} i
+*/
+function index(_, i) {
+	return i;
+}
+/**
 * Pause multiple effects simultaneously, and coordinate their
 * subsequent destruction. Used in each blocks
 * @param {EachState} state
@@ -7758,8 +8067,8 @@ function reconcile(state, array, anchor, flags, get_key) {
 * @returns {EachItem}
 */
 function create_item(items, anchor, value, key, index, render_fn, flags, get_collection) {
-	var v = (flags & 1) !== 0 ? (flags & 16) === 0 ? /* @__PURE__ */ mutable_source(value, false, false) : source(value) : null;
-	var i = (flags & 2) !== 0 ? source(index) : null;
+	var v = (flags & 1) !== 0 ? (flags & 16) === 0 ? /* @__PURE__ */ mutable_source(value, false, false) : source$1(value) : null;
+	var i = (flags & 2) !== 0 ? source$1(index) : null;
 	return {
 		v,
 		i,
@@ -8323,7 +8632,7 @@ function init(immutable = false) {
 		run_all(callbacks.b);
 	});
 	user_effect(() => {
-		const fns = untrack(() => callbacks.m.map(run));
+		const fns = untrack(() => callbacks.m.map(run$1));
 		return () => {
 			for (const fn of fns) if (typeof fn === "function") fn();
 		};
@@ -8668,27 +8977,37 @@ var init_legacy = __esmMin((() => {
 	enable_legacy_mode_flag();
 }));
 // ../../packages/tern/dist/runtime/state.svelte.js
+function setPageSource(fn) {
+	source = fn;
+}
+function cur$1() {
+	return source?.() ?? base$1;
+}
 function setNavigating(n) {
 	navigatingState.current = n;
 }
-/** Updates page state for a rendered payload. */
-function applyPayloadToPage(p, url, state, data) {
+/**
+* Updates page state for a rendered payload: page's on the web, or a
+* native screen's own (target).
+*/
+function applyPayloadToPage(p, url, state, data, target = base$1) {
 	if (p.env) {
 		for (const k of Object.keys(env$1)) delete env$1[k];
 		Object.assign(env$1, p.env);
 	}
-	page$1.url = url;
-	page$1.params = p.params ?? {};
-	page$1.route = { id: p.route ?? null };
-	page$1.status = p.status;
-	page$1.error = p.type === "error" ? p.error ?? { message: "Error" } : null;
-	page$1.data = data[data.length - 1] ?? {};
-	page$1.state = state;
-	page$1.form = p.hasForm ? p.form ?? null : null;
-	page$1.stale = p.cached != null;
-	page$1.cachedAt = p.cached != null ? new Date(p.cached) : null;
+	const page = target;
+	page.url = url;
+	page.params = p.params ?? {};
+	page.route = { id: p.route ?? null };
+	page.status = p.status;
+	page.error = p.type === "error" ? p.error ?? { message: "Error" } : null;
+	page.data = data[data.length - 1] ?? {};
+	page.state = state;
+	page.form = p.hasForm ? p.form ?? null : null;
+	page.stale = p.cached != null;
+	page.cachedAt = p.cached != null ? new Date(p.cached) : null;
 }
-var PageState, page$1, NavigatingState, navigatingState, env$1;
+var PageState, base$1, source, page$1, NavigatingState, navigatingState, env$1;
 var init_state_svelte = __esmMin((() => {
 	init_each();
 	PageState = class {
@@ -8763,7 +9082,70 @@ var init_state_svelte = __esmMin((() => {
 			set(this.#cachedAt, value, true);
 		}
 	};
-	page$1 = new PageState();
+	base$1 = new PageState();
+	source = null;
+	page$1 = {
+		get url() {
+			return cur$1().url;
+		},
+		set url(v) {
+			cur$1().url = v;
+		},
+		get params() {
+			return cur$1().params;
+		},
+		set params(v) {
+			cur$1().params = v;
+		},
+		get route() {
+			return cur$1().route;
+		},
+		set route(v) {
+			cur$1().route = v;
+		},
+		get status() {
+			return cur$1().status;
+		},
+		set status(v) {
+			cur$1().status = v;
+		},
+		get error() {
+			return cur$1().error;
+		},
+		set error(v) {
+			cur$1().error = v;
+		},
+		get data() {
+			return cur$1().data;
+		},
+		set data(v) {
+			cur$1().data = v;
+		},
+		get form() {
+			return cur$1().form;
+		},
+		set form(v) {
+			cur$1().form = v;
+		},
+		get state() {
+			return cur$1().state;
+		},
+		set state(v) {
+			cur$1().state = v;
+		},
+		get stale() {
+			return cur$1().stale;
+		},
+		set stale(v) {
+			cur$1().stale = v;
+		},
+		get cachedAt() {
+			return cur$1().cachedAt;
+		},
+		set cachedAt(v) {
+			cur$1().cachedAt = v;
+		}
+	};
 	NavigatingState = class {
 		#current = /* @__PURE__ */ state$1(null);
 		get current() {
@@ -8783,7 +9165,7 @@ function DefaultError($$anchor, $$props) {
 	try {
 		push($$props, false);
 		init();
-		var main = root$2();
+		var main = root$9();
 		var h1 = child(main);
 		var text = only_child(h1, true);
 		var text_1 = only_child(sibling(h1, 2), true);
@@ -8798,7 +9180,7 @@ function DefaultError($$anchor, $$props) {
 		pop_renderer($$previous_renderer);
 	}
 }
-var root$2;
+var root$9;
 var init_DefaultError = __esmMin((() => {
 	init_renderer();
 	init_custom_renderer$1();
@@ -8806,7 +9188,7 @@ var init_DefaultError = __esmMin((() => {
 	init_legacy();
 	init_each();
 	init_state_svelte();
-	root$2 = /* @__PURE__ */ from_tree([[
+	root$9 = /* @__PURE__ */ from_tree([[
 		"main",
 		{ style: "font-family: system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 0 1rem;" },
 		[
@@ -8911,6 +9293,7 @@ function Screen($$anchor, $$props) {
 	var $$previous_renderer = push_renderer(renderer);
 	try {
 		push($$props, true);
+		untrack(() => $$props.register)?.();
 		function two(n) {
 			return n < 10 ? `0${n}` : String(n);
 		}
@@ -8922,10 +9305,10 @@ function Screen($$anchor, $$props) {
 			if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return time;
 			return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${time}`;
 		}
-		var fragment = root_1$1();
+		var fragment = root_1$5();
 		var node = first_child(fragment);
 		var consequent = ($$anchor) => {
-			var p = root$1();
+			var p = root$8();
 			var text = only_child(p);
 			template_effect(($0) => set_text(text, `Offline. Showing data from ${$0 ?? ""}.`), [() => when($$props.cached)]);
 			append($$anchor, p);
@@ -8950,22 +9333,23 @@ function Screen($$anchor, $$props) {
 		pop_renderer($$previous_renderer);
 	}
 }
-var root$1, root_1$1;
+var root$8, root_1$5;
 var init_Screen = __esmMin((() => {
 	init_renderer();
 	init_custom_renderer$1();
 	init_disclose_version();
 	init_each();
+	init_index_client();
 	init_Root();
-	root$1 = /* @__PURE__ */ from_tree([[
+	root$8 = /* @__PURE__ */ from_tree([[
 		"p",
 		{
-			class: "tern-offline svelte-jee8hx",
+			class: "tern-offline svelte-1lutevr",
 			role: "status"
 		},
 		" "
 	]]);
-	root_1$1 = /* @__PURE__ */ from_tree([
+	root_1$5 = /* @__PURE__ */ from_tree([
 		,
 		,
 		" ",
@@ -8978,6 +9362,2326 @@ function setBase(b) {
 }
 var base;
 var init_base = __esmMin((() => {}));
+// ../../packages/tern/dist/server/intl-data.js
+var CURRENCY_DIGITS, LOCALE_DATA;
+var init_intl_data = __esmMin((() => {
+	CURRENCY_DIGITS = {
+		"JPY": 0,
+		"KRW": 0
+	};
+	LOCALE_DATA = {
+		"en": "{\"n\":{\"dec\":\".\",\"grp\":\",\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#%\",\"-#%\"],\"c\":[\"¤#\",\"-¤#\"],\"sym\":{\"USD\":\"$\",\"EUR\":\"€\",\"GBP\":\"£\",\"JPY\":\"¥\",\"CAD\":\"CA$\",\"AUD\":\"A$\",\"CNY\":\"CN¥\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"MX$\",\"KRW\":\"₩\"},\"nsym\":{\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,[3,{\"other\":\"#K\"}],[3,{\"other\":\"#K\"}],[3,{\"other\":\"#K\"}],[6,{\"other\":\"#M\"}],[6,{\"other\":\"#M\"}],[6,{\"other\":\"#M\"}],[9,{\"other\":\"#B\"}],[9,{\"other\":\"#B\"}],[9,{\"other\":\"#B\"}],[12,{\"other\":\"#T\"}],[12,{\"other\":\"#T\"}],[12,{\"other\":\"#T\"}]],\"l\":[0,0,0,[3,{\"other\":\"# thousand\"}],[3,{\"other\":\"# thousand\"}],[3,{\"other\":\"# thousand\"}],[6,{\"other\":\"# million\"}],[6,{\"other\":\"# million\"}],[6,{\"other\":\"# million\"}],[9,{\"other\":\"# billion\"}],[9,{\"other\":\"# billion\"}],[9,{\"other\":\"# billion\"}],[12,{\"other\":\"# trillion\"}],[12,{\"other\":\"# trillion\"}],[12,{\"other\":\"# trillion\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"Coordinated Universal Time\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"January\",\"February\",\"March\",\"April\",\"May\",\"June\",\"July\",\"August\",\"September\",\"October\",\"November\",\"December\"],\"s\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Oct\",\"Nov\",\"Dec\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"Sunday\",\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\"],\"s\":[\"Sun\",\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\",\"Sat\"],\"n\":[\"S\",\"M\",\"T\",\"W\",\"T\",\"F\",\"S\"]},\"am\":\"AM\",\"pm\":\"PM\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"hm\":\"{EEEE} {0}\",\"Hm\":\"{EEEE} {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"hm\":\"{EEE} {0}\",\"Hm\":\"{EEE} {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE} {0}\",\"Hm\":\"{EEEEE} {0}\"}],\"wx\":{\"73\":\"{EEEE}, {h}:{mm} {a} {z}\",\"75\":\"{EEEE}, {h}:{mm} {a} {z}\",\"77\":\"{EEEE}, {HH}:{mm} {z}\",\"79\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"81\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"83\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"85\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"87\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"89\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"91\":\"{EEEE}, {h}:{mm} {a} {z}\",\"93\":\"{EEEE}, {h}:{mm} {a} {z}\",\"95\":\"{EEEE}, {HH}:{mm} {z}\",\"97\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"99\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"101\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"103\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"105\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"107\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"127\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"129\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"131\":\"{EEEE}, {HH}:{mm} {z}\",\"133\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"135\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"137\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"139\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"141\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"143\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"145\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"147\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"149\":\"{EEEE}, {HH}:{mm} {z}\",\"151\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"153\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"155\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"157\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"159\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"161\":\"{EEEE}, {HH}:{mm}:{ss} {z}\",\"235\":\"{EEE}, {h}:{mm} {a} {z}\",\"237\":\"{EEE}, {h}:{mm} {a} {z}\",\"239\":\"{EEE}, {HH}:{mm} {z}\",\"241\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"243\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"245\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"247\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"249\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"251\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"253\":\"{EEE}, {h}:{mm} {a} {z}\",\"255\":\"{EEE}, {h}:{mm} {a} {z}\",\"257\":\"{EEE}, {HH}:{mm} {z}\",\"259\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"261\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"263\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"265\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"267\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"269\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"289\":\"{EEE}, {hh}:{mm} {a} {z}\",\"291\":\"{EEE}, {hh}:{mm} {a} {z}\",\"293\":\"{EEE}, {HH}:{mm} {z}\",\"295\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"297\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"299\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"301\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"303\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"305\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"307\":\"{EEE}, {hh}:{mm} {a} {z}\",\"309\":\"{EEE}, {hh}:{mm} {a} {z}\",\"311\":\"{EEE}, {HH}:{mm} {z}\",\"313\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"315\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"317\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"319\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"321\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"323\":\"{EEE}, {HH}:{mm}:{ss} {z}\",\"397\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"399\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"401\":\"{EEEEE}, {HH}:{mm} {z}\",\"403\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"405\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"407\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"409\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"411\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"413\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"415\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"417\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"419\":\"{EEEEE}, {HH}:{mm} {z}\",\"421\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"423\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"425\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"427\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"429\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"431\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"451\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"453\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"455\":\"{EEEEE}, {HH}:{mm} {z}\",\"457\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"459\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"461\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"463\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"465\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"467\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"469\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"471\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"473\":\"{EEEEE}, {HH}:{mm} {z}\",\"475\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"477\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"479\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\",\"481\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"483\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"485\":\"{EEEEE}, {HH}:{mm}:{ss} {z}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{M}/{d}\",\"{M}/{dd}\",\"{MM}\",\"{MM}/{d}\",\"{MM}/{dd}\",\"{MMMM}\",\"{MMMM} {d}\",\"{MMMM} {dd}\",\"{MMM}\",\"{MMM} {d}\",\"{MMM} {dd}\",\"{MMMMM}\",\"{MMMMM} {d}\",\"{MMMMM} {dd}\",\"{y}\",\"{y} (day: {d})\",\"{y} (day: {dd})\",\"{M}/{y}\",\"{M}/{d}/{y}\",\"{M}/{dd}/{y}\",\"{MM}/{y}\",\"{MM}/{d}/{y}\",\"{MM}/{dd}/{y}\",\"{MMMM} {y}\",\"{MMMM} {d}, {y}\",\"{MMMM} {dd}, {y}\",\"{MMM} {y}\",\"{MMM} {d}, {y}\",\"{MMM} {dd}, {y}\",\"{MMMMM} {y}\",\"{MMMMM} {d}, {y}\",\"{MMMMM} {dd}, {y}\",\"{yy}\",\"{d} {yy}\",\"{yy} (day: {dd})\",\"{M}/{yy}\",\"{M}/{d}/{yy}\",\"{M}/{dd}/{yy}\",\"{MM}/{yy}\",\"{MM}/{d}/{yy}\",\"{MM}/{dd}/{yy}\",\"{MMMM} {yy}\",\"{MMMM} {d}, {yy}\",\"{MMMM} {dd}, {yy}\",\"{MMM} {yy}\",\"{MMM} {d}, {yy}\",\"{MMM} {dd}, {yy}\",\"{MMMMM} {yy}\",\"{MMMMM} {d}, {yy}\",\"{MMMMM} {dd}, {yy}\",\"{EEEE}\",\"{d} {EEEE}\",\"{dd} {EEEE}\",\"{M} {EEEE}\",\"{EEEE}, {M}/{d}\",\"{EEEE}, {M}/{dd}\",\"{MM} {EEEE}\",\"{EEEE}, {MM}/{d}\",\"{EEEE}, {MM}/{dd}\",\"{MMMM} {EEEE}\",\"{EEEE}, {MMMM} {d}\",\"{EEEE}, {MMMM} {dd}\",\"{MMM} {EEEE}\",\"{EEEE}, {MMM} {d}\",\"{EEEE}, {MMM} {dd}\",\"{EEEE} (month: {MMMMM})\",\"{EEEE}, {MMMMM} {d}\",\"{EEEE}, {MMMMM} {dd}\",\"{y} {EEEE}\",\"{d} {EEEE} {y}\",\"{dd} {EEEE} {y}\",\"{M}/{y} {EEEE}\",\"{EEEE}, {M}/{d}/{y}\",\"{EEEE}, {M}/{dd}/{y}\",\"{MM}/{y} {EEEE}\",\"{EEEE}, {MM}/{d}/{y}\",\"{EEEE}, {MM}/{dd}/{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE}, {MMMM} {d}, {y}\",\"{EEEE}, {MMMM} {dd}, {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE}, {MMM} {d}, {y}\",\"{EEEE}, {MMM} {dd}, {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE}, {MMMMM} {d}, {y}\",\"{EEEE}, {MMMMM} {dd}, {y}\",\"{yy} {EEEE}\",\"{d} {EEEE} {yy}\",\"{dd} {EEEE} {yy}\",\"{M}/{yy} {EEEE}\",\"{EEEE}, {M}/{d}/{yy}\",\"{EEEE}, {M}/{dd}/{yy}\",\"{MM}/{yy} {EEEE}\",\"{EEEE}, {MM}/{d}/{yy}\",\"{EEEE}, {MM}/{dd}/{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE}, {MMMM} {d}, {yy}\",\"{EEEE}, {MMMM} {dd}, {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE}, {MMM} {d}, {yy}\",\"{EEEE}, {MMM} {dd}, {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE}, {MMMMM} {d}, {yy}\",\"{EEEE}, {MMMMM} {dd}, {yy}\",\"{EEE}\",\"{d} {EEE}\",\"{dd} {EEE}\",\"{M} {EEE}\",\"{EEE}, {M}/{d}\",\"{EEE}, {M}/{dd}\",\"{EEE} (month: {MM})\",\"{EEE}, {MM}/{d}\",\"{EEE}, {MM}/{dd}\",\"{EEE} (month: {MMMM})\",\"{EEE}, {MMMM} {d}\",\"{EEE}, {MMMM} {dd}\",\"{MMM} {EEE}\",\"{EEE}, {MMM} {d}\",\"{EEE}, {MMM} {dd}\",\"{EEE} (month: {MMMMM})\",\"{EEE}, {MMMMM} {d}\",\"{EEE}, {MMMMM} {dd}\",\"{y} {EEE}\",\"{d} {EEE} {y}\",\"{dd} {EEE} {y}\",\"{M}/{y} {EEE}\",\"{EEE}, {M}/{d}/{y}\",\"{EEE}, {M}/{dd}/{y}\",\"{MM}/{y} {EEE}\",\"{EEE}, {MM}/{d}/{y}\",\"{EEE}, {MM}/{dd}/{y}\",\"{MMMM} {y} {EEE}\",\"{EEE}, {MMMM} {d}, {y}\",\"{EEE}, {MMMM} {dd}, {y}\",\"{MMM} {y} {EEE}\",\"{EEE}, {MMM} {d}, {y}\",\"{EEE}, {MMM} {dd}, {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE}, {MMMMM} {d}, {y}\",\"{EEE}, {MMMMM} {dd}, {y}\",\"{EEE} {yy}\",\"{d} {EEE} {yy}\",\"{dd} {EEE} {yy}\",\"{M}/{yy} {EEE}\",\"{EEE}, {M}/{d}/{yy}\",\"{EEE}, {M}/{dd}/{yy}\",\"{MM}/{yy} {EEE}\",\"{EEE}, {MM}/{d}/{yy}\",\"{EEE}, {MM}/{dd}/{yy}\",\"{MMMM} {yy} {EEE}\",\"{EEE}, {MMMM} {d}, {yy}\",\"{EEE}, {MMMM} {dd}, {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE}, {MMM} {d}, {yy}\",\"{EEE}, {MMM} {dd}, {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE}, {MMMMM} {d}, {yy}\",\"{EEE}, {MMMMM} {dd}, {yy}\",\"{EEEEE}\",\"{d} {EEEEE}\",\"{dd} {EEEEE}\",\"{M} {EEEEE}\",\"{EEEEE}, {M}/{d}\",\"{EEEEE}, {M}/{dd}\",\"{MM} {EEEEE}\",\"{EEEEE}, {MM}/{d}\",\"{EEEEE}, {MM}/{dd}\",\"{MMMM} {EEEEE}\",\"{EEEEE}, {MMMM} {d}\",\"{EEEEE}, {MMMM} {dd}\",\"{MMM} {EEEEE}\",\"{EEEEE}, {MMM} {d}\",\"{EEEEE}, {MMM} {dd}\",\"{MMMMM} {EEEEE}\",\"{EEEEE}, {MMMMM} {d}\",\"{EEEEE}, {MMMMM} {dd}\",\"{y} {EEEEE}\",\"{d} {EEEEE} {y}\",\"{dd} {EEEEE} {y}\",\"{M}/{y} {EEEEE}\",\"{EEEEE}, {M}/{d}/{y}\",\"{EEEEE}, {M}/{dd}/{y}\",\"{MM}/{y} {EEEEE}\",\"{EEEEE}, {MM}/{d}/{y}\",\"{EEEEE}, {MM}/{dd}/{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE}, {MMMM} {d}, {y}\",\"{EEEEE}, {MMMM} {dd}, {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE}, {MMM} {d}, {y}\",\"{EEEEE}, {MMM} {dd}, {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE}, {MMMMM} {d}, {y}\",\"{EEEEE}, {MMMMM} {dd}, {y}\",\"{yy} {EEEEE}\",\"{d} {EEEEE} {yy}\",\"{dd} {EEEEE} {yy}\",\"{M}/{yy} {EEEEE}\",\"{EEEEE}, {M}/{d}/{yy}\",\"{EEEEE}, {M}/{dd}/{yy}\",\"{MM}/{yy} {EEEEE}\",\"{EEEEE}, {MM}/{d}/{yy}\",\"{EEEEE}, {MM}/{dd}/{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE}, {MMMM} {d}, {yy}\",\"{EEEEE}, {MMMM} {dd}, {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE}, {MMM} {d}, {yy}\",\"{EEEEE}, {MMM} {dd}, {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE}, {MMMMM} {d}, {yy}\",\"{EEEEE}, {MMMMM} {dd}, {yy}\"],\"i\":\"2AAABACADAEAFAGAHAIAJAKALAMANAOAPAQARASATAUAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqArAsAtAuAvAwAxAyAzA0A1A2A3A4A5A6A7A8A9A+A/BABBBCBDBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/CACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCRCSCTCUCVCWCXCYCZCaCbCcCdCeCfCgChCiCjCkClCmCnCoCpCqCrCsCtCuCvCwCxCyCzC0C1C2C3C4C5C6C7C8C9C+C/DADBDCDDDEDFDGDHDIDJDKDLDMDNDODPDQDRDSDTDUDVDWDX\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH}\",\"{HH} {z}\",\"{h} {a} (second: {s})\",\"{HH} (second: {s})\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}:{ss} {z}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{hh} {a} (second: {s})\",\"{s} (hour: {HH})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJIJKLMMMMNNMMMMNNOPOPQRSTSTUVSTSTUVOPOPQRSTSTUVSTSTUVWXWXKLYYYYZZYYYYNNababQRcdcdUVcdcdUVababQRcdcdUVcdcdUV\"},\"g\":[\"{1}, {0}\",\"{1} at {0}\",\"{1} {0}\"],\"gi\":\"-00000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000\",\"ds\":[\"{EEEE}, {MMMM} {d}, {y}\",\"{MMMM} {d}, {y}\",\"{MMM} {d}, {y}\",\"{M}/{d}/{yy}\"],\"ts\":[\"{h}:{mm}:{ss} {a} {zzzz}\",\"{h}:{mm}:{ss} {a} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm} {a}\"],\"sg\":[\"{1} at {0}\",\"{1} at {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"in {0} year\",\"other\":\"in {0} years\"},\"p\":{\"one\":\"{0} year ago\",\"other\":\"{0} years ago\"},\"a\":{\"0\":\"this year\",\"1\":\"next year\",\"-1\":\"last year\"}},\"quarter\":{\"f\":{\"one\":\"in {0} quarter\",\"other\":\"in {0} quarters\"},\"p\":{\"one\":\"{0} quarter ago\",\"other\":\"{0} quarters ago\"},\"a\":{\"0\":\"this quarter\",\"1\":\"next quarter\",\"-1\":\"last quarter\"}},\"month\":{\"f\":{\"one\":\"in {0} month\",\"other\":\"in {0} months\"},\"p\":{\"one\":\"{0} month ago\",\"other\":\"{0} months ago\"},\"a\":{\"0\":\"this month\",\"1\":\"next month\",\"-1\":\"last month\"}},\"week\":{\"f\":{\"one\":\"in {0} week\",\"other\":\"in {0} weeks\"},\"p\":{\"one\":\"{0} week ago\",\"other\":\"{0} weeks ago\"},\"a\":{\"0\":\"this week\",\"1\":\"next week\",\"-1\":\"last week\"}},\"day\":{\"f\":{\"one\":\"in {0} day\",\"other\":\"in {0} days\"},\"p\":{\"one\":\"{0} day ago\",\"other\":\"{0} days ago\"},\"a\":{\"0\":\"today\",\"1\":\"tomorrow\",\"-1\":\"yesterday\"}},\"hour\":{\"f\":{\"one\":\"in {0} hour\",\"other\":\"in {0} hours\"},\"p\":{\"one\":\"{0} hour ago\",\"other\":\"{0} hours ago\"},\"a\":{\"0\":\"this hour\"}},\"minute\":{\"f\":{\"one\":\"in {0} minute\",\"other\":\"in {0} minutes\"},\"p\":{\"one\":\"{0} minute ago\",\"other\":\"{0} minutes ago\"},\"a\":{\"0\":\"this minute\"}},\"second\":{\"f\":{\"one\":\"in {0} second\",\"other\":\"in {0} seconds\"},\"p\":{\"one\":\"{0} second ago\",\"other\":\"{0} seconds ago\"},\"a\":{\"0\":\"now\"}}},\"s\":{\"year\":{\"f\":{\"other\":\"in {0} yr.\"},\"p\":{\"other\":\"{0} yr. ago\"},\"a\":{\"0\":\"this yr.\",\"1\":\"next yr.\",\"-1\":\"last yr.\"}},\"quarter\":{\"f\":{\"one\":\"in {0} qtr.\",\"other\":\"in {0} qtrs.\"},\"p\":{\"one\":\"{0} qtr. ago\",\"other\":\"{0} qtrs. ago\"},\"a\":{\"0\":\"this qtr.\",\"1\":\"next qtr.\",\"-1\":\"last qtr.\"}},\"month\":{\"f\":{\"other\":\"in {0} mo.\"},\"p\":{\"other\":\"{0} mo. ago\"},\"a\":{\"0\":\"this mo.\",\"1\":\"next mo.\",\"-1\":\"last mo.\"}},\"week\":{\"f\":{\"other\":\"in {0} wk.\"},\"p\":{\"other\":\"{0} wk. ago\"},\"a\":{\"0\":\"this wk.\",\"1\":\"next wk.\",\"-1\":\"last wk.\"}},\"day\":{\"f\":{\"one\":\"in {0} day\",\"other\":\"in {0} days\"},\"p\":{\"one\":\"{0} day ago\",\"other\":\"{0} days ago\"},\"a\":{\"0\":\"today\",\"1\":\"tomorrow\",\"-1\":\"yesterday\"}},\"hour\":{\"f\":{\"other\":\"in {0} hr.\"},\"p\":{\"other\":\"{0} hr. ago\"},\"a\":{\"0\":\"this hour\"}},\"minute\":{\"f\":{\"other\":\"in {0} min.\"},\"p\":{\"other\":\"{0} min. ago\"},\"a\":{\"0\":\"this minute\"}},\"second\":{\"f\":{\"other\":\"in {0} sec.\"},\"p\":{\"other\":\"{0} sec. ago\"},\"a\":{\"0\":\"now\"}}},\"n\":{\"year\":{\"f\":{\"other\":\"in {0}y\"},\"p\":{\"other\":\"{0}y ago\"},\"a\":{\"0\":\"this yr.\",\"1\":\"next yr.\",\"-1\":\"last yr.\"}},\"quarter\":{\"f\":{\"other\":\"in {0}q\"},\"p\":{\"other\":\"{0}q ago\"},\"a\":{\"0\":\"this qtr.\",\"1\":\"next qtr.\",\"-1\":\"last qtr.\"}},\"month\":{\"f\":{\"other\":\"in {0}mo\"},\"p\":{\"other\":\"{0}mo ago\"},\"a\":{\"0\":\"this mo.\",\"1\":\"next mo.\",\"-1\":\"last mo.\"}},\"week\":{\"f\":{\"other\":\"in {0}w\"},\"p\":{\"other\":\"{0}w ago\"},\"a\":{\"0\":\"this wk.\",\"1\":\"next wk.\",\"-1\":\"last wk.\"}},\"day\":{\"f\":{\"other\":\"in {0}d\"},\"p\":{\"other\":\"{0}d ago\"},\"a\":{\"0\":\"today\",\"1\":\"tomorrow\",\"-1\":\"yesterday\"}},\"hour\":{\"f\":{\"other\":\"in {0}h\"},\"p\":{\"other\":\"{0}h ago\"},\"a\":{\"0\":\"this hour\"}},\"minute\":{\"f\":{\"other\":\"in {0}m\"},\"p\":{\"other\":\"{0}m ago\"},\"a\":{\"0\":\"this minute\"}},\"second\":{\"f\":{\"other\":\"in {0}s\"},\"p\":{\"other\":\"{0}s ago\"},\"a\":{\"0\":\"now\"}}}},\"l\":{\"cl\":[\" and \",\", \",\", \",\", and \"],\"cs\":[\" & \",\", \",\", \",\", & \"],\"cn\":[\", \",\", \",\", \",\", \"],\"dl\":[\" or \",\", \",\", \",\", or \"],\"ds\":[\" or \",\", \",\", \",\", or \"],\"dn\":[\" or \",\", \",\", \",\", or \"],\"ul\":[\", \",\", \",\", \",\", \"],\"us\":[\", \",\", \",\", \",\", \"],\"un\":[\" \",\" \",\" \",\" \"]}}",
+		"en-GB": "{\"p\":\"en\",\"n\":{\"sym\":{\"USD\":\"US$\",\"JPY\":\"JP¥\"},\"nsym\":{\"USD\":\"$\",\"JPY\":\"¥\"}},\"d\":{\"M\":{\"s\":[\"Jan\",\"Feb\",\"Mar\",\"Apr\",\"May\",\"Jun\",\"Jul\",\"Aug\",\"Sept\",\"Oct\",\"Nov\",\"Dec\"]},\"am\":\"am\",\"pm\":\"pm\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE} {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"Hm\":\"{EEE}, {0}\",\"hm\":\"{EEE} {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE} {0}\"}],\"wx\":{\"72\":\"{EEEE} {HH}:{mm}\",\"73\":null,\"76\":\"{EEEE} {HH}:{mm}\",\"77\":null,\"78\":\"{EEEE} {HH}:{mm}:{ss}\",\"79\":null,\"82\":\"{EEEE} {HH}:{mm}:{ss}\",\"83\":null,\"84\":\"{EEEE} {HH}:{mm}:{ss}\",\"85\":null,\"88\":\"{EEEE} {HH}:{mm}:{ss}\",\"89\":null,\"90\":\"{EEEE} {HH}:{mm}\",\"91\":null,\"94\":\"{EEEE} {HH}:{mm}\",\"95\":null,\"96\":\"{EEEE} {HH}:{mm}:{ss}\",\"97\":null,\"100\":\"{EEEE} {HH}:{mm}:{ss}\",\"101\":null,\"102\":\"{EEEE} {HH}:{mm}:{ss}\",\"103\":null,\"106\":\"{EEEE} {HH}:{mm}:{ss}\",\"107\":null,\"126\":\"{EEEE} {HH}:{mm}\",\"127\":null,\"130\":\"{EEEE} {HH}:{mm}\",\"131\":null,\"132\":\"{EEEE} {HH}:{mm}:{ss}\",\"133\":null,\"136\":\"{EEEE} {HH}:{mm}:{ss}\",\"137\":null,\"138\":\"{EEEE} {HH}:{mm}:{ss}\",\"139\":null,\"142\":\"{EEEE} {HH}:{mm}:{ss}\",\"143\":null,\"144\":\"{EEEE} {HH}:{mm}\",\"145\":null,\"148\":\"{EEEE} {HH}:{mm}\",\"149\":null,\"150\":\"{EEEE} {HH}:{mm}:{ss}\",\"151\":null,\"154\":\"{EEEE} {HH}:{mm}:{ss}\",\"155\":null,\"156\":\"{EEEE} {HH}:{mm}:{ss}\",\"157\":null,\"160\":\"{EEEE} {HH}:{mm}:{ss}\",\"161\":null,\"234\":\"{EEE} {HH}:{mm}\",\"235\":null,\"238\":\"{EEE} {HH}:{mm}\",\"239\":null,\"240\":\"{EEE} {HH}:{mm}:{ss}\",\"241\":null,\"244\":\"{EEE} {HH}:{mm}:{ss}\",\"245\":null,\"246\":\"{EEE} {HH}:{mm}:{ss}\",\"247\":null,\"250\":\"{EEE} {HH}:{mm}:{ss}\",\"251\":null,\"252\":\"{EEE} {HH}:{mm}\",\"253\":null,\"256\":\"{EEE} {HH}:{mm}\",\"257\":null,\"258\":\"{EEE} {HH}:{mm}:{ss}\",\"259\":null,\"262\":\"{EEE} {HH}:{mm}:{ss}\",\"263\":null,\"264\":\"{EEE} {HH}:{mm}:{ss}\",\"265\":null,\"268\":\"{EEE} {HH}:{mm}:{ss}\",\"269\":null,\"288\":\"{EEE} {HH}:{mm}\",\"289\":null,\"292\":\"{EEE} {HH}:{mm}\",\"293\":null,\"294\":\"{EEE} {HH}:{mm}:{ss}\",\"295\":null,\"298\":\"{EEE} {HH}:{mm}:{ss}\",\"299\":null,\"300\":\"{EEE} {HH}:{mm}:{ss}\",\"301\":null,\"304\":\"{EEE} {HH}:{mm}:{ss}\",\"305\":null,\"306\":\"{EEE} {HH}:{mm}\",\"307\":null,\"310\":\"{EEE} {HH}:{mm}\",\"311\":null,\"312\":\"{EEE} {HH}:{mm}:{ss}\",\"313\":null,\"316\":\"{EEE} {HH}:{mm}:{ss}\",\"317\":null,\"318\":\"{EEE} {HH}:{mm}:{ss}\",\"319\":null,\"322\":\"{EEE} {HH}:{mm}:{ss}\",\"323\":null,\"396\":\"{EEEEE} {HH}:{mm}\",\"397\":null,\"400\":\"{EEEEE} {HH}:{mm}\",\"401\":null,\"402\":\"{EEEEE} {HH}:{mm}:{ss}\",\"403\":null,\"406\":\"{EEEEE} {HH}:{mm}:{ss}\",\"407\":null,\"408\":\"{EEEEE} {HH}:{mm}:{ss}\",\"409\":null,\"412\":\"{EEEEE} {HH}:{mm}:{ss}\",\"413\":null,\"414\":\"{EEEEE} {HH}:{mm}\",\"415\":null,\"418\":\"{EEEEE} {HH}:{mm}\",\"419\":null,\"420\":\"{EEEEE} {HH}:{mm}:{ss}\",\"421\":null,\"424\":\"{EEEEE} {HH}:{mm}:{ss}\",\"425\":null,\"426\":\"{EEEEE} {HH}:{mm}:{ss}\",\"427\":null,\"430\":\"{EEEEE} {HH}:{mm}:{ss}\",\"431\":null,\"450\":\"{EEEEE} {HH}:{mm}\",\"451\":null,\"454\":\"{EEEEE} {HH}:{mm}\",\"455\":null,\"456\":\"{EEEEE} {HH}:{mm}:{ss}\",\"457\":null,\"460\":\"{EEEEE} {HH}:{mm}:{ss}\",\"461\":null,\"462\":\"{EEEEE} {HH}:{mm}:{ss}\",\"463\":null,\"466\":\"{EEEEE} {HH}:{mm}:{ss}\",\"467\":null,\"468\":\"{EEEEE} {HH}:{mm}\",\"469\":null,\"472\":\"{EEEEE} {HH}:{mm}\",\"473\":null,\"474\":\"{EEEEE} {HH}:{mm}:{ss}\",\"475\":null,\"478\":\"{EEEEE} {HH}:{mm}:{ss}\",\"479\":null,\"480\":\"{EEEEE} {HH}:{mm}:{ss}\",\"481\":null,\"484\":\"{EEEEE} {HH}:{mm}:{ss}\",\"485\":null},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{dd}/{MM}\",\"{dd}/{M}\",\"{MM}\",\"{d}/{MM}\",\"{MMMM}\",\"{d} {MMMM}\",\"{dd} {MMMM}\",\"{MMM}\",\"{d} {MMM}\",\"{dd} {MMM}\",\"{MMMMM}\",\"{d} {MMMMM}\",\"{dd} {MMMMM}\",\"{y}\",\"{y} (day: {d})\",\"{y} (day: {dd})\",\"{MM}/{y}\",\"{dd}/{MM}/{y}\",\"{dd}/{M}/{y}\",\"{d}/{MM}/{y}\",\"{MMMM} {y}\",\"{d} {MMMM} {y}\",\"{dd} {MMMM} {y}\",\"{MMM} {y}\",\"{d} {MMM} {y}\",\"{dd} {MMM} {y}\",\"{MMMMM} {y}\",\"{d} {MMMMM} {y}\",\"{dd} {MMMMM} {y}\",\"{yy}\",\"{d} {yy}\",\"{yy} (day: {dd})\",\"{MM}/{yy}\",\"{dd}/{MM}/{yy}\",\"{dd}/{M}/{yy}\",\"{d}/{MM}/{yy}\",\"{MMMM} {yy}\",\"{d} {MMMM} {yy}\",\"{dd} {MMMM} {yy}\",\"{MMM} {yy}\",\"{d} {MMM} {yy}\",\"{dd} {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d} {MMMMM} {yy}\",\"{dd} {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE} {d}\",\"{EEEE} {dd}\",\"{M} {EEEE}\",\"{EEEE} {dd}/{MM}\",\"{MM} {EEEE}\",\"{MMMM} {EEEE}\",\"{EEEE} {d} {MMMM}\",\"{EEEE} {dd} {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE} {d} {MMM}\",\"{EEEE} {dd} {MMM}\",\"{EEEE} (month: {MMMMM})\",\"{EEEE} {d} {MMMMM}\",\"{EEEE} {dd} {MMMMM}\",\"{y} {EEEE}\",\"{EEEE} {d} {y}\",\"{EEEE} {dd} {y}\",\"{MM}/{y} {EEEE}\",\"{EEEE}, {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE}, {d} {MMMM} {y}\",\"{EEEE}, {dd} {MMMM} {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE}, {d} {MMM} {y}\",\"{EEEE}, {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE}, {d} {MMMMM} {y}\",\"{EEEE}, {dd} {MMMMM} {y}\",\"{yy} {EEEE}\",\"{EEEE} {d} {yy}\",\"{EEEE} {dd} {yy}\",\"{MM}/{yy} {EEEE}\",\"{EEEE}, {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE}, {d} {MMMM} {yy}\",\"{EEEE}, {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE}, {d} {MMM} {yy}\",\"{EEEE}, {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE}, {d} {MMMMM} {yy}\",\"{EEEE}, {dd} {MMMMM} {yy}\",\"{EEE}\",\"{EEE} {d}\",\"{EEE} {dd}\",\"{M} {EEE}\",\"{EEE} {dd}/{MM}\",\"{EEE} (month: {MM})\",\"{EEE} (month: {MMMM})\",\"{EEE} {d} {MMMM}\",\"{EEE} {dd} {MMMM}\",\"{MMM} {EEE}\",\"{EEE} {d} {MMM}\",\"{EEE} {dd} {MMM}\",\"{EEE} (month: {MMMMM})\",\"{EEE} {d} {MMMMM}\",\"{EEE} {dd} {MMMMM}\",\"{y} {EEE}\",\"{EEE} {d} {y}\",\"{EEE} {dd} {y}\",\"{MM}/{y} {EEE}\",\"{EEE}, {dd}/{MM}/{y}\",\"{MMMM} {y} {EEE}\",\"{EEE}, {d} {MMMM} {y}\",\"{EEE}, {dd} {MMMM} {y}\",\"{MMM} {y} {EEE}\",\"{EEE}, {d} {MMM} {y}\",\"{EEE}, {dd} {MMM} {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE}, {d} {MMMMM} {y}\",\"{EEE}, {dd} {MMMMM} {y}\",\"{EEE} {yy}\",\"{EEE} {d} {yy}\",\"{EEE} {dd} {yy}\",\"{MM}/{yy} {EEE}\",\"{EEE}, {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEE}\",\"{EEE}, {d} {MMMM} {yy}\",\"{EEE}, {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE}, {d} {MMM} {yy}\",\"{EEE}, {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE}, {d} {MMMMM} {yy}\",\"{EEE}, {dd} {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE} {d}\",\"{EEEEE} {dd}\",\"{M} {EEEEE}\",\"{EEEEE} {dd}/{MM}\",\"{MM} {EEEEE}\",\"{MMMM} {EEEEE}\",\"{EEEEE} {d} {MMMM}\",\"{EEEEE} {dd} {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE} {d} {MMM}\",\"{EEEEE} {dd} {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE} {d} {MMMMM}\",\"{EEEEE} {dd} {MMMMM}\",\"{y} {EEEEE}\",\"{EEEEE} {d} {y}\",\"{EEEEE} {dd} {y}\",\"{MM}/{y} {EEEEE}\",\"{EEEEE}, {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE}, {d} {MMMM} {y}\",\"{EEEEE}, {dd} {MMMM} {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE}, {d} {MMM} {y}\",\"{EEEEE}, {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE}, {d} {MMMMM} {y}\",\"{EEEEE}, {dd} {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{EEEEE} {d} {yy}\",\"{EEEEE} {dd} {yy}\",\"{MM}/{yy} {EEEEE}\",\"{EEEEE}, {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE}, {d} {MMMM} {yy}\",\"{EEEEE}, {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE}, {d} {MMM} {yy}\",\"{EEEEE}, {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE}, {d} {MMMMM} {yy}\",\"{EEEEE}, {dd} {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAFAGAHAEAIAJAKALAMANAOAPAQARASATAUAVAWAUAXAVAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAkAnAlAoApAqArAsAtAuAvAwAxAyAzA0A1A1A2A1A1A3A4A5A6A7A8A9A+A/BABBBCBDBEBEBDBEBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBSBRBSBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBgBhBgBgBiBjBkBlBmBnBoBpBqBrBsBtBuBvBvBuBvBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B9B8B9B9B+B/CACBCCCDCECFCGCHCICJCKCLCLCMCLCLCNCOCPCQCRCSCTCUCVCWCXCYCZCaCaCZCaCaCbCcCdCeCfCgChCiCjCkClCmCnCoCoCnCoCoCpCqCrCsCtCuCvCwCx\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH}\",\"{HH} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH} (second: {s})\",\"{h} {a} (second: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (hour: {HH})\",\"{hh} {a} (second: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1}, {0}\",\"{1} at {0}\",\"{1} 0{0}\"],\"ds\":[\"{EEEE}, {d} {MMMM} {y}\",\"{d} {MMMM} {y}\",\"{d} {MMM} {y}\",\"{dd}/{MM}/{y}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"]},\"r\":{\"s\":{\"year\":{\"f\":{\"other\":\"in {0} yr\"},\"p\":{\"other\":\"{0} yr ago\"},\"a\":{\"0\":\"this yr\",\"1\":\"next yr\",\"-1\":\"last yr\"}},\"quarter\":{\"f\":{\"other\":\"in {0} qtr\",\"one\":null},\"p\":{\"other\":\"{0} qtr ago\",\"one\":null}},\"month\":{\"f\":{\"other\":\"in {0} mo\"},\"p\":{\"other\":\"{0} mo ago\"},\"a\":{\"0\":\"this mo\",\"1\":\"next mo\",\"-1\":\"last mo\"}},\"week\":{\"f\":{\"other\":\"in {0} wk\"},\"p\":{\"other\":\"{0} wk ago\"},\"a\":{\"0\":\"this wk\",\"1\":\"next wk\",\"-1\":\"last wk\"}},\"hour\":{\"f\":{\"other\":\"in {0} hr\"},\"p\":{\"other\":\"{0} hr ago\"}},\"minute\":{\"f\":{\"other\":\"in {0} min\"},\"p\":{\"other\":\"{0} min ago\"}},\"second\":{\"f\":{\"other\":\"in {0} sec\"},\"p\":{\"other\":\"{0} sec ago\"}}},\"n\":null},\"l\":{\"cl\":[\" and \",\", \",\", \",\" and \"],\"cs\":[\" and \",\", \",\", \",\" and \"],\"dl\":[\" or \",\", \",\", \",\" or \"],\"ds\":[\" or \",\", \",\", \",\" or \"],\"dn\":[\" or \",\", \",\", \",\" or \"]}}",
+		"de": "{\"n\":{\"dec\":\",\",\"grp\":\".\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#\xA0%\",\"-#\xA0%\"],\"c\":[\"#\xA0¤\",\"-#\xA0¤\"],\"sym\":{\"USD\":\"$\",\"EUR\":\"€\",\"GBP\":\"£\",\"JPY\":\"¥\",\"CAD\":\"CA$\",\"AUD\":\"AU$\",\"CNY\":\"CN¥\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"MX$\",\"KRW\":\"₩\"},\"nsym\":{\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,0,0,0,[6,{\"other\":\"#\xA0Mio.\"}],[6,{\"other\":\"#\xA0Mio.\"}],[6,{\"other\":\"#\xA0Mio.\"}],[9,{\"other\":\"#\xA0Mrd.\"}],[9,{\"other\":\"#\xA0Mrd.\"}],[9,{\"other\":\"#\xA0Mrd.\"}],[12,{\"other\":\"#\xA0Bio.\"}],[12,{\"other\":\"#\xA0Bio.\"}],[12,{\"other\":\"#\xA0Bio.\"}]],\"l\":[0,0,0,[3,{\"other\":\"# Tausend\"}],[3,{\"other\":\"# Tausend\"}],[3,{\"other\":\"# Tausend\"}],[6,{\"other\":\"# Millionen\",\"one\":\"# Million\"}],[6,{\"other\":\"# Millionen\"}],[6,{\"other\":\"# Millionen\"}],[9,{\"other\":\"# Milliarden\",\"one\":\"# Milliarde\"}],[9,{\"other\":\"# Milliarden\"}],[9,{\"other\":\"# Milliarden\"}],[12,{\"other\":\"# Billionen\",\"one\":\"# Billion\"}],[12,{\"other\":\"# Billionen\"}],[12,{\"other\":\"# Billionen\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"Koordinierte Weltzeit\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"Januar\",\"Februar\",\"März\",\"April\",\"Mai\",\"Juni\",\"Juli\",\"August\",\"September\",\"Oktober\",\"November\",\"Dezember\"],\"s\":[\"Jan.\",\"Feb.\",\"März\",\"Apr.\",\"Mai\",\"Juni\",\"Juli\",\"Aug.\",\"Sept.\",\"Okt.\",\"Nov.\",\"Dez.\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"L\":{\"l\":[\"Januar\",\"Februar\",\"März\",\"April\",\"Mai\",\"Juni\",\"Juli\",\"August\",\"September\",\"Oktober\",\"November\",\"Dezember\"],\"s\":[\"Jan\",\"Feb\",\"Mär\",\"Apr\",\"Mai\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Okt\",\"Nov\",\"Dez\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"Sonntag\",\"Montag\",\"Dienstag\",\"Mittwoch\",\"Donnerstag\",\"Freitag\",\"Samstag\"],\"s\":[\"So.\",\"Mo.\",\"Di.\",\"Mi.\",\"Do.\",\"Fr.\",\"Sa.\"],\"n\":[\"S\",\"M\",\"D\",\"M\",\"D\",\"F\",\"S\"]},\"c\":{\"l\":[\"Sonntag\",\"Montag\",\"Dienstag\",\"Mittwoch\",\"Donnerstag\",\"Freitag\",\"Samstag\"],\"s\":[\"So\",\"Mo\",\"Di\",\"Mi\",\"Do\",\"Fr\",\"Sa\"],\"n\":[\"S\",\"M\",\"D\",\"M\",\"D\",\"F\",\"S\"]},\"am\":\"AM\",\"pm\":\"PM\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE}, {0}\"},{\"-\":\"{ccc}, {0}\",\"-m\":\"{ccc}, {0}\",\"H\":\"{ccc}, {0}\",\"h\":\"{ccc}, {0}\",\"Hm\":\"{ccc}, {0}\",\"hm\":\"{ccc}, {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE}, {0}\"}],\"wx\":{\"74\":\"{EEEE} {h}:{mm} {a}\",\"90\":\"{EEEE}, {HH}:{mm}\",\"92\":\"{EEEE} {h}:{mm} {a}\",\"94\":\"{EEEE}, {HH}:{mm}\",\"102\":\"{EEEE}, {HH}:{mm}:{ss}\",\"106\":\"{EEEE}, {HH}:{mm}:{ss}\",\"128\":\"{EEEE} {hh}:{mm} {a}\",\"146\":\"{EEEE} {hh}:{mm} {a}\",\"234\":\"{EEE}, {HH}:{mm}\",\"236\":\"{EEE} {h}:{mm} {a}\",\"238\":\"{EEE}, {HH}:{mm}\",\"240\":\"{EEE}, {HH}:{mm}:{ss}\",\"242\":\"{EEE}, {h}:{mm}:{ss} {a}\",\"244\":\"{EEE}, {HH}:{mm}:{ss}\",\"246\":\"{EEE}, {HH}:{mm}:{ss}\",\"248\":\"{EEE}, {h}:{mm}:{ss} {a}\",\"250\":\"{EEE}, {HH}:{mm}:{ss}\",\"252\":\"{EEE}, {HH}:{mm}\",\"254\":\"{EEE} {h}:{mm} {a}\",\"256\":\"{EEE}, {HH}:{mm}\",\"258\":\"{EEE}, {HH}:{mm}:{ss}\",\"260\":\"{EEE}, {h}:{mm}:{ss} {a}\",\"262\":\"{EEE}, {HH}:{mm}:{ss}\",\"264\":\"{EEE}, {HH}:{mm}:{ss}\",\"266\":\"{EEE}, {h}:{mm}:{ss} {a}\",\"268\":\"{EEE}, {HH}:{mm}:{ss}\",\"288\":\"{EEE}, {HH}:{mm}\",\"290\":\"{EEE} {hh}:{mm} {a}\",\"292\":\"{EEE}, {HH}:{mm}\",\"294\":\"{EEE}, {HH}:{mm}:{ss}\",\"296\":\"{EEE}, {hh}:{mm}:{ss} {a}\",\"298\":\"{EEE}, {HH}:{mm}:{ss}\",\"300\":\"{EEE}, {HH}:{mm}:{ss}\",\"302\":\"{EEE}, {hh}:{mm}:{ss} {a}\",\"304\":\"{EEE}, {HH}:{mm}:{ss}\",\"306\":\"{EEE}, {HH}:{mm}\",\"308\":\"{EEE} {hh}:{mm} {a}\",\"310\":\"{EEE}, {HH}:{mm}\",\"312\":\"{EEE}, {HH}:{mm}:{ss}\",\"314\":\"{EEE}, {hh}:{mm}:{ss} {a}\",\"316\":\"{EEE}, {HH}:{mm}:{ss}\",\"318\":\"{EEE}, {HH}:{mm}:{ss}\",\"320\":\"{EEE}, {hh}:{mm}:{ss} {a}\",\"322\":\"{EEE}, {HH}:{mm}:{ss}\",\"398\":\"{EEEEE} {h}:{mm} {a}\",\"414\":\"{EEEEE}, {HH}:{mm}\",\"416\":\"{EEEEE} {h}:{mm} {a}\",\"418\":\"{EEEEE}, {HH}:{mm}\",\"426\":\"{EEEEE}, {HH}:{mm}:{ss}\",\"430\":\"{EEEEE}, {HH}:{mm}:{ss}\",\"452\":\"{EEEEE} {hh}:{mm} {a}\",\"470\":\"{EEEEE} {hh}:{mm} {a}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{d}.{M}.\",\"{dd}.{M}.\",\"{MM}\",\"{d}.{MM}.\",\"{dd}.{MM}.\",\"{MMMM}\",\"{d}. {MMMM}\",\"{dd}. {MMMM}\",\"{LLL}\",\"{d}. {MMM}\",\"{dd}. {MMM}\",\"{MMMMM}\",\"{d}. {MMMMM}\",\"{dd}. {MMMMM}\",\"{y}\",\"{y} (Tag: {d})\",\"{y} (Tag: {dd})\",\"{M}/{y}\",\"{d}.{M}.{y}\",\"{dd}.{M}.{y}\",\"{MM}.{y}\",\"{d}.{MM}.{y}\",\"{dd}.{MM}.{y}\",\"{MMMM} {y}\",\"{d}. {MMMM} {y}\",\"{dd}. {MMMM} {y}\",\"{MMM} {y}\",\"{d}. {MMM} {y}\",\"{dd}. {MMM} {y}\",\"{MMMMM} {y}\",\"{d}. {MMMMM} {y}\",\"{dd}. {MMMMM} {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (Tag: {dd})\",\"{M}/{yy}\",\"{d}.{M}.{yy}\",\"{dd}.{M}.{yy}\",\"{MM}.{yy}\",\"{d}.{MM}.{yy}\",\"{dd}.{MM}.{yy}\",\"{MMMM} {yy}\",\"{d}. {MMMM} {yy}\",\"{dd}. {MMMM} {yy}\",\"{MMM} {yy}\",\"{d}. {MMM} {yy}\",\"{dd}. {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d}. {MMMMM} {yy}\",\"{dd}. {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE}, {d}.\",\"{EEEE}, {dd}.\",\"{M} {EEEE}\",\"{EEEE}, {d}.{M}.\",\"{EEEE}, {dd}.{M}.\",\"{MM} {EEEE}\",\"{EEEE}, {d}.{MM}.\",\"{EEEE}, {dd}.{MM}.\",\"{MMMM} {EEEE}\",\"{EEEE}, {d}. {MMMM}\",\"{EEEE}, {dd}. {MMMM}\",\"{LLL} {EEEE}\",\"{EEEE}, {d}. {MMM}\",\"{EEEE}, {dd}. {MMM}\",\"{EEEE} (Monat: {MMMMM})\",\"{EEEE}, {d}. {MMMMM}\",\"{EEEE}, {dd}. {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE}, {d}.\",\"{y} {EEEE}, {dd}.\",\"{M}/{y} {EEEE}\",\"{EEEE}, {d}.{M}.{y}\",\"{EEEE}, {dd}.{M}.{y}\",\"{MM}.{y} {EEEE}\",\"{EEEE}, {d}.{MM}.{y}\",\"{EEEE}, {dd}.{MM}.{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE}, {d}. {MMMM} {y}\",\"{EEEE}, {dd}. {MMMM} {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE}, {d}. {MMM} {y}\",\"{EEEE}, {dd}. {MMM} {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE}, {d}. {MMMMM} {y}\",\"{EEEE}, {dd}. {MMMMM} {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE}, {d}.\",\"{yy} {EEEE}, {dd}.\",\"{M}/{yy} {EEEE}\",\"{EEEE}, {d}.{M}.{yy}\",\"{EEEE}, {dd}.{M}.{yy}\",\"{MM}.{yy} {EEEE}\",\"{EEEE}, {d}.{MM}.{yy}\",\"{EEEE}, {dd}.{MM}.{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE}, {d}. {MMMM} {yy}\",\"{EEEE}, {dd}. {MMMM} {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE}, {d}. {MMM} {yy}\",\"{EEEE}, {dd}. {MMM} {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE}, {d}. {MMMMM} {yy}\",\"{EEEE}, {dd}. {MMMMM} {yy}\",\"{ccc}\",\"{EEE}, {d}.\",\"{EEE}, {dd}.\",\"{M} {ccc}\",\"{EEE}, {d}.{M}.\",\"{EEE}, {dd}.{M}.\",\"{ccc} (Monat: {MM})\",\"{EEE}, {d}.{MM}.\",\"{EEE}, {dd}.{MM}.\",\"{ccc} (Monat: {MMMM})\",\"{EEE}, {d}. {MMMM}\",\"{EEE}, {dd}. {MMMM}\",\"{LLL} {ccc}\",\"{EEE}, {d}. {MMM}\",\"{EEE}, {dd}. {MMM}\",\"{ccc} (Monat: {MMMMM})\",\"{EEE}, {d}. {MMMMM}\",\"{EEE}, {dd}. {MMMMM}\",\"{y} {ccc}\",\"{y} {EEE}, {d}.\",\"{y} {EEE}, {dd}.\",\"{M}/{y} {ccc}\",\"{EEE}, {d}.{M}.{y}\",\"{EEE}, {dd}.{M}.{y}\",\"{MM}.{y} {ccc}\",\"{EEE}, {d}.{MM}.{y}\",\"{EEE}, {dd}.{MM}.{y}\",\"{MMMM} {y} {ccc}\",\"{EEE}, {d}. {MMMM} {y}\",\"{EEE}, {dd}. {MMMM} {y}\",\"{MMM} {y} {ccc}\",\"{EEE}, {d}. {MMM} {y}\",\"{EEE}, {dd}. {MMM} {y}\",\"{MMMMM} {y} {ccc}\",\"{EEE}, {d}. {MMMMM} {y}\",\"{EEE}, {dd}. {MMMMM} {y}\",\"{yy} {ccc}\",\"{yy} {EEE}, {d}.\",\"{yy} {EEE}, {dd}.\",\"{M}/{yy} {ccc}\",\"{EEE}, {d}.{M}.{yy}\",\"{EEE}, {dd}.{M}.{yy}\",\"{MM}.{yy} {ccc}\",\"{EEE}, {d}.{MM}.{yy}\",\"{EEE}, {dd}.{MM}.{yy}\",\"{MMMM} {yy} {ccc}\",\"{EEE}, {d}. {MMMM} {yy}\",\"{EEE}, {dd}. {MMMM} {yy}\",\"{MMM} {yy} {ccc}\",\"{EEE}, {d}. {MMM} {yy}\",\"{EEE}, {dd}. {MMM} {yy}\",\"{MMMMM} {yy} {ccc}\",\"{EEE}, {d}. {MMMMM} {yy}\",\"{EEE}, {dd}. {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE}, {d}.\",\"{EEEEE}, {dd}.\",\"{M} {EEEEE}\",\"{EEEEE}, {d}.{M}.\",\"{EEEEE}, {dd}.{M}.\",\"{MM} {EEEEE}\",\"{EEEEE}, {d}.{MM}.\",\"{EEEEE}, {dd}.{MM}.\",\"{MMMM} {EEEEE}\",\"{EEEEE}, {d}. {MMMM}\",\"{EEEEE}, {dd}. {MMMM}\",\"{LLL} {EEEEE}\",\"{EEEEE}, {d}. {MMM}\",\"{EEEEE}, {dd}. {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE}, {d}. {MMMMM}\",\"{EEEEE}, {dd}. {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE}, {d}.\",\"{y} {EEEEE}, {dd}.\",\"{M}/{y} {EEEEE}\",\"{EEEEE}, {d}.{M}.{y}\",\"{EEEEE}, {dd}.{M}.{y}\",\"{MM}.{y} {EEEEE}\",\"{EEEEE}, {d}.{MM}.{y}\",\"{EEEEE}, {dd}.{MM}.{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE}, {d}. {MMMM} {y}\",\"{EEEEE}, {dd}. {MMMM} {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE}, {d}. {MMM} {y}\",\"{EEEEE}, {dd}. {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE}, {d}. {MMMMM} {y}\",\"{EEEEE}, {dd}. {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE}, {d}.\",\"{yy} {EEEEE}, {dd}.\",\"{M}/{yy} {EEEEE}\",\"{EEEEE}, {d}.{M}.{yy}\",\"{EEEEE}, {dd}.{M}.{yy}\",\"{MM}.{yy} {EEEEE}\",\"{EEEEE}, {d}.{MM}.{yy}\",\"{EEEEE}, {dd}.{MM}.{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE}, {d}. {MMMM} {yy}\",\"{EEEEE}, {dd}. {MMMM} {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE}, {d}. {MMM} {yy}\",\"{EEEEE}, {dd}. {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE}, {d}. {MMMMM} {yy}\",\"{EEEEE}, {dd}. {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAFAGAHAIAJAKALAMANAOAPAQARASATAUAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqArAsAtAuAvAwAxAyAzA0A1A2A3A4A5A6A7A8A9A+A/BABBBCBDBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/CACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCRCSCTCUCVCWCXCYCZCaCbCcCdCeCfCgChCiCjCkClCmCnCoCpCqCrCsCtCuCvCwCxCyCzC0C1C2C3C4C5C6C7C8C9C+C/DADBDCDDDEDFDGDHDIDJDKDLDMDNDODPDQDRDSDTDUDVDWDX\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH} Uhr\",\"{HH} Uhr {z}\",\"{h} Uhr {a}\",\"{h} Uhr {a} {z}\",\"{HH} Uhr (Sekunde: {s})\",\"{h} Uhr {a} (Sekunde: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} Uhr {a}\",\"{hh} Uhr {a} {z}\",\"{s} (Stunde: {HH} Uhr)\",\"{hh} Uhr {a} (Sekunde: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1}, {0}\",\"{1} um {0}\",\"{1}, 0{0}\",\"{1}., 0{0}\"],\"gi\":\"-00000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000300000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000\",\"ds\":[\"{EEEE}, {d}. {MMMM} {y}\",\"{d}. {MMMM} {y}\",\"{dd}.{MM}.{y}\",\"{dd}.{MM}.{yy}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"],\"sg\":[\"{1} um {0}\",\"{1} um {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"in {0} Jahr\",\"other\":\"in {0} Jahren\"},\"p\":{\"one\":\"vor {0} Jahr\",\"other\":\"vor {0} Jahren\"},\"a\":{\"0\":\"dieses Jahr\",\"1\":\"nächstes Jahr\",\"-1\":\"letztes Jahr\"}},\"quarter\":{\"f\":{\"one\":\"in {0} Quartal\",\"other\":\"in {0} Quartalen\"},\"p\":{\"one\":\"vor {0} Quartal\",\"other\":\"vor {0} Quartalen\"},\"a\":{\"0\":\"dieses Quartal\",\"1\":\"nächstes Quartal\",\"-1\":\"letztes Quartal\"}},\"month\":{\"f\":{\"one\":\"in {0} Monat\",\"other\":\"in {0} Monaten\"},\"p\":{\"one\":\"vor {0} Monat\",\"other\":\"vor {0} Monaten\"},\"a\":{\"0\":\"diesen Monat\",\"1\":\"nächsten Monat\",\"-1\":\"letzten Monat\"}},\"week\":{\"f\":{\"one\":\"in {0} Woche\",\"other\":\"in {0} Wochen\"},\"p\":{\"one\":\"vor {0} Woche\",\"other\":\"vor {0} Wochen\"},\"a\":{\"0\":\"diese Woche\",\"1\":\"nächste Woche\",\"-1\":\"letzte Woche\"}},\"day\":{\"f\":{\"one\":\"in {0} Tag\",\"other\":\"in {0} Tagen\"},\"p\":{\"one\":\"vor {0} Tag\",\"other\":\"vor {0} Tagen\"},\"a\":{\"0\":\"heute\",\"1\":\"morgen\",\"2\":\"übermorgen\",\"-2\":\"vorgestern\",\"-1\":\"gestern\"}},\"hour\":{\"f\":{\"one\":\"in {0} Stunde\",\"other\":\"in {0} Stunden\"},\"p\":{\"one\":\"vor {0} Stunde\",\"other\":\"vor {0} Stunden\"},\"a\":{\"0\":\"in dieser Stunde\"}},\"minute\":{\"f\":{\"one\":\"in {0} Minute\",\"other\":\"in {0} Minuten\"},\"p\":{\"one\":\"vor {0} Minute\",\"other\":\"vor {0} Minuten\"},\"a\":{\"0\":\"in dieser Minute\"}},\"second\":{\"f\":{\"one\":\"in {0} Sekunde\",\"other\":\"in {0} Sekunden\"},\"p\":{\"one\":\"vor {0} Sekunde\",\"other\":\"vor {0} Sekunden\"},\"a\":{\"0\":\"jetzt\"}}},\"s\":{\"year\":{\"f\":{\"one\":\"in {0} Jahr\",\"other\":\"in {0} Jahren\"},\"p\":{\"one\":\"vor {0} Jahr\",\"other\":\"vor {0} Jahren\"},\"a\":{\"0\":\"dieses Jahr\",\"1\":\"nächstes Jahr\",\"-1\":\"letztes Jahr\"}},\"quarter\":{\"f\":{\"other\":\"in {0} Quart.\"},\"p\":{\"other\":\"vor {0} Quart.\"},\"a\":{\"0\":\"dieses Quartal\",\"1\":\"nächstes Quartal\",\"-1\":\"letztes Quartal\"}},\"month\":{\"f\":{\"one\":\"in {0} Monat\",\"other\":\"in {0} Monaten\"},\"p\":{\"one\":\"vor {0} Monat\",\"other\":\"vor {0}\xA0Monaten\"},\"a\":{\"0\":\"diesen Monat\",\"1\":\"nächsten Monat\",\"-1\":\"letzten Monat\"}},\"week\":{\"f\":{\"one\":\"in {0} Woche\",\"other\":\"in {0} Wochen\"},\"p\":{\"one\":\"vor {0} Woche\",\"other\":\"vor {0} Wochen\"},\"a\":{\"0\":\"diese Woche\",\"1\":\"nächste Woche\",\"-1\":\"letzte Woche\"}},\"day\":{\"f\":{\"one\":\"in {0} Tag\",\"other\":\"in {0} Tagen\"},\"p\":{\"one\":\"vor {0} Tag\",\"other\":\"vor {0} Tagen\"},\"a\":{\"0\":\"heute\",\"1\":\"morgen\",\"2\":\"übermorgen\",\"-2\":\"vorgestern\",\"-1\":\"gestern\"}},\"hour\":{\"f\":{\"other\":\"in {0} Std.\"},\"p\":{\"other\":\"vor {0} Std.\"},\"a\":{\"0\":\"in dieser Stunde\"}},\"minute\":{\"f\":{\"other\":\"in {0} Min.\"},\"p\":{\"other\":\"vor {0} Min.\"},\"a\":{\"0\":\"in dieser Minute\"}},\"second\":{\"f\":{\"other\":\"in {0} Sek.\"},\"p\":{\"other\":\"vor {0} Sek.\"},\"a\":{\"0\":\"jetzt\"}}},\"n\":{\"year\":{\"f\":{\"one\":\"in {0} Jahr\",\"other\":\"in {0} Jahren\"},\"p\":{\"one\":\"vor {0} Jahr\",\"other\":\"vor {0} Jahren\"},\"a\":{\"0\":\"dieses Jahr\",\"1\":\"nächstes Jahr\",\"-1\":\"letztes Jahr\"}},\"quarter\":{\"f\":{\"other\":\"in {0} Q\"},\"p\":{\"other\":\"vor {0} Q\"},\"a\":{\"0\":\"dieses Quartal\",\"1\":\"nächstes Quartal\",\"-1\":\"letztes Quartal\"}},\"month\":{\"f\":{\"one\":\"in {0} Monat\",\"other\":\"in {0} Monaten\"},\"p\":{\"one\":\"vor {0}\xA0Monat\",\"other\":\"vor {0} Monaten\"},\"a\":{\"0\":\"diesen Monat\",\"1\":\"nächsten Monat\",\"-1\":\"letzten Monat\"}},\"week\":{\"f\":{\"other\":\"in {0} Wo.\"},\"p\":{\"other\":\"vor {0} Wo.\"},\"a\":{\"0\":\"diese Woche\",\"1\":\"nächste Woche\",\"-1\":\"letzte Woche\"}},\"day\":{\"f\":{\"one\":\"in {0} Tag\",\"other\":\"in {0} Tagen\"},\"p\":{\"one\":\"vor {0} Tag\",\"other\":\"vor {0} Tagen\"},\"a\":{\"0\":\"heute\",\"1\":\"morgen\",\"2\":\"übermorgen\",\"-2\":\"vorgestern\",\"-1\":\"gestern\"}},\"hour\":{\"f\":{\"other\":\"in {0} Std.\"},\"p\":{\"other\":\"vor {0} Std.\"},\"a\":{\"0\":\"in dieser Stunde\"}},\"minute\":{\"f\":{\"other\":\"in {0} m\"},\"p\":{\"other\":\"vor {0} m\"},\"a\":{\"0\":\"in dieser Minute\"}},\"second\":{\"f\":{\"other\":\"in {0} s\"},\"p\":{\"other\":\"vor {0} s\"},\"a\":{\"0\":\"jetzt\"}}}},\"l\":{\"cl\":[\" und \",\", \",\", \",\" und \"],\"cs\":[\" und \",\", \",\", \",\" und \"],\"cn\":[\" und \",\", \",\", \",\" und \"],\"dl\":[\" oder \",\", \",\", \",\" oder \"],\"ds\":[\" oder \",\", \",\", \",\" oder \"],\"dn\":[\" oder \",\", \",\", \",\" oder \"],\"ul\":[\", \",\", \",\", \",\" und \"],\"us\":[\", \",\", \",\", \",\" und \"],\"un\":[\", \",\", \",\", \",\" und \"]}}",
+		"de-AT": "{\"p\":\"de\",\"n\":{\"grp\":\"\xA0\",\"cgrp\":\".\",\"c\":[\"¤\xA0#\",\"-¤\xA0#\"]},\"d\":{\"M\":{\"l\":[\"Jänner\",\"Februar\",\"März\",\"April\",\"Mai\",\"Juni\",\"Juli\",\"August\",\"September\",\"Oktober\",\"November\",\"Dezember\"],\"s\":[\"Jän.\",\"Feb.\",\"März\",\"Apr.\",\"Mai\",\"Juni\",\"Juli\",\"Aug.\",\"Sep.\",\"Okt.\",\"Nov.\",\"Dez.\"]},\"L\":{\"l\":[\"Jänner\",\"Februar\",\"März\",\"April\",\"Mai\",\"Juni\",\"Juli\",\"August\",\"September\",\"Oktober\",\"November\",\"Dezember\"],\"s\":[\"Jän\",\"Feb\",\"Mär\",\"Apr\",\"Mai\",\"Jun\",\"Jul\",\"Aug\",\"Sep\",\"Okt\",\"Nov\",\"Dez\"]}}}",
+		"de-CH": "{\"p\":\"de\",\"n\":{\"dec\":\".\",\"grp\":\"’\",\"p\":[\"#%\",\"-#%\"],\"c\":[\"¤\xA0#\",\"¤-#\"],\"sym\":{\"EUR\":null}}}",
+		"fr": "{\"n\":{\"dec\":\",\",\"grp\":\" \",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#\xA0%\",\"-#\xA0%\"],\"c\":[\"#\xA0¤\",\"-#\xA0¤\"],\"sym\":{\"USD\":\"$US\",\"EUR\":\"€\",\"GBP\":\"£GB\",\"CAD\":\"$CA\",\"AUD\":\"$AU\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"$MX\",\"KRW\":\"₩\"},\"nsym\":{\"USD\":\"$\",\"GBP\":\"£\",\"JPY\":\"¥\",\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,[3,{\"other\":\"#\xA0k\"}],[3,{\"other\":\"#\xA0k\"}],[3,{\"other\":\"#\xA0k\"}],[6,{\"other\":\"#\xA0M\"}],[6,{\"other\":\"#\xA0M\"}],[6,{\"other\":\"#\xA0M\"}],[9,{\"other\":\"#\xA0Md\"}],[9,{\"other\":\"#\xA0Md\"}],[9,{\"other\":\"#\xA0Md\"}],[12,{\"other\":\"#\xA0Bn\"}],[12,{\"other\":\"#\xA0Bn\"}],[12,{\"other\":\"#\xA0Bn\"}]],\"l\":[0,0,0,[3,{\"other\":\"# mille\",\"one\":\"# millier\",\"=1\":\"mille\"}],[3,{\"other\":\"# mille\"}],[3,{\"other\":\"# mille\"}],[6,{\"other\":\"# millions\",\"one\":\"# million\"}],[6,{\"other\":\"# millions\"}],[6,{\"other\":\"# millions\"}],[9,{\"other\":\"# milliards\",\"one\":\"# milliard\"}],[9,{\"other\":\"# milliards\"}],[9,{\"other\":\"# milliards\"}],[12,{\"other\":\"# billions\",\"one\":\"# billion\"}],[12,{\"other\":\"# billions\"}],[12,{\"other\":\"# billions\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"temps universel coordonné\",\"gmt\":\"UTC{0}\",\"gmt0\":\"UTC\",\"gmtl\":\"UTC{0}\",\"M\":{\"l\":[\"janvier\",\"février\",\"mars\",\"avril\",\"mai\",\"juin\",\"juillet\",\"août\",\"septembre\",\"octobre\",\"novembre\",\"décembre\"],\"s\":[\"janv.\",\"févr.\",\"mars\",\"avr.\",\"mai\",\"juin\",\"juil.\",\"août\",\"sept.\",\"oct.\",\"nov.\",\"déc.\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"dimanche\",\"lundi\",\"mardi\",\"mercredi\",\"jeudi\",\"vendredi\",\"samedi\"],\"s\":[\"dim.\",\"lun.\",\"mar.\",\"mer.\",\"jeu.\",\"ven.\",\"sam.\"],\"n\":[\"D\",\"L\",\"M\",\"M\",\"J\",\"V\",\"S\"]},\"am\":\"AM\",\"pm\":\"PM\",\"wg\":[{\"-\":\"{EEEE} {0}\",\"-m\":\"{EEEE} {0}\",\"H\":\"{EEEE} {0}\",\"h\":\"{EEEE} {0}\",\"Hm\":\"{EEEE} {0}\",\"hm\":\"{EEEE} {0}\"},{\"-\":\"{EEE} {0}\",\"-m\":\"{EEE} {0}\",\"H\":\"{EEE} {0}\",\"h\":\"{EEE} {0}\",\"Hm\":\"{EEE} {0}\",\"hm\":\"{EEE} {0}\"},{\"-\":\"{EEEEE} {0}\",\"-m\":\"{EEEEE} {0}\",\"H\":\"{EEEEE} {0}\",\"h\":\"{EEEEE} {0}\",\"Hm\":\"{EEEEE} {0}\",\"hm\":\"{EEEEE} {0}\"}],\"wx\":{\"90\":\"{EEEE} {HH}:{mm}\",\"94\":\"{EEEE} {HH}:{mm}\",\"102\":\"{EEEE} {HH}:{mm}:{ss}\",\"106\":\"{EEEE} {HH}:{mm}:{ss}\",\"252\":\"{EEE} {HH}:{mm}\",\"256\":\"{EEE} {HH}:{mm}\",\"264\":\"{EEE} {HH}:{mm}:{ss}\",\"268\":\"{EEE} {HH}:{mm}:{ss}\",\"414\":\"{EEEEE} {HH}:{mm}\",\"418\":\"{EEEEE} {HH}:{mm}\",\"426\":\"{EEEEE} {HH}:{mm}:{ss}\",\"430\":\"{EEEEE} {HH}:{mm}:{ss}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{dd}/{MM}\",\"{MM}\",\"{MMMM}\",\"{d} {MMMM}\",\"{dd} {MMMM}\",\"{MMM}\",\"{d} {MMM}\",\"{dd} {MMM}\",\"{MMMMM}\",\"{d} {MMMMM}\",\"{dd} {MMMMM}\",\"{y}\",\"{y} (jour: {d})\",\"{y} (jour: {dd})\",\"{MM}/{y}\",\"{dd}/{MM}/{y}\",\"{dd}/{M}/{y}\",\"{d}/{MM}/{y}\",\"{MMMM} {y}\",\"{d} {MMMM} {y}\",\"{dd} {MMMM} {y}\",\"{MMM} {y}\",\"{d} {MMM} {y}\",\"{dd} {MMM} {y}\",\"{MMMMM} {y}\",\"{d} {MMMMM} {y}\",\"{dd} {MMMMM} {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (jour: {dd})\",\"{MM}/{yy}\",\"{dd}/{MM}/{yy}\",\"{dd}/{M}/{yy}\",\"{d}/{MM}/{yy}\",\"{MMMM} {yy}\",\"{d} {MMMM} {yy}\",\"{dd} {MMMM} {yy}\",\"{MMM} {yy}\",\"{d} {MMM} {yy}\",\"{dd} {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d} {MMMMM} {yy}\",\"{dd} {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE} {d}\",\"{EEEE} {dd}\",\"{M} {EEEE}\",\"{EEEE} {dd}/{MM}\",\"{MM} {EEEE}\",\"{MMMM} {EEEE}\",\"{EEEE} {d} {MMMM}\",\"{EEEE} {dd} {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE} {d} {MMM}\",\"{EEEE} {dd} {MMM}\",\"{EEEE} (mois: {MMMMM})\",\"{EEEE} {d} {MMMMM}\",\"{EEEE} {dd} {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE} {d}\",\"{y} {EEEE} {dd}\",\"{MM}/{y} {EEEE}\",\"{EEEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMM} {y}\",\"{EEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE} {d} {MMM} {y}\",\"{EEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMMM} {y}\",\"{EEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE} {d}\",\"{yy} {EEEE} {dd}\",\"{MM}/{yy} {EEEE}\",\"{EEEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMM} {yy}\",\"{EEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE} {d} {MMM} {yy}\",\"{EEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMMM} {yy}\",\"{EEEE} {dd} {MMMMM} {yy}\",\"{EEE}\",\"{EEE} {d}\",\"{EEE} {dd}\",\"{M} {EEE}\",\"{EEE} {dd}/{MM}\",\"{EEE} (mois: {MM})\",\"{EEE} (mois: {MMMM})\",\"{EEE} {d} {MMMM}\",\"{EEE} {dd} {MMMM}\",\"{MMM} {EEE}\",\"{EEE} {d} {MMM}\",\"{EEE} {dd} {MMM}\",\"{EEE} (mois: {MMMMM})\",\"{EEE} {d} {MMMMM}\",\"{EEE} {dd} {MMMMM}\",\"{y} {EEE}\",\"{y} {EEE} {d}\",\"{y} {EEE} {dd}\",\"{MM}/{y} {EEE}\",\"{EEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEE}\",\"{EEE} {d} {MMMM} {y}\",\"{EEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEE}\",\"{EEE} {d} {MMM} {y}\",\"{EEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE} {d} {MMMMM} {y}\",\"{EEE} {dd} {MMMMM} {y}\",\"{yy} {EEE}\",\"{yy} {EEE} {d}\",\"{yy} {EEE} {dd}\",\"{MM}/{yy} {EEE}\",\"{EEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEE}\",\"{EEE} {d} {MMMM} {yy}\",\"{EEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE} {d} {MMM} {yy}\",\"{EEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE} {d} {MMMMM} {yy}\",\"{EEE} {dd} {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE} {d}\",\"{EEEEE} {dd}\",\"{M} {EEEEE}\",\"{EEEEE} {dd}/{MM}\",\"{MM} {EEEEE}\",\"{MMMM} {EEEEE}\",\"{EEEEE} {d} {MMMM}\",\"{EEEEE} {dd} {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE} {d} {MMM}\",\"{EEEEE} {dd} {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE} {d} {MMMMM}\",\"{EEEEE} {dd} {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE} {d}\",\"{y} {EEEEE} {dd}\",\"{MM}/{y} {EEEEE}\",\"{EEEEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMM} {y}\",\"{EEEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMM} {y}\",\"{EEEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {y}\",\"{EEEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE} {d}\",\"{yy} {EEEEE} {dd}\",\"{MM}/{yy} {EEEEE}\",\"{EEEEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMM} {yy}\",\"{EEEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMM} {yy}\",\"{EEEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {yy}\",\"{EEEEE} {dd} {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAEAFAEAEAGAHAIAJAKALAMANAOAPAQARASATAUASAVATAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAiAlAjAmAnAoApAqArAsAtAuAvAwAxAyAzAzA0AzAzA1A2A3A4A5A6A7A8A9A+A/BABBBCBCBBBCBCBDBEBFBGBHBIBJBKBLBMBNBOBPBQBQBPBQBQBRBSBTBUBVBWBXBYBZBaBbBcBdBeBeBfBeBeBgBhBiBjBkBlBmBnBoBpBqBrBsBtBtBsBtBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B7B6B7B7B8B9B+B/CACBCCCDCECFCGCHCICJCJCKCJCJCLCMCNCOCPCQCRCSCTCUCVCWCXCYCYCXCYCYCZCaCbCcCdCeCfCgChCiCjCkClCmCmClCmCmCnCoCpCqCrCsCtCuCv\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH} h\",\"{HH} h {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH} h (seconde: {s})\",\"{h} {a} (seconde: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (heure: {HH} h)\",\"{hh} {a} (seconde: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1} {0}\",\"{1} à {0}\",\"{1}, {0}\",\"{1} 0{0}\"],\"gi\":\"-00000000111222000000000000111222000000000000111222000300000000111222000000000000111222000000000000111222000300000000111222000000000000111222000000000000111222000300000000111222000000000000111222000000000000111222000\",\"ds\":[\"{EEEE} {d} {MMMM} {y}\",\"{d} {MMMM} {y}\",\"{d} {MMM} {y}\",\"{dd}/{MM}/{y}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"],\"sg\":[\"{1} à {0}\",\"{1} à {0}\",\"{1}, {0}\",\"{1} {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"dans {0} an\",\"other\":\"dans {0} ans\"},\"p\":{\"one\":\"il y a {0} an\",\"other\":\"il y a {0} ans\"},\"a\":{\"0\":\"cette année\",\"1\":\"l’année prochaine\",\"-1\":\"l’année dernière\"}},\"quarter\":{\"f\":{\"one\":\"dans {0} trimestre\",\"other\":\"dans {0} trimestres\"},\"p\":{\"one\":\"il y a {0} trimestre\",\"other\":\"il y a {0} trimestres\"},\"a\":{\"0\":\"ce trimestre\",\"1\":\"le trimestre prochain\",\"-1\":\"le trimestre dernier\"}},\"month\":{\"f\":{\"other\":\"dans {0} mois\"},\"p\":{\"other\":\"il y a {0} mois\"},\"a\":{\"0\":\"ce mois-ci\",\"1\":\"le mois prochain\",\"-1\":\"le mois dernier\"}},\"week\":{\"f\":{\"one\":\"dans {0} semaine\",\"other\":\"dans {0} semaines\"},\"p\":{\"one\":\"il y a {0} semaine\",\"other\":\"il y a {0} semaines\"},\"a\":{\"0\":\"cette semaine\",\"1\":\"la semaine prochaine\",\"-1\":\"la semaine dernière\"}},\"day\":{\"f\":{\"one\":\"dans {0} jour\",\"other\":\"dans {0} jours\"},\"p\":{\"one\":\"il y a {0} jour\",\"other\":\"il y a {0} jours\"},\"a\":{\"0\":\"aujourd’hui\",\"1\":\"demain\",\"2\":\"après-demain\",\"-2\":\"avant-hier\",\"-1\":\"hier\"}},\"hour\":{\"f\":{\"one\":\"dans {0} heure\",\"other\":\"dans {0} heures\"},\"p\":{\"one\":\"il y a {0} heure\",\"other\":\"il y a {0} heures\"},\"a\":{\"0\":\"cette heure-ci\"}},\"minute\":{\"f\":{\"one\":\"dans {0} minute\",\"other\":\"dans {0} minutes\"},\"p\":{\"one\":\"il y a {0} minute\",\"other\":\"il y a {0} minutes\"},\"a\":{\"0\":\"cette minute-ci\"}},\"second\":{\"f\":{\"one\":\"dans {0} seconde\",\"other\":\"dans {0} secondes\"},\"p\":{\"one\":\"il y a {0} seconde\",\"other\":\"il y a {0} secondes\"},\"a\":{\"0\":\"maintenant\"}}},\"s\":{\"year\":{\"f\":{\"other\":\"dans {0} a\"},\"p\":{\"other\":\"il y a {0} a\"},\"a\":{\"0\":\"cette année\",\"1\":\"l’année prochaine\",\"-1\":\"l’année dernière\"}},\"quarter\":{\"f\":{\"other\":\"dans {0} trim.\"},\"p\":{\"other\":\"il y a {0} trim.\"},\"a\":{\"0\":\"ce trimestre\",\"1\":\"le trimestre prochain\",\"-1\":\"le trimestre dernier\"}},\"month\":{\"f\":{\"other\":\"dans {0} m.\"},\"p\":{\"other\":\"il y a {0} m.\"},\"a\":{\"0\":\"ce mois-ci\",\"1\":\"le mois prochain\",\"-1\":\"le mois dernier\"}},\"week\":{\"f\":{\"other\":\"dans {0} sem.\"},\"p\":{\"other\":\"il y a {0} sem.\"},\"a\":{\"0\":\"cette semaine\",\"1\":\"la semaine prochaine\",\"-1\":\"la semaine dernière\"}},\"day\":{\"f\":{\"other\":\"dans {0}\xA0j\"},\"p\":{\"other\":\"il y a {0}\xA0j\"},\"a\":{\"0\":\"aujourd’hui\",\"1\":\"demain\",\"2\":\"après-demain\",\"-2\":\"avant-hier\",\"-1\":\"hier\"}},\"hour\":{\"f\":{\"other\":\"dans {0}\xA0h\"},\"p\":{\"other\":\"il y a {0}\xA0h\"},\"a\":{\"0\":\"cette heure-ci\"}},\"minute\":{\"f\":{\"other\":\"dans {0}\xA0min\"},\"p\":{\"other\":\"il y a {0}\xA0min\"},\"a\":{\"0\":\"cette minute-ci\"}},\"second\":{\"f\":{\"other\":\"dans {0}\xA0s\"},\"p\":{\"other\":\"il y a {0}\xA0s\"},\"a\":{\"0\":\"maintenant\"}}},\"n\":{\"year\":{\"f\":{\"other\":\"+{0} a\"},\"p\":{\"other\":\"-{0} a\"},\"a\":{\"0\":\"cette année\",\"1\":\"l’année prochaine\",\"-1\":\"l’année dernière\"}},\"quarter\":{\"f\":{\"other\":\"+{0} trim.\"},\"p\":{\"other\":\"-{0} trim.\"},\"a\":{\"0\":\"ce trimestre\",\"1\":\"le trimestre prochain\",\"-1\":\"le trimestre dernier\"}},\"month\":{\"f\":{\"other\":\"+{0} m.\"},\"p\":{\"other\":\"-{0} m.\"},\"a\":{\"0\":\"ce mois-ci\",\"1\":\"le mois prochain\",\"-1\":\"le mois dernier\"}},\"week\":{\"f\":{\"other\":\"+{0} sem.\"},\"p\":{\"other\":\"-{0} sem.\"},\"a\":{\"0\":\"cette semaine\",\"1\":\"la semaine prochaine\",\"-1\":\"la semaine dernière\"}},\"day\":{\"f\":{\"other\":\"+{0} j\"},\"p\":{\"other\":\"-{0} j\"},\"a\":{\"0\":\"aujourd’hui\",\"1\":\"demain\",\"2\":\"après-demain\",\"-2\":\"avant-hier\",\"-1\":\"hier\"}},\"hour\":{\"f\":{\"other\":\"+{0} h\"},\"p\":{\"other\":\"-{0} h\"},\"a\":{\"0\":\"cette heure-ci\"}},\"minute\":{\"f\":{\"other\":\"+{0} min\"},\"p\":{\"other\":\"-{0} min\"},\"a\":{\"0\":\"cette minute-ci\"}},\"second\":{\"f\":{\"other\":\"+{0} s\"},\"p\":{\"other\":\"-{0} s\"},\"a\":{\"0\":\"maintenant\"}}}},\"l\":{\"cl\":[\" et \",\", \",\", \",\" et \"],\"cs\":[\" et \",\", \",\", \",\" et \"],\"cn\":[\", \",\", \",\", \",\", \"],\"dl\":[\" ou \",\", \",\", \",\" ou \"],\"ds\":[\" ou \",\", \",\", \",\" ou \"],\"dn\":[\" ou \",\", \",\", \",\" ou \"],\"ul\":[\" et \",\", \",\", \",\" et \"],\"us\":[\" et \",\", \",\", \",\" et \"],\"un\":[\" \",\" \",\" \",\" \"]}}",
+		"es": "{\"n\":{\"dec\":\",\",\"grp\":\".\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":2,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#\xA0%\",\"-#\xA0%\"],\"c\":[\"#\xA0¤\",\"-#\xA0¤\"],\"sym\":{\"USD\":\"US$\",\"EUR\":\"€\"},\"nsym\":{\"USD\":\"$\",\"GBP\":\"£\",\"JPY\":\"¥\",\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"$\",\"TRY\":\"₺\",\"KRW\":\"₩\"},\"k\":{\"s\":[0,0,0,[3,{\"other\":\"#\xA0mil\"}],[3,{\"other\":\"#\xA0mil\"}],[3,{\"other\":\"#\xA0mil\"}],[6,{\"other\":\"#\xA0M\"}],[6,{\"other\":\"#\xA0M\"}],[6,{\"other\":\"#\xA0M\"}],[6,{\"other\":\"#\xA0M\"}],[9,{\"other\":\"#\xA0mil\xA0M\"}],[9,{\"other\":\"#\xA0mil\xA0M\"}],[12,{\"other\":\"#\xA0B\"}],[12,{\"other\":\"#\xA0B\"}],[12,{\"other\":\"#\xA0B\"}]],\"l\":[0,0,0,[3,{\"other\":\"# mil\"}],[3,{\"other\":\"# mil\"}],[3,{\"other\":\"# mil\"}],[6,{\"other\":\"# millones\",\"one\":\"# millón\"}],[6,{\"other\":\"# millones\"}],[6,{\"other\":\"# millones\"}],[9,{\"other\":\"# mil millones\"}],[9,{\"other\":\"# mil millones\"}],[9,{\"other\":\"# mil millones\"}],[12,{\"other\":\"# billones\",\"one\":\"# billón\"}],[12,{\"other\":\"# billones\"}],[12,{\"other\":\"# billones\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"tiempo universal coordinado\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"enero\",\"febrero\",\"marzo\",\"abril\",\"mayo\",\"junio\",\"julio\",\"agosto\",\"septiembre\",\"octubre\",\"noviembre\",\"diciembre\"],\"s\":[\"ene\",\"feb\",\"mar\",\"abr\",\"may\",\"jun\",\"jul\",\"ago\",\"sept\",\"oct\",\"nov\",\"dic\"],\"n\":[\"E\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"domingo\",\"lunes\",\"martes\",\"miércoles\",\"jueves\",\"viernes\",\"sábado\"],\"s\":[\"dom\",\"lun\",\"mar\",\"mié\",\"jue\",\"vie\",\"sáb\"],\"n\":[\"D\",\"L\",\"M\",\"X\",\"J\",\"V\",\"S\"]},\"am\":\"a.\xA0m.\",\"pm\":\"p.\xA0m.\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE}, {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"Hm\":\"{EEE}, {0}\",\"hm\":\"{EEE}, {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE}, {0}\"}],\"wx\":{},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{d}/{M}\",\"{MM}\",\"{MMMM}\",\"{d} de {MMMM}\",\"{dd} de {MMMM}\",\"{MMM}\",\"{d} {MMM}\",\"{dd} {MMM}\",\"{MMMMM}\",\"{d} {MMMMM}\",\"{dd} {MMMMM}\",\"{y}\",\"{y} (día: {d})\",\"{y} (día: {dd})\",\"{M}/{y}\",\"{d}/{M}/{y}\",\"{dd}/{M}/{y}\",\"{d}/{MM}/{y}\",\"{dd}/{MM}/{y}\",\"{MMMM} de {y}\",\"{d} de {MMMM} de {y}\",\"{dd} de {MMMM} de {y}\",\"{MMM} {y}\",\"{d} {MMM} {y}\",\"{dd} {MMM} {y}\",\"{MMMMM} {y}\",\"{d} {MMMMM} {y}\",\"{dd} {MMMMM} {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (día: {dd})\",\"{M}/{yy}\",\"{d}/{M}/{yy}\",\"{dd}/{M}/{yy}\",\"{d}/{MM}/{yy}\",\"{dd}/{MM}/{yy}\",\"{MMMM} de {yy}\",\"{d} de {MMMM} de {yy}\",\"{dd} de {MMMM} de {yy}\",\"{MMM} {yy}\",\"{d} {MMM} {yy}\",\"{dd} {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d} {MMMMM} {yy}\",\"{dd} {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE} {d}\",\"{EEEE} {dd}\",\"{M} {EEEE}\",\"{EEEE}, {d}/{M}\",\"{EEEE}, {dd}/{M}\",\"{MM} {EEEE}\",\"{EEEE}, {d}/{MM}\",\"{EEEE}, {dd}/{MM}\",\"{MMMM} {EEEE}\",\"{EEEE}, {d} de {MMMM}\",\"{EEEE}, {dd} de {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE}, {d} {MMM}\",\"{EEEE}, {dd} {MMM}\",\"{EEEE} (mes: {MMMMM})\",\"{EEEE}, {d} {MMMMM}\",\"{EEEE}, {dd} {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE} {d}\",\"{y} {EEEE} {dd}\",\"{M}/{y} {EEEE}\",\"{EEEE}, {d}/{M}/{y}\",\"{EEEE}, {dd}/{M}/{y}\",\"{EEEE}, {d}/{MM}/{y}\",\"{EEEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEEE}\",\"{EEEE}, {d} de {MMMM} de {y}\",\"{EEEE}, {dd} de {MMMM} de {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE}, {d} de {MMM} de {y}\",\"{EEEE}, {dd} de {MMM} de {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE}, {d} de {MMMMM} de {y}\",\"{EEEE}, {dd} de {MMMMM} de {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE} {d}\",\"{yy} {EEEE} {dd}\",\"{M}/{yy} {EEEE}\",\"{EEEE}, {d}/{M}/{yy}\",\"{EEEE}, {dd}/{M}/{yy}\",\"{EEEE}, {d}/{MM}/{yy}\",\"{EEEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEEE}\",\"{EEEE}, {d} de {MMMM} de {yy}\",\"{EEEE}, {dd} de {MMMM} de {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE}, {d} de {MMM} de {yy}\",\"{EEEE}, {dd} de {MMM} de {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE}, {d} de {MMMMM} de {yy}\",\"{EEEE}, {dd} de {MMMMM} de {yy}\",\"{EEE}\",\"{EEE} {d}\",\"{EEE} {dd}\",\"{M} {EEE}\",\"{EEE}, {d}/{M}\",\"{EEE}, {dd}/{M}\",\"{EEE} (mes: {MM})\",\"{EEE}, {d}/{MM}\",\"{EEE}, {dd}/{MM}\",\"{EEE} (mes: {MMMM})\",\"{EEE}, {d} de {MMMM}\",\"{EEE}, {dd} de {MMMM}\",\"{MMM} {EEE}\",\"{EEE}, {d} {MMM}\",\"{EEE}, {dd} {MMM}\",\"{EEE} (mes: {MMMMM})\",\"{EEE}, {d} {MMMMM}\",\"{EEE}, {dd} {MMMMM}\",\"{y} {EEE}\",\"{y} {EEE} {d}\",\"{y} {EEE} {dd}\",\"{M}/{y} {EEE}\",\"{EEE}, {d}/{M}/{y}\",\"{EEE}, {dd}/{M}/{y}\",\"{EEE}, {d}/{MM}/{y}\",\"{EEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEE}\",\"{EEE}, {d} de {MMMM} de {y}\",\"{EEE}, {dd} de {MMMM} de {y}\",\"{MMM} {y} {EEE}\",\"{EEE}, {d} {MMM} {y}\",\"{EEE}, {dd} {MMM} {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE}, {d} {MMMMM} {y}\",\"{EEE}, {dd} {MMMMM} {y}\",\"{yy} {EEE}\",\"{yy} {EEE} {d}\",\"{yy} {EEE} {dd}\",\"{M}/{yy} {EEE}\",\"{EEE}, {d}/{M}/{yy}\",\"{EEE}, {dd}/{M}/{yy}\",\"{EEE}, {d}/{MM}/{yy}\",\"{EEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEE}\",\"{EEE}, {d} de {MMMM} de {yy}\",\"{EEE}, {dd} de {MMMM} de {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE}, {d} {MMM} {yy}\",\"{EEE}, {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE}, {d} {MMMMM} {yy}\",\"{EEE}, {dd} {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE} {d}\",\"{EEEEE} {dd}\",\"{M} {EEEEE}\",\"{EEEEE}, {d}/{M}\",\"{EEEEE}, {dd}/{M}\",\"{MM} {EEEEE}\",\"{EEEEE}, {d}/{MM}\",\"{EEEEE}, {dd}/{MM}\",\"{MMMM} {EEEEE}\",\"{EEEEE}, {d} de {MMMM}\",\"{EEEEE}, {dd} de {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE}, {d} {MMM}\",\"{EEEEE}, {dd} {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE}, {d} {MMMMM}\",\"{EEEEE}, {dd} {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE} {d}\",\"{y} {EEEEE} {dd}\",\"{M}/{y} {EEEEE}\",\"{EEEEE}, {d}/{M}/{y}\",\"{EEEEE}, {dd}/{M}/{y}\",\"{EEEEE}, {d}/{MM}/{y}\",\"{EEEEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEEEE}\",\"{EEEEE}, {d} de {MMMM} de {y}\",\"{EEEEE}, {dd} de {MMMM} de {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE}, {d} {MMM} {y}\",\"{EEEEE}, {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE}, {d} {MMMMM} {y}\",\"{EEEEE}, {dd} {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE} {d}\",\"{yy} {EEEEE} {dd}\",\"{M}/{yy} {EEEEE}\",\"{EEEEE}, {d}/{M}/{yy}\",\"{EEEEE}, {dd}/{M}/{yy}\",\"{EEEEE}, {d}/{MM}/{yy}\",\"{EEEEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEEEE}\",\"{EEEEE}, {d} de {MMMM} de {yy}\",\"{EEEEE}, {dd} de {MMMM} de {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE}, {d} {MMM} {yy}\",\"{EEEEE}, {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE}, {d} {MMMMM} {yy}\",\"{EEEEE}, {dd} {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAEAFAEAEAGAHAIAJAKALAMANAOAPAQARASATAUASAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAjAmAnAoApAqArAsAtAuAvAwAxAyAzA0A1A2A3A4A5A6A7A8A9A+A/BABBBCBDBEBFBGBHBIBGBJBKBLBMBNBOBPBQBRBSBTBUBVBWBXBYBZBXBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B6B9B+B/CACBCCCDCECFCGCHCICJCKCLCMCNCLCOCPCQCRCSCTCUCVCWCXCYCZCaCbCcCdCeCfCgChCiCjCkClCmCnCoCpCqCrCsCtCuCvCwCuCxCyCzC0C1C2C3C4C5C6C7C8C9C+C/DADBC/DCDDDEDFDGDHDIDJDKDLDM\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{H}\",\"{H} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{H} (segundo: {s})\",\"{h} {a} (segundo: {s})\",\"{H}:{mm}\",\"{H}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{H}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{HH}\",\"{HH} {z}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (hora: {HH})\",\"{hh} {a} (segundo: {s})\",\"{HH} (segundo: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTOPQROPSTUVSTSTUVSTWXYZWXaabbaaccbbccdefgdehijkhihijkhidefgdehijkhihijkhi\"},\"g\":[\"{1}, {0}\"],\"gi\":\"-00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\",\"ds\":[\"{EEEE}, {d} de {MMMM} de {y}\",\"{d} de {MMMM} de {y}\",\"{d} {MMM} {y}\",\"{d}/{M}/{yy}\"],\"ts\":[\"{H}:{mm}:{ss} ({zzzz})\",\"{H}:{mm}:{ss} {z}\",\"{H}:{mm}:{ss}\",\"{H}:{mm}\"],\"sg\":[\"{1}, {0}\",\"{1}, {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"dentro de {0} año\",\"other\":\"dentro de {0} años\"},\"p\":{\"one\":\"hace {0} año\",\"other\":\"hace {0} años\"},\"a\":{\"0\":\"este año\",\"1\":\"el próximo año\",\"-1\":\"el año pasado\"}},\"quarter\":{\"f\":{\"one\":\"dentro de {0} trimestre\",\"other\":\"dentro de {0} trimestres\"},\"p\":{\"one\":\"hace {0} trimestre\",\"other\":\"hace {0} trimestres\"},\"a\":{\"0\":\"este trimestre\",\"1\":\"el próximo trimestre\",\"-1\":\"el trimestre pasado\"}},\"month\":{\"f\":{\"one\":\"dentro de {0} mes\",\"other\":\"dentro de {0} meses\"},\"p\":{\"one\":\"hace {0} mes\",\"other\":\"hace {0} meses\"},\"a\":{\"0\":\"este mes\",\"1\":\"el próximo mes\",\"-1\":\"el mes pasado\"}},\"week\":{\"f\":{\"one\":\"dentro de {0} semana\",\"other\":\"dentro de {0} semanas\"},\"p\":{\"one\":\"hace {0} semana\",\"other\":\"hace {0} semanas\"},\"a\":{\"0\":\"esta semana\",\"1\":\"la próxima semana\",\"-1\":\"la semana pasada\"}},\"day\":{\"f\":{\"one\":\"dentro de {0} día\",\"other\":\"dentro de {0} días\"},\"p\":{\"one\":\"hace {0} día\",\"other\":\"hace {0} días\"},\"a\":{\"0\":\"hoy\",\"1\":\"mañana\",\"2\":\"pasado mañana\",\"-2\":\"anteayer\",\"-1\":\"ayer\"}},\"hour\":{\"f\":{\"one\":\"dentro de {0} hora\",\"other\":\"dentro de {0} horas\"},\"p\":{\"one\":\"hace {0} hora\",\"other\":\"hace {0} horas\"},\"a\":{\"0\":\"esta hora\"}},\"minute\":{\"f\":{\"one\":\"dentro de {0} minuto\",\"other\":\"dentro de {0} minutos\"},\"p\":{\"one\":\"hace {0} minuto\",\"other\":\"hace {0} minutos\"},\"a\":{\"0\":\"este minuto\"}},\"second\":{\"f\":{\"one\":\"dentro de {0} segundo\",\"other\":\"dentro de {0} segundos\"},\"p\":{\"one\":\"hace {0} segundo\",\"other\":\"hace {0} segundos\"},\"a\":{\"0\":\"ahora\"}}},\"s\":{\"year\":{\"f\":{\"other\":\"dentro de {0} a\"},\"p\":{\"other\":\"hace {0} a\"},\"a\":{\"0\":\"este año\",\"1\":\"el próximo año\",\"-1\":\"el año pasado\"}},\"quarter\":{\"f\":{\"other\":\"dentro de {0} trim.\"},\"p\":{\"other\":\"hace {0} trim.\"},\"a\":{\"0\":\"este trimestre\",\"1\":\"el próximo trimestre\",\"-1\":\"el trimestre pasado\"}},\"month\":{\"f\":{\"other\":\"dentro de {0} m\"},\"p\":{\"other\":\"hace {0} m\"},\"a\":{\"0\":\"este mes\",\"1\":\"el próximo mes\",\"-1\":\"el mes pasado\"}},\"week\":{\"f\":{\"other\":\"dentro de {0} sem.\"},\"p\":{\"other\":\"hace {0} sem.\"},\"a\":{\"0\":\"esta sem.\",\"1\":\"próx. sem.\",\"-1\":\"sem. ant.\"}},\"day\":{\"f\":{\"other\":\"dentro de {0} d\"},\"p\":{\"other\":\"hace {0} d\"},\"a\":{\"0\":\"hoy\",\"1\":\"mañana\",\"2\":\"pasado mañana\",\"-2\":\"anteayer\",\"-1\":\"ayer\"}},\"hour\":{\"f\":{\"other\":\"dentro de {0} h\"},\"p\":{\"other\":\"hace {0} h\"},\"a\":{\"0\":\"esta hora\"}},\"minute\":{\"f\":{\"other\":\"dentro de {0} min\"},\"p\":{\"other\":\"hace {0} min\"},\"a\":{\"0\":\"este minuto\"}},\"second\":{\"f\":{\"other\":\"dentro de {0} s\"},\"p\":{\"other\":\"hace {0} s\"},\"a\":{\"0\":\"ahora\"}}}},\"l\":{\"cl\":[\" y \",\", \",\", \",\" y \"],\"cs\":[\" y \",\", \",\", \",\" y \"],\"cn\":[\" y \",\", \",\", \",\" y \"],\"dl\":[\" o \",\", \",\", \",\" o \"],\"ds\":[\" o \",\", \",\", \",\" o \"],\"dn\":[\" o \",\", \",\", \",\" o \"],\"ul\":[\" y \",\", \",\", \",\" y \"],\"us\":[\" y \",\", \",\", \",\", \"],\"un\":[\" \",\" \",\" \",\" \"]}}",
+		"it": "{\"n\":{\"dec\":\",\",\"grp\":\".\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":2,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#%\",\"-#%\"],\"c\":[\"#\xA0¤\",\"-#\xA0¤\"],\"sym\":{\"EUR\":\"€\",\"GBP\":\"£\",\"CAD\":\"CA$\",\"AUD\":\"A$\",\"CNY\":\"CN¥\"},\"nsym\":{\"USD\":\"$\",\"JPY\":\"¥\",\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"NKr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"$\",\"TRY\":\"₺\",\"KRW\":\"₩\"},\"k\":{\"s\":[0,0,0,0,0,0,[6,{\"other\":\"#\xA0Mln\"}],[6,{\"other\":\"#\xA0Mln\"}],[6,{\"other\":\"#\xA0Mln\"}],[9,{\"other\":\"#\xA0Mld\"}],[9,{\"other\":\"#\xA0Mld\"}],[9,{\"other\":\"#\xA0Mld\"}],[12,{\"other\":\"#\xA0Bln\"}],[12,{\"other\":\"#\xA0Bln\"}],[12,{\"other\":\"#\xA0Bln\"}]],\"l\":[0,0,0,[3,{\"other\":\"# mila\",\"one\":\"mille\"}],[3,{\"other\":\"# mila\"}],[3,{\"other\":\"# mila\"}],[6,{\"other\":\"# milioni\",\"one\":\"# milione\"}],[6,{\"other\":\"# milioni\"}],[6,{\"other\":\"# milioni\"}],[9,{\"other\":\"# miliardi\",\"one\":\"# miliardo\"}],[9,{\"other\":\"# miliardi\"}],[9,{\"other\":\"# miliardi\"}],[12,{\"other\":\"# mila miliardi\",\"one\":\"# mille miliardi\"}],[12,{\"other\":\"# mila miliardi\"}],[12,{\"other\":\"# mila miliardi\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"Tempo coordinato universale\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"gennaio\",\"febbraio\",\"marzo\",\"aprile\",\"maggio\",\"giugno\",\"luglio\",\"agosto\",\"settembre\",\"ottobre\",\"novembre\",\"dicembre\"],\"s\":[\"gen\",\"feb\",\"mar\",\"apr\",\"mag\",\"giu\",\"lug\",\"ago\",\"set\",\"ott\",\"nov\",\"dic\"],\"n\":[\"G\",\"F\",\"M\",\"A\",\"M\",\"G\",\"L\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"domenica\",\"lunedì\",\"martedì\",\"mercoledì\",\"giovedì\",\"venerdì\",\"sabato\"],\"s\":[\"dom\",\"lun\",\"mar\",\"mer\",\"gio\",\"ven\",\"sab\"],\"n\":[\"D\",\"L\",\"M\",\"M\",\"G\",\"V\",\"S\"]},\"am\":\"AM\",\"pm\":\"PM\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE} {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"Hm\":\"{EEE}, {0}\",\"hm\":\"{EEE} {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE} {0}\"}],\"wx\":{\"72\":\"{EEEE} {HH}:{mm}\",\"75\":\"{EEEE}, {h}:{mm} {a} {z}\",\"76\":\"{EEEE} {HH}:{mm}\",\"78\":\"{EEEE} {HH}:{mm}:{ss}\",\"81\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"82\":\"{EEEE} {HH}:{mm}:{ss}\",\"84\":\"{EEEE} {HH}:{mm}:{ss}\",\"87\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"88\":\"{EEEE} {HH}:{mm}:{ss}\",\"90\":\"{EEEE} {HH}:{mm}\",\"93\":\"{EEEE}, {h}:{mm} {a} {z}\",\"94\":\"{EEEE} {HH}:{mm}\",\"96\":\"{EEEE} {HH}:{mm}:{ss}\",\"99\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"100\":\"{EEEE} {HH}:{mm}:{ss}\",\"102\":\"{EEEE} {HH}:{mm}:{ss}\",\"105\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"106\":\"{EEEE} {HH}:{mm}:{ss}\",\"126\":\"{EEEE} {HH}:{mm}\",\"129\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"130\":\"{EEEE} {HH}:{mm}\",\"132\":\"{EEEE} {HH}:{mm}:{ss}\",\"135\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"136\":\"{EEEE} {HH}:{mm}:{ss}\",\"138\":\"{EEEE} {HH}:{mm}:{ss}\",\"141\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"142\":\"{EEEE} {HH}:{mm}:{ss}\",\"144\":\"{EEEE} {HH}:{mm}\",\"147\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"148\":\"{EEEE} {HH}:{mm}\",\"150\":\"{EEEE} {HH}:{mm}:{ss}\",\"153\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"154\":\"{EEEE} {HH}:{mm}:{ss}\",\"156\":\"{EEEE} {HH}:{mm}:{ss}\",\"159\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"160\":\"{EEEE} {HH}:{mm}:{ss}\",\"234\":\"{EEE} {HH}:{mm}\",\"237\":\"{EEE}, {h}:{mm} {a} {z}\",\"238\":\"{EEE} {HH}:{mm}\",\"240\":\"{EEE} {HH}:{mm}:{ss}\",\"243\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"244\":\"{EEE} {HH}:{mm}:{ss}\",\"246\":\"{EEE} {HH}:{mm}:{ss}\",\"249\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"250\":\"{EEE} {HH}:{mm}:{ss}\",\"252\":\"{EEE} {HH}:{mm}\",\"255\":\"{EEE}, {h}:{mm} {a} {z}\",\"256\":\"{EEE} {HH}:{mm}\",\"258\":\"{EEE} {HH}:{mm}:{ss}\",\"261\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"262\":\"{EEE} {HH}:{mm}:{ss}\",\"264\":\"{EEE} {HH}:{mm}:{ss}\",\"267\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"268\":\"{EEE} {HH}:{mm}:{ss}\",\"288\":\"{EEE} {HH}:{mm}\",\"291\":\"{EEE}, {hh}:{mm} {a} {z}\",\"292\":\"{EEE} {HH}:{mm}\",\"294\":\"{EEE} {HH}:{mm}:{ss}\",\"297\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"298\":\"{EEE} {HH}:{mm}:{ss}\",\"300\":\"{EEE} {HH}:{mm}:{ss}\",\"303\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"304\":\"{EEE} {HH}:{mm}:{ss}\",\"306\":\"{EEE} {HH}:{mm}\",\"309\":\"{EEE}, {hh}:{mm} {a} {z}\",\"310\":\"{EEE} {HH}:{mm}\",\"312\":\"{EEE} {HH}:{mm}:{ss}\",\"315\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"316\":\"{EEE} {HH}:{mm}:{ss}\",\"318\":\"{EEE} {HH}:{mm}:{ss}\",\"321\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"322\":\"{EEE} {HH}:{mm}:{ss}\",\"396\":\"{EEEEE} {HH}:{mm}\",\"399\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"400\":\"{EEEEE} {HH}:{mm}\",\"402\":\"{EEEEE} {HH}:{mm}:{ss}\",\"405\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"406\":\"{EEEEE} {HH}:{mm}:{ss}\",\"408\":\"{EEEEE} {HH}:{mm}:{ss}\",\"411\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"412\":\"{EEEEE} {HH}:{mm}:{ss}\",\"414\":\"{EEEEE} {HH}:{mm}\",\"417\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"418\":\"{EEEEE} {HH}:{mm}\",\"420\":\"{EEEEE} {HH}:{mm}:{ss}\",\"423\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"424\":\"{EEEEE} {HH}:{mm}:{ss}\",\"426\":\"{EEEEE} {HH}:{mm}:{ss}\",\"429\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"430\":\"{EEEEE} {HH}:{mm}:{ss}\",\"450\":\"{EEEEE} {HH}:{mm}\",\"453\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"454\":\"{EEEEE} {HH}:{mm}\",\"456\":\"{EEEEE} {HH}:{mm}:{ss}\",\"459\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"460\":\"{EEEEE} {HH}:{mm}:{ss}\",\"462\":\"{EEEEE} {HH}:{mm}:{ss}\",\"465\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"466\":\"{EEEEE} {HH}:{mm}:{ss}\",\"468\":\"{EEEEE} {HH}:{mm}\",\"471\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"472\":\"{EEEEE} {HH}:{mm}\",\"474\":\"{EEEEE} {HH}:{mm}:{ss}\",\"477\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"478\":\"{EEEEE} {HH}:{mm}:{ss}\",\"480\":\"{EEEEE} {HH}:{mm}:{ss}\",\"483\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"484\":\"{EEEEE} {HH}:{mm}:{ss}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{dd}/{MM}\",\"{MM}\",\"{MMMM}\",\"{d} {MMMM}\",\"{dd} {MMMM}\",\"{MMM}\",\"{d} {MMM}\",\"{dd} {MMM}\",\"{MMMMM}\",\"{d} {MMMMM}\",\"{dd} {MMMMM}\",\"{y}\",\"{y} (giorno: {d})\",\"{y} (giorno: {dd})\",\"{MM}/{y}\",\"{dd}/{MM}/{y}\",\"{MMMM} {y}\",\"{d} {MMMM} {y}\",\"{dd} {MMMM} {y}\",\"{MMM} {y}\",\"{d} {MMM} {y}\",\"{dd} {MMM} {y}\",\"{MMMMM} {y}\",\"{d} {MMMMM} {y}\",\"{dd} {MMMMM} {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (giorno: {dd})\",\"{MM}/{yy}\",\"{dd}/{MM}/{yy}\",\"{dd}/{M}/{yy}\",\"{d}/{MM}/{yy}\",\"{MMMM} {yy}\",\"{d} {MMMM} {yy}\",\"{dd} {MMMM} {yy}\",\"{MMM} {yy}\",\"{d} {MMM} {yy}\",\"{dd} {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d} {MMMMM} {yy}\",\"{dd} {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE} {d}\",\"{EEEE} {dd}\",\"{M} {EEEE}\",\"{EEEE} {dd}/{MM}\",\"{MM} {EEEE}\",\"{MMMM} {EEEE}\",\"{EEEE} {d} {MMMM}\",\"{EEEE} {dd} {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE} {d} {MMM}\",\"{EEEE} {dd} {MMM}\",\"{EEEE} (mese: {MMMMM})\",\"{EEEE} {d} {MMMMM}\",\"{EEEE} {dd} {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE} {d}\",\"{y} {EEEE} {dd}\",\"{MM}/{y} {EEEE}\",\"{EEEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMM} {y}\",\"{EEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE} {d} {MMM} {y}\",\"{EEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMMM} {y}\",\"{EEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE} {d}\",\"{yy} {EEEE} {dd}\",\"{MM}/{yy} {EEEE}\",\"{EEEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMM} {yy}\",\"{EEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE} {d} {MMM} {yy}\",\"{EEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMMM} {yy}\",\"{EEEE} {dd} {MMMMM} {yy}\",\"{EEE}\",\"{EEE} {d}\",\"{EEE} {dd}\",\"{M} {EEE}\",\"{EEE} {dd}/{MM}\",\"{EEE} (mese: {MM})\",\"{EEE} (mese: {MMMM})\",\"{EEE} {d} {MMMM}\",\"{EEE} {dd} {MMMM}\",\"{MMM} {EEE}\",\"{EEE} {d} {MMM}\",\"{EEE} {dd} {MMM}\",\"{EEE} (mese: {MMMMM})\",\"{EEE} {d} {MMMMM}\",\"{EEE} {dd} {MMMMM}\",\"{y} {EEE}\",\"{y} {EEE} {d}\",\"{y} {EEE} {dd}\",\"{MM}/{y} {EEE}\",\"{EEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEE}\",\"{EEE} {d} {MMMM} {y}\",\"{EEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEE}\",\"{EEE} {d} {MMM} {y}\",\"{EEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE} {d} {MMMMM} {y}\",\"{EEE} {dd} {MMMMM} {y}\",\"{yy} {EEE}\",\"{yy} {EEE} {d}\",\"{yy} {EEE} {dd}\",\"{MM}/{yy} {EEE}\",\"{EEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEE}\",\"{EEE} {d} {MMMM} {yy}\",\"{EEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE} {d} {MMM} {yy}\",\"{EEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE} {d} {MMMMM} {yy}\",\"{EEE} {dd} {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE} {d}\",\"{EEEEE} {dd}\",\"{M} {EEEEE}\",\"{EEEEE} {dd}/{MM}\",\"{MM} {EEEEE}\",\"{MMMM} {EEEEE}\",\"{EEEEE} {d} {MMMM}\",\"{EEEEE} {dd} {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE} {d} {MMM}\",\"{EEEEE} {dd} {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE} {d} {MMMMM}\",\"{EEEEE} {dd} {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE} {d}\",\"{y} {EEEEE} {dd}\",\"{MM}/{y} {EEEEE}\",\"{EEEEE} {dd}/{MM}/{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMM} {y}\",\"{EEEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMM} {y}\",\"{EEEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {y}\",\"{EEEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE} {d}\",\"{yy} {EEEEE} {dd}\",\"{MM}/{yy} {EEEEE}\",\"{EEEEE} {dd}/{MM}/{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMM} {yy}\",\"{EEEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMM} {yy}\",\"{EEEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {yy}\",\"{EEEEE} {dd} {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAEAFAEAEAGAHAIAJAKALAMANAOAPAQARASATATASATATAUAVAWAXAYAZAaAbAcAdAeAfAgAhAiAgAjAhAkAlAmAnAoApAqArAsAtAuAvAwAxAxAyAxAxAzA0A1A2A3A4A5A6A7A8A9A+A/BABAA/BABABBBCBDBEBFBGBHBIBJBKBLBMBNBOBOBNBOBOBPBQBRBSBTBUBVBWBXBYBZBaBbBcBcBdBcBcBeBfBgBhBiBjBkBlBmBnBoBpBqBrBrBqBrBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B5B4B5B5B6B7B8B9B+B/CACBCCCDCECFCGCHCHCICHCHCJCKCLCMCNCOCPCQCRCSCTCUCVCWCWCVCWCWCXCYCZCaCbCcCdCeCfCgChCiCjCkCkCjCkCkClCmCnCoCpCqCrCsCt\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH}\",\"{HH} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH} (secondo: {s})\",\"{h} {a} (secondo: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (ora: {HH})\",\"{hh} {a} (secondo: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1}, {0}\",\"{1} alle ore {0}\",\"{1} 0{0}\"],\"gi\":\"-00000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000\",\"ds\":[\"{EEEE} {d} {MMMM} {y}\",\"{d} {MMMM} {y}\",\"{d} {MMM} {y}\",\"{dd}/{MM}/{yy}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"],\"sg\":[\"{1} alle ore {0}\",\"{1} alle ore {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"tra {0} anno\",\"other\":\"tra {0} anni\"},\"p\":{\"one\":\"{0} anno fa\",\"other\":\"{0} anni fa\"},\"a\":{\"0\":\"quest’anno\",\"1\":\"anno prossimo\",\"-1\":\"anno scorso\"}},\"quarter\":{\"f\":{\"one\":\"tra {0} trimestre\",\"other\":\"tra {0} trimestri\"},\"p\":{\"one\":\"{0} trimestre fa\",\"other\":\"{0} trimestri fa\"},\"a\":{\"0\":\"questo trimestre\",\"1\":\"trimestre prossimo\",\"-1\":\"trimestre scorso\"}},\"month\":{\"f\":{\"one\":\"tra {0} mese\",\"other\":\"tra {0} mesi\"},\"p\":{\"one\":\"{0} mese fa\",\"other\":\"{0} mesi fa\"},\"a\":{\"0\":\"questo mese\",\"1\":\"mese prossimo\",\"-1\":\"mese scorso\"}},\"week\":{\"f\":{\"one\":\"tra {0} settimana\",\"other\":\"tra {0} settimane\"},\"p\":{\"one\":\"{0} settimana fa\",\"other\":\"{0} settimane fa\"},\"a\":{\"0\":\"questa settimana\",\"1\":\"settimana prossima\",\"-1\":\"settimana scorsa\"}},\"day\":{\"f\":{\"one\":\"tra {0} giorno\",\"other\":\"tra {0} giorni\"},\"p\":{\"one\":\"{0} giorno fa\",\"other\":\"{0} giorni fa\"},\"a\":{\"0\":\"oggi\",\"1\":\"domani\",\"2\":\"dopodomani\",\"-2\":\"l’altro ieri\",\"-1\":\"ieri\"}},\"hour\":{\"f\":{\"one\":\"tra {0} ora\",\"other\":\"tra {0} ore\"},\"p\":{\"one\":\"{0} ora fa\",\"other\":\"{0} ore fa\"},\"a\":{\"0\":\"quest’ora\"}},\"minute\":{\"f\":{\"one\":\"tra {0} minuto\",\"other\":\"tra {0} minuti\"},\"p\":{\"one\":\"{0} minuto fa\",\"other\":\"{0} minuti fa\"},\"a\":{\"0\":\"questo minuto\"}},\"second\":{\"f\":{\"one\":\"tra {0} secondo\",\"other\":\"tra {0} secondi\"},\"p\":{\"one\":\"{0} secondo fa\",\"other\":\"{0} secondi fa\"},\"a\":{\"0\":\"ora\"}}},\"s\":{\"year\":{\"f\":{\"one\":\"tra {0} anno\",\"other\":\"tra {0} anni\"},\"p\":{\"one\":\"{0} anno fa\",\"other\":\"{0} anni fa\"},\"a\":{\"0\":\"quest’anno\",\"1\":\"anno prossimo\",\"-1\":\"anno scorso\"}},\"quarter\":{\"f\":{\"other\":\"tra {0} trim.\"},\"p\":{\"other\":\"{0} trim. fa\"},\"a\":{\"0\":\"questo trim.\",\"1\":\"trim. prossimo\",\"-1\":\"trim. scorso\"}},\"month\":{\"f\":{\"one\":\"tra {0} mese\",\"other\":\"tra {0} mesi\"},\"p\":{\"one\":\"{0} mese fa\",\"other\":\"{0} mesi fa\"},\"a\":{\"0\":\"questo mese\",\"1\":\"mese prossimo\",\"-1\":\"mese scorso\"}},\"week\":{\"f\":{\"other\":\"tra {0} sett.\"},\"p\":{\"other\":\"{0} sett. fa\"},\"a\":{\"0\":\"questa sett.\",\"1\":\"sett. prossima\",\"-1\":\"sett. scorsa\"}},\"day\":{\"f\":{\"one\":\"tra {0} g\",\"other\":\"tra {0} gg\"},\"p\":{\"one\":\"{0} g fa\",\"other\":\"{0} gg fa\"},\"a\":{\"0\":\"oggi\",\"1\":\"domani\",\"2\":\"dopodomani\",\"-2\":\"l’altro ieri\",\"-1\":\"ieri\"}},\"hour\":{\"f\":{\"other\":\"tra {0} h\"},\"p\":{\"other\":\"{0} h fa\"},\"a\":{\"0\":\"quest’ora\"}},\"minute\":{\"f\":{\"other\":\"tra {0} min\"},\"p\":{\"other\":\"{0} min fa\"},\"a\":{\"0\":\"questo minuto\"}},\"second\":{\"f\":{\"other\":\"tra {0} sec.\"},\"p\":{\"other\":\"{0} sec. fa\"},\"a\":{\"0\":\"ora\"}}},\"n\":{\"year\":{\"f\":{\"one\":\"tra {0} anno\",\"other\":\"tra {0} anni\"},\"p\":{\"one\":\"{0} anno fa\",\"other\":\"{0} anni fa\"},\"a\":{\"0\":\"quest’anno\",\"1\":\"anno prossimo\",\"-1\":\"anno scorso\"}},\"quarter\":{\"f\":{\"other\":\"tra {0} trim.\"},\"p\":{\"other\":\"{0} trim. fa\"},\"a\":{\"0\":\"questo trim.\",\"1\":\"trim. prossimo\",\"-1\":\"trim. scorso\"}},\"month\":{\"f\":{\"one\":\"tra {0} mese\",\"other\":\"tra {0} mesi\"},\"p\":{\"one\":\"{0} mese fa\",\"other\":\"{0} mesi fa\"},\"a\":{\"0\":\"questo mese\",\"1\":\"mese prossimo\",\"-1\":\"mese scorso\"}},\"week\":{\"f\":{\"other\":\"tra {0} sett.\"},\"p\":{\"other\":\"{0} sett. fa\"},\"a\":{\"0\":\"questa sett.\",\"1\":\"sett. prossima\",\"-1\":\"sett. scorsa\"}},\"day\":{\"f\":{\"one\":\"tra {0} g\",\"other\":\"tra {0} gg\"},\"p\":{\"one\":\"{0} g fa\",\"other\":\"{0} gg fa\"},\"a\":{\"0\":\"oggi\",\"1\":\"domani\",\"2\":\"dopodomani\",\"-2\":\"l’altro ieri\",\"-1\":\"ieri\"}},\"hour\":{\"f\":{\"other\":\"tra {0} h\"},\"p\":{\"other\":\"{0} h fa\"},\"a\":{\"0\":\"quest’ora\"}},\"minute\":{\"f\":{\"other\":\"tra {0} min\"},\"p\":{\"other\":\"{0} min fa\"},\"a\":{\"0\":\"questo minuto\"}},\"second\":{\"f\":{\"other\":\"tra {0} s\"},\"p\":{\"other\":\"{0} s fa\"},\"a\":{\"0\":\"ora\"}}}},\"l\":{\"cl\":[\" e \",\", \",\", \",\" e \"],\"cs\":[\" e \",\", \",\", \",\" e \"],\"cn\":[\" e \",\", \",\", \",\" e \"],\"dl\":[\" o \",\", \",\", \",\" o \"],\"ds\":[\" o \",\", \",\", \",\" o \"],\"dn\":[\" o \",\", \",\", \",\" o \"],\"ul\":[\" e \",\", \",\", \",\" e \"],\"us\":[\" e \",\", \",\", \",\" e \"],\"un\":[\" \",\" \",\" \",\" \"]}}",
+		"nl": "{\"n\":{\"dec\":\",\",\"grp\":\".\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#%\",\"-#%\"],\"c\":[\"¤\xA0#\",\"¤\xA0-#\"],\"sym\":{\"USD\":\"US$\",\"EUR\":\"€\",\"GBP\":\"£\",\"JPY\":\"JP¥\",\"CAD\":\"C$\",\"AUD\":\"AU$\",\"CNY\":\"CN¥\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"MX$\",\"KRW\":\"₩\"},\"nsym\":{\"USD\":\"$\",\"JPY\":\"¥\",\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,[3,{\"other\":\"#K\"}],[3,{\"other\":\"#K\"}],[3,{\"other\":\"#K\"}],[6,{\"other\":\"#\xA0mln.\"}],[6,{\"other\":\"#\xA0mln.\"}],[6,{\"other\":\"#\xA0mln.\"}],[9,{\"other\":\"#\xA0mld.\"}],[9,{\"other\":\"#\xA0mld.\"}],[9,{\"other\":\"#\xA0mld.\"}],[12,{\"other\":\"#\xA0bln.\"}],[12,{\"other\":\"#\xA0bln.\"}],[12,{\"other\":\"#\xA0bln.\"}]],\"l\":[0,0,0,[3,{\"other\":\"# duizend\"}],[3,{\"other\":\"# duizend\"}],[3,{\"other\":\"# duizend\"}],[6,{\"other\":\"# miljoen\"}],[6,{\"other\":\"# miljoen\"}],[6,{\"other\":\"# miljoen\"}],[9,{\"other\":\"# miljard\"}],[9,{\"other\":\"# miljard\"}],[9,{\"other\":\"# miljard\"}],[12,{\"other\":\"# biljoen\"}],[12,{\"other\":\"# biljoen\"}],[12,{\"other\":\"# biljoen\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"gecoördineerde wereldtijd\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"januari\",\"februari\",\"maart\",\"april\",\"mei\",\"juni\",\"juli\",\"augustus\",\"september\",\"oktober\",\"november\",\"december\"],\"s\":[\"jan\",\"feb\",\"mrt\",\"apr\",\"mei\",\"jun\",\"jul\",\"aug\",\"sep\",\"okt\",\"nov\",\"dec\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"zondag\",\"maandag\",\"dinsdag\",\"woensdag\",\"donderdag\",\"vrijdag\",\"zaterdag\"],\"s\":[\"zo\",\"ma\",\"di\",\"wo\",\"do\",\"vr\",\"za\"],\"n\":[\"Z\",\"M\",\"D\",\"W\",\"D\",\"V\",\"Z\"]},\"am\":\"a.m.\",\"pm\":\"p.m.\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE} {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"Hm\":\"{EEE}, {0}\",\"hm\":\"{EEE} {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE} {0}\"}],\"wx\":{\"72\":\"{EEEE} {HH}:{mm}\",\"75\":\"{EEEE}, {h}:{mm} {a} {z}\",\"76\":\"{EEEE} {HH}:{mm}\",\"78\":\"{EEEE} {HH}:{mm}:{ss}\",\"81\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"82\":\"{EEEE} {HH}:{mm}:{ss}\",\"84\":\"{EEEE} {HH}:{mm}:{ss}\",\"87\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"88\":\"{EEEE} {HH}:{mm}:{ss}\",\"90\":\"{EEEE} {HH}:{mm}\",\"93\":\"{EEEE}, {h}:{mm} {a} {z}\",\"94\":\"{EEEE} {HH}:{mm}\",\"96\":\"{EEEE} {HH}:{mm}:{ss}\",\"99\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"100\":\"{EEEE} {HH}:{mm}:{ss}\",\"102\":\"{EEEE} {HH}:{mm}:{ss}\",\"105\":\"{EEEE}, {h}:{mm}:{ss} {a} {z}\",\"106\":\"{EEEE} {HH}:{mm}:{ss}\",\"126\":\"{EEEE} {HH}:{mm}\",\"129\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"130\":\"{EEEE} {HH}:{mm}\",\"132\":\"{EEEE} {HH}:{mm}:{ss}\",\"135\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"136\":\"{EEEE} {HH}:{mm}:{ss}\",\"138\":\"{EEEE} {HH}:{mm}:{ss}\",\"141\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"142\":\"{EEEE} {HH}:{mm}:{ss}\",\"144\":\"{EEEE} {HH}:{mm}\",\"147\":\"{EEEE}, {hh}:{mm} {a} {z}\",\"148\":\"{EEEE} {HH}:{mm}\",\"150\":\"{EEEE} {HH}:{mm}:{ss}\",\"153\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"154\":\"{EEEE} {HH}:{mm}:{ss}\",\"156\":\"{EEEE} {HH}:{mm}:{ss}\",\"159\":\"{EEEE}, {hh}:{mm}:{ss} {a} {z}\",\"160\":\"{EEEE} {HH}:{mm}:{ss}\",\"234\":\"{EEE} {HH}:{mm}\",\"237\":\"{EEE}, {h}:{mm} {a} {z}\",\"238\":\"{EEE} {HH}:{mm}\",\"240\":\"{EEE} {HH}:{mm}:{ss}\",\"243\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"244\":\"{EEE} {HH}:{mm}:{ss}\",\"246\":\"{EEE} {HH}:{mm}:{ss}\",\"249\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"250\":\"{EEE} {HH}:{mm}:{ss}\",\"252\":\"{EEE} {HH}:{mm}\",\"255\":\"{EEE}, {h}:{mm} {a} {z}\",\"256\":\"{EEE} {HH}:{mm}\",\"258\":\"{EEE} {HH}:{mm}:{ss}\",\"261\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"262\":\"{EEE} {HH}:{mm}:{ss}\",\"264\":\"{EEE} {HH}:{mm}:{ss}\",\"267\":\"{EEE}, {h}:{mm}:{ss} {a} {z}\",\"268\":\"{EEE} {HH}:{mm}:{ss}\",\"288\":\"{EEE} {HH}:{mm}\",\"291\":\"{EEE}, {hh}:{mm} {a} {z}\",\"292\":\"{EEE} {HH}:{mm}\",\"294\":\"{EEE} {HH}:{mm}:{ss}\",\"297\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"298\":\"{EEE} {HH}:{mm}:{ss}\",\"300\":\"{EEE} {HH}:{mm}:{ss}\",\"303\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"304\":\"{EEE} {HH}:{mm}:{ss}\",\"306\":\"{EEE} {HH}:{mm}\",\"309\":\"{EEE}, {hh}:{mm} {a} {z}\",\"310\":\"{EEE} {HH}:{mm}\",\"312\":\"{EEE} {HH}:{mm}:{ss}\",\"315\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"316\":\"{EEE} {HH}:{mm}:{ss}\",\"318\":\"{EEE} {HH}:{mm}:{ss}\",\"321\":\"{EEE}, {hh}:{mm}:{ss} {a} {z}\",\"322\":\"{EEE} {HH}:{mm}:{ss}\",\"396\":\"{EEEEE} {HH}:{mm}\",\"399\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"400\":\"{EEEEE} {HH}:{mm}\",\"402\":\"{EEEEE} {HH}:{mm}:{ss}\",\"405\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"406\":\"{EEEEE} {HH}:{mm}:{ss}\",\"408\":\"{EEEEE} {HH}:{mm}:{ss}\",\"411\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"412\":\"{EEEEE} {HH}:{mm}:{ss}\",\"414\":\"{EEEEE} {HH}:{mm}\",\"417\":\"{EEEEE}, {h}:{mm} {a} {z}\",\"418\":\"{EEEEE} {HH}:{mm}\",\"420\":\"{EEEEE} {HH}:{mm}:{ss}\",\"423\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"424\":\"{EEEEE} {HH}:{mm}:{ss}\",\"426\":\"{EEEEE} {HH}:{mm}:{ss}\",\"429\":\"{EEEEE}, {h}:{mm}:{ss} {a} {z}\",\"430\":\"{EEEEE} {HH}:{mm}:{ss}\",\"450\":\"{EEEEE} {HH}:{mm}\",\"453\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"454\":\"{EEEEE} {HH}:{mm}\",\"456\":\"{EEEEE} {HH}:{mm}:{ss}\",\"459\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"460\":\"{EEEEE} {HH}:{mm}:{ss}\",\"462\":\"{EEEEE} {HH}:{mm}:{ss}\",\"465\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"466\":\"{EEEEE} {HH}:{mm}:{ss}\",\"468\":\"{EEEEE} {HH}:{mm}\",\"471\":\"{EEEEE}, {hh}:{mm} {a} {z}\",\"472\":\"{EEEEE} {HH}:{mm}\",\"474\":\"{EEEEE} {HH}:{mm}:{ss}\",\"477\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"478\":\"{EEEEE} {HH}:{mm}:{ss}\",\"480\":\"{EEEEE} {HH}:{mm}:{ss}\",\"483\":\"{EEEEE}, {hh}:{mm}:{ss} {a} {z}\",\"484\":\"{EEEEE} {HH}:{mm}:{ss}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{d}-{M}\",\"{dd}-{M}\",\"{MM}\",\"{d}-{MM}\",\"{dd}-{MM}\",\"{MMMM}\",\"{d} {MMMM}\",\"{dd} {MMMM}\",\"{MMM}\",\"{d} {MMM}\",\"{dd} {MMM}\",\"{MMMMM}\",\"{d} {MMMMM}\",\"{dd} {MMMMM}\",\"{y}\",\"{y} (dag: {d})\",\"{y} (dag: {dd})\",\"{M}-{y}\",\"{d}-{M}-{y}\",\"{dd}-{M}-{y}\",\"{MM}-{y}\",\"{d}-{MM}-{y}\",\"{dd}-{MM}-{y}\",\"{MMMM} {y}\",\"{d} {MMMM} {y}\",\"{dd} {MMMM} {y}\",\"{MMM} {y}\",\"{d} {MMM} {y}\",\"{dd} {MMM} {y}\",\"{MMMMM} {y}\",\"{d} {MMMMM} {y}\",\"{dd} {MMMMM} {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (dag: {dd})\",\"{M}-{yy}\",\"{d}-{M}-{yy}\",\"{dd}-{M}-{yy}\",\"{MM}-{yy}\",\"{d}-{MM}-{yy}\",\"{dd}-{MM}-{yy}\",\"{MMMM} {yy}\",\"{d} {MMMM} {yy}\",\"{dd} {MMMM} {yy}\",\"{MMM} {yy}\",\"{d} {MMM} {yy}\",\"{dd} {MMM} {yy}\",\"{MMMMM} {yy}\",\"{d} {MMMMM} {yy}\",\"{dd} {MMMMM} {yy}\",\"{EEEE}\",\"{EEEE} {d}\",\"{EEEE} {dd}\",\"{M} {EEEE}\",\"{EEEE} {d}-{M}\",\"{EEEE} {dd}-{M}\",\"{MM} {EEEE}\",\"{EEEE} {d}-{MM}\",\"{EEEE} {dd}-{MM}\",\"{MMMM} {EEEE}\",\"{EEEE} {d} {MMMM}\",\"{EEEE} {dd} {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE} {d} {MMM}\",\"{EEEE} {dd} {MMM}\",\"{EEEE} (maand: {MMMMM})\",\"{EEEE} {d} {MMMMM}\",\"{EEEE} {dd} {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE} {d}\",\"{y} {EEEE} {dd}\",\"{M}-{y} {EEEE}\",\"{EEEE} {d}-{M}-{y}\",\"{EEEE} {dd}-{M}-{y}\",\"{MM}-{y} {EEEE}\",\"{EEEE} {d}-{MM}-{y}\",\"{EEEE} {dd}-{MM}-{y}\",\"{MMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMM} {y}\",\"{EEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEE}\",\"{EEEE} {d} {MMM} {y}\",\"{EEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEE}\",\"{EEEE} {d} {MMMMM} {y}\",\"{EEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE} {d}\",\"{yy} {EEEE} {dd}\",\"{M}-{yy} {EEEE}\",\"{EEEE} {d}-{M}-{yy}\",\"{EEEE} {dd}-{M}-{yy}\",\"{MM}-{yy} {EEEE}\",\"{EEEE} {d}-{MM}-{yy}\",\"{EEEE} {dd}-{MM}-{yy}\",\"{MMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMM} {yy}\",\"{EEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEE}\",\"{EEEE} {d} {MMM} {yy}\",\"{EEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEE}\",\"{EEEE} {d} {MMMMM} {yy}\",\"{EEEE} {dd} {MMMMM} {yy}\",\"{EEE}\",\"{EEE} {d}\",\"{EEE} {dd}\",\"{M} {EEE}\",\"{EEE} {d}-{M}\",\"{EEE} {dd}-{M}\",\"{EEE} (maand: {MM})\",\"{EEE} {d}-{MM}\",\"{EEE} {dd}-{MM}\",\"{EEE} (maand: {MMMM})\",\"{EEE} {d} {MMMM}\",\"{EEE} {dd} {MMMM}\",\"{MMM} {EEE}\",\"{EEE} {d} {MMM}\",\"{EEE} {dd} {MMM}\",\"{EEE} (maand: {MMMMM})\",\"{EEE} {d} {MMMMM}\",\"{EEE} {dd} {MMMMM}\",\"{y} {EEE}\",\"{y} {EEE} {d}\",\"{y} {EEE} {dd}\",\"{M}-{y} {EEE}\",\"{EEE} {d}-{M}-{y}\",\"{EEE} {dd}-{M}-{y}\",\"{MM}-{y} {EEE}\",\"{EEE} {d}-{MM}-{y}\",\"{EEE} {dd}-{MM}-{y}\",\"{MMMM} {y} {EEE}\",\"{EEE} {d} {MMMM} {y}\",\"{EEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEE}\",\"{EEE} {d} {MMM} {y}\",\"{EEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEE}\",\"{EEE} {d} {MMMMM} {y}\",\"{EEE} {dd} {MMMMM} {y}\",\"{yy} {EEE}\",\"{yy} {EEE} {d}\",\"{yy} {EEE} {dd}\",\"{M}-{yy} {EEE}\",\"{EEE} {d}-{M}-{yy}\",\"{EEE} {dd}-{M}-{yy}\",\"{MM}-{yy} {EEE}\",\"{EEE} {d}-{MM}-{yy}\",\"{EEE} {dd}-{MM}-{yy}\",\"{MMMM} {yy} {EEE}\",\"{EEE} {d} {MMMM} {yy}\",\"{EEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEE}\",\"{EEE} {d} {MMM} {yy}\",\"{EEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEE}\",\"{EEE} {d} {MMMMM} {yy}\",\"{EEE} {dd} {MMMMM} {yy}\",\"{EEEEE}\",\"{EEEEE} {d}\",\"{EEEEE} {dd}\",\"{M} {EEEEE}\",\"{EEEEE} {d}-{M}\",\"{EEEEE} {dd}-{M}\",\"{MM} {EEEEE}\",\"{EEEEE} {d}-{MM}\",\"{EEEEE} {dd}-{MM}\",\"{MMMM} {EEEEE}\",\"{EEEEE} {d} {MMMM}\",\"{EEEEE} {dd} {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE} {d} {MMM}\",\"{EEEEE} {dd} {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE} {d} {MMMMM}\",\"{EEEEE} {dd} {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE} {d}\",\"{y} {EEEEE} {dd}\",\"{M}-{y} {EEEEE}\",\"{EEEEE} {d}-{M}-{y}\",\"{EEEEE} {dd}-{M}-{y}\",\"{MM}-{y} {EEEEE}\",\"{EEEEE} {d}-{MM}-{y}\",\"{EEEEE} {dd}-{MM}-{y}\",\"{MMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMM} {y}\",\"{EEEEE} {dd} {MMMM} {y}\",\"{MMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMM} {y}\",\"{EEEEE} {dd} {MMM} {y}\",\"{MMMMM} {y} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {y}\",\"{EEEEE} {dd} {MMMMM} {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE} {d}\",\"{yy} {EEEEE} {dd}\",\"{M}-{yy} {EEEEE}\",\"{EEEEE} {d}-{M}-{yy}\",\"{EEEEE} {dd}-{M}-{yy}\",\"{MM}-{yy} {EEEEE}\",\"{EEEEE} {d}-{MM}-{yy}\",\"{EEEEE} {dd}-{MM}-{yy}\",\"{MMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMM} {yy}\",\"{EEEEE} {dd} {MMMM} {yy}\",\"{MMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMM} {yy}\",\"{EEEEE} {dd} {MMM} {yy}\",\"{MMMMM} {yy} {EEEEE}\",\"{EEEEE} {d} {MMMMM} {yy}\",\"{EEEEE} {dd} {MMMMM} {yy}\"],\"i\":\"2AAABACADAEAFAGAHAIAJAKALAMANAOAPAQARASATAUAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqArAsAtAuAvAwAxAyAzA0A1A2A3A4A5A6A7A8A9A+A/BABBBCBDBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/CACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCRCSCTCUCVCWCXCYCZCaCbCcCdCeCfCgChCiCjCkClCmCnCoCpCqCrCsCtCuCvCwCxCyCzC0C1C2C3C4C5C6C7C8C9C+C/DADBDCDDDEDFDGDHDIDJDKDLDMDNDODPDQDRDSDTDUDVDWDX\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH}\",\"{HH} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH} (seconde: {s})\",\"{h} {a} (seconde: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (uur: {HH})\",\"{hh} {a} (seconde: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1}, {0}\",\"{1} om {0}\",\"{1} 0{0}\"],\"gi\":\"-00000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000\",\"ds\":[\"{EEEE} {d} {MMMM} {y}\",\"{d} {MMMM} {y}\",\"{d} {MMM} {y}\",\"{dd}-{MM}-{y}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"],\"sg\":[\"{1} om {0}\",\"{1} om {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"other\":\"over {0} jaar\"},\"p\":{\"other\":\"{0} jaar geleden\"},\"a\":{\"0\":\"dit jaar\",\"1\":\"volgend jaar\",\"-1\":\"vorig jaar\"}},\"quarter\":{\"f\":{\"one\":\"over {0} kwartaal\",\"other\":\"over {0} kwartalen\"},\"p\":{\"one\":\"{0} kwartaal geleden\",\"other\":\"{0} kwartalen geleden\"},\"a\":{\"0\":\"dit kwartaal\",\"1\":\"volgend kwartaal\",\"-1\":\"vorig kwartaal\"}},\"month\":{\"f\":{\"one\":\"over {0} maand\",\"other\":\"over {0} maanden\"},\"p\":{\"one\":\"{0} maand geleden\",\"other\":\"{0} maanden geleden\"},\"a\":{\"0\":\"deze maand\",\"1\":\"volgende maand\",\"-1\":\"vorige maand\"}},\"week\":{\"f\":{\"one\":\"over {0} week\",\"other\":\"over {0} weken\"},\"p\":{\"one\":\"{0} week geleden\",\"other\":\"{0} weken geleden\"},\"a\":{\"0\":\"deze week\",\"1\":\"volgende week\",\"-1\":\"vorige week\"}},\"day\":{\"f\":{\"one\":\"over {0} dag\",\"other\":\"over {0} dagen\"},\"p\":{\"one\":\"{0} dag geleden\",\"other\":\"{0} dagen geleden\"},\"a\":{\"0\":\"vandaag\",\"1\":\"morgen\",\"2\":\"overmorgen\",\"-2\":\"eergisteren\",\"-1\":\"gisteren\"}},\"hour\":{\"f\":{\"other\":\"over {0} uur\"},\"p\":{\"other\":\"{0} uur geleden\"},\"a\":{\"0\":\"binnen een uur\"}},\"minute\":{\"f\":{\"one\":\"over {0} minuut\",\"other\":\"over {0} minuten\"},\"p\":{\"one\":\"{0} minuut geleden\",\"other\":\"{0} minuten geleden\"},\"a\":{\"0\":\"binnen een minuut\"}},\"second\":{\"f\":{\"one\":\"over {0} seconde\",\"other\":\"over {0} seconden\"},\"p\":{\"one\":\"{0} seconde geleden\",\"other\":\"{0} seconden geleden\"},\"a\":{\"0\":\"nu\"}}},\"s\":{\"year\":{\"f\":{\"other\":\"over {0} jaar\"},\"p\":{\"other\":\"{0} jaar geleden\"},\"a\":{\"0\":\"dit jaar\",\"1\":\"volgend jaar\",\"-1\":\"vorig jaar\"}},\"quarter\":{\"f\":{\"other\":\"over {0} kwart.\"},\"p\":{\"other\":\"{0} kwart. geleden\"},\"a\":{\"0\":\"dit kwartaal\",\"1\":\"volgend kwartaal\",\"-1\":\"vorig kwartaal\"}},\"month\":{\"f\":{\"one\":\"over {0} maand\",\"other\":\"over {0} maanden\"},\"p\":{\"one\":\"{0} maand geleden\",\"other\":\"{0} maanden geleden\"},\"a\":{\"0\":\"deze maand\",\"1\":\"volgende maand\",\"-1\":\"vorige maand\"}},\"week\":{\"f\":{\"one\":\"over {0} week\",\"other\":\"over {0} weken\"},\"p\":{\"one\":\"{0} week geleden\",\"other\":\"{0} weken geleden\"},\"a\":{\"0\":\"deze week\",\"1\":\"volgende week\",\"-1\":\"vorige week\"}},\"day\":{\"f\":{\"one\":\"over {0} dag\",\"other\":\"over {0} dgn\"},\"p\":{\"one\":\"{0} dag geleden\",\"other\":\"{0} dgn geleden\"},\"a\":{\"0\":\"vandaag\",\"1\":\"morgen\",\"2\":\"overmorgen\",\"-2\":\"eergisteren\",\"-1\":\"gisteren\"}},\"hour\":{\"f\":{\"other\":\"over {0} uur\"},\"p\":{\"other\":\"{0} uur geleden\"},\"a\":{\"0\":\"binnen een uur\"}},\"minute\":{\"f\":{\"other\":\"over {0} min.\"},\"p\":{\"other\":\"{0} min. geleden\"},\"a\":{\"0\":\"binnen een minuut\"}},\"second\":{\"f\":{\"other\":\"over {0} sec.\"},\"p\":{\"other\":\"{0} sec. geleden\"},\"a\":{\"0\":\"nu\"}}},\"n\":{\"year\":{\"f\":{\"other\":\"over {0} jaar\"},\"p\":{\"other\":\"{0} jaar geleden\"},\"a\":{\"0\":\"dit jaar\",\"1\":\"volgend jaar\",\"-1\":\"vorig jaar\"}},\"quarter\":{\"f\":{\"other\":\"over {0} kw.\"},\"p\":{\"other\":\"{0} kw. geleden\"},\"a\":{\"0\":\"dit kwartaal\",\"1\":\"volgend kwartaal\",\"-1\":\"vorig kwartaal\"}},\"month\":{\"f\":{\"one\":\"over {0} maand\",\"other\":\"over {0} maanden\"},\"p\":{\"one\":\"{0} maand geleden\",\"other\":\"{0} maanden geleden\"},\"a\":{\"0\":\"deze maand\",\"1\":\"volgende maand\",\"-1\":\"vorige maand\"}},\"week\":{\"f\":{\"one\":\"over {0} week\",\"other\":\"over {0} weken\"},\"p\":{\"one\":\"{0} week geleden\",\"other\":\"{0} weken geleden\"},\"a\":{\"0\":\"deze week\",\"1\":\"volgende week\",\"-1\":\"vorige week\"}},\"day\":{\"f\":{\"one\":\"over {0} dag\",\"other\":\"over {0} dgn\"},\"p\":{\"one\":\"{0} dag geleden\",\"other\":\"{0} dgn geleden\"},\"a\":{\"0\":\"vandaag\",\"1\":\"morgen\",\"2\":\"overmorgen\",\"-2\":\"eergisteren\",\"-1\":\"gisteren\"}},\"hour\":{\"f\":{\"other\":\"over {0} uur\"},\"p\":{\"other\":\"{0} uur geleden\"},\"a\":{\"0\":\"binnen een uur\"}},\"minute\":{\"f\":{\"other\":\"over {0} min.\"},\"p\":{\"other\":\"{0} min. geleden\"},\"a\":{\"0\":\"binnen een minuut\"}},\"second\":{\"f\":{\"other\":\"over {0} sec.\"},\"p\":{\"other\":\"{0} sec. geleden\"},\"a\":{\"0\":\"nu\"}}}},\"l\":{\"cl\":[\" en \",\", \",\", \",\" en \"],\"cs\":[\" & \",\", \",\", \",\" & \"],\"cn\":[\", \",\", \",\", \",\", \"],\"dl\":[\" of \",\", \",\", \",\" of \"],\"ds\":[\" of \",\", \",\", \",\" of \"],\"dn\":[\" of \",\", \",\", \",\" of \"],\"ul\":[\" en \",\", \",\", \",\" en \"],\"us\":[\", \",\", \",\", \",\", \"],\"un\":[\", \",\", \",\", \",\", \"]}}",
+		"pt": "{\"n\":{\"dec\":\",\",\"grp\":\".\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#%\",\"-#%\"],\"c\":[\"¤\xA0#\",\"-¤\xA0#\"],\"sym\":{\"USD\":\"US$\",\"EUR\":\"€\",\"GBP\":\"£\",\"JPY\":\"JP¥\",\"CAD\":\"CA$\",\"AUD\":\"AU$\",\"CNY\":\"CN¥\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"MX$\",\"KRW\":\"₩\"},\"nsym\":{\"USD\":\"$\",\"JPY\":\"¥\",\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"¥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,[3,{\"other\":\"#\xA0mil\"}],[3,{\"other\":\"#\xA0mil\"}],[3,{\"other\":\"#\xA0mil\"}],[6,{\"other\":\"#\xA0mi\"}],[6,{\"other\":\"#\xA0mi\"}],[6,{\"other\":\"#\xA0mi\"}],[9,{\"other\":\"#\xA0bi\"}],[9,{\"other\":\"#\xA0bi\"}],[9,{\"other\":\"#\xA0bi\"}],[12,{\"other\":\"#\xA0tri\"}],[12,{\"other\":\"#\xA0tri\"}],[12,{\"other\":\"#\xA0tri\"}]],\"l\":[0,0,0,[3,{\"other\":\"# mil\"}],[3,{\"other\":\"# mil\"}],[3,{\"other\":\"# mil\"}],[6,{\"other\":\"# milhões\",\"one\":\"# milhão\"}],[6,{\"other\":\"# milhões\"}],[6,{\"other\":\"# milhões\"}],[9,{\"other\":\"# bilhões\",\"one\":\"# bilhão\"}],[9,{\"other\":\"# bilhões\"}],[9,{\"other\":\"# bilhões\"}],[12,{\"other\":\"# trilhões\",\"one\":\"# trilhão\"}],[12,{\"other\":\"# trilhões\"}],[12,{\"other\":\"# trilhões\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"Horário Universal Coordenado\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"janeiro\",\"fevereiro\",\"março\",\"abril\",\"maio\",\"junho\",\"julho\",\"agosto\",\"setembro\",\"outubro\",\"novembro\",\"dezembro\"],\"s\":[\"jan.\",\"fev.\",\"mar.\",\"abr.\",\"mai.\",\"jun.\",\"jul.\",\"ago.\",\"set.\",\"out.\",\"nov.\",\"dez.\"],\"n\":[\"J\",\"F\",\"M\",\"A\",\"M\",\"J\",\"J\",\"A\",\"S\",\"O\",\"N\",\"D\"]},\"E\":{\"l\":[\"domingo\",\"segunda-feira\",\"terça-feira\",\"quarta-feira\",\"quinta-feira\",\"sexta-feira\",\"sábado\"],\"s\":[\"dom.\",\"seg.\",\"ter.\",\"qua.\",\"qui.\",\"sex.\",\"sáb.\"],\"n\":[\"D\",\"S\",\"T\",\"Q\",\"Q\",\"S\",\"S\"]},\"am\":\"AM\",\"pm\":\"PM\",\"wg\":[{\"-\":\"{EEEE}, {0}\",\"-m\":\"{EEEE}, {0}\",\"H\":\"{EEEE}, {0}\",\"h\":\"{EEEE}, {0}\",\"Hm\":\"{EEEE}, {0}\",\"hm\":\"{EEEE}, {0}\"},{\"-\":\"{EEE}, {0}\",\"-m\":\"{EEE}, {0}\",\"H\":\"{EEE}, {0}\",\"h\":\"{EEE}, {0}\",\"Hm\":\"{EEE}, {0}\",\"hm\":\"{EEE}, {0}\"},{\"-\":\"{EEEEE}, {0}\",\"-m\":\"{EEEEE}, {0}\",\"H\":\"{EEEEE}, {0}\",\"h\":\"{EEEEE}, {0}\",\"Hm\":\"{EEEEE}, {0}\",\"hm\":\"{EEEEE}, {0}\"}],\"wx\":{\"90\":\"{EEEE}, {HH}:{mm}\",\"94\":\"{EEEE}, {HH}:{mm}\",\"102\":\"{EEEE}, {HH}:{mm}:{ss}\",\"106\":\"{EEEE}, {HH}:{mm}:{ss}\",\"252\":\"{EEE}, {HH}:{mm}\",\"256\":\"{EEE}, {HH}:{mm}\",\"264\":\"{EEE}, {HH}:{mm}:{ss}\",\"268\":\"{EEE}, {HH}:{mm}:{ss}\",\"414\":\"{EEEEE}, {HH}:{mm}\",\"418\":\"{EEEEE}, {HH}:{mm}\",\"426\":\"{EEEEE}, {HH}:{mm}:{ss}\",\"430\":\"{EEEEE}, {HH}:{mm}:{ss}\"},\"dp\":{\"p\":[\"{d}\",\"{dd}\",\"{M}\",\"{dd}/{MM}\",\"{dd}/{M}\",\"{MM}\",\"{d}/{MM}\",\"{MMMM}\",\"{d} de {MMMM}\",\"{dd} de {MMMM}\",\"{MMM}\",\"{d} de {MMM}\",\"{dd} de {MMM}\",\"{MMMMM}\",\"{d} de {MMMMM}\",\"{dd} de {MMMMM}\",\"{y}\",\"{y} (dia: {d})\",\"{y} (dia: {dd})\",\"{MM}/{y}\",\"{dd}/{MM}/{y}\",\"{dd}/{M}/{y}\",\"{d}/{MM}/{y}\",\"{MMMM} de {y}\",\"{d} de {MMMM} de {y}\",\"{dd} de {MMMM} de {y}\",\"{MMM} de {y}\",\"{d} de {MMM} de {y}\",\"{dd} de {MMM} de {y}\",\"{MMMMM} de {y}\",\"{d} de {MMMMM} de {y}\",\"{dd} de {MMMMM} de {y}\",\"{yy}\",\"{yy} {d}\",\"{yy} (dia: {dd})\",\"{MM}/{yy}\",\"{dd}/{MM}/{yy}\",\"{dd}/{M}/{yy}\",\"{d}/{MM}/{yy}\",\"{MMMM} de {yy}\",\"{d} de {MMMM} de {yy}\",\"{dd} de {MMMM} de {yy}\",\"{MMM} de {yy}\",\"{d} de {MMM} de {yy}\",\"{dd} de {MMM} de {yy}\",\"{MMMMM} de {yy}\",\"{d} de {MMMMM} de {yy}\",\"{dd} de {MMMMM} de {yy}\",\"{EEEE}\",\"{EEEE}, {d}\",\"{EEEE}, {dd}\",\"{M} {EEEE}\",\"{EEEE}, {dd}/{MM}\",\"{MM} {EEEE}\",\"{MMMM} {EEEE}\",\"{EEEE}, {d} de {MMMM}\",\"{EEEE}, {dd} de {MMMM}\",\"{MMM} {EEEE}\",\"{EEEE}, {d} de {MMM}\",\"{EEEE}, {dd} de {MMM}\",\"{EEEE} (mês: {MMMMM})\",\"{EEEE}, {d} de {MMMMM}\",\"{EEEE}, {dd} de {MMMMM}\",\"{y} {EEEE}\",\"{y} {EEEE}, {d}\",\"{y} {EEEE}, {dd}\",\"{MM}/{y} {EEEE}\",\"{EEEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEEE}\",\"{EEEE}, {d} de {MMMM} de {y}\",\"{EEEE}, {dd} de {MMMM} de {y}\",\"{MMM} de {y} {EEEE}\",\"{EEEE}, {d} de {MMM} de {y}\",\"{EEEE}, {dd} de {MMM} de {y}\",\"{MMMMM} de {y} {EEEE}\",\"{EEEE}, {d} de {MMMMM} de {y}\",\"{EEEE}, {dd} de {MMMMM} de {y}\",\"{yy} {EEEE}\",\"{yy} {EEEE}, {d}\",\"{yy} {EEEE}, {dd}\",\"{MM}/{yy} {EEEE}\",\"{EEEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEEE}\",\"{EEEE}, {d} de {MMMM} de {yy}\",\"{EEEE}, {dd} de {MMMM} de {yy}\",\"{MMM} de {yy} {EEEE}\",\"{EEEE}, {d} de {MMM} de {yy}\",\"{EEEE}, {dd} de {MMM} de {yy}\",\"{MMMMM} de {yy} {EEEE}\",\"{EEEE}, {d} de {MMMMM} de {yy}\",\"{EEEE}, {dd} de {MMMMM} de {yy}\",\"{EEE}\",\"{EEE}, {d}\",\"{EEE}, {dd}\",\"{M} {EEE}\",\"{EEE}, {dd}/{MM}\",\"{EEE} (mês: {MM})\",\"{EEE} (mês: {MMMM})\",\"{EEE}, {d} de {MMMM}\",\"{EEE}, {dd} de {MMMM}\",\"{MMM} {EEE}\",\"{EEE}, {d} de {MMM}\",\"{EEE}, {dd} de {MMM}\",\"{EEE} (mês: {MMMMM})\",\"{EEE}, {d} de {MMMMM}\",\"{EEE}, {dd} de {MMMMM}\",\"{y} {EEE}\",\"{y} {EEE}, {d}\",\"{y} {EEE}, {dd}\",\"{MM}/{y} {EEE}\",\"{EEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEE}\",\"{EEE}, {d} de {MMMM} de {y}\",\"{EEE}, {dd} de {MMMM} de {y}\",\"{MMM} de {y} {EEE}\",\"{EEE}, {d} de {MMM} de {y}\",\"{EEE}, {dd} de {MMM} de {y}\",\"{MMMMM} de {y} {EEE}\",\"{EEE}, {d} de {MMMMM} de {y}\",\"{EEE}, {dd} de {MMMMM} de {y}\",\"{yy} {EEE}\",\"{yy} {EEE}, {d}\",\"{yy} {EEE}, {dd}\",\"{MM}/{yy} {EEE}\",\"{EEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEE}\",\"{EEE}, {d} de {MMMM} de {yy}\",\"{EEE}, {dd} de {MMMM} de {yy}\",\"{MMM} de {yy} {EEE}\",\"{EEE}, {d} de {MMM} de {yy}\",\"{EEE}, {dd} de {MMM} de {yy}\",\"{MMMMM} de {yy} {EEE}\",\"{EEE}, {d} de {MMMMM} de {yy}\",\"{EEE}, {dd} de {MMMMM} de {yy}\",\"{EEEEE}\",\"{EEEEE}, {d}\",\"{EEEEE}, {dd}\",\"{M} {EEEEE}\",\"{EEEEE}, {dd}/{MM}\",\"{MM} {EEEEE}\",\"{MMMM} {EEEEE}\",\"{EEEEE}, {d} de {MMMM}\",\"{EEEEE}, {dd} de {MMMM}\",\"{MMM} {EEEEE}\",\"{EEEEE}, {d} de {MMM}\",\"{EEEEE}, {dd} de {MMM}\",\"{MMMMM} {EEEEE}\",\"{EEEEE}, {d} de {MMMMM}\",\"{EEEEE}, {dd} de {MMMMM}\",\"{y} {EEEEE}\",\"{y} {EEEEE}, {d}\",\"{y} {EEEEE}, {dd}\",\"{MM}/{y} {EEEEE}\",\"{EEEEE}, {dd}/{MM}/{y}\",\"{MMMM} de {y} {EEEEE}\",\"{EEEEE}, {d} de {MMMM} de {y}\",\"{EEEEE}, {dd} de {MMMM} de {y}\",\"{MMM} de {y} {EEEEE}\",\"{EEEEE}, {d} de {MMM} de {y}\",\"{EEEEE}, {dd} de {MMM} de {y}\",\"{MMMMM} de {y} {EEEEE}\",\"{EEEEE}, {d} de {MMMMM} de {y}\",\"{EEEEE}, {dd} de {MMMMM} de {y}\",\"{yy} {EEEEE}\",\"{yy} {EEEEE}, {d}\",\"{yy} {EEEEE}, {dd}\",\"{MM}/{yy} {EEEEE}\",\"{EEEEE}, {dd}/{MM}/{yy}\",\"{MMMM} de {yy} {EEEEE}\",\"{EEEEE}, {d} de {MMMM} de {yy}\",\"{EEEEE}, {dd} de {MMMM} de {yy}\",\"{MMM} de {yy} {EEEEE}\",\"{EEEEE}, {d} de {MMM} de {yy}\",\"{EEEEE}, {dd} de {MMM} de {yy}\",\"{MMMMM} de {yy} {EEEEE}\",\"{EEEEE}, {d} de {MMMMM} de {yy}\",\"{EEEEE}, {dd} de {MMMMM} de {yy}\"],\"i\":\"2AAABACADAEAFAGAHAEAIAJAKALAMANAOAPAQARASATAUAVAWAUAXAVAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAkAnAlAoApAqArAsAtAuAvAwAxAyAzA0A1A1A2A1A1A3A4A5A6A7A8A9A+A/BABBBCBDBEBEBDBEBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBSBRBSBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBgBhBgBgBiBjBkBlBmBnBoBpBqBrBsBtBuBvBvBuBvBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B9B8B9B9B+B/CACBCCCDCECFCGCHCICJCKCLCLCMCLCLCNCOCPCQCRCSCTCUCVCWCXCYCZCaCaCZCaCaCbCcCdCeCfCgChCiCjCkClCmCnCoCoCnCoCoCpCqCrCsCtCuCvCwCx\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{HH}\",\"{HH} {z}\",\"{h} {a}\",\"{h} {a} {z}\",\"{HH} (segundo: {s})\",\"{h} {a} (segundo: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{h}:{mm} {a}\",\"{h}:{mm} {a} {z}\",\"{HH}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{h}:{mm}:{ss} {a}\",\"{h}:{mm}:{ss} {a} {z}\",\"{H}:{mm}\",\"{H}:{mm}:{ss}\",\"{hh} {a}\",\"{hh} {a} {z}\",\"{s} (hora: {HH})\",\"{hh} {a} (segundo: {s})\",\"{hh}:{mm} {a}\",\"{hh}:{mm} {a} {z}\",\"{HH}:{mm}:{ss} {z}\",\"{hh}:{mm}:{ss} {a}\",\"{hh}:{mm}:{ss} {a} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTWPQRWPSTUVSTXTUVXTIJYZIJaabbaaMMbbMMOPcdOPSefgSeSefgSeOPcdOPSefgSeSefgSe\"},\"g\":[\"{1}, {0}\",\"{1} às {0}\",\"{1}, 0{0}\"],\"gi\":\"-00000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000200000000111000000000000000111000000000000000111000000\",\"ds\":[\"{EEEE}, {d} de {MMMM} de {y}\",\"{d} de {MMMM} de {y}\",\"{d} de {MMM} de {y}\",\"{dd}/{MM}/{y}\"],\"ts\":[\"{HH}:{mm}:{ss} {zzzz}\",\"{HH}:{mm}:{ss} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}\"],\"sg\":[\"{1} às {0}\",\"{1} às {0}\",\"{1}, {0}\",\"{1}, {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"one\":\"em {0} ano\",\"other\":\"em {0} anos\"},\"p\":{\"one\":\"há {0} ano\",\"other\":\"há {0} anos\"},\"a\":{\"0\":\"este ano\",\"1\":\"próximo ano\",\"-1\":\"ano passado\"}},\"quarter\":{\"f\":{\"one\":\"em {0} trimestre\",\"other\":\"em {0} trimestres\"},\"p\":{\"one\":\"há {0} trimestre\",\"other\":\"há {0} trimestres\"},\"a\":{\"0\":\"este trimestre\",\"1\":\"próximo trimestre\",\"-1\":\"último trimestre\"}},\"month\":{\"f\":{\"one\":\"em {0} mês\",\"other\":\"em {0} meses\"},\"p\":{\"one\":\"há {0} mês\",\"other\":\"há {0} meses\"},\"a\":{\"0\":\"este mês\",\"1\":\"próximo mês\",\"-1\":\"mês passado\"}},\"week\":{\"f\":{\"one\":\"em {0} semana\",\"other\":\"em {0} semanas\"},\"p\":{\"one\":\"há {0} semana\",\"other\":\"há {0} semanas\"},\"a\":{\"0\":\"esta semana\",\"1\":\"próxima semana\",\"-1\":\"semana passada\"}},\"day\":{\"f\":{\"one\":\"em {0} dia\",\"other\":\"em {0} dias\"},\"p\":{\"one\":\"há {0} dia\",\"other\":\"há {0} dias\"},\"a\":{\"0\":\"hoje\",\"1\":\"amanhã\",\"2\":\"depois de amanhã\",\"-2\":\"anteontem\",\"-1\":\"ontem\"}},\"hour\":{\"f\":{\"one\":\"em {0} hora\",\"other\":\"em {0} horas\"},\"p\":{\"one\":\"há {0} hora\",\"other\":\"há {0} horas\"},\"a\":{\"0\":\"esta hora\"}},\"minute\":{\"f\":{\"one\":\"em {0} minuto\",\"other\":\"em {0} minutos\"},\"p\":{\"one\":\"há {0} minuto\",\"other\":\"há {0} minutos\"},\"a\":{\"0\":\"este minuto\"}},\"second\":{\"f\":{\"one\":\"em {0} segundo\",\"other\":\"em {0} segundos\"},\"p\":{\"one\":\"há {0} segundo\",\"other\":\"há {0} segundos\"},\"a\":{\"0\":\"agora\"}}},\"s\":{\"year\":{\"f\":{\"one\":\"em {0} ano\",\"other\":\"em {0} anos\"},\"p\":{\"one\":\"há {0} ano\",\"other\":\"há {0} anos\"},\"a\":{\"0\":\"este ano\",\"1\":\"próximo ano\",\"-1\":\"ano passado\"}},\"quarter\":{\"f\":{\"other\":\"em {0} trim.\"},\"p\":{\"other\":\"há {0} trim.\"},\"a\":{\"0\":\"este trimestre\",\"1\":\"próximo trimestre\",\"-1\":\"último trimestre\"}},\"month\":{\"f\":{\"one\":\"em {0} mês\",\"other\":\"em {0} meses\"},\"p\":{\"one\":\"há {0} mês\",\"other\":\"há {0} meses\"},\"a\":{\"0\":\"este mês\",\"1\":\"próximo mês\",\"-1\":\"mês passado\"}},\"week\":{\"f\":{\"other\":\"em {0} sem.\"},\"p\":{\"other\":\"há {0} sem.\"},\"a\":{\"0\":\"esta semana\",\"1\":\"próxima semana\",\"-1\":\"semana passada\"}},\"day\":{\"f\":{\"one\":\"em {0} dia\",\"other\":\"em {0} dias\"},\"p\":{\"one\":\"há {0} dia\",\"other\":\"há {0} dias\"},\"a\":{\"0\":\"hoje\",\"1\":\"amanhã\",\"2\":\"depois de amanhã\",\"-2\":\"anteontem\",\"-1\":\"ontem\"}},\"hour\":{\"f\":{\"other\":\"em {0} h\"},\"p\":{\"other\":\"há {0} h\"},\"a\":{\"0\":\"esta hora\"}},\"minute\":{\"f\":{\"other\":\"em {0} min.\"},\"p\":{\"other\":\"há {0} min.\"},\"a\":{\"0\":\"este minuto\"}},\"second\":{\"f\":{\"other\":\"em {0} seg.\"},\"p\":{\"other\":\"há {0} seg.\"},\"a\":{\"0\":\"agora\"}}}},\"l\":{\"cl\":[\" e \",\", \",\", \",\" e \"],\"cs\":[\" e \",\", \",\", \",\" e \"],\"cn\":[\", \",\", \",\", \",\", \"],\"dl\":[\" ou \",\", \",\", \",\" ou \"],\"ds\":[\" ou \",\", \",\", \",\" ou \"],\"dn\":[\" ou \",\", \",\", \",\" ou \"],\"ul\":[\" e \",\", \",\", \",\" e \"],\"us\":[\" e \",\", \",\", \",\" e \"],\"un\":[\" \",\" \",\" \",\" \"]}}",
+		"ja": "{\"n\":{\"dec\":\".\",\"grp\":\",\",\"minus\":\"-\",\"plus\":\"+\",\"pct\":\"%\",\"mg\":1,\"nan\":\"NaN\",\"inf\":\"∞\",\"d\":[\"#\",\"-#\"],\"p\":[\"#%\",\"-#%\"],\"c\":[\"¤#\",\"-¤#\"],\"sym\":{\"USD\":\"$\",\"EUR\":\"€\",\"GBP\":\"£\",\"JPY\":\"￥\",\"CAD\":\"CA$\",\"AUD\":\"A$\",\"CNY\":\"元\",\"INR\":\"₹\",\"BRL\":\"R$\",\"MXN\":\"MX$\",\"KRW\":\"₩\"},\"nsym\":{\"CAD\":\"$\",\"AUD\":\"$\",\"CNY\":\"￥\",\"SEK\":\"kr\",\"NOK\":\"kr\",\"DKK\":\"kr\",\"PLN\":\"zł\",\"CZK\":\"Kč\",\"HUF\":\"Ft\",\"MXN\":\"$\",\"TRY\":\"₺\"},\"k\":{\"s\":[0,0,0,0,[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[12,{\"other\":\"#兆\"}],[12,{\"other\":\"#兆\"}],[12,{\"other\":\"#兆\"}]],\"l\":[0,0,0,0,[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[4,{\"other\":\"#万\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[8,{\"other\":\"#億\"}],[12,{\"other\":\"#兆\"}],[12,{\"other\":\"#兆\"}],[12,{\"other\":\"#兆\"}]]}},\"d\":{\"utc\":\"UTC\",\"utcl\":\"協定世界時\",\"gmt\":\"GMT{0}\",\"gmt0\":\"GMT\",\"gmtl\":\"GMT{0}\",\"M\":{\"l\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\"],\"s\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\"],\"n\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\"]},\"E\":{\"l\":[\"日曜日\",\"月曜日\",\"火曜日\",\"水曜日\",\"木曜日\",\"金曜日\",\"土曜日\"],\"s\":[\"日\",\"月\",\"火\",\"水\",\"木\",\"金\",\"土\"],\"n\":[\"日\",\"月\",\"火\",\"水\",\"木\",\"金\",\"土\"]},\"am\":\"午前\",\"pm\":\"午後\",\"wg\":[{\"-\":\"{EEEE} {0}\",\"-m\":\"{EEEE} {0}\",\"H\":\"{EEEE} {0}\",\"h\":\"{EEEE} {0}\",\"Hm\":\"{0} ({EEEE})\",\"hm\":\"{0} ({EEEE})\"},{\"-\":\"{EEE} {0}\",\"-m\":\"{EEE} {0}\",\"H\":\"{EEE} {0}\",\"h\":\"{EEE} {0}\",\"Hm\":\"{0} ({EEE})\",\"hm\":\"{0} ({EEE})\"},{\"-\":\"{EEEEE} {0}\",\"-m\":\"{EEEEE} {0}\",\"H\":\"{EEEEE} {0}\",\"h\":\"{EEEEE} {0}\",\"Hm\":\"{0} ({EEEEE})\",\"hm\":\"{0} ({EEEEE})\"}],\"wx\":{\"73\":\"{EEEE} {H}:{mm} {z}\",\"75\":\"{EEEE} {a}{K}:{mm} {z}\",\"77\":\"{EEEE} {H}:{mm} {z}\",\"79\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"81\":\"{EEEE} {a}{K}:{mm}:{ss} {z}\",\"83\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"85\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"87\":\"{EEEE} {a}{K}:{mm}:{ss} {z}\",\"89\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"91\":\"{EEEE} {H}:{mm} {z}\",\"93\":\"{EEEE} {a}{K}:{mm} {z}\",\"95\":\"{EEEE} {H}:{mm} {z}\",\"97\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"99\":\"{EEEE} {a}{K}:{mm}:{ss} {z}\",\"101\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"103\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"105\":\"{EEEE} {a}{K}:{mm}:{ss} {z}\",\"107\":\"{EEEE} {H}:{mm}:{ss} {z}\",\"127\":\"{EEEE} {HH}:{mm} {z}\",\"129\":\"{EEEE} {a}{KK}:{mm} {z}\",\"131\":\"{EEEE} {HH}:{mm} {z}\",\"133\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"135\":\"{EEEE} {a}{KK}:{mm}:{ss} {z}\",\"137\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"139\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"141\":\"{EEEE} {a}{KK}:{mm}:{ss} {z}\",\"143\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"145\":\"{EEEE} {HH}:{mm} {z}\",\"147\":\"{EEEE} {a}{KK}:{mm} {z}\",\"149\":\"{EEEE} {HH}:{mm} {z}\",\"151\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"153\":\"{EEEE} {a}{KK}:{mm}:{ss} {z}\",\"155\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"157\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"159\":\"{EEEE} {a}{KK}:{mm}:{ss} {z}\",\"161\":\"{EEEE} {HH}:{mm}:{ss} {z}\",\"235\":\"{EEE} {H}:{mm} {z}\",\"237\":\"{EEE} {a}{K}:{mm} {z}\",\"239\":\"{EEE} {H}:{mm} {z}\",\"241\":\"{EEE} {H}:{mm}:{ss} {z}\",\"243\":\"{EEE} {a}{K}:{mm}:{ss} {z}\",\"245\":\"{EEE} {H}:{mm}:{ss} {z}\",\"247\":\"{EEE} {H}:{mm}:{ss} {z}\",\"249\":\"{EEE} {a}{K}:{mm}:{ss} {z}\",\"251\":\"{EEE} {H}:{mm}:{ss} {z}\",\"253\":\"{EEE} {H}:{mm} {z}\",\"255\":\"{EEE} {a}{K}:{mm} {z}\",\"257\":\"{EEE} {H}:{mm} {z}\",\"259\":\"{EEE} {H}:{mm}:{ss} {z}\",\"261\":\"{EEE} {a}{K}:{mm}:{ss} {z}\",\"263\":\"{EEE} {H}:{mm}:{ss} {z}\",\"265\":\"{EEE} {H}:{mm}:{ss} {z}\",\"267\":\"{EEE} {a}{K}:{mm}:{ss} {z}\",\"269\":\"{EEE} {H}:{mm}:{ss} {z}\",\"289\":\"{EEE} {HH}:{mm} {z}\",\"291\":\"{EEE} {a}{KK}:{mm} {z}\",\"293\":\"{EEE} {HH}:{mm} {z}\",\"295\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"297\":\"{EEE} {a}{KK}:{mm}:{ss} {z}\",\"299\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"301\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"303\":\"{EEE} {a}{KK}:{mm}:{ss} {z}\",\"305\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"307\":\"{EEE} {HH}:{mm} {z}\",\"309\":\"{EEE} {a}{KK}:{mm} {z}\",\"311\":\"{EEE} {HH}:{mm} {z}\",\"313\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"315\":\"{EEE} {a}{KK}:{mm}:{ss} {z}\",\"317\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"319\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"321\":\"{EEE} {a}{KK}:{mm}:{ss} {z}\",\"323\":\"{EEE} {HH}:{mm}:{ss} {z}\",\"397\":\"{EEEEE} {H}:{mm} {z}\",\"399\":\"{EEEEE} {a}{K}:{mm} {z}\",\"401\":\"{EEEEE} {H}:{mm} {z}\",\"403\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"405\":\"{EEEEE} {a}{K}:{mm}:{ss} {z}\",\"407\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"409\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"411\":\"{EEEEE} {a}{K}:{mm}:{ss} {z}\",\"413\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"415\":\"{EEEEE} {H}:{mm} {z}\",\"417\":\"{EEEEE} {a}{K}:{mm} {z}\",\"419\":\"{EEEEE} {H}:{mm} {z}\",\"421\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"423\":\"{EEEEE} {a}{K}:{mm}:{ss} {z}\",\"425\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"427\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"429\":\"{EEEEE} {a}{K}:{mm}:{ss} {z}\",\"431\":\"{EEEEE} {H}:{mm}:{ss} {z}\",\"451\":\"{EEEEE} {HH}:{mm} {z}\",\"453\":\"{EEEEE} {a}{KK}:{mm} {z}\",\"455\":\"{EEEEE} {HH}:{mm} {z}\",\"457\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"459\":\"{EEEEE} {a}{KK}:{mm}:{ss} {z}\",\"461\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"463\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"465\":\"{EEEEE} {a}{KK}:{mm}:{ss} {z}\",\"467\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"469\":\"{EEEEE} {HH}:{mm} {z}\",\"471\":\"{EEEEE} {a}{KK}:{mm} {z}\",\"473\":\"{EEEEE} {HH}:{mm} {z}\",\"475\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"477\":\"{EEEEE} {a}{KK}:{mm}:{ss} {z}\",\"479\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"481\":\"{EEEEE} {HH}:{mm}:{ss} {z}\",\"483\":\"{EEEEE} {a}{KK}:{mm}:{ss} {z}\",\"485\":\"{EEEEE} {HH}:{mm}:{ss} {z}\"},\"dp\":{\"p\":[\"{d}日\",\"{dd}日\",\"{M}月\",\"{M}/{d}\",\"{M}/{dd}\",\"{MM}月\",\"{MM}/{d}\",\"{MM}/{dd}\",\"{M}月{d}日\",\"{M}月{dd}日\",\"{y}年\",\"{y}年 (日: {d}日)\",\"{y}年 (日: {dd}日)\",\"{y}/{M}\",\"{y}/{M}/{d}\",\"{y}/{M}/{dd}\",\"{y}/{MM}\",\"{y}/{MM}/{d}\",\"{y}/{MM}/{dd}\",\"{y}年{M}月\",\"{y}年{M}月{d}日\",\"{y}年{M}月{dd}日\",\"{yy}年\",\"{yy}年 {d}日\",\"{yy}年 (日: {dd}日)\",\"{yy}/{M}\",\"{yy}/{M}/{d}\",\"{yy}/{M}/{dd}\",\"{yy}/{MM}\",\"{yy}/{MM}/{d}\",\"{yy}/{MM}/{dd}\",\"{yy}年{M}月\",\"{yy}年{M}月{d}日\",\"{yy}年{M}月{dd}日\",\"{EEEE}\",\"{d}日{EEEE}\",\"{dd}日{EEEE}\",\"{M}月 {EEEE}\",\"{M}/{d}{EEEE}\",\"{M}/{dd}{EEEE}\",\"{MM}月 {EEEE}\",\"{MM}/{d}{EEEE}\",\"{MM}/{dd}{EEEE}\",\"{M}月{d}日{EEEE}\",\"{M}月{dd}日{EEEE}\",\"{EEEE} (月: {M}月)\",\"{y}年 {EEEE}\",\"{y}年 {d}日{EEEE}\",\"{y}年 {dd}日{EEEE}\",\"{y}/{M} {EEEE}\",\"{y}/{M}/{d}{EEEE}\",\"{y}/{M}/{dd}{EEEE}\",\"{y}/{MM} {EEEE}\",\"{y}/{MM}/{d}{EEEE}\",\"{y}/{MM}/{dd}{EEEE}\",\"{y}年{M}月 {EEEE}\",\"{y}年{M}月{d}日{EEEE}\",\"{y}年{M}月{dd}日{EEEE}\",\"{yy}年 {EEEE}\",\"{yy}年 {d}日{EEEE}\",\"{yy}年 {dd}日{EEEE}\",\"{yy}/{M} {EEEE}\",\"{yy}/{M}/{d}{EEEE}\",\"{yy}/{M}/{dd}{EEEE}\",\"{yy}/{MM} {EEEE}\",\"{yy}/{MM}/{d}{EEEE}\",\"{yy}/{MM}/{dd}{EEEE}\",\"{yy}年{M}月 {EEEE}\",\"{yy}年{M}月{d}日{EEEE}\",\"{yy}年{M}月{dd}日{EEEE}\",\"{EEE}\",\"{d}日({EEE})\",\"{dd}日({EEE})\",\"{M}月 {EEE}\",\"{M}/{d}({EEE})\",\"{M}/{dd}({EEE})\",\"{EEE} (月: {MM}月)\",\"{MM}/{d}({EEE})\",\"{MM}/{dd}({EEE})\",\"{EEE} (月: {M}月)\",\"{M}月{d}日({EEE})\",\"{M}月{dd}日({EEE})\",\"{y}年 {EEE}\",\"{y}年 {d}日({EEE})\",\"{y}年 {dd}日({EEE})\",\"{y}/{M} {EEE}\",\"{y}/{M}/{d}({EEE})\",\"{y}/{M}/{dd}({EEE})\",\"{y}/{MM} {EEE}\",\"{y}/{MM}/{d}({EEE})\",\"{y}/{MM}/{dd}({EEE})\",\"{y}年{M}月 {EEE}\",\"{y}年{M}月{d}日({EEE})\",\"{y}年{M}月{dd}日({EEE})\",\"{yy}年 {EEE}\",\"{yy}年 {d}日({EEE})\",\"{yy}年 {dd}日({EEE})\",\"{yy}/{M} {EEE}\",\"{yy}/{M}/{d}({EEE})\",\"{yy}/{M}/{dd}({EEE})\",\"{yy}/{MM} {EEE}\",\"{yy}/{MM}/{d}({EEE})\",\"{yy}/{MM}/{dd}({EEE})\",\"{yy}年{M}月 {EEE}\",\"{yy}年{M}月{d}日({EEE})\",\"{yy}年{M}月{dd}日({EEE})\",\"{EEEEE}\",\"{d}日({EEEEE})\",\"{dd}日({EEEEE})\",\"{M}月 {EEEEE}\",\"{M}/{d}({EEEEE})\",\"{M}/{dd}({EEEEE})\",\"{MM}月 {EEEEE}\",\"{MM}/{d}({EEEEE})\",\"{MM}/{dd}({EEEEE})\",\"{M}月{d}日({EEEEE})\",\"{M}月{dd}日({EEEEE})\",\"{y}年 {EEEEE}\",\"{y}年 {d}日({EEEEE})\",\"{y}年 {dd}日({EEEEE})\",\"{y}/{M} {EEEEE}\",\"{y}/{M}/{d}({EEEEE})\",\"{y}/{M}/{dd}({EEEEE})\",\"{y}/{MM} {EEEEE}\",\"{y}/{MM}/{d}({EEEEE})\",\"{y}/{MM}/{dd}({EEEEE})\",\"{y}年{M}月 {EEEEE}\",\"{y}年{M}月{d}日({EEEEE})\",\"{y}年{M}月{dd}日({EEEEE})\",\"{yy}年 {EEEEE}\",\"{yy}年 {d}日({EEEEE})\",\"{yy}年 {dd}日({EEEEE})\",\"{yy}/{M} {EEEEE}\",\"{yy}/{M}/{d}({EEEEE})\",\"{yy}/{M}/{dd}({EEEEE})\",\"{yy}/{MM} {EEEEE}\",\"{yy}/{MM}/{d}({EEEEE})\",\"{yy}/{MM}/{dd}({EEEEE})\",\"{yy}年{M}月 {EEEEE}\",\"{yy}年{M}月{d}日({EEEEE})\",\"{yy}年{M}月{dd}日({EEEEE})\"],\"i\":\"2AAABACADAEAFAGAHAIADAJAKADAJAKADAJAKALAMANAOAPAQARASATAUAVAWAUAVAWAUAVAWAXAYAZAaAbAcAdAeAfAgAhAiAgAhAiAgAhAiAjAkAlAmAnAoApAqArAmAsAtAmAsAtAuAsAtAvAwAxAyAzA0A1A2A3A4A5A6A4A5A6A4A5A6A7A8A9A+A/BABBBCBDBEBFBGBEBFBGBEBFBGBHBIBJBKBLBMBNBOBPBQBRBSBKBRBSBQBRBSBTBUBVBWBXBYBZBaBbBcBdBeBcBdBeBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBoBpBqBoBpBqBrBsBtBuBvBwBxByBzBuB0B1BuB0B1BuB0B1B2B3B4B5B6B7B8B9B+B/CACBB/CACBB/CACBCCCDCECFCGCHCICJCKCLCMCNCLCMCNCLCMCN\"},\"tp\":{\"p\":[\"{z}\",\"{s}\",\"{s} {z}\",\"{m}\",\"{m} {z}\",\"{mm}:{ss}\",\"{mm}:{ss} {z}\",\"{H}時\",\"{H}時 {z}\",\"{a}{K}時\",\"{a}{K}時 {z}\",\"{H}時 (秒: {s})\",\"{a}{K}時 (秒: {s})\",\"{H}:{mm}\",\"{H}:{mm} {z}\",\"{a}{K}:{mm}\",\"{a}{K}:{mm} {z}\",\"{H}:{mm}:{ss}\",\"{H}:{mm}:{ss} {z}\",\"{a}{K}:{mm}:{ss}\",\"{a}{K}:{mm}:{ss} {z}\",\"{HH}時\",\"{HH}時 {z}\",\"{a}{KK}時\",\"{a}{KK}時 {z}\",\"{s} (時: {HH}時)\",\"{a}{KK}時 (秒: {s})\",\"{HH}時 (秒: {s})\",\"{HH}:{mm}\",\"{HH}:{mm} {z}\",\"{a}{KK}:{mm}\",\"{a}{KK}:{mm} {z}\",\"{HH}:{mm}:{ss}\",\"{HH}:{mm}:{ss} {z}\",\"{a}{KK}:{mm}:{ss}\",\"{a}{KK}:{mm}:{ss} {z}\"],\"i\":\"1ABABABCDCDCDCDCDCDEFEFEFGHGHGHGHGHGHEFEFEFGHGHGHGHGHGHIJKLIJMMNNMMMMNNMMOPQROPSTUVSTSTUVSTOPQROPSTUVSTSTUVSTWXYZWXaabbaaccbbccdefgdehijkhihijkhidefgdehijkhihijkhi\"},\"g\":[\"{1} {0}\",\"{0} ({1})\"],\"gi\":\"-00000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000\",\"ds\":[\"{y}年{M}月{d}日{EEEE}\",\"{y}年{M}月{d}日\",\"{y}/{MM}/{dd}\",\"{y}/{MM}/{dd}\"],\"ts\":[\"{H}時{mm}分{ss}秒 {zzzz}\",\"{H}:{mm}:{ss} {z}\",\"{H}:{mm}:{ss}\",\"{H}:{mm}\"],\"sg\":[\"{1} {0}\",\"{1} {0}\",\"{1} {0}\",\"{1} {0}\"]},\"r\":{\"l\":{\"year\":{\"f\":{\"other\":\"{0} 年後\"},\"p\":{\"other\":\"{0} 年前\"},\"a\":{\"0\":\"今年\",\"1\":\"来年\",\"-1\":\"昨年\"}},\"quarter\":{\"f\":{\"other\":\"{0} 四半期後\"},\"p\":{\"other\":\"{0} 四半期前\"},\"a\":{\"0\":\"今四半期\",\"1\":\"翌四半期\",\"-1\":\"前四半期\"}},\"month\":{\"f\":{\"other\":\"{0} か月後\"},\"p\":{\"other\":\"{0} か月前\"},\"a\":{\"0\":\"今月\",\"1\":\"来月\",\"-1\":\"先月\"}},\"week\":{\"f\":{\"other\":\"{0} 週間後\"},\"p\":{\"other\":\"{0} 週間前\"},\"a\":{\"0\":\"今週\",\"1\":\"来週\",\"-1\":\"先週\"}},\"day\":{\"f\":{\"other\":\"{0} 日後\"},\"p\":{\"other\":\"{0} 日前\"},\"a\":{\"0\":\"今日\",\"1\":\"明日\",\"2\":\"明後日\",\"-2\":\"一昨日\",\"-1\":\"昨日\"}},\"hour\":{\"f\":{\"other\":\"{0} 時間後\"},\"p\":{\"other\":\"{0} 時間前\"},\"a\":{\"0\":\"1 時間以内\"}},\"minute\":{\"f\":{\"other\":\"{0} 分後\"},\"p\":{\"other\":\"{0} 分前\"},\"a\":{\"0\":\"1 分以内\"}},\"second\":{\"f\":{\"other\":\"{0} 秒後\"},\"p\":{\"other\":\"{0} 秒前\"},\"a\":{\"0\":\"今\"}}},\"n\":{\"year\":{\"f\":{\"other\":\"{0}年後\"},\"p\":{\"other\":\"{0}年前\"},\"a\":{\"0\":\"今年\",\"1\":\"来年\",\"-1\":\"昨年\"}},\"quarter\":{\"f\":{\"other\":\"{0}四半期後\"},\"p\":{\"other\":\"{0}四半期前\"},\"a\":{\"0\":\"今四半期\",\"1\":\"翌四半期\",\"-1\":\"前四半期\"}},\"month\":{\"f\":{\"other\":\"{0}か月後\"},\"p\":{\"other\":\"{0}か月前\"},\"a\":{\"0\":\"今月\",\"1\":\"来月\",\"-1\":\"先月\"}},\"week\":{\"f\":{\"other\":\"{0}週間後\"},\"p\":{\"other\":\"{0}週間前\"},\"a\":{\"0\":\"今週\",\"1\":\"来週\",\"-1\":\"先週\"}},\"day\":{\"f\":{\"other\":\"{0}日後\"},\"p\":{\"other\":\"{0}日前\"},\"a\":{\"0\":\"今日\",\"1\":\"明日\",\"2\":\"明後日\",\"-2\":\"一昨日\",\"-1\":\"昨日\"}},\"hour\":{\"f\":{\"other\":\"{0}時間後\"},\"p\":{\"other\":\"{0}時間前\"},\"a\":{\"0\":\"1 時間以内\"}},\"minute\":{\"f\":{\"other\":\"{0}分後\"},\"p\":{\"other\":\"{0}分前\"},\"a\":{\"0\":\"1 分以内\"}},\"second\":{\"f\":{\"other\":\"{0}秒後\"},\"p\":{\"other\":\"{0}秒前\"},\"a\":{\"0\":\"今\"}}}},\"l\":{\"cl\":[\"、\",\"、\",\"、\",\"、\"],\"cs\":[\"、\",\"、\",\"、\",\"、\"],\"cn\":[\"、\",\"、\",\"、\",\"、\"],\"dl\":[\"または\",\"、\",\"、\",\"、または\"],\"ds\":[\"または\",\"、\",\"、\",\"、または\"],\"dn\":[\"または\",\"、\",\"、\",\"、または\"],\"ul\":[\" \",\" \",\" \",\" \"],\"us\":[\" \",\" \",\" \",\" \"],\"un\":[\"\",\"\",\"\",\"\"]}}"
+	};
+}));
+// ../../packages/tern/dist/server/intl.js
+/**
+* Sets where the default locale and time zone come from: Tern Native
+* passes the phone's. Internal.
+*/
+function setIntlDefaults(d) {
+	if (d.locale) defaultLocale = d.locale;
+	if (d.timeZone) defaultZone = d.timeZone;
+}
+/** A tag in its canonical case, without extensions: de_de-u-nu-latn is de-DE. */
+function canonical(tag) {
+	const parts = String(tag).replace(/_/g, "-").split("-");
+	const out = [];
+	for (let i = 0; i < parts.length; i++) {
+		const p = parts[i];
+		if (i > 0 && p.length === 1) break;
+		if (i === 0) out.push(p.toLowerCase());
+		else if (p.length === 4 && /^[a-z]+$/i.test(p)) out.push(p[0].toUpperCase() + p.slice(1).toLowerCase());
+		else if (p.length === 2 || /^\d{3}$/.test(p)) out.push(p.toUpperCase());
+		else out.push(p.toLowerCase());
+	}
+	return out.join("-");
+}
+/** The data key of a canonical tag, or undefined for a language without data. */
+function dataKey(tag) {
+	if (LOCALE_DATA[tag]) return tag;
+	const parts = tag.split("-");
+	const lang = parts[0];
+	const region = parts.slice(1).find((p) => p.length === 2 || /^\d{3}$/.test(p));
+	if (region && LOCALE_DATA[`${lang}-${region}`]) return `${lang}-${region}`;
+	if (lang === "en" && region && !US_LIKE.has(region)) return "en-GB";
+	if (lang === "de" && region === "LI") return "de-CH";
+	return LOCALE_DATA[lang] ? lang : void 0;
+}
+function resolveLocale(locales) {
+	const asked = (locales === void 0 ? [] : Array.isArray(locales) ? locales : [locales]).map(String);
+	const all = [
+		...asked,
+		defaultLocale(),
+		"en-US"
+	];
+	for (let i = 0; i < all.length; i++) {
+		const tag = canonical(all[i]);
+		const key = dataKey(tag);
+		if (key) return {
+			tag,
+			key,
+			lang: key.split("-")[0],
+			fallback: i >= asked.length
+		};
+	}
+	return {
+		tag: "en-US",
+		key: "en",
+		lang: "en",
+		fallback: true
+	};
+}
+function merge(a, b) {
+	const out = { ...a };
+	for (const [k, v] of Object.entries(b)) {
+		const old = out[k];
+		if (v === null) delete out[k];
+		else if (typeof v === "object" && !Array.isArray(v) && typeof old === "object" && old !== null && !Array.isArray(old)) out[k] = merge(old, v);
+		else out[k] = v;
+	}
+	return out;
+}
+function data(key) {
+	let d = loaded$1.get(key);
+	if (!d) {
+		const raw = JSON.parse(LOCALE_DATA[key]);
+		const parent = raw.p;
+		delete raw.p;
+		d = typeof parent === "string" ? merge(data(parent), raw) : raw;
+		loaded$1.set(key, d);
+	}
+	return d;
+}
+function supportedLocalesOf(locales) {
+	return (locales === void 0 ? [] : Array.isArray(locales) ? locales : [locales]).map((l) => canonical(String(l))).filter((t) => dataKey(t) !== void 0);
+}
+/** The operands of a number as shown: "1.50" has n 1.5, i 1 and v 2. */
+function operands(digits) {
+	const [int = "0", frac = ""] = digits.split(".");
+	return {
+		n: Number(digits),
+		i: Number(int),
+		v: frac.length
+	};
+}
+function plural(lang, digits, ordinal = false, e = 0) {
+	const o = operands(digits);
+	if (ordinal) {
+		if (lang === "en") {
+			const n10 = o.n % 10;
+			const n100 = o.n % 100;
+			if (n10 === 1 && n100 !== 11) return "one";
+			if (n10 === 2 && n100 !== 12) return "two";
+			if (n10 === 3 && n100 !== 13) return "few";
+		}
+		if (lang === "fr" && o.n === 1) return "one";
+		if (lang === "it" && [
+			11,
+			8,
+			80,
+			800
+		].includes(o.n)) return "many";
+		return "other";
+	}
+	switch (lang) {
+		case "ja": return "other";
+		case "fr":
+			if (o.i === 0 || o.i === 1) return "one";
+			return millions(o, e) ? "many" : "other";
+		case "pt":
+			if (o.i === 0 || o.i === 1) return "one";
+			return millions(o, e) ? "many" : "other";
+		case "es":
+			if (o.n === 1) return "one";
+			return millions(o, e) ? "many" : "other";
+		case "it":
+			if (o.i === 1 && o.v === 0) return "one";
+			return millions(o, e) ? "many" : "other";
+		default: return o.i === 1 && o.v === 0 ? "one" : "other";
+	}
+}
+/** A number in plain decimal digits: 1.5e+21 is 1500000000000000000000. */
+function plain(s) {
+	const m = /^(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
+	if (!m) return s;
+	const digits = m[1] + (m[2] ?? "");
+	const point = m[1].length + Number(m[3]);
+	if (point <= 0) return "0." + "0".repeat(-point) + digits;
+	if (point >= digits.length) return digits + "0".repeat(point - digits.length);
+	return digits.slice(0, point) + "." + digits.slice(point);
+}
+/**
+* Digits (plain, not negative) rounded half away from zero to frac
+* fraction digits; a negative frac rounds to tens, hundreds, ….
+*/
+function roundAt(s, frac) {
+	const [int, f = ""] = s.split(".");
+	if (f.length <= frac) return s;
+	const digits = int + f;
+	const cut = int.length + frac;
+	if (cut < 0) return "0";
+	let keep = digits.slice(0, cut);
+	if (digits[cut] >= "5") {
+		let i = keep.length - 1;
+		while (i >= 0 && keep[i] === "9") i--;
+		keep = i < 0 ? "1" + "0".repeat(keep.length) : keep.slice(0, i) + String(Number(keep[i]) + 1) + "0".repeat(keep.length - i - 1);
+	} else if (!keep) keep = "0";
+	const point = keep.length - Math.max(frac, 0);
+	if (frac <= 0) return (keep + "0".repeat(-frac)).replace(/^0+(?=\d)/, "");
+	return (keep.slice(0, point) || "0") + "." + keep.slice(point);
+}
+/** The exponent of the first significant digit of plain digits: 2 for 123, -2 for 0.012. */
+function magnitude(s) {
+	const [int, f = ""] = s.split(".");
+	const i = int.replace(/^0+/, "");
+	if (i) return i.length - 1;
+	const z = f.search(/[1-9]/);
+	return z < 0 ? 0 : -(z + 1);
+}
+/**
+* x (not negative) rounded as r says, in plain decimal digits. Like ICU,
+* it rounds the shortest decimal that is x (1.005 is 1.01 to two
+* places), not its binary value.
+*/
+function round(x, r) {
+	let s = typeof x === "string" ? x : plain(String(x));
+	if (r.maxS !== void 0) {
+		const zero = !/[1-9]/.test(s);
+		if (!zero) {
+			s = roundAt(s, r.maxS - 1 - magnitude(s));
+			if (s.includes(".")) {
+				const sig = () => s.replace(".", "").replace(/^0+/, "").length;
+				while (s.endsWith("0") && sig() > (r.minS ?? 1)) s = s.slice(0, -1);
+				if (s.endsWith(".")) s = s.slice(0, -1);
+			}
+		} else s = "0";
+		const have = zero ? 1 : s.replace(".", "").replace(/^0+/, "").length;
+		const need = (r.minS ?? 1) - have;
+		if (need > 0) s += (s.includes(".") ? "" : ".") + "0".repeat(need);
+		return s;
+	}
+	s = roundAt(s, r.maxF);
+	let [int, frac = ""] = s.split(".");
+	while (frac.length > r.minF && frac.endsWith("0")) frac = frac.slice(0, -1);
+	if (frac.length < r.minF) frac += "0".repeat(r.minF - frac.length);
+	return frac ? `${int}.${frac}` : int;
+}
+/** Plain digits times 10 to the power e. */
+function shift(s, e) {
+	const [int, f = ""] = s.split(".");
+	const digits = int + f;
+	const point = int.length + e;
+	let out;
+	if (point <= 0) out = "0." + "0".repeat(-point) + digits;
+	else if (point >= digits.length) out = digits + "0".repeat(point - digits.length);
+	else out = digits.slice(0, point) + "." + digits.slice(point);
+	out = out.replace(/^0+(?=\d)/, "");
+	return out.includes(".") ? out.replace(/\.?0+$/, "") : out;
+}
+function join(parts) {
+	let s = "";
+	for (const p of parts) s += p.value;
+	return s;
+}
+/** Literal text as parts, with consecutive literals merged. */
+function pushLiteral(parts, text, type = "literal") {
+	if (!text) return;
+	const last = parts[parts.length - 1];
+	if (last && last.type === type && type === "literal") last.value += text;
+	else parts.push({
+		type,
+		value: text
+	});
+}
+/** A time pattern's kind, for its glue to a weekday (as in scripts/intl-data.mjs). */
+function timeKind(p) {
+	return (/\{[hK]/.test(p) ? "h" : /\{[Hk]/.test(p) ? "H" : "-") + (/\{m/.test(p) ? "m" : "");
+}
+/** A pattern of a table (scripts/intl-data.mjs) by its index, or undefined. */
+function lookup(t, i) {
+	const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	const n = t.i[0] === "2" ? B64.indexOf(t.i[1 + 2 * i]) * 64 + B64.indexOf(t.i[2 + 2 * i]) : B64.indexOf(t.i[1 + i]);
+	return n > 0 ? t.p[n - 1] : void 0;
+}
+/**
+* The options a Date method formats with (ECMA-402's ToDateTimeOptions):
+* the date's or the time's numeric fields when none is given.
+*/
+function dateTimeOptions(options, required, defaults) {
+	const o = options === void 0 || options === null ? {} : { ...options };
+	let need = true;
+	if (required !== "time" && DATE_FIELDS.some((k) => o[k] !== void 0)) need = false;
+	if (required !== "date" && TIME_FIELDS.some((k) => o[k] !== void 0)) need = false;
+	if (o.dateStyle !== void 0 || o.timeStyle !== void 0) need = false;
+	if (required === "date" && o.timeStyle !== void 0) throw new TypeError("Invalid option : timeStyle");
+	if (required === "time" && o.dateStyle !== void 0) throw new TypeError("Invalid option : dateStyle");
+	if (need && defaults !== "time") o.year = o.month = o.day = "numeric";
+	if (need && defaults !== "date") o.hour = o.minute = o.second = "numeric";
+	return o;
+}
+/**
+* The zone dates are shown in: UTC, a fixed offset (Etc/GMT-1,
+* +01:00), or the engine's local time, which Tern Native sets to the
+* phone's zone. Another named zone than that is shown in local time.
+*/
+function zone(tz) {
+	if (tz === void 0) {
+		const d = defaultZone();
+		return d && UTC_ZONES.has(d.toUpperCase()) ? {
+			name: "UTC",
+			utc: true
+		} : {
+			name: d ?? "UTC",
+			utc: false
+		};
+	}
+	const name = String(tz);
+	const up = name.toUpperCase();
+	if (UTC_ZONES.has(up)) return {
+		name: "UTC",
+		utc: true
+	};
+	let m = /^ETC\/GMT([+-])(\d{1,2})$/.exec(up);
+	if (m) return {
+		name: `Etc/GMT${m[1]}${Number(m[2])}`,
+		utc: true,
+		offset: (m[1] === "+" ? -60 : 60) * Number(m[2])
+	};
+	m = /^([+-])(\d{2}):?(\d{2})$/.exec(name);
+	if (m) return {
+		name,
+		utc: true,
+		offset: (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+	};
+	return {
+		name,
+		utc: false
+	};
+}
+function collationKey(str, ignorePunctuation, numeric) {
+	const k = {
+		p: [],
+		s: [],
+		t: []
+	};
+	const chars = [...str.normalize("NFKD")];
+	for (let i = 0; i < chars.length; i++) {
+		const ch = chars[i];
+		if (/\p{M}/u.test(ch)) {
+			if (k.s.length) k.s[k.s.length - 1] += ch;
+			continue;
+		}
+		if (numeric && /\d/.test(ch)) {
+			let j = i;
+			while (j < chars.length && /\d/.test(chars[j])) j++;
+			const run = chars.slice(i, j).join("").replace(/^0+(?=\d)/, "");
+			k.p.push(5570560 + run.length, ...[...run].map((d) => 5574656 + d.charCodeAt(0)));
+			for (let n = 0; n <= run.length; n++) {
+				k.s.push("");
+				k.t.push(0);
+			}
+			i = j - 1;
+			continue;
+		}
+		const lower = ch.toLowerCase();
+		const group = /\s/.test(ch) ? 1 : /\p{P}/u.test(ch) ? 2 : /\p{S}/u.test(ch) ? 3 : /\p{N}/u.test(ch) ? 5 : /\p{L}/u.test(ch) ? 6 : 7;
+		if (ignorePunctuation && group <= 2) continue;
+		const base = EXPANSIONS[lower] ?? lower;
+		const t = ch !== lower ? 1 : 0;
+		for (const b of base) {
+			k.p.push(group * 1114112 + b.codePointAt(0));
+			k.s.push(STROKED.has(lower) ? "̸" : lower === "ß" ? "" : "");
+			k.t.push(t);
+		}
+	}
+	return k;
+}
+function compareLists(a, b) {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+	return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+}
+function callable(cls) {
+	const Ctor = cls;
+	const f = function(...args) {
+		return new Ctor(...args);
+	};
+	Object.defineProperty(f, "name", { value: cls.name });
+	Object.defineProperty(f, "length", { value: 0 });
+	f.prototype = cls.prototype;
+	Object.defineProperty(cls.prototype, "constructor", {
+		value: f,
+		writable: true,
+		configurable: true
+	});
+	for (const k of Object.getOwnPropertyNames(cls)) if (k !== "prototype" && k !== "name" && k !== "length") Object.defineProperty(f, k, Object.getOwnPropertyDescriptor(cls, k));
+	return f;
+}
+/**
+* Installs the shim as globalThis.Intl, with the methods that format
+* through it: Number's, BigInt's, Date's and Array's toLocaleString,
+* Date's toLocaleDateString and toLocaleTimeString, and String's
+* localeCompare (the engines' own ignore the locale).
+*/
+function installIntl(g) {
+	g.Intl = IntlShim;
+	const define = (proto, name, value) => Object.defineProperty(proto, name, {
+		value,
+		configurable: true,
+		writable: true
+	});
+	define(Number.prototype, "toLocaleString", function(locales, options) {
+		return new NumberFormat(locales, options).format(Number(this));
+	});
+	if (typeof BigInt === "function") define(BigInt.prototype, "toLocaleString", function(locales, options) {
+		return new NumberFormat(locales, options).format(this.valueOf());
+	});
+	const date = (required, defaults) => function(locales, options) {
+		const t = this.getTime();
+		if (Number.isNaN(t)) return "Invalid Date";
+		return new DateTimeFormat(locales, dateTimeOptions(options, required, defaults)).format(t);
+	};
+	define(Date.prototype, "toLocaleString", date("any", "all"));
+	define(Date.prototype, "toLocaleDateString", date("date", "date"));
+	define(Date.prototype, "toLocaleTimeString", date("time", "time"));
+	define(Array.prototype, "toLocaleString", function(locales, options) {
+		return Array.from(this, (v) => v === void 0 || v === null ? "" : v.toLocaleString(locales, options)).join(",");
+	});
+	define(String.prototype, "localeCompare", function(that, locales, options) {
+		return new Collator(locales, options).compare(String(this), String(that));
+	});
+}
+var defaultLocale, defaultZone, US_LIKE, loaded$1, millions, CATEGORIES, ORDINAL_CATEGORIES, NUMBER_PARTS, isLetter, NumberFormat, WIDTHS, NUMERIC, MONTHS, STYLES, DATE_FIELDS, TIME_FIELDS, at, UTC_ZONES, pad2, TOKEN_TYPES, DateTimeFormat, PluralRules, RT_UNITS, RelativeTimeFormat, ListFormat, EXPANSIONS, STROKED, Collator, IntlLocale, Segmenter, IntlShim;
+var init_intl = __esmMin((() => {
+	init_intl_data();
+	defaultLocale = () => "en-US";
+	defaultZone = () => void 0;
+	US_LIKE = /* @__PURE__ */ new Set([
+		"US",
+		"PR",
+		"VI",
+		"UM",
+		"AS",
+		"GU",
+		"MP",
+		"PH",
+		"CA"
+	]);
+	loaded$1 = /* @__PURE__ */ new Map();
+	millions = (o, e) => e === 0 && o.i !== 0 && o.i % 1e6 === 0 && o.v === 0 || e > 5;
+	CATEGORIES = {
+		fr: [
+			"one",
+			"many",
+			"other"
+		],
+		pt: [
+			"one",
+			"many",
+			"other"
+		],
+		es: [
+			"one",
+			"many",
+			"other"
+		],
+		it: [
+			"one",
+			"many",
+			"other"
+		],
+		ja: ["other"]
+	};
+	ORDINAL_CATEGORIES = {
+		en: [
+			"one",
+			"two",
+			"few",
+			"other"
+		],
+		fr: ["one", "other"],
+		it: ["many", "other"]
+	};
+	NUMBER_PARTS = /* @__PURE__ */ new Set([
+		"integer",
+		"group",
+		"decimal",
+		"fraction"
+	]);
+	isLetter = (c) => c !== void 0 && /\p{L}/u.test(c);
+	NumberFormat = class {
+		#loc;
+		#d;
+		#o;
+		#r;
+		#explicit;
+		#group;
+		constructor(locales, options) {
+			const o = { ...options ?? {} };
+			this.#loc = resolveLocale(locales);
+			this.#d = data(this.#loc.key);
+			const style = String(o.style ?? "decimal");
+			const currency = o.currency === void 0 ? void 0 : String(o.currency).toUpperCase();
+			if (style === "currency" && currency === void 0) throw new TypeError("Currency code is required with currency style.");
+			const notation = String(o.notation ?? "standard");
+			const cd = currency === void 0 ? 2 : CURRENCY_DIGITS[currency] ?? 2;
+			const minFDefault = style === "currency" && notation !== "compact" ? cd : 0;
+			const maxFDefault = style === "currency" && notation !== "compact" ? cd : style === "percent" ? 0 : notation === "compact" ? 0 : 3;
+			const int = (v, lo, hi, name) => {
+				const n = Math.floor(Number(v));
+				if (!(n >= lo && n <= hi)) throw new RangeError(`${name} value is out of range.`);
+				return n;
+			};
+			let r;
+			this.#explicit = true;
+			if (o.minimumSignificantDigits !== void 0 || o.maximumSignificantDigits !== void 0) {
+				const minS = o.minimumSignificantDigits === void 0 ? 1 : int(o.minimumSignificantDigits, 1, 21, "minimumSignificantDigits");
+				r = {
+					minF: 0,
+					maxF: 0,
+					minS,
+					maxS: o.maximumSignificantDigits === void 0 ? 21 : int(o.maximumSignificantDigits, minS, 21, "maximumSignificantDigits")
+				};
+			} else if (o.minimumFractionDigits !== void 0 || o.maximumFractionDigits !== void 0) {
+				let minF = o.minimumFractionDigits === void 0 ? void 0 : int(o.minimumFractionDigits, 0, 100, "minimumFractionDigits");
+				let maxF = o.maximumFractionDigits === void 0 ? void 0 : int(o.maximumFractionDigits, 0, 100, "maximumFractionDigits");
+				if (minF === void 0) minF = Math.min(minFDefault, maxF);
+				else if (maxF === void 0) maxF = Math.max(maxFDefault, minF);
+				else if (minF > maxF) throw new RangeError("maximumFractionDigits value is out of range.");
+				r = {
+					minF,
+					maxF
+				};
+			} else {
+				r = {
+					minF: minFDefault,
+					maxF: maxFDefault
+				};
+				this.#explicit = false;
+			}
+			this.#r = r;
+			const grouping = o.useGrouping;
+			this.#group = grouping === false || grouping === "false" ? "off" : grouping === true || grouping === "always" ? "always" : grouping === "min2" ? "min2" : notation === "compact" ? "min2" : "auto";
+			this.#o = {
+				style,
+				currency,
+				currencyDisplay: String(o.currencyDisplay ?? "symbol"),
+				minimumIntegerDigits: o.minimumIntegerDigits === void 0 ? 1 : int(o.minimumIntegerDigits, 1, 21, "minimumIntegerDigits"),
+				notation,
+				compactDisplay: String(o.compactDisplay ?? "short"),
+				signDisplay: String(o.signDisplay ?? "auto"),
+				trailingZeroDisplay: String(o.trailingZeroDisplay ?? "auto")
+			};
+		}
+		format = (value) => join(this.formatToParts(value));
+		formatToParts(value) {
+			const o = this.#o;
+			const n = this.#d.n;
+			let x;
+			let digits;
+			let negative;
+			if (typeof value === "bigint") {
+				negative = value < 0;
+				digits = String(negative ? -value : value);
+				x = Number(digits);
+			} else {
+				x = Number(value);
+				negative = x < 0 || Object.is(x, -0);
+				x = Math.abs(x);
+			}
+			const sign = String(o.signDisplay);
+			let num;
+			let zero;
+			let compact;
+			if (Number.isNaN(x)) {
+				num = [{
+					type: "nan",
+					value: n.nan
+				}];
+				zero = true;
+				negative = false;
+			} else if (x === 1e400) {
+				num = [{
+					type: "infinity",
+					value: n.inf
+				}];
+				zero = false;
+			} else {
+				let str = digits ?? plain(String(x));
+				if (o.style === "percent") str = shift(str, 2);
+				const r = this.#r;
+				let group = this.#group;
+				if (o.notation === "compact") {
+					const c = this.#compact(str);
+					compact = c.pattern;
+					digits = c.digits;
+				} else if (o.notation === "scientific" || o.notation === "engineering") {
+					let e = /[1-9]/.test(str) ? magnitude(str) : 0;
+					if (o.notation === "engineering") e -= (e % 3 + 3) % 3;
+					let m = round(shift(str, -e), this.#explicit ? r : {
+						minF: 0,
+						maxF: 3
+					});
+					if (Number(m) >= (o.notation === "engineering" ? 1e3 : 10)) {
+						e += o.notation === "engineering" ? 3 : 1;
+						m = round(shift(str, -e), this.#explicit ? r : {
+							minF: 0,
+							maxF: 3
+						});
+					}
+					digits = m;
+					compact = `#E${e}`;
+					group = "off";
+				} else digits = round(str, r);
+				if (o.trailingZeroDisplay === "stripIfInteger" && /^\d+\.0+$/.test(digits)) digits = digits.slice(0, digits.indexOf("."));
+				zero = !/[1-9]/.test(digits);
+				num = this.#digits(digits, group);
+			}
+			let s = "";
+			switch (sign) {
+				case "never": break;
+				case "always":
+					s = negative ? "-" : "+";
+					break;
+				case "exceptZero":
+					s = zero ? "" : negative ? "-" : "+";
+					break;
+				case "negative":
+					s = negative && !zero ? "-" : "";
+					break;
+				default: s = negative ? "-" : "";
+			}
+			const pats = o.style === "currency" ? n.c : o.style === "percent" ? n.p : n.d;
+			let pat = s === "" ? pats[0] : pats[1];
+			if (s === "+") pat = pat.replace("-", "+");
+			const parts = [];
+			let currency = "";
+			if (o.style === "currency") {
+				const code = String(o.currency);
+				currency = o.currencyDisplay === "code" || o.currencyDisplay === "name" ? code : o.currencyDisplay === "narrowSymbol" ? n.nsym[code] ?? n.sym[code] ?? code : n.sym[code] ?? code;
+			}
+			for (const ch of pat) if (ch === "#") {
+				if (compact === void 0) parts.push(...num);
+				else {
+					for (const c of compact) if (c === "#") parts.push(...num);
+					else if (c === "E") pushLiteral(parts, "E", "exponentSeparator");
+					else pushLiteral(parts, c, /\s/.test(c) ? "literal" : "compact");
+					for (let i = parts.length - 1; i > 0; i--) {
+						const p = parts[i];
+						const prev = parts[i - 1];
+						if (p.type === prev.type && (p.type === "compact" || p.type === "literal")) {
+							prev.value += p.value;
+							parts.splice(i, 1);
+						}
+					}
+					if (o.notation === "scientific" || o.notation === "engineering") {
+						const at = parts.findIndex((p) => p.type === "exponentSeparator");
+						if (at >= 0) {
+							const exp = parts.splice(at + 1).map((p) => p.value).join("");
+							if (exp.startsWith("-")) parts.push({
+								type: "exponentMinusSign",
+								value: n.minus
+							}, {
+								type: "exponentInteger",
+								value: exp.slice(1)
+							});
+							else parts.push({
+								type: "exponentInteger",
+								value: exp
+							});
+						}
+					}
+				}
+			} else if (ch === "¤") parts.push({
+				type: "currency",
+				value: currency
+			});
+			else if (ch === "-") parts.push({
+				type: "minusSign",
+				value: n.minus
+			});
+			else if (ch === "+") parts.push({
+				type: "plusSign",
+				value: n.plus
+			});
+			else if (ch === "%") parts.push({
+				type: "percentSign",
+				value: n.pct
+			});
+			else pushLiteral(parts, ch);
+			for (let i = 0; i < parts.length; i++) {
+				if (parts[i].type !== "currency") continue;
+				const v = parts[i].value;
+				const next = parts[i + 1];
+				const prev = parts[i - 1];
+				if (next && NUMBER_PARTS.has(next.type) && isLetter(v[v.length - 1])) parts.splice(i + 1, 0, {
+					type: "literal",
+					value: "\xA0"
+				});
+				if (prev && NUMBER_PARTS.has(prev.type) && isLetter(v[0])) {
+					parts.splice(i, 0, {
+						type: "literal",
+						value: "\xA0"
+					});
+					i++;
+				}
+			}
+			return parts;
+		}
+		/** Digits (plain, not negative) as integer, group, decimal and fraction parts. */
+		#digits(digits, group) {
+			const n = this.#d.n;
+			const cur = this.#o.style === "currency";
+			const grp = (cur ? n.cgrp : void 0) ?? n.grp;
+			const dec = (cur ? n.cdec : void 0) ?? n.dec;
+			let [int = "0", frac] = digits.split(".");
+			const minInt = Number(this.#o.minimumIntegerDigits);
+			if (int.length < minInt) int = "0".repeat(minInt - int.length) + int;
+			const parts = [];
+			const min = group === "always" ? 1 : group === "min2" ? Math.max(2, n.mg) : n.mg;
+			if (group !== "off" && int.length >= 3 + min) {
+				let first = int.length % 3 || 3;
+				parts.push({
+					type: "integer",
+					value: int.slice(0, first)
+				});
+				for (; first < int.length; first += 3) parts.push({
+					type: "group",
+					value: grp
+				}, {
+					type: "integer",
+					value: int.slice(first, first + 3)
+				});
+			} else parts.push({
+				type: "integer",
+				value: int
+			});
+			if (frac !== void 0) parts.push({
+				type: "decimal",
+				value: dec
+			}, {
+				type: "fraction",
+				value: frac
+			});
+			return parts;
+		}
+		/** Compact notation: digits scaled to their magnitude's pattern, rounded. */
+		#compact(str) {
+			const list = this.#d.n.k[this.#o.compactDisplay === "long" ? "l" : "s"];
+			let mag = /[1-9]/.test(str) ? magnitude(str) : 0;
+			for (let pass = 0; pass < 2; pass++) {
+				const entry = list[Math.max(0, Math.min(mag, list.length - 1))];
+				const div = entry ? entry[0] : 0;
+				const scaled = shift(str, -div);
+				let r = this.#r;
+				if (!this.#explicit) r = magnitude(scaled) >= 1 ? {
+					minF: 0,
+					maxF: 0
+				} : {
+					minF: 0,
+					maxF: 0,
+					minS: 1,
+					maxS: 2
+				};
+				const digits = round(scaled, r);
+				if (pass === 0 && mag >= 0 && magnitude(shift(digits, div)) > mag && mag + 1 < list.length) {
+					mag++;
+					continue;
+				}
+				if (!entry) return {
+					digits,
+					pattern: void 0
+				};
+				const by = entry[1];
+				const cat = plural(this.#loc.lang, digits, false, div);
+				return {
+					digits,
+					pattern: (digits === "1" ? by["=1"] : void 0) ?? by[cat] ?? by.other
+				};
+			}
+			return {
+				digits: round(str, this.#r),
+				pattern: void 0
+			};
+		}
+		formatRange(a, b) {
+			return `${this.format(a)}–${this.format(b)}`;
+		}
+		resolvedOptions() {
+			const o = this.#o;
+			const out = {
+				locale: this.#loc.tag,
+				numberingSystem: "latn",
+				style: o.style
+			};
+			if (o.style === "currency") {
+				out.currency = o.currency;
+				out.currencyDisplay = o.currencyDisplay;
+				out.currencySign = "standard";
+			}
+			out.minimumIntegerDigits = o.minimumIntegerDigits;
+			if (this.#r.maxS !== void 0) {
+				out.minimumSignificantDigits = this.#r.minS;
+				out.maximumSignificantDigits = this.#r.maxS;
+			} else {
+				out.minimumFractionDigits = this.#r.minF;
+				out.maximumFractionDigits = this.#r.maxF;
+			}
+			out.useGrouping = this.#group === "off" ? false : this.#group;
+			out.notation = o.notation;
+			if (o.notation === "compact") out.compactDisplay = o.compactDisplay;
+			out.signDisplay = o.signDisplay;
+			const compactRounding = o.notation === "compact" && !this.#explicit;
+			if (compactRounding) {
+				out.minimumSignificantDigits = 1;
+				out.maximumSignificantDigits = 2;
+			}
+			out.roundingIncrement = 1;
+			out.roundingMode = "halfExpand";
+			out.roundingPriority = compactRounding ? "morePrecision" : "auto";
+			out.trailingZeroDisplay = o.trailingZeroDisplay;
+			return out;
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	WIDTHS = [
+		void 0,
+		"long",
+		"short",
+		"narrow"
+	];
+	NUMERIC = [
+		void 0,
+		"numeric",
+		"2-digit"
+	];
+	MONTHS = [
+		void 0,
+		"numeric",
+		"2-digit",
+		"long",
+		"short",
+		"narrow"
+	];
+	STYLES = [
+		"full",
+		"long",
+		"medium",
+		"short"
+	];
+	DATE_FIELDS = [
+		"weekday",
+		"year",
+		"month",
+		"day"
+	];
+	TIME_FIELDS = [
+		"dayPeriod",
+		"hour",
+		"minute",
+		"second",
+		"fractionalSecondDigits"
+	];
+	at = (list, v) => Math.max(0, list.indexOf(v === void 0 ? void 0 : String(v)));
+	UTC_ZONES = /* @__PURE__ */ new Set([
+		"UTC",
+		"ETC/UTC",
+		"GMT",
+		"ETC/GMT",
+		"UCT",
+		"ETC/UCT",
+		"ETC/UNIVERSAL",
+		"UNIVERSAL",
+		"ETC/ZULU",
+		"ZULU",
+		"ETC/GMT0",
+		"ETC/GMT+0",
+		"ETC/GMT-0",
+		"GMT0"
+	]);
+	pad2 = (n) => (n < 10 ? "0" : "") + n;
+	TOKEN_TYPES = {
+		d: "day",
+		M: "month",
+		L: "month",
+		y: "year",
+		E: "weekday",
+		c: "weekday",
+		h: "hour",
+		H: "hour",
+		K: "hour",
+		k: "hour",
+		m: "minute",
+		s: "second",
+		a: "dayPeriod",
+		z: "timeZoneName"
+	};
+	DateTimeFormat = class {
+		#loc;
+		#d;
+		#o;
+		#zone;
+		#pattern;
+		constructor(locales, options) {
+			const o = dateTimeOptions(options, "any", "date");
+			this.#loc = resolveLocale(locales);
+			this.#d = data(this.#loc.key);
+			this.#zone = zone(o.timeZone);
+			const hc = o.hour12 === true || o.hourCycle === "h11" || o.hourCycle === "h12" ? 1 : o.hour12 === false || o.hourCycle === "h23" || o.hourCycle === "h24" ? 2 : 0;
+			const d = this.#d.d;
+			const z = o.timeZoneName === void 0 ? 0 : 1;
+			if (o.dateStyle !== void 0 || o.timeStyle !== void 0) {
+				const ds = STYLES.indexOf(String(o.dateStyle));
+				const ts = STYLES.indexOf(String(o.timeStyle));
+				if (o.dateStyle !== void 0 && ds < 0 || o.timeStyle !== void 0 && ts < 0) throw new RangeError("Value is out of range for dateStyle or timeStyle");
+				const date = ds >= 0 ? d.ds[ds] : "";
+				const time = ts >= 0 ? d.ts[ts] : "";
+				this.#pattern = date && time ? d.sg[ds].replace("{1}", date).replace("{0}", time) : date || time;
+			} else {
+				const di = ((at(WIDTHS, o.weekday) * 3 + at(NUMERIC, o.year)) * 6 + at(MONTHS, o.month)) * 3 + at(NUMERIC, o.day);
+				const ti = (((at(NUMERIC, o.hour) * 3 + at(NUMERIC, o.minute)) * 3 + at(NUMERIC, o.second)) * 3 + hc) * 2 + z;
+				const date = di ? lookup(d.dp, di) : void 0;
+				const time = ti ? lookup(d.tp, ti) : void 0;
+				if (date && time && di % 54 === 0) {
+					const w = di / 54 - 1;
+					this.#pattern = d.wx[w * 162 + ti] ?? d.wg[w][timeKind(time)]?.replace("{0}", time) ?? `${date} ${time}`;
+				} else this.#pattern = date && time ? d.g[Number(d.gi[di])].replace("{1}", date).replace("{0}", time) : date ?? time ?? "";
+			}
+			const out = {
+				locale: this.#loc.tag,
+				calendar: "gregory",
+				numberingSystem: "latn",
+				timeZone: this.#zone.name
+			};
+			const has = (k) => new RegExp(`\\{${k}`).test(this.#pattern);
+			if (has("[hHKk]")) {
+				out.hourCycle = has("h") ? "h12" : has("K") ? "h11" : has("k") ? "h24" : "h23";
+				out.hour12 = has("[hK]");
+			}
+			const width = (re, v) => {
+				const m = re.exec(this.#pattern)?.[1];
+				if (!m) return v;
+				if (/^[MLEc]{3,}$/.test(m)) return m.length === 4 ? "long" : m.length === 5 ? "narrow" : "short";
+				return m.length === 2 ? "2-digit" : "numeric";
+			};
+			for (const [k, re] of [
+				["weekday", /\{([Ec]+)\}/],
+				["era", /^$/],
+				["year", /\{(y+)\}/],
+				["month", /\{([ML]+)\}/],
+				["day", /\{(d+)\}/],
+				["dayPeriod", /^$/],
+				["hour", /\{([hHKk]+)\}/],
+				["minute", /\{(m+)\}/],
+				["second", /\{(s+)\}/],
+				["fractionalSecondDigits", /^$/],
+				["timeZoneName", /^$/]
+			]) if (o[k] !== void 0) out[k] = width(re, o[k]);
+			if (o.dateStyle !== void 0) out.dateStyle = o.dateStyle;
+			if (o.timeStyle !== void 0) out.timeStyle = o.timeStyle;
+			this.#o = out;
+		}
+		format = (value) => join(this.formatToParts(value));
+		formatToParts(value) {
+			const t = value === void 0 ? Date.now() : Number(value instanceof Date ? value.getTime() : value);
+			if (!Number.isFinite(t)) throw new RangeError("Invalid time value");
+			const z = this.#zone;
+			let f;
+			if (z.utc) {
+				const d = new Date(t + (z.offset ?? 0) * 6e4);
+				f = {
+					y: d.getUTCFullYear(),
+					M: d.getUTCMonth(),
+					d: d.getUTCDate(),
+					w: d.getUTCDay(),
+					h: d.getUTCHours(),
+					m: d.getUTCMinutes(),
+					s: d.getUTCSeconds(),
+					off: z.offset ?? 0
+				};
+			} else {
+				const d = new Date(t);
+				f = {
+					y: d.getFullYear(),
+					M: d.getMonth(),
+					d: d.getDate(),
+					w: d.getDay(),
+					h: d.getHours(),
+					m: d.getMinutes(),
+					s: d.getSeconds(),
+					off: -d.getTimezoneOffset()
+				};
+			}
+			const L = this.#d.d;
+			const parts = [];
+			const re = /\{([^}]*)\}|[^{]+/g;
+			let m;
+			while (m = re.exec(this.#pattern)) {
+				const tok = m[1];
+				if (tok === void 0) {
+					pushLiteral(parts, m[0]);
+					continue;
+				}
+				const c = tok[0];
+				const n = tok.length;
+				let v;
+				switch (c) {
+					case "d":
+						v = n === 2 ? pad2(f.d) : String(f.d);
+						break;
+					case "M":
+					case "L":
+						if (n <= 2) v = n === 2 ? pad2(f.M + 1) : String(f.M + 1);
+						else v = (c === "L" ? L.L ?? L.M : L.M)[n === 4 ? "l" : n === 3 ? "s" : "n"][f.M];
+						break;
+					case "y":
+						v = n === 2 ? pad2((f.y % 100 + 100) % 100) : String(f.y);
+						break;
+					case "E":
+					case "c":
+						v = (c === "c" ? L.c ?? L.E : L.E)[n === 4 ? "l" : n === 5 ? "n" : "s"][f.w];
+						break;
+					case "h":
+					case "H":
+					case "K":
+					case "k": {
+						const h = c === "h" ? f.h % 12 || 12 : c === "K" ? f.h % 12 : c === "k" ? f.h || 24 : f.h;
+						v = n === 2 ? pad2(h) : String(h);
+						break;
+					}
+					case "m":
+						v = n === 2 ? pad2(f.m) : String(f.m);
+						break;
+					case "s":
+						v = n === 2 ? pad2(f.s) : String(f.s);
+						break;
+					case "a": {
+						const [, am, pm] = tok.split(":");
+						v = f.h < 12 ? am ?? L.am : pm ?? L.pm;
+						break;
+					}
+					case "z":
+						v = this.#zoneName(f.off, n === 4 || this.#o.timeZoneName === "long");
+						break;
+					default: v = "";
+				}
+				parts.push({
+					type: TOKEN_TYPES[c] ?? "literal",
+					value: v
+				});
+			}
+			return parts;
+		}
+		#zoneName(off, long) {
+			const L = this.#d.d;
+			if (this.#zone.utc && !this.#zone.offset) return long ? L.utcl : L.utc;
+			const a = Math.abs(off);
+			const sign = off < 0 ? "-" : "+";
+			if (long) return L.gmtl.replace("{0}", sign + pad2(Math.floor(a / 60)) + ":" + pad2(a % 60));
+			if (off === 0) return L.gmt0;
+			return L.gmt.replace("{0}", sign + Math.floor(a / 60) + (a % 60 ? ":" + pad2(a % 60) : ""));
+		}
+		formatRange(a, b) {
+			const x = this.format(a);
+			const y = this.format(b);
+			return x === y ? x : `${x}\u2009–\u2009${y}`;
+		}
+		formatRangeToParts(a, b) {
+			return [{
+				type: "literal",
+				value: this.formatRange(a, b)
+			}];
+		}
+		resolvedOptions() {
+			return { ...this.#o };
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	PluralRules = class {
+		#loc;
+		#ordinal;
+		#nf;
+		constructor(locales, options) {
+			const o = options ?? {};
+			this.#loc = resolveLocale(locales);
+			this.#ordinal = o.type === "ordinal";
+			this.#nf = new NumberFormat("en", {
+				...o,
+				style: "decimal",
+				useGrouping: false,
+				notation: "standard",
+				signDisplay: "never"
+			});
+		}
+		select(n) {
+			return plural(this.#loc.lang, this.#nf.format(Math.abs(Number(n))), this.#ordinal);
+		}
+		resolvedOptions() {
+			const lang = this.#loc.lang;
+			const cats = this.#ordinal ? ORDINAL_CATEGORIES[lang] ?? ["other"] : CATEGORIES[lang] ?? ["one", "other"];
+			const nf = this.#nf.resolvedOptions();
+			const digits = { minimumIntegerDigits: nf.minimumIntegerDigits };
+			for (const k of [
+				"minimumFractionDigits",
+				"maximumFractionDigits",
+				"minimumSignificantDigits",
+				"maximumSignificantDigits"
+			]) if (nf[k] !== void 0) digits[k] = nf[k];
+			return {
+				locale: this.#loc.fallback ? this.#loc.tag : this.#loc.lang,
+				type: this.#ordinal ? "ordinal" : "cardinal",
+				...digits,
+				pluralCategories: [...cats],
+				roundingIncrement: 1,
+				roundingMode: "halfExpand",
+				roundingPriority: "auto",
+				trailingZeroDisplay: nf.trailingZeroDisplay
+			};
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	RT_UNITS = [
+		"year",
+		"quarter",
+		"month",
+		"week",
+		"day",
+		"hour",
+		"minute",
+		"second"
+	];
+	RelativeTimeFormat = class {
+		#loc;
+		#d;
+		#style;
+		#numeric;
+		#nf;
+		constructor(locales, options) {
+			const o = options ?? {};
+			this.#loc = resolveLocale(locales);
+			this.#d = data(this.#loc.key);
+			this.#style = String(o.style ?? "long");
+			this.#numeric = String(o.numeric ?? "always");
+			this.#nf = new NumberFormat(this.#loc.tag);
+		}
+		format(value, unit) {
+			return join(this.formatToParts(value, unit));
+		}
+		formatToParts(value, unit) {
+			const u = String(unit).replace(/s$/, "");
+			const v = Number(value);
+			if (!RT_UNITS.includes(u)) throw new RangeError(`Invalid unit argument for format() '${unit}'`);
+			if (!Number.isFinite(v)) throw new RangeError("Invalid value");
+			const r = this.#d.r;
+			const data = ((this.#style === "narrow" ? r.n ?? r.s : this.#style === "short" ? r.s : void 0) ?? r.l)[u];
+			if (this.#numeric === "auto" && data.a) {
+				const s = data.a[String(v)];
+				if (s !== void 0) return [{
+					type: "literal",
+					value: s
+				}];
+			}
+			const past = v < 0 || Object.is(v, -0);
+			const num = this.#nf.formatToParts(Math.abs(v));
+			const plain = new NumberFormat("en", { useGrouping: false }).format(Math.abs(v));
+			const by = past ? data.p : data.f;
+			const [before = "", after = ""] = (by[plural(this.#loc.lang, plain)] ?? by.other).split("{0}");
+			const parts = [];
+			pushLiteral(parts, before);
+			for (const p of num) parts.push({
+				...p,
+				unit: u
+			});
+			pushLiteral(parts, after);
+			return parts;
+		}
+		resolvedOptions() {
+			return {
+				locale: this.#loc.tag,
+				style: this.#style,
+				numeric: this.#numeric,
+				numberingSystem: "latn"
+			};
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	ListFormat = class {
+		#loc;
+		#seps;
+		#o;
+		constructor(locales, options) {
+			const o = options ?? {};
+			this.#loc = resolveLocale(locales);
+			const type = String(o.type ?? "conjunction");
+			const style = String(o.style ?? "long");
+			this.#o = {
+				locale: this.#loc.tag,
+				type,
+				style
+			};
+			this.#seps = data(this.#loc.key).l[type[0] + style[0]] ?? data(this.#loc.key).l.cl;
+		}
+		format(list) {
+			return join(this.formatToParts(list));
+		}
+		formatToParts(list) {
+			const items = [...list].map(String);
+			const [pair, start, middle, end] = this.#seps;
+			const parts = [];
+			items.forEach((item, i) => {
+				if (i > 0) {
+					const sep = items.length === 2 ? pair : i === 1 ? start : i === items.length - 1 ? end : middle;
+					parts.push({
+						type: "literal",
+						value: sep
+					});
+				}
+				parts.push({
+					type: "element",
+					value: item
+				});
+			});
+			return parts;
+		}
+		resolvedOptions() {
+			return { ...this.#o };
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	EXPANSIONS = {
+		ß: "ss",
+		æ: "ae",
+		œ: "oe",
+		ø: "o",
+		đ: "d",
+		ł: "l",
+		ħ: "h",
+		ŧ: "t",
+		þ: "th"
+	};
+	STROKED = /* @__PURE__ */ new Set([
+		"ø",
+		"đ",
+		"ł",
+		"ħ",
+		"ŧ"
+	]);
+	Collator = class {
+		#o;
+		constructor(locales, options) {
+			const o = options ?? {};
+			const usage = String(o.usage ?? "sort");
+			this.#o = {
+				locale: resolveLocale(locales).tag,
+				usage,
+				sensitivity: String(o.sensitivity ?? "variant"),
+				ignorePunctuation: o.ignorePunctuation === true,
+				collation: "default",
+				numeric: o.numeric === true || o.numeric === "true",
+				caseFirst: String(o.caseFirst ?? "false")
+			};
+		}
+		compare = (a, b) => {
+			const o = this.#o;
+			const x = collationKey(String(a), o.ignorePunctuation === true, o.numeric === true);
+			const y = collationKey(String(b), o.ignorePunctuation === true, o.numeric === true);
+			const p = compareLists(x.p, y.p);
+			if (p || o.sensitivity === "base") return p;
+			if (o.sensitivity !== "case") {
+				const s = compareLists(x.s, y.s);
+				if (s || o.sensitivity === "accent") return s;
+			}
+			const upper = o.caseFirst === "upper";
+			const t = (k) => upper ? k.t.map((v) => 1 - v) : k.t;
+			return compareLists(t(x), t(y));
+		};
+		resolvedOptions() {
+			return { ...this.#o };
+		}
+		static supportedLocalesOf(locales) {
+			return supportedLocalesOf(locales);
+		}
+	};
+	IntlLocale = class {
+		baseName;
+		language;
+		script;
+		region;
+		constructor(tag = "en-US") {
+			this.baseName = canonical(String(tag));
+			const parts = this.baseName.split("-");
+			this.language = parts[0] || "en";
+			this.script = parts.find((p, i) => i > 0 && p.length === 4);
+			this.region = parts.find((p, i) => i > 0 && (p.length === 2 || /^\d{3}$/.test(p)));
+		}
+		get weekInfo() {
+			return this.getWeekInfo();
+		}
+		getWeekInfo() {
+			return (!this.region || this.region === "US" || this.region === "CA" || this.region === "JP" || this.region === "BR") && this.language !== "de" && this.language !== "fr" ? {
+				firstDay: 7,
+				weekend: [6, 7],
+				minimalDays: 1
+			} : {
+				firstDay: 1,
+				weekend: [6, 7],
+				minimalDays: 4
+			};
+		}
+		maximize() {
+			return this;
+		}
+		minimize() {
+			return this;
+		}
+		toString() {
+			return this.baseName;
+		}
+	};
+	Segmenter = class {
+		segment(input) {
+			return [...String(input)].map((segment, index) => ({
+				segment,
+				index,
+				input
+			}));
+		}
+	};
+	IntlShim = {
+		NumberFormat: callable(NumberFormat),
+		DateTimeFormat: callable(DateTimeFormat),
+		PluralRules,
+		Collator: callable(Collator),
+		RelativeTimeFormat,
+		ListFormat,
+		Locale: IntlLocale,
+		Segmenter,
+		getCanonicalLocales: (l) => l === void 0 ? [] : (Array.isArray(l) ? l : [l]).map((t) => canonical(String(t))),
+		supportedValuesOf: () => []
+	};
+}));
+// ../../packages/tern/dist/runtime/builtin.js
+var builtin$1;
+var init_builtin = __esmMin((() => {
+	builtin$1 = {
+		"tern.accounts.change.button": "Confirm my new address",
+		"tern.accounts.change.subject": "Confirm your new email address",
+		"tern.accounts.change.text": "Hello {name},\n\nConfirm that this is your account’s new email address by opening this link:\n{link}\n\nIf you didn’t ask for this, ignore this email: your address stays as it is.",
+		"tern.accounts.changed.button": "",
+		"tern.accounts.changed.subject": "Your email address was changed",
+		"tern.accounts.changed.text": "Hello {name},\n\nYour account’s email address was changed, and this address no longer signs in. If you didn’t do this, contact us right away.",
+		"tern.accounts.error.alreadyMember": "They’re already in the team.",
+		"tern.accounts.error.credentials": "Wrong email or password.",
+		"tern.accounts.error.emailTaken": "An account with this email address already exists.",
+		"tern.accounts.error.invalidCode": "That code didn’t work. Check the time on your phone, or use a recovery code.",
+		"tern.accounts.error.invalidToken": "This link is invalid or has expired.",
+		"tern.accounts.error.lastOwner": "A team needs an owner. Make someone else an owner first.",
+		"tern.accounts.error.lastSignIn": "Add a password or a passkey first: this is the only way to sign in to your account.",
+		"tern.accounts.error.notAllowed": "Your role in this team doesn’t allow this.",
+		"tern.accounts.error.notMember": "They aren’t in this team.",
+		"tern.accounts.error.passkey": "That passkey didn’t work.",
+		"tern.accounts.error.tooMany": "Too many attempts. Try again in a few minutes.",
+		"tern.accounts.error.unknownRole": "Choose one of the team’s roles.",
+		"tern.accounts.error.wrongInvitee": "This invitation was sent to another email address. Sign in with that one to accept it.",
+		"tern.accounts.error.wrongPassword": "That isn’t your current password.",
+		"tern.accounts.invite.button": "Accept the invitation",
+		"tern.accounts.invite.subject": "{inviter} invited you to {team}",
+		"tern.accounts.invite.text": "Hello,\n\n{inviter} invited you to join {team} as {role}. Accept the invitation within a week here:\n{link}\n\nIf you weren’t expecting it, you can ignore this email.",
+		"tern.accounts.new_device.subject": "A new sign-in to your account",
+		"tern.accounts.new_device.text": "Hello {name},\n\nYour account was just signed in to from a device it hadn’t been used on before: {device}, from {ip}, on {time}.\n\nIf this was you, there’s nothing to do. If it wasn’t, change your password now and sign that device out in your account’s security settings.",
+		"tern.accounts.reset.button": "Choose a new password",
+		"tern.accounts.reset.subject": "Reset your password",
+		"tern.accounts.reset.text": "Hello {name},\n\nSomeone asked to reset your password. If it was you, choose a new one here within an hour:\n{link}\n\nIf it wasn’t you, ignore this email: your password stays as it is.",
+		"tern.accounts.verify.button": "Confirm my email address",
+		"tern.accounts.verify.subject": "Confirm your email address",
+		"tern.accounts.verify.text": "Hello {name},\n\nConfirm your email address by opening this link:\n{link}\n\nIf you didn’t create an account, you can ignore this email.",
+		"tern.admin.actionTitle": "{label}?",
+		"tern.admin.all": "All",
+		"tern.admin.back": "All {name}",
+		"tern.admin.clear": "Clear",
+		"tern.admin.count": "{count, plural, one {# record} other {# records}}",
+		"tern.admin.create": "Create",
+		"tern.admin.delete": "Delete",
+		"tern.admin.deleteDescription": "This can’t be undone.",
+		"tern.admin.deleteTitle": "Delete this {name}?",
+		"tern.admin.done.action": "{label}: done.",
+		"tern.admin.done.created": "Created.",
+		"tern.admin.done.deleted": "Deleted.",
+		"tern.admin.done.saved": "Saved.",
+		"tern.admin.edit": "Edit {name}",
+		"tern.admin.empty": "There are no {name} yet.",
+		"tern.admin.error.referenced": "Other records refer to this {name}, so it can’t be deleted.",
+		"tern.admin.error.unique": "There’s already a {name} with one of these values.",
+		"tern.admin.home": "Overview",
+		"tern.admin.menu": "Sections",
+		"tern.admin.new": "New {name}",
+		"tern.admin.no": "No",
+		"tern.admin.noMatches": "Nothing matches.",
+		"tern.admin.passwordKept": "Leave it empty to keep the current one.",
+		"tern.admin.save": "Save",
+		"tern.admin.search": "Search",
+		"tern.admin.searchLabel": "Search {name}",
+		"tern.admin.showing": "{from}–{to} of {total}",
+		"tern.admin.sortBy": "Sort by {field}",
+		"tern.admin.yes": "Yes",
+		"tern.billing.limit": "The {plan} plan allows {max} {limit}. Upgrade to add more.",
+		"tern.native.file.button": "Choose File",
+		"tern.native.file.count": "{count} files",
+		"tern.native.file.library": "Photo Library",
+		"tern.native.file.camera": "Take Photo",
+		"tern.native.file.cameraVideo": "Take Photo or Video",
+		"tern.native.file.files": "Choose File",
+		"tern.native.file.cancel": "Cancel",
+		"tern.ui.activity.description": "Sign-ins and changes to the account. If something wasn’t you, change your password.",
+		"tern.ui.activity.empty": "Nothing yet.",
+		"tern.ui.activity.identity.linked": "Linked {target}",
+		"tern.ui.activity.identity.unlinked": "Unlinked {target}",
+		"tern.ui.activity.member.invited": "Invited {target} as {role}",
+		"tern.ui.activity.member.joined": "{target} joined as {role}",
+		"tern.ui.activity.member.left": "{target} left the team",
+		"tern.ui.activity.member.removed": "Removed {target}",
+		"tern.ui.activity.member.role": "Changed {target} from {from} to {to}",
+		"tern.ui.activity.member.uninvited": "Cancelled the invitation for {target}",
+		"tern.ui.activity.mine.member.joined": "Joined {team} as {role}",
+		"tern.ui.activity.mine.member.left": "Left {team}",
+		"tern.ui.activity.more": "Show older",
+		"tern.ui.activity.passkey.added": "Added the passkey {target}",
+		"tern.ui.activity.passkey.removed": "Removed a passkey",
+		"tern.ui.activity.session.others_signed_out": "Signed out all other devices",
+		"tern.ui.activity.session.revoked": "Signed out a device",
+		"tern.ui.activity.team.created": "Created the team {target}",
+		"tern.ui.activity.team.deleted": "Deleted the team {target}",
+		"tern.ui.activity.team.renamed": "Renamed the team to {target}",
+		"tern.ui.activity.title": "Recent activity",
+		"tern.ui.activity.user.deleted": "Deleted the account",
+		"tern.ui.activity.user.email_changed": "Changed the email address to {target}",
+		"tern.ui.activity.user.email_verified": "Confirmed {target}",
+		"tern.ui.activity.user.password_changed": "Changed the password",
+		"tern.ui.activity.user.password_reset": "Reset the password",
+		"tern.ui.activity.user.sign_in_failed": "Failed sign-in attempt",
+		"tern.ui.activity.user.signed_in": "Signed in",
+		"tern.ui.activity.user.signed_out": "Signed out",
+		"tern.ui.activity.user.signed_up": "Created the account",
+		"tern.ui.activity.user.two_step_off": "Turned off two-step sign-in",
+		"tern.ui.activity.user.two_step_on": "Turned on two-step sign-in",
+		"tern.ui.alertDialog.cancel": "Cancel",
+		"tern.ui.alertDialog.confirm": "Continue",
+		"tern.ui.avatargroup.more": "{names} and {count} more",
+		"tern.ui.banner.dismiss": "Dismiss",
+		"tern.ui.barChart.total": "Total",
+		"tern.ui.billing.cancelAnytime": "Cancel anytime.",
+		"tern.ui.billing.cancels": "The plan ends on {date}, and won’t renew.",
+		"tern.ui.billing.changePlan": "Change plan",
+		"tern.ui.billing.choose": "Choose {plan}",
+		"tern.ui.billing.current": "Your plan",
+		"tern.ui.billing.interval": "Billing period",
+		"tern.ui.billing.manage": "Manage billing",
+		"tern.ui.billing.monthly": "Monthly",
+		"tern.ui.billing.noCard": "No card needed.",
+		"tern.ui.billing.pastDue": "The last payment failed. Update the payment method to keep the plan.",
+		"tern.ui.billing.perMonth": "per month",
+		"tern.ui.billing.perSeat": "per member",
+		"tern.ui.billing.perYear": "per year",
+		"tern.ui.billing.popular": "Popular",
+		"tern.ui.billing.renews": "Renews on {date}.",
+		"tern.ui.billing.seats": "{n, plural, one {# member} other {# members}}",
+		"tern.ui.billing.startFree": "Start for free",
+		"tern.ui.billing.startTrial": "Start free trial",
+		"tern.ui.billing.status.canceling": "Ending",
+		"tern.ui.billing.status.pastDue": "Payment failed",
+		"tern.ui.billing.status.trialing": "Trial",
+		"tern.ui.billing.title": "Plan and billing",
+		"tern.ui.billing.trial": "{days}-day free trial, no charge until it ends.",
+		"tern.ui.billing.trialEnds": "Your trial ends on {date}. Add a payment method before then to keep the plan.",
+		"tern.ui.billing.unlimitedUse": "{used}, no limit",
+		"tern.ui.billing.upgrade": "Upgrade",
+		"tern.ui.billing.used": "{used} of {max}",
+		"tern.ui.billing.yearly": "Yearly",
+		"tern.ui.billing.yearlySave": "Yearly · save {percent}%",
+		"tern.ui.breadcrumb.label": "Breadcrumb",
+		"tern.ui.breadcrumb.more": "Show {n} more",
+		"tern.ui.appBar.apps": "Apps",
+		"tern.ui.appBar.account": "Account",
+		"tern.ui.appBar.menu": "Open navigation",
+		"tern.ui.appBar.search": "Search",
+		"tern.ui.appBar.closeSearch": "Close search",
+		"tern.ui.appBar.appearance": "Appearance",
+		"tern.ui.appBar.light": "Light",
+		"tern.ui.appBar.dark": "Dark",
+		"tern.ui.appBar.system": "System",
+		"tern.ui.appBar.language": "Language",
+		"tern.ui.appBar.signOut": "Sign out",
+		"tern.ui.calendar.nextMonth": "Next month",
+		"tern.ui.calendar.previousMonth": "Previous month",
+		"tern.ui.carousel.label": "Slides",
+		"tern.ui.carousel.next": "Next slide",
+		"tern.ui.carousel.previous": "Previous slide",
+		"tern.ui.carousel.play": "Start slides",
+		"tern.ui.carousel.stop": "Stop slides",
+		"tern.ui.carousel.role": "carousel",
+		"tern.ui.carousel.slideRole": "slide",
+		"tern.ui.carousel.slide": "{n} of {total}",
+		"tern.ui.chart.legend": "Legend",
+		"tern.ui.chart.showData": "Show data",
+		"tern.ui.chart.role": "chart",
+		"tern.ui.chart.label": "{title}. Use the arrow keys to read values.",
+		"tern.ui.chart.other": "Other",
+		"tern.ui.chart.data": "{title} data",
+		"tern.ui.chart.total": "total {value}",
+		"tern.ui.chart.noData": "no data",
+		"tern.ui.chat.actions": "Actions for {name}’s message",
+		"tern.ui.chat.actionsMine": "Actions for your message",
+		"tern.ui.chat.addReaction": "Add a reaction",
+		"tern.ui.chat.addReactionMore": "Add reaction…",
+		"tern.ui.chat.copy": "Copy text",
+		"tern.ui.chat.delete": "Delete",
+		"tern.ui.chat.remove": "Remove…",
+		"tern.ui.chat.removeTitle": "Remove {name}’s message?",
+		"tern.ui.chat.removeText": "Everyone in the conversation sees that it was removed.",
+		"tern.ui.chat.removeReason": "Reason (optional)",
+		"tern.ui.chat.removeConfirm": "Remove",
+		"tern.ui.chat.pin": "Pin",
+		"tern.ui.chat.unpin": "Unpin",
+		"tern.ui.chat.deleted": "This message was deleted.",
+		"tern.ui.chat.edit": "Edit",
+		"tern.ui.chat.edited": "edited",
+		"tern.ui.chat.failed": "Not sent",
+		"tern.ui.chat.hint": "Enter sends, Shift+Enter starts a new line.",
+		"tern.ui.chat.inReplyTo": "In reply to {name}",
+		"tern.ui.chat.inReplyToMine": "In reply to your message",
+		"tern.ui.chat.label": "Messages",
+		"tern.ui.chat.latest": "Latest messages",
+		"tern.ui.chat.loadingNewer": "Loading later messages…",
+		"tern.ui.chat.loadingOlder": "Loading earlier messages…",
+		"tern.ui.chat.message": "Message",
+		"tern.ui.chat.moreActions": "More actions",
+		"tern.ui.chat.newMessages": "{n, plural, one {# new message} other {# new messages}}",
+		"tern.ui.chat.original": "an earlier message",
+		"tern.ui.chat.placeholder": "Write a message…",
+		"tern.ui.chat.reactWith": "React with {emoji}",
+		"tern.ui.chat.reaction": "{key}, {n, plural, one {# reaction} other {# reactions}}",
+		"tern.ui.chat.reactions": "Reactions",
+		"tern.ui.chat.readBy": "Read by {names}",
+		"tern.ui.chat.reply": "Reply",
+		"tern.ui.chat.save": "Save",
+		"tern.ui.chat.share": "Share",
+		"tern.ui.chat.send": "Send",
+		"tern.ui.chat.sending": "Sending…",
+		"tern.ui.chat.showOriginal": "Show the message it answers",
+		"tern.ui.chat.today": "Today",
+		"tern.ui.chat.typingMany": "{a}, {b} and {n, plural, one {# other} other {# others}} are typing…",
+		"tern.ui.chat.typingOne": "{name} is typing…",
+		"tern.ui.chat.typingTwo": "{a} and {b} are typing…",
+		"tern.ui.chat.yesterday": "Yesterday",
+		"tern.ui.chat.you": "You",
+		"tern.ui.checklist.dismiss": "Dismiss",
+		"tern.ui.checklist.done": "done",
+		"tern.ui.checklist.next": "next",
+		"tern.ui.checklist.open": "not done",
+		"tern.ui.checklist.progress": "{done} of {total} done",
+		"tern.ui.checklist.title": "Get started",
+		"tern.ui.code.copy": "Copy code",
+		"tern.ui.code.label": "Code",
+		"tern.ui.colorPicker.area": "Saturation and brightness",
+		"tern.ui.colorPicker.areaValue": "Saturation {saturation}%, brightness {brightness}%",
+		"tern.ui.colorPicker.hex": "Hex",
+		"tern.ui.colorPicker.hue": "Hue",
+		"tern.ui.colorPicker.label": "Color",
+		"tern.ui.colorPicker.placeholder": "Pick a color",
+		"tern.ui.colorPicker.swatches": "Swatches",
+		"tern.ui.combobox.empty": "No results",
+		"tern.ui.combobox.searching": "Searching…",
+		"tern.ui.contextMenu.label": "Actions",
+		"tern.ui.command.empty": "No results",
+		"tern.ui.command.label": "Commands",
+		"tern.ui.command.more": "{n, plural, one {# more match. Keep typing to narrow the list.} other {# more matches. Keep typing to narrow the list.}}",
+		"tern.ui.command.placeholder": "Type a command or search…",
+		"tern.ui.composer.attach": "Attach files",
+		"tern.ui.composer.attachments": "Attachments",
+		"tern.ui.composer.cancel": "Cancel",
+		"tern.ui.composer.drop": "Drop files to attach them",
+		"tern.ui.composer.editing": "Editing your message",
+		"tern.ui.composer.hintNewline": "Enter starts a new line, Ctrl+Enter sends.",
+		"tern.ui.composer.list": "Suggestions",
+		"tern.ui.composer.replying": "Replying to {name}",
+		"tern.ui.composer.save": "Save",
+		"tern.ui.composer.searching": "Searching…",
+		"tern.ui.composer.suggestions": "{n, plural, =0 {No suggestions} one {# suggestion, arrow keys to choose} other {# suggestions, arrow keys to choose}}",
+		"tern.ui.consent.allow": "Allow",
+		"tern.ui.consent.deny": "Deny",
+		"tern.ui.consent.notYou": "Not you?",
+		"tern.ui.consent.note": "You can take this back at any time in your account settings.",
+		"tern.ui.consent.scopes": "It will be able to:",
+		"tern.ui.consent.title": "{client} wants to access your account",
+		"tern.ui.copy.done": "Copied",
+		"tern.ui.copy.failed": "Couldn’t copy",
+		"tern.ui.copy.label": "Copy",
+		"tern.ui.cron.at": "At {times}",
+		"tern.ui.cron.atMinute": "At minute {minutes}",
+		"tern.ui.cron.betweenHours": "between {from} and {to}",
+		"tern.ui.cron.error.every": "@every needs a duration of at least 1s, such as 30s or 5m.",
+		"tern.ui.cron.error.fields": "A cron expression has 5 fields: minute, hour, day of month, month and day of week.",
+		"tern.ui.cron.error.range": "{field}: “{range}” is not a valid range.",
+		"tern.ui.cron.error.step": "{field}: “{step}” is not a valid step.",
+		"tern.ui.cron.error.value": "{field}: “{value}” is not between {min} and {max}.",
+		"tern.ui.cron.every": "Every {duration}",
+		"tern.ui.cron.everyHours": "{n, plural, one {Every hour} other {Every # hours}}",
+		"tern.ui.cron.everyHoursAtMinute": "{n, plural, one {Every hour} other {Every # hours}} at minute {minute}",
+		"tern.ui.cron.everyMinutes": "{n, plural, one {Every minute} other {Every # minutes}}",
+		"tern.ui.cron.everySeconds": "{n, plural, one {Every second} other {Every # seconds}}",
+		"tern.ui.cron.field.day": "Day of month",
+		"tern.ui.cron.field.hour": "Hour",
+		"tern.ui.cron.field.minute": "Minute",
+		"tern.ui.cron.field.month": "Month",
+		"tern.ui.cron.field.weekday": "Day of week",
+		"tern.ui.cron.hoursEvery": "{n, plural, one {every hour} other {every # hours}}",
+		"tern.ui.cron.inMonths": "in {months}",
+		"tern.ui.cron.never": "It never runs: no date matches.",
+		"tern.ui.cron.next": "Next runs ({zone})",
+		"tern.ui.cron.onDays": "on day {days} of the month",
+		"tern.ui.cron.onDaysOr": "on day {days} of the month or on {weekdays}",
+		"tern.ui.cron.onWeekdays": "on {weekdays}",
+		"tern.ui.cron.pastHour": "past hour {hours}",
+		"tern.ui.cron.preset.daily": "Every day at midnight",
+		"tern.ui.cron.preset.every5": "Every 5 minutes",
+		"tern.ui.cron.preset.hourly": "Every hour",
+		"tern.ui.cron.preset.monday": "Every Monday at 09:00",
+		"tern.ui.cron.preset.monthly": "On the first of every month",
+		"tern.ui.cron.preset.weekdays": "Weekdays at 09:00",
+		"tern.ui.cron.presets": "Presets",
+		"tern.ui.cron.range": "{from} through {to}",
+		"tern.ui.cron.step": "every {n}",
+		"tern.ui.cron.stepFrom": "every {n} from {from}",
+		"tern.ui.cron.stepRange": "every {n} from {from} through {to}",
+		"tern.ui.dataTable.actions": "Actions",
+		"tern.ui.dataTable.empty": "No rows match",
+		"tern.ui.dataTable.search": "Search…",
+		"tern.ui.dataTable.searchLabel": "Search {caption}",
+		"tern.ui.dataTable.selectAll": "Select all rows on this page",
+		"tern.ui.dataTable.selectRow": "Select row {row}",
+		"tern.ui.dataTable.rows": "{n, plural, one {# row} other {# rows}}",
+		"tern.ui.dataTable.range": "{from}–{to} of {rows}",
+		"tern.ui.dataTable.selected": "{rows}, {n} selected",
+		"tern.ui.dataTable.pages": "{caption} pages",
+		"tern.ui.datePicker.label": "Choose a date",
+		"tern.ui.datePicker.placeholder": "Pick a date",
+		"tern.ui.datePicker.placeholderRange": "Pick dates",
+		"tern.ui.dateRange.label": "Choose dates",
+		"tern.ui.dateRange.lastDays": "Last {n} days",
+		"tern.ui.dateRange.placeholder": "Pick dates",
+		"tern.ui.dateRange.presets": "Ranges",
+		"tern.ui.dateRange.today": "Today",
+		"tern.ui.devices.current": "This device",
+		"tern.ui.devices.description": "Where your account is signed in. Sign out any device you don’t recognize.",
+		"tern.ui.devices.lastSeen": "Last active {when}",
+		"tern.ui.devices.signOut": "Sign out",
+		"tern.ui.devices.signOutOthers": "Sign out all other devices",
+		"tern.ui.devices.title": "Signed-in devices",
+		"tern.ui.dialog.close": "Close",
+		"tern.ui.diff.added": "Added:",
+		"tern.ui.diff.label": "Changes",
+		"tern.ui.diff.none": "No changes.",
+		"tern.ui.diff.removed": "Removed:",
+		"tern.ui.diff.summary": "{added, plural, one {# line added} other {# lines added}}, {removed, plural, one {# line removed} other {# lines removed}}",
+		"tern.ui.diff.unchanged": "{count, plural, one {Show # unchanged line} other {Show # unchanged lines}}",
+		"tern.ui.donutChart.total": "total",
+		"tern.ui.duration.d": "{n, plural, one {# day} other {# days}}",
+		"tern.ui.duration.h": "{n, plural, one {# hour} other {# hours}}",
+		"tern.ui.duration.m": "{n, plural, one {# minute} other {# minutes}}",
+		"tern.ui.duration.ms": "{n, plural, one {# millisecond} other {# milliseconds}}",
+		"tern.ui.duration.s": "{n, plural, one {# second} other {# seconds}}",
+		"tern.ui.editor.all": "all",
+		"tern.ui.editor.byWord": "by word",
+		"tern.ui.editor.close": "close",
+		"tern.ui.editor.completions": "Completions",
+		"tern.ui.editor.controlCharacter": "Control character",
+		"tern.ui.editor.currentMatch": "current match",
+		"tern.ui.editor.diagnostics": "Problems",
+		"tern.ui.editor.find": "Find",
+		"tern.ui.editor.foldLine": "Fold line",
+		"tern.ui.editor.folded": "Folded lines",
+		"tern.ui.editor.foldedCode": "folded code",
+		"tern.ui.editor.go": "go",
+		"tern.ui.editor.goToLine": "Go to line",
+		"tern.ui.editor.matchCase": "match case",
+		"tern.ui.editor.next": "next",
+		"tern.ui.editor.noDiagnostics": "No problems",
+		"tern.ui.editor.onLine": "on line",
+		"tern.ui.editor.previous": "previous",
+		"tern.ui.editor.problem": "Line {line}: {message}",
+		"tern.ui.editor.regexp": "regexp",
+		"tern.ui.editor.replace": "Replace",
+		"tern.ui.editor.replaceAll": "replace all",
+		"tern.ui.editor.replaceOne": "replace",
+		"tern.ui.editor.replacedMatch": "replaced match on line $",
+		"tern.ui.editor.replacedMatches": "replaced $ matches",
+		"tern.ui.editor.selectionDeleted": "Selection deleted",
+		"tern.ui.editor.tabHint": "Tab indents. To leave the editor with the keyboard, press Escape, then Tab.",
+		"tern.ui.editor.to": "to",
+		"tern.ui.editor.unfold": "unfold",
+		"tern.ui.editor.unfoldLine": "Unfold line",
+		"tern.ui.editor.unfolded": "Unfolded lines",
+		"tern.ui.emoji.activities": "Activities",
+		"tern.ui.emoji.animals": "Animals & nature",
+		"tern.ui.emoji.categories": "Emoji categories",
+		"tern.ui.emoji.count": "{n, plural, =0 {No emoji found} one {# emoji} other {# emoji}}",
+		"tern.ui.emoji.empty": "No emoji found",
+		"tern.ui.emoji.failed": "The emoji couldn’t be loaded.",
+		"tern.ui.emoji.flags": "Flags",
+		"tern.ui.emoji.food": "Food & drink",
+		"tern.ui.emoji.label": "Emoji",
+		"tern.ui.emoji.loading": "Loading emoji…",
+		"tern.ui.emoji.objects": "Objects",
+		"tern.ui.emoji.open": "Add emoji",
+		"tern.ui.emoji.people": "People & body",
+		"tern.ui.emoji.recent": "Recently used",
+		"tern.ui.emoji.results": "Search results",
+		"tern.ui.emoji.search": "Search emoji",
+		"tern.ui.emoji.skinTone": "Skin tone",
+		"tern.ui.emoji.smileys": "Smileys & emotion",
+		"tern.ui.emoji.symbols": "Symbols",
+		"tern.ui.emoji.tone0": "Default skin tone",
+		"tern.ui.emoji.tone1": "Light skin tone",
+		"tern.ui.emoji.tone2": "Medium-light skin tone",
+		"tern.ui.emoji.tone3": "Medium skin tone",
+		"tern.ui.emoji.tone4": "Medium-dark skin tone",
+		"tern.ui.emoji.tone5": "Dark skin tone",
+		"tern.ui.emoji.travel": "Travel & places",
+		"tern.ui.eventCalendar.allDay": "All day",
+		"tern.ui.eventCalendar.day": "Day",
+		"tern.ui.eventCalendar.month": "Month",
+		"tern.ui.eventCalendar.more": "+{n} more",
+		"tern.ui.eventCalendar.next.day": "Next day",
+		"tern.ui.eventCalendar.next.month": "Next month",
+		"tern.ui.eventCalendar.next.week": "Next week",
+		"tern.ui.eventCalendar.previous.day": "Previous day",
+		"tern.ui.eventCalendar.previous.month": "Previous month",
+		"tern.ui.eventCalendar.previous.week": "Previous week",
+		"tern.ui.eventCalendar.today": "Today",
+		"tern.ui.eventCalendar.view": "View",
+		"tern.ui.eventCalendar.week": "Week",
+		"tern.ui.filterBar.add": "Add filter",
+		"tern.ui.filterBar.changed": "{label}: {values}",
+		"tern.ui.filterBar.clear": "Clear all",
+		"tern.ui.filterBar.cleared": "Filters cleared",
+		"tern.ui.filterBar.label": "Filters",
+		"tern.ui.filterBar.list": "Active filters",
+		"tern.ui.filterBar.more": "{values} and {n} more",
+		"tern.ui.filterBar.remove": "Remove filter {label}",
+		"tern.ui.filterBar.removed": "Removed filter {label}",
+		"tern.ui.filterBar.search": "Search",
+		"tern.ui.forgotPassword.back": "Back to sign in",
+		"tern.ui.forgotPassword.description": "Enter your account’s email address and we’ll send you a link to choose a new password.",
+		"tern.ui.forgotPassword.email": "Email",
+		"tern.ui.forgotPassword.sent": "If an account uses that address, a link to reset its password is on its way. Check your inbox.",
+		"tern.ui.forgotPassword.submit": "Send link",
+		"tern.ui.forgotPassword.title": "Reset your password",
+		"tern.ui.form.summary": "{n, plural, one {# field needs attention.} other {# fields need attention.}}",
+		"tern.ui.heatmap.cell": "{value} on {date}",
+		"tern.ui.heatmap.count": "{n, plural, one {# event} other {# events}}",
+		"tern.ui.heatmap.date": "Date",
+		"tern.ui.heatmap.less": "Less",
+		"tern.ui.heatmap.more": "More",
+		"tern.ui.heatmap.value": "Value",
+		"tern.ui.hovercard.label": "Details",
+		"tern.ui.inbox.emptyDescription": "New notifications show up here.",
+		"tern.ui.inbox.emptyTitle": "You're all caught up",
+		"tern.ui.inbox.markAll": "Mark all as read",
+		"tern.ui.inbox.markRead": "Mark as read: {title}",
+		"tern.ui.inbox.title": "Notifications",
+		"tern.ui.inbox.triggerUnread": "{title}, {n} unread",
+		"tern.ui.inbox.unread": "{n} unread",
+		"tern.ui.inbox.unreadItem": "Unread",
+		"tern.ui.json.collapseAll": "Collapse all",
+		"tern.ui.json.copy": "Copy JSON",
+		"tern.ui.json.copyPath": "Copy path",
+		"tern.ui.json.copyValue": "Copy value",
+		"tern.ui.json.expandAll": "Expand all",
+		"tern.ui.json.items": "{n, plural, one {# item} other {# items}}",
+		"tern.ui.json.keys": "{n, plural, one {# key} other {# keys}}",
+		"tern.ui.json.more": "Show {n} more",
+		"tern.ui.kanban.actions": "Actions for {card}",
+		"tern.ui.kanban.cancelled": "Move of {card} cancelled.",
+		"tern.ui.kanban.dropped": "Dropped {card}. {position}.",
+		"tern.ui.kanban.empty": "No cards",
+		"tern.ui.kanban.grab": "Move {card}",
+		"tern.ui.kanban.help": "Press Space to pick up the card, arrow keys to move it, and Space again to drop it.",
+		"tern.ui.kanban.label": "Board",
+		"tern.ui.kanban.moveDown": "Move down",
+		"tern.ui.kanban.moveTo": "Move to {column}",
+		"tern.ui.kanban.moveUp": "Move up",
+		"tern.ui.kanban.overLimit": "over its limit",
+		"tern.ui.kanban.picked": "Picked up {card}. {position}. Arrow keys move it, Space drops it, Escape cancels.",
+		"tern.ui.kanban.position": "{column}, position {n} of {count}",
+		"tern.ui.keyValueItem.copy": "Copy {label}",
+		"tern.ui.keyvalue.add": "Add another",
+		"tern.ui.keyvalue.badKey": "Use letters, digits and underscores, not starting with a digit.",
+		"tern.ui.keyvalue.duplicate": "This key is already used.",
+		"tern.ui.keyvalue.key": "Key",
+		"tern.ui.keyvalue.keyN": "Key {n}",
+		"tern.ui.keyvalue.pasted": "{count, plural, one {Added # variable} other {Added # variables}}",
+		"tern.ui.keyvalue.remove": "Remove row {n}",
+		"tern.ui.keyvalue.removed": "Removed {key}",
+		"tern.ui.keyvalue.show": "Show value {n}",
+		"tern.ui.keyvalue.tip": "Paste a .env file into a key to add all of it.",
+		"tern.ui.keyvalue.value": "Value",
+		"tern.ui.keyvalue.valueN": "Value of {key}",
+		"tern.ui.linked.connect": "Connect",
+		"tern.ui.linked.description": "Sign in with these as well as your password or passkeys.",
+		"tern.ui.linked.disconnect": "Disconnect",
+		"tern.ui.linked.since": "connected {when}",
+		"tern.ui.linked.title": "Connected accounts",
+		"tern.ui.log.copy": "Copy log",
+		"tern.ui.log.empty": "No output yet.",
+		"tern.ui.log.follow": "Follow",
+		"tern.ui.log.latest": "Jump to latest",
+		"tern.ui.log.matches": "{count, plural, one {# match} other {# matches}}",
+		"tern.ui.log.nomatch": "No lines match.",
+		"tern.ui.log.search": "Search the log",
+		"tern.ui.multiCombobox.chosen": "Chosen",
+		"tern.ui.multiCombobox.max": "{max, plural, one {You can choose only one.} other {You can choose up to #.}}",
+		"tern.ui.navigationMenu.label": "Main",
+		"tern.ui.number.decrease": "Decrease",
+		"tern.ui.number.increase": "Increase",
+		"tern.ui.pagination.label": "Pagination",
+		"tern.ui.pagination.next": "Next ›",
+		"tern.ui.pagination.nextLabel": "Next page",
+		"tern.ui.pagination.previous": "‹ Previous",
+		"tern.ui.pagination.previousLabel": "Previous page",
+		"tern.ui.passkeys.add": "Add a passkey",
+		"tern.ui.passkeys.added": "Added {when}",
+		"tern.ui.passkeys.description": "Sign in with your fingerprint, face or screen lock instead of a password.",
+		"tern.ui.passkeys.empty": "No passkeys yet.",
+		"tern.ui.passkeys.failed": "The passkey wasn’t added. Try again.",
+		"tern.ui.passkeys.lastUsed": "last used {when}",
+		"tern.ui.passkeys.never": "never used",
+		"tern.ui.passkeys.remove": "Remove",
+		"tern.ui.passkeys.title": "Passkeys",
+		"tern.ui.passkeys.unsupported": "This browser can’t use passkeys.",
+		"tern.ui.password.show": "Show password",
+		"tern.ui.person.available": "Available",
+		"tern.ui.person.away": "Away",
+		"tern.ui.person.busy": "Busy",
+		"tern.ui.person.contact": "Contact",
+		"tern.ui.person.doNotDisturb": "Do not disturb",
+		"tern.ui.person.email": "Email",
+		"tern.ui.person.loading": "Loading profile…",
+		"tern.ui.person.manager": "Reports to",
+		"tern.ui.person.mobile": "Mobile",
+		"tern.ui.person.office": "Office",
+		"tern.ui.person.offline": "Offline",
+		"tern.ui.person.phone": "Phone",
+		"tern.ui.pullToRefresh.button": "Refresh",
+		"tern.ui.pullToRefresh.done": "Updated",
+		"tern.ui.pullToRefresh.failed": "Couldn't refresh",
+		"tern.ui.pullToRefresh.label": "Content",
+		"tern.ui.pullToRefresh.pull": "Pull to refresh",
+		"tern.ui.pullToRefresh.refreshing": "Refreshing…",
+		"tern.ui.pullToRefresh.release": "Release to refresh",
+		"tern.ui.qr.busy": "The camera couldn’t start. Close other apps that use it, or paste the link.",
+		"tern.ui.qr.camera": "Camera",
+		"tern.ui.qr.cancel": "Cancel",
+		"tern.ui.qr.denied": "Camera access is off. Allow it in the settings, or paste the link.",
+		"tern.ui.qr.failed": "Scanning didn’t work. Paste the link instead.",
+		"tern.ui.qr.noCamera": "This device has no camera. Paste the link instead.",
+		"tern.ui.qr.notFound": "No QR code found in that picture.",
+		"tern.ui.qr.paste": "Or paste the link",
+		"tern.ui.qr.pick": "Choose a picture",
+		"tern.ui.qr.prompt": "Point the camera at a QR code.",
+		"tern.ui.qr.scan": "Scan QR code",
+		"tern.ui.qr.stop": "Stop scanning",
+		"tern.ui.qr.tooLong": "This text is too long for a QR code.",
+		"tern.ui.qr.unsupported": "QR codes can’t be scanned here. Paste the link instead.",
+		"tern.ui.qr.use": "Continue",
+		"tern.ui.rating.label": "Rating",
+		"tern.ui.rating.rated": "Rated {n} out of {max}",
+		"tern.ui.rating.stars": "{n, plural, one {# star} other {# stars}}",
+		"tern.ui.relativeTime.now": "just now",
+		"tern.ui.resetPassword.again": "Ask for a new link",
+		"tern.ui.resetPassword.confirm": "Confirm new password",
+		"tern.ui.resetPassword.invalid": "This link is invalid or has expired.",
+		"tern.ui.resetPassword.password": "New password",
+		"tern.ui.resetPassword.submit": "Save password",
+		"tern.ui.resetPassword.title": "Choose a new password",
+		"tern.ui.resizable.label": "Resize",
+		"tern.ui.search.all": "All results for “{query}”",
+		"tern.ui.search.empty": "Nothing matches “{query}”.",
+		"tern.ui.search.failed": "Searching didn’t work. Try again.",
+		"tern.ui.search.label": "Search",
+		"tern.ui.search.placeholder": "Search…",
+		"tern.ui.search.results": "{n, plural, one {# result} other {# results}}",
+		"tern.ui.search.searching": "Searching…",
+		"tern.ui.selectMenu.placeholder": "Choose…",
+		"tern.ui.sidebar.label": "Main",
+		"tern.ui.sidebar.collapse": "Collapse sidebar",
+		"tern.ui.sidebar.expand": "Expand sidebar",
+		"tern.ui.sidebar.open": "Open navigation",
+		"tern.ui.sidebar.signOut": "Sign out",
+		"tern.ui.sidebar.title": "Navigation",
+		"tern.ui.header.label": "Main",
+		"tern.ui.stat.up": "Up",
+		"tern.ui.stat.down": "Down",
+		"tern.ui.stat.unchanged": "No change",
+		"tern.ui.stat.period": "vs the previous period",
+		"tern.ui.stat.trend": "{label}, trend over the last {n} periods",
+		"tern.ui.signIn.cancelled": "You cancelled the sign-in. Try again when you’re ready.",
+		"tern.ui.signIn.continueWith": "Continue with {provider}",
+		"tern.ui.signIn.email": "Email",
+		"tern.ui.signIn.failed": "Signing in didn’t work. Try again, or choose another way.",
+		"tern.ui.signIn.forgot": "Forgot your password?",
+		"tern.ui.signIn.new": "New here?",
+		"tern.ui.signIn.noEmail": "The provider didn’t share your email address, which an account needs. Allow it there, or sign up with email.",
+		"tern.ui.signIn.or": "or",
+		"tern.ui.signIn.passkey": "Sign in with a passkey",
+		"tern.ui.signIn.passkeyFailed": "That passkey didn’t work. Try again, or sign in another way.",
+		"tern.ui.signIn.password": "Password",
+		"tern.ui.signIn.remember": "Keep me signed in",
+		"tern.ui.signIn.signUp": "Create an account",
+		"tern.ui.signIn.submit": "Sign in",
+		"tern.ui.signIn.taken": "That account is already connected to another user.",
+		"tern.ui.signIn.title": "Sign in",
+		"tern.ui.signIn.unverified": "An account with this email address exists. Sign in to it another way, then connect this provider from your account.",
+		"tern.ui.signUp.agree": "I agree to the",
+		"tern.ui.signUp.confirm": "Confirm password",
+		"tern.ui.signUp.email": "Email",
+		"tern.ui.signUp.haveAccount": "Already have an account?",
+		"tern.ui.signUp.minPassword": "At least {n} characters.",
+		"tern.ui.signUp.name": "Name",
+		"tern.ui.signUp.password": "Password",
+		"tern.ui.signUp.signIn": "Sign in",
+		"tern.ui.signUp.submit": "Create account",
+		"tern.ui.signUp.terms": "terms",
+		"tern.ui.signUp.title": "Create an account",
+		"tern.ui.snippet.copy": "Copy command",
+		"tern.ui.snippet.label": "Command",
+		"tern.ui.snippet.variants": "Variants",
+		"tern.ui.sortable.cancelled": "Move of {item} cancelled. Back at position {n} of {count}.",
+		"tern.ui.sortable.dropped": "Dropped {item} at position {n} of {count}.",
+		"tern.ui.sortable.handle": "Move {item}, position {n} of {count}",
+		"tern.ui.sortable.help": "Press Space to pick up the item, arrow keys to move it, Space again to drop it, and Escape to cancel.",
+		"tern.ui.sortable.moveBottom": "Move to bottom",
+		"tern.ui.sortable.moveDown": "Move down",
+		"tern.ui.sortable.moveTop": "Move to top",
+		"tern.ui.sortable.moveUp": "Move up",
+		"tern.ui.sortable.moved": "{item}, position {n} of {count}.",
+		"tern.ui.sortable.picked": "Picked up {item}, position {n} of {count}. Arrow keys move it, Space drops it, Escape cancels.",
+		"tern.ui.spinner.label": "Loading",
+		"tern.ui.stepper.back": "Back",
+		"tern.ui.stepper.compact": "Step {n} of {total}: {title}",
+		"tern.ui.stepper.current": "current",
+		"tern.ui.stepper.done": "done",
+		"tern.ui.stepper.error": "needs attention",
+		"tern.ui.stepper.finish": "Finish",
+		"tern.ui.stepper.label": "Steps",
+		"tern.ui.stepper.next": "Next",
+		"tern.ui.stepper.step": "step {n} of {total}",
+		"tern.ui.stepper.upcoming": "upcoming",
+		"tern.ui.swipeRow.actions": "Actions",
+		"tern.ui.swipeRow.actionsFor": "Actions for {label}",
+		"tern.ui.table.empty": "Nothing to show",
+		"tern.ui.tags.added": "Added {value}",
+		"tern.ui.tags.list": "Values",
+		"tern.ui.tags.remove": "Remove {value}",
+		"tern.ui.tags.removed": "Removed {value}",
+		"tern.ui.team.accept.description": "{inviter} invited you to join {team} as {role}.",
+		"tern.ui.team.accept.invalid": "It has expired, was cancelled, or was already accepted. Ask for a new one.",
+		"tern.ui.team.accept.invalidTitle": "This invitation doesn’t work",
+		"tern.ui.team.accept.signIn": "I already have an account",
+		"tern.ui.team.accept.signOut": "Sign out",
+		"tern.ui.team.accept.signUp": "Create an account",
+		"tern.ui.team.accept.signedOut": "Sign in or create an account with {email} to accept it.",
+		"tern.ui.team.accept.submit": "Join {team}",
+		"tern.ui.team.accept.title": "Join {team}",
+		"tern.ui.team.accept.wrongAccount": "This invitation is for {email}, and you’re signed in as {current}. Sign out, then sign in with {email}.",
+		"tern.ui.team.invite.cancel": "Cancel",
+		"tern.ui.team.invite.cancelFor": "Cancel the invitation for {email}",
+		"tern.ui.team.invite.description": "They get an email with a link that works for a week.",
+		"tern.ui.team.invite.email": "Email address",
+		"tern.ui.team.invite.expires": "expires {when}",
+		"tern.ui.team.invite.pending": "Pending invitations",
+		"tern.ui.team.invite.role": "Role",
+		"tern.ui.team.invite.send": "Send invitation",
+		"tern.ui.team.invite.sent": "Invitation sent to {email}.",
+		"tern.ui.team.invite.title": "Invite people",
+		"tern.ui.team.joined": "Joined {when}",
+		"tern.ui.team.leave": "Leave team",
+		"tern.ui.team.members.description": "Everyone in this team, and what they can do.",
+		"tern.ui.team.members.title": "Members",
+		"tern.ui.team.new.cancel": "Not now",
+		"tern.ui.team.new.description": "A team shares its data. You can invite people next.",
+		"tern.ui.team.new.name": "Team name",
+		"tern.ui.team.new.submit": "Create team",
+		"tern.ui.team.new.title": "Create a team",
+		"tern.ui.team.remove": "Remove",
+		"tern.ui.team.removeName": "Remove {name}",
+		"tern.ui.team.role.admin": "Admin",
+		"tern.ui.team.role.member": "Member",
+		"tern.ui.team.role.owner": "Owner",
+		"tern.ui.team.roleOf": "Role of {name}",
+		"tern.ui.team.save": "Save",
+		"tern.ui.team.settings.delete": "Delete this team",
+		"tern.ui.team.settings.deleteButton": "Delete team",
+		"tern.ui.team.settings.deleteConfirm": "Delete {team}?",
+		"tern.ui.team.settings.deleteHelp": "Its data and members’ access are removed for good.",
+		"tern.ui.team.settings.deleteWarning": "Everything in this team is deleted, and its members lose access. This can’t be undone.",
+		"tern.ui.team.settings.name": "Team name",
+		"tern.ui.team.settings.rename": "Save name",
+		"tern.ui.team.settings.title": "Team",
+		"tern.ui.team.settings.typeName": "Type {team} to confirm",
+		"tern.ui.team.switcher.heading": "Teams",
+		"tern.ui.team.switcher.new": "New team",
+		"tern.ui.team.switcher.none": "No team",
+		"tern.ui.team.you": "You",
+		"tern.ui.terminal.command": "Command",
+		"tern.ui.terminal.label": "Terminal output",
+		"tern.ui.terminal.more": "{n, plural, one {and # more line} other {and # more lines}}",
+		"tern.ui.terminal.running": "Running…",
+		"tern.ui.timePicker.hours": "Hours",
+		"tern.ui.timePicker.label": "Time",
+		"tern.ui.timePicker.minutes": "Minutes",
+		"tern.ui.timePicker.period": "AM or PM",
+		"tern.ui.timePicker.placeholder": "Pick a time",
+		"tern.ui.timeline.current": "in progress",
+		"tern.ui.timeline.done": "done",
+		"tern.ui.timeline.error": "failed",
+		"tern.ui.timeline.pending": "pending",
+		"tern.ui.timeline.skipped": "skipped",
+		"tern.ui.toaster.dismiss": "Dismiss",
+		"tern.ui.toaster.label": "Notifications",
+		"tern.ui.trace.attributes": "Attributes",
+		"tern.ui.trace.duration": "Duration",
+		"tern.ui.trace.empty": "No spans.",
+		"tern.ui.trace.error": "error",
+		"tern.ui.trace.label": "Trace",
+		"tern.ui.trace.noAttributes": "No attributes.",
+		"tern.ui.trace.ok": "OK",
+		"tern.ui.trace.pick": "Choose a span to see its attributes.",
+		"tern.ui.trace.service": "Service",
+		"tern.ui.trace.span": "{name}, {duration}, starts at {start}",
+		"tern.ui.trace.start": "Starts at",
+		"tern.ui.trace.status": "Status",
+		"tern.ui.twoStep.cantScan": "Can’t scan it?",
+		"tern.ui.twoStep.codeDescription": "Open your authenticator app and enter the code it shows for this account.",
+		"tern.ui.twoStep.codeLabel": "Code from the app",
+		"tern.ui.twoStep.codeTitle": "Enter your code",
+		"tern.ui.twoStep.codesHelp": "Each signs in once if you lose your phone. They won’t be shown again.",
+		"tern.ui.twoStep.codesLeft": "{n, plural, one {# recovery code left} other {# recovery codes left}}",
+		"tern.ui.twoStep.codesTitle": "Save your recovery codes",
+		"tern.ui.twoStep.copied": "Copied",
+		"tern.ui.twoStep.copy": "Copy codes",
+		"tern.ui.twoStep.description": "After your password, sign in with a code from an authenticator app on your phone.",
+		"tern.ui.twoStep.newCodes": "New recovery codes",
+		"tern.ui.twoStep.offLabel": "A code from the app, or a recovery code",
+		"tern.ui.twoStep.on": "On",
+		"tern.ui.twoStep.openApp": "Open in an authenticator app on this device",
+		"tern.ui.twoStep.qrAlt": "QR code to add this account to an authenticator app",
+		"tern.ui.twoStep.recoveryDescription": "Enter one of the recovery codes you saved. Each works once.",
+		"tern.ui.twoStep.recoveryLabel": "Recovery code",
+		"tern.ui.twoStep.scan": "Scan this QR code with your authenticator app.",
+		"tern.ui.twoStep.setUp": "Set up two-step sign-in",
+		"tern.ui.twoStep.title": "Two-step sign-in",
+		"tern.ui.twoStep.turnOff": "Turn off",
+		"tern.ui.twoStep.turnOn": "Turn on",
+		"tern.ui.twoStep.useApp": "Use the authenticator app",
+		"tern.ui.twoStep.useRecovery": "Use a recovery code",
+		"tern.ui.twoStep.verify": "Continue",
+		"tern.ui.upload.chosen": "{count, plural, =0 {No files chosen} one {# file chosen} other {# files chosen}}",
+		"tern.ui.upload.list": "Chosen files",
+		"tern.ui.upload.prompt": "Drop a file here or click to choose one",
+		"tern.ui.upload.promptMany": "Drop files here or click to choose them",
+		"tern.ui.upload.remove": "Remove {name}",
+		"tern.ui.upload.removed": "Removed {name}",
+		"tern.ui.upload.tooLarge": "{name} is larger than {size}.",
+		"tern.ui.upload.tooMany": "{count, plural, one {Choose at most # file.} other {Choose at most # files.}}",
+		"tern.ui.upload.wrongType": "{name} isn’t a type this takes.",
+		"tern.ui.usageMeter.breakdown": "{label} breakdown",
+		"tern.ui.usageMeter.full": "Limit reached",
+		"tern.ui.usageMeter.near": "Near limit",
+		"tern.ui.usageMeter.of": "{value} of {max}",
+		"tern.ui.usageMeter.over": "Over limit",
+		"tern.validate.after": "{field} must be on or after {date}.",
+		"tern.validate.before": "{field} must be on or before {date}.",
+		"tern.validate.checked": "{field} must be checked.",
+		"tern.validate.date": "{field} must be a date.",
+		"tern.validate.datetime": "{field} must be a date and time.",
+		"tern.validate.email": "{field} must be an email address.",
+		"tern.validate.exactly": "{field} must be exactly {count}.",
+		"tern.validate.int": "{field} must be a whole number.",
+		"tern.validate.items": "Choose exactly {count} for {fieldLower}.",
+		"tern.validate.length": "{field} must be exactly {count} {n, plural, one {character} other {characters}}.",
+		"tern.validate.max": "{field} must be at most {count}.",
+		"tern.validate.maxItems": "Choose at most {count} for {fieldLower}.",
+		"tern.validate.maxLength": "{field} must be at most {count} {n, plural, one {character} other {characters}}.",
+		"tern.validate.min": "{field} must be at least {count}.",
+		"tern.validate.minItems": "Choose at least {count} for {fieldLower}.",
+		"tern.validate.minLength": "{field} must be at least {count} {n, plural, one {character} other {characters}}.",
+		"tern.validate.number": "{field} must be a number.",
+		"tern.validate.oneof": "{field} must be one of {options}.",
+		"tern.validate.or": "or",
+		"tern.validate.pattern": "{field} isn't in the expected format.",
+		"tern.validate.required": "{field} is required.",
+		"tern.validate.same": "{field} must match {otherLower}.",
+		"tern.validate.url": "{field} must be a web address starting with http:// or https://.",
+		"tern.ui.chat.delivered": "Delivered",
+		"tern.ui.chat.read": "Read",
+		"tern.ui.composer.attachMenu": "Attach",
+		"tern.ui.composer.attachFile": "Photo or file…"
+	};
+}));
+// ../../packages/tern/dist/runtime/format.js
+/** Formats one message in the given locale. */
+function format(locale, message, params = {}) {
+	let nodes = cache.get(message);
+	if (nodes === void 0) {
+		try {
+			nodes = parse$1(message);
+		} catch {
+			nodes = null;
+		}
+		cache.set(message, nodes);
+	}
+	if (!nodes) return message;
+	return render(nodes, locale, params, void 0);
+}
+function render(nodes, locale, params, hash) {
+	let out = "";
+	for (const n of nodes) switch (n.type) {
+		case "text":
+			out += n.text;
+			break;
+		case "hash":
+			out += hash === void 0 ? "#" : formatNumber(hash);
+			break;
+		case "arg":
+			out += n.name in params ? String(params[n.name]) : `{${n.name}}`;
+			break;
+		case "plural": {
+			const num = Number(params[n.name] ?? 0) || 0;
+			const body = n.options[`=${formatNumber(num)}`] ?? n.options[pluralCategory(locale, num)] ?? n.options.other;
+			out += render(body, locale, params, num);
+			break;
+		}
+		case "select": {
+			const body = n.options[String(params[n.name])] ?? n.options.other;
+			out += render(body, locale, params, hash);
+		}
+	}
+	return out;
+}
+function formatNumber(n) {
+	return String(n);
+}
+function parse$1(message) {
+	const p = {
+		s: [...message],
+		i: 0
+	};
+	const nodes = parseNodes(p, false, false);
+	if (p.i < p.s.length) throw new Error(`unexpected '}' at ${p.i}`);
+	return nodes;
+}
+function parseNodes(p, inBranch, plural) {
+	const out = [];
+	let text = "";
+	const flush = () => {
+		if (text) out.push({
+			type: "text",
+			text
+		});
+		text = "";
+	};
+	while (p.i < p.s.length) {
+		const c = p.s[p.i];
+		if (c === "'") {
+			const next = p.s[p.i + 1];
+			if (next === "'") {
+				text += "'";
+				p.i += 2;
+				continue;
+			}
+			if (next !== void 0 && "{}#".includes(next)) {
+				let end = p.i + 1;
+				while (end < p.s.length && p.s[end] !== "'") end++;
+				text += p.s.slice(p.i + 1, end).join("");
+				p.i = end + 1;
+				continue;
+			}
+			text += c;
+			p.i++;
+		} else if (c === "{") {
+			flush();
+			out.push(parseArgument(p));
+		} else if (c === "}") {
+			if (!inBranch) throw new Error(`unexpected '}' at ${p.i}`);
+			flush();
+			return out;
+		} else if (c === "#" && plural) {
+			flush();
+			out.push({ type: "hash" });
+			p.i++;
+		} else {
+			text += c;
+			p.i++;
+		}
+	}
+	if (inBranch) throw new Error("unclosed '{'");
+	flush();
+	return out;
+}
+function until(p, stops) {
+	const start = p.i;
+	while (p.i < p.s.length && !stops.includes(p.s[p.i])) p.i++;
+	return p.s.slice(start, p.i).join("");
+}
+function parseArgument(p) {
+	p.i++;
+	const name = until(p, ",}").trim();
+	if (!name) throw new Error(`empty argument at ${p.i}`);
+	if (p.i >= p.s.length) throw new Error("unclosed '{'");
+	if (p.s[p.i] === "}") {
+		p.i++;
+		return {
+			type: "arg",
+			name
+		};
+	}
+	p.i++;
+	const kind = until(p, ",}").trim();
+	if (kind !== "plural" && kind !== "select") throw new Error(`unknown argument type "${kind}"`);
+	if (p.s[p.i] !== ",") throw new Error(`${kind} argument "${name}" needs options`);
+	p.i++;
+	const options = {};
+	for (;;) {
+		while (p.i < p.s.length && " \n	".includes(p.s[p.i])) p.i++;
+		if (p.i >= p.s.length) throw new Error("unclosed '{'");
+		if (p.s[p.i] === "}") {
+			p.i++;
+			break;
+		}
+		const key = until(p, "{").trim();
+		if (!key || p.i >= p.s.length) throw new Error(`expected an option in "${name}"`);
+		p.i++;
+		options[key] = parseNodes(p, true, kind === "plural");
+		p.i++;
+	}
+	if (!options.other) throw new Error(`${kind} argument "${name}" needs an 'other' option`);
+	return {
+		type: kind,
+		name,
+		options
+	};
+}
+/** The CLDR cardinal plural category of n in locale (see the Go version). */
+function pluralCategory(locale, n) {
+	const lang = locale.toLowerCase().split(/[-_]/)[0];
+	const i = Math.abs(Math.trunc(n));
+	const isInt = n === Math.trunc(n);
+	const mod10 = i % 10;
+	const mod100 = i % 100;
+	switch (lang) {
+		case "ja":
+		case "zh":
+		case "ko":
+		case "vi":
+		case "th":
+		case "id":
+		case "ms":
+		case "lo":
+		case "my":
+		case "km": return "other";
+		case "fr":
+		case "pt":
+		case "hy":
+		case "ff":
+		case "kab":
+			if (i === 0 || i === 1) return "one";
+			break;
+		case "ru":
+		case "uk":
+		case "be":
+		case "sr":
+		case "hr":
+		case "bs":
+			if (!isInt) return "other";
+			if (mod10 === 1 && mod100 !== 11) return "one";
+			if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "few";
+			if (lang === "ru" || lang === "uk" || lang === "be") return "many";
+			break;
+		case "pl":
+			if (!isInt) return "other";
+			if (i === 1) return "one";
+			if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "few";
+			return "many";
+		case "cs":
+		case "sk":
+			if (!isInt) return "many";
+			if (i === 1) return "one";
+			if (i >= 2 && i <= 4) return "few";
+			break;
+		case "ro":
+			if (i === 1 && isInt) return "one";
+			if (!isInt || i === 0 || mod100 >= 2 && mod100 <= 19) return "few";
+			break;
+		case "lt":
+			if (mod10 === 1 && (mod100 < 11 || mod100 > 19)) return "one";
+			if (mod10 >= 2 && (mod100 < 11 || mod100 > 19)) return "few";
+			break;
+		case "lv":
+			if (mod10 === 0 || mod100 >= 11 && mod100 <= 19) return "zero";
+			if (mod10 === 1 && mod100 !== 11) return "one";
+			break;
+		case "ar":
+			if (n === 0) return "zero";
+			if (n === 1) return "one";
+			if (n === 2) return "two";
+			if (mod100 >= 3 && mod100 <= 10) return "few";
+			if (mod100 >= 11 && mod100 <= 99) return "many";
+			break;
+		case "he":
+		case "iw":
+			if (i === 1 && isInt) return "one";
+			if (i === 2 && isInt) return "two";
+			break;
+		case "ga":
+			if (n === 1) return "one";
+			if (n === 2) return "two";
+			if (n >= 3 && n <= 6) return "few";
+			if (n >= 7 && n <= 10) return "many";
+			break;
+		case "cy":
+			if (n === 0) return "zero";
+			if (n === 1) return "one";
+			if (n === 2) return "two";
+			if (n === 3) return "few";
+			if (n === 6) return "many";
+			break;
+		default: if (n === 1 && isInt) return "one";
+	}
+	return "other";
+}
+var cache;
+var init_format = __esmMin((() => {
+	cache = /* @__PURE__ */ new Map();
+}));
 // ../../packages/tern/dist/runtime/i18n.svelte.js
 function flatten(tree, prefix = "", out = {}) {
 	for (const [k, v] of Object.entries(tree)) {
@@ -8989,14 +11693,23 @@ function flatten(tree, prefix = "", out = {}) {
 }
 function configureI18n(c) {
 	config = c;
-	if (c?.messages) for (const [l, m] of Object.entries(c.messages)) loaded.set(l, flatten(m));
+	loaded.clear();
+	if (c?.messages) for (const [l, m] of Object.entries(c.messages)) loaded.set(l, {
+		...c.builtinMessages?.[l],
+		...flatten(m)
+	});
 }
 async function messagesFor(locale) {
 	const hit = loaded.get(locale);
 	if (hit) return hit;
 	const loader = config?.load?.[locale];
 	if (!loader) return {};
-	const flat = flatten((await loader()).default);
+	const builtin = config?.builtin?.[locale];
+	const [own, tern] = await Promise.all([loader(), builtin?.()]);
+	const flat = {
+		...tern?.default,
+		...flatten(own.default)
+	};
 	loaded.set(locale, flat);
 	return flat;
 }
@@ -9017,6 +11730,11 @@ async function useLocale(locale) {
 function deviceLocale(languages) {
 	if (!config) return void 0;
 	if (state.locale) return state.locale;
+	return pickLocale(languages);
+}
+/** The first of languages the app has (by tag, then by language), else the default. */
+function pickLocale(languages) {
+	if (!config) return void 0;
 	const have = config.locales?.length ? config.locales : [config.defaultLocale];
 	for (const l of languages) {
 		const exact = have.find((h) => h.toLowerCase() === l.toLowerCase());
@@ -9027,9 +11745,28 @@ function deviceLocale(languages) {
 	}
 	return config.defaultLocale;
 }
-var I18nState, state, config, loaded;
+/**
+* Translates one of Tern's own texts, such as Tern UI's labels and the
+* validation messages, into the current locale, as the server's TB does:
+* the app's message for key in src/locales, else Tern's own text in the
+* locale's language (English is always there, German loads with the
+* locale), else the app's message in the default locale, else Tern's text
+* in that, else Tern's English. Their keys start with "tern.".
+*/
+function tb(key, params) {
+	const english = (state.locale || "en").toLowerCase().split(/[-_]/)[0] === "en";
+	const message = state.messages[key] ?? (english ? builtin$1[key] : void 0) ?? state.fallback[key] ?? builtin$1[key] ?? key;
+	return format(state.locale || config?.defaultLocale || "en", message, params);
+}
+/** @internal */
+function setNativeLocale(fn) {
+	nativeLocale = fn;
+}
+var I18nState, state, config, loaded, i18n, nativeLocale;
 var init_i18n_svelte = __esmMin((() => {
 	init_each();
+	init_builtin();
+	init_format();
 	I18nState = class {
 		#locale = /* @__PURE__ */ state$1("");
 		get locale() {
@@ -9050,6 +11787,987 @@ var init_i18n_svelte = __esmMin((() => {
 	state = new I18nState();
 	config = null;
 	loaded = /* @__PURE__ */ new Map();
+	i18n = {
+		/** The current locale, such as "de", or "" if the app has no src/locales. */
+		get locale() {
+			return state.locale;
+		},
+		/** Every locale in src/locales. */
+		get locales() {
+			return config?.locales ?? Object.keys(config?.messages ?? {});
+		},
+		/** The locale used for missing messages. */
+		get defaultLocale() {
+			return config?.defaultLocale ?? "";
+		}
+	};
+}));
+// ../../packages/tern/dist/native/texts.js
+var nativeTexts;
+var init_texts = __esmMin((() => {
+	nativeTexts = {
+		"de": {
+			"tern.native.file.button": "Datei auswählen",
+			"tern.native.file.count": "{count} Dateien",
+			"tern.native.file.library": "Fotomediathek",
+			"tern.native.file.camera": "Foto aufnehmen",
+			"tern.native.file.cameraVideo": "Foto oder Video aufnehmen",
+			"tern.native.file.files": "Datei auswählen",
+			"tern.native.file.cancel": "Abbrechen"
+		},
+		"en": {
+			"tern.native.file.button": "Choose File",
+			"tern.native.file.count": "{count} files",
+			"tern.native.file.library": "Photo Library",
+			"tern.native.file.camera": "Take Photo",
+			"tern.native.file.cameraVideo": "Take Photo or Video",
+			"tern.native.file.files": "Choose File",
+			"tern.native.file.cancel": "Cancel"
+		}
+	};
+}));
+// ../../packages/tern/dist/native/requests.js
+/** The id the next request gets (ask's, watch's, request's). Experimental. */
+function nextRequestId() {
+	return nextRequest$1;
+}
+/** Asks the host for something (a device patch) and returns its answer. Experimental. */
+function ask(api, args = {}) {
+	return new Promise((answer) => {
+		const id = nextRequest$1++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		record([
+			21,
+			id,
+			api,
+			JSON.stringify(args)
+		]);
+	});
+}
+/**
+* Asks Go for something answered like a device request (a native module's
+* call): send makes the call with the request's id. Experimental.
+*/
+function request(send) {
+	return new Promise((answer) => {
+		const id = nextRequest$1++;
+		requests.set(id, {
+			answer,
+			keep: false
+		});
+		try {
+			send(id);
+		} catch (e) {
+			requests.delete(id);
+			answer({
+				error: "Error",
+				message: e instanceof Error ? e.message : String(e)
+			});
+		}
+	});
+}
+/** The error a device answer describes, as a DOMException. Experimental. */
+function answerError(a) {
+	const name = a.error ?? "UnknownError";
+	const message = a.message ?? a.error ?? "failed";
+	const D = globalThis.DOMException;
+	if (D) return new D(message, name);
+	const e = new Error(message);
+	e.name = name;
+	return e;
+}
+/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
+function watch(api, args, answer) {
+	const id = nextRequest$1++;
+	requests.set(id, {
+		answer,
+		keep: true
+	});
+	record([
+		21,
+		id,
+		api,
+		JSON.stringify(args)
+	]);
+	return id;
+}
+/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
+function stop(id, api) {
+	if (!requests.delete(id) || !api) return;
+	record([
+		21,
+		id,
+		api,
+		""
+	]);
+}
+/** Delivers the host's answer to request id (JSON). Experimental. */
+function settleDevice(id, body) {
+	const r = requests.get(id);
+	if (!r) return;
+	if (!r.keep) requests.delete(id);
+	let a;
+	try {
+		a = JSON.parse(body);
+	} catch {
+		a = {
+			error: "UnknownError",
+			message: `bad answer: ${body}`
+		};
+	}
+	r.answer(a);
+}
+var requests, nextRequest$1;
+var init_requests = __esmMin((() => {
+	init_renderer();
+	requests = /* @__PURE__ */ new Map();
+	nextRequest$1 = 1;
+}));
+// ../../packages/tern/dist/native/webapis.js
+function domError$3(name, message) {
+	return new g$5.DOMException(message, name);
+}
+function failure$1(a) {
+	return domError$3(a.error ?? "UnknownError", a.message ?? a.error ?? "failed");
+}
+function fireWindow(type, extra = {}) {
+	const e = {
+		type,
+		target: g$5,
+		currentTarget: g$5,
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		...extra
+	};
+	const on = g$5["on" + type];
+	if (typeof on === "function") on(e);
+	for (const f of [...windowListeners.get(type) ?? []]) f(e);
+}
+/** The page scrolled (the host told Go): window's scroll listeners hear it. Experimental. */
+function windowScrolled() {
+	fireWindow("scroll");
+	for (const l of [...documentListeners.get("scroll") ?? []]) l.fn({
+		type: "scroll",
+		target: documentNode(),
+		currentTarget: documentNode(),
+		defaultPrevented: false,
+		preventDefault() {},
+		stopPropagation() {},
+		waitUntil() {}
+	});
+}
+function phone() {
+	if (env) return env;
+	try {
+		env = JSON.parse(String(host("env")));
+		Object.freeze(env.languages);
+		return env;
+	} catch {
+		return {
+			languages: ["en-US"],
+			online: true
+		};
+	}
+}
+/** The phone's network changed (the host told Go). Experimental. */
+function setOnline(online) {
+	phone().online = online;
+	fireWindow(online ? "online" : "offline");
+}
+/** Media queries may match otherwise (dark mode changed). Experimental. */
+function mediaChanged() {
+	for (const q of watched) {
+		const now = q.matches;
+		if (now === q._last) continue;
+		q._last = now;
+		const e = {
+			matches: now,
+			media: q.media
+		};
+		q.onchange?.(e);
+		for (const f of [...q._listeners]) f(e);
+	}
+}
+function storage(area) {
+	const s = new Storage(area);
+	if (typeof Proxy !== "function") return s;
+	return new Proxy(s, {
+		get(t, k, r) {
+			if (typeof k === "symbol" || k in t) return Reflect.get(t, k, r);
+			return t.getItem(k) ?? void 0;
+		},
+		set(t, k, v) {
+			if (typeof k === "symbol" || k in t) return Reflect.set(t, k, v);
+			t.setItem(k, v);
+			return true;
+		},
+		deleteProperty(t, k) {
+			if (typeof k !== "symbol") t.removeItem(k);
+			return true;
+		},
+		has(t, k) {
+			return typeof k === "symbol" || k in t || t.getItem(k) !== null;
+		},
+		ownKeys(t) {
+			return JSON.parse(String(host("storage", t._area, "keys")));
+		},
+		getOwnPropertyDescriptor(t, k) {
+			if (typeof k === "symbol") return void 0;
+			const v = t.getItem(k);
+			return v === null ? void 0 : {
+				value: v,
+				writable: true,
+				enumerable: true,
+				configurable: true
+			};
+		}
+	});
+}
+function position(v) {
+	const p = v;
+	const c = p.coords;
+	const pos = {
+		coords: {
+			latitude: c.latitude,
+			longitude: c.longitude,
+			accuracy: c.accuracy,
+			altitude: c.altitude ?? null,
+			altitudeAccuracy: c.altitudeAccuracy ?? null,
+			heading: c.heading ?? null,
+			speed: c.speed ?? null,
+			toJSON() {
+				const { toJSON: _, ...rest } = this;
+				return rest;
+			}
+		},
+		timestamp: p.timestamp,
+		toJSON() {
+			return {
+				coords: pos.coords.toJSON(),
+				timestamp: pos.timestamp
+			};
+		}
+	};
+	lastPosition = pos;
+	return pos;
+}
+function positionError(a) {
+	const code = a.code === 1 || a.code === 3 ? a.code : 2;
+	return new GeolocationPositionError(code, a.message ?? (code === 1 ? "User denied Geolocation" : "Position unavailable"));
+}
+function shareableFiles(files) {
+	if (files === void 0) return true;
+	if (!Array.isArray(files) && !(files && typeof files.length === "number")) return false;
+	const list = Array.from(files);
+	if (list.length > maxShareFiles) return false;
+	let total = 0;
+	for (const f of list) {
+		if (!(f instanceof File) || !f.name) return false;
+		total += f.size;
+	}
+	return total <= maxShareBytes;
+}
+function shareable(d) {
+	if (!d || typeof d !== "object") return false;
+	if (!shareableFiles(d.files)) return false;
+	if (d.url !== void 0) try {
+		resolve$1(String(d.url));
+	} catch {
+		return false;
+	}
+	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0 || (d.files?.length ?? 0) > 0;
+}
+/** A shared file on disk: Go copies or writes it under its own name. */
+function shareFile(f) {
+	const src = !f._data && f._path ? f._path : "";
+	return {
+		path: String(host("file", "share", f.name, src, src ? "" : toBase64(f._bytes()))),
+		name: f.name,
+		type: f.type || "application/octet-stream"
+	};
+}
+async function share(d) {
+	if (!shareable(d)) {
+		if (d?.files !== void 0 && !shareableFiles(d.files)) throw domError$3("NotAllowedError", "These files can't be shared");
+		throw new TypeError("navigator.share: give a title, text, url or files");
+	}
+	if (sharing) throw domError$3("InvalidStateError", "A share is already in progress");
+	sharing = true;
+	try {
+		const files = Array.from(d.files ?? []).map(shareFile);
+		const a = await ask("share", {
+			title: d.title === void 0 ? "" : String(d.title),
+			text: d.text === void 0 ? "" : String(d.text),
+			url: d.url === void 0 ? "" : resolve$1(String(d.url)),
+			files
+		});
+		if (a.error) throw failure$1(a);
+	} finally {
+		sharing = false;
+	}
+}
+/** source under another name, without reading a picked file into memory. */
+function onDisk(source, name, type) {
+	if (!source._data && source._path) return pickedFile({
+		path: source._path,
+		name,
+		type,
+		size: source.size
+	});
+	return new File([source], name, { type });
+}
+/** A URL's last path segment, decoded: a file's name. */
+function urlName(u) {
+	try {
+		const seg = new URL(u).pathname.split("/").filter(Boolean).pop() ?? "";
+		return decodeURIComponent(seg);
+	} catch {
+		return "";
+	}
+}
+/**
+* Shows a file in the system's preview, from which the user can share or
+* save it (see @ternkit/tern/device's openFile). source is a Blob or File,
+* or a URL, which is fetched as fetch does (with the app's cookies).
+*/
+async function openFile(source, options = {}) {
+	if (opening$1) throw domError$3("InvalidStateError", "A file is already open");
+	opening$1 = true;
+	try {
+		const { file, type } = await fileOf(source, options, "openFile");
+		const f = shareFile(file);
+		const a = await ask("file.open", {
+			path: f.path,
+			name: f.name,
+			type: type || f.type
+		});
+		if (a.error) throw failure$1(a);
+	} finally {
+		opening$1 = false;
+	}
+}
+/**
+* A file's name with an extension for its type: name as given when it
+* has one, else with the type's ("photo" and image/jpeg: "photo.jpg"); a
+* file without a name is named for its kind ("image.jpg"). Experimental.
+*/
+function fileName(name, type) {
+	const t = type.split(";")[0].trim().toLowerCase();
+	const ext = EXTENSIONS[t] ?? "";
+	const kind = t.startsWith("image/") ? "image" : t.startsWith("video/") ? "video" : t.startsWith("audio/") ? "audio" : "file";
+	const base = name.trim() || kind;
+	if (/\.[A-Za-z0-9]{1,8}$/.test(base) || !ext) return base;
+	return `${base}.${ext}`;
+}
+/** source as a File, from a Blob or a URL, and its type. */
+async function fileOf(source, options, fn) {
+	let file;
+	let name = options.name ? String(options.name) : "";
+	let type = options.type ? String(options.type) : "";
+	if (source instanceof Blob) {
+		name ||= source instanceof File ? source.name : "";
+		type ||= source.type;
+		name = fileName(name, type);
+		file = source instanceof File && name === source.name ? source : onDisk(source, name, type);
+	} else if (source !== null && typeof source === "object" && "size" in source && typeof source.arrayBuffer === "function") {
+		const b = source;
+		name ||= typeof b.name === "string" ? b.name : "";
+		type ||= b.type ?? "";
+		name = fileName(name, type);
+		file = new File([new Uint8Array(await b.arrayBuffer())], name, { type });
+	} else {
+		const raw = String(source);
+		const local = /^(data|blob):/i.test(raw);
+		const href = local ? raw : resolve$1(raw);
+		if (!local) name ||= urlName(href);
+		if (href.startsWith("file:")) {
+			const path = decodeURI(href.slice(7));
+			name = fileName(name, type);
+			file = pickedFile({
+				path,
+				name,
+				type,
+				size: 0
+			});
+		} else {
+			let r;
+			try {
+				r = await fetch$1(href);
+			} catch (err) {
+				throw domError$3("NetworkError", `${fn}: ${err instanceof Error ? err.message : String(err)}`);
+			}
+			if (!r.ok) throw domError$3("NetworkError", `${fn}: ${local ? href.slice(0, 5) : href}: ${r.status}`);
+			const b = await r.blob();
+			type ||= (b.type || r.headers.get("content-type") || "").split(";")[0].trim();
+			name = fileName(name, type);
+			file = new File([b], name, { type });
+		}
+	}
+	return {
+		file,
+		type
+	};
+}
+function unb64url(s) {
+	const t = String(s ?? "").replace(/-/g, "+").replace(/_/g, "/");
+	const u = fromBase64(t + "=".repeat((4 - t.length % 4) % 4));
+	return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
+}
+function bytesOf(v) {
+	if (v instanceof ArrayBuffer) return new Uint8Array(v);
+	if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+	throw new TypeError("expected an ArrayBuffer or a view of one");
+}
+/** The relying party when the options name none: the server's host, as a browser uses the page's. */
+function serverHost() {
+	try {
+		return new URL(resolve$1("/")).hostname;
+	} catch {
+		return "";
+	}
+}
+/** PublicKeyCredentialCreationOptions as JSON (WebAuthn's PublicKeyCredentialCreationOptionsJSON). */
+function creationJSON(o) {
+	const rp = { ...o.rp };
+	if (!rp.id) rp.id = serverHost();
+	const user = o.user;
+	const out = {
+		rp,
+		user: {
+			id: b64url$1(bytesOf(user.id)),
+			name: String(user.name ?? ""),
+			displayName: String(user.displayName ?? "")
+		},
+		challenge: b64url$1(bytesOf(o.challenge)),
+		pubKeyCredParams: o.pubKeyCredParams ?? [],
+		excludeCredentials: descriptors(o.excludeCredentials),
+		authenticatorSelection: o.authenticatorSelection ?? {},
+		attestation: o.attestation ?? "none"
+	};
+	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
+	return out;
+}
+/** PublicKeyCredentialRequestOptions as JSON (WebAuthn's PublicKeyCredentialRequestOptionsJSON). */
+function requestJSON(o) {
+	const out = {
+		challenge: b64url$1(bytesOf(o.challenge)),
+		rpId: o.rpId ? String(o.rpId) : serverHost(),
+		allowCredentials: descriptors(o.allowCredentials),
+		userVerification: o.userVerification ?? "preferred"
+	};
+	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
+	return out;
+}
+async function passkey(api, options) {
+	if (!options?.publicKey) throw domError$3("NotSupportedError", "Only publicKey credentials are supported");
+	if (options.signal?.aborted) throw domError$3("AbortError", "The operation was aborted");
+	if (options.mediation === "conditional") throw domError$3("NotSupportedError", "Conditional mediation is not supported");
+	if (!phone().passkeys) throw domError$3("NotSupportedError", "Passkeys need iOS 16 or Android 14");
+	if (asking) throw domError$3("InvalidStateError", "A passkey request is already in progress");
+	const json = api === "passkey.create" ? creationJSON(options.publicKey) : requestJSON(options.publicKey);
+	asking = true;
+	try {
+		const a = await ask(api, json);
+		if (a.error) throw failure$1(a);
+		return new PublicKeyCredential(a.value);
+	} finally {
+		asking = false;
+	}
+}
+/**
+* One of Tern Native's own texts (a tern.native.* key), for a menu the host
+* shows: in the app's locale when it has src/locales (its own message for
+* the key wins), else in the first of the phone's languages Tern ships.
+* @internal
+*/
+function nativeText(key, params) {
+	if (i18n.locale) return tb(key, params);
+	for (const l of phone().languages) {
+		const lang = l.split(/[-_]/)[0].toLowerCase();
+		const t = nativeTexts[lang]?.[key];
+		if (t !== void 0) return format(lang, t, params);
+	}
+	return format("en", nativeTexts.en?.[key] ?? key, params);
+}
+function fileTexts() {
+	const t = nativeText("tern.native.file.button");
+	if (t === fileChoose) return;
+	fileChoose = t;
+	record([
+		7,
+		documentNode().id,
+		"tern-file-choose",
+		t
+	]);
+}
+/**
+* The nodes a file menu is shown from, nearest first: the input, then the
+* element tapped and its parents up to the label or input, so the host
+* anchors the menu at the first of them that has a view (an input with
+* opacity: 0 over a button, a label around a hidden input).
+*/
+function anchors(input, from) {
+	const ids = [input.id];
+	for (let n = from ?? null; n && n !== input; n = n.parent) {
+		if (n.kind === "element") ids.push(n.id);
+		if (n.tag === "label") break;
+	}
+	return ids;
+}
+async function pick(input, from) {
+	const capture = input.getAttribute("capture");
+	const labels = {};
+	for (const k of [
+		"library",
+		"camera",
+		"cameraVideo",
+		"files",
+		"cancel"
+	]) labels[k] = nativeText(`tern.native.file.${k}`);
+	const a = await ask("file.pick", {
+		accept: input.getAttribute("accept") ?? "",
+		multiple: input.hasAttribute("multiple"),
+		capture: capture === null ? null : capture || "environment",
+		labels,
+		anchor: anchors(input, from)
+	});
+	if (a.error) {
+		console.error(`file picker: ${a.message ?? a.error}`);
+		return;
+	}
+	const picked = a.value ?? [];
+	if (picked.length === 0) {
+		dispatch(input.id, "cancel");
+		return;
+	}
+	input.files = fileList(picked.map(pickedFile));
+	input.setAttribute("value", "C:\\fakepath\\" + picked[0].name);
+	record([
+		7,
+		input.id,
+		"tern-files",
+		picked.length > 1 ? nativeText("tern.native.file.count", { count: picked.length }) : ""
+	]);
+	dispatch(input.id, "input");
+	dispatch(input.id, "change");
+}
+var g$5, DOMExceptionShim, windowListeners, page, env, nav, getter, watched, MediaQueryList, Storage, local, session, GeolocationPositionError, lastPosition, watches$1, geolocation, ClipboardItem, clipboard, sharing, maxShareFiles, maxShareBytes, opening$1, EXTENSIONS, b64url$1, descriptors, PublicKeyCredential, asking, credentials, fileChoose, U;
+var init_webapis = __esmMin((() => {
+	init_blob();
+	init_timers();
+	init_renderer();
+	init_web();
+	init_intl();
+	init_i18n_svelte();
+	init_texts();
+	init_format();
+	init_requests();
+	g$5 = globalThis;
+	DOMExceptionShim = class extends Error {
+		constructor(message = "", name = "Error") {
+			super(message);
+			this.name = name;
+		}
+	};
+	g$5.DOMException ??= DOMExceptionShim;
+	windowListeners = /* @__PURE__ */ new Map();
+	g$5.window ??= g$5;
+	g$5.self ??= g$5;
+	g$5.reportError ??= (e) => {
+		const report = g$5.__tern_report_error;
+		if (typeof report !== "function") {
+			console.error(e);
+			return;
+		}
+		let parts;
+		try {
+			parts = e instanceof Error ? [
+				String(e.name),
+				String(e.message),
+				String(e.stack ?? "")
+			] : [
+				"",
+				String(e),
+				""
+			];
+		} catch {
+			parts = [
+				"",
+				"a value that has no string",
+				""
+			];
+		}
+		report(...parts);
+	};
+	g$5.addEventListener = (type, fn) => {
+		if (!fn) return;
+		const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
+		const list = windowListeners.get(type) ?? [];
+		list.push(f);
+		windowListeners.set(type, list);
+		if (type === "scroll" && list.length === 1) record([
+			9,
+			documentNode().id,
+			"scroll"
+		]);
+	};
+	g$5.removeEventListener = (type, fn) => {
+		const list = windowListeners.get(type);
+		if (list) windowListeners.set(type, list.filter((f) => f !== fn));
+	};
+	setWindowPhase((e) => {
+		const ev = e;
+		ev.currentTarget = g$5;
+		const on = g$5["on" + e.type];
+		if (typeof on === "function") on(ev);
+		for (const f of [...windowListeners.get(e.type) ?? []]) f(ev);
+	});
+	g$5.dispatchEvent = (e) => {
+		fireWindow(e.type, e);
+		return true;
+	};
+	page = () => measure(null);
+	g$5.scrollTo = (x, y) => documentNode().scrollTo(x, y);
+	g$5.scroll = g$5.scrollTo;
+	g$5.scrollBy = (x, y) => documentNode().scrollBy(x, y);
+	for (const [name, get] of [
+		["scrollX", () => page()?.sl ?? 0],
+		["scrollY", () => page()?.st ?? 0],
+		["pageXOffset", () => page()?.sl ?? 0],
+		["pageYOffset", () => page()?.st ?? 0],
+		["innerWidth", () => page()?.cw ?? 0],
+		["innerHeight", () => page()?.ch ?? 0]
+	]) Object.defineProperty(g$5, name, {
+		get,
+		configurable: true
+	});
+	env = null;
+	g$5.navigator ??= { userAgent: "TernNative" };
+	nav = g$5.navigator;
+	getter = (name, get) => Object.defineProperty(nav, name, {
+		get,
+		configurable: true,
+		enumerable: true
+	});
+	getter("language", () => phone().languages[0] ?? "en-US");
+	getter("languages", () => phone().languages);
+	getter("onLine", () => phone().online);
+	getter("platform", () => phone().platform ?? "");
+	setIntlDefaults({
+		locale: () => phone().locale || phone().languages[0] || "en-US",
+		timeZone: () => phone().timeZone || void 0
+	});
+	setNativeLocale(async (locale) => {
+		const next = JSON.parse(String(host("language", locale)));
+		Object.freeze(next.languages);
+		env = next;
+		const a = await ask("locale.set", { locale: locale ? next.languages[0] : "" });
+		if (a.error && a.error !== "NotSupportedError") console.error(`setLocale: ${a.message ?? a.error}`);
+		fileTexts();
+		return next.languages;
+	});
+	watched = /* @__PURE__ */ new Set();
+	MediaQueryList = class {
+		media;
+		onchange = null;
+		/** @internal */
+		_last;
+		/** @internal */
+		_listeners = [];
+		constructor(media) {
+			this.media = media;
+			this._last = this.matches;
+		}
+		get matches() {
+			try {
+				return host("media", this.media) === true;
+			} catch {
+				return false;
+			}
+		}
+		addEventListener(_type, fn) {
+			this._listeners.push(fn);
+			watched.add(this);
+		}
+		removeEventListener(_type, fn) {
+			this._listeners = this._listeners.filter((f) => f !== fn);
+		}
+		addListener(fn) {
+			this.addEventListener("change", fn);
+		}
+		removeListener(fn) {
+			this.removeEventListener("change", fn);
+		}
+	};
+	g$5.matchMedia = (q) => {
+		const l = new MediaQueryList(String(q));
+		watched.add(l);
+		return l;
+	};
+	Storage = class {
+		/** @internal */
+		_area;
+		constructor(area) {
+			this._area = area;
+		}
+		get length() {
+			return Number(host("storage", this._area, "length"));
+		}
+		key(i) {
+			return host("storage", this._area, "key", Math.floor(Number(i) || 0)) ?? null;
+		}
+		getItem(k) {
+			return host("storage", this._area, "get", String(k)) ?? null;
+		}
+		setItem(k, v) {
+			if (host("storage", this._area, "set", String(k), String(v)) === false) throw domError$3("QuotaExceededError", `Setting the value of '${k}' exceeded the quota.`);
+		}
+		removeItem(k) {
+			host("storage", this._area, "remove", String(k));
+		}
+		clear() {
+			host("storage", this._area, "clear");
+		}
+	};
+	Object.defineProperty(g$5, "localStorage", {
+		get: () => local ??= storage("local"),
+		configurable: true
+	});
+	Object.defineProperty(g$5, "sessionStorage", {
+		get: () => session ??= storage("session"),
+		configurable: true
+	});
+	g$5.Storage ??= Storage;
+	GeolocationPositionError = class {
+		code;
+		message;
+		static PERMISSION_DENIED = 1;
+		static POSITION_UNAVAILABLE = 2;
+		static TIMEOUT = 3;
+		PERMISSION_DENIED = 1;
+		POSITION_UNAVAILABLE = 2;
+		TIMEOUT = 3;
+		constructor(code, message) {
+			this.code = code;
+			this.message = message;
+		}
+	};
+	g$5.GeolocationPositionError ??= GeolocationPositionError;
+	lastPosition = null;
+	watches$1 = /* @__PURE__ */ new Map();
+	geolocation = {
+		getCurrentPosition(success, error, options = {}) {
+			const maxAge = Math.max(0, Number(options.maximumAge) || 0);
+			const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+			if (lastPosition && maxAge > 0 && Date.now() - lastPosition.timestamp <= maxAge) {
+				const p = lastPosition;
+				setTimeout(() => success(p), 0);
+				return;
+			}
+			if (timeout === 0) {
+				setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), 0);
+				return;
+			}
+			const id = nextRequestId();
+			let timer = 0;
+			ask("geo.get", {
+				high: !!options.enableHighAccuracy,
+				maxAge
+			}).then((a) => {
+				clearTimeout(timer);
+				if (a.error) error?.(positionError(a));
+				else success(position(a.value));
+			});
+			if (timeout !== 1e400) timer = setTimeout(() => {
+				stop(id, "geo.stop");
+				error?.(new GeolocationPositionError(3, "Timeout expired"));
+			}, timeout);
+		},
+		watchPosition(success, error, options = {}) {
+			const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
+			let timer = 0;
+			const arm = () => {
+				clearTimeout(timer);
+				if (timeout !== 1e400) timer = setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), timeout);
+			};
+			const id = watch("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
+				if (a.error) {
+					const e = positionError(a);
+					if (e.code === 1) geolocation.clearWatch(id);
+					error?.(e);
+					return;
+				}
+				arm();
+				success(position(a.value));
+			});
+			watches$1.set(id, { stopTimer: () => clearTimeout(timer) });
+			arm();
+			return id;
+		},
+		clearWatch(id) {
+			const w = watches$1.get(id);
+			if (!w) return;
+			watches$1.delete(id);
+			w.stopTimer();
+			stop(id, "geo.stop");
+		}
+	};
+	ClipboardItem = class {
+		#items;
+		presentationStyle = "unspecified";
+		constructor(items) {
+			if (!items || typeof items !== "object" || Object.keys(items).length === 0) throw new TypeError("ClipboardItem: give at least one type");
+			this.#items = { ...items };
+		}
+		get types() {
+			return Object.keys(this.#items);
+		}
+		async getType(type) {
+			if (!(type in this.#items)) throw domError$3("NotFoundError", `The type ${type} isn't in this item`);
+			const v = await this.#items[type];
+			return v instanceof Blob ? v : new Blob([String(v)], { type });
+		}
+		static supports(type) {
+			return type === "text/plain";
+		}
+	};
+	clipboard = {
+		async writeText(text) {
+			const a = await ask("clip.write", { text: String(text) });
+			if (a.error) throw failure$1(a);
+		},
+		async readText() {
+			const a = await ask("clip.read");
+			if (a.error) throw failure$1(a);
+			return String(a.value ?? "");
+		},
+		async read() {
+			const text = await clipboard.readText();
+			return text === "" ? [] : [new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }) })];
+		},
+		async write(items) {
+			const item = Array.from(items ?? []).find((i) => i instanceof ClipboardItem && i.types.includes("text/plain"));
+			if (!item) throw domError$3("NotAllowedError", "Only text/plain can be written to the clipboard");
+			await clipboard.writeText(await (await item.getType("text/plain")).text());
+		}
+	};
+	g$5.ClipboardItem ??= ClipboardItem;
+	sharing = false;
+	maxShareFiles = 64;
+	maxShareBytes = 256 << 20;
+	opening$1 = false;
+	EXTENSIONS = {
+		"image/jpeg": "jpg",
+		"image/png": "png",
+		"image/gif": "gif",
+		"image/webp": "webp",
+		"image/heic": "heic",
+		"image/heif": "heif",
+		"image/avif": "avif",
+		"image/bmp": "bmp",
+		"image/tiff": "tiff",
+		"image/svg+xml": "svg",
+		"video/mp4": "mp4",
+		"video/quicktime": "mov",
+		"video/webm": "webm",
+		"video/x-m4v": "m4v",
+		"video/3gpp": "3gp",
+		"audio/mpeg": "mp3",
+		"audio/mp4": "m4a",
+		"application/pdf": "pdf",
+		"application/json": "json",
+		"application/zip": "zip",
+		"text/plain": "txt",
+		"text/csv": "csv",
+		"text/html": "html"
+	};
+	nav.geolocation = geolocation;
+	nav.clipboard = clipboard;
+	nav.share = share;
+	nav.canShare = (d) => shareable(d);
+	b64url$1 = (b) => toBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+	descriptors = (ds) => (ds ?? []).map((d) => ({
+		type: d.type ?? "public-key",
+		id: b64url$1(bytesOf(d.id)),
+		...d.transports ? { transports: d.transports } : {}
+	}));
+	PublicKeyCredential = class {
+		id;
+		rawId;
+		type = "public-key";
+		authenticatorAttachment;
+		response;
+		#json;
+		constructor(json) {
+			this.#json = json;
+			this.id = String(json.id ?? "");
+			this.rawId = unb64url(json.rawId ?? json.id);
+			this.authenticatorAttachment = json.authenticatorAttachment ?? "platform";
+			const r = json.response ?? {};
+			const clientDataJSON = unb64url(r.clientDataJSON);
+			if (r.attestationObject !== void 0) {
+				const authData = r.authenticatorData === void 0 ? null : unb64url(r.authenticatorData);
+				this.response = {
+					clientDataJSON,
+					attestationObject: unb64url(r.attestationObject),
+					getTransports: () => r.transports ?? ["internal", "hybrid"],
+					getAuthenticatorData: () => authData,
+					getPublicKey: () => r.publicKey === void 0 ? null : unb64url(r.publicKey),
+					getPublicKeyAlgorithm: () => r.publicKeyAlgorithm ?? -7
+				};
+			} else this.response = {
+				clientDataJSON,
+				authenticatorData: unb64url(r.authenticatorData),
+				signature: unb64url(r.signature),
+				userHandle: r.userHandle ? unb64url(r.userHandle) : null
+			};
+		}
+		getClientExtensionResults() {
+			return this.#json.clientExtensionResults ?? {};
+		}
+		toJSON() {
+			return this.#json;
+		}
+		static isUserVerifyingPlatformAuthenticatorAvailable() {
+			return Promise.resolve(!!phone().passkeys);
+		}
+		static isConditionalMediationAvailable() {
+			return Promise.resolve(false);
+		}
+		static async getClientCapabilities() {
+			const on = !!phone().passkeys;
+			return {
+				passkeyPlatformAuthenticator: on,
+				userVerifyingPlatformAuthenticator: on,
+				conditionalGet: false,
+				conditionalCreate: false,
+				hybridTransport: on
+			};
+		}
+	};
+	asking = false;
+	credentials = {
+		create: (o) => passkey("passkey.create", o),
+		get: (o) => passkey("passkey.get", o),
+		store: () => Promise.reject(domError$3("NotSupportedError", "Only passkeys are supported")),
+		preventSilentAccess: () => Promise.resolve()
+	};
+	getter("credentials", () => phone().passkeys ? credentials : void 0);
+	g$5.PublicKeyCredential ??= PublicKeyCredential;
+	fileChoose = "";
+	setFilePicker((input, from) => void pick(input, from).catch((err) => console.error(err)));
+	g$5.Blob ??= Blob;
+	g$5.File ??= File;
+	g$5.FileReader ??= FileReader;
+	U = g$5.URL;
+	if (U) {
+		U.createObjectURL ??= createObjectURL;
+		U.revokeObjectURL ??= () => {};
+	}
 }));
 // ../../packages/tern/dist/runtime/navigation.js
 /** Runs beforeNavigate callbacks; reports whether the navigation may go ahead. */
@@ -9568,7 +13286,7 @@ function dismissTo(depth) {
 	if (modals.length <= depth) return;
 	while (modals.length > depth) {
 		const m = modals.pop();
-		for (const s of [...m.stack].reverse()) close(s);
+		for (const s of [...m.stack].reverse()) close$1(s);
 		m.stack.length = 0;
 		const i = stacks.indexOf(m.stack);
 		stacks.splice(i, 1);
@@ -9576,6 +13294,22 @@ function dismissTo(depth) {
 	}
 	const t = top();
 	if (t) reflect(t);
+}
+/** The effect running, or null (a live binding of Svelte's runtime). */
+function running() {
+	return active_effect;
+}
+/**
+* The screen whose components run the code that reads page now: the one
+* whose root's effect is an ancestor of the effect running, else (an
+* event handler, a timer) the screen on top.
+*/
+function pageFor() {
+	for (let e = running(); e; e = e.parent) {
+		const s = owners.get(e);
+		if (s) return s.page;
+	}
+	return top()?.page ?? null;
 }
 /** The screen on top of the stack shown, or undefined. */
 function top() {
@@ -9593,6 +13327,7 @@ function stackOf(s) {
 */
 function startRouter(m, tabList = [], opts = {}) {
 	manifest = m;
+	setPageSource(pageFor);
 	routeTable = Array.isArray(opts.routes) ? opts.routes : null;
 	banner = opts.offlineBanner !== false;
 	globalThis.addEventListener?.("online", () => {
@@ -9610,6 +13345,11 @@ function startRouter(m, tabList = [], opts = {}) {
 			const target = String(a.attrs.target ?? "");
 			if (!href || href.startsWith("#")) return;
 			const url = new URL(href, here$1());
+			if (a.attrs.download != null && (inApp(url) || url.protocol === "file:" || url.protocol === "data:")) {
+				const name = String(a.attrs.download ?? "");
+				openFile(url.href, name ? { name } : {}).catch((e) => console.error(`<a download>: ${e instanceof Error ? e.message : String(e)}`));
+				return;
+			}
 			if (!inApp(url) || target && target !== "_self" || a.attrs.download != null || String(a.attrs.rel ?? "").split(/\s+/).includes("external")) {
 				openExternal(url);
 				return;
@@ -9810,9 +13550,10 @@ async function applyAction(result) {
 	switch (result.type) {
 		case "success":
 		case "failure":
-			page$1.status = result.status;
-			page$1.form = result.data ?? null;
-			if (t) t.props.form = result.data ?? null;
+			if (!t) return;
+			t.page.status = result.status;
+			t.page.form = result.data ?? null;
+			t.props.form = result.data ?? null;
 			return;
 		case "redirect":
 			await navigate(new URL(result.location, here$1()), {
@@ -9824,8 +13565,8 @@ async function applyAction(result) {
 			if (!t) return;
 			await show(t, {
 				type: "error",
-				route: page$1.route.id ?? void 0,
-				params: page$1.params,
+				route: t.page.route.id ?? void 0,
+				params: t.page.params,
 				status: result.status,
 				error: result.error,
 				nodes: t.payload.nodes,
@@ -9996,7 +13737,10 @@ async function navigate(url, opts, type, redirects) {
 					url.href
 				]);
 			});
-		} else await show(screen, payload, url, state);
+		} else {
+			if (!opts.reload) screen.shallow = [];
+			await show(screen, payload, url, state);
+		}
 		setHere(top().url.href);
 		setNavigating(null);
 		retryStale();
@@ -10016,12 +13760,14 @@ function newScreen(url) {
 		data: [],
 		form: null,
 		cached: null,
-		banner
+		banner,
+		register: () => {}
 	});
-	return {
+	const s = {
 		id: nextScreen++,
 		root,
 		props,
+		page: new PageState(),
 		inst: null,
 		url,
 		payload: {
@@ -10030,25 +13776,30 @@ function newScreen(url) {
 		},
 		data: [],
 		state: {},
+		hist: null,
+		shallow: [],
 		stale: false
 	};
+	props.register = () => {
+		const e = running();
+		if (e) owners.set(e, s);
+	};
+	return s;
 }
 /** Pops the screens above s, in its stack. */
 function popTo(s) {
 	const stack = stackOf(s) ?? cur();
-	while (stack.length && stack[stack.length - 1] !== s) close(stack.pop());
+	while (stack.length && stack[stack.length - 1] !== s) close$1(stack.pop());
 	reflect(s);
 }
-function close(s) {
+function close$1(s) {
 	if (s.inst) unmount(s.inst);
 	s.inst = null;
 	screenRoot(s.root, false);
 	record([12, s.id]);
 }
-/** Makes page (the global state) describe screen s, now on top. */
+/** Screen s is on top again: relative URLs resolve against its page's. */
 function reflect(s) {
-	applyPayloadToPage(s.payload, s.url, s.state, s.data);
-	page$1.form = s.props.form;
 	setHere(s.url.href);
 }
 async function loadLayout(i) {
@@ -10087,15 +13838,17 @@ async function show(s, p, url, state, opening) {
 			data = [{}];
 	}
 	await ready;
+	fileTexts();
 	s.url = url;
 	s.payload = p;
 	s.data = data;
 	s.state = state;
-	applyPayloadToPage(p, url, state, data);
+	s.hist = state;
+	applyPayloadToPage(p, url, state, data, s.page);
 	s.stale = p.cached != null || isUnreachable(p);
 	s.props.components = components;
 	s.props.data = data;
-	s.props.form = page$1.form;
+	s.props.form = s.page.form;
 	s.props.cached = p.cached ?? null;
 	if (!s.inst) {
 		opening?.();
@@ -10130,9 +13883,104 @@ function back(id) {
 	dismissTo(keep);
 	popTo(s);
 	runAfter(nav);
+	popstate(s);
 	if (s.stale) invalidateAll();
 }
-var MAX_REDIRECTS, PRELOAD_TTL, RETRY_STALE, manifest, routeTable, tabs, stacks, active, modals, nextScreen, token, banner, preloads, retry, opening;
+/** The screens history goes back through, bottom first. */
+function historyScreens() {
+	return [...stacks[active], ...modals.flatMap((m) => m.stack)];
+}
+/** history.length: the entries of every screen there is to go back to. */
+function historyLength() {
+	return Math.max(1, historyScreens().reduce((n, s) => n + s.shallow.length + 1, 0));
+}
+/** Fires popstate on window, as a browser does on going back. */
+function popstate(s) {
+	globalThis.dispatchEvent?.({
+		type: "popstate",
+		state: s.hist
+	});
+}
+/** Shows entry hist and url of screen s's page, without loading it: history's own entries. */
+function setEntry(s, url, hist) {
+	s.url = url;
+	s.hist = hist;
+	s.state = hist != null && typeof hist === "object" ? hist : {};
+	s.page.url = url;
+	s.page.state = s.state;
+	if (s === top()) setHere(url.href);
+	if (stackOf(s)) record([
+		13,
+		s.id,
+		url.href
+	]);
+}
+/**
+* history.go(n): back n entries (n < 0), through the entries pushState
+* added and then the screens, which pop, and a presented stack's first
+* screen, which closes it; as far as there is history, else nothing, as
+* in a browser. go(0) loads the page again. There is no forward.
+*/
+function historyGo(n) {
+	n = Math.trunc(n);
+	if (n === 0) {
+		invalidateAll();
+		return;
+	}
+	if (n > 0) return;
+	const entries = [];
+	for (const s of historyScreens()) for (let i = 0; i <= s.shallow.length; i++) entries.push({
+		s,
+		i
+	});
+	const to = entries[entries.length - 1 + n];
+	if (!to) return;
+	const t = top();
+	if (to.s === t) {
+		const e = t.shallow[to.i];
+		t.shallow.length = to.i;
+		setEntry(t, e.url, e.hist);
+		popstate(t);
+		return;
+	}
+	const s = to.s;
+	const nav = {
+		from: current(),
+		to: target(s.url, s.payload),
+		type: "popstate"
+	};
+	if (!runBefore(nav, false)) return;
+	++token;
+	const stack = stackOf(s);
+	dismissTo(modals.findIndex((m) => m.stack === stack) + 1);
+	popTo(s);
+	if (to.i < s.shallow.length) {
+		const e = s.shallow[to.i];
+		s.shallow.length = to.i;
+		setEntry(s, e.url, e.hist);
+	}
+	runAfter(nav);
+	popstate(s);
+	if (s.stale) invalidateAll();
+}
+/**
+* history.pushState and replaceState: a new entry on the screen on top, or
+* the entry it shows, with hist and url (relative to its page; another
+* origin is ignored). The page doesn't load: page.url and page.state
+* change, as with SvelteKit's shallow routing.
+*/
+function historyEntry(push, hist, href) {
+	const t = top();
+	if (!t) return;
+	const url = href == null || href === "" ? t.url : new URL(String(href), t.url);
+	if (url.origin !== t.url.origin) return;
+	if (push) t.shallow.push({
+		url: t.url,
+		hist: t.hist
+	});
+	setEntry(t, url, hist);
+}
+var MAX_REDIRECTS, PRELOAD_TTL, RETRY_STALE, manifest, routeTable, tabs, stacks, active, modals, nextScreen, token, banner, preloads, retry, owners, opening;
 var init_router_svelte = __esmMin((() => {
 	init_each();
 	init_index_client();
@@ -10140,6 +13988,7 @@ var init_router_svelte = __esmMin((() => {
 	init_Passthrough();
 	init_Screen();
 	init_base();
+	init_webapis();
 	init_i18n_svelte();
 	init_navigation();
 	init_state_svelte();
@@ -10163,7 +14012,14 @@ var init_router_svelte = __esmMin((() => {
 	banner = true;
 	preloads = /* @__PURE__ */ new Map();
 	retry = null;
+	owners = /* @__PURE__ */ new WeakMap();
 	opening = null;
+	setHistory({
+		length: historyLength,
+		state: () => top()?.hist ?? null,
+		go: historyGo,
+		entry: historyEntry
+	});
 }));
 // ../../packages/tern/dist/native/web.js
 /** A select's value when nothing set it: its selected option's, else its first's. */
@@ -10233,7 +14089,7 @@ function settleFetch(e) {
 	if (!p) return;
 	pending.delete(e.id);
 	if (e.error) p.reject(/* @__PURE__ */ new TypeError(`fetch failed: ${e.error}`));
-	else p.resolve(new Response(e.body ?? "", {
+	else p.resolve(new Response(e.body64 !== void 0 ? fromBase64(e.body64) : e.body ?? "", {
 		status: e.status ?? 0,
 		headers: e.headers ?? [],
 		url: e.url
@@ -10244,7 +14100,66 @@ function abortError() {
 	e.name = "AbortError";
 	return e;
 }
-/** fetch, through the host. Relative URLs are relative to the page the app shows, on its server. */
+/**
+* The response to a fetch of a URL that names its bytes itself, without
+* the network: a data: URL, or a file: URL of a file the user picked. In
+* Tern Native URL.createObjectURL makes these (see blob.ts), so fetch
+* reads an object URL back as a browser reads a blob: one. null for
+* another URL. A blob: URL, which only a browser makes, is a network
+* error, as a revoked one is in a browser.
+*/
+function localResponse(req) {
+	const u = req.url;
+	const scheme = u.slice(0, u.indexOf(":") + 1).toLowerCase();
+	if (scheme !== "data:" && scheme !== "file:" && scheme !== "blob:") return null;
+	if (req.method !== "GET" && req.method !== "HEAD") throw new TypeError(`fetch ${scheme}: only GET`);
+	if (scheme === "data:") {
+		const m = /^data:([^,]*?)(;base64)?,(.*)$/is.exec(u);
+		if (!m) throw new TypeError("fetch failed: a malformed data: URL");
+		const type = m[1] || "text/plain;charset=US-ASCII";
+		let bytes;
+		if (m[2]) bytes = fromBase64(m[3].replace(/[\s]/g, ""));
+		else {
+			const raw = m[3];
+			const out = [];
+			for (let i = 0; i < raw.length; i++) {
+				const c = raw.charCodeAt(i);
+				if (c === 37 && /^[0-9a-f]{2}$/i.test(raw.slice(i + 1, i + 3))) {
+					out.push(parseInt(raw.slice(i + 1, i + 3), 16));
+					i += 2;
+				} else if (c < 128) out.push(c);
+				else for (const b of new TextEncoder().encode(raw[i])) out.push(b);
+			}
+			bytes = new Uint8Array(out);
+		}
+		return new Response(req.method === "HEAD" ? null : bytes, {
+			status: 200,
+			statusText: "OK",
+			headers: [["content-type", type]],
+			url: u
+		});
+	}
+	if (scheme === "file:") {
+		const path = decodeURI(u.slice(u.startsWith("file://") ? 7 : 5));
+		let b64;
+		try {
+			b64 = String(host("file", "read", path));
+		} catch (err) {
+			throw new TypeError(`fetch failed: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		return new Response(req.method === "HEAD" ? null : fromBase64(b64), {
+			status: 200,
+			statusText: "OK",
+			url: u
+		});
+	}
+	throw new TypeError(`fetch failed: ${u}: no such blob (URL.createObjectURL makes data: and file: URLs in Tern Native)`);
+}
+/**
+* fetch, through the host. Relative URLs are relative to the page the
+* app shows, on its server. data: URLs and the file: URLs of picked
+* files, which URL.createObjectURL makes, are read without the host.
+*/
 function fetch$1(input, init = {}) {
 	const req = new Request(input, init);
 	return new Promise((resolve, reject) => {
@@ -10252,7 +14167,17 @@ function fetch$1(input, init = {}) {
 			reject(abortError());
 			return;
 		}
-		const id = nextRequest$1++;
+		try {
+			const local = localResponse(req);
+			if (local) {
+				resolve(local);
+				return;
+			}
+		} catch (err) {
+			reject(err);
+			return;
+		}
+		const id = nextRequest++;
 		const headers = req.headers;
 		pending.set(id, {
 			resolve,
@@ -10294,6 +14219,10 @@ function resolve$1(url) {
 function setHere(url) {
 	here = url;
 }
+/** Sets what history does (the router does). Experimental. */
+function setHistory(h) {
+	hist = h;
+}
 function domClass(name, test, statics = {}) {
 	const C = class {
 		static [Symbol.hasInstance](v) {
@@ -10313,7 +14242,7 @@ function vibrate(pattern) {
 	]);
 	return true;
 }
-var Headers, FormData$1, Request, Response, pending, nextRequest$1, here, loc, g$4, wrapped, capturing, body, head, isElement, svgTags, NoObserver;
+var Headers, FormData$1, Request, Response, pending, nextRequest, here, loc, hist, historyGlobal, g$4, wrapped, capturing, body, head, isElement, svgTags, NoObserver;
 var init_web = __esmMin((() => {
 	init_timers();
 	init_renderer();
@@ -10366,7 +14295,7 @@ var init_web = __esmMin((() => {
 		#list = [];
 		constructor(form, submitter) {
 			if (!form) return;
-			for (const el of form.querySelectorAll("input, textarea, select, button")) {
+			for (const el of formControls(form, "input, textarea, select, button")) {
 				const name = el.name;
 				if (!name || el.disabled || el.closest("fieldset[disabled]")) continue;
 				const tag = el.tag;
@@ -10440,7 +14369,8 @@ var init_web = __esmMin((() => {
 		signal;
 		constructor(input, init = {}) {
 			const from = input instanceof Request ? input : null;
-			this.url = from ? from.url : resolve$1(String(input));
+			const href = String(input);
+			this.url = from ? from.url : /^(data|blob):/i.test(href) ? href : resolve$1(href);
 			this.method = (init.method ?? from?.method ?? "GET").toUpperCase();
 			this.headers = new Headers(init.headers ?? from?.headers);
 			this.body = init.body ?? from?.body ?? null;
@@ -10459,8 +14389,16 @@ var init_web = __esmMin((() => {
 		body = null;
 		bodyUsed = false;
 		#text;
+		#bytes;
 		constructor(body, init = {}) {
-			this.#text = body ?? "";
+			this.#text = null;
+			this.#bytes = null;
+			if (body == null) this.#text = "";
+			else if (typeof body === "string") this.#text = body;
+			else if (body instanceof Uint8Array) this.#bytes = body;
+			else if (body instanceof ArrayBuffer) this.#bytes = new Uint8Array(body);
+			else if (body instanceof Blob) this.#bytes = body._bytes();
+			else this.#text = String(body);
 			this.status = init.status ?? 200;
 			this.statusText = init.statusText ?? "";
 			this.headers = new Headers(init.headers);
@@ -10469,23 +14407,41 @@ var init_web = __esmMin((() => {
 		get ok() {
 			return this.status >= 200 && this.status < 300;
 		}
-		async text() {
+		#take() {
+			if (this.bodyUsed) throw new TypeError("Body has already been consumed.");
 			this.bodyUsed = true;
-			return this.#text;
+		}
+		#asBytes() {
+			return this.#bytes ?? new TextEncoder().encode(this.#text ?? "");
+		}
+		async text() {
+			this.#take();
+			return this.#text ?? new TextDecoder().decode(this.#bytes);
 		}
 		async json() {
 			return JSON.parse(await this.text());
 		}
 		async arrayBuffer() {
-			return new TextEncoder().encode(await this.text()).buffer;
+			this.#take();
+			const b = this.#asBytes();
+			return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+		}
+		async bytes() {
+			return new Uint8Array(await this.arrayBuffer());
+		}
+		async blob() {
+			this.#take();
+			return new Blob([this.#asBytes()], { type: this.headers.get("content-type") ?? "" });
 		}
 		clone() {
-			return new Response(this.#text, {
+			if (this.bodyUsed) throw new TypeError("Body has already been consumed.");
+			const init = {
 				status: this.status,
 				statusText: this.statusText,
 				headers: this.headers,
 				url: this.url
-			});
+			};
+			return new Response(this.#bytes ? this.#bytes.slice() : this.#text, init);
 		}
 		static json(data, init = {}) {
 			const headers = new Headers(init.headers);
@@ -10497,7 +14453,7 @@ var init_web = __esmMin((() => {
 		}
 	};
 	pending = /* @__PURE__ */ new Map();
-	nextRequest$1 = 1;
+	nextRequest = 1;
 	here = "";
 	loc = {
 		get href() {
@@ -10543,7 +14499,34 @@ var init_web = __esmMin((() => {
 			return loc.href;
 		}
 	};
+	hist = null;
+	historyGlobal = {
+		get length() {
+			return hist?.length() ?? 1;
+		},
+		get state() {
+			return hist?.state() ?? null;
+		},
+		/** Kept for code that sets it; the router places the page itself. */
+		scrollRestoration: "auto",
+		back() {
+			hist?.go(-1);
+		},
+		forward() {
+			hist?.go(1);
+		},
+		go(n) {
+			hist?.go(Number(n) || 0);
+		},
+		pushState(state, _unused, url) {
+			hist?.entry(true, state, url);
+		},
+		replaceState(state, _unused, url) {
+			hist?.entry(false, state, url);
+		}
+	};
 	g$4 = globalThis;
+	g$4.history = historyGlobal;
 	g$4.fetch = fetch$1;
 	g$4.Headers = Headers;
 	g$4.Request = Request;
@@ -10556,8 +14539,9 @@ var init_web = __esmMin((() => {
 	head = null;
 	g$4.document ??= {
 		getElementById: byId,
+		/** The element that has focus, else document.body, as in a browser. */
 		get activeElement() {
-			return activeElement();
+			return activeElement() ?? (body ??= new NativeNode("element", "body"));
 		},
 		get documentElement() {
 			return documentNode();
@@ -10645,6 +14629,7 @@ var init_web = __esmMin((() => {
 		["HTMLFormElement", "form"],
 		["HTMLDialogElement", "dialog"],
 		["HTMLImageElement", "img"],
+		["HTMLIFrameElement", "iframe"],
 		["HTMLLabelElement", "label"]
 	]) domClass(name, (n) => n.tag === tag);
 	NoObserver = class {
@@ -10660,332 +14645,6 @@ var init_web = __esmMin((() => {
 	g$4.navigator ??= { userAgent: "TernNative" };
 	g$4.navigator.vibrate ??= vibrate;
 }));
-// ../../packages/tern/dist/server/intl.js
-var MONTHS = [
-	"January",
-	"February",
-	"March",
-	"April",
-	"May",
-	"June",
-	"July",
-	"August",
-	"September",
-	"October",
-	"November",
-	"December"
-];
-var DAYS = [
-	"Sunday",
-	"Monday",
-	"Tuesday",
-	"Wednesday",
-	"Thursday",
-	"Friday",
-	"Saturday"
-];
-function group(int) {
-	return int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-}
-var NumberFormat = class {
-	#o;
-	constructor(_locale, options = {}) {
-		this.#o = options;
-	}
-	format(value) {
-		let n = Number(value);
-		const o = this.#o;
-		const sign = String(o.signDisplay ?? "auto");
-		if (!Number.isFinite(n)) {
-			if (Number.isNaN(n)) return "NaN";
-			return (n < 0 ? sign === "never" ? "" : "-" : sign === "always" || sign === "exceptZero" ? "+" : "") + "∞";
-		}
-		const negative = n < 0 || Object.is(n, -0);
-		let suffix = "";
-		if (o.style === "percent") {
-			n *= 100;
-			suffix = "%";
-		}
-		const isCurrency = o.style === "currency";
-		const explicit = o.maximumFractionDigits !== void 0 || o.minimumFractionDigits !== void 0;
-		let max = o.maximumFractionDigits ?? (isCurrency ? 2 : o.style === "percent" ? 0 : 3);
-		const min = o.minimumFractionDigits ?? (isCurrency ? 2 : 0);
-		let abs = Math.abs(n);
-		if (o.notation === "compact") {
-			const long = o.compactDisplay === "long";
-			const units = [
-				[
-					1e12,
-					"T",
-					" trillion"
-				],
-				[
-					1e9,
-					"B",
-					" billion"
-				],
-				[
-					1e6,
-					"M",
-					" million"
-				],
-				[
-					1e3,
-					"K",
-					" thousand"
-				]
-			];
-			const digits = (x) => explicit ? Math.max(min, Math.min(max, 20)) : x >= 10 || x === 0 ? 0 : Math.max(0, 1 - Math.floor(Math.log10(x)));
-			const rounded = (x) => Number(x.toFixed(digits(x)));
-			let unit = "";
-			for (let i = 0; i < units.length; i++) {
-				const [limit, short, name] = units[i];
-				if (rounded(abs) >= limit) {
-					abs /= limit;
-					unit = long ? name : short;
-					if (rounded(abs) >= 1e3 && i > 0) {
-						abs /= 1e3;
-						unit = long ? units[i - 1][2] : units[i - 1][1];
-					}
-					break;
-				}
-			}
-			suffix = unit + suffix;
-			max = digits(abs);
-		}
-		let s = abs.toFixed(o.notation === "compact" && !explicit ? max : Math.max(min, Math.min(max, 20)));
-		if (s.includes(".")) {
-			let [int, frac = ""] = s.split(".");
-			while (frac.length > min && frac.endsWith("0")) frac = frac.slice(0, -1);
-			s = frac ? `${int}.${frac}` : int;
-		}
-		const zero = !/[1-9]/.test(s);
-		const [int, frac] = s.split(".");
-		s = (o.useGrouping === false ? int : group(int)) + (frac ? `.${frac}` : "");
-		if (isCurrency) {
-			const code = String(o.currency ?? "USD").toUpperCase();
-			s = (code === "USD" ? "$" : code === "EUR" ? "€" : code === "GBP" ? "£" : `${code} `) + s;
-		}
-		let prefix = "";
-		switch (sign) {
-			case "never": break;
-			case "always":
-				prefix = negative ? "-" : "+";
-				break;
-			case "exceptZero":
-				prefix = zero ? "" : negative ? "-" : "+";
-				break;
-			case "negative":
-				prefix = negative && !zero ? "-" : "";
-				break;
-			default: prefix = negative ? "-" : "";
-		}
-		return prefix + s + suffix;
-	}
-	formatToParts(value) {
-		return [{
-			type: "literal",
-			value: this.format(value)
-		}];
-	}
-	resolvedOptions() {
-		return {
-			locale: "en-US",
-			numberingSystem: "latn",
-			...this.#o
-		};
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var DateTimeFormat = class {
-	#o;
-	constructor(_locale, options = {}) {
-		this.#o = options;
-	}
-	format(value) {
-		const d = value === void 0 ? /* @__PURE__ */ new Date() : new Date(value);
-		if (Number.isNaN(d.getTime())) return "Invalid Date";
-		const o = this.#o;
-		const utc = o.timeZone === "UTC";
-		const get = {
-			y: utc ? d.getUTCFullYear() : d.getFullYear(),
-			m: utc ? d.getUTCMonth() : d.getMonth(),
-			d: utc ? d.getUTCDate() : d.getDate(),
-			w: utc ? d.getUTCDay() : d.getDay(),
-			h: utc ? d.getUTCHours() : d.getHours(),
-			min: utc ? d.getUTCMinutes() : d.getMinutes()
-		};
-		const hasDate = o.year || o.month || o.day || o.weekday || o.dateStyle;
-		const hasTime = o.hour || o.minute || o.timeStyle;
-		const parts = [];
-		if (hasDate || !hasTime) {
-			const all = !(o.year || o.month || o.day || o.weekday || o.dateStyle);
-			const month = o.month ?? (o.dateStyle ? "short" : all ? "numeric" : void 0);
-			const showDay = o.day !== void 0 || !!o.dateStyle || all;
-			const showYear = o.year !== void 0 || !!o.dateStyle || all;
-			let date;
-			if (month === "numeric" || month === "2-digit") date = [
-				get.m + 1,
-				showDay ? get.d : null,
-				showYear ? get.y : null
-			].filter((x) => x !== null).join("/");
-			else if (month) date = (month === "long" ? MONTHS[get.m] : month === "narrow" ? MONTHS[get.m][0] : MONTHS[get.m].slice(0, 3)) + (showDay ? ` ${get.d}` : "") + (showYear ? showDay ? `, ${get.y}` : ` ${get.y}` : "");
-			else date = [showDay ? String(get.d) : "", showYear ? String(get.y) : ""].filter(Boolean).join(" ");
-			if (o.weekday) {
-				const w = DAYS[get.w];
-				const name = o.weekday === "long" ? w : o.weekday === "narrow" ? w[0] : w.slice(0, 3);
-				parts.push(date ? name + "," : name);
-			}
-			if (date) parts.push(date);
-		}
-		if (hasTime) {
-			const h12 = o.hour12 !== false;
-			const hour = h12 ? get.h % 12 || 12 : get.h;
-			const mm = String(get.min).padStart(2, "0");
-			parts.push(`${hour}:${mm}${h12 ? get.h < 12 ? " AM" : " PM" : ""}`);
-		}
-		return parts.join(" ");
-	}
-	formatToParts(value) {
-		return [{
-			type: "literal",
-			value: this.format(value)
-		}];
-	}
-	formatRange(a, b) {
-		return `${this.format(a)} – ${this.format(b)}`;
-	}
-	resolvedOptions() {
-		return {
-			locale: "en-US",
-			calendar: "gregory",
-			numberingSystem: "latn",
-			timeZone: "UTC",
-			...this.#o
-		};
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var PluralRules = class {
-	select(n) {
-		return n === 1 ? "one" : "other";
-	}
-	resolvedOptions() {
-		return {
-			locale: "en-US",
-			pluralCategories: ["one", "other"]
-		};
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var Collator = class {
-	#numeric;
-	constructor(_locale, options = {}) {
-		this.#numeric = options.numeric === true;
-	}
-	compare = (a, b) => {
-		if (this.#numeric) {
-			const na = Number(a);
-			const nb = Number(b);
-			if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-		}
-		const x = String(a).toLowerCase();
-		const y = String(b).toLowerCase();
-		return x < y ? -1 : x > y ? 1 : 0;
-	};
-	resolvedOptions() {
-		return {
-			locale: "en-US",
-			usage: "sort",
-			sensitivity: "variant"
-		};
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var RelativeTimeFormat = class {
-	format(value, unit) {
-		const u = unit.replace(/s$/, "");
-		const n = Math.abs(value);
-		const label = `${n} ${u}${n === 1 ? "" : "s"}`;
-		return value < 0 ? `${label} ago` : `in ${label}`;
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var ListFormat = class {
-	#type;
-	constructor(_locale, options = {}) {
-		this.#type = options.type === "disjunction" ? "or" : "and";
-	}
-	format(list) {
-		const items = [...list];
-		if (items.length < 3) return items.join(` ${this.#type} `);
-		return `${items.slice(0, -1).join(", ")}, ${this.#type} ${items[items.length - 1]}`;
-	}
-	static supportedLocalesOf() {
-		return ["en-US"];
-	}
-};
-var Locale = class {
-	baseName;
-	language;
-	region;
-	constructor(tag = "en-US") {
-		this.baseName = String(tag);
-		const [language, region] = this.baseName.split(/[-_]/);
-		this.language = language || "en";
-		this.region = region;
-	}
-	get weekInfo() {
-		return this.getWeekInfo();
-	}
-	getWeekInfo() {
-		return {
-			firstDay: 7,
-			weekend: [6, 7],
-			minimalDays: 1
-		};
-	}
-	maximize() {
-		return this;
-	}
-	minimize() {
-		return this;
-	}
-	toString() {
-		return this.baseName;
-	}
-};
-var Segmenter = class {
-	segment(input) {
-		return [...input].map((segment, index) => ({
-			segment,
-			index,
-			input
-		}));
-	}
-};
-var IntlShim = {
-	NumberFormat,
-	DateTimeFormat,
-	PluralRules,
-	Collator,
-	RelativeTimeFormat,
-	ListFormat,
-	Locale,
-	Segmenter,
-	getCanonicalLocales: (l) => l === void 0 ? [] : Array.isArray(l) ? l : [l],
-	supportedValuesOf: () => []
-};
 // ../../packages/tern/dist/server/url.js
 var SPECIAL = {
 	"http:": "80",
@@ -11881,6 +15540,7 @@ function install$1(g) {
 	define("fetch", () => Promise.reject(/* @__PURE__ */ new Error("fetch is not available during server rendering. Load data in a Go Load function, or fetch in onMount.")));
 }
 // ../../packages/tern/dist/server/polyfills.js
+init_intl();
 var g$3 = globalThis;
 install$1(g$3);
 if (typeof g$3.process === "undefined") g$3.process = {
@@ -11893,36 +15553,7 @@ if (typeof g$3.URL === "undefined") {
 	g$3.URL = URL$1;
 	g$3.URLSearchParams = URLSearchParams$1;
 }
-if (typeof g$3.Intl === "undefined") {
-	g$3.Intl = IntlShim;
-	const NF = IntlShim.NumberFormat;
-	const DF = IntlShim.DateTimeFormat;
-	Object.defineProperty(Number.prototype, "toLocaleString", {
-		value(locales, options) {
-			return new NF(locales, options).format(Number(this));
-		},
-		configurable: true,
-		writable: true
-	});
-	const dateMethod = (defaults) => function(locales, options) {
-		return new DF(locales, {
-			...defaults,
-			...options
-		}).format(this);
-	};
-	for (const [name, defaults] of [
-		["toLocaleString", {
-			dateStyle: "short",
-			timeStyle: "medium"
-		}],
-		["toLocaleDateString", { dateStyle: "short" }],
-		["toLocaleTimeString", { timeStyle: "medium" }]
-	]) Object.defineProperty(Date.prototype, name, {
-		value: dateMethod(defaults),
-		configurable: true,
-		writable: true
-	});
-}
+if (typeof g$3.Intl === "undefined") installIntl(g$3);
 if (typeof g$3.queueMicrotask !== "function") g$3.queueMicrotask = (fn) => void Promise.resolve().then(fn);
 if (typeof g$3.console === "undefined") {
 	const format = (args) => args.map((a) => {
@@ -11949,684 +15580,109 @@ if (typeof g$3.console === "undefined") {
 		trace: log("debug")
 	};
 }
-// ../../packages/tern/dist/native/requests.js
+// ../../packages/tern/dist/native/frames.js
 init_renderer();
-var requests = /* @__PURE__ */ new Map();
-var nextRequest = 1;
-/** The id the next request gets (ask's, watch's, request's). Experimental. */
-function nextRequestId() {
-	return nextRequest;
+var g$2 = globalThis;
+/** The app's own origin: its server's, or the location's stand-in. */
+function appOrigin() {
+	try {
+		return String(g$2.location?.origin ?? "null");
+	} catch {
+		return "null";
+	}
 }
-/** Asks the host for something (a device patch) and returns its answer. Experimental. */
-function ask(api, args = {}) {
-	return new Promise((answer) => {
-		const id = nextRequest++;
-		requests.set(id, {
-			answer,
-			keep: false
-		});
-		record([
-			21,
-			id,
-			api,
-			JSON.stringify(args)
-		]);
-	});
-}
-/**
-* Asks Go for something answered like a device request (a native module's
-* call): send makes the call with the request's id. Experimental.
-*/
-function request(send) {
-	return new Promise((answer) => {
-		const id = nextRequest++;
-		requests.set(id, {
-			answer,
-			keep: false
-		});
-		try {
-			send(id);
-		} catch (e) {
-			requests.delete(id);
-			answer({
-				error: "Error",
-				message: e instanceof Error ? e.message : String(e)
-			});
-		}
-	});
-}
-/** The error a device answer describes, as a DOMException. Experimental. */
-function answerError(a) {
-	const name = a.error ?? "UnknownError";
-	const message = a.message ?? a.error ?? "failed";
-	const D = globalThis.DOMException;
+function domError$1(message, name) {
+	const D = g$2.DOMException;
 	if (D) return new D(message, name);
 	const e = new Error(message);
 	e.name = name;
 	return e;
 }
-/** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
-function watch(api, args, answer) {
-	const id = nextRequest++;
-	requests.set(id, {
-		answer,
-		keep: true
-	});
-	record([
-		21,
-		id,
-		api,
-		JSON.stringify(args)
-	]);
-	return id;
-}
-/** Stops a watch, or forgets a request (stop is the host's API that ends it). Experimental. */
-function stop(id, api) {
-	if (!requests.delete(id) || !api) return;
-	record([
-		21,
-		id,
-		api,
-		""
-	]);
-}
-/** Delivers the host's answer to request id (JSON). Experimental. */
-function settleDevice(id, body) {
-	const r = requests.get(id);
-	if (!r) return;
-	if (!r.keep) requests.delete(id);
-	let a;
+/**
+* The origin a message may go to: "*", or the origin of an absolute URL;
+* "/" is the sender's own. Anything else is a SyntaxError, as in a browser.
+*/
+function targetOrigin(target, own) {
+	const t = target === void 0 ? "/" : String(target);
+	if (t === "*") return "*";
+	if (t === "/") return own;
 	try {
-		a = JSON.parse(body);
-	} catch {
-		a = {
-			error: "UnknownError",
-			message: `bad answer: ${body}`
-		};
-	}
-	r.answer(a);
+		const o = new URL(t).origin;
+		if (o && o !== "null") return o;
+	} catch {}
+	throw domError$1(`Failed to execute 'postMessage': Invalid target origin '${t}'.`, "SyntaxError");
 }
-// ../../packages/tern/dist/native/webapis.js
-init_blob();
-init_timers();
-init_renderer();
-init_web();
-var g$2 = globalThis;
-/** A DOMException, as browsers reject with: name says what went wrong. */
-var DOMExceptionShim = class extends Error {
-	constructor(message = "", name = "Error") {
-		super(message);
-		this.name = name;
-	}
-};
-g$2.DOMException ??= DOMExceptionShim;
-function domError$1(name, message) {
-	return new g$2.DOMException(message, name);
-}
-function failure$1(a) {
-	return domError$1(a.error ?? "UnknownError", a.message ?? a.error ?? "failed");
-}
-var windowListeners = /* @__PURE__ */ new Map();
-function fireWindow(type, extra = {}) {
-	const e = {
-		type,
-		target: g$2,
-		currentTarget: g$2,
-		defaultPrevented: false,
-		preventDefault() {},
-		stopPropagation() {},
-		...extra
-	};
-	const on = g$2["on" + type];
-	if (typeof on === "function") on(e);
-	for (const f of [...windowListeners.get(type) ?? []]) f(e);
-}
-g$2.window ??= g$2;
-g$2.self ??= g$2;
-g$2.addEventListener = (type, fn) => {
-	if (!fn) return;
-	const f = typeof fn === "function" ? fn : (e) => fn.handleEvent(e);
-	const list = windowListeners.get(type) ?? [];
-	list.push(f);
-	windowListeners.set(type, list);
-	if (type === "scroll" && list.length === 1) record([
-		9,
-		documentNode().id,
-		"scroll"
-	]);
-};
-g$2.removeEventListener = (type, fn) => {
-	const list = windowListeners.get(type);
-	if (list) windowListeners.set(type, list.filter((f) => f !== fn));
-};
-g$2.dispatchEvent = (e) => {
-	fireWindow(e.type, e);
-	return true;
-};
-var page = () => measure(null);
-g$2.scrollTo = (x, y) => documentNode().scrollTo(x, y);
-g$2.scroll = g$2.scrollTo;
-g$2.scrollBy = (x, y) => documentNode().scrollBy(x, y);
-for (const [name, get] of [
-	["scrollX", () => page()?.sl ?? 0],
-	["scrollY", () => page()?.st ?? 0],
-	["pageXOffset", () => page()?.sl ?? 0],
-	["pageYOffset", () => page()?.st ?? 0],
-	["innerWidth", () => page()?.cw ?? 0],
-	["innerHeight", () => page()?.ch ?? 0]
-]) Object.defineProperty(g$2, name, {
-	get,
-	configurable: true
-});
-/** The page scrolled (the host told Go): window's scroll listeners hear it. Experimental. */
-function windowScrolled() {
-	fireWindow("scroll");
-	for (const l of [...documentListeners.get("scroll") ?? []]) l.fn({
-		type: "scroll",
-		target: documentNode(),
-		currentTarget: documentNode(),
-		defaultPrevented: false,
-		preventDefault() {},
-		stopPropagation() {},
-		waitUntil() {}
+/** The JSON of data; functions and symbols are a DataCloneError, as structured clone has it. */
+function cloneJSON(data) {
+	return JSON.stringify({ d: data }, (_k, v) => {
+		if (typeof v === "function" || typeof v === "symbol" || typeof v === "bigint") throw domError$1(`Failed to execute 'postMessage': ${typeof v} could not be cloned.`, "DataCloneError");
+		return v;
 	});
 }
-var env = null;
-function phone() {
-	if (env) return env;
-	try {
-		env = JSON.parse(String(host("env")));
-		Object.freeze(env.languages);
-		return env;
-	} catch {
-		return {
-			languages: ["en-US"],
-			online: true
-		};
-	}
-}
-/** The phone's network changed (the host told Go). Experimental. */
-function setOnline(online) {
-	phone().online = online;
-	fireWindow(online ? "online" : "offline");
-}
-g$2.navigator ??= { userAgent: "TernNative" };
-var nav = g$2.navigator;
-var getter = (name, get) => Object.defineProperty(nav, name, {
-	get,
-	configurable: true,
-	enumerable: true
-});
-getter("language", () => phone().languages[0] ?? "en-US");
-getter("languages", () => phone().languages);
-getter("onLine", () => phone().online);
-var watched = /* @__PURE__ */ new Set();
-/** The web's MediaQueryList. Experimental. */
-var MediaQueryList = class {
-	media;
-	onchange = null;
+/** An iframe's window as the app sees it: postMessage, and what code compares. Experimental. */
+var FrameWindow = class {
 	/** @internal */
-	_last;
-	/** @internal */
-	_listeners = [];
-	constructor(media) {
-		this.media = media;
-		this._last = this.matches;
+	_frame;
+	constructor(frame) {
+		this._frame = frame;
 	}
-	get matches() {
+	/** Sends data to the iframe's page, if its origin is targetOrigin ("*": any; "/": the app's). */
+	postMessage(message, targetOrOptions, _transfer) {
+		const t = typeof targetOrOptions === "object" && targetOrOptions !== null ? targetOrOptions.targetOrigin : targetOrOptions;
+		const own = appOrigin();
+		const target = targetOrigin(t, own);
+		const body = cloneJSON(message);
+		record([
+			27,
+			this._frame.id,
+			target,
+			`{"data":${body.slice(5, -1) || "null"},"origin":${JSON.stringify(own)}}`
+		]);
+	}
+	get closed() {
+		return !this._frame.isConnected;
+	}
+	get frameElement() {
+		return this._frame;
+	}
+};
+var windows = /* @__PURE__ */ new WeakMap();
+/** The iframe's window, the same object each time (event.source === iframe.contentWindow). */
+function frameWindow(frame) {
+	let w = windows.get(frame);
+	if (!w) {
+		w = new FrameWindow(frame);
+		windows.set(frame, w);
+	}
+	return w;
+}
+/**
+* A message the frame's page posted to window.parent: fired on window as
+* a message event if its target origin allows the app's. Experimental.
+*/
+function frameMessage(frame, detail) {
+	const origin = typeof detail.origin === "string" ? detail.origin : "null";
+	const target = typeof detail.target === "string" ? detail.target : "*";
+	const own = appOrigin();
+	if (target !== "*") {
+		let want;
 		try {
-			return host("media", this.media) === true;
+			want = target === "/" ? origin : new URL(target).origin;
 		} catch {
-			return false;
-		}
-	}
-	addEventListener(_type, fn) {
-		this._listeners.push(fn);
-		watched.add(this);
-	}
-	removeEventListener(_type, fn) {
-		this._listeners = this._listeners.filter((f) => f !== fn);
-	}
-	addListener(fn) {
-		this.addEventListener("change", fn);
-	}
-	removeListener(fn) {
-		this.removeEventListener("change", fn);
-	}
-};
-/** Media queries may match otherwise (dark mode changed). Experimental. */
-function mediaChanged() {
-	for (const q of watched) {
-		const now = q.matches;
-		if (now === q._last) continue;
-		q._last = now;
-		const e = {
-			matches: now,
-			media: q.media
-		};
-		q.onchange?.(e);
-		for (const f of [...q._listeners]) f(e);
-	}
-}
-g$2.matchMedia = (q) => {
-	const l = new MediaQueryList(String(q));
-	watched.add(l);
-	return l;
-};
-var Storage = class {
-	/** @internal */
-	_area;
-	constructor(area) {
-		this._area = area;
-	}
-	get length() {
-		return Number(host("storage", this._area, "length"));
-	}
-	key(i) {
-		return host("storage", this._area, "key", Math.floor(Number(i) || 0)) ?? null;
-	}
-	getItem(k) {
-		return host("storage", this._area, "get", String(k)) ?? null;
-	}
-	setItem(k, v) {
-		if (host("storage", this._area, "set", String(k), String(v)) === false) throw domError$1("QuotaExceededError", `Setting the value of '${k}' exceeded the quota.`);
-	}
-	removeItem(k) {
-		host("storage", this._area, "remove", String(k));
-	}
-	clear() {
-		host("storage", this._area, "clear");
-	}
-};
-function storage(area) {
-	const s = new Storage(area);
-	if (typeof Proxy !== "function") return s;
-	return new Proxy(s, {
-		get(t, k, r) {
-			if (typeof k === "symbol" || k in t) return Reflect.get(t, k, r);
-			return t.getItem(k) ?? void 0;
-		},
-		set(t, k, v) {
-			if (typeof k === "symbol" || k in t) return Reflect.set(t, k, v);
-			t.setItem(k, v);
-			return true;
-		},
-		deleteProperty(t, k) {
-			if (typeof k !== "symbol") t.removeItem(k);
-			return true;
-		},
-		has(t, k) {
-			return typeof k === "symbol" || k in t || t.getItem(k) !== null;
-		},
-		ownKeys(t) {
-			return JSON.parse(String(host("storage", t._area, "keys")));
-		},
-		getOwnPropertyDescriptor(t, k) {
-			if (typeof k === "symbol") return void 0;
-			const v = t.getItem(k);
-			return v === null ? void 0 : {
-				value: v,
-				writable: true,
-				enumerable: true,
-				configurable: true
-			};
-		}
-	});
-}
-var local;
-var session;
-Object.defineProperty(g$2, "localStorage", {
-	get: () => local ??= storage("local"),
-	configurable: true
-});
-Object.defineProperty(g$2, "sessionStorage", {
-	get: () => session ??= storage("session"),
-	configurable: true
-});
-g$2.Storage ??= Storage;
-/** The web's GeolocationPositionError. Experimental. */
-var GeolocationPositionError = class {
-	code;
-	message;
-	static PERMISSION_DENIED = 1;
-	static POSITION_UNAVAILABLE = 2;
-	static TIMEOUT = 3;
-	PERMISSION_DENIED = 1;
-	POSITION_UNAVAILABLE = 2;
-	TIMEOUT = 3;
-	constructor(code, message) {
-		this.code = code;
-		this.message = message;
-	}
-};
-g$2.GeolocationPositionError ??= GeolocationPositionError;
-var lastPosition = null;
-function position(v) {
-	const p = v;
-	const c = p.coords;
-	const pos = {
-		coords: {
-			latitude: c.latitude,
-			longitude: c.longitude,
-			accuracy: c.accuracy,
-			altitude: c.altitude ?? null,
-			altitudeAccuracy: c.altitudeAccuracy ?? null,
-			heading: c.heading ?? null,
-			speed: c.speed ?? null,
-			toJSON() {
-				const { toJSON: _, ...rest } = this;
-				return rest;
-			}
-		},
-		timestamp: p.timestamp,
-		toJSON() {
-			return {
-				coords: pos.coords.toJSON(),
-				timestamp: pos.timestamp
-			};
-		}
-	};
-	lastPosition = pos;
-	return pos;
-}
-function positionError(a) {
-	const code = a.code === 1 || a.code === 3 ? a.code : 2;
-	return new GeolocationPositionError(code, a.message ?? (code === 1 ? "User denied Geolocation" : "Position unavailable"));
-}
-var watches$1 = /* @__PURE__ */ new Map();
-var geolocation = {
-	getCurrentPosition(success, error, options = {}) {
-		const maxAge = Math.max(0, Number(options.maximumAge) || 0);
-		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
-		if (lastPosition && maxAge > 0 && Date.now() - lastPosition.timestamp <= maxAge) {
-			const p = lastPosition;
-			setTimeout(() => success(p), 0);
 			return;
 		}
-		if (timeout === 0) {
-			setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), 0);
-			return;
-		}
-		const id = nextRequestId();
-		let timer = 0;
-		ask("geo.get", {
-			high: !!options.enableHighAccuracy,
-			maxAge
-		}).then((a) => {
-			clearTimeout(timer);
-			if (a.error) error?.(positionError(a));
-			else success(position(a.value));
-		});
-		if (timeout !== 1e400) timer = setTimeout(() => {
-			stop(id, "geo.stop");
-			error?.(new GeolocationPositionError(3, "Timeout expired"));
-		}, timeout);
-	},
-	watchPosition(success, error, options = {}) {
-		const timeout = options.timeout === void 0 ? 1e400 : Math.max(0, Number(options.timeout) || 0);
-		let timer = 0;
-		const arm = () => {
-			clearTimeout(timer);
-			if (timeout !== 1e400) timer = setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), timeout);
-		};
-		const id = watch("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
-			if (a.error) {
-				const e = positionError(a);
-				if (e.code === 1) geolocation.clearWatch(id);
-				error?.(e);
-				return;
-			}
-			arm();
-			success(position(a.value));
-		});
-		watches$1.set(id, { stopTimer: () => clearTimeout(timer) });
-		arm();
-		return id;
-	},
-	clearWatch(id) {
-		const w = watches$1.get(id);
-		if (!w) return;
-		watches$1.delete(id);
-		w.stopTimer();
-		stop(id, "geo.stop");
+		if (want !== own) return;
 	}
-};
-var clipboard = {
-	async writeText(text) {
-		const a = await ask("clip.write", { text: String(text) });
-		if (a.error) throw failure$1(a);
-	},
-	async readText() {
-		const a = await ask("clip.read");
-		if (a.error) throw failure$1(a);
-		return String(a.value ?? "");
-	}
-};
-var sharing = false;
-/** The most files one share takes, and their total size: a share sheet isn't a backup tool. */
-var maxShareFiles = 64;
-var maxShareBytes = 256 << 20;
-function shareableFiles(files) {
-	if (files === void 0) return true;
-	if (!Array.isArray(files) && !(files && typeof files.length === "number")) return false;
-	const list = Array.from(files);
-	if (list.length > maxShareFiles) return false;
-	let total = 0;
-	for (const f of list) {
-		if (!(f instanceof File) || !f.name) return false;
-		total += f.size;
-	}
-	return total <= maxShareBytes;
-}
-function shareable(d) {
-	if (!d || typeof d !== "object") return false;
-	if (!shareableFiles(d.files)) return false;
-	if (d.url !== void 0) try {
-		resolve$1(String(d.url));
-	} catch {
-		return false;
-	}
-	return d.title !== void 0 || d.text !== void 0 || d.url !== void 0 || (d.files?.length ?? 0) > 0;
-}
-/** A shared file on disk: Go copies or writes it under its own name. */
-function shareFile(f) {
-	const src = !f._data && f._path ? f._path : "";
-	return {
-		path: String(host("file", "share", f.name, src, src ? "" : toBase64(f._bytes()))),
-		name: f.name,
-		type: f.type || "application/octet-stream"
-	};
-}
-async function share(d) {
-	if (!shareable(d)) {
-		if (d?.files !== void 0 && !shareableFiles(d.files)) throw domError$1("NotAllowedError", "These files can't be shared");
-		throw new TypeError("navigator.share: give a title, text, url or files");
-	}
-	if (sharing) throw domError$1("InvalidStateError", "A share is already in progress");
-	sharing = true;
-	try {
-		const files = Array.from(d.files ?? []).map(shareFile);
-		const a = await ask("share", {
-			title: d.title === void 0 ? "" : String(d.title),
-			text: d.text === void 0 ? "" : String(d.text),
-			url: d.url === void 0 ? "" : resolve$1(String(d.url)),
-			files
-		});
-		if (a.error) throw failure$1(a);
-	} finally {
-		sharing = false;
-	}
-}
-nav.geolocation = geolocation;
-nav.clipboard = clipboard;
-nav.share = share;
-nav.canShare = (d) => shareable(d);
-var b64url$1 = (b) => toBase64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-function unb64url(s) {
-	const t = String(s ?? "").replace(/-/g, "+").replace(/_/g, "/");
-	const u = fromBase64(t + "=".repeat((4 - t.length % 4) % 4));
-	return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
-}
-function bytesOf(v) {
-	if (v instanceof ArrayBuffer) return new Uint8Array(v);
-	if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-	throw new TypeError("expected an ArrayBuffer or a view of one");
-}
-var descriptors = (ds) => (ds ?? []).map((d) => ({
-	type: d.type ?? "public-key",
-	id: b64url$1(bytesOf(d.id)),
-	...d.transports ? { transports: d.transports } : {}
-}));
-/** The relying party when the options name none: the server's host, as a browser uses the page's. */
-function serverHost() {
-	try {
-		return new URL(resolve$1("/")).hostname;
-	} catch {
-		return "";
-	}
-}
-/** PublicKeyCredentialCreationOptions as JSON (WebAuthn's PublicKeyCredentialCreationOptionsJSON). */
-function creationJSON(o) {
-	const rp = { ...o.rp };
-	if (!rp.id) rp.id = serverHost();
-	const user = o.user;
-	const out = {
-		rp,
-		user: {
-			id: b64url$1(bytesOf(user.id)),
-			name: String(user.name ?? ""),
-			displayName: String(user.displayName ?? "")
-		},
-		challenge: b64url$1(bytesOf(o.challenge)),
-		pubKeyCredParams: o.pubKeyCredParams ?? [],
-		excludeCredentials: descriptors(o.excludeCredentials),
-		authenticatorSelection: o.authenticatorSelection ?? {},
-		attestation: o.attestation ?? "none"
-	};
-	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
-	return out;
-}
-/** PublicKeyCredentialRequestOptions as JSON (WebAuthn's PublicKeyCredentialRequestOptionsJSON). */
-function requestJSON(o) {
-	const out = {
-		challenge: b64url$1(bytesOf(o.challenge)),
-		rpId: o.rpId ? String(o.rpId) : serverHost(),
-		allowCredentials: descriptors(o.allowCredentials),
-		userVerification: o.userVerification ?? "preferred"
-	};
-	if (o.timeout !== void 0) out.timeout = Number(o.timeout);
-	return out;
-}
-/** A passkey the host made or used, as WebAuthn's PublicKeyCredential. */
-var PublicKeyCredential = class {
-	id;
-	rawId;
-	type = "public-key";
-	authenticatorAttachment;
-	response;
-	#json;
-	constructor(json) {
-		this.#json = json;
-		this.id = String(json.id ?? "");
-		this.rawId = unb64url(json.rawId ?? json.id);
-		this.authenticatorAttachment = json.authenticatorAttachment ?? "platform";
-		const r = json.response ?? {};
-		const clientDataJSON = unb64url(r.clientDataJSON);
-		if (r.attestationObject !== void 0) {
-			const authData = r.authenticatorData === void 0 ? null : unb64url(r.authenticatorData);
-			this.response = {
-				clientDataJSON,
-				attestationObject: unb64url(r.attestationObject),
-				getTransports: () => r.transports ?? ["internal", "hybrid"],
-				getAuthenticatorData: () => authData,
-				getPublicKey: () => r.publicKey === void 0 ? null : unb64url(r.publicKey),
-				getPublicKeyAlgorithm: () => r.publicKeyAlgorithm ?? -7
-			};
-		} else this.response = {
-			clientDataJSON,
-			authenticatorData: unb64url(r.authenticatorData),
-			signature: unb64url(r.signature),
-			userHandle: r.userHandle ? unb64url(r.userHandle) : null
-		};
-	}
-	getClientExtensionResults() {
-		return this.#json.clientExtensionResults ?? {};
-	}
-	toJSON() {
-		return this.#json;
-	}
-	static isUserVerifyingPlatformAuthenticatorAvailable() {
-		return Promise.resolve(!!phone().passkeys);
-	}
-	static isConditionalMediationAvailable() {
-		return Promise.resolve(false);
-	}
-	static async getClientCapabilities() {
-		const on = !!phone().passkeys;
-		return {
-			passkeyPlatformAuthenticator: on,
-			userVerifyingPlatformAuthenticator: on,
-			conditionalGet: false,
-			conditionalCreate: false,
-			hybridTransport: on
-		};
-	}
-};
-var asking = false;
-async function passkey(api, options) {
-	if (!options?.publicKey) throw domError$1("NotSupportedError", "Only publicKey credentials are supported");
-	if (options.signal?.aborted) throw domError$1("AbortError", "The operation was aborted");
-	if (options.mediation === "conditional") throw domError$1("NotSupportedError", "Conditional mediation is not supported");
-	if (!phone().passkeys) throw domError$1("NotSupportedError", "Passkeys need iOS 16 or Android 14");
-	if (asking) throw domError$1("InvalidStateError", "A passkey request is already in progress");
-	const json = api === "passkey.create" ? creationJSON(options.publicKey) : requestJSON(options.publicKey);
-	asking = true;
-	try {
-		const a = await ask(api, json);
-		if (a.error) throw failure$1(a);
-		return new PublicKeyCredential(a.value);
-	} finally {
-		asking = false;
-	}
-}
-var credentials = {
-	create: (o) => passkey("passkey.create", o),
-	get: (o) => passkey("passkey.get", o),
-	store: () => Promise.reject(domError$1("NotSupportedError", "Only passkeys are supported")),
-	preventSilentAccess: () => Promise.resolve()
-};
-getter("credentials", () => phone().passkeys ? credentials : void 0);
-g$2.PublicKeyCredential ??= PublicKeyCredential;
-async function pick(input) {
-	const capture = input.getAttribute("capture");
-	const a = await ask("file.pick", {
-		accept: input.getAttribute("accept") ?? "",
-		multiple: input.hasAttribute("multiple"),
-		capture: capture === null ? null : capture || "environment"
+	(0, g$2.dispatchEvent)?.({
+		type: "message",
+		data: detail.data,
+		origin,
+		source: frameWindow(frame),
+		ports: [],
+		lastEventId: ""
 	});
-	if (a.error) {
-		console.error(`file picker: ${a.message ?? a.error}`);
-		return;
-	}
-	const picked = a.value ?? [];
-	if (picked.length === 0) {
-		dispatch(input.id, "cancel");
-		return;
-	}
-	input.files = fileList(picked.map(pickedFile));
-	input.setAttribute("value", "C:\\fakepath\\" + picked[0].name);
-	dispatch(input.id, "input");
-	dispatch(input.id, "change");
 }
-setFilePicker((input) => void pick(input).catch((err) => console.error(err)));
-g$2.Blob ??= Blob;
-g$2.File ??= File;
-g$2.FileReader ??= FileReader;
-var U = g$2.URL;
-if (U) {
-	U.createObjectURL ??= createObjectURL;
-	U.revokeObjectURL ??= () => {};
-}
+setFrames(frameWindow, frameMessage);
 // ../../packages/tern/dist/native/observers.js
 init_timers();
 var watches = /* @__PURE__ */ new Map();
@@ -12783,6 +15839,7 @@ g$1.ResizeObserver = NativeResizeObserver;
 g$1.IntersectionObserver = NativeIntersectionObserver;
 // ../../packages/tern/dist/native/notifications.js
 init_blob();
+init_requests();
 init_renderer();
 init_timers();
 var g = globalThis;
@@ -13360,6 +16417,7 @@ function moduleProxy(name, available, callFn, listen) {
 }
 // ../../packages/tern/dist/native/modules.js
 init_timers();
+init_requests();
 /** Calls function fn of native module name with args (see @ternkit/tern/device). */
 async function call(name, fn, ...args) {
 	const json = JSON.stringify(args.map((a) => a === void 0 ? null : a));
@@ -13407,6 +16465,7 @@ function nativeModule(name) {
 // ../../packages/tern/dist/native/index.js
 init_timers();
 init_web();
+init_webapis();
 init_links();
 init_index_client();
 init_renderer();
@@ -13429,12 +16488,35 @@ function deliver(events) {
 			else windowScrolled();
 		}
 	} catch (err) {
-		console.error(err);
+		report(err);
 	}
 }
-function flush() {
-	flushSync();
+/**
+* Reports an exception the app didn't catch, as a browser does (its
+* reportError): the engine logs it, and the dev host shows it on its
+* error screen. The app goes on.
+*/
+function report(err) {
+	const r = globalThis.reportError;
+	if (typeof r === "function") r(err);
+	else console.error(err);
+}
+/**
+* Runs a call of the host's as a browser runs an event's code: an
+* exception is reported, and what ran before it (a handler's changes,
+* the updates Svelte made) stays, and goes to the host with the
+* operations recorded.
+*/
+function run(fn) {
+	try {
+		fn();
+	} catch (err) {
+		report(err);
+	}
 	return JSON.stringify(drain());
+}
+function flush() {
+	return run(flushSync);
 }
 function install(app, options) {
 	globalThis[options.global ?? "__tern_app"] = app;
@@ -13457,6 +16539,7 @@ function createNativeApp(App, options = {}) {
 				root.id,
 				""
 			]);
+			fileTexts();
 			inst = mount(App, {
 				target: root,
 				renderer,
@@ -13469,24 +16552,27 @@ function createNativeApp(App, options = {}) {
 			});
 		},
 		event(id, type, detail) {
-			dispatch(id, type, detail ? JSON.parse(detail) : void 0);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				dispatch(id, type, detail ? JSON.parse(detail) : void 0);
+				flushSync();
+			});
 		},
 		tick(events) {
-			deliver(events);
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				deliver(events);
+				flushSync();
+			});
 		},
 		back() {
 			return "[]";
 		},
 		flush,
 		unmount() {
-			if (inst) unmount(inst);
-			inst = void 0;
-			flushSync();
-			return JSON.stringify(drain());
+			return run(() => {
+				if (inst) unmount(inst);
+				inst = void 0;
+				flushSync();
+			});
 		}
 	}, options);
 }
@@ -13577,6 +16663,7 @@ function pan(node, handler) {
 // ../../packages/tern/dist/native/device.js
 init_renderer();
 init_timers();
+init_webapis();
 /** Haptic feedback, played by the host (see @ternkit/tern/device). */
 var haptics = {
 	impact(style = "medium") {
@@ -13614,6 +16701,1528 @@ var crashes = {
 		host("crash", "remove", String(id));
 	}
 };
+// ../../packages/tern/dist/ui/Accordion.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Alert.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Button.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Dialog.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/AlertDialog.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/form.js
+init_index_client();
+// ../../packages/tern/dist/ui/Checkbox.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Empty.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/field.js
+init_index_client();
+// ../../packages/tern/dist/ui/Field.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/runtime/validate.js
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Form.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_index_client();
+init_forms();
+// ../../packages/tern/dist/ui/Input.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Pagination.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Select.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Textarea.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Admin.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_forms();
+// ../../packages/tern/dist/ui/Avatar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/MenuList.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+// ../../packages/tern/dist/ui/Menu.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/AppBar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root$7());
+});
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_1$4());
+});
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_2$4());
+});
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_3$3());
+});
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_4$2());
+});
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_5$1());
+});
+var root$7 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round"
+	},
+	["circle", {
+		cx: "8",
+		cy: "8",
+		r: "2.75"
+	}],
+	["path", { d: "M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06" }]
+]], 4);
+var root_1$4 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linejoin": "round"
+	},
+	["path", { d: "M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5Z" }]
+]], 4);
+var root_2$4 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round"
+	},
+	["rect", {
+		x: "2",
+		y: "2.5",
+		width: "12",
+		height: "8.5",
+		rx: "1.5"
+	}],
+	["path", { d: "M6 14h4M8 11v3" }]
+]], 4);
+var root_3$3 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round"
+	},
+	["circle", {
+		cx: "8",
+		cy: "8",
+		r: "2.75"
+	}],
+	["path", { d: "M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5" }]
+]], 4);
+var root_4$2 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4"
+	},
+	["circle", {
+		cx: "8",
+		cy: "8",
+		r: "6.25"
+	}],
+	["path", { d: "M1.75 8h12.5M8 1.75c1.8 1.7 2.6 3.8 2.6 6.25S9.8 12.55 8 14.25C6.2 12.55 5.4 10.45 5.4 8S6.2 3.45 8 1.75Z" }]
+]], 4);
+var root_5$1 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round"
+	},
+	["path", { d: "M6 2.5H4a1.5 1.5 0 0 0-1.5 1.5v8A1.5 1.5 0 0 0 4 13.5h2M10.5 11 13.5 8l-3-3M13.5 8H6" }]
+]], 4);
+// ../../packages/tern/dist/ui/Collapsible.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/ScrollArea.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/ChartFrame.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/dates.js
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/LineChart.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/AreaChart.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/AspectRatio.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/AvatarGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Badge.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Banner.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/BarChart.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Breadcrumb.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor, item = noop, last = noop) => {
+	var li = root_3$2();
+	var node = child(li);
+	var consequent = ($$anchor) => {
+		var span = root$6();
+		var text = only_child(span, true);
+		template_effect(() => set_text(text, item().label));
+		append($$anchor, span);
+	};
+	var consequent_1 = ($$anchor) => {
+		var a = root_1$3();
+		var text_1 = only_child(a, true);
+		template_effect(() => {
+			set_attribute(a, "href", item().href);
+			set_text(text_1, item().label);
+		});
+		append($$anchor, a);
+	};
+	var alternate = ($$anchor) => {
+		var span_1 = root_2$3();
+		var text_2 = only_child(span_1, true);
+		template_effect(() => set_text(text_2, item().label));
+		append($$anchor, span_1);
+	};
+	if_block(node, ($$render) => {
+		if (last()) $$render(consequent);
+		else if (item().href) $$render(consequent_1, 1);
+		else $$render(alternate, -1);
+	});
+	reset(li);
+	append($$anchor, li);
+});
+var root$6 = /* @__PURE__ */ from_tree([[
+	"span",
+	{
+		"aria-current": "page",
+		class: "svelte-1i3qf71"
+	},
+	" "
+]]);
+var root_1$3 = /* @__PURE__ */ from_tree([[
+	"a",
+	{ class: "svelte-1i3qf71" },
+	" "
+]]);
+var root_2$3 = /* @__PURE__ */ from_tree([[
+	"span",
+	null,
+	" "
+]]);
+var root_3$2 = /* @__PURE__ */ from_tree([[
+	"li",
+	{ class: "svelte-1i3qf71" },
+	,
+]]);
+// ../../packages/tern/dist/ui/ButtonGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Calendar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_index_client();
+// ../../packages/tern/dist/ui/Card.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Page.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Section.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/CopyButton.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/KeyValueItem.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/KeyValueList.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Carousel.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Progress.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Checklist.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/presence.svelte.js
+init_each();
+init_index_client();
+// ../../packages/tern/dist/ui/Spinner.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Combobox.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/hotkey.js
+var aliases = {
+	esc: "escape",
+	space: " ",
+	spacebar: " ",
+	plus: "+",
+	up: "arrowup",
+	down: "arrowdown",
+	left: "arrowleft",
+	right: "arrowright",
+	del: "delete",
+	return: "enter"
+};
+/** Whether this is an Apple device, where mod is ⌘. */
+function isApple() {
+	if (typeof navigator === "undefined") return false;
+	const nav = navigator;
+	return /mac|iphone|ipad|ipod/i.test(nav.userAgentData?.platform || nav.platform || nav.userAgent || "");
+}
+/** Parses a combo such as "mod+shift+k"; mod becomes meta on Apple devices and ctrl elsewhere. */
+function parseHotkey(combo, apple = isApple()) {
+	const raw = combo.trim();
+	const plus = raw.endsWith("++") || raw === "+";
+	if (!plus && raw.endsWith("+")) throw new Error(`hotkey: no key in "${combo}"`);
+	const parts = (plus ? raw.slice(0, -1) : raw).split("+").filter(Boolean);
+	const keyPart = plus ? "+" : parts.pop() ?? "";
+	const out = {
+		key: "",
+		ctrl: false,
+		alt: false,
+		shift: false,
+		meta: false
+	};
+	for (const p of parts.map((x) => x.trim().toLowerCase())) if (p === "mod") out[apple ? "meta" : "ctrl"] = true;
+	else if (p === "ctrl" || p === "control") out.ctrl = true;
+	else if (p === "alt" || p === "option" || p === "opt") out.alt = true;
+	else if (p === "shift") out.shift = true;
+	else if (p === "meta" || p === "cmd" || p === "command" || p === "super" || p === "win") out.meta = true;
+	else throw new Error(`hotkey: unknown modifier "${p}" in "${combo}"`);
+	if (!keyPart) throw new Error(`hotkey: no key in "${combo}"`);
+	const k = keyPart === " " ? " " : keyPart.trim().toLowerCase();
+	out.key = aliases[k] ?? k;
+	return out;
+}
+var codes = {
+	"/": "Slash",
+	".": "Period",
+	",": "Comma",
+	";": "Semicolon",
+	"'": "Quote",
+	"[": "BracketLeft",
+	"]": "BracketRight",
+	"\\": "Backslash",
+	"-": "Minus",
+	"=": "Equal",
+	"`": "Backquote",
+	" ": "Space"
+};
+function codeOf(key) {
+	if (/^[a-z]$/.test(key)) return `Key${key.toUpperCase()}`;
+	if (/^[0-9]$/.test(key)) return `Digit${key}`;
+	return codes[key];
+}
+/** Whether a key event matches a parsed combo. */
+function matchesHotkey(e, c, apple = isApple()) {
+	if (e.ctrlKey !== c.ctrl || e.altKey !== c.alt || e.metaKey !== c.meta) return false;
+	const key = (e.key ?? "").toLowerCase();
+	const symbol = c.key.length === 1 && !/[a-z0-9 ]/.test(c.key);
+	if (c.shift ? !e.shiftKey : e.shiftKey && !symbol) return false;
+	if (key === c.key) return true;
+	return c.alt && apple && !!e.code && e.code === codeOf(c.key);
+}
+/** Whether the event comes from somewhere the user types: a text input, textarea, select or contenteditable. */
+function isEditable(target) {
+	const el = target;
+	if (!el || typeof el !== "object" || !("tagName" in el)) return false;
+	if (el.isContentEditable) return true;
+	const tag = el.tagName;
+	if (tag === "TEXTAREA" || tag === "SELECT") return true;
+	if (tag === "INPUT") {
+		const type = (el.type || "text").toLowerCase();
+		return ![
+			"checkbox",
+			"radio",
+			"button",
+			"submit",
+			"reset",
+			"range",
+			"color",
+			"file",
+			"image"
+		].includes(type);
+	}
+	return false;
+}
+/**
+* Calls handler when the combo is pressed anywhere on the page, and returns
+* a function that stops listening, for $effect. Ignores events while an IME
+* composes text, held-down repeats, and (for combos without mod, ctrl, meta
+* or alt) keys typed into fields. Calls preventDefault when it fires.
+*
+* Browsers keep some combos for themselves, and a page never sees them:
+* Ctrl/⌘+N, ⌘T, ⌘W, Ctrl+Tab, ⌘Q and others. Pick ones they leave alone,
+* such as mod+alt+n, or a single key such as c.
+*/
+function hotkey(combo, handler, options = {}) {
+	const target = options.target ?? (typeof window === "undefined" ? void 0 : window);
+	if (!target) return () => {};
+	const apple = options.apple ?? isApple();
+	const c = parseHotkey(combo, apple);
+	const typingOk = options.whileTyping ?? (c.ctrl || c.meta || c.alt);
+	const listener = (ev) => {
+		const e = ev;
+		if (e.isComposing || e.keyCode === 229) return;
+		if (e.repeat && !options.repeat) return;
+		if (!matchesHotkey(e, c, apple)) return;
+		if (!typingOk && isEditable(e.composedPath?.()[0] ?? e.target)) return;
+		if (options.preventDefault ?? true) e.preventDefault();
+		handler(e);
+	};
+	target.addEventListener("keydown", listener);
+	return () => target.removeEventListener("keydown", listener);
+}
+// ../../packages/tern/dist/ui/Command.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ConsentScreen.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/NativeMenu.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+var item = renderer_snippet(renderer, ($$anchor, it = noop) => {
+	var fragment = comment();
+	var node = first_child(fragment);
+	var consequent = ($$anchor) => {
+		var span = root$5();
+		each(span, 21, () => it().items.flatMap((x) => x.row ?? [x]).filter((x) => !x.separator && x.heading === void 0), index, ($$anchor, sub) => {
+			validate_snippet_renderer(item)($$anchor, () => get(sub));
+		});
+		reset(span);
+		template_effect(() => {
+			set_attribute(span, "aria-label", it().label);
+			set_attribute(span, "data-native-icon", it().nativeIcon);
+		});
+		append($$anchor, span);
+	};
+	var consequent_1 = ($$anchor) => {
+		var a = root_1$2();
+		var text = only_child(a, true);
+		template_effect(() => {
+			set_attribute(a, "href", it().href);
+			set_attribute(a, "aria-label", it().ariaLabel);
+			set_attribute(a, "data-native-icon", it().nativeIcon);
+			set_attribute(a, "data-native-role", it().danger ? "destructive" : void 0);
+			set_text(text, it().label);
+		});
+		event("click", a, () => it().onselect?.());
+		append($$anchor, a);
+	};
+	var alternate = ($$anchor) => {
+		var button = root_2$2();
+		var text_1 = only_child(button, true);
+		template_effect(() => {
+			set_attribute(button, "aria-label", it().ariaLabel);
+			set_attribute(button, "aria-pressed", it().type ? !!it().checked : void 0);
+			set_attribute(button, "disabled", it().disabled);
+			set_attribute(button, "data-native-icon", it().nativeIcon);
+			set_attribute(button, "data-native-role", it().danger ? "destructive" : void 0);
+			set_text(text_1, it().label);
+		});
+		event("click", button, () => it().onselect?.());
+		append($$anchor, button);
+	};
+	if_block(node, ($$render) => {
+		if (it().items) $$render(consequent);
+		else if (it().href && !it().disabled) $$render(consequent_1, 1);
+		else $$render(alternate, -1);
+	});
+	append($$anchor, fragment);
+});
+var root$5 = /* @__PURE__ */ from_tree([["span", { role: "menu" }]]);
+var root_1$2 = /* @__PURE__ */ from_tree([[
+	"a",
+	{ tabindex: "-1" },
+	" "
+]]);
+var root_2$2 = /* @__PURE__ */ from_tree([[
+	"button",
+	{
+		type: "button",
+		tabindex: "-1"
+	},
+	" "
+]]);
+// ../../packages/tern/dist/ui/contextmenu.svelte.js
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ContextMenu.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/DataTable.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Popover.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/DatePicker.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/DateRangePicker.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/DonutChart.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Drawer.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Sheet.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/EmojiPicker.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+proxy({
+	recent: [],
+	tone: 0,
+	read: false
+});
+// ../../packages/tern/dist/ui/FieldRow.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Highlight.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/HoverCard.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/InputGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/InputOTP.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Item.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Header.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Kbd.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Label.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/ListGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/ListRow.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Menubar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/NavigationMenu.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_state_svelte();
+// ../../packages/tern/dist/ui/PasswordInput.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Skeleton.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/StatusDot.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/PersonCard.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor, kind = noop) => {
+	var svg = root_4$1();
+	var node = child(svg);
+	var consequent = ($$anchor) => {
+		var fragment = root$4();
+		next$1();
+		append($$anchor, fragment);
+	};
+	var consequent_1 = ($$anchor) => {
+		append($$anchor, root_1$1());
+	};
+	var consequent_2 = ($$anchor) => {
+		var fragment_1 = root_2$1();
+		next$1();
+		append($$anchor, fragment_1);
+	};
+	var alternate = ($$anchor) => {
+		var fragment_2 = root_3$1();
+		next$1();
+		append($$anchor, fragment_2);
+	};
+	if_block(node, ($$render) => {
+		if (kind() === "email") $$render(consequent);
+		else if (kind() === "phone") $$render(consequent_1, 1);
+		else if (kind() === "mobile") $$render(consequent_2, 2);
+		else $$render(alternate, -1);
+	});
+	reset(svg);
+	append($$anchor, svg);
+});
+var root$4 = /* @__PURE__ */ from_tree([["rect", {
+	x: "2",
+	y: "3.5",
+	width: "12",
+	height: "9",
+	rx: "1.5"
+}], ["path", { d: "m2.5 4.5 5.5 4 5.5-4" }]], 5);
+var root_1$1 = /* @__PURE__ */ from_tree([["path", { d: "M5.5 2.5h-2a1 1 0 0 0-1 1.1c.5 5.3 4.6 9.4 9.9 9.9a1 1 0 0 0 1.1-1v-2l-2.6-1-1.4 1.4a8 8 0 0 1-3.4-3.4L7.5 5.1Z" }]], 4);
+var root_2$1 = /* @__PURE__ */ from_tree([["rect", {
+	x: "4.5",
+	y: "1.5",
+	width: "7",
+	height: "13",
+	rx: "1.5"
+}], ["path", { d: "M7 12h2" }]], 5);
+var root_3$1 = /* @__PURE__ */ from_tree([["path", { d: "M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 0 0-9 0c0 3.8 4.5 8 4.5 8Z" }], ["circle", {
+	cx: "8",
+	cy: "6.5",
+	r: "1.6"
+}]], 5);
+var root_4$1 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		class: "icon svelte-49wk3r",
+		"aria-hidden": "true",
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round"
+	},
+	,
+]], 4);
+// ../../packages/tern/dist/ui/RadioGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Resizable.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/SearchBox.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_router_svelte();
+// ../../packages/tern/dist/ui/SelectMenu.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Separator.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Sidebar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_state_svelte();
+// ../../packages/tern/dist/ui/SignIn.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_router_svelte();
+// ../../packages/tern/dist/ui/SignUp.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/AuthCard.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/ForgotPassword.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ResetPassword.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/AccountSection.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/accountDates.js
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Devices.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Passkeys.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+init_router_svelte();
+// ../../packages/tern/dist/ui/LinkedAccounts.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TwoStep.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TwoStepCode.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/teams.js
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TeamMembers.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TeamInvitations.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TeamSettings.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TeamSwitcher.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/NewTeam.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/AcceptInvitation.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ActivityLog.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ToggleGroup.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/billing.js
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/PricingTable.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/BillingSettings.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Slider.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Sparkline.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Stat.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Stepper.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Switch.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Table.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Tabs.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+// ../../packages/tern/dist/ui/toast.svelte.js
+init_each();
+var EXIT_MS = 200;
+var next = 1;
+var toasts = proxy([]);
+function find(id) {
+	return toasts.find((t) => t.id === id);
+}
+/** Shows a toast and returns its id. With the id of a toast that is shown, updates it in place. */
+function toast(message, opts = {}) {
+	opts = Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== void 0));
+	const old = opts.id !== void 0 ? find(opts.id) : void 0;
+	if (old && !old.removing) {
+		const tone = opts.tone ?? old.tone;
+		const set = {
+			...opts,
+			message,
+			tone,
+			version: old.version + 1
+		};
+		if (opts.duration === void 0 && old.defaultDuration) set.duration = tone === "danger" ? 8e3 : 5e3;
+		else if (opts.duration !== void 0) set.defaultDuration = false;
+		Object.assign(old, set);
+		return old.id;
+	}
+	if (old) toasts.splice(toasts.indexOf(old), 1);
+	const tone = opts.tone ?? "neutral";
+	const t = {
+		tone,
+		duration: tone === "danger" ? 8e3 : 5e3,
+		...opts,
+		id: opts.id ?? next++,
+		message,
+		version: 0,
+		defaultDuration: opts.duration === void 0
+	};
+	toasts.push(t);
+	return t.id;
+}
+function close(t, auto) {
+	if (t.removing) return;
+	t.removing = true;
+	(auto ? t.onAutoClose : t.onDismiss)?.(t);
+	setTimeout(() => {
+		const i = toasts.indexOf(t);
+		if (i >= 0) toasts.splice(i, 1);
+	}, EXIT_MS);
+}
+/** Closes a toast, or every toast without an id. */
+function dismiss(id) {
+	if (id === void 0) {
+		for (const t of [...toasts]) close(t, false);
+		return;
+	}
+	const t = find(id);
+	if (t) close(t, false);
+}
+toast.success = (message, opts) => toast(message, {
+	...opts,
+	tone: "success"
+});
+toast.error = (message, opts) => toast(message, {
+	...opts,
+	tone: "danger"
+});
+toast.warning = (message, opts) => toast(message, {
+	...opts,
+	tone: "warning"
+});
+toast.info = (message, opts) => toast(message, {
+	...opts,
+	tone: "info"
+});
+/** A toast with a spinner that stays until it is updated by its id or dismissed. */
+toast.loading = (message, opts) => toast(message, {
+	...opts,
+	tone: "loading"
+});
+/** A toast drawn by a snippet, which gets the toast's id and a dismiss function. */
+toast.custom = (snippet, opts) => toast("", {
+	...opts,
+	custom: snippet
+});
+toast.dismiss = dismiss;
+/**
+* A loading toast that turns into a success or an error toast when the
+* promise settles. Returns the toast's id; the promise is returned as is.
+*/
+toast.promise = (promise, msgs, opts) => {
+	const id = toast.loading(msgs.loading, {
+		...opts,
+		description: msgs.description
+	});
+	const p = typeof promise === "function" ? promise() : promise;
+	const rest = {
+		...opts,
+		id
+	};
+	p.then((v) => {
+		toast(typeof msgs.success === "function" ? msgs.success(v) : msgs.success, {
+			...rest,
+			tone: "success"
+		});
+	}, (e) => {
+		if (msgs.error === void 0) dismiss(id);
+		else toast(typeof msgs.error === "function" ? msgs.error(e) : msgs.error, {
+			...rest,
+			tone: "danger"
+		});
+	}).finally(() => msgs.finally?.());
+	return id;
+};
+// ../../packages/tern/dist/ui/Toaster.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Toggle.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/Tooltip.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+// ../../packages/tern/dist/ui/code.js
+var words = (s) => new Set(s.split(" "));
+words("abstract as async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface keyof let namespace new of private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield"), words("true false null undefined NaN Infinity");
+words("true false null yes no on off ~");
+words("break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var"), words("true false nil iota"), words("true false null"), words("if then else elif fi for while until do done case esac in function return export local set unset source exit"), words("true false"), words("add all alter and as asc begin between by case check column commit constraint create cross default delete desc distinct drop else end exists foreign from full group having if in index inner insert into is join key left like limit not null offset on or order outer primary references returning right rollback select set table then union unique update using values view when where with"), words("true false null");
+// ../../packages/tern/dist/ui/CodeBlock.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/date.js
+init_client();
+init_sources();
+init_tracing();
+init_runtime();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/set.js
+init_sources();
+init_tracing();
+init_runtime();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/map.js
+init_sources();
+init_effects();
+init_tracing();
+init_runtime();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/url-search-params.js
+init_sources();
+init_tracing();
+init_runtime();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/url.js
+init_sources();
+init_tracing();
+init_runtime();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/events/index.js
+init_events();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/reactive-value.js
+init_create_subscriber();
+// ../../node_modules/.pnpm/svelte@5.60.2/node_modules/svelte/src/reactivity/index-client.js
+init_create_subscriber();
+// ../../packages/tern/dist/ui/Diff.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/cron.js
+init_i18n_svelte();
+var space = "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+new RegExp(`[${space}]+`);
+new RegExp(`^[${space}]+|[${space}]+$`, "g");
+// ../../packages/tern/dist/ui/CronInput.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Duration.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/RelativeTime.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/FileUpload.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/FilterBar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Heatmap.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/KeyValueEditor.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/VirtualList.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+// ../../packages/tern/dist/ui/LogViewer.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/NumberInput.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TagsInput.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/UsageMeter.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Timeline.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/JsonViewer.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/snippet.svelte.js
+init_each();
+proxy({});
+// ../../packages/tern/dist/ui/Snippet.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Terminal.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/TraceWaterfall.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root_7$1());
+});
+var root_7$1 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		viewBox: "0 0 16 16",
+		"aria-hidden": "true",
+		class: "svelte-10qvez1"
+	},
+	["circle", {
+		cx: "8",
+		cy: "8",
+		r: "6.25"
+	}],
+	["path", { d: "M8 4.75v3.75M8 11h.01" }]
+]], 4);
+// ../../packages/tern/dist/ui/Tree.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_router_svelte();
+// ../../packages/tern/dist/ui/TimePicker.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/ColorPicker.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Rating.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Kanban.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/Composer.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root$3());
+});
+var root$3 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		class: "plus-icon svelte-4xif32",
+		"aria-hidden": "true",
+		viewBox: "0 0 16 16",
+		width: "18",
+		height: "18",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.6",
+		"stroke-linecap": "round"
+	},
+	["path", { d: "M8 2.5v11M2.5 8h11" }]
+]], 4);
+// ../../packages/tern/dist/ui/ChatThread.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor) => {
+	append($$anchor, root$2());
+});
+var root$2 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		"aria-hidden": "true",
+		viewBox: "0 0 16 16",
+		width: "16",
+		height: "16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round",
+		class: "svelte-hwjsuu"
+	},
+	["circle", {
+		cx: "7",
+		cy: "8.5",
+		r: "5",
+		class: "svelte-hwjsuu"
+	}],
+	["path", {
+		d: "M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4",
+		class: "svelte-hwjsuu"
+	}]
+]], 4);
+// ../../packages/tern/dist/ui/NotificationInbox.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+renderer_snippet(renderer, ($$anchor, w = noop) => {
+	var svg = root$1();
+	template_effect(() => {
+		set_attribute(svg, "width", w());
+		set_attribute(svg, "height", w());
+	});
+	append($$anchor, svg);
+});
+var root$1 = /* @__PURE__ */ from_tree([[
+	"svg",
+	{
+		"aria-hidden": "true",
+		viewBox: "0 0 16 16",
+		fill: "none",
+		stroke: "currentColor",
+		"stroke-width": "1.4",
+		"stroke-linecap": "round",
+		"stroke-linejoin": "round"
+	},
+	["path", { d: "M4 6.5a4 4 0 0 1 8 0c0 3.5 1.5 4.5 1.5 4.5h-11S4 10 4 6.5zM6.75 13.5a1.4 1.4 0 0 0 2.5 0" }]
+]], 4);
+// ../../packages/tern/dist/ui/EventCalendar.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/SwipeRow.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/PullToRefresh.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/QRCode.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/QRScanner.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/SortableList.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_index_client();
+init_i18n_svelte();
+// ../../packages/tern/dist/ui/MultiCombobox.svelte
+init_renderer();
+init_custom_renderer$1();
+init_disclose_version();
+init_each();
+init_i18n_svelte();
 // src/photo.js
 var photo = "data:image/jpeg;base64,/9j/2wCEAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9PjsBCgsLDg0OHBAQHDsoIig7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7O//AABEIAWgC0AMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AOfoopa+8uecJS0UtFxiUUtFFxhRiilpXGJS0UUXGFFLRRcoKKKWlcYlFLRRcYUUtFK4woopaLjEopaKLjDFFFLSuMSlooouMKKWjFFxhRRS0rjEpaKKLjCiloouMKKKXFK4xKKWii4wopaKVxhRRS0XKEopcUUXGFFLRSuMSlooouMKKWii4wooxS0rjEpaKKLjCiloouMKKKXFK4xKKWii4wopaKLjEpaKWlcYlFLRii4wopaKVxiUtFFFxhRS0UXKDFFFLSuMSlooouMKKWii4woopaVxiYpaKKLjCiloouMSlopaVxiUuKKKLjCilopXGYdLRRXdc+PCiloouMKMUUuKVxiUtFFFxhRS0UrjCiilouMTFFLiii4woopaVxiUtFFFygopaKLjDFFGKWlcYlLRRRcYUUtGKVxhRiilxRcYlLRRRcYUUtFK4xKWiii4wopaMUXGFFLRSuMSlooouMKKXFFFxhRS4opXGJS0UUXKCiloouMKKKWlcYlLRiii4wopaKVxiUtFLii4xKWijFFxhRS0UXGJS0UtK4xKKWii4wopaMUrjEpaKKLjCiloouMMUUYpaVxiUtGKKLjCiloouUFFFLSuMSlooouMKKKWlcYlLRS0XGJRiloxRcYUUUtK4xKWiii4zEopaK7bnx4lLRS0XGJRiloouMKKWilcYlLRRRcYYopaKLjDFFFLSuMSlooouMKKWii4xKWilpXKExS0UUXGFFLRSuMSlxRS4ouMSlxRRRcYUUtFK4xKWiii4wopaKLjCjFFLSuMSlooouMKKWii4wxRRilpXGJS0UUXGFFLRSuMKKKWi4xKKWii5QUUtFK4xKWiii4woxS0YouMKKKWlcYlLRRRcYYopaKLjCiilpXGJS0UUXGFFLRSuMTFLRS0XGJiiloouMKKWilcYlLiilouMSiloouMKKKWlcoSlopaLjEoxS0UXGFGKKWlcYlLRRRcYUUtFK4zDpaKWu658eJRS0UrjCiilouMSlooouMKKWilcYYooxS0XGJS0UUXGFFLRSuMSlopaLjEpaKKLjCiilpXGJS0UYouUFGKWjFFxhRRS0rjEpaKKLjCilxRSuMKKKWi4xKWiii4wopaKVxhRRilouMSilxRRcYUUUtK4xKWilxRcYlFLRRcYUUUtK4xKWilouUJRS0YouMKKKXFK4xKKWii4wopaKLjDFFGKWlcYlFPjikmcRxIzueiqMk/hWlB4c1OYrmARKwzukYDHHcdf0rCriaNH+JJL1ZSTexl0Vu/8Inf/wDPa3/76b/Cj/hEr/8A57W//fTf4Vyf2rgv+fiK5WYVLWtL4Z1ONwEjSUYzuRwB9OcVmywTQOEmieJiMgOpBx+NdNLFUK38Oafows0R4opcUV0XAKKXFFK4xKWilouMSjFLRii4woopaVxiUtFFFxhRS0UXKCjFFLilcYlLRRRcYUUtFK4woopaLjMPFFLRXbc+PCiilouMSiloouMKKWilcYmKWilouMTFFLRRcYUUUtK4xKXFFLRcYlFLRRcYUUUtK4xKWiii4woxS0UrjCjFFLRcYlFLRRcYUUtFK5QYooxS0XGJRS0UXGFFLRSuMKKKWi4xMUUuKKLjCiilpXGJS0UUXGFGKWjFK4woopaLjEpaKKLjCilopXGFGKKXFFxiUUtFFxhRS0UrlCYpaKsWdnPfXKwQLuY9Seij1PtUznGEXKTskNEcEEtzMsMKF5HOFUd66TTfCyKPM1A7mPSJG4HHc+v09O9a2m6Xb6bCFjUNJj5pSPmb/Ae1Xa+LzDPalVuGH92Pfq/8vzOmNNLcit7aG1iEUESxoOyjr7n1PvUtFFfOSk5O8ndmoUUUUgCmyRRzRmOVFdD1VhkH8KdRQm07oDBv/C9vKm6xPkyDHysxKn+ZB/wrm7q1ns5vJuIzG+M4PcfWvQqr3ljb38JjnjDcYDY+Zfoe1fQYHPK1F8tb3o/iv8yHBPY8/pat6jps2m3HlS8qeUcDhh/j7VUr7SnVhVgpwd0zIKMUtFXcYlLiilouMSiloouMKKWilcYlLRS0XGJRiloouMKKWilcYUUUtFyhMUUtFIZiYoopa7rnx4lFLRSuMKKWii4xKWilouMTFFLRRcYUUUtK4xKWilouMSjFLRSuMKKKWi4xKWiii4wopaKVxhRiilouMSiloouMKKWilcYlLRiii5QUUtFFxhRRS0rjEpaKKLjCilopXGFFFLRcYlLRRRcYUUtGKVxhRRS0XGJRS0UXGFFLRSuMSlooouMKKWii4wopaKVxiUtFFFyh8MEtzMsMKF5HOAorutL02LTbRY1UeYwBlfrub/D0rK8L6aFQ6hJyzZWMYHA7n69R+frXRV8VnmPdWp9Xg/dW/m/+B+Z1UoWV2FFFFfOGwUUUUAFFFFABRRRQAUUUUAQXdpDfW7QTrlT0I6qfUe9cPd2c1jcNBOuGHQjow9R7V39Y/iLThdWhuU/1sCk9B8y9/wAuv5+te7k2PdCr7Kb92X4P+tyJK6ucjS4opa+4uZCUUtFFxhRS0UrjEpaKWi4xKKWii4woopaVxiUtFFFxhRS0UrlBiiilouMw8UUtFdtz48KKKWi4xKWiii4wopaKVxhiiilouMSlooouMKMUtGKVxiUuKKWi4xKKWii4wopcUUrjEpaKKLjCjFLRSuMKKWii4xKWjFFFxhiilxRRcYYoopaVyhKWijFFxhRS0UrjEpaKWi4xKWiii4wopaMUrjEpcUUuKLjEopaKVxhRS0UXGJS0YoouMKKWilcYUUUtFxiUtFFFxhinxRvNKkUYy7sFUepNNxWn4dhM2sxHYGWMF2zjjjg/mRWGIq+xpSqdk2XFXdjsLa3jtbeOCIYSNcD39/rUtFFfmMpOTbe7PQCiiikAUUUUAFFFFABRRRQAUUUUAFIyq6lWUMrDBBGQRS0UAcHfWxtL6a3wcIxC5OSR2/TFV8Vt+KISl/HKEAWSPGR3IPP6EVi1+kYOu62HhUe7X49TnejCilorquAlLRRRcYYopcUUrjCiilouMSlooouMKKWilcYmKWjFLRcYmKWiii4zEoopa7bnx4lLRRRcYUUtFK5QlLRS0XGJS0UUXGFFLRSuMSlxRS0XGJRS0UrjCiilouMSloxRRcYUUtFK4woopaLjEpaKKLjCilxRSuMSlopaLjEpaKKLjCiloxSuMSlopaLlCUUtFFxhRRS0rjEpaKMUXGFFLRSuMKKKWi4xKWiii4wopcUUrjCiilouMSiloouMKKWilcYlbnhT/kJyf9cT/wChLWJitvwr/wAhOT/rif8A0Ja8/M3/ALHU9DWn8aOsooor88O8KKKKACiiigAooooAKKKKACiiigAooooA57xX/wAun/A//Za56uh8Vf8ALr/wP/2Wufr7zKH/ALFD5/mznn8QlLRRXqXEFFLRSuMMUUUtFxiUtFFFxhRS0UrjEpaKWi4xMUUtFK4woopaLjMOloortufHhRiloxRcYlLRRRcYUUtFK5QUUUtFxiUuKKMUXGFGKWilcYUUUtFxiUtGKKLjDFFLiilcYUUUtFxiUUtFK4woopaLjExS0YpaLjExRS0UXGFFFLilcYlLiilxRcYlFLRSuMKKKWi5QlLRRRcYUYpaMUrjCiilouMSilopXGFFLiii4wxRRilouMSilopXGFFLRRcYlLRS0XGJitXw3K0esIoAxKrKc+mM/wBKy8U+GVoJ45lALRsGAPTIOa58TT9tRlT7plxdmmehUU2ORZYklQ5R1DKfUGnV+bNNOzPSCiiigAooooAKKKKACiiigAooooAKKKKAOa8USsbuGHA2rHuB75Jx/QVh1a1G4F3qE0wIKs3ykDGQOB+gqtX6HgqTo4eEH0X/AATlk7sKKWiuq4CYpaMUtFxiYopaKVxhRRS0XGJS0UtFxiUUtFK4wxRRS0XGJS0UYouMxKKKWu258eJS4ooouMKKWilcYUUUtFxiUtFFFxhRilopXGFFFLRcoSilopXGFFLiii4wxRRS0XGJRS0UrjCiilouMSlooouMKKWilcYUUUtFxiUtFGKLjCilopXGFFFLRcYlLRRRcYUUtFK4xKWilouMSilopXKCiloouMSloxRRcYUUtFK4woopaLjEpaKKLjCilopXGFFFLRcZ0/hm+WS1Nk3EkWWXjqpP88n+VblcDa3MlpcpcREb0ORkZBrt7K7jvrVJ4yPmHzAHO09xXxucYN0qvto/DL8/+Cd1Gd1Zk9FFFeGbhRRRQAUUUUAFFFFABRRRQAVm65era2DR9ZJwUUY7dz+Rq/NNHBE0srhEUZJNcZf3smoXJmkAXjCqP4R6e9etlWDdetzy+GP59v8AMzqSsrFailor7W5ziUtFFFxhiilopXGFFFLRcYlLRRRcYUUtFK4woopaLjEpaKKLjCilopXGYdLiijFd1z48KKWilcYUUUtFxiUtFFK4wopaKLjCiiii4wopaKVxhRRilouMTFLRiii5QUUtFK4woopcUXGJS0UUXGFFLRSuMKKKWi4xKWijFFxhRS0YpXGJS0UUXGFFLRSuMKKXFFFxiUtFFFxhRS0UrjCiloouMSloxRRcYUUuKKVyhKWilouMSlxRRii4wopaKVxhRRS0XGJS0UUrjCrWn6hNp1x5kZyp4dD0Yf4+9VqMVFSEakXCaumUm07o7u0u4b23WaFsqeo7g+h96mrhLS6ms7hZoWww6jsR6Gul0/X7e5Gy4KwSe5+VuOue34/rXyGNympRblT96P4r+u5206ylo9zWopFZXUMpDKRkEHIIpa8Y3CiiigAooooAKZNNHBE0srhEUZJNUL3XLS1T926zyHGFRuPxPSucvb6e/lEkxHAwqrwBXq4PK6td3n7sfx+RlOoo7EuqapJqMuBlIVPyJ/U+9UaKWvsKVOFKChBWSOZtt3YlLRRWlwDFFLiilcoKKKWi4xKWiilcYUYpaMUXGJS0UUXGFFLRSuMKKWii4xKXFFGKLjMSjFLRXbc+PEpaKKLjCilopXGGKKWii4xKWiii4wopaKVxhRRS0XGJiloxRSuMMUUtFFxhRRS0XKEpcUUYpXGFFLRRcYlLRS0XGJS0UUrjCjFLRii4xKWiii4wopaKVxhRRS0XGJiloxRRcYUUtFK4woopaLjEpaKKLjDFFLiilcYlLRS0XGJRilopXKCjFLRii4xKWilouMSilopXGFFLRRcYlLiiilcYUUtFFxk9te3Nof3E7oM52g8Z+nStKHxLdKVEsUcigc4ypP49P0rHormq4WhW1nFMuM5R2Zv/APCUf9Of/kX/AOtR/wAJR/05/wDkX/61YFFcv9lYP+T8X/mae2n3NqXxNcFv3UEaLjo5LHP6VnXGoXd0MTXDspGCo4B/AcVXoropYPD0neEEhOcnuxKWilrquSJS0UUrjCiloouMTFLRS0XGJS0UUrjCjFLRRcoSlxRRRcYUUtFK4woopaLjEpaKKLjCjFLRSuMw6Wiiu658eFFLRSuMKKWii4xMUtGKKVxhRS0UXGFFFLRcYlLRRSuMMUUuKKLjCiilouMSiloxSuMKKKXFFxiUtFFFygopaKVxhRRS0XGJS0UYouMKKWilcYUUUtFxiUtGKKVxhRS4oouMSlopaLjEopaKVxhRS0UXGJS0YpaLjEopaKVxhRiloxRcYlLRS4ouMSilopXKCiilouMSloopXGFFLRii4woopaLjEpaKKVxhiilxRRcYUUUtFxiUUtFK4wopaKLjEpaKKLjCilopXGFFFLRcYlLiijFK4wopaKLlBRRS0XGJS0YopXGFFLRRcYUUUtFxmHRS0V23PjwoopaLjExRS0UrjDFFLRRcYlLRS0XGJRS0UrjCiloouMTFLRS0rjEopaKLjCjFFLii4xKXFFFFxhRS0UrlBRRS0XGJRS0UrjCiloouMKKKWi4xKKWilcYYopcUUXGJS0UtFxiUtFFK4woopaLjEpaKKLjCilopXGFGKKWi4xKXFFGKVxhRS0UXGFFFLRcoTFFLRSuMKKKWi4xKWilpXGJRS0UXGGKKKWi4xMUtRfabf/nvH/32KY2oWqMVMwyPQEj9KnmS6i54rdliiqp1O0AJEpOOwU81H/bFv/cl/If41LqR7k+2prqX6MVQ/ti3/uS/kP8AGl/ti3/uS/kP8aPaR7h7en3L1LVD+2Lf+5L+Q/xo/ti3/uS/kP8AGl7SPcft6fcv0VQ/ti2/uS/kP8aP7Ztv7kv5D/Gj2ke4/rFLuaFFUU1e1c4benuy/wCFSf2nZ/8APb/x0/4U+ePcpVqb+0i1RioUvbV1DCeMA+rYP5GpY5Y5c+XIr467WzijmRqpxezHUYpaKdygoopaLlCUUtFK4wxRS0UXGFFFLRcYlFLRSuMxKKKWu658eJRS0UrjDFFLRRcYlLRS0rjEopaMUXGFFFLRcYlLRRSuMKKWii4woopcUXGJRS0UrjCiloouMKKKWi4xKKXFFK4wopaKLjEpaKKLlBRS0UrjCijFLRcYlLRS0rjEopaKLjCiilxRcYlLRRSuMKKWii4woopaLjEoxS0YpXGFFLRRcYUUUtFxiUUEhQSSABySagkv7aPrKGOM4XnNS5Jbg5JbljFFZ76vGMeXEzeu44/xqs+q3LDA2J7qP8azdaKIdaCNmmvJHHjzJFTPTccZrBe6uJCd0znPBAOB+VRVDr9kZvE9kbjajarn97kjsAeagfWIxjy4mb13HH+NZVFZutJmbxE3sX21iYsdsaAdgcmojqd2SSJAM9go4qrRUOpJ9SHVm+pIbmdgQZpCDwQWNR0UVN7mbbe4UUUUhBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFADkkkibdG7IemVOKmj1C7jztnc5/vfN/Oq9FNNrYpSlHZl+PWbtFw2x+erL/AIYqZNdYKN9uC3chsCsqiqU5dzZYiqtpG9HrNo7Ybegx1Zf8M1Yjv7SRcrcIOcfMdv8AOuZoqlVZtHG1Fukddilrko5JIm3RuyHGMqcVZj1S8iCgTFgD0YA5/HrVqqup0Rx0ftI6SisWPXpRnzIEb02kr/jVuPWrR2w2+MY6sv8AhmqU0zojiqUupoUVHFcwT48qVHOM4B5x9KlqrnSmmrow6KprfPn5kUj24qVL2JvvZXjuK6FXg+p8lySRYxRTUkR/uuDxnANPrS6YhMUtFFFxhRS0YouMKMUUuKLjEpaKKVxhRS0UXGJS0UUXGFGKWjFK4woxS0UXGJS0UUXGFFLiilcYYopcUUXGJS0UtK4xKKWii4woopaLlCYpaMUUrjCiloouMKKKXFFxiUuKKMUrjCiloouMKKKWi4xKKR3SMZd1UdMscVXk1K2j6OXIOMKKlyS3DmS3LVGKy5NXbpFEBz1Y54+lVpL+5k6ylRnOF4xWbrRRDqxRuMyopZmCgdycVXk1G2jyPM3EdlGc/j0rDJLEkkknkk0Vm6z6Ih1n0Rpyax1EUX0LH+n/ANeq0mo3MmR5mwHsoxj8etVaKzc5PqZupJ9RWdnYszFie5OaTNFFQQGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGamhvLmDHlTOoXoucj8ulQ0UDTcXdBRSUUALT0uJU+7IemMHmo6KabWwWLaX7j7yhuO3FTLfxHAYMvrxwKzqK1Vaa6k8iNdJopMbXUk9s8/lUlYlPSWSP7jlec4B4rRYjuieQ2KXFZi3865yVb6j/Cpk1Ecb4/qQf6Vqq8GLlZdoqut9ARksV9iP8KmWWNjhZFJPYMKtTi9mKzHUtFFO4wopaKLjCiloouMSloopXGFFLRRcYUUYpaLjEpaKKVxhRS0UXGFFFLRcYlLRRSuMKKWii4xKWoftlr/AM/MP/fYo+2Wv/PzD/32KnmXcd0TUVWfU7NCQZ1JHZec/wBKrvrUIxsQt67mA/xqXUiuocyNKisZ9YlYEKY0z0I5IqvJfSy/fuDgjBAbAP4CodaIvaI33kjjxvkVc9Nxxmqz6pbLjBZ8/wB1en51iAg9CD9KWodZ9Be0fQ0pNXb/AJZRAc9WOePpVaS/uZOspUZzheMVWoqHOT6kuUmKWLEkkknkk0UlFQSLRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUAFFJRTGLRSUUALRSUUALRSUUALRSUUALRSUUAPWWRBhHZR6A4qUXtwAB5nT1AqvRTTa2YrF0alLkZRCO+M1Iupru+aIgeobNZ1FWqk11DlRqjUoCQCHHuQKk+3W3/PX/x01jUU/bSFyo3BcwEA+cnPqwpyzRO21ZUJPYMKwaKr2z7D5ToqK52in7byCx0WKWucppkQfxD8KXt/IDpaK5czjspP1phnc+gqXiV2FzI6uo5Lq3hLCSdFKjJBbn8q5Yux6sabUPE9kLnOhk1mzTG1nkz/AHV6fnioH15Qx2W5ZexLYP8AKsWis3iJsXOzRfW7tlIAjQ+oXkfmagk1O9kXDXDAZz8uF/lVWis3Um+pPMySS4mlXbJM7jOcMxNR0UVN7iCiiikAUUUUAFFFFABSgkHIOKSigBwkcHO4/nThO47g/UVHRTux3ZMLg91B+lOFwvcEVXop8zHzMtiVD/EPxp3WqVKCR0JFVzj5y5RVUSuO+frTxOe6/lVKaK5kT0VGJkPfH1p4IPQg1SaY9BaKSimMWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWiko6UALRTDKg/iz9KYZx2X86ltIV0TUVWMznuB+FMJJ6kn61LmieZFuiiitDQKKKKACiiigAooooAKKKKACiiigAooooAKKQso6kD8aaZkHcn8KV0hXQ+ioTP/dX86aZnPfH0qXNC50WKaZEH8Q/CqxJPUk0lS6hPOTm4HZSfrTDO57gfSo6KlyZLkxSxPUk/WkooqSQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKOlFFADxK4/iz9aeLg91/KoaKpSaKUmiyJkPfH1p4IPQ5qnRVKbK52XKKqiRx/Efxp4nPdQfpVKaGponoqMTqeuRThIh/iFVdFXQ6iiimMKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiikLqOrAUALRUZmQep+gppnPZfzqXJC5kTUE4GScVWMrnvj6U0kk5JzUuaJcywZUHfP0phuP7q/nUNFS5slzY8yue+PpTSSTknNJRUttk3uFFFFIQUUUUATC4OOV/WlE645BqCir52VzssCdT6il85P736VWoo52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736U3z19DUFFHOw52TG454X9aQzt2AqKilzMXMyQzOT1x+FMLMRgsT+NJRSuxXYUUUUhBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAoJHQkU4SuP4jTKKd2O5L57+gpftH+z+tQ0U+Zj5mT+evoaUTIe+PwqvRT52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736UGZAOufwqtRRzsOdk/nr6Gk+0f7P61DRRzsOdkvnt6Cm+a/wDeplFLmZPMxSSepJ+tJRRUiCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z";
 // src/App.svelte
@@ -13623,15 +18232,20 @@ init_disclose_version();
 init_each();
 var root = /* @__PURE__ */ from_tree([[
 	"button",
-	null,
+	{ class: "svelte-1n46o8q" },
 	" "
 ]]);
 var root_1 = /* @__PURE__ */ from_tree([[
 	"button",
+	null,
+	" "
+]]);
+var root_2 = /* @__PURE__ */ from_tree([[
+	"button",
 	{ class: "filter svelte-1n46o8q" },
 	"Laden"
 ]]);
-var root_2 = /* @__PURE__ */ from_tree([[
+var root_3 = /* @__PURE__ */ from_tree([[
 	"li",
 	null,
 	[
@@ -13712,12 +18326,12 @@ var root_2 = /* @__PURE__ */ from_tree([[
 		]
 	]
 ]]);
-var root_3 = /* @__PURE__ */ from_tree([[
+var root_4 = /* @__PURE__ */ from_tree([[
 	"li",
 	{ class: "empty svelte-1n46o8q" },
 	"Nichts zu tun."
 ]]);
-var root_4 = /* @__PURE__ */ from_tree([[
+var root_5 = /* @__PURE__ */ from_tree([[
 	"main",
 	{ class: "scroll svelte-1n46o8q" },
 	[
@@ -13736,7 +18350,10 @@ var root_4 = /* @__PURE__ */ from_tree([[
 		" ",
 		[
 			"button",
-			{ class: "add svelte-1n46o8q" },
+			{
+				class: "add svelte-1n46o8q",
+				title: "Todo hinzufügen (Return)"
+			},
 			"Hinzufügen"
 		]
 	],
@@ -13751,7 +18368,7 @@ var root_4 = /* @__PURE__ */ from_tree([[
 	" ",
 	["ul", { class: "svelte-1n46o8q" }]
 ]]);
-var root_5 = /* @__PURE__ */ from_tree([[
+var root_6 = /* @__PURE__ */ from_tree([[
 	"main",
 	{ class: "scroll form svelte-1n46o8q" },
 	[
@@ -13838,12 +18455,12 @@ var root_5 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_6 = /* @__PURE__ */ from_tree([[
+var root_7 = /* @__PURE__ */ from_tree([[
 	"p",
 	{ class: "sub svelte-1n46o8q" },
 	" "
 ]]);
-var root_7 = /* @__PURE__ */ from_tree([[
+var root_8 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "buttons svelte-1n46o8q" },
 	[
@@ -13852,12 +18469,12 @@ var root_7 = /* @__PURE__ */ from_tree([[
 		"Berichte löschen"
 	]
 ]]);
-var root_8 = /* @__PURE__ */ from_tree([[
+var root_9 = /* @__PURE__ */ from_tree([[
 	"button",
 	{ class: "action quiet svelte-1n46o8q" },
 	"Hochladen"
 ]]);
-var root_9 = /* @__PURE__ */ from_tree([
+var root_10 = /* @__PURE__ */ from_tree([
 	["img", {
 		class: "photo svelte-1n46o8q",
 		width: "320",
@@ -13872,7 +18489,7 @@ var root_9 = /* @__PURE__ */ from_tree([
 	" ",
 	,
 ], 1);
-var root_10 = /* @__PURE__ */ from_tree([[
+var root_11 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "buttons svelte-1n46o8q" },
 	[
@@ -13881,12 +18498,12 @@ var root_10 = /* @__PURE__ */ from_tree([[
 		"Pünktlich erlauben"
 	]
 ]]);
-var root_11 = /* @__PURE__ */ from_tree([[
+var root_12 = /* @__PURE__ */ from_tree([[
 	"p",
 	{ class: "note token svelte-1n46o8q" },
 	" "
 ]]);
-var root_12 = /* @__PURE__ */ from_tree([[
+var root_13 = /* @__PURE__ */ from_tree([[
 	"main",
 	{ class: "scroll device svelte-1n46o8q" },
 	[
@@ -14278,7 +18895,7 @@ var root_12 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_13 = /* @__PURE__ */ from_tree([[
+var root_14 = /* @__PURE__ */ from_tree([[
 	"div",
 	null,
 	["input", {
@@ -14298,7 +18915,7 @@ var root_13 = /* @__PURE__ */ from_tree([[
 		" "
 	]
 ]]);
-var root_14 = /* @__PURE__ */ from_tree([
+var root_15 = /* @__PURE__ */ from_tree([
 	[
 		"div",
 		{ class: "bar svelte-1n46o8q" },
@@ -14316,9 +18933,27 @@ var root_14 = /* @__PURE__ */ from_tree([
 	" ",
 	["main", { class: "scroll rows svelte-1n46o8q" }]
 ], 1);
-var root_15 = /* @__PURE__ */ from_tree([[
+var root_16 = /* @__PURE__ */ from_tree([[
 	"div",
 	{ class: "app svelte-1n46o8q" },
+	[
+		"div",
+		{
+			hidden: "",
+			"data-native-menu": "Todos"
+		},
+		[
+			"button",
+			{
+				"data-native-shortcut": "mod+n",
+				class: "svelte-1n46o8q"
+			},
+			"Neues Todo"
+		],
+		" ",
+		,
+	],
+	" ",
 	[
 		"header",
 		{ class: "svelte-1n46o8q" },
@@ -14403,6 +19038,17 @@ function App($$anchor, $$props) {
 			todo.done = !todo.done;
 			if (todo.done) haptics.notification("success");
 		}
+		let newField = /* @__PURE__ */ state$1(void 0);
+		let pointed = /* @__PURE__ */ state$1("");
+		function newTodo() {
+			set(tab, "todos");
+			get(newField)?.focus();
+		}
+		user_effect(() => hotkey("/", newTodo));
+		user_effect(() => hotkey("mod+k", () => {
+			set(status, "⌘K");
+			setTimeout(() => set(status, ""), 1500);
+		}));
 		function toTop(todo) {
 			todos.splice(todos.indexOf(todo), 1);
 			todos.unshift(todo);
@@ -14778,99 +19424,115 @@ function App($$anchor, $$props) {
 			}, true);
 			haptics.impact("light");
 		}
-		var div = root_15();
-		var header = child(div);
+		var div = root_16();
+		var div_1 = child(div);
+		var button = child(div_1);
+		each(sibling(button, 2), 19, () => filters, (f) => f.id, ($$anchor, f, i) => {
+			var button_1 = root();
+			var text_1 = only_child(button_1);
+			template_effect(() => {
+				set_attribute(button_1, "data-native-shortcut", `mod+${get(i) + 1}`);
+				set_text(text_1, `${get(f).label ?? ""} zeigen`);
+			});
+			event("click", button_1, () => (set(tab, "todos"), set(filter, get(f).id, true)));
+			append($$anchor, button_1);
+		});
+		reset(div_1);
+		var header = sibling(div_1, 2);
 		var h1 = child(header);
-		var text_1 = only_child(h1, true);
+		var text_2 = only_child(h1, true);
 		var nav = sibling(h1, 2);
-		var button = child(nav);
+		var button_2 = child(nav);
 		let classes;
-		var button_1 = sibling(button, 2);
-		let classes_1;
-		var text_2 = only_child(button_1);
-		var button_2 = sibling(button_1, 2);
-		let classes_2;
 		var button_3 = sibling(button_2, 2);
+		let classes_1;
+		var text_3 = only_child(button_3);
+		var button_4 = sibling(button_3, 2);
+		let classes_2;
+		var button_5 = sibling(button_4, 2);
 		let classes_3;
 		reset(nav);
 		reset(header);
-		var node = sibling(header, 2);
+		var node_1 = sibling(header, 2);
 		var consequent_1 = ($$anchor) => {
-			var main = root_4();
+			var main = root_5();
 			var p_1 = child(main);
-			var text_3 = only_child(p_1);
-			var div_1 = sibling(p_1, 2);
-			var input = child(div_1);
+			var text_4 = only_child(p_1);
+			var div_2 = sibling(p_1, 2);
+			var input = child(div_2);
 			remove_input_defaults(input);
-			var button_4 = sibling(input, 2);
-			reset(div_1);
-			var div_2 = sibling(div_1, 2);
-			var node_1 = child(div_2);
-			each(node_1, 17, () => filters, (f) => f.id, ($$anchor, f) => {
-				var button_5 = root();
+			bind_this(input, ($$value) => set(newField, $$value), () => get(newField));
+			var button_6 = sibling(input, 2);
+			reset(div_2);
+			var div_3 = sibling(div_2, 2);
+			var node_2 = child(div_3);
+			each(node_2, 17, () => filters, (f) => f.id, ($$anchor, f) => {
+				var button_7 = root_1();
 				let classes_4;
-				var text_4 = only_child(button_5, true);
+				var text_5 = only_child(button_7, true);
 				template_effect(() => {
-					classes_4 = set_class(button_5, 0, "filter svelte-1n46o8q", null, classes_4, { active: get(filter) === get(f).id });
-					set_text(text_4, get(f).label);
+					classes_4 = set_class(button_7, 0, "filter svelte-1n46o8q", null, classes_4, { active: get(filter) === get(f).id });
+					set_text(text_5, get(f).label);
 				});
-				event("click", button_5, () => set(filter, get(f).id, true));
-				append($$anchor, button_5);
+				event("click", button_7, () => set(filter, get(f).id, true));
+				append($$anchor, button_7);
 			});
-			var node_2 = sibling(node_1, 2);
+			var node_3 = sibling(node_2, 2);
 			var consequent = ($$anchor) => {
-				var button_6 = root_1();
-				event("click", button_6, load);
-				append($$anchor, button_6);
+				var button_8 = root_2();
+				event("click", button_8, load);
+				append($$anchor, button_8);
 			};
-			if_block(node_2, ($$render) => {
+			if_block(node_3, ($$render) => {
 				if (remote()) $$render(consequent);
 			});
-			reset(div_2);
-			var ul = sibling(div_2, 2);
+			reset(div_3);
+			var ul = sibling(div_3, 2);
 			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo) => {
-				var li = root_2();
+				var li = root_3();
 				let classes_5;
-				var button_7 = child(li);
-				var text_5 = only_child(button_7, true);
-				var span = sibling(button_7, 2);
-				var text_6 = only_child(span, true);
+				var button_9 = child(li);
+				var text_6 = only_child(button_9, true);
+				var span = sibling(button_9, 2);
+				var text_7 = only_child(span, true);
 				var span_1 = sibling(span, 2);
-				var button_8 = only_child(span_1);
+				var button_10 = only_child(span_1);
 				var span_2 = sibling(span_1, 2);
-				var button_9 = child(span_2);
-				var text_7 = only_child(button_9, true);
+				var button_11 = child(span_2);
+				var text_8 = only_child(button_11, true);
 				reset(span_2);
 				var menu = sibling(span_2, 2);
-				var button_10 = child(menu);
-				var text_8 = only_child(button_10, true);
-				var button_11 = sibling(button_10, 2);
-				var button_12 = sibling(button_11, 2);
+				var button_12 = child(menu);
+				var text_9 = only_child(button_12, true);
+				var button_13 = sibling(button_12, 2);
+				var button_14 = sibling(button_13, 2);
 				reset(menu);
 				reset(li);
 				template_effect(() => {
 					classes_5 = set_class(li, 0, "svelte-1n46o8q", null, classes_5, { done: get(todo).done });
-					set_text(text_5, get(todo).done ? "✓" : "");
-					set_text(text_6, get(todo).title);
-					set_attribute(button_9, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
-					set_text(text_7, get(todo).done ? "Offen" : "Erledigt");
-					set_attribute(button_10, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
-					set_text(text_8, get(todo).done ? "Als offen markieren" : "Erledigt");
+					set_text(text_6, get(todo).done ? "✓" : "");
+					set_text(text_7, get(todo).title);
+					set_attribute(button_11, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
+					set_text(text_8, get(todo).done ? "Offen" : "Erledigt");
+					set_attribute(button_12, "data-native-icon", get(todo).done ? "circle" : "checkmark.circle");
+					set_text(text_9, get(todo).done ? "Als offen markieren" : "Erledigt");
 				});
-				event("click", button_7, () => toggle(get(todo)));
-				event("click", button_8, () => remove(get(todo)));
+				event("pointerenter", li, () => set(pointed, get(todo).title, true));
+				event("pointerleave", li, () => get(pointed) === get(todo).title && set(pointed, ""));
 				event("click", button_9, () => toggle(get(todo)));
-				event("click", button_10, () => toggle(get(todo)));
-				event("click", button_11, () => toTop(get(todo)));
-				event("click", button_12, () => remove(get(todo)));
+				event("click", button_10, () => remove(get(todo)));
+				event("click", button_11, () => toggle(get(todo)));
+				event("click", button_12, () => toggle(get(todo)));
+				event("click", button_13, () => toTop(get(todo)));
+				event("click", button_14, () => remove(get(todo)));
 				append($$anchor, li);
 			}, ($$anchor) => {
-				append($$anchor, root_3());
+				append($$anchor, root_4());
 			});
 			reset(ul);
 			reset(main);
 			template_effect(() => {
-				set_text(text_3, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}`);
+				set_text(text_4, `${get(left) ?? ""} offen · ${todos.length ?? ""} insgesamt${get(status) ? ` · ${get(status)}` : ""}${get(pointed) ? ` · zeigt auf ${get(pointed)}` : ""}`);
 				set_value(input, get(draft));
 			});
 			event("refresh", main, refresh);
@@ -14878,11 +19540,11 @@ function App($$anchor, $$props) {
 				set(draft, __tern_e.target.value, true);
 			});
 			event("keydown", input, (e) => e.key === "Enter" && add());
-			event("click", button_4, add);
+			event("click", button_6, add);
 			append($$anchor, main);
 		};
 		var consequent_2 = ($$anchor) => {
-			var main_1 = root_5();
+			var main_1 = root_6();
 			var label = child(main_1);
 			var select = sibling(child(label));
 			sibling(sibling(child(select)));
@@ -14893,8 +19555,8 @@ function App($$anchor, $$props) {
 			remove_textarea_child(textarea);
 			reset(label_1);
 			var label_2 = sibling(label_1, 2);
-			var text_9 = child(label_2);
-			var input_1 = sibling(text_9);
+			var text_10 = child(label_2);
+			var input_1 = sibling(text_10);
 			remove_input_defaults(input_1);
 			reset(label_2);
 			var label_3 = sibling(label_2, 2);
@@ -14909,24 +19571,24 @@ function App($$anchor, $$props) {
 			var input_4 = sibling(child(label_5));
 			remove_input_defaults(input_4);
 			reset(label_5);
-			var div_3 = sibling(label_5, 2);
+			var div_4 = sibling(label_5, 2);
 			let classes_6;
-			var text_10 = only_child(div_3, true);
-			action(div_3, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
-			var text_11 = only_child(sibling(div_3, 2));
+			var text_11 = only_child(div_4, true);
+			action(div_4, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
+			var text_12 = only_child(sibling(div_4, 2));
 			reset(main_1);
 			template_effect(($0, $1) => {
 				set_value(select, get(prio));
 				set_value(textarea, get(text));
-				set_text(text_9, `Lautstärke ${get(level) ?? ""} `);
+				set_text(text_10, `Lautstärke ${get(level) ?? ""} `);
 				set_value(input_1, get(level));
 				set_checked(input_2, get(alerts));
 				set_checked(input_3, get(done));
 				set_value(input_4, get(due));
-				classes_6 = set_class(div_3, 0, "drag svelte-1n46o8q", null, classes_6, { moving: get(drag).moving });
-				set_style(div_3, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
-				set_text(text_10, $0);
-				set_text(text_11, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
+				classes_6 = set_class(div_4, 0, "drag svelte-1n46o8q", null, classes_6, { moving: get(drag).moving });
+				set_style(div_4, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
+				set_text(text_11, $0);
+				set_text(text_12, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
 			}, [() => get(drag).moving ? `${Math.round(get(drag).x)}, ${Math.round(get(drag).y)}` : get(drag).v ? `Zieh mich · ${get(drag).v} px/s` : "Zieh mich", () => get(text).split("\n").length]);
 			event("change", select, (__tern_e) => {
 				set(prio, __tern_e.target.value, true);
@@ -14949,264 +19611,264 @@ function App($$anchor, $$props) {
 			append($$anchor, main_1);
 		};
 		var consequent_8 = ($$anchor) => {
-			var main_2 = root_12();
+			var main_2 = root_13();
 			var section = child(main_2);
 			var p_3 = sibling(child(section), 2);
-			var text_12 = only_child(p_3);
-			var node_3 = sibling(p_3, 2);
-			each(node_3, 17, () => get(crashReports), (r) => r.id, ($$anchor, r) => {
-				var p_4 = root_6();
-				var text_13 = only_child(p_4);
-				template_effect(() => set_text(text_13, `${get(r).kind ?? ""}: ${get(r).message ?? ""}`));
+			var text_13 = only_child(p_3);
+			var node_4 = sibling(p_3, 2);
+			each(node_4, 17, () => get(crashReports), (r) => r.id, ($$anchor, r) => {
+				var p_4 = root_7();
+				var text_14 = only_child(p_4);
+				template_effect(() => set_text(text_14, `${get(r).kind ?? ""}: ${get(r).message ?? ""}`));
 				append($$anchor, p_4);
 			});
-			var node_4 = sibling(node_3, 2);
+			var node_5 = sibling(node_4, 2);
 			var consequent_3 = ($$anchor) => {
-				var div_4 = root_7();
-				event("click", only_child(div_4), clearCrashes);
-				append($$anchor, div_4);
+				var div_5 = root_8();
+				event("click", only_child(div_5), clearCrashes);
+				append($$anchor, div_5);
 			};
-			if_block(node_4, ($$render) => {
+			if_block(node_5, ($$render) => {
 				if (get(crashReports).length) $$render(consequent_3);
 			});
 			reset(section);
 			var section_1 = sibling(section, 2);
 			var p_5 = sibling(child(section_1), 2);
-			var text_14 = only_child(p_5, true);
-			var div_5 = sibling(p_5, 2);
-			var button_14 = child(div_5);
-			var button_15 = sibling(button_14, 2);
-			var text_15 = only_child(button_15, true);
-			reset(div_5);
+			var text_15 = only_child(p_5, true);
+			var div_6 = sibling(p_5, 2);
+			var button_16 = child(div_6);
+			var button_17 = sibling(button_16, 2);
+			var text_16 = only_child(button_17, true);
+			reset(div_6);
 			reset(section_1);
 			var section_2 = sibling(section_1, 2);
 			var input_5 = sibling(child(section_2), 2);
 			remove_input_defaults(input_5);
-			var div_6 = sibling(input_5, 2);
-			var button_16 = child(div_6);
-			var button_17 = sibling(button_16, 2);
-			var text_16 = only_child(sibling(button_17, 2), true);
-			reset(div_6);
+			var div_7 = sibling(input_5, 2);
+			var button_18 = child(div_7);
+			var button_19 = sibling(button_18, 2);
+			var text_17 = only_child(sibling(button_19, 2), true);
+			reset(div_7);
 			reset(section_2);
 			var section_3 = sibling(section_2, 2);
-			var div_7 = sibling(child(section_3), 2);
-			var button_18 = child(div_7);
-			var text_17 = only_child(sibling(button_18, 2), true);
-			reset(div_7);
+			var div_8 = sibling(child(section_3), 2);
+			var button_20 = child(div_8);
+			var text_18 = only_child(sibling(button_20, 2), true);
+			reset(div_8);
 			reset(section_3);
 			var section_4 = sibling(section_3, 2);
 			var input_6 = sibling(child(section_4), 2);
 			bind_this(input_6, ($$value) => set(photoInput, $$value), () => get(photoInput));
 			var input_7 = sibling(input_6, 2);
 			bind_this(input_7, ($$value) => set(cameraInput, $$value), () => get(cameraInput));
-			var div_8 = sibling(input_7, 2);
-			var button_19 = child(div_8);
-			var button_20 = sibling(button_19, 2);
-			reset(div_8);
-			var node_5 = sibling(div_8, 2);
+			var div_9 = sibling(input_7, 2);
+			var button_21 = child(div_9);
+			var button_22 = sibling(button_21, 2);
+			reset(div_9);
+			var node_6 = sibling(div_9, 2);
 			var consequent_5 = ($$anchor) => {
-				var fragment = root_9();
+				var fragment = root_10();
 				var img = first_child(fragment);
 				var p_6 = sibling(img, 2);
-				var text_18 = only_child(p_6);
-				var node_6 = sibling(p_6, 2);
+				var text_19 = only_child(p_6);
+				var node_7 = sibling(p_6, 2);
 				var consequent_4 = ($$anchor) => {
-					var button_21 = root_8();
-					event("click", button_21, send);
-					append($$anchor, button_21);
+					var button_23 = root_9();
+					event("click", button_23, send);
+					append($$anchor, button_23);
 				};
-				if_block(node_6, ($$render) => {
+				if_block(node_7, ($$render) => {
 					if (upload()) $$render(consequent_4);
 				});
 				template_effect(() => {
 					set_attribute(img, "src", get(photo$1).url);
 					set_attribute(img, "alt", get(photo$1).name);
-					set_text(text_18, `${get(photo$1).name ?? ""} · ${get(photo$1).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
+					set_text(text_19, `${get(photo$1).name ?? ""} · ${get(photo$1).kb ?? ""} KB${get(uploadNote) ? ` · ${get(uploadNote)}` : ""}`);
 				});
 				append($$anchor, fragment);
 			};
-			if_block(node_5, ($$render) => {
+			if_block(node_6, ($$render) => {
 				if (get(photo$1)) $$render(consequent_5);
 			});
 			reset(section_4);
 			var section_5 = sibling(section_4, 2);
-			var div_9 = sibling(child(section_5), 2);
-			var span_5 = child(div_9);
-			var text_19 = only_child(span_5, true);
-			var button_22 = sibling(span_5, 2);
-			var button_23 = sibling(button_22, 2);
-			reset(div_9);
+			var div_10 = sibling(child(section_5), 2);
+			var span_5 = child(div_10);
+			var text_20 = only_child(span_5, true);
+			var button_24 = sibling(span_5, 2);
+			var button_25 = sibling(button_24, 2);
+			reset(div_10);
 			reset(section_5);
 			var section_6 = sibling(section_5, 2);
-			var div_10 = sibling(child(section_6), 2);
-			var input_8 = child(div_10);
+			var div_11 = sibling(child(section_6), 2);
+			var input_8 = child(div_11);
 			remove_input_defaults(input_8);
-			reset(div_10);
-			var div_11 = sibling(div_10, 2);
-			var button_24 = child(div_11);
-			var button_25 = sibling(button_24, 2);
-			var button_26 = sibling(button_25, 2);
 			reset(div_11);
-			var text_20 = only_child(sibling(div_11, 2));
+			var div_12 = sibling(div_11, 2);
+			var button_26 = child(div_12);
+			var button_27 = sibling(button_26, 2);
+			var button_28 = sibling(button_27, 2);
+			reset(div_12);
+			var text_21 = only_child(sibling(div_12, 2));
 			reset(section_6);
 			var section_7 = sibling(section_6, 2);
-			var div_12 = sibling(child(section_7), 2);
-			var button_27 = only_child(div_12);
-			var text_21 = only_child(sibling(div_12, 2), true);
+			var div_13 = sibling(child(section_7), 2);
+			var button_29 = only_child(div_13);
+			var text_22 = only_child(sibling(div_13, 2), true);
 			reset(section_7);
 			var section_8 = sibling(section_7, 2);
 			var p_9 = sibling(child(section_8), 2);
-			var text_22 = only_child(p_9);
-			var div_13 = sibling(p_9, 2);
-			var button_28 = child(div_13);
-			var button_29 = sibling(button_28, 2);
-			var button_30 = sibling(button_29, 2);
+			var text_23 = only_child(p_9);
+			var div_14 = sibling(p_9, 2);
+			var button_30 = child(div_14);
 			var button_31 = sibling(button_30, 2);
-			reset(div_13);
-			var div_14 = sibling(div_13, 2);
-			var button_32 = child(div_14);
+			var button_32 = sibling(button_31, 2);
 			var button_33 = sibling(button_32, 2);
 			reset(div_14);
 			var div_15 = sibling(div_14, 2);
 			var button_34 = child(div_15);
 			var button_35 = sibling(button_34, 2);
 			reset(div_15);
-			var node_7 = sibling(div_15, 2);
+			var div_16 = sibling(div_15, 2);
+			var button_36 = child(div_16);
+			var button_37 = sibling(button_36, 2);
+			reset(div_16);
+			var node_8 = sibling(div_16, 2);
 			var consequent_6 = ($$anchor) => {
-				var div_16 = root_10();
-				event("click", only_child(div_16), allowExact);
-				append($$anchor, div_16);
-			};
-			if_block(node_7, ($$render) => {
-				if (get(exact) === false && notifications.available) $$render(consequent_6);
-			});
-			var div_17 = sibling(node_7, 2);
-			var button_37 = only_child(div_17);
-			var node_8 = sibling(div_17, 2);
-			var consequent_7 = ($$anchor) => {
-				var p_10 = root_11();
-				var text_23 = only_child(p_10, true);
-				template_effect(() => set_text(text_23, get(token)));
-				append($$anchor, p_10);
+				var div_17 = root_11();
+				event("click", only_child(div_17), allowExact);
+				append($$anchor, div_17);
 			};
 			if_block(node_8, ($$render) => {
+				if (get(exact) === false && notifications.available) $$render(consequent_6);
+			});
+			var div_18 = sibling(node_8, 2);
+			var button_39 = only_child(div_18);
+			var node_9 = sibling(div_18, 2);
+			var consequent_7 = ($$anchor) => {
+				var p_10 = root_12();
+				var text_24 = only_child(p_10, true);
+				template_effect(() => set_text(text_24, get(token)));
+				append($$anchor, p_10);
+			};
+			if_block(node_9, ($$render) => {
 				if (get(token)) $$render(consequent_7);
 			});
-			var text_24 = only_child(sibling(node_8, 2), true);
+			var text_25 = only_child(sibling(node_9, 2), true);
 			reset(section_8);
 			var section_9 = sibling(section_8, 2);
-			var div_18 = sibling(child(section_9), 2);
-			var span_6 = child(div_18);
-			var text_25 = only_child(span_6, true);
-			var button_38 = sibling(span_6, 2);
-			reset(div_18);
-			var text_26 = only_child(sibling(div_18, 2), true);
+			var div_19 = sibling(child(section_9), 2);
+			var span_6 = child(div_19);
+			var text_26 = only_child(span_6, true);
+			var button_40 = sibling(span_6, 2);
+			reset(div_19);
+			var text_27 = only_child(sibling(div_19, 2), true);
 			reset(section_9);
-			var text_27 = only_child(sibling(section_9, 2));
+			var text_28 = only_child(sibling(section_9, 2));
 			reset(main_2);
 			template_effect(($0) => {
-				set_text(text_12, `${get(crashReports).length ?? ""} gespeichert`);
-				set_text(text_14, get(where) || "–");
-				set_text(text_15, get(watchId) === null ? "Verfolgen" : "Stopp");
+				set_text(text_13, `${get(crashReports).length ?? ""} gespeichert`);
+				set_text(text_15, get(where) || "–");
+				set_text(text_16, get(watchId) === null ? "Verfolgen" : "Stopp");
 				set_value(input_5, get(clip));
-				set_text(text_16, get(clipNote));
-				set_attribute(button_18, "disabled", $0);
-				set_text(text_17, get(shareNote));
-				set_text(text_19, get(count));
+				set_text(text_17, get(clipNote));
+				set_attribute(button_20, "disabled", $0);
+				set_text(text_18, get(shareNote));
+				set_text(text_20, get(count));
 				set_value(input_8, get(secret));
-				set_text(text_20, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
-				set_text(text_21, get(randomNote));
-				set_text(text_22, `Berechtigung: ${{
+				set_text(text_21, `${get(secretNote) ?? ""}${get(lastChange) ? ` · Ereignis: ${get(lastChange)}` : ""}`);
+				set_text(text_22, get(randomNote));
+				set_text(text_23, `Berechtigung: ${{
 					granted: "erlaubt",
 					denied: "abgelehnt",
 					default: "nicht gefragt",
 					unsupported: "nicht verfügbar"
 				}[get(permission)] ?? ""}${get(exact) === null ? "" : get(exact) ? " · pünktlich" : " · ungefähr pünktlich"}`);
-				set_attribute(button_28, "disabled", get(permission) !== "default");
-				set_attribute(button_29, "disabled", get(permission) !== "granted");
-				set_attribute(button_30, "disabled", get(permission) !== "granted");
+				set_attribute(button_30, "disabled", get(permission) !== "default");
 				set_attribute(button_31, "disabled", get(permission) !== "granted");
 				set_attribute(button_32, "disabled", get(permission) !== "granted");
 				set_attribute(button_33, "disabled", get(permission) !== "granted");
 				set_attribute(button_34, "disabled", get(permission) !== "granted");
-				set_attribute(button_35, "disabled", get(permission) !== "granted" || get(badge) === 0);
-				set_text(text_24, get(notifyNote));
-				set_text(text_25, get(powerText));
-				set_text(text_26, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
-				set_text(text_27, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
+				set_attribute(button_35, "disabled", get(permission) !== "granted");
+				set_attribute(button_36, "disabled", get(permission) !== "granted");
+				set_attribute(button_37, "disabled", get(permission) !== "granted" || get(badge) === 0);
+				set_text(text_25, get(notifyNote));
+				set_text(text_26, get(powerText));
+				set_text(text_27, get(powerNote) || `Modul battery · ${get(powerEvents)} Ereignisse`);
+				set_text(text_28, `${navigator.language ?? ""} · ${get(online) ? "online" : "offline"} · Bewegung ${reduced ? "reduziert" : "normal"}`);
 			}, [() => !navigator.canShare?.(shareData)]);
-			event("click", button_14, locate);
-			event("click", button_15, follow);
+			event("click", button_16, locate);
+			event("click", button_17, follow);
 			event("input", input_5, (__tern_e) => {
 				set(clip, __tern_e.target.value, true);
 			});
-			event("click", button_16, copy);
-			event("click", button_17, paste);
-			event("click", button_18, shareIt);
+			event("click", button_18, copy);
+			event("click", button_19, paste);
+			event("click", button_20, shareIt);
 			event("change", input_6, picked);
 			event("change", input_7, picked);
-			event("click", button_19, () => get(photoInput).click());
-			event("click", button_20, () => get(cameraInput).click());
-			event("click", button_22, () => bump(1));
-			event("click", button_23, () => bump(0));
+			event("click", button_21, () => get(photoInput).click());
+			event("click", button_22, () => get(cameraInput).click());
+			event("click", button_24, () => bump(1));
+			event("click", button_25, () => bump(0));
 			event("input", input_8, (__tern_e) => {
 				set(secret, __tern_e.target.value, true);
 			});
-			event("click", button_24, () => secure("set"));
-			event("click", button_25, () => secure("get"));
-			event("click", button_26, () => secure("remove"));
-			event("click", button_27, random);
-			event("click", button_28, allow);
-			event("click", button_29, notifyNow);
-			event("click", button_30, () => notifyLater(5));
-			event("click", button_31, () => notifyLater(120));
-			event("click", button_32, notifyActions);
-			event("click", button_33, notifyImage);
-			event("click", button_34, () => setBadge(get(badge) + 1));
-			event("click", button_35, () => setBadge(0));
-			event("click", button_37, subscribe);
-			event("click", button_38, readPower);
+			event("click", button_26, () => secure("set"));
+			event("click", button_27, () => secure("get"));
+			event("click", button_28, () => secure("remove"));
+			event("click", button_29, random);
+			event("click", button_30, allow);
+			event("click", button_31, notifyNow);
+			event("click", button_32, () => notifyLater(5));
+			event("click", button_33, () => notifyLater(120));
+			event("click", button_34, notifyActions);
+			event("click", button_35, notifyImage);
+			event("click", button_36, () => setBadge(get(badge) + 1));
+			event("click", button_37, () => setBadge(0));
+			event("click", button_39, subscribe);
+			event("click", button_40, readPower);
 			append($$anchor, main_2);
 		};
 		var alternate = ($$anchor) => {
-			var fragment_1 = root_14();
-			var div_19 = first_child(fragment_1);
-			var input_9 = child(div_19);
+			var fragment_1 = root_15();
+			var div_20 = first_child(fragment_1);
+			var input_9 = child(div_20);
 			remove_input_defaults(input_9);
-			var text_28 = only_child(sibling(input_9, 2));
-			reset(div_19);
-			var main_3 = sibling(div_19, 2);
-			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_3) => {
-				var div_20 = root_13();
+			var text_29 = only_child(sibling(input_9, 2));
+			reset(div_20);
+			var main_3 = sibling(div_20, 2);
+			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_4) => {
+				var div_21 = root_14();
 				let classes_7;
-				var input_10 = child(div_20);
+				var input_10 = child(div_21);
 				remove_input_defaults(input_10);
 				var span_8 = sibling(input_10, 2);
-				var text_29 = only_child(span_8, true);
-				var text_30 = only_child(sibling(span_8, 2));
-				reset(div_20);
+				var text_30 = only_child(span_8, true);
+				var text_31 = only_child(sibling(span_8, 2));
+				reset(div_21);
 				template_effect(() => {
-					classes_7 = set_class(div_20, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					classes_7 = set_class(div_21, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
 					set_checked(input_10, get(row).done);
-					set_text(text_29, get(row).title);
-					set_text(text_30, `#${get(row).id ?? ""}`);
+					set_text(text_30, get(row).title);
+					set_text(text_31, `#${get(row).id ?? ""}`);
 				});
 				event("change", input_10, (__tern_e) => {
 					get(row).done = __tern_e.target.checked;
 				});
-				append($$anchor, div_20);
+				append($$anchor, div_21);
 			});
 			reset(main_3);
 			template_effect(() => {
 				set_value(input_9, get(note));
-				set_text(text_28, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
+				set_text(text_29, `${get(note).length ?? ""} Zeichen · ${get(ticked) ?? ""} ✓`);
 			});
 			event("input", input_9, (__tern_e) => {
 				set(note, __tern_e.target.value, true);
 			});
 			append($$anchor, fragment_1);
 		};
-		if_block(node, ($$render) => {
+		if_block(node_1, ($$render) => {
 			if (get(tab) === "todos") $$render(consequent_1);
 			else if (get(tab) === "form") $$render(consequent_2, 1);
 			else if (get(tab) === "device") $$render(consequent_8, 2);
@@ -15214,17 +19876,18 @@ function App($$anchor, $$props) {
 		});
 		reset(div);
 		template_effect(() => {
-			set_text(text_1, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : get(tab) === "device" ? "Gerät" : "Formular");
-			classes = set_class(button, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
-			classes_1 = set_class(button_1, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
-			set_text(text_2, `${rows.length ?? ""} Zeilen`);
-			classes_2 = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
-			classes_3 = set_class(button_3, 0, "tab svelte-1n46o8q", null, classes_3, { active: get(tab) === "device" });
+			set_text(text_2, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : get(tab) === "device" ? "Gerät" : "Formular");
+			classes = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
+			classes_1 = set_class(button_3, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
+			set_text(text_3, `${rows.length ?? ""} Zeilen`);
+			classes_2 = set_class(button_4, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
+			classes_3 = set_class(button_5, 0, "tab svelte-1n46o8q", null, classes_3, { active: get(tab) === "device" });
 		});
-		event("click", button, () => set(tab, "todos"));
-		event("click", button_1, () => set(tab, "rows"));
-		event("click", button_2, () => set(tab, "form"));
-		event("click", button_3, () => set(tab, "device"));
+		event("click", button, newTodo);
+		event("click", button_2, () => set(tab, "todos"));
+		event("click", button_3, () => set(tab, "rows"));
+		event("click", button_4, () => set(tab, "form"));
+		event("click", button_5, () => set(tab, "device"));
 		append($$anchor, div);
 		pop();
 	} finally {

@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Updated dependencies, among them QuickJS, `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
+- Updated dependencies, among them `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
 
 ### Fixed
 

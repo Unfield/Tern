@@ -23,9 +23,9 @@ require (
 	golang.org/x/text v0.45.0
 	golang.org/x/tools v0.54.0
 	golang.org/x/vuln v1.11.0
-	modernc.org/libc v1.83.0
-	modernc.org/libquickjs v0.16.0
-	modernc.org/quickjs v0.28.0
+	modernc.org/libc v1.80.1
+	modernc.org/libquickjs v0.14.0
+	modernc.org/quickjs v0.27.0
 	modernc.org/sqlite v1.64.0
 	rsc.io/qr v0.2.0
 )
@@ -42,7 +42,7 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261209163622-71384a4e5764 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
-	modernc.org/memory v1.13.1 // indirect
+	modernc.org/memory v1.12.1 // indirect
 )
 
 ignore ./bench/react-native-todo

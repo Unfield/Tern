@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `Sidebar`: groups with `collapsible` fold, with their label as the button. `bind:closedGroups` has the ids of the folded ones (a group's `id`, or its `label`), so an app can keep them, such as in a cookie that lets the server render them folded. The group with the current page opens as the user arrives; folded again, its label is marked.
 
+### Changed
+
+- Updated dependencies, among them QuickJS, `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
+
 ### Fixed
 
 - `Sidebar`: group labels are a whole number of pixels high, so Safari no longer makes the sidebar twitch under a blurred bar as the page scrolls. The ids of the groups are unique when a page has several sidebars or shows the drawer.

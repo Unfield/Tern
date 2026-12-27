@@ -9,9 +9,9 @@
     "dev:native": "go tool tern native dev"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@ternkit/tern": "workspace:*",
-    "svelte": "^5.60.2",
-    "vite": "^8.4.1"
+    "svelte": "^5.63.0",
+    "vite": "^8.4.6"
   }
 }

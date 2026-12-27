@@ -9344,7 +9344,7 @@ var init_Screen = __esmMin((() => {
 	root$8 = /* @__PURE__ */ from_tree([[
 		"p",
 		{
-			class: "tern-offline svelte-1lutevr",
+			class: "tern-offline svelte-1mbh0ei",
 			role: "status"
 		},
 		" "
@@ -17027,13 +17027,13 @@ var root$6 = /* @__PURE__ */ from_tree([[
 	"span",
 	{
 		"aria-current": "page",
-		class: "svelte-1i3qf71"
+		class: "svelte-1krhv24"
 	},
 	" "
 ]]);
 var root_1$3 = /* @__PURE__ */ from_tree([[
 	"a",
-	{ class: "svelte-1i3qf71" },
+	{ class: "svelte-1krhv24" },
 	" "
 ]]);
 var root_2$3 = /* @__PURE__ */ from_tree([[
@@ -17043,7 +17043,7 @@ var root_2$3 = /* @__PURE__ */ from_tree([[
 ]]);
 var root_3$2 = /* @__PURE__ */ from_tree([[
 	"li",
-	{ class: "svelte-1i3qf71" },
+	{ class: "svelte-1krhv24" },
 	,
 ]]);
 // ../../packages/tern/dist/ui/ButtonGroup.svelte
@@ -17532,7 +17532,7 @@ var root_3$1 = /* @__PURE__ */ from_tree([["path", { d: "M8 14.5s4.5-4.2 4.5-8a4
 var root_4$1 = /* @__PURE__ */ from_tree([[
 	"svg",
 	{
-		class: "icon svelte-49wk3r",
+		class: "icon svelte-j9ukqi",
 		"aria-hidden": "true",
 		viewBox: "0 0 16 16",
 		width: "16",
@@ -17580,6 +17580,7 @@ init_custom_renderer$1();
 init_disclose_version();
 init_each();
 init_i18n_svelte();
+init_index_client();
 init_state_svelte();
 // ../../packages/tern/dist/ui/SignIn.svelte
 init_renderer();
@@ -18051,7 +18052,7 @@ var root_7$1 = /* @__PURE__ */ from_tree([[
 	{
 		viewBox: "0 0 16 16",
 		"aria-hidden": "true",
-		class: "svelte-10qvez1"
+		class: "svelte-1t73tss"
 	},
 	["circle", {
 		cx: "8",
@@ -18105,7 +18106,7 @@ renderer_snippet(renderer, ($$anchor) => {
 var root$3 = /* @__PURE__ */ from_tree([[
 	"svg",
 	{
-		class: "plus-icon svelte-4xif32",
+		class: "plus-icon svelte-1jfgpbj",
 		"aria-hidden": "true",
 		viewBox: "0 0 16 16",
 		width: "18",
@@ -18138,17 +18139,17 @@ var root$2 = /* @__PURE__ */ from_tree([[
 		stroke: "currentColor",
 		"stroke-width": "1.4",
 		"stroke-linecap": "round",
-		class: "svelte-hwjsuu"
+		class: "svelte-1tn0cbr"
 	},
 	["circle", {
 		cx: "7",
 		cy: "8.5",
 		r: "5",
-		class: "svelte-hwjsuu"
+		class: "svelte-1tn0cbr"
 	}],
 	["path", {
 		d: "M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4",
-		class: "svelte-hwjsuu"
+		class: "svelte-1tn0cbr"
 	}]
 ]], 4);
 // ../../packages/tern/dist/ui/NotificationInbox.svelte

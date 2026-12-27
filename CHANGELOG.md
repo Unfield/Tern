@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.63.0] - 2026-12-27
+
 ### Changed
 
 - `tern build` writes the compiled server renderer as several Go packages in `.tern/native/go` instead of one 14 MB file in the main package. On the dashboard example, the largest compile needs 354 MB of memory instead of 2.7 GB, all compilers together at most 830 MB, and the build takes 19 seconds instead of 29. After a change to a page, Go compiles only the packages it touches and takes the others from its build cache. The rendered HTML and its speed are the same.
@@ -1649,7 +1651,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.62.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.63.0...HEAD
+[1.63.0]: https://github.com/Unfield/Tern/compare/v1.62.1...v1.63.0
 [1.62.1]: https://github.com/Unfield/Tern/compare/v1.62.0...v1.62.1
 [1.62.0]: https://github.com/Unfield/Tern/compare/v1.61.0...v1.62.0
 [1.61.0]: https://github.com/Unfield/Tern/compare/v1.60.1...v1.61.0

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.64.1] - 2026-12-27
+
 ### Changed
 
 - Updated dependencies, among them `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
@@ -1678,7 +1680,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.64.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.64.1...HEAD
+[1.64.1]: https://github.com/Unfield/Tern/compare/v1.64.0...v1.64.1
 [1.64.0]: https://github.com/Unfield/Tern/compare/v1.63.2...v1.64.0
 [1.63.2]: https://github.com/Unfield/Tern/compare/v1.63.1...v1.63.2
 [1.63.1]: https://github.com/Unfield/Tern/compare/v1.63.0...v1.63.1

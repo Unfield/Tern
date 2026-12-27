@@ -122,7 +122,7 @@
 <section aria-labelledby="css">
 	<h2 id="css">CSS transitions</h2>
 	<Button onclick={() => (on = !on)} data-testid="turn">Turn</Button>
-	<div class="card" class:on data-testid="card">transition: transform, opacity, background-color</div>
+	<div class={['card', { on }]} data-testid="card">transition: transform, opacity, background-color</div>
 </section>
 
 <style>

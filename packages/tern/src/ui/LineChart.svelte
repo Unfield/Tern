@@ -151,7 +151,7 @@
 				<line class="grid" x1={px(active)} x2={px(active)} y1={top} y2={top + plotH} style="stroke: var(--tern-border-strong)" />
 			{/if}
 			{#each values as v, k (series[k]!.key)}
-				{@const i = active ?? lastIndex(v, (n) => n !== null)}
+				{const i = $derived(active ?? lastIndex(v, (n) => n !== null))}
 				{#if i >= 0 && v[i] !== null}
 					<circle cx={px(i)} cy={py(v[i]!)} r="4" fill={seriesColor(k)} stroke="var(--tern-surface)" stroke-width="2" />
 				{/if}

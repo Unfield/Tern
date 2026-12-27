@@ -18,7 +18,7 @@
 </script>
 
 <!-- A row with media, a title, a description and actions, for lists of people, files or settings. -->
-<svelte:element this={as} class="tern-item {klass}" class:link={!!href}>
+<svelte:element this={as} class={['tern-item', klass, { link: !!href }]}>
 	{#if media}<div class="media">{@render media()}</div>{/if}
 	<div class="text">
 		{#if href}<a {href} class="title">{title}</a>{:else}<span class="title">{title}</span>{/if}

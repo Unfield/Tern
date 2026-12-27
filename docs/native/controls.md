@@ -66,7 +66,7 @@ A handler the element already has (`oninput`, `onchange`) runs after the assignm
 
 ## Forms
 
-Forms work as they do with `use:enhance` on the web: a post goes to the page's action in the background, and the result updates `form` (see [Form actions](data.md#form-actions)).
+Forms work as they do with `enhance` on the web: a post goes to the page's action in the background, and the result updates `form` (see [Form actions](data.md#form-actions)).
 
 - **Submitting.** A tap on a submit button (`<button>` without a type or with `type="submit"`, `<input type="submit">`), the return key in a single-line field of the form (with the form's first enabled submit button), or `form.requestSubmit()`. The `submit` event fires first, with `event.submitter`; `preventDefault()` stops it. The return key in a `<textarea>` adds a line.
 - **The `form` attribute.** A control outside its form joins it with `form="id"`, as in a browser: a submit or reset button in a `Dialog`'s footer, for one, submits or resets the form with that id in the dialog's body. `button.form` is that form, `form.elements` and `new FormData(form)` include such controls, and the return key in a field with `form="id"` submits that form. A `form` attribute that names no form leaves the control without one.

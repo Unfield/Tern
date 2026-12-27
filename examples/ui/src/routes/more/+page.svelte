@@ -41,7 +41,8 @@
 		{ href: '/auth/consent', title: 'Consent', description: 'Allowing an app access' },
 		{ href: '/editor', title: 'Editor', description: 'The code editor' },
 		{ href: '/qr', title: 'QR codes', description: 'Showing an invite link as a QR code, and scanning one' },
-		{ href: '/toasts', title: 'Toasts', description: 'Stacked toasts in every kind and position, with actions, promises and swipe to dismiss' }
+		{ href: '/toasts', title: 'Toasts', description: 'Stacked toasts in every kind and position, with actions, promises and swipe to dismiss' },
+		{ href: '/enhance', title: 'Enhanced forms', description: 'Forms that post in the background, with enhance as an attachment and as an action' }
 	];
 </script>
 

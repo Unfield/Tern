@@ -242,11 +242,10 @@
 				<div class="week" style:grid-template-rows="1.75rem repeat({maxLanes}, 1.5rem) 1.5rem">
 					{#each row.days as d, i (d)}
 						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the day's button does the same from the keyboard) -->
-						<div class="cell" class:outside={d.slice(0, 7) !== month} class:today={d === now} style:grid-column="{i + 1}" onclick={() => onslot?.({ date: d })}></div>
+						<div class={['cell', { outside: d.slice(0, 7) !== month, today: d === now }]} style:grid-column="{i + 1}" onclick={() => onslot?.({ date: d })}></div>
 						<button
 							type="button"
-							class="daynum"
-							class:outside={d.slice(0, 7) !== month}
+							class={['daynum', { outside: d.slice(0, 7) !== month }]}
 							style:grid-column="{i + 1}"
 							data-date={d}
 							tabindex={d === date ? 0 : -1}
@@ -260,7 +259,7 @@
 						>
 							{Number(d.slice(8))}
 						</button>
-						{@const hidden = more(row, i)}
+						{const hidden = $derived(more(row, i))}
 						{#if hidden}
 							<button type="button" class="more" style:grid-column="{i + 1}" style:grid-row="{maxLanes + 2}" onclick={() => showDay(d)}>{tb('tern.ui.eventCalendar.more', { n: hidden })}</button>
 						{/if}
@@ -268,10 +267,7 @@
 					{#each row.segments.filter((s) => s.lane < maxLanes) as s (`${s.placed.event.id}`)}
 						<button
 							type="button"
-							class="event bar"
-							class:spans={s.placed.spans}
-							class:before={s.before}
-							class:after={s.after}
+							class={['event bar', { spans: s.placed.spans, before: s.before, after: s.after }]}
 							style:grid-column="{s.col + 1} / span {s.span}"
 							style:grid-row={s.lane + 2}
 							style:--event={color(s.placed)}
@@ -289,7 +285,7 @@
 			<div class="dayheads" aria-hidden="true" style:grid-template-columns={cols}>
 				<span></span>
 				{#each days as d (d)}
-					<span class="dayhead" class:today={d === now}>
+					<span class={['dayhead', { today: d === now }]}>
 						<span class="wd">{format(d, locale, { weekday: 'short' })}</span>
 						<span class="dn">{Number(d.slice(8))}</span>
 					</span>
@@ -301,9 +297,7 @@
 					{#each allDay.segments as s (`${s.placed.event.id}`)}
 						<button
 							type="button"
-							class="event bar spans"
-							class:before={s.before}
-							class:after={s.after}
+							class={['event bar spans', { before: s.before, after: s.after }]}
 							style:grid-column="{s.col + 2} / span {s.span}"
 							style:grid-row={s.lane + 1}
 							style:--event={color(s.placed)}
@@ -325,8 +319,7 @@
 							{#each Array.from({ length: halfHours }, (_, i) => i) as s (s)}
 								<button
 									type="button"
-									class="slot"
-									class:hour-start={s % 2 === 0}
+									class={['slot', { 'hour-start': s % 2 === 0 }]}
 									style:grid-row="{s * 2 + 1} / span 2"
 									data-slot="{di}-{s}"
 									tabindex={slotTab.day === di && slotTab.slot === s ? 0 : -1}
@@ -337,14 +330,12 @@
 								></button>
 							{/each}
 							{#each t.slots as s (`${s.placed.event.id}`)}
-								{@const span = Math.max(1, Math.floor(t.width / s.cols))}
-								{@const inset = indent(s.col, s.cols)}
-								{@const minutes = s.placed.endMin - s.placed.startMin}
+								{const span = $derived(Math.max(1, Math.floor(t.width / s.cols)))}
+								{const inset = $derived(indent(s.col, s.cols))}
+								{const minutes = $derived(s.placed.endMin - s.placed.startMin)}
 								<button
 									type="button"
-									class="event block"
-									class:short={minutes < 30}
-									class:stacked={inset !== null}
+									class={['event block', { short: minutes < 30, stacked: inset !== null }]}
 									style:grid-row="{Math.floor((s.from - lo * 60) / 15) + 1} / {Math.max(Math.floor((s.from - lo * 60) / 15) + 2, Math.ceil((s.to - lo * 60) / 15) + 1)}"
 									style:grid-column={inset === null ? `${s.col * span + 1} / span ${span}` : '1 / -1'}
 									style:margin-left={inset === null ? undefined : `${inset}px`}

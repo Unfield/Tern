@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { untrack } from 'svelte';
 	import { native } from '../device/index.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -166,7 +167,7 @@
 	$effect(() => editor?.setDiagnostics(diagnostics));
 </script>
 
-<div class="tern-code-editor {klass}" class:ready class:failed class:off class:invalid style:--rows={rows}>
+<div class={['tern-code-editor', klass, { ready, failed, off, invalid }]} style:--rows={rows}>
 	<!-- Posts the code, and is the editor itself until CodeMirror loads, or without JavaScript. -->
 	<textarea
 		id={ready ? undefined : id}
@@ -184,7 +185,7 @@
 		wrap={wrap ? 'soft' : 'off'}
 		hidden={ready}
 		bind:value
-		use:announce={value}
+		{@attach fromAction(announce, () => value)}
 	></textarea>
 	{#if !ready}
 		<pre class="static" aria-hidden="true"><code

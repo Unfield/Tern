@@ -1,0 +1,31 @@
+# Enhanced forms (the last page under More): enhance posts a form in the
+# background and resets it, as an attachment and as the older action,
+# and runs the submit function it is given, also after it changes.
+tab:4
+scroll:end
+tap:Enhanced forms
+expect:Saved: nothing
+fill:0=milk
+tap:Attach
+expect:Saved: milk
+fill:1=bread
+tap:Attach with function
+expect:Saved: first bread
+fill:2=eggs
+tap:Act
+expect:Saved: eggs
+scroll:end
+tap:Swap the function
+scroll:start
+fill:3=salt
+tap:Act with function
+expect:Saved: second salt
+fill:1=rice
+tap:Attach with function
+expect:Saved: second rice
+expect:Function ran: 3
+scroll:end
+tap:Remove the forms
+absent:Attach with function
+tap:Show the forms
+expect:Attach with function

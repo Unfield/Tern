@@ -427,7 +427,7 @@
 </script>
 
 {#snippet panel()}
-	<div bind:this={root} class="tern-emoji {floating ? '' : klass}" class:embedded={!floating} role={floating ? undefined : 'group'} aria-label={floating ? undefined : title} style:--tern-emoji-columns={columns}>
+	<div bind:this={root} class={['tern-emoji', floating ? '' : klass, { embedded: !floating }]} role={floating ? undefined : 'group'} aria-label={floating ? undefined : title} style:--tern-emoji-columns={columns}>
 		<div class="search">
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10Zm3.6-1.4L14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
 			<input bind:this={search} bind:value={query} type="search" id="{id}-search" aria-label={tb('tern.ui.emoji.search')} placeholder={tb('tern.ui.emoji.search')} aria-controls="{id}-panel" autocomplete="off" spellcheck="false" onkeydown={searchKey} />
@@ -465,7 +465,7 @@
 					{#each rows as row, r (r)}
 						<div class="row" role="row">
 							{#each row as c, j (j)}
-								{@const i = r * columns + j}
+								{const i = $derived(r * columns + j)}
 								<div role="gridcell">
 									<button
 										type="button"

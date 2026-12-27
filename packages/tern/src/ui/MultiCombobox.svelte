@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
@@ -263,14 +264,12 @@
 	});
 </script>
 
-<div class="tern-multicombobox {sizeClass(size)} {klass}" class:inline class:tern-fill={inline}>
+<div class={['tern-multicombobox', sizeClass(size), klass, { inline, 'tern-fill': inline }]}>
 	<div
 		bind:this={box}
-		class="box"
-		class:disabled={off}
-		class:invalid={field?.invalid}
+		class={['box', { disabled: off, invalid: field?.invalid }]}
 		role="presentation"
-		use:announce={value}
+		{@attach fromAction(announce, () => value)}
 		onpointerdown={(e) => {
 			if (off || e.target !== e.currentTarget) return;
 			e.preventDefault();
@@ -323,7 +322,7 @@
 			{#each value as v (v)}<input type="hidden" {name} value={v} />{/each}
 		{/if}
 	</div>
-	<div bind:this={list} id="{id}-list" class="list" role="listbox" aria-label={label} aria-labelledby={field?.labelId} aria-multiselectable="true" popover={inline ? undefined : 'manual'} class:tern-float={!inline} class:open={present.shown}>
+	<div bind:this={list} id="{id}-list" class={['list', { 'tern-float': !inline, open: present.shown }]} role="listbox" aria-label={label} aria-labelledby={field?.labelId} aria-multiselectable="true" popover={inline ? undefined : 'manual'}>
 		{#if present.shown}
 			{#if full}
 				<div class="empty" role="status">{tb('tern.ui.multiCombobox.max', { max })}</div>
@@ -331,12 +330,11 @@
 				{#each grouped(shown) as g, gi (gi)}
 					{#snippet items()}
 						{#each g.options as o (o.value)}
-							{@const i = shown.indexOf(o)}
+							{const i = $derived(shown.indexOf(o))}
 							<!-- svelte-ignore a11y_click_events_have_key_events -->
 							<div
 								id="{id}-opt-{i}"
-								class="option"
-								class:active={o.value === active}
+								class={['option', { active: o.value === active }]}
 								role="option"
 								tabindex="-1"
 								aria-selected="false"

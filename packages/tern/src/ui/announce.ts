@@ -3,7 +3,7 @@
 // them. announce does: on the element it's on, after each change of its
 // parameter, so a Form checks the field as the user changes it.
 
-/** A Svelte action: use:announce={value} fires input when value changes. */
+/** A Svelte action: {@attach fromAction(announce, () => value)} fires input when value changes. */
 export function announce(node: HTMLElement, _value: unknown) {
 	return {
 		update() {

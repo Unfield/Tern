@@ -30,7 +30,7 @@
 	<div class="value">{format(value)}</div>
 	<div class="foot">
 		{#if delta !== undefined}
-			<span class="delta" class:good={good === true} class:bad={good === false}>
+			<span class={['delta', { good: good === true, bad: good === false }]}>
 				<span aria-hidden="true">{delta > 0 ? '↑' : delta < 0 ? '↓' : '→'}</span>
 				<span class="tern-sr-only">{tb(delta > 0 ? 'tern.ui.stat.up' : delta < 0 ? 'tern.ui.stat.down' : 'tern.ui.stat.unchanged')}</span>
 				{deltaText}

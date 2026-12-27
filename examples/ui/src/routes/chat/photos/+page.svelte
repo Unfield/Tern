@@ -61,7 +61,7 @@
 <svelte:head><title>Chat with photos</title></svelte:head>
 
 {#snippet message(m: ChatMessage)}
-	{@const x = m as Message}
+	{const x = $derived(m as Message)}
 	{#if x.image}
 		<figure class="photo {x.shape}"><img src={x.image} alt={x.text} /></figure>
 	{:else}

@@ -11,7 +11,7 @@
 <svelte:head><title>Sign in · Status</title></svelte:head>
 
 <AuthCard title="Sign in" description="Manage monitors, incidents and notifications.">
-	<form method="POST" class="grid gap-4" use:enhance>
+	<form method="POST" class="grid gap-4" {@attach enhance}>
 		<Field label="Username" name="username" value={form?.username ?? ''} autocomplete="username" />
 		<Field label="Password" name="password" type="password" autocomplete="current-password" />
 		{#if form?.error}<p class="text-destructive text-sm" role="alert">{form.error}</p>{/if}

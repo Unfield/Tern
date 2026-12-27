@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -164,21 +165,20 @@
 	{onkeydown}
 	onblur={(e) => !list?.contains(e.relatedTarget as Node) && (open = false)}
 >
-	<span class="value" class:placeholder={!selected} id="{id}-value">{selected?.label ?? placeholder}</span>
+	<span class={['value', { placeholder: !selected }]} id="{id}-value">{selected?.label ?? placeholder}</span>
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
 </button>
-{#if name}<input type="hidden" {name} value={value ?? ''} use:announce={value} />{/if}
-<div bind:this={list} id="{id}-list" class="tern-selectmenu-list tern-float" class:open={present.shown} role="listbox" aria-label={label} aria-labelledby={field?.labelId} tabindex="-1" popover="manual">
+{#if name}<input type="hidden" {name} value={value ?? ''} {@attach fromAction(announce, () => value)} />{/if}
+<div bind:this={list} id="{id}-list" class={['tern-selectmenu-list tern-float', { open: present.shown }]} role="listbox" aria-label={label} aria-labelledby={field?.labelId} tabindex="-1" popover="manual">
 	{#if present.shown}
 		{#each grouped(options) as g, gi (gi)}
 			{#snippet items()}
 				{#each g.options as o (o.value)}
-					{@const i = options.indexOf(o)}
+					{const i = $derived(options.indexOf(o))}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div
 						id="{id}-opt-{i}"
-						class="option"
-						class:active={i === active}
+						class={['option', { active: i === active }]}
 						role="option"
 						tabindex="-1"
 						aria-selected={o.value === value}

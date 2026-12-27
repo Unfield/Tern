@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import Calendar from './Calendar.svelte';
@@ -117,8 +118,7 @@
 	{#snippet trigger(props)}
 		<button
 			type="button"
-			class="tern-daterange {sizeClass(size)} {klass}"
-			class:invalid={field?.invalid}
+			class={['tern-daterange', sizeClass(size), klass, { invalid: field?.invalid }]}
 			{...props}
 			onclick={() => {
 				if (!open) draft = { start: value?.start ?? null, end: value?.end ?? null };
@@ -129,7 +129,7 @@
 			disabled={disabled || field?.disabled}
 		>
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="3.5" width="11" height="10" rx="2" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg>
-			<span class:placeholder={!text} id="tern-daterange-{uid}-value">{text || placeholder}</span>
+			<span class={{ placeholder: !text }} id="tern-daterange-{uid}-value">{text || placeholder}</span>
 		</button>
 		{#if !field}<span class="tern-sr-only" id="tern-daterange-{uid}-label">{label ?? tb('tern.ui.dateRange.label')}</span>{/if}
 	{/snippet}
@@ -137,7 +137,7 @@
 		{#if presets.length}
 			<ul bind:this={list} aria-label={tb('tern.ui.dateRange.presets')}>
 				{#each presets as p (p.label)}
-					{@const r = rangeOf(p)}
+					{const r = $derived(rangeOf(p))}
 					<li>
 						<button type="button" aria-pressed={active === p} aria-disabled={outside(r) || undefined} onclick={() => !outside(r) && choose(r)} {onkeydown}>
 							<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -151,7 +151,7 @@
 	</div>
 </Popover>
 {#if name}
-	<input type="hidden" {name} value={value?.start ?? ''} use:announce={value} />
+	<input type="hidden" {name} value={value?.start ?? ''} {@attach fromAction(announce, () => value)} />
 	<input type="hidden" name="{name}_end" value={value?.end ?? ''} />
 {/if}
 

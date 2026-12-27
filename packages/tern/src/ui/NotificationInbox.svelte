@@ -93,7 +93,7 @@
 {/snippet}
 
 {#snippet list(hlevel: number)}
-	<div class="tern-inbox {variant === 'inline' ? klass : ''}" class:inline={variant === 'inline'}>
+	<div class={['tern-inbox', variant === 'inline' ? klass : '', { inline: variant === 'inline' }]}>
 		<div class="head">
 			<svelte:element this={`h${hlevel}`} class="title" id="tern-inbox-{uid}-title">{heading}</svelte:element>
 			{#if unread}<span class="unread-count">{tb('tern.ui.inbox.unread', { n: unread })}</span>{/if}
@@ -110,7 +110,7 @@
 						{#if g.day}<svelte:element this={`h${Math.min(6, hlevel + 1)}`} class="day" id="tern-inbox-{uid}-{g.day}">{dayText(g.day)}</svelte:element>{/if}
 						<ul>
 							{#each g.items as n (n.id)}
-								<li class="item" class:unread={!n.read}>
+								<li class={['item', { unread: !n.read }]}>
 									<span class="icon {n.tone ?? 'neutral'}" aria-hidden="true">{@render bellIcon(14)}</span>
 									{#snippet content()}
 										{#if !n.read}<span class="tern-sr-only">{tb('tern.ui.inbox.unreadItem')}:</span>{/if}

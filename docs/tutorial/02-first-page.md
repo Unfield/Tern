@@ -77,7 +77,7 @@ Replace `src/routes/+page.svelte`:
 {:else}
 	<ul class="links">
 		{#each data.links as link (link.id)}
-			<li class:read={link.read}>
+			<li class={{ read: link.read }}>
 				<a href={link.url}>{link.title}</a>
 				<span class="host">{new URL(link.url).host}</span>
 			</li>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { announce } from './announce.js';
 	import { getField } from './field.js';
 
@@ -89,7 +90,7 @@
 	}
 </script>
 
-<div class="tern-slider {klass}" class:disabled={off} use:announce={value}>
+<div class={['tern-slider', klass, { disabled: off }]} {@attach fromAction(announce, () => value)}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={track}
@@ -103,8 +104,7 @@
 		{#each values as v, i (i)}
 			<span
 				bind:this={thumbs[i]}
-				class="thumb"
-				class:active={dragging === i}
+				class={['thumb', { active: dragging === i }]}
 				id={i === 0 ? field?.id : undefined}
 				role="slider"
 				tabindex={off ? -1 : 0}

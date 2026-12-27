@@ -78,7 +78,7 @@
 	{/if}
 </Dialog>
 
-<form method="POST" action="?/delete" bind:this={deleteForm} hidden use:enhance>
+<form method="POST" action="?/delete" bind:this={deleteForm} hidden {@attach enhance}>
 	<input type="hidden" name="id" value={deleting?.id ?? ''} />
 </form>
 <AlertDialog

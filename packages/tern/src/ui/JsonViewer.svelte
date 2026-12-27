@@ -188,8 +188,8 @@
 		}}
 	>
 		{#each rows as r (r.id)}
-			{@const open = !!r.count && isOpen(r.id, r.level)}
-			{@const active = !r.more && (hovered === r.id || (within && focused === r.id))}
+			{const open = $derived(!!r.count && isOpen(r.id, r.level))}
+			{const active = $derived(!r.more && (hovered === r.id || (within && focused === r.id)))}
 			<li
 				role="treeitem"
 				data-id={r.id}
@@ -200,7 +200,7 @@
 				aria-selected={!r.more && focused === r.id}
 				aria-label={name(r)}
 				tabindex={tabStop === r.id ? 0 : -1}
-				class:more={!!r.more}
+				class={{ more: !!r.more }}
 				onkeydown={(e) => {
 					if (e.target === e.currentTarget) onkeydown(e, r);
 				}}
@@ -222,12 +222,12 @@
 						<span class="show">{tb('tern.ui.json.more', { n: r.more.n })}</span>
 					{:else}
 						{#if r.count}
-							<svg class="chevron" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+							<svg class={['chevron', { open }]} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
 						{:else}
 							<span class="chevron" aria-hidden="true"></span>
 						{/if}
 						{#if r.key !== null}<span class={typeof r.key === 'number' ? 'index' : 'key'}>{jsonKey(r.key)}</span><span class="colon">:</span>{/if}
-						<span class="value {r.kind}" class:summary={r.count > 0}>{summary(r)}</span>
+						<span class={['value', r.kind, { summary: r.count > 0 }]}>{summary(r)}</span>
 						{#if active}
 							<!-- Their clicks copy, and don't open or close the row. -->
 							<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

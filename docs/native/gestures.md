@@ -27,7 +27,7 @@ In the app the element itself isn't drawn. A horizontal drag on the parent row r
 
 <ul>
   {#each todos as todo (todo.id)}
-    <li class:done={todo.done}>
+    <li class={{ done: todo.done }}>
       <button onclick={() => toggle(todo)}>{todo.text}</button>
       <span data-native-swipe>
         <button aria-label="Delete" data-native-icon="trash" data-native-role="destructive" onclick={() => remove(todo)}>×</button>
@@ -139,7 +139,7 @@ The list never moves a row itself. When the user drops a row somewhere else, the
 
 <ul data-native-reorder={editing ? '' : undefined} onreorder={(e) => (chats = reorder(chats, e.detail.from, e.detail.to))}>
   {#each chats as chat (chat.id)}
-    <li class:editing>{chat.name}</li>
+    <li class={{ editing }}>{chat.name}</li>
   {/each}
 </ul>
 
@@ -204,7 +204,7 @@ If two elements ask for pull to refresh on the same scroll view, the first one c
   }
 </script>
 
-<div class="card" style="left: {x}px; top: {y}px" use:pan={dragged}>
+<div class="card" style="left: {x}px; top: {y}px" {@attach pan(dragged)}>
   Drag me {speed ? `(${speed} px/s)` : ''}
 </div>
 

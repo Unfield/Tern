@@ -217,7 +217,7 @@
 </script>
 
 {#snippet body(m: ChatMessage)}
-	{@const image = (m as Message).image}
+	{const image = $derived((m as Message).image)}
 	{#if image}<img src={image} alt="A sunset over the sea" width="240" height="180" class="photo" />{/if}{#if m.text}<span class="text">{m.text}</span>{/if}
 {/snippet}
 

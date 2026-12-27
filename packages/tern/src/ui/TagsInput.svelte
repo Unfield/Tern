@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -116,11 +117,9 @@
 </script>
 
 <div
-	class="tern-tags {sizeClass(size)} {klass}"
-	class:disabled={off}
-	class:invalid={field?.invalid}
+	class={['tern-tags', sizeClass(size), klass, { disabled: off, invalid: field?.invalid }]}
 	role="presentation"
-	use:announce={value}
+	{@attach fromAction(announce, () => value)}
 	onpointerdown={(e) => {
 		if (e.target === e.currentTarget) {
 			e.preventDefault();

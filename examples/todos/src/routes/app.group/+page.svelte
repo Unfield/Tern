@@ -13,7 +13,7 @@
 <main>
 	<h1>Your todos</h1>
 
-	<form method="POST" action="?/create" use:enhance class="new">
+	<form method="POST" action="?/create" {@attach enhance} class="new">
 		<input name="title" placeholder="What needs doing?" aria-label="New todo" value={form?.title ?? ''} />
 		<button>Add</button>
 	</form>
@@ -22,13 +22,13 @@
 	{#if data.todos?.length}
 		<ul>
 			{#each data.todos as todo (todo.id)}
-				<li class:done={todo.done}>
-					<form method="POST" action="?/toggle" use:enhance>
+				<li class={{ done: todo.done }}>
+					<form method="POST" action="?/toggle" {@attach enhance}>
 						<input type="hidden" name="id" value={todo.id} />
 						<button class="check" aria-label={todo.done ? 'Mark as not done' : 'Mark as done'}>{todo.done ? '✓' : ''}</button>
 					</form>
 					<a href={route('/todos/[id]', { id: todo.id })}>{todo.title}</a>
-					<form method="POST" action="?/delete" use:enhance>
+					<form method="POST" action="?/delete" {@attach enhance}>
 						<input type="hidden" name="id" value={todo.id} />
 						<button class="delete" aria-label="Delete {todo.title}">×</button>
 					</form>

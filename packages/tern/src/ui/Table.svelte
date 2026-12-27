@@ -25,9 +25,9 @@
 </script>
 
 <!-- A semantic table, with a caption, column headers and numeric alignment. -->
-<div class="tern-table-wrap {klass}" class:tern-stack-phone={stack === 'phone'}>
+<div class={['tern-table-wrap', klass, { 'tern-stack-phone': stack === 'phone' }]}>
 	<table class="tern-table">
-		<caption class:tern-sr-only={hideCaption}>{caption}</caption>
+		<caption class={{ 'tern-sr-only': hideCaption }}>{caption}</caption>
 		<thead>
 			<tr>
 				{#each columns as col (col.key)}<th scope="col" style:text-align={col.align} style:width={col.width}>{col.header}</th>{/each}

@@ -161,15 +161,15 @@
 				<span></span>
 				<div class="axis">
 					{#each marks as m, i (i)}
-						<span class="tick" class:first={i === 0} class:last={pct(m) > 92} style:left="{pct(m)}%">{formatMs(m)}</span>
+						<span class={['tick', { first: i === 0, last: pct(m) > 92 }]} style:left="{pct(m)}%">{formatMs(m)}</span>
 					{/each}
 				</div>
 			</div>
 			<ul bind:this={root} class="rows" role="tree" aria-label={label ?? tb('tern.ui.trace.label')}>
 				{#each rows as n (n.span.id)}
-					{@const s = n.span}
-					{@const open = n.children.length > 0 && !shut.has(s.id)}
-					{@const end = pct(offset(s) + s.duration)}
+					{const s = $derived(n.span)}
+					{const open = $derived(n.children.length > 0 && !shut.has(s.id))}
+					{const end = $derived(pct(offset(s) + s.duration))}
 					<li
 						role="treeitem"
 						data-id={s.id}
@@ -191,7 +191,7 @@
 							choose(n);
 						}}
 					>
-						<div class="row" class:error={s.status === 'error'}>
+						<div class={['row', { error: s.status === 'error' }]}>
 							<div class="name" style:padding-left="{(n.level - 1) * 1 + 0.25}rem">
 								{#if n.children.length}
 									<!-- The chevron opens and closes; the rest of the row chooses. -->
@@ -202,7 +202,7 @@
 											e.stopPropagation();
 											focused = s.id;
 											toggle(n);
-										}}><svg class="chevron" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg></span
+										}}><svg class={['chevron', { open }]} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg></span
 									>
 								{:else}
 									<span class="twisty"></span>

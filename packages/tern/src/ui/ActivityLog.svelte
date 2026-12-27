@@ -44,7 +44,7 @@
 	{#if entries.length}
 		<ul>
 			{#each entries as e (e.id)}
-				<li class:tern-activity-failed={failed(e)}>
+				<li class={{ 'tern-activity-failed': failed(e) }}>
 					<div class="tern-account-text">
 						<span class="tern-account-name">{describe(e)}</span>
 						<span class="tern-account-meta">

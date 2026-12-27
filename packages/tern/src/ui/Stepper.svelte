@@ -100,9 +100,9 @@
 		{/if}
 		<ol class="steps" aria-label={label ?? tb('tern.ui.stepper.label')}>
 			{#each steps as s, i (i)}
-				{@const status = stepStatus(i, index, s.error)}
-				{@const jump = !linear && i < index}
-				<li class={status} class:now={i === index} aria-current={i === index ? 'step' : undefined}>
+				{const status = $derived(stepStatus(i, index, s.error))}
+				{const jump = $derived(!linear && i < index)}
+				<li class={[status, { now: i === index }]} aria-current={i === index ? 'step' : undefined}>
 					{#if jump && s.href}
 						<a class="item" id="tern-stepper-{uid}-{i}" href={s.href}>{@render content(s, i, status)}</a>
 					{:else if jump}

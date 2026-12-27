@@ -34,13 +34,13 @@
 				<form
 					method="POST"
 					class="grid gap-4"
-					use:enhance={() => {
+					{@attach enhance(() => {
 						submitting = true;
 						return async ({ update }) => {
 							await update();
 							submitting = false;
 						};
-					}}
+					})}
 				>
 					<div class="grid gap-2">
 						<Label for="name">{t('login.name')}</Label>

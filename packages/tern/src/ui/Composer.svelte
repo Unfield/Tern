@@ -385,13 +385,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions (drops of files: the attach button does the same for the keyboard) -->
 <div
-	class="tern-composer {klass}"
-	class:phone={look === 'phone'}
-	class:look-auto={look === 'auto'}
-	class:has-after={!!after}
-	class:native
-	class:over
-	class:disabled
+	class={['tern-composer', klass, { phone: look === 'phone', 'look-auto': look === 'auto', 'has-after': !!after, native, over, disabled }]}
 	ondragover={(e) => {
 		if (!onattach || disabled || !hasFiles(e)) return;
 		e.preventDefault();
@@ -410,7 +404,7 @@
 	}}
 >
 	{#if editing || replying}
-		{@const q = (editing ?? replying)!}
+		{const q = $derived((editing ?? replying)!)}
 		<div class="banner">
 			<span class="icon" aria-hidden="true">
 				{#if editing}
@@ -435,7 +429,7 @@
 					{#if attachment}
 						{@render attachment(f, () => remove(f))}
 					{:else}
-						{@const url = preview(f)}
+						{const url = $derived(preview(f))}
 						<span class="file">
 							{#if url}
 								<img src={url} alt="" />
@@ -475,7 +469,7 @@
 				<input bind:this={fileInput} class="picker" type="file" multiple {accept} {disabled} tabindex="-1" aria-hidden="true" onchange={picked} />
 			{/if}
 		{:else if onattach}
-			<span class="attach" class:off={disabled}>
+			<span class={['attach', { off: disabled }]}>
 				<svg class="clip" aria-hidden="true" viewBox="0 0 16 16" width="18" height="18"><path d="M13.5 7.5l-5.6 5.6a3.3 3.3 0 0 1-4.7-4.7l5.8-5.8a2.2 2.2 0 0 1 3.1 3.1L6.3 11.5a1.1 1.1 0 0 1-1.6-1.6l5.3-5.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
 				{@render plusIcon()}
 				<!-- The real input covers the button, so a tap opens the system's picker on the web and in Tern Native. -->
@@ -497,7 +491,7 @@
 				<svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6" /><path d="M5.6 9.6c1.2 1.3 3.6 1.3 4.8 0M6 6.4h0M10 6.4h0" /></svg>
 			</button>
 			{#if emojiUsed && emojiButton}
-				{@const Picker = picker.component}
+				{const Picker = $derived(picker.component)}
 				<Picker
 					{...picker.props}
 					anchor={emojiButton}
@@ -552,15 +546,14 @@
 				></textarea>
 				{#if !value}<span class="placeholder" aria-hidden="true">{shownPlaceholder}</span>{/if}
 			</span>
-			<div bind:this={list} class="suggestions" class:open id="{id}-list" role="listbox" aria-label={tb('tern.ui.composer.list')} aria-busy={searching || undefined}>
+			<div bind:this={list} class={['suggestions', { open }]} id="{id}-list" role="listbox" aria-label={tb('tern.ui.composer.list')} aria-busy={searching || undefined}>
 				{#if open && trigger}
-					{@const t = trigger}
+					{const t = $derived(trigger)}
 					{#each results as item, i (i)}
 						<!-- svelte-ignore a11y_click_events_have_key_events (the field's arrow keys and Enter choose) -->
 						<div
 							id="{id}-opt-{i}"
-							class="option"
-							class:active={i === active}
+							class={['option', { active: i === active }]}
 							role="option"
 							tabindex="-1"
 							aria-selected={i === active}
@@ -578,7 +571,7 @@
 			</div>
 		</div>
 		{@render after?.()}
-		<button type="button" class="send" class:idle={!sending && value.trim() === '' && !(files.length && !editing)} aria-label={editing ? tb('tern.ui.composer.save') : tb('tern.ui.chat.send')} disabled={!canSend} aria-busy={sending || undefined} onclick={send}>
+		<button type="button" class={['send', { idle: !sending && value.trim() === '' && !(files.length && !editing) }]} aria-label={editing ? tb('tern.ui.composer.save') : tb('tern.ui.chat.send')} disabled={!canSend} aria-busy={sending || undefined} onclick={send}>
 			{#if sending}
 				<Spinner size="1rem" label={tb('tern.ui.chat.sending')} />
 			{:else if editing}

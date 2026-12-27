@@ -104,7 +104,7 @@ func clock() string { return time.Now().UTC().Format(time.TimeOnly) }
 						checked={t.done}
 						onchange={() => toggle.optimistic({ todos: (todos ?? []).map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)) }, t.id)}
 					/>
-					<span class:done={t.done}>{t.text}</span>
+					<span class={{ done: t.done }}>{t.text}</span>
 				</label>
 			</li>
 		{/each}

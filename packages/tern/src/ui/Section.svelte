@@ -24,7 +24,7 @@
 	const headingId = `tern-section-${uid}`;
 </script>
 
-<section class="tern-section {klass}" class:danger={tone === 'danger'} class:flush aria-labelledby={title ? headingId : undefined} {...rest}>
+<section class={['tern-section', klass, { danger: tone === 'danger', flush }]} aria-labelledby={title ? headingId : undefined} {...rest}>
 	{#if title || description || actions}
 		<header>
 			<div class="text">

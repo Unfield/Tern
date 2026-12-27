@@ -3,7 +3,7 @@
 	let { vertical = false, class: klass = '' }: Props = $props();
 </script>
 
-<div class="tern-separator {klass}" class:vertical role="separator" aria-orientation={vertical ? 'vertical' : 'horizontal'}></div>
+<div class={['tern-separator', klass, { vertical }]} role="separator" aria-orientation={vertical ? 'vertical' : 'horizontal'}></div>
 
 <style>
 	.tern-separator {

@@ -259,7 +259,7 @@ var Actions = kit.Actions{
 	let { data, form }: PageProps = $props();
 </script>
 
-<form method="POST" action="?/create" use:enhance>
+<form method="POST" action="?/create" {@attach enhance}>
 	<input name="title" value={form?.title ?? ''} />
 	<button>Create</button>
 </form>
@@ -269,19 +269,21 @@ var Actions = kit.Actions{
 - A form without `?/name` runs the `"default"` action.
 - The action's result, or the data passed to `kit.Fail`, becomes the page's `form` prop. Its type is generated from the actions and every `kit.Fail` call in the package.
 - **Without JavaScript**, the browser posts the form and Tern re-renders the page with `form` set.
-- **With `use:enhance`**, the form posts in the background. On success it resets the form and reruns the page's loads, then sets `form`. On failure it sets `form`. Redirects and errors behave as on a normal navigation.
+- **With `{@attach enhance}`**, the form posts in the background. On success it resets the form and reruns the page's loads, then sets `form`. On failure it sets `form`. Redirects and errors behave as on a normal navigation.
 
-To customize `use:enhance`, pass a function:
+To customize it, call `enhance` with a function:
 
 ```svelte
-<form method="POST" use:enhance={() => {
+<form method="POST" {@attach enhance(() => {
 	submitting = true;
 	return async ({ update }) => {
 		await update({ reset: false });
 		submitting = false;
 	};
-}}>
+})}>
 ```
+
+`enhance` is a Svelte [attachment](https://svelte.dev/docs/svelte/@attach). The older action syntax, `use:enhance` and `use:enhance={submit}`, works too, though Svelte 5.62 and later warn about it.
 
 ### Validating forms
 
@@ -738,8 +740,8 @@ Import from `@ternkit/tern` in your components:
 | `onNavigate(fn)` | run before the new page renders; return a promise to delay it (view transitions) or a function to run afterwards |
 | `afterNavigate(fn)` | run after each navigation, including the first page load |
 | `preloadData(href)` | load a page's data and code ahead of time |
-| `enhance` | progressive form enhancement (`use:enhance`) |
-| `applyAction(result)` | apply an action result as `use:enhance` does |
+| `enhance` | progressive form enhancement (`{@attach enhance}`) |
+| `applyAction(result)` | apply an action result as `enhance` does |
 
 Links to pages in the app navigate on the client. These attributes change link behavior, on the link or any ancestor:
 
@@ -884,7 +886,7 @@ var Actions = kit.Actions{
 ```
 
 ```svelte
-<form method="POST" use:enhance>
+<form method="POST" {@attach enhance}>
 	<input name="email" type="email" autocomplete="username" value={form?.email ?? ''} required />
 	<input name="password" type="password" autocomplete="current-password" required />
 	<button>Sign in</button>
@@ -938,10 +940,10 @@ func LayoutLoad(ctx *kit.Ctx) (Account, error) {
 ```
 
 ```svelte
-<form method="POST" action="/app?/logout" use:enhance><button>Sign out</button></form>
+<form method="POST" action="/app?/logout" {@attach enhance}><button>Sign out</button></form>
 ```
 
-- **Why `use:enhance` reruns every load:** after an action, `use:enhance` follows the redirect and reruns the loads, so layouts that showed the user see the cleared session. No page is left showing stale, signed-in data.
+- **Why `enhance` reruns every load:** after an action, `enhance` follows the redirect and reruns the loads, so layouts that showed the user see the cleared session. No page is left showing stale, signed-in data.
 - **Cookie sessions can't be revoked on the server:** a copied cookie stays valid until it expires. To sign a user out everywhere, store a session version on the user and compare it in the hook.
 
 ### Sign in with GitHub, Google or OpenID Connect
@@ -1241,7 +1243,7 @@ Receive files in a form action with `storage.Receive`. It raises the request's b
 ```
 
 ```svelte
-<form method="POST" enctype="multipart/form-data" use:enhance>
+<form method="POST" enctype="multipart/form-data" {@attach enhance}>
 	<input type="file" name="avatar" accept="image/*" />
 	<button>Upload</button>
 </form>

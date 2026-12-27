@@ -137,11 +137,11 @@ Then the page, `src/routes/links/id.param.integer/+page.svelte`:
 
 <div class="actions">
 	<Button href={link.url} target="_blank" rel="noopener noreferrer">Open</Button>
-	<form method="POST" action="?/read" use:enhance>
+	<form method="POST" action="?/read" {@attach enhance}>
 		<input type="hidden" name="read" value={link.read ? '' : 'on'} />
 		<Button type="submit" variant="secondary">{link.read ? 'Mark as unread' : 'Mark as read'}</Button>
 	</form>
-	<form method="POST" action="?/delete" use:enhance>
+	<form method="POST" action="?/delete" {@attach enhance}>
 		<Button type="submit" variant="ghost">Delete</Button>
 	</form>
 </div>
@@ -172,7 +172,7 @@ Then the page, `src/routes/links/id.param.integer/+page.svelte`:
 </style>
 ```
 
-These are plain HTML forms. `use:enhance` makes them post in the background and run the page's load again, so the button changes to "Mark as unread" in place. The hidden `read` field posts the state to switch to: a bool field is true when it posts `on`, as a checked checkbox does.
+These are plain HTML forms. `enhance` makes them post in the background and run the page's load again, so the button changes to "Mark as unread" in place. The hidden `read` field posts the state to switch to: a bool field is true when it posts `on`, as a checked checkbox does.
 
 ## Typed links
 

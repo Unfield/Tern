@@ -110,7 +110,7 @@
 				<p class="hint">Nothing matches “{query}”.</p>
 			{:else}
 				{#each results as r, i (r.url)}
-					<a href={r.url} class="result" class:active={i === active} role="option" aria-selected={i === active} onmouseenter={() => (active = i)} onclick={(e) => { e.preventDefault(); open(r); }}>
+					<a href={r.url} class={['result', { active: i === active }]} role="option" aria-selected={i === active} onmouseenter={() => (active = i)} onclick={(e) => { e.preventDefault(); open(r); }}>
 						<span class="title">{r.title}</span>
 						<span class="section">{r.section}</span>
 						<Icon name="chevron-right" />

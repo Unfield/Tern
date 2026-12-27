@@ -67,17 +67,17 @@
 		<form
 			method="POST"
 			action="?/check"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				checking = true;
 				return async ({ update }) => {
 					await update();
 					checking = false;
 				};
-			}}
+			})}
 		>
 			<Button variant="outline" type="submit" disabled={checking || m.paused}><RefreshCw class={checking ? 'animate-spin' : ''} /> Check now</Button>
 		</form>
-		<form method="POST" action={m.paused ? '?/resume' : '?/pause'} use:enhance>
+		<form method="POST" action={m.paused ? '?/resume' : '?/pause'} {@attach enhance}>
 			<Button variant="outline" type="submit">{#if m.paused}<Play /> Resume{:else}<Pause /> Pause{/if}</Button>
 		</form>
 		<Button variant="outline" href="/admin/monitors/{m.id}/edit"><Pencil /> Edit</Button>

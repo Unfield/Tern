@@ -73,7 +73,7 @@
 	<meta property="og:title" content="{doc.title} · Tern" />
 </svelte:head>
 
-<div class="page" class:with-toc={headings.length > 2}>
+<div class={['page', { 'with-toc': headings.length > 2 }]}>
 	<article>
 		<header>
 			<p class="section">{doc.section}</p>
@@ -101,7 +101,7 @@
 			<h2>On this page</h2>
 			<ul>
 				{#each headings as h (h.id)}
-					<li class:sub={h.level === 3}><a href="#{h.id}" aria-current={active === h.id ? 'location' : undefined}>{h.text}</a></li>
+					<li class={{ sub: h.level === 3 }}><a href="#{h.id}" aria-current={active === h.id ? 'location' : undefined}>{h.text}</a></li>
 				{/each}
 			</ul>
 		</aside>

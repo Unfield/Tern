@@ -6,9 +6,9 @@
 // has no page to reload. The server's answer is applied the same way:
 // after a success the form is reset and the page's loads run again; a
 // redirect navigates; a failure sets the page's form prop.
-import type { ActionReturn } from 'svelte/action';
+import { fromAction, type Attachment } from 'svelte/attachments';
 import type { ActionResult } from '../runtime/types.js';
-import type { SubmitFunction } from '../runtime/forms.js';
+import type { EnhancedForm, SubmitFunction } from '../runtime/forms.js';
 import type { NativeNode } from './renderer.js';
 
 export type { SubmitFunction, SubmitInput, SubmitResult } from '../runtime/forms.js';
@@ -20,25 +20,39 @@ const router = () => import('./router.svelte.js');
 const enhanced = new WeakMap<NativeNode, { submit: SubmitFunction<any, any> }>();
 
 /**
- * use:enhance for native forms: the submit function runs before posting,
+ * enhance for native forms, as an attachment or an action: the submit function runs before posting,
  * as on the web. The form is posted when it is submitted (a submit
- * button's tap or the return key), not by this action.
+ * button's tap or the return key), not by this function.
  */
 export function enhance<Success = Record<string, unknown>, Failure = Record<string, unknown>>(
+	submit?: SubmitFunction<Success, Failure>
+): Attachment<HTMLFormElement>;
+export function enhance<Success = Record<string, unknown>, Failure = Record<string, unknown>>(
+	form: HTMLFormElement,
+	submit?: SubmitFunction<Success, Failure>
+): EnhancedForm<Success, Failure>;
+export function enhance<Success, Failure>(
+	first?: HTMLFormElement | SubmitFunction<Success, Failure>,
+	submit?: SubmitFunction<Success, Failure>
+): Attachment<HTMLFormElement> | EnhancedForm<Success, Failure> {
+	if (!first || typeof first === 'function') return fromAction(enhanceForm<Success, Failure>, () => first);
+	return enhanceForm(first, submit);
+}
+
+function enhanceForm<Success, Failure>(
 	form: HTMLFormElement,
 	submit: SubmitFunction<Success, Failure> = () => {}
-): ActionReturn<SubmitFunction<Success, Failure> | undefined> {
+): EnhancedForm<Success, Failure> {
 	const node = form as unknown as NativeNode;
 	const entry = { submit: submit as SubmitFunction<any, any> };
 	enhanced.set(node, entry);
-	return {
-		update(next) {
+	const destroy = () => void enhanced.delete(node);
+	return Object.assign(() => destroy(), {
+		update(next: SubmitFunction<Success, Failure> | undefined) {
 			entry.submit = (next ?? (() => {})) as SubmitFunction<any, any>;
 		},
-		destroy() {
-			enhanced.delete(node);
-		}
-	};
+		destroy
+	});
 }
 
 // A submitter's form* attribute, or the form's own.

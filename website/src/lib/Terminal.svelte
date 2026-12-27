@@ -34,7 +34,7 @@
 
 <figure class="term" bind:this={el} aria-label={title}>
 	<div class="chrome"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="title">{title}</span></div>
-	<pre><code>{#each lines as l, i (i)}<span class="line {l.kind ?? ''}" class:hidden={i >= shown}>{#if l.kind === 'cmd'}<span class="prompt">$ </span>{/if}{#if l.kind === 'ok'}<span class="mark">✓ </span>{/if}{l.text}{#if l.note}<span class="note"> {l.note}</span>{/if}{#if l.kind === 'blank'}&nbsp;{/if}</span>{/each}</code></pre>
+	<pre><code>{#each lines as l, i (i)}<span class={['line', l.kind, { hidden: i >= shown }]}>{#if l.kind === 'cmd'}<span class="prompt">$ </span>{/if}{#if l.kind === 'ok'}<span class="mark">✓ </span>{/if}{l.text}{#if l.note}<span class="note"> {l.note}</span>{/if}{#if l.kind === 'blank'}&nbsp;{/if}</span>{/each}</code></pre>
 </figure>
 
 <style>

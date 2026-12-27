@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onDestroy } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native } from '../device/index.js';
@@ -364,32 +365,27 @@
 
 {#snippet list(items: Toast[])}
 	{#each items as t (t.id)}
-		{@const k = key(t.id)}
-		{@const p = place(t)}
-		{@const rich = t.richColors ?? richColors}
-		{@const closable = (t.closeButton ?? closeButton) && t.dismissible !== false}
+		{const k = $derived(key(t.id))}
+		{const p = $derived(place(t))}
+		{const rich = $derived(t.richColors ?? richColors)}
+		{const closable = $derived((t.closeButton ?? closeButton) && t.dismissible !== false)}
 		<!-- A toast takes the focus, so Escape can close it and Alt+T reach it. -->
 		<!-- A tap on a toast opens the stack on a touch screen; the keyboard opens it by focus. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 		<li
-			class="toast {t.tone}"
-			class:rich
-			class:custom={!!t.custom}
-			class:behind={p.index > 0 && !expanded}
-			class:dragging={dragging === t.id}
-			class:gone={p.index >= shown.length || t.removing}
+			class={['toast', t.tone, { rich, custom: !!t.custom, behind: p.index > 0 && !expanded, dragging: dragging === t.id, gone: p.index >= shown.length || t.removing }]}
 			data-toast={k}
 			data-tone={t.tone}
 			data-front={p.index === 0 && !t.removing ? '' : undefined}
 			aria-hidden={t.removing ? 'true' : undefined}
 			tabindex={t.removing || p.index >= shown.length ? -1 : 0}
 			style={style(t)}
-			use:enter={t.id}
-			use:swipe={t}
+			{@attach fromAction(enter, () => t.id)}
+			{@attach fromAction(swipe, () => t)}
 			onkeydown={(e) => keydown(e, t)}
 			onclick={clicked}
 		>
-			<div class="body" use:measure={t.id}>
+			<div class="body" {@attach fromAction(measure, () => t.id)}>
 				{#if t.custom}
 					{@render t.custom({ id: t.id, dismiss: () => close(t) })}
 				{:else}
@@ -425,9 +421,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
 	bind:this={region}
-	class="tern-toaster {position} {klass}"
-	class:expanded
-	class:empty={!stack.length}
+	class={['tern-toaster', position, klass, { expanded, empty: !stack.length }]}
 	aria-label={tb('tern.ui.toaster.label')}
 	aria-keyshortcuts={hotkey && !native ? hotkey.replace(/\b\w/g, (c) => c.toUpperCase()) : undefined}
 	data-expanded={expanded ? 'true' : 'false'}

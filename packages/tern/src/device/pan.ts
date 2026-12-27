@@ -1,3 +1,5 @@
+import { fromAction, type Attachment } from 'svelte/attachments';
+
 /** A step of a drag (see pan). Lengths are CSS pixels, velocities pixels per second. */
 export interface PanEvent {
 	/** start when the drag begins, move while it moves, end or cancel when it stops. */
@@ -34,16 +36,29 @@ interface PanTarget {
 }
 
 /**
- * A Svelte action that reports drags of an element, with their
+ * A Svelte attachment that reports drags of an element, with their
  * translation and velocity, from Pointer Events: in a browser and, as
  * the same events from the platform's pan recognizer, in Tern Native.
  * The element takes the drag: in a browser it gets `touch-action: none`.
  *
  * ```svelte
- * <div use:pan={(e) => (offset = e.phase === 'end' ? 0 : e.dx)}>…</div>
+ * <div {@attach pan((e) => (offset = e.phase === 'end' ? 0 : e.dx))}>…</div>
  * ```
+ *
+ * It is also a Svelte action: `use:pan={handler}`.
  */
-export function pan(node: PanTarget, handler: PanHandler) {
+export function pan(handler: PanHandler): Attachment<HTMLElement>;
+export function pan(node: PanTarget, handler: PanHandler): Pan;
+export function pan(first: PanTarget | PanHandler, handler?: PanHandler): Attachment<HTMLElement> | Pan {
+	return typeof first === 'function' ? fromAction<HTMLElement, PanHandler>(watch, () => first) : watch(first, handler!);
+}
+
+interface Pan {
+	update(handler: PanHandler): void;
+	destroy(): void;
+}
+
+function watch(node: PanTarget, handler: PanHandler): Pan {
 	let fn = handler;
 	let id: number | undefined;
 	let x0 = 0;

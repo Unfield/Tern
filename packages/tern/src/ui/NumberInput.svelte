@@ -50,7 +50,7 @@
 	const atMax = $derived(value !== null && value !== undefined && max !== undefined && value >= max);
 </script>
 
-<div class="tern-number {sizeClass(size)} {klass}" class:disabled={off}>
+<div class={['tern-number', sizeClass(size), klass, { disabled: off }]}>
 	<button type="button" tabindex="-1" aria-label={tb('tern.ui.number.decrease')} disabled={off || atMin} onpointerdown={(e) => hold(false, e)} onpointerup={stop} onpointerleave={stop} onpointercancel={stop}>
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" /></svg>
 	</button>

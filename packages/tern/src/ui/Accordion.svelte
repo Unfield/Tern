@@ -25,7 +25,7 @@
 
 <div class="tern-accordion {klass}">
 	{#each items as item (item.id)}
-		{@const expanded = open.includes(item.id)}
+		{const expanded = $derived(open.includes(item.id))}
 		<div class="item">
 			<div role="heading" aria-level={level}>
 				<button type="button" id="tern-acc-{uid}-{item.id}" aria-expanded={expanded} aria-controls="tern-acc-{uid}-{item.id}-panel" onclick={() => toggle(item.id)}>

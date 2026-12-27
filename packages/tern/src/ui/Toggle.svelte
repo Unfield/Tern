@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { announce } from './announce.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
@@ -21,7 +22,7 @@
 </script>
 
 <button
-	use:announce={pressed}
+	{@attach fromAction(announce, () => pressed)}
 	type="button"
 	class="tern-toggle {variant} {sizeClass(size)} {klass}"
 	aria-pressed={pressed}

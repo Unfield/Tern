@@ -41,7 +41,7 @@
 	}
 </script>
 
-<figure class="tern-code {klass}" class:wrap>
+<figure class={['tern-code', klass, { wrap }]}>
 	{#if title}
 		<figcaption>
 			<span class="title" id="tern-code-{uid}">{title}</span>
@@ -59,7 +59,7 @@
 		aria-label={title ? undefined : tb('tern.ui.code.label')}
 		data-language={language}
 		style:max-height={maxHeight}><code
-			>{#each lines as line, i (i)}<span class="line" class:marked={marks.has(i + start)}
+			>{#each lines as line, i (i)}<span class={['line', { marked: marks.has(i + start) }]}
 					>{#if lineNumbers}<span class="n" aria-hidden="true">{i + start}</span>{/if}<span class="text"
 						>{#each line as t, j (j)}{#if t.kind === 'plain'}{t.text}{:else}<span class="t-{t.kind}">{t.text}</span>{/if}{/each}{'\n'}</span
 					></span

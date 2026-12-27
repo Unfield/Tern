@@ -441,10 +441,10 @@
 	<header>
 		<h1>{tab === 'todos' ? 'Todos' : tab === 'rows' ? 'Liste' : tab === 'device' ? 'Gerät' : 'Formular'}</h1>
 		<nav class="tabs">
-			<button class="tab" class:active={tab === 'todos'} onclick={() => (tab = 'todos')}>Todos</button>
-			<button class="tab" class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
-			<button class="tab" class:active={tab === 'form'} onclick={() => (tab = 'form')}>Formular</button>
-			<button class="tab" class:active={tab === 'device'} onclick={() => (tab = 'device')}>Gerät</button>
+			<button class={['tab', { active: tab === 'todos' }]} onclick={() => (tab = 'todos')}>Todos</button>
+			<button class={['tab', { active: tab === 'rows' }]} onclick={() => (tab = 'rows')}>{rows.length} Zeilen</button>
+			<button class={['tab', { active: tab === 'form' }]} onclick={() => (tab = 'form')}>Formular</button>
+			<button class={['tab', { active: tab === 'device' }]} onclick={() => (tab = 'device')}>Gerät</button>
 		</nav>
 	</header>
 
@@ -459,14 +459,14 @@
 
 			<div class="filters">
 				{#each filters as f (f.id)}
-					<button class="filter" class:active={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
+					<button class={['filter', { active: filter === f.id }]} onclick={() => (filter = f.id)}>{f.label}</button>
 				{/each}
 				{#if remote}<button class="filter" onclick={load}>Laden</button>{/if}
 			</div>
 
 			<ul>
 				{#each shown as todo (todo.id)}
-					<li class:done={todo.done} onpointerenter={() => (pointed = todo.title)} onpointerleave={() => pointed === todo.title && (pointed = '')}>
+					<li class={{ done: todo.done }} onpointerenter={() => (pointed = todo.title)} onpointerleave={() => pointed === todo.title && (pointed = '')}>
 						<button class="check" onclick={() => toggle(todo)}>{todo.done ? '✓' : ''}</button>
 						<span class="title">{todo.title}</span>
 						<!-- In a browser the × button; natively a swipe action. -->
@@ -506,7 +506,7 @@
 			<label class="line">Erinnerungen <input type="checkbox" switch bind:checked={alerts} /></label>
 			<label class="line">Erledigt <input type="checkbox" bind:checked={done} /></label>
 			<label class="line">Fällig <input type="date" bind:value={due} /></label>
-			<div class="drag" class:moving={drag.moving} style="left: {drag.x}px; top: {drag.y}px" use:pan={dragged}>
+			<div class={['drag', { moving: drag.moving }]} style="left: {drag.x}px; top: {drag.y}px" {@attach pan(dragged)}>
 				{drag.moving ? `${Math.round(drag.x)}, ${Math.round(drag.y)}` : drag.v ? `Zieh mich · ${drag.v} px/s` : 'Zieh mich'}
 			</div>
 			<p class="sub">{prio} · {text.split('\n').length} Zeilen · {level} · {alerts ? 'an' : 'aus'} · {done ? 'erledigt' : 'offen'} · {due}</p>
@@ -631,7 +631,7 @@
 		</div>
 		<main class="scroll rows">
 			{#each rows as row (row.id)}
-				<div class="row" class:ticked={row.done}>
+				<div class={['row', { ticked: row.done }]}>
 					<input type="checkbox" bind:checked={row.done} />
 					<span class="name">{row.title}</span>
 					<span class="num">#{row.id}</span>

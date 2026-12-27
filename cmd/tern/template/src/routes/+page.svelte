@@ -13,7 +13,7 @@
 <p>The server rendered this data at {new Date(data.serverTime).toLocaleTimeString()}.</p>
 <p>Edit <code>src/routes/page.server.go</code> and <code>src/routes/+page.svelte</code> to get started.</p>
 
-<form method="POST" use:enhance>
+<form method="POST" {@attach enhance}>
 	<label>
 		Your name
 		<input name="name" value={form?.name ?? ''} autocomplete="name" />

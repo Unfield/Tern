@@ -38,7 +38,7 @@
 	});
 </script>
 
-<header class:scrolled>
+<header class={{ scrolled }}>
 	<div class="bar container">
 		<a class="brand" href="/" aria-label="Tern, home">
 			<Logo size={28} />

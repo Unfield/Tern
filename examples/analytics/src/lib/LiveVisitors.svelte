@@ -42,7 +42,7 @@ func Setup(c *goscript.Component) {
 	{#if live.error}
 		<span>{live.error}</span>
 	{:else}
-		<span class="pulse" class:on={live.connected} aria-hidden="true"></span>
+		<span class={['pulse', { on: live.connected }]} aria-hidden="true"></span>
 		<span role="status"><strong>{now ?? 0}</strong> {now === 1 ? 'visitor' : 'visitors'} right now</span>
 	{/if}
 </div>

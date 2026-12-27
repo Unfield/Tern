@@ -131,7 +131,7 @@
 				<div class="tree" role="img" aria-label="A routes folder: a layout, a blog index, a blog post with its Go load, and a JSON API">
 					{#each tree as t, i (i)}
 						<div class="tree-row" style:padding-left="{t.depth * 20}px">
-							<span class="tree-name" class:dir={t.name.endsWith('/')} class:is-go={t.name.endsWith('.go')}>{t.name}</span>
+							<span class={['tree-name', { dir: t.name.endsWith('/'), 'is-go': t.name.endsWith('.go') }]}>{t.name}</span>
 							{#if t.note}<span class="tree-note">{t.note}</span>{/if}
 						</div>
 					{/each}

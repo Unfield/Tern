@@ -72,9 +72,9 @@
 	{#if message}<Alert tone="danger" live>{message}</Alert>{/if}
 	<ul class="tern-pricing-plans">
 		{#each plans as p (p.id)}
-			{@const iv = shown(p)}
-			{@const amount = iv ? p.amounts?.[iv] : 0}
-			<li class="tern-pricing-plan" class:highlight={p.highlight}>
+			{const iv = $derived(shown(p))}
+			{const amount = $derived(iv ? p.amounts?.[iv] : 0)}
+			<li class={['tern-pricing-plan', { highlight: p.highlight }]}>
 				<header>
 					<h3>{p.name}{#if p.highlight}<Badge tone="accent">{tb('tern.ui.billing.popular')}</Badge>{/if}</h3>
 					{#if p.description}<p>{p.description}</p>{/if}

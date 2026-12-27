@@ -42,8 +42,7 @@
 	<button
 		bind:this={button}
 		type="button"
-		class="trigger {variant} {sizeClass(size)}"
-		class:icon
+		class={['trigger', variant, sizeClass(size), { icon }]}
 		id="tern-menu-{uid}-button"
 		aria-label={label}
 		aria-haspopup="menu"

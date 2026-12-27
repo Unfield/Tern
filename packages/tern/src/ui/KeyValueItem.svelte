@@ -21,8 +21,8 @@
 <!-- Inside a KeyValueList. A div may group a dt with its dd; it takes the list's columns. -->
 <div class="tern-kv-item {klass}">
 	<dt>{label}</dt>
-	<dd class:content={!!children}>
-		{#if children}{@render children()}{:else}<span class="value" class:mono>{value ?? ''}</span>{/if}
+	<dd class={{ content: !!children }}>
+		{#if children}{@render children()}{:else}<span class={['value', { mono }]}>{value ?? ''}</span>{/if}
 		{#if copied}<CopyButton text={copied} label={tb('tern.ui.keyValueItem.copy', { label })} />{/if}
 	</dd>
 </div>

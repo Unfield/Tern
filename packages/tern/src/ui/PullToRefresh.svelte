@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native } from '../device/index.js';
@@ -98,11 +99,11 @@
 </script>
 
 <div class="tern-ptr {klass}">
-	<div class="indicator" class:settling={!pull} style:height="{height}px" aria-hidden="true">
+	<div class={['indicator', { settling: !pull }]} style:height="{height}px" aria-hidden="true">
 		{#if refreshing}
 			<Spinner size="1.25rem" label="" />
 		{:else if pull > 8}
-			<svg class:armed viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
+			<svg class={{ armed }} viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
 			<span>{armed ? tb('tern.ui.pullToRefresh.release') : tb('tern.ui.pullToRefresh.pull')}</span>
 		{/if}
 	</div>
@@ -123,7 +124,7 @@
 		aria-label={label ?? tb('tern.ui.pullToRefresh.label')}
 		aria-busy={refreshing || undefined}
 		tabindex="0"
-		use:pulling
+		{@attach fromAction(pulling)}
 		onrefresh={(e) => {
 			// Tern Native's pull to refresh, with the platform's own spinner.
 			const done = refresh();

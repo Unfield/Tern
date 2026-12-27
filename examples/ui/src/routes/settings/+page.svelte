@@ -23,18 +23,16 @@
 		// stylesheets, not from the style object.
 		const was = body.getAttribute('style');
 		body.setAttribute('style', 'background: var(--tern-grouped-bg)');
-		return {
-			destroy() {
-				if (was === null) body.removeAttribute('style');
-				else body.setAttribute('style', was);
-			}
+		return () => {
+			if (was === null) body.removeAttribute('style');
+			else body.setAttribute('style', was);
 		};
 	}
 </script>
 
 <svelte:head><title>Settings · Tern UI</title></svelte:head>
 
-<div class="settings" use:grouped>
+<div class="settings" {@attach grouped}>
 	<h1>Settings</h1>
 
 	<ListGroup>

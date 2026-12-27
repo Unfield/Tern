@@ -19,7 +19,7 @@
 </script>
 
 <!-- Native radios: arrow keys move between options, as screen readers expect. -->
-<fieldset class="tern-radios {klass}" class:inline class:columns={!inline && !!columns && columns > 1} style:--tern-radio-columns={columns} {disabled}>
+<fieldset class={['tern-radios', klass, { inline, columns: !inline && !!columns && columns > 1 }]} style:--tern-radio-columns={columns} {disabled}>
 	<legend>{label}</legend>
 	<div class="options">
 		{#each options as o, i (o.value)}

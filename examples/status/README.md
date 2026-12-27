@@ -39,7 +39,7 @@ For development, run `go tool tern dev`.
 | Notifications with retries; pruning old checks daily | `jobs.Handle`, `q.Schedule("prune-heartbeats", "@daily", …)` |
 | Sign-in | `plugins/sessions` |
 | Incident updates in Markdown | `content.Render`, which escapes HTML |
-| Forms that work without JavaScript, with field errors | `kit.Actions`, `kit.Fail`, `use:enhance` |
+| Forms that work without JavaScript, with field errors | `kit.Actions`, `kit.Fail`, `enhance` |
 | Health checks, access logs, gzip, security headers | `plugins/health`, `requestlog`, `compress`, `secure` |
 
 Relative times ("checked 5s ago") start from the server's clock, passed in the page data, so the server-rendered HTML and the hydrated page agree; they tick on in the browser.

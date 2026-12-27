@@ -162,7 +162,7 @@
 							{ label: 'Delete', tone: 'danger', icon: 'trash', onselect: () => remove(m) }
 						]}
 					>
-						<div class="mail" class:unread={m.unread}>
+						<div class={['mail', { unread: m.unread }]}>
 							<span class="dot" aria-hidden="true"></span>
 							<span class="from">{m.from}{#if m.unread}<span class="tern-sr-only">, unread</span>{/if}</span>
 							<span class="subject">{m.subject}</span>

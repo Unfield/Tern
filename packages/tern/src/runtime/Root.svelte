@@ -13,7 +13,7 @@
 </script>
 
 {#snippet level(i: number)}
-	{@const Current = components[i]}
+	{const Current = $derived(components[i])}
 	{#if Current}
 		{#if i === components.length - 1}
 			<Current data={data[i]} {form} />

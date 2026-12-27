@@ -127,20 +127,16 @@
 			{#each weeks as week (week[0])}
 				<tr>
 					{#each week as d (d)}
-						{@const outside = d.slice(0, 7) !== month}
+						{const outside = $derived(d.slice(0, 7) !== month)}
 						<td
 							aria-selected={selected(d)}
-							class:start={range?.start === d && !!(range.end || hovered)}
-							class:end={range?.end === d || (!range?.end && hovered === d && range?.start && range.start < d)}
-							class:between={between(d)}
+							class={{ start: range?.start === d && !!(range.end || hovered), end: range?.end === d || (!range?.end && hovered === d && range?.start && range.start < d), between: between(d) }}
 						>
 							<button
 								type="button"
 								data-date={d}
 								tabindex={d === focused ? 0 : -1}
-								class="day"
-								class:outside
-								class:selected={selected(d)}
+								class={['day', { outside, selected: selected(d) }]}
 								aria-label={format(d, locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
 								aria-current={d === now ? 'date' : undefined}
 								aria-disabled={blocked(d) || undefined}

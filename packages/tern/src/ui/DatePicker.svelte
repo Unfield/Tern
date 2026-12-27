@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -74,7 +75,7 @@
 			disabled={disabled || field?.disabled}
 		>
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="3.5" width="11" height="10" rx="2" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg>
-			<span class:placeholder={!text} id="tern-datepicker-{uid}-value">{text || placeholder}</span>
+			<span class={{ placeholder: !text }} id="tern-datepicker-{uid}-value">{text || placeholder}</span>
 		</button>
 		{#if !field}<span class="tern-sr-only" id="tern-datepicker-{uid}-label">{label ?? 'Date'}</span>{/if}
 	{/snippet}
@@ -96,9 +97,9 @@
 </Popover>
 {#if name}
 	{#if mode === 'single'}
-		<input type="hidden" {name} value={(value as ISODate | null) ?? ''} use:announce={value} />
+		<input type="hidden" {name} value={(value as ISODate | null) ?? ''} {@attach fromAction(announce, () => value)} />
 	{:else}
-		<input type="hidden" {name} value={(value as DateRange | null)?.start ?? ''} use:announce={value} />
+		<input type="hidden" {name} value={(value as DateRange | null)?.start ?? ''} {@attach fromAction(announce, () => value)} />
 		<input type="hidden" name="{name}_end" value={(value as DateRange | null)?.end ?? ''} />
 	{/if}
 {/if}

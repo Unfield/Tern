@@ -18,7 +18,7 @@
 	<Card.Root>
 		<Card.Header><Card.Title>Status page</Card.Title><Card.Description>What visitors see at the top of the page</Card.Description></Card.Header>
 		<Card.Content>
-			<form method="POST" action="?/page" use:enhance class="grid gap-4">
+			<form method="POST" action="?/page" {@attach enhance} class="grid gap-4">
 				<Field label="Title" name="title" value={data.title} error={form?.errors?.title} />
 				<div class="grid gap-2">
 					<Label for="description">Description</Label>
@@ -34,7 +34,7 @@
 	<Card.Root>
 		<Card.Header><Card.Title>Password</Card.Title></Card.Header>
 		<Card.Content>
-			<form method="POST" action="?/password" use:enhance class="grid gap-4">
+			<form method="POST" action="?/password" {@attach enhance} class="grid gap-4">
 				<Field label="Current password" name="current" type="password" error={form?.errors?.current} autocomplete="current-password" />
 				<Field label="New password" name="new" type="password" error={form?.errors?.new} autocomplete="new-password" />
 				<div class="flex items-center gap-3">

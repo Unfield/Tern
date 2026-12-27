@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -199,18 +200,17 @@
 	<span class="icon" aria-hidden="true">
 		{#if searching}<Spinner size="0.875rem" label={tb('tern.ui.combobox.searching')} />{:else}<svg viewBox="0 0 16 16" width="14" height="14"><path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
 	</span>
-	{#if name}<input type="hidden" {name} value={value ?? ''} use:announce={value} />{/if}
-	<div bind:this={list} id="{id}-list" class="list tern-float" role="listbox" aria-label={label} aria-labelledby={field?.labelId} popover="manual" class:open={present.shown}>
+	{#if name}<input type="hidden" {name} value={value ?? ''} {@attach fromAction(announce, () => value)} />{/if}
+	<div bind:this={list} id="{id}-list" class={['list tern-float', { open: present.shown }]} role="listbox" aria-label={label} aria-labelledby={field?.labelId} popover="manual">
 		{#if present.shown}
 			{#each grouped(shown) as g, gi (gi)}
 				{#snippet items()}
 					{#each g.options as o (o.value)}
-						{@const i = shown.indexOf(o)}
+						{const i = $derived(shown.indexOf(o))}
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							id="{id}-opt-{i}"
-							class="option"
-							class:active={o.value === active}
+							class={['option', { active: o.value === active }]}
 							role="option"
 							tabindex="-1"
 							aria-selected={o.value === value}

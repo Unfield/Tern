@@ -40,7 +40,7 @@
 	const targetPlaceholder = $derived(type === 'http' ? 'https://example.com/health' : type === 'tcp' ? 'db.internal:5432' : 'example.com');
 </script>
 
-<form method="POST" use:enhance class="grid gap-6">
+<form method="POST" {@attach enhance} class="grid gap-6">
 	<Card.Root>
 		<Card.Header><Card.Title>What to check</Card.Title></Card.Header>
 		<Card.Content class="grid gap-5">

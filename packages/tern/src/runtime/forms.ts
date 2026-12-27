@@ -1,4 +1,5 @@
 import type { ActionReturn } from 'svelte/action';
+import { fromAction, type Attachment } from 'svelte/attachments';
 import { applyAction, invalidateAll } from './router.svelte.js';
 import { devAction } from './dev.js';
 import type { ActionResult } from './types.js';
@@ -42,18 +43,39 @@ function attrs(form: HTMLFormElement) {
 	return HTMLFormElement.prototype.cloneNode.call(form) as HTMLFormElement;
 }
 
+/** What enhance returns for a form: an action's result, which is also an attachment's cleanup. */
+export type EnhancedForm<Success, Failure> = ActionReturn<SubmitFunction<Success, Failure> | undefined> & (() => void);
+
 /**
  * Progressively enhances a form that posts to a page action. Without
  * JavaScript the form still works; with it, the page updates in place.
  *
  * ```svelte
- * <form method="POST" action="?/create" use:enhance>
+ * <form method="POST" action="?/create" {@attach enhance}>
  * ```
+ *
+ * To customize it, pass a submit function: `{@attach enhance(submit)}`.
+ * It is also a Svelte action, for `use:enhance` and `use:enhance={submit}`.
  */
 export function enhance<Success = Record<string, unknown>, Failure = Record<string, unknown>>(
+	submit?: SubmitFunction<Success, Failure>
+): Attachment<HTMLFormElement>;
+export function enhance<Success = Record<string, unknown>, Failure = Record<string, unknown>>(
+	form: HTMLFormElement,
+	submit?: SubmitFunction<Success, Failure>
+): EnhancedForm<Success, Failure>;
+export function enhance<Success, Failure>(
+	first?: HTMLFormElement | SubmitFunction<Success, Failure>,
+	submit?: SubmitFunction<Success, Failure>
+): Attachment<HTMLFormElement> | EnhancedForm<Success, Failure> {
+	if (!first || typeof first === 'function') return fromAction(enhanceForm<Success, Failure>, () => first);
+	return enhanceForm(first, submit);
+}
+
+function enhanceForm<Success, Failure>(
 	form: HTMLFormElement,
 	submit: SubmitFunction<Success, Failure> = () => {}
-): ActionReturn<SubmitFunction<Success, Failure> | undefined> {
+): EnhancedForm<Success, Failure> {
 	async function defaultUpdate(
 		action: URL,
 		formElement: HTMLFormElement,
@@ -127,12 +149,11 @@ export function enhance<Success = Record<string, unknown>, Failure = Record<stri
 	}
 
 	form.addEventListener('submit', onSubmit);
-	return {
-		update(next) {
+	const destroy = () => form.removeEventListener('submit', onSubmit);
+	return Object.assign(() => destroy(), {
+		update(next: SubmitFunction<Success, Failure> | undefined) {
 			submit = next ?? (() => {});
 		},
-		destroy() {
-			form.removeEventListener('submit', onSubmit);
-		}
-	};
+		destroy
+	});
 }

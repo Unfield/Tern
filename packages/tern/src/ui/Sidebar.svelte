@@ -132,18 +132,18 @@
 
 <!-- The sidebar and the drawer each render it, so where keeps their ids apart. -->
 {#snippet nav(compact: boolean, where: string)}
-	<nav aria-label={label} class="nav" class:compact class:folds={!compact && groups.some(sidebarFolds)}>
+	<nav aria-label={label} class={['nav', { compact, folds: !compact && groups.some(sidebarFolds) }]}>
 		{#each groups as group, gi (gi)}
-			{@const id = `tern-sidebar-${uid}-${where}-${gi}`}
+			{const id = $derived(`tern-sidebar-${uid}-${where}-${gi}`)}
 			<div class="group">
 				{#if !compact && sidebarFolds(group)}
-					{@const expanded = isOpen(group)}
+					{const expanded = $derived(isOpen(group))}
 					<!-- Folded with the current page inside, the button is marked as the link would be. -->
 					<button type="button" class="group-toggle" {id} aria-expanded={expanded} aria-controls="{id}-links" aria-current={!expanded && here.includes(sidebarGroupId(group)) ? 'true' : undefined} onclick={() => toggle(group)}>
 						<span class="label">{group.label}</span>
 						<svg class="chevron" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4" /></svg>
 					</button>
-					<div class="fold" class:closed={!expanded} id="{id}-links"><div class="fold-inner">{@render links(group.items, compact, id)}</div></div>
+					<div class={['fold', { closed: !expanded }]} id="{id}-links"><div class="fold-inner">{@render links(group.items, compact, id)}</div></div>
 				{:else}
 					{#if group.label && !compact}<div class="group-label" {id}>{group.label}</div>{/if}
 					{@render links(group.items, compact, group.label && !compact ? id : undefined)}
@@ -155,8 +155,8 @@
 
 {#snippet account(compact: boolean)}
 	{#if user}
-		{@const name = user.name || user.email}
-		<div class="account" class:compact title={compact ? name : undefined}>
+		{const name = $derived(user.name || user.email)}
+		<div class={['account', { compact }]} title={compact ? name : undefined}>
 			<Avatar {name} src={user.image} size="2rem" />
 			{#if !compact}
 				<div class="who">
@@ -175,7 +175,7 @@
 	{/if}
 {/snippet}
 
-<div class="tern-sidebar-layout {klass}" class:collapsed class:below={belowAppBar}>
+<div class={['tern-sidebar-layout', klass, { collapsed, below: belowAppBar }]}>
 	<aside class="sidebar">
 		{#snippet collapseButton()}
 			<button type="button" class="collapse" aria-label={tb(collapsed ? 'tern.ui.sidebar.expand' : 'tern.ui.sidebar.collapse')} aria-pressed={collapsed} onclick={() => (collapsed = !collapsed)}>

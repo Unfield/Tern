@@ -184,8 +184,7 @@
 					{#each items as item, i (item.href)}
 						<a
 							id="{id}-opt-{i}"
-							class="item"
-							class:active={i === active}
+							class={['item', { active: i === active }]}
 							role="option"
 							aria-selected={i === active}
 							href={item.href}
@@ -206,8 +205,7 @@
 						<button
 							id="{id}-opt-{items.length}"
 							type="submit"
-							class="item all"
-							class:active={active === items.length}
+							class={['item all', { active: active === items.length }]}
 							role="option"
 							aria-selected={active === items.length}
 							tabindex="-1"

@@ -21,7 +21,7 @@
 		<Icon name={open ? 'x' : 'menu'} />
 		<span>{current?.name ?? 'Components'}</span>
 	</button>
-	<aside id="ui-nav" class="sidebar" class:open aria-label="Components">
+	<aside id="ui-nav" class={['sidebar', { open }]} aria-label="Components">
 		<nav>
 			<ul class="top">
 				<li><a href="/ui" aria-current={page.url.pathname === '/ui' ? 'page' : undefined}>Overview</a></li>

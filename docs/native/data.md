@@ -1,6 +1,6 @@
 # Data, forms and sign-in
 
-A native screen gets its data and posts its forms the way client-side navigation does on the web: from the same Tern server, through the same endpoints, with the same `load` functions and actions in Go. This page covers page data and the page cache that keeps it for when the server can't be reached, actions and `use:enhance`, cookies and sign-in, and the web APIs the app's JavaScript has for its own requests and timers.
+A native screen gets its data and posts its forms the way client-side navigation does on the web: from the same Tern server, through the same endpoints, with the same `load` functions and actions in Go. This page covers page data and the page cache that keeps it for when the server can't be reached, actions and `enhance`, cookies and sign-in, and the web APIs the app's JavaScript has for its own requests and timers.
 
 ## Page data
 
@@ -38,7 +38,7 @@ The app keeps the last data of every page it showed, and shows it when the serve
 
 - **It loads again** when the phone is back online (the `online` event), every 30 seconds while the screen on top shows stale data, when a stale screen is shown again (back, or its tab), and on the next navigation. A screen whose data came from the cache never shows it after fresh data has arrived.
 - **Streamed values** are kept with the page: from the cache, they resolve at once with the values they had.
-- **Form actions** always go to the server. A post while it can't be reached gets an `error` result (status 500, with the connection's error as its message), which shows the error page unless a `use:enhance` callback handles it. There is no queue of posts to send later.
+- **Form actions** always go to the server. A post while it can't be reached gets an `error` result (status 500, with the connection's error as its message), which shows the error page unless a `enhance` callback handles it. There is no queue of posts to send later.
 
 ### What is kept, and for whom
 
@@ -63,7 +63,7 @@ Either way kit adds `Tern-Native-Cache: no-store` to the data response, and the 
 
 ## Form actions
 
-A `<form method="post">` posts to its action in the background with `x-tern-action: true` and `Accept: application/json`, as `use:enhance` does on the web, and the page gets `form` from the result. A form without `use:enhance` behaves as if it had it: a native app has no full page load to fall back to.
+A `<form method="post">` posts to its action in the background with `x-tern-action: true` and `Accept: application/json`, as `enhance` does on the web, and the page gets `form` from the result. A form without `enhance` behaves as if it had it: a native app has no full page load to fall back to.
 
 What submits a form:
 
@@ -73,7 +73,7 @@ What submits a form:
 
 The `submit` event fires first; `preventDefault()` in a handler stops the post.
 
-The result is applied as `use:enhance` applies it on the web:
+The result is applied as `enhance` applies it on the web:
 
 | Result | Native |
 |---|---|
@@ -82,7 +82,7 @@ The result is applied as `use:enhance` applies it on the web:
 | Redirect | The router navigates there with `invalidateAll`: back to a lower screen if it is in the stack, else in place of the screen that posted; to a tab's page shows that tab (see [Tabs](navigation.md#tabs)). Every other screen is marked stale. |
 | Error | The page's error page. |
 
-`use:enhance` with a callback works as on the web: the callback gets `action`, `formData`, `formElement`, `controller`, `submitter` and `cancel`, and the function it returns gets `result` and `update({ reset, invalidateAll })`; `applyAction` is the one from `@ternkit/tern`.
+`enhance` with a callback works as on the web: the callback gets `action`, `formData`, `formElement`, `controller`, `submitter` and `cancel`, and the function it returns gets `result` and `update({ reset, invalidateAll })`; `applyAction` is the one from `@ternkit/tern`.
 
 A `GET` form (or a form without `method`) navigates with its fields as the query. A `GET` form whose action is the page's own path renders in place, without a new screen, keeping the focus: a search box or a filter. Files are posted as `multipart/form-data` when the form has `enctype="multipart/form-data"` (Go streams them from disk; see [Device APIs](device-apis.md)); otherwise a file field sends the file's name, as browsers do.
 
@@ -159,13 +159,13 @@ var Actions = kit.Actions{
 <form
 	method="POST"
 	action="?/add"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		saving = true;
 		return async ({ update }) => {
 			await update();
 			saving = false;
 		};
-	}}
+	})}
 >
 	<input name="title" placeholder="What needs doing?" value={form?.values?.title ?? ''} />
 	<button type="submit" disabled={saving}>Add</button>

@@ -11,7 +11,7 @@
 
 <main>
 	<h1>Sign in</h1>
-	<form method="POST" use:enhance>
+	<form method="POST" {@attach enhance}>
 		<label for="name">Your name</label>
 		<input id="name" name="name" value={form?.name ?? ''} autocomplete="name" required />
 		<button>Continue</button>

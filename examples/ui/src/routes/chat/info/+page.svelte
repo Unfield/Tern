@@ -10,18 +10,16 @@
 		if (!body) return;
 		const was = body.getAttribute('style');
 		body.setAttribute('style', 'background: var(--tern-grouped-bg)');
-		return {
-			destroy() {
-				if (was === null) body.removeAttribute('style');
-				else body.setAttribute('style', was);
-			}
+		return () => {
+			if (was === null) body.removeAttribute('style');
+			else body.setAttribute('style', was);
 		};
 	}
 </script>
 
 <svelte:head><title>On call</title></svelte:head>
 
-<div class="info" use:grouped>
+<div class="info" {@attach grouped}>
 	<a class="pic" href="/chat/room" aria-label="On call members" data-native-bar="trailing" data-native-avatar><Avatar name="On call" size="2rem" /></a>
 	<ListGroup header="Chat">
 		<ListRow label="Members" value="4" />

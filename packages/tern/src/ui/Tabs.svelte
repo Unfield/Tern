@@ -76,9 +76,9 @@
 	}
 </script>
 
-<div class="tern-tabs {klass}" class:wrap>
+<div class={['tern-tabs', klass, { wrap }]}>
 	<div class="bar">
-		<div class="list" class:fade-start={more.start} class:fade-end={more.end} role="tablist" aria-label={label} bind:this={list} onscroll={measure}>
+		<div class={['list', { 'fade-start': more.start, 'fade-end': more.end }]} role="tablist" aria-label={label} bind:this={list} onscroll={measure}>
 			{#each tabs as t, i (t.id)}
 				<button
 					bind:this={buttons[i]}

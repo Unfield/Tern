@@ -84,7 +84,7 @@ An app with pages (`src/routes`) needs no native entry. The native build runs `t
 
 - opens `/` at start, and pushes a screen for each link or `goto` to another path; each screen is one page with its layouts, mounted on a root of its own with its own views and scroll offset;
 - loads each screen's data from the app's server, from the same `__data.json` endpoint the web client uses for client-side navigation, so `Load` functions in Go run unchanged;
-- posts forms to the same actions, as `use:enhance` does on the web, and follows their redirects;
+- posts forms to the same actions, as `enhance` does on the web, and follows their redirects;
 - turns the first `<h1>` of a stack's first screen, or the page's `<title>`, into the navigation bar's title.
 
 The server is an ordinary Tern server: the same binary serves the web and the app. [Pages and navigation](navigation.md) and [Data, forms and sign-in](data.md) have the rules.

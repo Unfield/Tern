@@ -29,7 +29,7 @@
 		aria-valuemax={max}
 		aria-valuenow={value ?? undefined}
 	>
-		<div class="bar" class:indeterminate={pct === null} style:width={pct === null ? undefined : `${pct}%`}></div>
+		<div class={['bar', { indeterminate: pct === null }]} style:width={pct === null ? undefined : `${pct}%`}></div>
 	</div>
 </div>
 

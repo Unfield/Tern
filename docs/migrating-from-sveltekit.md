@@ -67,7 +67,7 @@ var Actions = kit.Actions{
 }
 ```
 
-`use:enhance`, `form` props, named actions (`?/name`) and `applyAction` work as in SvelteKit.
+`enhance`, `form` props, named actions (`?/name`) and `applyAction` work as in SvelteKit. Tern's `enhance` is an action (`use:enhance`) and an attachment (`{@attach enhance}`), which Svelte recommends now.
 
 ## Hooks, locals and cookies
 

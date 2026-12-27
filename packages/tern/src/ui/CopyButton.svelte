@@ -55,7 +55,7 @@
 	$effect(() => () => clearTimeout(timer));
 </script>
 
-<button type="button" class="tern-copy {size} {klass}" class:labelled={showLabel} class:done={status === 'done'} aria-label={showLabel ? undefined : label} onclick={copy}>
+<button type="button" class={['tern-copy', size, klass, { labelled: showLabel, done: status === 'done' }]} aria-label={showLabel ? undefined : label} onclick={copy}>
 	<svg viewBox="0 0 16 16" aria-hidden="true">
 		{#if status === 'done'}
 			<path d="M3 8.5l3 3 7-7" />

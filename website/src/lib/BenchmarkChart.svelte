@@ -71,7 +71,7 @@
 					<figcaption>{sc.name}</figcaption>
 					<div class="rows">
 						{#each sc.servers as server, i (server)}
-							<div class="row" class:lead={i === 0}>
+							<div class={['row', { lead: i === 0 }]}>
 								<span class="label">{server}</span>
 								<span class="track">
 									<span

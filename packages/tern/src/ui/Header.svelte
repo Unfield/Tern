@@ -32,7 +32,7 @@
 	const label = $derived(labelProp ?? tb('tern.ui.header.label'));
 </script>
 
-<header class="tern-header {klass}" class:translucent>
+<header class={['tern-header', klass, { translucent }]}>
 	<div class="row">
 		{#if brand}<div class="brand">{@render brand()}</div>{/if}
 		{#if children}<nav aria-label={label}>{@render children()}</nav>{/if}

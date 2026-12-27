@@ -17,13 +17,13 @@
 <Card title="Say hello" description="This form runs a Go action in src/routes/page.server.go." level={2}>
 	<form
 		method="POST"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			sending = true;
 			return async ({ update }) => {
 				await update();
 				sending = false;
 			};
-		}}
+		})}
 	>
 		<Field label="Your name" error={form?.error}>
 			<Input name="name" value={form?.name ?? ''} autocomplete="name" />

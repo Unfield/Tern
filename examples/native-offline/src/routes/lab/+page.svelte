@@ -15,7 +15,7 @@
 <p class="meta">module {app.name}</p>
 <ul>
 	{#each checks as c (c.name)}
-		<li class:bad={!c.ok}>{c.ok ? 'ok' : 'FAIL'} {c.name}: {c.detail}</li>
+		<li class={{ bad: !c.ok }}>{c.ok ? 'ok' : 'FAIL'} {c.name}: {c.detail}</li>
 	{/each}
 </ul>
 

@@ -28,9 +28,9 @@
 	let { steps, label, detail, horizontal = false, class: klass = '' }: Props = $props();
 </script>
 
-<ol class="tern-timeline {klass}" class:horizontal aria-label={label}>
+<ol class={['tern-timeline', klass, { horizontal }]} aria-label={label}>
 	{#each steps as step, i (i)}
-		{@const status = step.status ?? 'pending'}
+		{const status = $derived(step.status ?? 'pending')}
 		<li class={status} aria-current={status === 'current' ? 'step' : undefined}>
 			<span class="marker" aria-hidden="true">
 				{#if status === 'done'}

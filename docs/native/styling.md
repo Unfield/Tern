@@ -33,7 +33,7 @@ A header that stays put and a list that scrolls under it. Copy it into a compone
 	</header>
 	<main class="list">
 		{#each shown as row (row.id)}
-			<label class="row" class:done={row.done}>
+			<label class={['row', { done: row.done }]}>
 				<input type="checkbox" bind:checked={row.done} />
 				<span class="title">{row.title}</span>
 				<span class="id">#{row.id}</span>

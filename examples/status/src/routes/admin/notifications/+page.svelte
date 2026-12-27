@@ -50,15 +50,15 @@
 						<p class="font-medium">{c.name} <Badge variant="outline">{typeNames[c.type] ?? c.type}</Badge></p>
 						<p class="text-muted-foreground truncate text-xs">{c.config?.url ?? c.config?.to ?? ''}</p>
 					</div>
-					<form method="POST" action="?/toggle" use:enhance>
+					<form method="POST" action="?/toggle" {@attach enhance}>
 						<input type="hidden" name="id" value={c.id} />
 						<Button size="sm" variant="ghost" type="submit">{c.enabled ? 'Enabled' : 'Disabled'}</Button>
 					</form>
-					<form method="POST" action="?/test" use:enhance>
+					<form method="POST" action="?/test" {@attach enhance}>
 						<input type="hidden" name="id" value={c.id} />
 						<Button size="sm" variant="outline" type="submit"><Send /> Test</Button>
 					</form>
-					<form method="POST" action="?/delete" use:enhance>
+					<form method="POST" action="?/delete" {@attach enhance}>
 						<input type="hidden" name="id" value={c.id} />
 						<Button size="icon" variant="ghost" type="submit" aria-label="Delete {c.name}"><Trash /></Button>
 					</form>
@@ -72,7 +72,7 @@
 	<Card.Root class="self-start">
 		<Card.Header><Card.Title>Add a channel</Card.Title></Card.Header>
 		<Card.Content>
-			<form method="POST" action="?/create" use:enhance class="grid gap-4">
+			<form method="POST" action="?/create" {@attach enhance} class="grid gap-4">
 				<div class="grid gap-2">
 					<Label for="type">Type</Label>
 					<select id="type" name="type" bind:value={type} class="border-input bg-background h-9 rounded-md border px-3 text-sm">
@@ -103,7 +103,7 @@
 						<Table.Cell class="text-muted-foreground text-right text-xs whitespace-nowrap">{datetime(new Date(d.at).getTime())}</Table.Cell>
 						<Table.Cell class="w-20 text-right">
 							{#if d.state === 'failed'}
-								<form method="POST" action="?/retry" use:enhance><input type="hidden" name="id" value={d.id} /><Button size="sm" variant="ghost" type="submit">Retry</Button></form>
+								<form method="POST" action="?/retry" {@attach enhance}><input type="hidden" name="id" value={d.id} /><Button size="sm" variant="ghost" type="submit">Retry</Button></form>
 							{/if}
 						</Table.Cell>
 					</Table.Row>

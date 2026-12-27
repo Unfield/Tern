@@ -97,12 +97,12 @@
   "scripts": {
     "build": "svelte-package -i src -o dist",
     "prepare": "svelte-package -i src -o dist",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings --compiler-warnings action_deprecated:ignore,class_directive_deprecated:ignore,const_tag_deprecated:ignore",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run"
   },
   "peerDependencies": {
     "sharp": ">=0.33.0",
-    "svelte": "^5.46.4",
+    "svelte": "^5.56.5",
     "vite": "^8.0.0"
   },
   "dependencies": {

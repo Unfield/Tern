@@ -11,7 +11,7 @@
  *   import { haptics, pan } from '@ternkit/tern/device';
  * </script>
  * <button onclick={() => haptics.impact('light')}>Tap</button>
- * <div use:pan={(e) => (x = e.dx)}>Drag me</div>
+ * <div {@attach pan((e) => (x = e.dx))}>Drag me</div>
  * ```
  *
  * Notifications use the web's Notification API. Push follows the Push

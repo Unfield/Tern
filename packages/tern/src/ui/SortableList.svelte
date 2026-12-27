@@ -366,7 +366,7 @@
 	});
 </script>
 
-<div class="tern-sortable {klass}" class:active={drag !== null} class:settling class:bare={!showHandle && !reordering} class:editing={reordering} style:--tern-sortable-gap={gap}>
+<div class={['tern-sortable', klass, { active: drag !== null, settling, bare: !showHandle && !reordering, editing: reordering }]} style:--tern-sortable-gap={gap}>
 	<ul
 		class="rows"
 		aria-label={label}
@@ -376,14 +376,11 @@
 		onreorder={nativeReorder}
 	>
 		{#each items as item, i (keyOf(item, i))}
-			{@const k = keyOf(item, i)}
-			{@const y = offset(i)}
+			{const k = $derived(keyOf(item, i))}
+			{const y = $derived(offset(i))}
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 			<li
-				class="row"
-				class:dragging={drag?.key === k && drag.mode === 'pointer'}
-				class:picked={drag?.key === k && drag.mode === 'keyboard'}
-				class:lifted={lifted === k}
+				class={['row', { dragging: drag?.key === k && drag.mode === 'pointer', picked: drag?.key === k && drag.mode === 'keyboard', lifted: lifted === k }]}
 				data-sortable-row
 				data-key={k}
 				style:translate={y ? `0 ${y}px` : undefined}

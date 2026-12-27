@@ -40,8 +40,8 @@
 
 <span class="tern-avatar-group {klass}" style:--size={size} role="img" aria-label={said}>
 	{#each slots.shown as p, i (i)}
-		{@const at = avatarPlace(i, count)}
-		<span class="face" class:solo={count === 1} style:--x={at.x} style:--y={at.y} style:--d={at.d} style:--tone="var(--tern-avatar-{avatarTone(p.name)}-bg)" style:--tone-fg="var(--tern-avatar-{avatarTone(p.name)}-fg)" aria-hidden="true">
+		{const at = $derived(avatarPlace(i, count))}
+		<span class={['face', { solo: count === 1 }]} style:--x={at.x} style:--y={at.y} style:--d={at.d} style:--tone="var(--tern-avatar-{avatarTone(p.name)}-bg)" style:--tone-fg="var(--tern-avatar-{avatarTone(p.name)}-fg)" aria-hidden="true">
 			{#if p.src && !failed[`${i}:${p.src}`]}
 				<img src={p.src} alt="" onerror={() => (failed[`${i}:${p.src}`] = true)} />
 			{:else}
@@ -50,7 +50,7 @@
 		</span>
 	{/each}
 	{#if more && slots.rest > 0}
-		{@const at = avatarPlace(count - 1, count)}
+		{const at = $derived(avatarPlace(count - 1, count))}
 		<span class="face rest" style:--x={at.x} style:--y={at.y} style:--d={at.d} aria-hidden="true">+{slots.rest}</span>
 	{/if}
 </span>

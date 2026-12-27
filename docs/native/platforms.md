@@ -213,4 +213,4 @@ Svelte rejects some markup when it compiles for a custom renderer such as Tern N
 
 The rewrites live in [`packages/tern/src/native/compat.ts`](../../packages/tern/src/native/compat.ts) and [`bind.ts`](../../packages/tern/src/native/bind.ts). Code that depends on what was removed (a measured width, a transition's `introend`/`outroend` events) needs a native variant or a fallback.
 
-The native build also swaps Tern's web router, forms and `@ternkit/tern/device` for their native versions wherever they are imported, in the app, in Tern UI and in Tern itself, so `goto`, `page`, `use:enhance` and the device APIs need no change.
+The native build also swaps Tern's web router, forms and `@ternkit/tern/device` for their native versions wherever they are imported, in the app, in Tern UI and in Tern itself, so `goto`, `page`, `enhance` and the device APIs need no change.

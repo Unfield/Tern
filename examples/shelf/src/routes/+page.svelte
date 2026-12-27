@@ -46,19 +46,19 @@
 {:else}
 	<ul class="links" onrefresh={() => invalidateAll()}>
 		{#each data.links as link (link.id)}
-			<li class:read={link.read}>
+			<li class={{ read: link.read }}>
 				<a href={route('/links/[id]', { id: link.id })}>{link.title}</a>
 				<span class="host">{new URL(link.url).host}</span>
 				<!-- Swipe actions in Tern Native; hidden in a browser, where the
 				     link's page has the same buttons. -->
 				<span hidden data-native-swipe="leading">
-					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/read" use:enhance>
+					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/read" {@attach enhance}>
 						<input type="hidden" name="read" value={link.read ? '' : 'on'} />
 						<button data-native-icon={link.read ? 'circle' : 'checkmark'} data-native-color="#16a34a">{link.read ? 'Unread' : 'Read'}</button>
 					</form>
 				</span>
 				<span hidden data-native-swipe>
-					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/delete" use:enhance>
+					<form method="POST" action="{route('/links/[id]', { id: link.id })}?/delete" {@attach enhance}>
 						<button data-native-icon="trash" data-native-role="destructive">Delete</button>
 					</form>
 				</span>

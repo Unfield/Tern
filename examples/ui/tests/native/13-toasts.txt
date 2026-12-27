@@ -1,4 +1,4 @@
-# Toasts on the Toasts page (the last one under More): a toast's text is
+# Toasts on the Toasts page (under More): a toast's text is
 # read by the screen reader, its action button runs and closes it, and
 # Dismiss all closes the rest. Steps can't drag, so swiping is checked
 # by hand (docs/native/ui.md).

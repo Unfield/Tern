@@ -13,8 +13,8 @@
 </script>
 
 <span class="tern-status {tone} {klass}" title={hideLabel ? label : undefined}>
-	<span class="dot" class:pulse aria-hidden="true"></span>
-	<span class:tern-sr-only={hideLabel}>{label}</span>
+	<span class={['dot', { pulse }]} aria-hidden="true"></span>
+	<span class={{ 'tern-sr-only': hideLabel }}>{label}</span>
 </span>
 
 <style>

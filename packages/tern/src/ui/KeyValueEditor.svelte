@@ -30,6 +30,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { untrack } from 'svelte';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -136,12 +137,12 @@
 	}
 </script>
 
-<div class="tern-kv {klass}" role="group" aria-labelledby="tern-kv-{uid}" use:announce={value}>
+<div class="tern-kv {klass}" role="group" aria-labelledby="tern-kv-{uid}" {@attach fromAction(announce, () => value)}>
 	<span id="tern-kv-{uid}" class="label">{label}</span>
 	<div class="cols" aria-hidden="true"><span>{tb('tern.ui.keyvalue.key')}</span><span>{tb('tern.ui.keyvalue.value')}</span></div>
 	<ul bind:this={list}>
 		{#each rows as row, i (row.id)}
-			{@const err = problem(row.key)}
+			{const err = $derived(problem(row.key))}
 			<li>
 				<div class="cell">
 					<input

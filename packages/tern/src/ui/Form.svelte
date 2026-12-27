@@ -14,7 +14,7 @@
 		rules?: FormField[];
 		/** The page's form prop, so the server's errors and the posted values show up. */
 		form?: unknown;
-		/** Post in the background with use:enhance. Without it, or without JavaScript, the browser posts the form. */
+		/** Post in the background, as enhance does. Without it, or without JavaScript, the browser posts the form. */
 		enhance?: boolean;
 		/** Whether a post is in flight; bind it to show a spinner. */
 		submitting?: boolean;
@@ -162,7 +162,7 @@
 	onchange={oninput}
 	{onfocusout}
 	onsubmit={(e) => {
-		if (enhance) return; // use:enhance checks first
+		if (enhance) return; // enhance checks first
 		if (!checkAll(new FormData(e.currentTarget))) e.preventDefault();
 	}}
 	{@attach attach}

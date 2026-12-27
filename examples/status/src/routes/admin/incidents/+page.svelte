@@ -37,7 +37,7 @@
 			<Card.Description>Shown on the status page at once. Markdown works.</Card.Description>
 		</Card.Header>
 		<Card.Content>
-			<form method="POST" use:enhance class="grid gap-4">
+			<form method="POST" {@attach enhance} class="grid gap-4">
 				<Field label="Title" name="title" value={form?.title ?? ''} error={form?.errors?.title} placeholder="Slow responses from the API" />
 				<div class="grid gap-2">
 					<Label for="impact">Impact</Label>

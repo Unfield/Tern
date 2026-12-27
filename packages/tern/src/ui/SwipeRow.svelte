@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native, type PanEvent, type PanHandler } from '../device/index.js';
@@ -200,16 +201,16 @@
 >
 	{#each sides as { side, list } (side)}
 		{#if list.length}
-			<div class="actions {side}" class:armed={open === side && Math.abs(offset) > (row?.clientWidth ?? 360) * FULL} aria-hidden={open !== side} style:width="{Math.max(list.length * ACTION, open === side ? Math.abs(offset) : 0)}px">
+			<div class={['actions', side, { armed: open === side && Math.abs(offset) > (row?.clientWidth ?? 360) * FULL }]} aria-hidden={open !== side} style:width="{Math.max(list.length * ACTION, open === side ? Math.abs(offset) : 0)}px">
 				{#each list as a, i (i)}
-					<button type="button" class="action {a.tone ?? 'neutral'}" class:first={i === 0} tabindex={open === side ? 0 : -1} onclick={() => run(a)}>
+					<button type="button" class={['action', a.tone ?? 'neutral', { first: i === 0 }]} tabindex={open === side ? 0 : -1} onclick={() => run(a)}>
 						{a.label}
 					</button>
 				{/each}
 			</div>
 		{/if}
 	{/each}
-	<div class="content" class:dragging style:translate={offset ? `${offset}px 0` : undefined} use:swipe={dragged}>
+	<div class={['content', { dragging }]} style:translate={offset ? `${offset}px 0` : undefined} {@attach fromAction(swipe, () => dragged)}>
 		<div class="main">{@render children()}</div>
 		{#if menu && items.length}
 			<Menu {items} variant="ghost" size="sm" align="end" label={label ? tb('tern.ui.swipeRow.actionsFor', { label }) : tb('tern.ui.swipeRow.actions')} class="more">

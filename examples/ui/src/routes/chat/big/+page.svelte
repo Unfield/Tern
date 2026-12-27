@@ -103,7 +103,7 @@
 <svelte:head><title>Chat with a big photo</title></svelte:head>
 
 {#snippet message(m: ChatMessage)}
-	{@const x = m as Message}
+	{const x = $derived(m as Message)}
 	{#if x.image !== undefined}
 		{#if x.image}
 			<figure class="image app" style="aspect-ratio: {x.ratio}; width: 17rem"><img src={x.image} alt={x.text} style="aspect-ratio: {x.ratio}" /></figure>

@@ -69,7 +69,7 @@
 	{#if usage.length}
 		<div class="tern-billing-usage">
 			{#each usage as u (u.limit)}
-				{@const max = plan.limits?.[u.limit]}
+				{const max = $derived(plan.limits?.[u.limit])}
 				<div class="tern-billing-meter">
 					<div class="tern-billing-meter-head">
 						<span>{u.label}</span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { native } from '../device/index.js';
@@ -669,7 +670,7 @@
 	<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="8.5" r="5" /><path d="M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4" /></svg>
 {/snippet}
 
-<div class="tern-chat {klass}" class:touch={native} class:cards={!!authorCard} class:flush={flush === true} class:flush-phone={flush === 'phone'} class:phone={look === 'phone'} class:look-auto={look === 'auto'}>
+<div class={['tern-chat', klass, { touch: native, cards: !!authorCard, flush: flush === true, 'flush-phone': flush === 'phone', phone: look === 'phone', 'look-auto': look === 'auto' }]}>
 	<!-- The messages' context menu: right-click, a long press, Shift+F10 or the menu key. A tap shows a message's time. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -740,23 +741,16 @@
 				<!-- A spinner above the first row while earlier messages load, as part of the thread: it covers no day or message. -->
 				{#if i === 0 && loadingOlder && older}<div class="loading top" role="status" aria-label={tb('tern.ui.chat.loadingOlder')}><span class="ring" aria-hidden="true"></span></div>{/if}
 				{#if it.kind === 'day'}
-					<div class="item day" class:top={i === 0}><span>{dayText(it.day)}</span></div>
+					<div class={['item day', { top: i === 0 }]}><span>{dayText(it.day)}</span></div>
 				{:else}
-					{@const m = it.message}
-					{@const q = quoteOf(m, byId)}
-					{@const seen = readers.get(m.id)}
-					{@const showTime = timed(it)}
-					{@const kind = mediaOf(m)}
-					{@const receipt = receiptOf(m)}
+					{const m = $derived(it.message)}
+					{const q = $derived(quoteOf(m, byId))}
+					{const seen = $derived(readers.get(m.id))}
+					{const showTime = $derived(timed(it))}
+					{const kind = $derived(mediaOf(m))}
+					{const receipt = $derived(receiptOf(m))}
 					<div
-						class="item message"
-						class:own={it.own}
-						class:tail={it.last && kind !== 'only'}
-						class:first={it.first}
-						class:last={it.last}
-						class:timed={showTime}
-						class:end={i === items.length - 1}
-						class:flash={flash === m.id}
+						class={['item message', { own: it.own, tail: it.last && kind !== 'only', first: it.first, last: it.last, timed: showTime, end: i === items.length - 1, flash: flash === m.id }]}
 						data-tern-chat={String(m.id)}
 					>
 						<!-- Room for the avatar, which sits at the bottom edge of the group's last bubble. -->
@@ -771,8 +765,8 @@
 								</HoverCard>
 							{:else if it.first && !it.own && showNames}<span class="author" aria-hidden="true">{m.author.name}</span>{/if}
 							{#if q && !m.deleted}
-								{@const ownQuote = !!q.author && me !== undefined && q.author.id === me}
-								{@const who = q.author ? (ownQuote ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original')}
+								{const ownQuote = $derived(!!q.author && me !== undefined && q.author.id === me)}
+								{const who = $derived(q.author ? (ownQuote ? tb('tern.ui.chat.you') : q.author.name) : tb('tern.ui.chat.original'))}
 								<button type="button" class="quote" aria-describedby="{uid}-show" onclick={() => scrollToMessage(q.id, { focus: true })}>
 									<span class="tern-sr-only">{ownQuote ? tb('tern.ui.chat.inReplyToMine') : tb('tern.ui.chat.inReplyTo', { name: who })}: </span>
 									<span class="qauthor" aria-hidden="true">{who}</span>
@@ -796,8 +790,8 @@
 										<span class="avatar" aria-hidden="true"><Avatar name={m.author.name} src={m.author.avatar} size="1.75rem" /></span>
 									{/if}
 								{/if}
-								<div class="bubble" class:failed={m.status === 'failed'} class:deleted={m.deleted} class:media={kind === 'only'} class:media-top={kind === 'top'} class:reacted={!!m.reactions?.length && !m.deleted} use:detectMedia={messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null}>
-									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class="edited" class:tern-sr-only={kind === 'only'}>({tb('tern.ui.chat.edited')})</span>{/if}<!--
+								<div class={['bubble', { failed: m.status === 'failed', deleted: m.deleted, media: kind === 'only', 'media-top': kind === 'top', reacted: !!m.reactions?.length && !m.deleted }]} {@attach fromAction(detectMedia, () => messageSnippet && !m.deleted && m.media !== false && m.media !== true ? m : null)}>
+									<span class="tern-sr-only">{nameOf(m)}, {timeOf(m)}: </span>{#if m.deleted}<span class="text">{tb('tern.ui.chat.deleted')}</span>{:else if messageSnippet}{@render messageSnippet(m)}{:else}<span class="text">{m.text}</span>{/if}{#if m.edited && !m.deleted}<span class={['edited', { 'tern-sr-only': kind === 'only' }]}>({tb('tern.ui.chat.edited')})</span>{/if}<!--
 									Tern Native: a long press lifts the bubble with the platform's own menu, the quick reactions on top.
 									Right after the text: a space before it would end the text's line, and could wrap its last word.
 									-->{#if native && !m.deleted}<NativeMenu items={itemsFor(m, 'context')} align={barAlign(m)} />{/if}
@@ -814,9 +808,9 @@
 									<div class="tools">{@render actions(m)}</div>
 								{/if}
 								{#if !actions && !m.deleted}
-									{@const more = itemsFor(m, 'more')}
+									{const more = $derived(itemsFor(m, 'more'))}
 									{#if (onreact && (quick.length || picker)) || canReply || more.length}
-										<div class="bar tern-size-sm" role="toolbar" aria-label={actionsLabel(m)} use:roving>
+										<div class="bar tern-size-sm" role="toolbar" aria-label={actionsLabel(m)} {@attach fromAction(roving)}>
 											{#if onreact}
 												{#each quick as k (k)}
 													<button type="button" class="act emoji" aria-label={tb('tern.ui.chat.reactWith', { emoji: k })} aria-pressed={reacted(m, k)} onclick={() => onreact(m, k)}><span aria-hidden="true">{k}</span></button>
@@ -854,11 +848,11 @@
 								<div class="reactions">
 									{#each m.reactions as r (r.key)}
 										{#if onreact}
-											<button type="button" class="chip" class:mine={r.mine} aria-pressed={!!r.mine} aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by} onclick={() => onreact(m, r.key)}>
+											<button type="button" class={['chip', { mine: r.mine }]} aria-pressed={!!r.mine} aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by} onclick={() => onreact(m, r.key)}>
 												<span aria-hidden="true">{r.key}</span><span class="count" aria-hidden="true">{r.count}</span>
 											</button>
 										{:else}
-											<span class="chip" class:mine={r.mine} role="img" aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by}>
+											<span class={['chip', { mine: r.mine }]} role="img" aria-label={tb('tern.ui.chat.reaction', { key: r.key, n: r.count })} title={r.by}>
 												<span aria-hidden="true">{r.key}</span><span class="count" aria-hidden="true">{r.count}</span>
 											</span>
 										{/if}
@@ -924,7 +918,7 @@
 			{:else}
 				<!-- A strip across the thread's foot, rather than a button floating over the messages: it covers no sender or bubble in the middle, and the list keeps its size, so nothing moves under the pointer when it shows. -->
 				<div class="jumpbar">
-					<button type="button" class="jump" class:quiet={unseen === 0 && !hasNewer} onclick={latest}>
+					<button type="button" class={['jump', { quiet: unseen === 0 && !hasNewer }]} onclick={latest}>
 						<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M4 9l4 4 4-4" /></svg>
 						{#if unseen > 0}{tb('tern.ui.chat.newMessages', { n: unseen })}{:else}{tb('tern.ui.chat.latest')}{/if}
 					</button>
@@ -962,7 +956,7 @@
 	{/if}
 	<span class="tern-sr-only" role="status">{copied}</span>
 	{#if picker && shown}
-		{@const Picker = picker.component}
+		{const Picker = $derived(picker.component)}
 		<Picker
 			{...picker.props}
 			anchor={shown.anchor}

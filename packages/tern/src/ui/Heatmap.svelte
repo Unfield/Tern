@@ -148,9 +148,9 @@
 						<tr>
 							<td class="weekday" aria-hidden="true">{day}</td>
 							{#each weeks as week, c (c)}
-								{@const d = week[r]}
+								{const d = $derived(week[r])}
 								{#if d}
-									{@const v = values.get(d) ?? 0}
+									{const v = $derived(values.get(d) ?? 0)}
 									<td role="gridcell" class="cell l{heatLevel(v, max)}" data-date={d} tabindex={d === current ? 0 : -1} aria-label={name(d)}></td>
 								{:else}
 									<td aria-hidden="true"></td>

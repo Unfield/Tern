@@ -220,9 +220,7 @@
 <div
 	bind:this={card}
 	{id}
-	class="tern-hovercard tern-float {klass}"
-	class:open={hoverCard.shown}
-	class:interactive
+	class={['tern-hovercard tern-float', klass, { open: hoverCard.shown, interactive }]}
 	popover="manual"
 	role={interactive ? 'dialog' : 'none'}
 	aria-label={interactive ? title : undefined}

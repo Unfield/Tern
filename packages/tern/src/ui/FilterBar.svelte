@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick } from 'svelte';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import MenuList from './MenuList.svelte';
@@ -164,7 +165,7 @@
 	});
 </script>
 
-<div class="tern-filterbar {sizeClass(size)} {klass}" role="group" aria-label={label ?? tb('tern.ui.filterBar.label')} use:announce={value}>
+<div class="tern-filterbar {sizeClass(size)} {klass}" role="group" aria-label={label ?? tb('tern.ui.filterBar.label')} {@attach fromAction(announce, () => value)}>
 	{#if search}
 		<div class="search">
 			<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5l3 3" /></svg>
@@ -258,12 +259,11 @@
 		}}
 	>
 		{#each editFilter.options as o, i (o.value)}
-			{@const on = value[editFilter.key]?.includes(o.value) ?? false}
+			{const on = $derived(value[editFilter.key]?.includes(o.value) ?? false)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<div
 				id="{id}-opt-{i}"
-				class="option"
-				class:active={i === activeOption}
+				class={['option', { active: i === activeOption }]}
 				role="option"
 				tabindex="-1"
 				aria-selected={on}
@@ -271,7 +271,7 @@
 				onpointermove={() => (activeOption = i)}
 				onclick={() => pick(i)}
 			>
-				<span class="mark" class:box={editFilter.multiple} class:on aria-hidden="true">
+				<span class={['mark', { box: editFilter.multiple, on }]} aria-hidden="true">
 					{#if on}<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg>{/if}
 				</span>
 				{o.label}

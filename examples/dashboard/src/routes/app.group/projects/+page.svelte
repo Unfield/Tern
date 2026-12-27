@@ -59,14 +59,14 @@
 				method="POST"
 				action="?/create"
 				class="grid gap-4"
-				use:enhance={() =>
+				{@attach enhance(() =>
 					async ({ result, update }) => {
 						await update();
 						if (result.type === 'success') {
 							open = false;
 							toast.success('Project created');
 						}
-					}}
+					})}
 			>
 				<div class="grid gap-2">
 					<Label for="name">Name</Label>

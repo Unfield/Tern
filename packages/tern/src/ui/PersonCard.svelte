@@ -43,7 +43,7 @@
 {/snippet}
 
 {#if loading || !person}
-	<div class="tern-person {klass}" class:frame role="group" aria-label={tb('tern.ui.person.loading')} aria-busy="true">
+	<div class={['tern-person', klass, { frame }]} role="group" aria-label={tb('tern.ui.person.loading')} aria-busy="true">
 		<span class="tern-sr-only" role="status">{tb('tern.ui.person.loading')}</span>
 		<div class="head">
 			<Skeleton width="3.5rem" height="3.5rem" radius="50%" class="tern-person-skeleton-face" />
@@ -60,7 +60,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="tern-person {klass}" class:frame role="group" aria-label={person.name}>
+	<div class={['tern-person', klass, { frame }]} role="group" aria-label={person.name}>
 		<div class="head">
 			<span class="face" aria-hidden="true">
 				<Avatar name={person.name} src={person.avatar} size="3.5rem" />

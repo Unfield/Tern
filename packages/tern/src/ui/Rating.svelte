@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tb } from '../runtime/i18n.svelte.js';
 	import { announce } from './announce.js';
 	import { getField } from './field.js';
@@ -63,8 +64,7 @@
 {:else}
 	<!-- svelte-ignore a11y_interactive_supports_focus (the radios inside take focus) -->
 	<div
-		class="tern-rating size-{size} {klass}"
-		class:disabled={off}
+		class={['tern-rating', `size-${size}`, klass, { disabled: off }]}
 		role="radiogroup"
 		aria-label={field ? undefined : (label ?? tb('tern.ui.rating.label'))}
 		aria-labelledby={field?.labelId}
@@ -72,7 +72,7 @@
 		aria-required={required || field?.required || undefined}
 		id={field?.id}
 		onpointerleave={() => (hover = null)}
-		use:announce={value}
+		{@attach fromAction(announce, () => value)}
 	>
 		{#each stars as n (n)}
 			<span class="star">
@@ -82,7 +82,7 @@
 					{#each half ? [n - 0.5, n] : [n] as v (v)}
 						<input
 							type="radio"
-							class:top={v === next(n)}
+							class={{ top: v === next(n) }}
 							{name}
 							value={v}
 							checked={value === v}

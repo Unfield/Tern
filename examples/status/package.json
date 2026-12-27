@@ -6,7 +6,7 @@
     "dev": "go tool tern dev",
     "build": "go tool tern build",
     "check": "go tool tern check",
-    "typecheck": "go tool tern check --fail-on-warnings --compiler-warnings action_deprecated:ignore,class_directive_deprecated:ignore,const_tag_deprecated:ignore",
+    "typecheck": "go tool tern check --fail-on-warnings",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

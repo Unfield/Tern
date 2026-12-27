@@ -166,8 +166,7 @@
 <!-- A click anywhere in it, not selecting text, puts the cursor in the input. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class="tern-terminal {klass}"
-	class:running
+	class={['tern-terminal', klass, { running }]}
 	style:height
 	onclick={() => {
 		if (window.getSelection()?.isCollapsed !== false) input?.focus();
@@ -186,7 +185,7 @@
 		}}
 	>
 		{#each output as l (l.id)}
-			<div class="ln" class:cmd={l.cmd}>
+			<div class={['ln', { cmd: l.cmd }]}>
 				{#if l.cmd}<span class="p" aria-hidden="true">{prompt}</span>{/if}<span class="text"
 					>{#each parseAnsi(l.text) as s, i (i)}{#if s.classes || s.style}<span class={s.classes} style={s.style || undefined}>{s.text}</span
 						>{:else}{s.text}{/if}{/each}</span

@@ -134,7 +134,7 @@
 </script>
 
 <div class="tern-upload {klass}">
-	<div class="zone" class:over class:disabled={off} class:invalid={field?.invalid || errors.length > 0}>
+	<div class={['zone', { over, disabled: off, invalid: field?.invalid || errors.length > 0 }]}>
 		<!-- The real input covers the zone: clicks and drops reach it without JavaScript too. -->
 		<input
 			bind:this={input}
@@ -176,7 +176,7 @@
 	{#if files.length}
 		<ul class="files" aria-label={tb('tern.ui.upload.list')}>
 			{#each files as f (f)}
-				{@const url = preview(f)}
+				{const url = $derived(preview(f))}
 				<li>
 					{#if url}
 						<img src={url} alt="" />

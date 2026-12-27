@@ -233,8 +233,7 @@
 
 <div
 	bind:this={menu}
-	class="tern-menu-list tern-float {klass}"
-	class:checkable
+	class={['tern-menu-list tern-float', klass, { checkable }]}
 	out:floatOut
 	role="menu"
 	{id}
@@ -251,14 +250,13 @@
 				{#if item.separator}
 					<div class="separator" role="separator"></div>
 				{:else if item.row}
-					<div class="row" class:labelled={!!item.icon} role="group" aria-label={item.label}>
+					<div class={['row', { labelled: !!item.icon }]} role="group" aria-label={item.label}>
 						{#if item.icon}<span class="row-label" aria-hidden="true"><span class="icon">{@render item.icon()}</span>{item.label}</span>{/if}
 						{#each item.row as cellItem, j (j)}
 							<div
 								role={role(cellItem)}
 								tabindex="-1"
-								class="item cell"
-								class:danger={cellItem.danger}
+								class={['item cell', { danger: cellItem.danger }]}
 								data-tern-menuitem={index}
 								data-tern-cell={j}
 								data-label={cellItem.label}
@@ -286,9 +284,7 @@
 						aria-current={item.current ? 'page' : undefined}
 						role={role(item)}
 						tabindex="-1"
-						class="item"
-						class:danger={item.danger}
-						class:current={item.current}
+						class={['item', { danger: item.danger, current: item.current }]}
 						data-tern-menuitem={index}
 						data-label={item.label}
 						aria-label={item.ariaLabel}

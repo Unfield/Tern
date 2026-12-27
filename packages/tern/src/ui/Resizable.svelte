@@ -37,7 +37,7 @@
 	}
 </script>
 
-<div bind:this={root} class="tern-resizable {direction} {klass}" class:dragging>
+<div bind:this={root} class={['tern-resizable', direction, klass, { dragging }]}>
 	<div class="pane" id="tern-resizable-{uid}-first" style:flex-basis="{size}%">{@render first()}</div>
 	<!-- A focusable window splitter, as the ARIA pattern has it. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

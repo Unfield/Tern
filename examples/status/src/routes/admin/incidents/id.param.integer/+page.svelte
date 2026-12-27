@@ -25,11 +25,11 @@
 					method="POST"
 					action="?/update"
 					class="grid gap-4"
-					use:enhance={() =>
+					{@attach enhance(() =>
 						async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') body = '';
-						}}
+						})}
 				>
 					<div class="grid gap-2">
 						<Label for="status">Status</Label>

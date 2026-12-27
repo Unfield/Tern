@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `enhance` and `pan` are also attachments: `{@attach enhance}`, `{@attach enhance(submit)}` and `{@attach pan(handler)}`. Svelte 5.62 deprecates `use:`; `use:enhance` and `use:pan` keep working, on the web and in Tern Native.
+
+### Changed
+
+- Tern needs Svelte 5.56.5 or later (before: 5.46.4). Update it with `npm install svelte@latest`.
+- Tern UI and the starter templates no longer use `class:`, `use:` and `{@const}`, which Svelte 5.62 deprecates, so `tern check` in a new app has no warnings about them.
+
 ## [1.64.2] - 2026-12-27
 
 ### Fixed

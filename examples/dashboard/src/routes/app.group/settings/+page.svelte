@@ -37,14 +37,14 @@
 			method="POST"
 			class="grid gap-5"
 			oninput={() => (dirty = true)}
-			use:enhance={() =>
+			{@attach enhance(() =>
 				async ({ result, update }) => {
 					await update({ reset: false });
 					if (result.type === 'success') {
 						dirty = false;
 						toast.success('Settings saved');
 					}
-				}}
+				})}
 		>
 			<div class="grid gap-2">
 				<Label for="displayName">Display name</Label>

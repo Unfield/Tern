@@ -21,11 +21,11 @@
 
 <div class="actions">
 	<Button href={link.url} target="_blank" rel="noopener noreferrer">Open</Button>
-	<form method="POST" action="?/read" use:enhance>
+	<form method="POST" action="?/read" {@attach enhance}>
 		<input type="hidden" name="read" value={link.read ? '' : 'on'} />
 		<Button type="submit" variant="secondary">{link.read ? 'Mark as unread' : 'Mark as read'}</Button>
 	</form>
-	<form method="POST" action="?/delete" use:enhance>
+	<form method="POST" action="?/delete" {@attach enhance}>
 		<Button type="submit" variant="ghost">Delete</Button>
 	</form>
 </div>

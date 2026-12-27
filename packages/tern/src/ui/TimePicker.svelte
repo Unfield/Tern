@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { tick } from 'svelte';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
@@ -183,19 +184,18 @@
 			disabled={disabled || field?.disabled}
 		>
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2.25 1.5" /></svg>
-			<span class:placeholder={!text} id="tern-timepicker-{uid}-value">{text || placeholder}</span>
+			<span class={{ placeholder: !text }} id="tern-timepicker-{uid}-value">{text || placeholder}</span>
 		</button>
 		{#if !field}<span class="tern-sr-only" id="tern-timepicker-{uid}-label">{label ?? tb('tern.ui.timePicker.label')}</span>{/if}
 	{/snippet}
 	<div class="tern-timepicker-panel" bind:this={panel}>
 		{#each columns as c, col (c.id)}
-			{@const focusAt = Math.max(0, c.opts.findIndex((o) => o.selected) >= 0 ? c.opts.findIndex((o) => o.selected) : c.opts.findIndex((o) => !o.disabled))}
+			{const focusAt = $derived(Math.max(0, c.opts.findIndex((o) => o.selected) >= 0 ? c.opts.findIndex((o) => o.selected) : c.opts.findIndex((o) => !o.disabled)))}
 			<ul class="column {c.id}" role="listbox" aria-label={c.label} id="tern-timepicker-{uid}-{c.id}">
 				{#each c.opts as o, i (o.key)}
 					<li
 						role="option"
-						class="option"
-						class:selected={o.selected}
+						class={['option', { selected: o.selected }]}
 						aria-selected={o.selected}
 						aria-disabled={o.disabled || undefined}
 						tabindex={i === focusAt ? 0 : -1}
@@ -213,7 +213,7 @@
 	</div>
 </Popover>
 {#if name}
-	<input type="hidden" {name} value={value ?? ''} use:announce={value} />
+	<input type="hidden" {name} value={value ?? ''} {@attach fromAction(announce, () => value)} />
 {/if}
 
 <style>

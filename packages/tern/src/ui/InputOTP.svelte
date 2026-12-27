@@ -35,7 +35,7 @@
 </script>
 
 <!-- One real input, drawn as boxes: pasting, autofill from SMS and screen readers all just work. -->
-<div class="tern-otp {klass}" class:focused class:disabled={disabled || field?.disabled} style:--length={length}>
+<div class={['tern-otp', klass, { focused, disabled: disabled || field?.disabled }]} style:--length={length}>
 	<input
 		bind:this={input}
 		{value}
@@ -61,7 +61,7 @@
 	/>
 	<div class="boxes" aria-hidden="true">
 		{#each { length }, i (i)}
-			<span class="box" class:active={focused && i === Math.min(caret, length - 1)} class:filled={i < value.length}>
+			<span class={['box', { active: focused && i === Math.min(caret, length - 1), filled: i < value.length }]}>
 				{value[i] ?? ''}
 				{#if focused && i === value.length}<span class="caret"></span>{/if}
 			</span>

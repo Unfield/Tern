@@ -125,7 +125,7 @@
 </script>
 
 {#snippet palette()}
-	<div class="tern-command {klass}" class:in-dialog={dialog}>
+	<div class={['tern-command', klass, { 'in-dialog': dialog }]}>
 		<div class="search">
 			<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
 			<input
@@ -151,8 +151,7 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div
 							id="{id}-item-{i}"
-							class="item"
-							class:active={i === active}
+							class={['item', { active: i === active }]}
 							role="option"
 							tabindex="-1"
 							aria-selected={i === active}

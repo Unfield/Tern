@@ -175,7 +175,7 @@
 	{/if}
 {/snippet}
 
-<header class="tern-appbar {klass}" class:searching class:menu-always={menu === 'always'}>
+<header class={['tern-appbar', klass, { searching, 'menu-always': menu === 'always' }]}>
 	<div class="row">
 		{#if menu}
 			<button type="button" class="tool menu" aria-label={tb('tern.ui.appBar.menu')} aria-expanded={menuOpen} onclick={() => ((menuOpen = !menuOpen), onmenu?.())}>

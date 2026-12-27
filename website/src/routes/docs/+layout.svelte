@@ -23,7 +23,7 @@
 		<Icon name={open ? 'x' : 'menu'} />
 		<span>{current?.title ?? 'Documentation'}</span>
 	</button>
-	<aside id="docs-nav" class="sidebar" class:open aria-label={tab === 'native' ? 'Tern Native documentation' : 'Documentation'}>
+	<aside id="docs-nav" class={['sidebar', { open }]} aria-label={tab === 'native' ? 'Tern Native documentation' : 'Documentation'}>
 		<nav>
 			{#if tab !== 'docs'}
 				<a class="back" href="/docs"><Icon name="chevron-left" size={14} /> Tern docs</a>

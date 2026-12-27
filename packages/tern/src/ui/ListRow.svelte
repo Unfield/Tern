@@ -91,7 +91,7 @@
 	</span>
 {/snippet}
 
-<li class="tern-list-row {look} {klass}" class:destructive class:disabled>
+<li class={['tern-list-row', look, klass, { destructive, disabled }]}>
 	{#if kind === 'switch'}
 		<label class="row">
 			{@render start()}

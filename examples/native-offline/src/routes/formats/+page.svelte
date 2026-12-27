@@ -22,7 +22,7 @@
 <h2>In a locale</h2>
 <div class="locales">
 	{#each LOCALES as l (l)}
-		<button class:on={l === locale} aria-label="In {l}" onclick={() => (locale = l)}>{l}</button>
+		<button class={{ on: l === locale }} aria-label="In {l}" onclick={() => (locale = l)}>{l}</button>
 	{/each}
 </div>
 <dl>

@@ -95,7 +95,7 @@
 		{/each}
 	</div>
 	<div class="dots" aria-hidden="true">
-		{#each { length: Math.max(1, items.length - perView + 1) }, i (i)}<span class:on={i === current}></span>{/each}
+		{#each { length: Math.max(1, items.length - perView + 1) }, i (i)}<span class={{ on: i === current }}></span>{/each}
 	</div>
 </section>
 

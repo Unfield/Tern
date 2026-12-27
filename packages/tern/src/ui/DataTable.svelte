@@ -137,9 +137,9 @@
 			{#if toolbar}<div class="tools">{@render toolbar(selected)}</div>{/if}
 		</div>
 	{/if}
-	<div class="wrap" class:loading class:tern-stack-phone={stack === 'phone'} class:heads={selectable || columns.some((c) => c.sortable)}>
+	<div class={['wrap', { loading, 'tern-stack-phone': stack === 'phone', heads: selectable || columns.some((c) => c.sortable) }]}>
 		<table class="tern-table" id="tern-datatable-{uid}" aria-busy={loading || undefined}>
-			<caption class:tern-sr-only={hideCaption}>{caption}</caption>
+			<caption class={{ 'tern-sr-only': hideCaption }}>{caption}</caption>
 			<thead>
 				<tr>
 					{#if selectable}
@@ -148,11 +148,11 @@
 						</th>
 					{/if}
 					{#each columns as col (col.key)}
-						<th scope="col" class:sortable={col.sortable} style:text-align={col.align} style:width={col.width} aria-sort={sort && sort.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : col.sortable ? 'none' : undefined}>
+						<th scope="col" class={{ sortable: col.sortable }} style:text-align={col.align} style:width={col.width} aria-sort={sort && sort.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : col.sortable ? 'none' : undefined}>
 							{#if col.sortable}
 								<button type="button" class="sort" onclick={() => toggleSort(col)}>
 									{col.header}
-									<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" class:on={sort?.key === col.key}>
+									<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" class={{ on: sort?.key === col.key }}>
 										{#if sort && sort.key === col.key && sort.dir === 'desc'}<path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />{:else if sort?.key === col.key}<path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />{:else}<path d="M5 6.5l3-3 3 3M5 9.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />{/if}
 									</svg>
 								</button>
@@ -166,8 +166,8 @@
 			</thead>
 			<tbody>
 				{#each shown as row (key(row))}
-					{@const k = key(row)}
-					<tr class:selected={selected.includes(k)}>
+					{const k = $derived(key(row))}
+					<tr class={{ selected: selected.includes(k) }}>
 						{#if selectable}
 							<td class="select"><Checkbox checked={selected.includes(k)} onchange={() => toggle(k)} aria-label={tb('tern.ui.dataTable.selectRow', { row: String(cell(row, columns[0]!) ?? k) })} /></td>
 						{/if}

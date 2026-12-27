@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { sizeClass, type ControlSize } from './size.js';
 	import { announce } from './announce.js';
 	import { tb } from '../runtime/i18n.svelte.js';
@@ -159,14 +160,14 @@
 			aria-describedby={field?.describedBy}
 			disabled={disabled || field?.disabled}
 		>
-			<span class="chip" class:none={!color} style:background-color={color ?? 'transparent'} aria-hidden="true"></span>
-			<span class:placeholder={!color} id="tern-colorpicker-{uid}-value">{color ?? placeholder}</span>
+			<span class={['chip', { none: !color }]} style:background-color={color ?? 'transparent'} aria-hidden="true"></span>
+			<span class={{ placeholder: !color }} id="tern-colorpicker-{uid}-value">{color ?? placeholder}</span>
 		</button>
 		{#if !field}<span class="tern-sr-only" id="tern-colorpicker-{uid}-label">{label ?? tb('tern.ui.colorPicker.label')}</span>{/if}
 	{/snippet}
 	<div class="tern-colorpicker-panel">
 		{#if area}
-			<div class="area" style:background-color={hueHex} bind:this={areaEl} use:pan={dragArea} use:holdFocus>
+			<div class="area" style:background-color={hueHex} bind:this={areaEl} {@attach pan(dragArea)} {@attach fromAction(holdFocus)}>
 				<div class="shade white" aria-hidden="true"></div>
 				<div class="shade black" aria-hidden="true"></div>
 				<span
@@ -184,7 +185,7 @@
 					onkeydown={areaKey}
 				></span>
 			</div>
-			<div class="hue" bind:this={hueEl} use:pan={dragHue} use:holdFocus>
+			<div class="hue" bind:this={hueEl} {@attach pan(dragHue)} {@attach fromAction(holdFocus)}>
 				<div class="spectrum" aria-hidden="true"></div>
 				<span
 					class="thumb"
@@ -238,7 +239,7 @@
 	</div>
 </Popover>
 {#if name}
-	<input type="hidden" {name} value={color ?? ''} use:announce={value} />
+	<input type="hidden" {name} value={color ?? ''} {@attach fromAction(announce, () => value)} />
 {/if}
 
 <style>

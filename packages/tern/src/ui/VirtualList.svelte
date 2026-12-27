@@ -1,4 +1,5 @@
 <script lang="ts" generics="T">
+	import { fromAction } from 'svelte/attachments';
 	import type { Snippet } from 'svelte';
 	import { tick, untrack } from 'svelte';
 	import { anchorAt, Heights, restore, scrollFor, visibleRange, type Align, type Anchor } from './virtual.js';
@@ -366,7 +367,7 @@
 				{/each}
 			{:else}
 				{#each slice as item, i (key ? keyOf(item, first + i) : first + i)}
-					<div role="listitem" class="row" data-index={first + i} aria-setsize={items.length} aria-posinset={first + i + 1} use:observe>{@render row(item, first + i)}</div>
+					<div role="listitem" class="row" data-index={first + i} aria-setsize={items.length} aria-posinset={first + i + 1} {@attach fromAction(observe)}>{@render row(item, first + i)}</div>
 				{/each}
 			{/if}
 		</div>

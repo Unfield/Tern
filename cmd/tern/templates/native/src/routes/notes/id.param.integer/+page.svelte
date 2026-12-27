@@ -19,7 +19,7 @@
 
 {#if note.body}<p class="body">{note.body}</p>{/if}
 
-<form method="POST" action="?/delete" use:enhance>
+<form method="POST" action="?/delete" {@attach enhance}>
 	<Button type="submit" variant="secondary">Delete note</Button>
 </form>
 

@@ -42,8 +42,8 @@
 
 <svelte:head><title>Room</title></svelte:head>
 
-<div class="room" class:flow data-native-tabs={tabs ? undefined : 'hidden'} data-native-navbar={bar || undefined}>
-	<header class:own>
+<div class={['room', { flow }]} data-native-tabs={tabs ? undefined : 'hidden'} data-native-navbar={bar || undefined}>
+	<header class={{ own }}>
 		<a href="/chat" class="back" aria-label="Back">‹</a>
 		<strong>Room</strong>
 		<div class="actions" data-native-bar={bar === 'hidden' ? undefined : ''}>
@@ -77,7 +77,7 @@
 	{#if noticeTaps}<p class="status">Notice tapped {noticeTaps}×</p>{/if}
 	<ol class="messages" aria-label="Messages">
 		{#each messages as m (m.id)}
-			<li class:own={m.own}><span>{m.text}</span><time>21:{String(m.id + 10).padStart(2, '0')}</time></li>
+			<li class={{ own: m.own }}><span>{m.text}</span><time>21:{String(m.id + 10).padStart(2, '0')}</time></li>
 		{/each}
 	</ol>
 	<!-- Tern UI's composer: a one-line text area that grows, and the

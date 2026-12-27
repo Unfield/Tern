@@ -189,12 +189,12 @@
 
 <div class="tern-kanban {klass}" bind:this={board} role="region" aria-label={label ?? tb('tern.ui.kanban.label')}>
 	{#each columns as column, ci (column.id)}
-		{@const over = column.limit !== undefined && column.cards.length > column.limit}
-		{@const marker = markerAt(ci)}
-		<section class="column" class:over data-column={column.id} aria-labelledby="{id}-col-{ci}">
+		{const over = $derived(column.limit !== undefined && column.cards.length > column.limit)}
+		{const marker = $derived(markerAt(ci))}
+		<section class={['column', { over }]} data-column={column.id} aria-labelledby="{id}-col-{ci}">
 			<header>
 				<h3 id="{id}-col-{ci}">{column.title}</h3>
-				<span class="count" class:over>
+				<span class={['count', { over }]}>
 					{#if column.limit !== undefined}
 						{column.cards.length}/{column.limit}<span class="tern-sr-only">{over ? `, ${tb('tern.ui.kanban.overLimit')}` : ''}</span>
 					{:else}
@@ -217,11 +217,11 @@
 </div>
 
 {#snippet item(c: KanbanCard)}
-	{@const dragging = drag?.id === c.id}
-	<li class="card" class:dragging class:picked={picked?.id === c.id} data-card={c.id} style:translate={dragging ? `${drag!.dx}px ${drag!.dy}px` : undefined}>
+	{const dragging = $derived(drag?.id === c.id)}
+	<li class={['card', { dragging, picked: picked?.id === c.id }]} data-card={c.id} style:translate={dragging ? `${drag!.dx}px ${drag!.dy}px` : undefined}>
 		{#if native}
 			<!-- Natively a button takes no drag (a box does), and the card's menu moves it for VoiceOver and TalkBack. -->
-			<div class="grab" aria-hidden="true" use:pan={(e) => dragged(e, c.id)}>
+			<div class="grab" aria-hidden="true" {@attach pan((e) => dragged(e, c.id))}>
 				<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="6" cy="4" r="1.2" /><circle cx="10" cy="4" r="1.2" /><circle cx="6" cy="8" r="1.2" /><circle cx="10" cy="8" r="1.2" /><circle cx="6" cy="12" r="1.2" /><circle cx="10" cy="12" r="1.2" /></svg>
 			</div>
 		{:else}
@@ -231,7 +231,7 @@
 				aria-label={tb('tern.ui.kanban.grab', { card: c.title })}
 				aria-describedby="{id}-help"
 				aria-pressed={picked?.id === c.id}
-				use:pan={(e) => dragged(e, c.id)}
+				{@attach pan((e) => dragged(e, c.id))}
 				onkeydown={(e) => onkeydown(e, c.id)}
 				onblur={() => {
 					if (picked?.id === c.id && !refocusing) drop();

@@ -21,7 +21,7 @@
 	};
 </script>
 
-<div class="tern-alert {tone} {klass}" class:has-action={!!action} {role}>
+<div class={['tern-alert', tone, klass, { 'has-action': !!action }]} {role}>
 	<div class="row">
 		<div class="main">
 			<svg class="icon" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">

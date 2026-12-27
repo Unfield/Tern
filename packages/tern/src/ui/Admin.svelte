@@ -138,8 +138,8 @@
 						<thead>
 							<tr>
 								{#each listed as f (f.name)}
-									{@const active = list.sort === f.name}
-									<th scope="col" aria-sort={active ? (list.desc ? 'descending' : 'ascending') : undefined} class:num={f.input === 'number'}>
+									{const active = $derived(list.sort === f.name)}
+									<th scope="col" aria-sort={active ? (list.desc ? 'descending' : 'ascending') : undefined} class={{ num: f.input === 'number' }}>
 										<a href={listHref(res.href, list, { sort: active && !list.desc ? `-${f.name}` : f.name })} aria-label={tb('tern.admin.sortBy', { field: f.label })}>
 											{f.label}<span class="tern-admin-sort" aria-hidden="true">{active ? (list.desc ? '↓' : '↑') : ''}</span>
 										</a>
@@ -151,8 +151,8 @@
 							{#each list.rows as row (row.key)}
 								<tr>
 									{#each listed as f, i (f.name)}
-										{@const v = row.values[f.name]}
-										<td class:num={f.input === 'number'} class:muted={f.input === 'checkbox' && !v}>
+										{const v = $derived(row.values[f.name])}
+										<td class={{ num: f.input === 'number', muted: f.input === 'checkbox' && !v }}>
 											{#if i === 0 || f.name === linkField}
 												<a class="tern-admin-open" href="{res.href}/{encodeURIComponent(row.key)}">{shown(f, v, yes, no) || row.key}</a>
 											{:else if f.ref && v}
@@ -181,7 +181,7 @@
 				<div class="tern-admin-buttons">
 				{#if editing}
 					{#each res.actions ?? [] as act (act.name)}
-						<form method="POST" action="?/do" bind:this={actionForms[act.name]} use:enhance>
+						<form method="POST" action="?/do" bind:this={actionForms[act.name]} {@attach enhance}>
 							<input type="hidden" name="action" value={act.name} />
 							<Button
 								type="submit"
@@ -196,7 +196,7 @@
 					{/each}
 				{/if}
 				{#if editing && res.delete}
-					<form method="POST" action="?/delete" bind:this={deleteForm} use:enhance>
+					<form method="POST" action="?/delete" bind:this={deleteForm} {@attach enhance}>
 						<Button
 							type="submit"
 							variant="danger"
@@ -216,11 +216,11 @@
 
 			<Form action="?/save" rules={editable ? (fields.filter((f) => !f.readonly).map((f) => f.rules) as FormField[]) : []} {form} reset={false} class="tern-admin-form">
 				{#each fields as f (f.name)}
-					{@const ro = (f.readonly && !(f.name === res.key && !editing)) || !editable}
+					{const ro = $derived((f.readonly && !(f.name === res.key && !editing)) || !editable)}
 					{#if ro}
 						<div class="tern-admin-static">
 							<span class="tern-admin-static-label">{f.label}</span>
-							<span class="tern-admin-static-value" class:muted={!shown(f, value(f), yes, no)}>
+							<span class={['tern-admin-static-value', { muted: !shown(f, value(f), yes, no) }]}>
 								{#if f.ref && value(f)}
 									<a href="{data.base}/{f.ref}/{encodeURIComponent(value(f))}">{value(f)}</a>
 								{:else}

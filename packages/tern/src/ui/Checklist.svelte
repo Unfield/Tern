@@ -72,8 +72,8 @@
 		</div>
 		<ol id="tern-checklist-{uid}-items" hidden={!open}>
 			{#each items as item, i (item.id)}
-				{@const next = i === progress.next}
-				<li class:done={item.done} class:next class:link={!!item.href}>
+				{const next = $derived(i === progress.next)}
+				<li class={{ done: item.done, next, link: !!item.href }}>
 					<span class="marker" aria-hidden="true">
 						{#if item.done}<svg viewBox="0 0 16 16"><path d="M4 8.5l2.5 2.5L12 5.5" /></svg>{/if}
 					</span>

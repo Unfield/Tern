@@ -143,7 +143,7 @@ In development, the Go app asks Vite to render, so server rendering always uses 
 
 - **Router:** link interception, history, scroll restoration, `goto`, `invalidate`, `invalidateAll`, preloading on hover.
 - **State:** `page` (url, params, data, form, status, error) and `navigating`, exposed as Svelte 5 reactive state.
-- **Forms:** `use:enhance` submits actions with `fetch` and applies the result; without JavaScript, forms post normally and Go handles them.
+- **Forms:** `enhance` submits actions with `fetch` and applies the result; without JavaScript, forms post normally and Go handles them.
 - **Vite plugin (`@ternkit/tern/vite`):** reads the route tree, builds per-route entry chunks, and writes a manifest Go uses to emit the right script and CSS tags.
 
 The client API mirrors SvelteKit's names and semantics where possible, so existing knowledge and docs carry over.

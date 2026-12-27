@@ -84,11 +84,11 @@
 					method="POST"
 					action="?/addTask"
 					class="grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start"
-					use:enhance={() =>
+					{@attach enhance(() =>
 						async ({ result, update }) => {
 							await update();
 							if (result.type === 'success') toast.success('Task added');
-						}}
+						})}
 				>
 					<div class="grid gap-2">
 						<Label for="title">Title</Label>
@@ -116,7 +116,7 @@
 		<ul class="divide-y rounded-lg border" data-testid="tasks">
 			{#each data.tasks ?? [] as t (t.id)}
 				<li class="flex items-center gap-3 p-3">
-					<form method="POST" action="?/toggle" use:enhance class="flex" bind:this={toggleForms[t.id]}>
+					<form method="POST" action="?/toggle" {@attach enhance} class="flex" bind:this={toggleForms[t.id]}>
 						<input type="hidden" name="task" value={t.id} />
 						<input type="hidden" name="done" value={String(!t.done)} />
 						<Checkbox
@@ -130,7 +130,7 @@
 						{#if t.notes}<span class="text-muted-foreground text-sm">{t.notes}</span>{/if}
 					</div>
 					<Badge variant={priorityVariant[t.priority as keyof typeof priorityVariant] ?? 'outline'}>{t.priority}</Badge>
-					<form method="POST" action="?/deleteTask" use:enhance id="delete-{t.id}">
+					<form method="POST" action="?/deleteTask" {@attach enhance} id="delete-{t.id}">
 						<input type="hidden" name="task" value={t.id} />
 					</form>
 					<DropdownMenu.Root>
@@ -163,11 +163,11 @@
 					method="POST"
 					action="?/update"
 					class="grid max-w-lg gap-4"
-					use:enhance={() =>
+					{@attach enhance(() =>
 						async ({ result, update }) => {
 							await update({ reset: false });
 							if (result.type === 'success') toast.success('Project saved');
-						}}
+						})}
 				>
 					<div class="grid gap-2">
 						<Label for="project-name">Name</Label>

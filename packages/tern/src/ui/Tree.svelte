@@ -126,8 +126,8 @@
 
 {#snippet branch(list: TreeItem[], parent: TreeItem | null, level: number)}
 	{#each list as it, i (it.id)}
-		{@const row = { item: it, parent, level }}
-		{@const isOpen = !!it.children && open.has(it.id)}
+		{const row = $derived({ item: it, parent, level })}
+		{const isOpen = $derived(!!it.children && open.has(it.id))}
 		<li
 			role="treeitem"
 			data-id={it.id}
@@ -152,7 +152,7 @@
 		>
 			<div class="row" style:padding-left="{(level - 1) * 1.125 + 0.375}rem">
 				{#if it.children}
-					<svg class="chevron" class:open={isOpen} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+					<svg class={['chevron', { open: isOpen }]} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
 				{:else}
 					<span class="chevron" aria-hidden="true"></span>
 				{/if}

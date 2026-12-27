@@ -43,7 +43,7 @@
 	{/if}
 {/snippet}
 
-<div class="tern-usage {tone} {klass}" class:compact>
+<div class={['tern-usage', tone, klass, { compact }]}>
 	<div class="head">
 		<span class="label" id="tern-usage-{uid}">{label}</span>
 		<span class="numbers">{text}</span>
@@ -68,7 +68,7 @@
 	{#if status}
 		<span class="status">
 			{@render icon()}
-			<span class:tern-sr-only={compact}>{status}</span>
+			<span class={{ 'tern-sr-only': compact }}>{status}</span>
 		</span>
 	{/if}
 	{#if segments?.length && !compact}

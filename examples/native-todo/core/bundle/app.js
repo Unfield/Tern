@@ -2082,8 +2082,13 @@ var is_array, index_of, includes, array_from, define_property, get_descriptor, g
 	noop = () => {};
 })), 
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/internal/client/constants.js
-DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EAGER_EFFECT, EFFECT_PRESERVED, EFFECT_OFFSCREEN, EFFECT_POST_COMMIT, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, STYLE_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
+MANAGED_EFFECT, DIRTY, MAYBE_DIRTY, INERT, DESTROYED, REACTION_RAN, DESTROYING, EFFECT_TRANSPARENT, EAGER_EFFECT, EFFECT_PRESERVED, EFFECT_OFFSCREEN, EFFECT_POST_COMMIT, REACTION_IS_UPDATING, ASYNC, ERROR_VALUE, HAS_ABORT_CONTROLLER, ASSIGNED, STATE_SYMBOL, COMPONENT_SYMBOL, LEGACY_PROPS, ATTRIBUTES_CACHE, CLASS_CACHE, STYLE_CACHE, TEXT_CACHE, FORM_RESET_HANDLER, STALE_REACTION, IS_XHTML, CUSTOM_RENDERER_NODE_TYPE_MAP;
 var init_constants = __esmMin((() => {
+	/**
+	* An effect that does not destroy its child effects when it reruns.
+	* Runs as part of render effects, i.e. not eagerly as part of tree traversal or effect flushing.
+	*/
+	MANAGED_EFFECT = 1 << 24;
 	DIRTY = 2048;
 	MAYBE_DIRTY = 4096;
 	/** Prevents updates during an outro. Set on the paused root and its affected descendants. */
@@ -5001,6 +5006,13 @@ function template_effect(fn, sync = [], async = [], blockers = []) {
 */
 function block(fn, flags = 0) {
 	return create_effect(16 | flags, fn);
+}
+/**
+* @param {(() => void)} fn
+* @param {number} flags
+*/
+function managed(fn, flags = 0) {
+	return create_effect(MANAGED_EFFECT | flags, fn);
 }
 /**
 * @param {(() => void)} fn
@@ -7931,6 +7943,82 @@ var init_index_client = __esmMin((() => {
 	init_snippet();
 }));
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/attachments/index.js
+/**
+* Converts an [action](https://svelte.dev/docs/svelte/use) into an [attachment](https://svelte.dev/docs/svelte/@attach) keeping the same behavior.
+* It's useful if you want to start using attachments on components but you have actions provided by a library.
+*
+* Note that the second argument, if provided, must be a function that _returns_ the argument to the
+* action function, not the argument itself.
+*
+* ```svelte
+* <!-- with an action -->
+* <div use:foo={bar}>...</div>
+*
+* <!-- with an attachment -->
+* <div {@attach fromAction(foo, () => bar)}>...</div>
+* ```
+* @template {EventTarget} E
+* @template {unknown} T
+* @overload
+* @param {Action<E, T> | ((element: E, arg: T) => void | ActionReturn<T>)} action The action function
+* @param {() => T} fn A function that returns the argument for the action
+* @returns {Attachment<E>}
+*/
+/**
+* Converts an [action](https://svelte.dev/docs/svelte/use) into an [attachment](https://svelte.dev/docs/svelte/@attach) keeping the same behavior.
+* It's useful if you want to start using attachments on components but you have actions provided by a library.
+*
+* Note that the second argument, if provided, must be a function that _returns_ the argument to the
+* action function, not the argument itself.
+*
+* ```svelte
+* <!-- with an action -->
+* <div use:foo={bar}>...</div>
+*
+* <!-- with an attachment -->
+* <div {@attach fromAction(foo, () => bar)}>...</div>
+* ```
+* @template {EventTarget} E
+* @overload
+* @param {Action<E, void> | ((element: E) => void | ActionReturn<void>)} action The action function
+* @returns {Attachment<E>}
+*/
+/**
+* Converts an [action](https://svelte.dev/docs/svelte/use) into an [attachment](https://svelte.dev/docs/svelte/@attach) keeping the same behavior.
+* It's useful if you want to start using attachments on components but you have actions provided by a library.
+*
+* Note that the second argument, if provided, must be a function that _returns_ the argument to the
+* action function, not the argument itself.
+*
+* ```svelte
+* <!-- with an action -->
+* <div use:foo={bar}>...</div>
+*
+* <!-- with an attachment -->
+* <div {@attach fromAction(foo, () => bar)}>...</div>
+* ```
+*
+* @template {EventTarget} E
+* @template {unknown} T
+* @param {Action<E, T> | ((element: E, arg: T) => void | ActionReturn<T>)} action The action function
+* @param {() => T} fn A function that returns the argument for the action
+* @returns {Attachment<E>}
+* @since 5.32
+*/
+function fromAction(action, /** @type {() => T} */ fn = noop) {
+	return (element) => {
+		const { update, destroy } = untrack(() => action(element, fn()) ?? {});
+		if (update) {
+			var ran = false;
+			render_effect(() => {
+				const arg = fn();
+				if (ran) update(arg);
+			}, EFFECT_POST_COMMIT);
+			ran = true;
+		}
+		if (destroy) teardown(destroy);
+	};
+}
 var init_attachments$1 = __esmMin((() => {
 	init_each();
 	init_index_client();
@@ -8062,6 +8150,65 @@ var init_key = __esmMin((() => {
 }));
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/internal/shared/attributes.js
 /**
+* Preserve Svelte's historical handling of falsy values at the top level.
+* TODO Svelte 6 revisit this, and likely turn all falsy values into the empty string
+* @param {any} value
+*/
+function clsx(value) {
+	return typeof value === "object" ? merge_classes(value) : value ?? "";
+}
+/**
+* Like clsx, but `false` can remove classes added earlier, even across nested arrays.
+* Index occurrences so each token is added and removed at most once, rather than
+* scanning the accumulated string for every removal (including repeated misses).
+* @param {any} value
+* @returns {string}
+*/
+function merge_classes(value) {
+	/** @type {string[]} */
+	var parts = [];
+	/** @type {Map<string, number[]>} */
+	var classes = /* @__PURE__ */ new Map();
+	/** @param {string} part */
+	function append(part) {
+		var index = parts.length;
+		parts.push(part);
+		if (!whitespace.test(part)) {
+			var occurrences = classes.get(part);
+			if (occurrences) occurrences.push(index);
+			else classes.set(part, [index]);
+		}
+	}
+	function pop() {
+		parts.pop();
+		while (parts[parts.length - 1] === "") parts.pop();
+	}
+	/** @param {any} value */
+	function visit(value) {
+		if (!value) return;
+		if (typeof value === "string" || typeof value === "number") {
+			if (parts.length) append(" ");
+			for (var part of ("" + value).match(/[^ \t\n\r\f\v\u00a0\ufeff]+|[ \t\n\r\f\v\u00a0\ufeff]/g) || []) append(part);
+		} else if (is_array(value)) for (var i = 0; i < value.length; i++) visit(value[i]);
+		else if (typeof value === "object") for (var key in value) {
+			var enabled = value[key];
+			if (enabled && key) visit(key);
+			else if (enabled === false) for (var name of key.split(whitespace)) {
+				var occurrences = classes.get(name);
+				if (!occurrences) continue;
+				classes.delete(name);
+				for (var index of occurrences) if (index < parts.length - 2) parts[index] = parts[index + 1] = "";
+				else {
+					pop();
+					pop();
+				}
+			}
+		}
+	}
+	visit(value);
+	return parts.join("");
+}
+/**
 * @param {string} classname
 * @param {string} key
 */
@@ -8177,6 +8324,7 @@ function to_style(value, styles) {
 }
 var whitespace;
 var init_attributes$1 = __esmMin((() => {
+	init_utils$2();
 	whitespace = /[ \t\n\r\f\v\u00a0\ufeff]+/;
 }));
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/internal/client/dom/blocks/css-props.js
@@ -8817,39 +8965,33 @@ var init_css = __esmMin((() => {
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/internal/client/dom/elements/actions.js
-/**
-* @template P
-* @param {Element} dom
-* @param {(dom: Element, value?: P) => ActionPayload<P>} action
-* @param {() => P} [get_value]
-* @returns {void}
-*/
-function action(dom, action, get_value) {
-	effect(() => {
-		var payload = untrack(() => action(dom, get_value?.()) || {});
-		if (get_value && payload?.update) {
-			var inited = false;
-			/** @type {P} */
-			var prev = /** @type {any} */ ({});
-			render_effect(() => {
-				var value = get_value();
-				deep_read_state(value);
-				if (inited && safe_not_equal(prev, value)) {
-					prev = value;
-					/** @type {Function} */ payload.update(value);
-				}
-			}, EFFECT_POST_COMMIT);
-			inited = true;
-		}
-		if (payload?.destroy) return () => /** @type {Function} */ payload.destroy();
-	});
-}
 var init_actions = __esmMin((() => {
 	init_constants();
 	init_effects();
 	init_runtime();
 }));
 // ../../node_modules/.pnpm/svelte@5.63.0/node_modules/svelte/src/internal/client/dom/elements/attachments.js
+/**
+* @param {Element} node
+* @param {() => (node: Element) => void} get_fn
+*/
+function attach(node, get_fn) {
+	/** @type {false | undefined | ((node: Element) => void)} */
+	var fn = void 0;
+	/** @type {Effect | null} */
+	var e;
+	managed(() => {
+		if (fn !== (fn = get_fn())) {
+			if (e) {
+				destroy_effect(e);
+				e = null;
+			}
+			if (fn) e = branch(() => {
+				effect(() => /** @type {(node: Element) => void} */ fn(node));
+			});
+		}
+	});
+}
 var init_attachments = __esmMin((() => {
 	init_effects();
 }));
@@ -9951,7 +10093,7 @@ var init_Screen = __esmMin((() => {
 	root$8 = /* @__PURE__ */ from_tree([[
 		"p",
 		{
-			class: "tern-offline svelte-qnbp9g",
+			class: "tern-offline svelte-hlhfmx",
 			role: "status"
 		},
 		" "
@@ -12490,7 +12632,7 @@ function answerError(a) {
 	return e;
 }
 /** Asks the host for answers until stopped (a watch); returns its id. Experimental. */
-function watch(api, args, answer) {
+function watch$1(api, args, answer) {
 	const id = nextRequest$1++;
 	requests.set(id, {
 		answer,
@@ -13207,7 +13349,7 @@ var init_webapis = __esmMin((() => {
 				clearTimeout(timer);
 				if (timeout !== 1e400) timer = setTimeout(() => error?.(new GeolocationPositionError(3, "Timeout expired")), timeout);
 			};
-			const id = watch("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
+			const id = watch$1("geo.watch", { high: !!options.enableHighAccuracy }, (a) => {
 				if (a.error) {
 					const e = positionError(a);
 					if (e.code === 1) geolocation.clearWatch(id);
@@ -13547,6 +13689,7 @@ async function postForm(form, submitter) {
 }
 var router, enhanced;
 var init_forms = __esmMin((() => {
+	init_attachments$1();
 	router = () => Promise.resolve().then(() => (init_router_svelte(), router_svelte_exports));
 	/** The submit functions of enhanced forms. */
 	enhanced = /* @__PURE__ */ new WeakMap();
@@ -17204,17 +17347,11 @@ function createNativeApp(App, options = {}) {
 	}, options);
 }
 // ../../packages/tern/dist/device/pan.js
-/**
-* A Svelte action that reports drags of an element, with their
-* translation and velocity, from Pointer Events: in a browser and, as
-* the same events from the platform's pan recognizer, in Tern Native.
-* The element takes the drag: in a browser it gets `touch-action: none`.
-*
-* ```svelte
-* <div use:pan={(e) => (offset = e.phase === 'end' ? 0 : e.dx)}>…</div>
-* ```
-*/
-function pan(node, handler) {
+init_attachments$1();
+function pan(first, handler) {
+	return typeof first === "function" ? fromAction(watch, () => first) : watch(first, handler);
+}
+function watch(node, handler) {
 	let fn = handler;
 	let id;
 	let x0 = 0;
@@ -17654,13 +17791,13 @@ var root$6 = /* @__PURE__ */ from_tree([[
 	"span",
 	{
 		"aria-current": "page",
-		class: "svelte-4noele"
+		class: "svelte-4g4q7b"
 	},
 	" "
 ]]);
 var root_1$3 = /* @__PURE__ */ from_tree([[
 	"a",
-	{ class: "svelte-4noele" },
+	{ class: "svelte-4g4q7b" },
 	" "
 ]]);
 var root_2$3 = /* @__PURE__ */ from_tree([[
@@ -17670,7 +17807,7 @@ var root_2$3 = /* @__PURE__ */ from_tree([[
 ]]);
 var root_3$2 = /* @__PURE__ */ from_tree([[
 	"li",
-	{ class: "svelte-4noele" },
+	{ class: "svelte-4g4q7b" },
 	,
 ]]);
 // ../../packages/tern/dist/ui/ButtonGroup.svelte
@@ -17749,6 +17886,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/hotkey.js
 var aliases = {
@@ -17978,12 +18116,14 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/DateRangePicker.svelte
 init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/DonutChart.svelte
 init_renderer();
@@ -18159,7 +18299,7 @@ var root_3$1 = /* @__PURE__ */ from_tree([["path", { d: "M8 14.5s4.5-4.2 4.5-8a4
 var root_4$1 = /* @__PURE__ */ from_tree([[
 	"svg",
 	{
-		class: "icon svelte-9yy7n8",
+		class: "icon svelte-g8ybqx",
 		"aria-hidden": "true",
 		viewBox: "0 0 16 16",
 		width: "16",
@@ -18195,6 +18335,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/Separator.svelte
 init_renderer();
@@ -18326,6 +18467,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 // ../../packages/tern/dist/ui/billing.js
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/PricingTable.svelte
@@ -18346,6 +18488,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 // ../../packages/tern/dist/ui/Sparkline.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -18369,6 +18512,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 // ../../packages/tern/dist/ui/Table.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -18498,6 +18642,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/Toggle.svelte
@@ -18505,6 +18650,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 // ../../packages/tern/dist/ui/Tooltip.svelte
 init_renderer();
 init_custom_renderer$1();
@@ -18591,6 +18737,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/Heatmap.svelte
@@ -18605,6 +18752,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/VirtualList.svelte
@@ -18612,6 +18760,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 // ../../packages/tern/dist/ui/LogViewer.svelte
 init_renderer();
@@ -18630,6 +18779,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/UsageMeter.svelte
 init_renderer();
@@ -18679,7 +18829,7 @@ var root_7$1 = /* @__PURE__ */ from_tree([[
 	{
 		viewBox: "0 0 16 16",
 		"aria-hidden": "true",
-		class: "svelte-1aenfuq"
+		class: "svelte-1vwyypz"
 	},
 	["circle", {
 		cx: "8",
@@ -18699,6 +18849,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/ColorPicker.svelte
@@ -18706,12 +18857,14 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/Rating.svelte
 init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/Kanban.svelte
 init_renderer();
@@ -18733,7 +18886,7 @@ renderer_snippet(renderer, ($$anchor) => {
 var root$3 = /* @__PURE__ */ from_tree([[
 	"svg",
 	{
-		class: "plus-icon svelte-13y3jpb",
+		class: "plus-icon svelte-6428yo",
 		"aria-hidden": "true",
 		viewBox: "0 0 16 16",
 		width: "18",
@@ -18750,6 +18903,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_index_client();
 init_i18n_svelte();
 renderer_snippet(renderer, ($$anchor) => {
@@ -18766,17 +18920,17 @@ var root$2 = /* @__PURE__ */ from_tree([[
 		stroke: "currentColor",
 		"stroke-width": "1.4",
 		"stroke-linecap": "round",
-		class: "svelte-103vc6v"
+		class: "svelte-1bkytjs"
 	},
 	["circle", {
 		cx: "7",
 		cy: "8.5",
 		r: "5",
-		class: "svelte-103vc6v"
+		class: "svelte-1bkytjs"
 	}],
 	["path", {
 		d: "M5.2 9.8c.9 1 2.7 1 3.6 0M5.5 7h0M8.5 7h0M13 1.5v4M11 3.5h4",
-		class: "svelte-103vc6v"
+		class: "svelte-1bkytjs"
 	}]
 ]], 4);
 // ../../packages/tern/dist/ui/NotificationInbox.svelte
@@ -18818,12 +18972,14 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/PullToRefresh.svelte
 init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // ../../packages/tern/dist/ui/QRCode.svelte
 init_renderer();
@@ -18850,6 +19006,7 @@ init_renderer();
 init_custom_renderer$1();
 init_disclose_version();
 init_each();
+init_attachments$1();
 init_i18n_svelte();
 // src/photo.js
 var photo = "data:image/jpeg;base64,/9j/2wCEAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9PjsBCgsLDg0OHBAQHDsoIig7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7O//AABEIAWgC0AMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/AOfoopa+8uecJS0UtFxiUUtFFxhRiilpXGJS0UUXGFFLRRcoKKKWlcYlFLRRcYUUtFK4woopaLjEopaKLjDFFFLSuMSlooouMKKWjFFxhRRS0rjEpaKKLjCiloouMKKKXFK4xKKWii4wopaKVxhRRS0XKEopcUUXGFFLRSuMSlooouMKKWii4wooxS0rjEpaKKLjCiloouMKKKXFK4xKKWii4wopaKLjEpaKWlcYlFLRii4wopaKVxiUtFFFxhRS0UXKDFFFLSuMSlooouMKKWii4woopaVxiYpaKKLjCiloouMSlopaVxiUuKKKLjCilopXGYdLRRXdc+PCiloouMKMUUuKVxiUtFFFxhRS0UrjCiilouMTFFLiii4woopaVxiUtFFFygopaKLjDFFGKWlcYlLRRRcYUUtGKVxhRiilxRcYlLRRRcYUUtFK4xKWiii4wopaMUXGFFLRSuMSlooouMKKXFFFxhRS4opXGJS0UUXKCiloouMKKKWlcYlLRiii4wopaKVxiUtFLii4xKWijFFxhRS0UXGJS0UtK4xKKWii4wopaMUrjEpaKKLjCiloouMMUUYpaVxiUtGKKLjCiloouUFFFLSuMSlooouMKKKWlcYlLRS0XGJRiloxRcYUUUtK4xKWiii4zEopaK7bnx4lLRS0XGJRiloouMKKWilcYlLRRRcYYopaKLjDFFFLSuMSlooouMKKWii4xKWilpXKExS0UUXGFFLRSuMSlxRS4ouMSlxRRRcYUUtFK4xKWiii4wopaKLjCjFFLSuMSlooouMKKWii4wxRRilpXGJS0UUXGFFLRSuMKKKWi4xKKWii5QUUtFK4xKWiii4woxS0YouMKKKWlcYlLRRRcYYopaKLjCiilpXGJS0UUXGFFLRSuMTFLRS0XGJiiloouMKKWilcYlLiilouMSiloouMKKKWlcoSlopaLjEoxS0UXGFGKKWlcYlLRRRcYUUtFK4zDpaKWu658eJRS0UrjCiilouMSlooouMKKWilcYYooxS0XGJS0UUXGFFLRSuMSlopaLjEpaKKLjCiilpXGJS0UYouUFGKWjFFxhRRS0rjEpaKKLjCilxRSuMKKKWi4xKWiii4wopaKVxhRRilouMSilxRRcYUUUtK4xKWilxRcYlFLRRcYUUUtK4xKWilouUJRS0YouMKKKXFK4xKKWii4wopaKLjDFFGKWlcYlFPjikmcRxIzueiqMk/hWlB4c1OYrmARKwzukYDHHcdf0rCriaNH+JJL1ZSTexl0Vu/8Inf/wDPa3/76b/Cj/hEr/8A57W//fTf4Vyf2rgv+fiK5WYVLWtL4Z1ONwEjSUYzuRwB9OcVmywTQOEmieJiMgOpBx+NdNLFUK38Oafows0R4opcUV0XAKKXFFK4xKWilouMSjFLRii4woopaVxiUtFFFxhRS0UXKCjFFLilcYlLRRRcYUUtFK4woopaLjMPFFLRXbc+PCiilouMSiloouMKKWilcYmKWilouMTFFLRRcYUUUtK4xKXFFLRcYlFLRRcYUUUtK4xKWiii4woxS0UrjCjFFLRcYlFLRRcYUUtFK5QYooxS0XGJRS0UXGFFLRSuMKKKWi4xMUUuKKLjCiilpXGJS0UUXGFGKWjFK4woopaLjEpaKKLjCilopXGFGKKXFFxiUUtFFxhRS0UrlCYpaKsWdnPfXKwQLuY9Seij1PtUznGEXKTskNEcEEtzMsMKF5HOFUd66TTfCyKPM1A7mPSJG4HHc+v09O9a2m6Xb6bCFjUNJj5pSPmb/Ae1Xa+LzDPalVuGH92Pfq/8vzOmNNLcit7aG1iEUESxoOyjr7n1PvUtFFfOSk5O8ndmoUUUUgCmyRRzRmOVFdD1VhkH8KdRQm07oDBv/C9vKm6xPkyDHysxKn+ZB/wrm7q1ns5vJuIzG+M4PcfWvQqr3ljb38JjnjDcYDY+Zfoe1fQYHPK1F8tb3o/iv8yHBPY8/pat6jps2m3HlS8qeUcDhh/j7VUr7SnVhVgpwd0zIKMUtFXcYlLiilouMSiloouMKKWilcYlLRS0XGJRiloouMKKWilcYUUUtFyhMUUtFIZiYoopa7rnx4lFLRSuMKKWii4xKWilouMTFFLRRcYUUUtK4xKWilouMSjFLRSuMKKKWi4xKWiii4wopaKVxhRiilouMSiloouMKKWilcYlLRiii5QUUtFFxhRRS0rjEpaKKLjCilopXGFFFLRcYlLRRRcYUUtGKVxhRRS0XGJRS0UXGFFLRSuMSlooouMKKWii4wopaKVxiUtFFFyh8MEtzMsMKF5HOAorutL02LTbRY1UeYwBlfrub/D0rK8L6aFQ6hJyzZWMYHA7n69R+frXRV8VnmPdWp9Xg/dW/m/+B+Z1UoWV2FFFFfOGwUUUUAFFFFABRRRQAUUUUAQXdpDfW7QTrlT0I6qfUe9cPd2c1jcNBOuGHQjow9R7V39Y/iLThdWhuU/1sCk9B8y9/wAuv5+te7k2PdCr7Kb92X4P+tyJK6ucjS4opa+4uZCUUtFFxhRS0UrjEpaKWi4xKKWii4woopaVxiUtFFFxhRS0UrlBiiilouMw8UUtFdtz48KKKWi4xKWiii4wopaKVxhiiilouMSlooouMKMUtGKVxiUuKKWi4xKKWii4wopcUUrjEpaKKLjCjFLRSuMKKWii4xKWjFFFxhiilxRRcYYoopaVyhKWijFFxhRS0UrjEpaKWi4xKWiii4wopaMUrjEpcUUuKLjEopaKVxhRS0UXGJS0YoouMKKWilcYUUUtFxiUtFFFxhinxRvNKkUYy7sFUepNNxWn4dhM2sxHYGWMF2zjjjg/mRWGIq+xpSqdk2XFXdjsLa3jtbeOCIYSNcD39/rUtFFfmMpOTbe7PQCiiikAUUUUAFFFFABRRRQAUUUUAFIyq6lWUMrDBBGQRS0UAcHfWxtL6a3wcIxC5OSR2/TFV8Vt+KISl/HKEAWSPGR3IPP6EVi1+kYOu62HhUe7X49TnejCilorquAlLRRRcYYopcUUrjCiilouMSlooouMKKWilcYmKWjFLRcYmKWiii4zEoopa7bnx4lLRRRcYUUtFK5QlLRS0XGJS0UUXGFFLRSuMSlxRS0XGJRS0UrjCiilouMSloxRRcYUUtFK4woopaLjEpaKKLjCilxRSuMSlopaLjEpaKKLjCiloxSuMSlopaLlCUUtFFxhRRS0rjEpaKMUXGFFLRSuMKKKWi4xKWiii4wopcUUrjCiilouMSiloouMKKWilcYlbnhT/kJyf9cT/wChLWJitvwr/wAhOT/rif8A0Ja8/M3/ALHU9DWn8aOsooor88O8KKKKACiiigAooooAKKKKACiiigAooooA57xX/wAun/A//Za56uh8Vf8ALr/wP/2Wufr7zKH/ALFD5/mznn8QlLRRXqXEFFLRSuMMUUUtFxiUtFFFxhRS0UrjEpaKWi4xMUUtFK4woopaLjMOloortufHhRiloxRcYlLRRRcYUUtFK5QUUUtFxiUuKKMUXGFGKWilcYUUUtFxiUtGKKLjDFFLiilcYUUUtFxiUUtFK4woopaLjExS0YpaLjExRS0UXGFFFLilcYlLiilxRcYlFLRSuMKKKWi5QlLRRRcYUYpaMUrjCiilouMSilopXGFFLiii4wxRRilouMSilopXGFFLRRcYlLRS0XGJitXw3K0esIoAxKrKc+mM/wBKy8U+GVoJ45lALRsGAPTIOa58TT9tRlT7plxdmmehUU2ORZYklQ5R1DKfUGnV+bNNOzPSCiiigAooooAKKKKACiiigAooooAKKKKAOa8USsbuGHA2rHuB75Jx/QVh1a1G4F3qE0wIKs3ykDGQOB+gqtX6HgqTo4eEH0X/AATlk7sKKWiuq4CYpaMUtFxiYopaKVxhRRS0XGJS0UtFxiUUtFK4wxRRS0XGJS0UYouMxKKKWu258eJS4ooouMKKWilcYUUUtFxiUtFFFxhRilopXGFFFLRcoSilopXGFFLiii4wxRRS0XGJRS0UrjCiilouMSlooouMKKWilcYUUUtFxiUtFGKLjCilopXGFFFLRcYlLRRRcYUUtFK4xKWilouMSilopXKCiloouMSloxRRcYUUtFK4woopaLjEpaKKLjCilopXGFFFLRcZ0/hm+WS1Nk3EkWWXjqpP88n+VblcDa3MlpcpcREb0ORkZBrt7K7jvrVJ4yPmHzAHO09xXxucYN0qvto/DL8/+Cd1Gd1Zk9FFFeGbhRRRQAUUUUAFFFFABRRRQAVm65era2DR9ZJwUUY7dz+Rq/NNHBE0srhEUZJNcZf3smoXJmkAXjCqP4R6e9etlWDdetzy+GP59v8AMzqSsrFailor7W5ziUtFFFxhiilopXGFFFLRcYlLRRRcYUUtFK4woopaLjEpaKKLjCilopXGYdLiijFd1z48KKWilcYUUUtFxiUtFFK4wopaKLjCiiii4wopaKVxhRRilouMTFLRiii5QUUtFK4woopcUXGJS0UUXGFFLRSuMKKKWi4xKWijFFxhRS0YpXGJS0UUXGFFLRSuMKKXFFFxiUtFFFxhRS0UrjCiloouMSloxRRcYUUuKKVyhKWilouMSlxRRii4wopaKVxhRRS0XGJS0UUrjCrWn6hNp1x5kZyp4dD0Yf4+9VqMVFSEakXCaumUm07o7u0u4b23WaFsqeo7g+h96mrhLS6ms7hZoWww6jsR6Gul0/X7e5Gy4KwSe5+VuOue34/rXyGNympRblT96P4r+u5206ylo9zWopFZXUMpDKRkEHIIpa8Y3CiiigAooooAKZNNHBE0srhEUZJNUL3XLS1T926zyHGFRuPxPSucvb6e/lEkxHAwqrwBXq4PK6td3n7sfx+RlOoo7EuqapJqMuBlIVPyJ/U+9UaKWvsKVOFKChBWSOZtt3YlLRRWlwDFFLiilcoKKKWi4xKWiilcYUYpaMUXGJS0UUXGFFLRSuMKKWii4xKXFFGKLjMSjFLRXbc+PEpaKKLjCilopXGGKKWii4xKWiii4wopaKVxhRRS0XGJiloxRSuMMUUtFFxhRRS0XKEpcUUYpXGFFLRRcYlLRS0XGJS0UUrjCjFLRii4xKWiii4wopaKVxhRRS0XGJiloxRRcYUUtFK4woopaLjEpaKKLjDFFLiilcYlLRS0XGJRilopXKCjFLRii4xKWilouMSilopXGFFLRRcYlLiiilcYUUtFFxk9te3Nof3E7oM52g8Z+nStKHxLdKVEsUcigc4ypP49P0rHormq4WhW1nFMuM5R2Zv/APCUf9Of/kX/AOtR/wAJR/05/wDkX/61YFFcv9lYP+T8X/mae2n3NqXxNcFv3UEaLjo5LHP6VnXGoXd0MTXDspGCo4B/AcVXoropYPD0neEEhOcnuxKWilrquSJS0UUrjCiloouMTFLRS0XGJS0UUrjCjFLRRcoSlxRRRcYUUtFK4woopaLjEpaKKLjCjFLRSuMw6Wiiu658eFFLRSuMKKWii4xMUtGKKVxhRS0UXGFFFLRcYlLRRSuMMUUuKKLjCiilouMSiloxSuMKKKXFFxiUtFFFygopaKVxhRRS0XGJS0UYouMKKWilcYUUUtFxiUtGKKVxhRS4oouMSlopaLjEopaKVxhRS0UXGJS0YpaLjEopaKVxhRiloxRcYlLRS4ouMSilopXKCiilouMSloopXGFFLRii4woopaLjEpaKKVxhiilxRRcYUUUtFxiUUtFK4wopaKLjEpaKKLjCilopXGFFFLRcYlLiijFK4wopaKLlBRRS0XGJS0YopXGFFLRRcYUUUtFxmHRS0V23PjwoopaLjExRS0UrjDFFLRRcYlLRS0XGJRS0UrjCiloouMTFLRS0rjEopaKLjCjFFLii4xKXFFFFxhRS0UrlBRRS0XGJRS0UrjCiloouMKKKWi4xKKWilcYYopcUUXGJS0UtFxiUtFFK4woopaLjEpaKKLjCilopXGFGKKWi4xKXFFGKVxhRS0UXGFFFLRcoTFFLRSuMKKKWi4xKWilpXGJRS0UXGGKKKWi4xMUtRfabf/nvH/32KY2oWqMVMwyPQEj9KnmS6i54rdliiqp1O0AJEpOOwU81H/bFv/cl/If41LqR7k+2prqX6MVQ/ti3/uS/kP8AGl/ti3/uS/kP8aPaR7h7en3L1LVD+2Lf+5L+Q/xo/ti3/uS/kP8AGl7SPcft6fcv0VQ/ti2/uS/kP8aP7Ztv7kv5D/Gj2ke4/rFLuaFFUU1e1c4benuy/wCFSf2nZ/8APb/x0/4U+ePcpVqb+0i1RioUvbV1DCeMA+rYP5GpY5Y5c+XIr467WzijmRqpxezHUYpaKdygoopaLlCUUtFK4wxRS0UXGFFFLRcYlFLRSuMxKKKWu658eJRS0UrjDFFLRRcYlLRS0rjEopaMUXGFFFLRcYlLRRSuMKKWii4woopcUXGJRS0UrjCiloouMKKKWi4xKKXFFK4wopaKLjEpaKKLlBRS0UrjCijFLRcYlLRS0rjEopaKLjCiilxRcYlLRRSuMKKWii4woopaLjEoxS0YpXGFFLRRcYUUUtFxiUUEhQSSABySagkv7aPrKGOM4XnNS5Jbg5JbljFFZ76vGMeXEzeu44/xqs+q3LDA2J7qP8azdaKIdaCNmmvJHHjzJFTPTccZrBe6uJCd0znPBAOB+VRVDr9kZvE9kbjajarn97kjsAeagfWIxjy4mb13HH+NZVFZutJmbxE3sX21iYsdsaAdgcmojqd2SSJAM9go4qrRUOpJ9SHVm+pIbmdgQZpCDwQWNR0UVN7mbbe4UUUUhBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFADkkkibdG7IemVOKmj1C7jztnc5/vfN/Oq9FNNrYpSlHZl+PWbtFw2x+erL/AIYqZNdYKN9uC3chsCsqiqU5dzZYiqtpG9HrNo7Ybegx1Zf8M1Yjv7SRcrcIOcfMdv8AOuZoqlVZtHG1Fukddilrko5JIm3RuyHGMqcVZj1S8iCgTFgD0YA5/HrVqqup0Rx0ftI6SisWPXpRnzIEb02kr/jVuPWrR2w2+MY6sv8AhmqU0zojiqUupoUVHFcwT48qVHOM4B5x9KlqrnSmmrow6KprfPn5kUj24qVL2JvvZXjuK6FXg+p8lySRYxRTUkR/uuDxnANPrS6YhMUtFFFxhRS0YouMKMUUuKLjEpaKKVxhRS0UXGJS0UUXGFGKWjFK4woxS0UXGJS0UUXGFFLiilcYYopcUUXGJS0UtK4xKKWii4woopaLlCYpaMUUrjCiloouMKKKXFFxiUuKKMUrjCiloouMKKKWi4xKKR3SMZd1UdMscVXk1K2j6OXIOMKKlyS3DmS3LVGKy5NXbpFEBz1Y54+lVpL+5k6ylRnOF4xWbrRRDqxRuMyopZmCgdycVXk1G2jyPM3EdlGc/j0rDJLEkkknkk0Vm6z6Ih1n0Rpyax1EUX0LH+n/ANeq0mo3MmR5mwHsoxj8etVaKzc5PqZupJ9RWdnYszFie5OaTNFFQQGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGaM0UUAGamhvLmDHlTOoXoucj8ulQ0UDTcXdBRSUUALT0uJU+7IemMHmo6KabWwWLaX7j7yhuO3FTLfxHAYMvrxwKzqK1Vaa6k8iNdJopMbXUk9s8/lUlYlPSWSP7jlec4B4rRYjuieQ2KXFZi3865yVb6j/Cpk1Ecb4/qQf6Vqq8GLlZdoqut9ARksV9iP8KmWWNjhZFJPYMKtTi9mKzHUtFFO4wopaKLjCiloouMSloopXGFFLRRcYUUYpaLjEpaKKVxhRS0UXGFFFLRcYlLRRSuMKKWii4xKWoftlr/AM/MP/fYo+2Wv/PzD/32KnmXcd0TUVWfU7NCQZ1JHZec/wBKrvrUIxsQt67mA/xqXUiuocyNKisZ9YlYEKY0z0I5IqvJfSy/fuDgjBAbAP4CodaIvaI33kjjxvkVc9Nxxmqz6pbLjBZ8/wB1en51iAg9CD9KWodZ9Be0fQ0pNXb/AJZRAc9WOePpVaS/uZOspUZzheMVWoqHOT6kuUmKWLEkkknkk0UlFQSLRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUALRSUUAFFJRTGLRSUUALRSUUALRSUUALRSUUALRSUUAPWWRBhHZR6A4qUXtwAB5nT1AqvRTTa2YrF0alLkZRCO+M1Iupru+aIgeobNZ1FWqk11DlRqjUoCQCHHuQKk+3W3/PX/x01jUU/bSFyo3BcwEA+cnPqwpyzRO21ZUJPYMKwaKr2z7D5ToqK52in7byCx0WKWucppkQfxD8KXt/IDpaK5czjspP1phnc+gqXiV2FzI6uo5Lq3hLCSdFKjJBbn8q5Yux6sabUPE9kLnOhk1mzTG1nkz/AHV6fnioH15Qx2W5ZexLYP8AKsWis3iJsXOzRfW7tlIAjQ+oXkfmagk1O9kXDXDAZz8uF/lVWis3Um+pPMySS4mlXbJM7jOcMxNR0UVN7iCiiikAUUUUAFFFFABSgkHIOKSigBwkcHO4/nThO47g/UVHRTux3ZMLg91B+lOFwvcEVXop8zHzMtiVD/EPxp3WqVKCR0JFVzj5y5RVUSuO+frTxOe6/lVKaK5kT0VGJkPfH1p4IPQg1SaY9BaKSimMWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWikooAWiko6UALRTDKg/iz9KYZx2X86ltIV0TUVWMznuB+FMJJ6kn61LmieZFuiiitDQKKKKACiiigAooooAKKKKACiiigAooooAKKQso6kD8aaZkHcn8KV0hXQ+ioTP/dX86aZnPfH0qXNC50WKaZEH8Q/CqxJPUk0lS6hPOTm4HZSfrTDO57gfSo6KlyZLkxSxPUk/WkooqSQooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKOlFFADxK4/iz9aeLg91/KoaKpSaKUmiyJkPfH1p4IPQ5qnRVKbK52XKKqiRx/Efxp4nPdQfpVKaGponoqMTqeuRThIh/iFVdFXQ6iiimMKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiikLqOrAUALRUZmQep+gppnPZfzqXJC5kTUE4GScVWMrnvj6U0kk5JzUuaJcywZUHfP0phuP7q/nUNFS5slzY8yue+PpTSSTknNJRUttk3uFFFFIQUUUUATC4OOV/WlE645BqCir52VzssCdT6il85P736VWoo52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736U3z19DUFFHOw52TG454X9aQzt2AqKilzMXMyQzOT1x+FMLMRgsT+NJRSuxXYUUUUhBRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAoJHQkU4SuP4jTKKd2O5L57+gpftH+z+tQ0U+Zj5mT+evoaUTIe+PwqvRT52PnZZ85P736Uecn979KrUUc7DnZZ85P736Uecn979KrUUc7DnZZ85P736UGZAOufwqtRRzsOdk/nr6Gk+0f7P61DRRzsOdkvnt6Cm+a/wDeplFLmZPMxSSepJ+tJRRUiCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/Z";
@@ -20071,14 +20228,10 @@ function App($$anchor, $$props) {
 		var text_2 = only_child(h1, true);
 		var nav = sibling(h1, 2);
 		var button_2 = child(nav);
-		let classes;
 		var button_3 = sibling(button_2, 2);
-		let classes_1;
 		var text_3 = only_child(button_3);
 		var button_4 = sibling(button_3, 2);
-		let classes_2;
 		var button_5 = sibling(button_4, 2);
-		let classes_3;
 		reset(nav);
 		reset(header);
 		var node_1 = sibling(header, 2);
@@ -20096,10 +20249,9 @@ function App($$anchor, $$props) {
 			var node_2 = child(div_3);
 			each(node_2, 17, () => filters, (f) => f.id, ($$anchor, f) => {
 				var button_7 = root_1();
-				let classes_4;
 				var text_5 = only_child(button_7, true);
 				template_effect(() => {
-					classes_4 = set_class(button_7, 0, "filter svelte-1n46o8q", null, classes_4, { active: get(filter) === get(f).id });
+					set_class(button_7, 0, clsx(["filter", { active: get(filter) === get(f).id }]), "svelte-1n46o8q");
 					set_text(text_5, get(f).label);
 				});
 				event("click", button_7, () => set(filter, get(f).id, true));
@@ -20118,7 +20270,6 @@ function App($$anchor, $$props) {
 			var ul = sibling(div_3, 2);
 			each(ul, 21, () => get(shown), (todo) => todo.id, ($$anchor, todo) => {
 				var li = root_3();
-				let classes_5;
 				var button_9 = child(li);
 				var text_6 = only_child(button_9, true);
 				var span = sibling(button_9, 2);
@@ -20137,7 +20288,7 @@ function App($$anchor, $$props) {
 				reset(menu);
 				reset(li);
 				template_effect(() => {
-					classes_5 = set_class(li, 0, "svelte-1n46o8q", null, classes_5, { done: get(todo).done });
+					set_class(li, 0, clsx({ done: get(todo).done }), "svelte-1n46o8q");
 					set_text(text_6, get(todo).done ? "✓" : "");
 					set_text(text_7, get(todo).title);
 					set_attribute(button_11, "data-native-icon", get(todo).done ? "arrow.uturn.backward" : "checkmark");
@@ -20200,9 +20351,8 @@ function App($$anchor, $$props) {
 			remove_input_defaults(input_4);
 			reset(label_5);
 			var div_4 = sibling(label_5, 2);
-			let classes_6;
 			var text_11 = only_child(div_4, true);
-			action(div_4, ($$node, $$action_arg) => pan?.($$node, $$action_arg), () => dragged);
+			attach(div_4, () => pan(dragged));
 			var text_12 = only_child(sibling(div_4, 2));
 			reset(main_1);
 			template_effect(($0, $1) => {
@@ -20213,7 +20363,7 @@ function App($$anchor, $$props) {
 				set_checked(input_2, get(alerts));
 				set_checked(input_3, get(done));
 				set_value(input_4, get(due));
-				classes_6 = set_class(div_4, 0, "drag svelte-1n46o8q", null, classes_6, { moving: get(drag).moving });
+				set_class(div_4, 0, clsx(["drag", { moving: get(drag).moving }]), "svelte-1n46o8q");
 				set_style(div_4, `left: ${get(drag).x ?? ""}px; top: ${get(drag).y ?? ""}px`);
 				set_text(text_11, $0);
 				set_text(text_12, `${get(prio) ?? ""} · ${$1 ?? ""} Zeilen · ${get(level) ?? ""} · ${get(alerts) ? "an" : "aus"} · ${get(done) ? "erledigt" : "offen"} · ${get(due) ?? ""}`);
@@ -20468,7 +20618,6 @@ function App($$anchor, $$props) {
 			var main_3 = sibling(div_20, 2);
 			each(main_3, 21, () => rows, (row) => row.id, ($$anchor, row, $$index_4) => {
 				var div_21 = root_14();
-				let classes_7;
 				var input_10 = child(div_21);
 				remove_input_defaults(input_10);
 				var span_8 = sibling(input_10, 2);
@@ -20476,7 +20625,7 @@ function App($$anchor, $$props) {
 				var text_31 = only_child(sibling(span_8, 2));
 				reset(div_21);
 				template_effect(() => {
-					classes_7 = set_class(div_21, 0, "row svelte-1n46o8q", null, classes_7, { ticked: get(row).done });
+					set_class(div_21, 0, clsx(["row", { ticked: get(row).done }]), "svelte-1n46o8q");
 					set_checked(input_10, get(row).done);
 					set_text(text_30, get(row).title);
 					set_text(text_31, `#${get(row).id ?? ""}`);
@@ -20505,11 +20654,11 @@ function App($$anchor, $$props) {
 		reset(div);
 		template_effect(() => {
 			set_text(text_2, get(tab) === "todos" ? "Todos" : get(tab) === "rows" ? "Liste" : get(tab) === "device" ? "Gerät" : "Formular");
-			classes = set_class(button_2, 0, "tab svelte-1n46o8q", null, classes, { active: get(tab) === "todos" });
-			classes_1 = set_class(button_3, 0, "tab svelte-1n46o8q", null, classes_1, { active: get(tab) === "rows" });
+			set_class(button_2, 0, clsx(["tab", { active: get(tab) === "todos" }]), "svelte-1n46o8q");
+			set_class(button_3, 0, clsx(["tab", { active: get(tab) === "rows" }]), "svelte-1n46o8q");
 			set_text(text_3, `${rows.length ?? ""} Zeilen`);
-			classes_2 = set_class(button_4, 0, "tab svelte-1n46o8q", null, classes_2, { active: get(tab) === "form" });
-			classes_3 = set_class(button_5, 0, "tab svelte-1n46o8q", null, classes_3, { active: get(tab) === "device" });
+			set_class(button_4, 0, clsx(["tab", { active: get(tab) === "form" }]), "svelte-1n46o8q");
+			set_class(button_5, 0, clsx(["tab", { active: get(tab) === "device" }]), "svelte-1n46o8q");
 		});
 		event("click", button, newTodo);
 		event("click", button_2, () => set(tab, "todos"));

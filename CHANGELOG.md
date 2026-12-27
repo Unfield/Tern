@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.63.2] - 2026-12-27
+
 ### Fixed
 
 - Tern Native: long lists take far less memory and time in apps whose CSS has a `:hover`, `:disabled`, `:last-child` or sibling rule anywhere, which `@ternkit/tern/ui` brings along. One such rule gave every element its own computed style; now elements share them again. 1,000 rows of the todo example keep 25 MB instead of 65 MB and are laid out about ten times as fast. A change to a list also no longer lays out all its siblings because of such a rule.
@@ -1662,7 +1664,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.63.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.63.2...HEAD
+[1.63.2]: https://github.com/Unfield/Tern/compare/v1.63.1...v1.63.2
 [1.63.1]: https://github.com/Unfield/Tern/compare/v1.63.0...v1.63.1
 [1.63.0]: https://github.com/Unfield/Tern/compare/v1.62.1...v1.63.0
 [1.62.1]: https://github.com/Unfield/Tern/compare/v1.62.0...v1.62.1

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { tb } from '../runtime/i18n.svelte.js';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { page } from '../runtime/state.svelte.js';
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
-	import { sameHref, sidebarCurrent, sidebarMatch } from './sidebar.js';
+	import { sameHref, sidebarCurrent, sidebarFolds, sidebarGroupId, sidebarHere, sidebarMatch } from './sidebar.js';
 
 	export type SidebarLink = {
 		label: string;
@@ -16,7 +16,14 @@
 		/** Links under this one, shown while it or one of them is current. */
 		items?: { label: string; href: string }[];
 	};
-	export type SidebarGroup = { label?: string; items: SidebarLink[] };
+	export type SidebarGroup = {
+		label?: string;
+		items: SidebarLink[];
+		/** Make the label a button that folds the group. A group without a label can't be folded. */
+		collapsible?: boolean;
+		/** Names the group in closedGroups; the label by default. Set it when the label is translated. */
+		id?: string;
+	};
 
 	type Props = {
 		groups: SidebarGroup[];
@@ -32,6 +39,12 @@
 		collapsed?: boolean;
 		/** Whether the navigation is open as a drawer on a phone; bind it to open it from outside, such as from an AppBar's menu button. */
 		open?: boolean;
+		/**
+		 * The ids of the folded groups, of those that are collapsible; bind it to keep it, such as in a
+		 * cookie, which lets the server render them folded. Arriving on a page opens the group with its
+		 * link and takes it out of the list.
+		 */
+		closedGroups?: string[];
 		/**
 		 * Under an AppBar: the sidebar starts below the bar (var(--tern-appbar-height)) and shows no header,
 		 * and on phones it has no bar of its own: the AppBar's menu button opens it (bind open to both).
@@ -50,7 +63,8 @@
 		children: Snippet;
 		class?: string;
 	};
-	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), open = $bindable(false), belowAppBar = false, label: labelProp, current, children, class: klass = '' }: Props = $props();
+	let { groups, header, footer, user = null, signOut = '/logout', collapsed = $bindable(false), open = $bindable(false), closedGroups = $bindable([]), belowAppBar = false, label: labelProp, current, children, class: klass = '' }: Props = $props();
+	const uid = $props.id();
 	const label = $derived(labelProp ?? tb('tern.ui.sidebar.label'));
 
 	const path = $derived(page.url?.pathname ?? '');
@@ -59,6 +73,33 @@
 	const currentOf = (href: string) => sidebarCurrent(href, match, path);
 	const inSection = (l: SidebarLink) => !!match && (sameHref(l.href, match) || !!l.items?.some((s) => sameHref(s.href, match)));
 
+	// The groups where the user is are open whatever closedGroups says, on the
+	// server too, until the user folds one of them.
+	const here = $derived(sidebarHere(groups, match));
+	let folded = $state<string[]>([]);
+	const isOpen = (g: SidebarGroup) => {
+		const id = sidebarGroupId(g);
+		return !sidebarFolds(g) || !closedGroups.includes(id) || (here.includes(id) && !folded.includes(id));
+	};
+	function toggle(g: SidebarGroup) {
+		const id = sidebarGroupId(g);
+		const close = isOpen(g);
+		closedGroups = closedGroups.filter((x) => x !== id);
+		folded = folded.filter((x) => x !== id);
+		if (close) {
+			closedGroups = [...closedGroups, id];
+			folded = [...folded, id];
+		}
+	}
+	// Arriving somewhere else opens its group for good.
+	$effect(() => {
+		void match;
+		untrack(() => {
+			folded = [];
+			if (closedGroups.some((id) => here.includes(id))) closedGroups = closedGroups.filter((id) => !here.includes(id));
+		});
+	});
+
 	// Close the mobile sheet after navigating.
 	$effect(() => {
 		void path;
@@ -66,31 +107,47 @@
 	});
 </script>
 
-{#snippet nav(compact: boolean)}
-	<nav aria-label={label} class="nav" class:compact>
+{#snippet links(items: SidebarLink[], compact: boolean, labelledby: string | undefined)}
+	<ul aria-labelledby={labelledby}>
+		{#each items as link (link.href)}
+			<li>
+				<a href={link.href} class="link" aria-current={currentOf(link.href)} aria-label={compact ? link.label : undefined} title={compact ? link.label : undefined}>
+					{#if link.icon}<span class="icon" aria-hidden="true">{@render link.icon()}</span>{/if}
+					{#if !compact}
+						<span class="label">{link.label}</span>
+						{#if link.badge}<span class="badge">{link.badge}</span>{/if}
+					{/if}
+				</a>
+				{#if link.items && !compact && inSection(link)}
+					<ul class="sub">
+						{#each link.items as sub (sub.href)}
+							<li><a href={sub.href} class="link" aria-current={currentOf(sub.href)}>{sub.label}</a></li>
+						{/each}
+					</ul>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<!-- The sidebar and the drawer each render it, so where keeps their ids apart. -->
+{#snippet nav(compact: boolean, where: string)}
+	<nav aria-label={label} class="nav" class:compact class:folds={!compact && groups.some(sidebarFolds)}>
 		{#each groups as group, gi (gi)}
+			{@const id = `tern-sidebar-${uid}-${where}-${gi}`}
 			<div class="group">
-				{#if group.label && !compact}<div class="group-label" id="tern-sidebar-group-{gi}">{group.label}</div>{/if}
-				<ul aria-labelledby={group.label && !compact ? `tern-sidebar-group-${gi}` : undefined}>
-					{#each group.items as link (link.href)}
-						<li>
-							<a href={link.href} class="link" aria-current={currentOf(link.href)} aria-label={compact ? link.label : undefined} title={compact ? link.label : undefined}>
-								{#if link.icon}<span class="icon" aria-hidden="true">{@render link.icon()}</span>{/if}
-								{#if !compact}
-									<span class="label">{link.label}</span>
-									{#if link.badge}<span class="badge">{link.badge}</span>{/if}
-								{/if}
-							</a>
-							{#if link.items && !compact && inSection(link)}
-								<ul class="sub">
-									{#each link.items as sub (sub.href)}
-										<li><a href={sub.href} class="link" aria-current={currentOf(sub.href)}>{sub.label}</a></li>
-									{/each}
-								</ul>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				{#if !compact && sidebarFolds(group)}
+					{@const expanded = isOpen(group)}
+					<!-- Folded with the current page inside, the button is marked as the link would be. -->
+					<button type="button" class="group-toggle" {id} aria-expanded={expanded} aria-controls="{id}-links" aria-current={!expanded && here.includes(sidebarGroupId(group)) ? 'true' : undefined} onclick={() => toggle(group)}>
+						<span class="label">{group.label}</span>
+						<svg class="chevron" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l4 4-4 4" /></svg>
+					</button>
+					<div class="fold" class:closed={!expanded} id="{id}-links"><div class="fold-inner">{@render links(group.items, compact, id)}</div></div>
+				{:else}
+					{#if group.label && !compact}<div class="group-label" {id}>{group.label}</div>{/if}
+					{@render links(group.items, compact, group.label && !compact ? id : undefined)}
+				{/if}
 			</div>
 		{/each}
 	</nav>
@@ -126,7 +183,7 @@
 			</button>
 		{/snippet}
 		{#if belowAppBar}
-			{@render nav(collapsed)}
+			{@render nav(collapsed, 'side')}
 			<!-- Under an AppBar there is no header row: the button sits at the bottom, above the footer. -->
 			<div class="bottom">{@render collapseButton()}</div>
 		{:else}
@@ -134,7 +191,7 @@
 				{#if header && !collapsed}<div class="header">{@render header()}</div>{/if}
 				{@render collapseButton()}
 			</div>
-			{@render nav(collapsed)}
+			{@render nav(collapsed, 'side')}
 		{/if}
 		{#if (footer && !collapsed) || user}
 			<div class="footer">
@@ -154,7 +211,7 @@
 
 <!-- Navigation, not a form: a tap outside always closes it. -->
 <Dialog bind:open={open} title={tb('tern.ui.sidebar.title')} side="left" dismissable="always" class="tern-sidebar-sheet">
-	{@render nav(false)}
+	{@render nav(false, 'sheet')}
 	{#if footer || user}
 		<div class="footer">
 			{#if footer}{@render footer()}{/if}
@@ -219,6 +276,7 @@
 		background: var(--tern-surface-2);
 	}
 	.collapse:focus-visible,
+	.group-toggle:focus-visible,
 	.link:focus-visible {
 		outline: 2px solid var(--tern-ring);
 		outline-offset: -2px;
@@ -229,11 +287,81 @@
 		align-content: start;
 		flex: 1;
 	}
+	.nav.folds {
+		gap: 0.375rem;
+	}
+	/* Whole pixels: the sidebar is sticky. */
 	.group-label {
-		padding: 0 0.6rem 0.3rem;
+		padding: 0 0.6rem 0.3125rem;
 		font-size: 0.75rem;
+		line-height: 1.125rem;
 		font-weight: 600;
 		color: var(--tern-muted);
+	}
+	/* Between folding groups, a plain label needs its own space above. */
+	.folds .group-label {
+		padding-top: 0.5rem;
+	}
+	.group-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		width: 100%;
+		height: 2.125rem;
+		padding: 0 0.6rem;
+		font: inherit;
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.25rem;
+		color: var(--tern-fg);
+		text-align: start;
+		background: transparent;
+		border: 0;
+		border-radius: var(--tern-radius-sm);
+		cursor: pointer;
+	}
+	.group-toggle:hover {
+		background: var(--tern-surface-2);
+	}
+	.group-toggle[aria-current] {
+		background: var(--tern-accent-soft);
+	}
+	.group-toggle .label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.chevron {
+		flex: none;
+		color: var(--tern-muted);
+		transition: rotate var(--tern-duration) var(--tern-ease-out);
+	}
+	[aria-expanded='true'] .chevron {
+		rotate: 90deg;
+	}
+	/* A row from 0fr to 1fr animates to the links' own height. Hidden, they take
+	   no focus and no reader sees them. --tern-duration is 0 for reduced motion. */
+	.fold {
+		display: grid;
+		grid-template-rows: 1fr;
+		transition:
+			grid-template-rows var(--tern-duration) var(--tern-ease-out),
+			visibility var(--tern-duration);
+	}
+	.fold.closed {
+		grid-template-rows: 0fr;
+		visibility: hidden;
+	}
+	.fold-inner {
+		min-width: 0;
+		min-height: 0;
+		overflow: hidden;
+	}
+	@media (display-mode: native) {
+		.fold.closed {
+			display: none;
+		}
 	}
 	ul {
 		display: grid;

@@ -74,7 +74,7 @@ See [examples/ui](../examples/ui) for every component, and a form validated by a
 | `UsageMeter` | `role="meter"` with `aria-valuetext` such as "82 of 100 GB, Near limit". From `warn` (0.8) and `critical` (0.95) of `max` it shows a tone with an icon and the words "Near limit", then "Limit reached" or "Over limit", never color alone. `compact` fits a table cell; `segments` break the used part down with a legend |
 | `Spinner` | `role="status"` with a hidden label |
 | `Header` | a `<header>` bar across the top that stays there while the page scrolls: `brand`, the links in a labelled `<nav>` (mark the current one with `aria-current="page"`) and `actions`. Every size in it is a whole pixel (see [Sticky and fixed bars](#sticky-and-fixed-bars)). `translucent` blurs the page behind it; the bar is then fixed, with a spacer under it. On phones the links scroll sideways |
-| `Sidebar` | an app shell: a labelled navigation with groups, badges and sub-links, that collapses to icons and becomes a sheet on phones. `user` shows the signed-in user at the bottom, with a sign-out button that posts to `signOut` (`/logout`). The link where the user is is marked: the one whose href is the URL (`aria-current="page"`) or, on a page under it such as `/audit/42`, the most specific one whose href is a folder of the URL (`aria-current="true"`), and its group of sub-links opens. For pages whose URL is under no link, such as a project's service at `/services/svc_1`, pass `current` with the href to mark instead (`current="/projects/prj_1"`). `belowAppBar` puts it under an `AppBar`: it starts below the bar (`--tern-appbar-height`) and has no header; on phones it has no bar of its own, and the AppBar's menu button opens it as a drawer through `bind:open` (bind both to the same state). Collapsing and the `footer` work as without it; the collapse button sits at the bottom, above the footer. In Tern Native, where the AppBar is hidden, it keeps its own bar on phones |
+| `Sidebar` | an app shell: a labelled navigation with groups, badges and sub-links, that collapses to icons and becomes a sheet on phones. Groups with `collapsible` fold ([below](#sidebar-groups-that-fold)). `user` shows the signed-in user at the bottom, with a sign-out button that posts to `signOut` (`/logout`). The link where the user is is marked: the one whose href is the URL (`aria-current="page"`) or, on a page under it such as `/audit/42`, the most specific one whose href is a folder of the URL (`aria-current="true"`), and its group of sub-links opens. For pages whose URL is under no link, such as a project's service at `/services/svc_1`, pass `current` with the href to mark instead (`current="/projects/prj_1"`). `belowAppBar` puts it under an `AppBar`: it starts below the bar (`--tern-appbar-height`) and has no header; on phones it has no bar of its own, and the AppBar's menu button opens it as a drawer through `bind:open` (bind both to the same state). Collapsing and the `footer` work as without it; the collapse button sits at the bottom, above the footer. In Tern Native, where the AppBar is hidden, it keeps its own bar on phones |
 | `AppBar` | the bar of an app that is one of several, a `<header>`: a menu button for the sidebar (`menu`), a switcher between the `apps` (`{ id, label, href, icon? }`, `current` checked, left out with fewer than two), the `brand` linking `home`, a `start` slot such as a workspace picker, and on the right `search`, `actions` and the account menu. The account menu has the `user`'s name and email at the top, then the app's `account` items, Appearance (`theme`: light, dark, system), Language (`locale`, a submenu), and Sign out last (it posts to `signOut`, `/logout`; a function is called instead, and the item is disabled until its promise settles: show your own error if it rejects; `false` leaves it out). Without `theme`, `locale` or `user` that part is left out. It is 56px plus the iPhone's top safe area, sticky, on whole pixels and without a backdrop filter, so Safari doesn't make it twitch; `--tern-appbar-height` is that height, for sticky things under it. It lays out by its own width with container queries, so it fits beside a panel: under 48rem the menu button shows (`menu="always"` shows it at every width), under 40rem the search field hides behind a search button that opens it across the bar (Escape closes it), and under 30rem the `start` slot is left out (offer the same choice in `account`). Tern Native hides it (`display: none` under `display-mode: native`), as the app has the platform's bars |
 | `NavigationMenu` | site navigation with dropdown panels of links, built on the disclosure pattern (links don't belong in an ARIA menu). ArrowDown enters a panel, Escape returns |
 | `Breadcrumb`, `Pagination` | labelled `nav`s with `aria-current="page"` (a `Breadcrumb` with `current={false}` lists only the pages above, all links, and marks none). Long breadcrumbs fold their middle into a menu; pagination can render links (`href`) so it works without JavaScript |
@@ -849,6 +849,50 @@ Set the size once on the row, not on each control:
 - **Overlays:** a Dialog or Popover opened from a small toolbar starts at `md` again.
 - **Your own controls:** use `--tern-control-height`, `--tern-control-font`, `--tern-control-pad` and `--tern-field-pad`, and they follow the size too. `--tern-control-height-sm`, `-md` and `-lg` change the scale.
 - **Input and Select:** their `size` is the control size, not HTML's width-in-characters or rows. Set a width with CSS.
+
+## Sidebar groups that fold
+
+A group with `collapsible` gets a button as its label, which folds its links away. `closedGroups` has the ids of the folded groups; bind it to keep them. A group's id is its `id`, or its `label` without one, so give translated labels an `id`.
+
+Kept in a cookie, the server renders the groups as the user left them, and nothing moves as the page loads:
+
+```go
+// layout.server.go
+type Data struct {
+	Closed []string `json:"closed"`
+}
+
+func LayoutLoad(ctx *kit.Ctx) (Data, error) {
+	d := Data{Closed: []string{}} // for new visitors: everything open
+	v, _ := ctx.Cookie("closed_groups")
+	if v, err := url.QueryUnescape(v); err == nil && v != "" {
+		d.Closed = strings.Split(v, ",")
+	}
+	return d, nil
+}
+```
+
+```svelte
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { Sidebar, type SidebarGroup } from '@ternkit/tern/ui';
+	import type { LayoutProps } from './$types';
+
+	let { data, children }: LayoutProps = $props();
+	const groups: SidebarGroup[] = [
+		{ items: [{ label: 'Overview', href: '/' }] },
+		{ label: 'Services', id: 'services', collapsible: true, items: [{ label: 'Email', href: '/email' }] }
+	];
+	let closed = $state(untrack(() => data.closed));
+	$effect(() => {
+		document.cookie = `closed_groups=${encodeURIComponent(closed.join(','))}; path=/; max-age=31536000; samesite=lax`;
+	});
+</script>
+
+<Sidebar {groups} bind:closedGroups={closed}>{@render children()}</Sidebar>
+```
+
+The group with the link where the user is is open when a page loads, on the server too, and arriving in a folded group opens it and takes it out of `closedGroups`. The user can fold it again; its label is then marked as the link would be (`aria-current="true"`). Links in a folded group can't be focused. Collapsed to icons, the sidebar shows every link, and the drawer on phones shares the folded groups. Groups without `collapsible` or without a `label` don't fold.
 
 ## Sticky and fixed bars
 

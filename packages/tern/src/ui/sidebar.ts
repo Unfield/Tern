@@ -27,3 +27,21 @@ export function sidebarCurrent(href: string, match: string, path: string): 'page
 export function sameHref(a: string, b: string): boolean {
 	return trim(a) === trim(b);
 }
+
+type Group = { label?: string; id?: string; collapsible?: boolean; items: { href: string; items?: { href: string }[] }[] };
+
+/** The name a group is kept under: its id, else its label. */
+export function sidebarGroupId(g: Group): string {
+	return g.id ?? g.label ?? '';
+}
+
+/** Whether a group can be folded: without a label there is nothing to click. */
+export function sidebarFolds(g: Group): boolean {
+	return !!g.collapsible && !!g.label;
+}
+
+/** The ids of the foldable groups with the link marked by sidebarMatch. */
+export function sidebarHere(groups: Group[], match: string): string[] {
+	if (!match) return [];
+	return groups.filter((g) => sidebarFolds(g) && g.items.some((l) => sameHref(l.href, match) || !!l.items?.some((s) => sameHref(s.href, match)))).map(sidebarGroupId);
+}

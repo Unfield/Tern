@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { sidebarCurrent, sidebarMatch } from './sidebar.js';
+import { sidebarCurrent, sidebarGroupId, sidebarHere, sidebarMatch } from './sidebar.js';
 
 const hrefs = ['/', '/projects', '/projects/prj_x', '/projects/prj_y', '/audit', '/settings', '/settings/team'];
 
@@ -40,5 +40,27 @@ describe('sidebarCurrent', () => {
 	});
 	test('nothing is current when nothing matches', () => {
 		expect(sidebarCurrent('/', '', '/x')).toBeUndefined();
+	});
+});
+
+describe('sidebarHere', () => {
+	const groups = [
+		{ label: 'Home', items: [{ href: '/' }] },
+		{ label: 'Services', id: 'services', collapsible: true, items: [{ href: '/email' }, { href: '/projects', items: [{ href: '/projects/x' }] }] },
+		{ label: 'Access', collapsible: true, items: [{ href: '/team' }] },
+		{ collapsible: true, items: [{ href: '/plain' }] }
+	];
+	test('names the foldable group with the link, by id or label', () => {
+		expect(sidebarHere(groups, '/email')).toEqual(['services']);
+		expect(sidebarHere(groups, '/projects/x')).toEqual(['services']);
+		expect(sidebarHere(groups, '/team')).toEqual(['Access']);
+	});
+	test('leaves out groups that cannot be folded, and nothing matches no link', () => {
+		expect(sidebarHere(groups, '/')).toEqual([]);
+		expect(sidebarHere(groups, '/plain')).toEqual([]);
+		expect(sidebarHere(groups, '')).toEqual([]);
+	});
+	test('a group without id and label has an empty id', () => {
+		expect(sidebarGroupId(groups[3]!)).toBe('');
 	});
 });

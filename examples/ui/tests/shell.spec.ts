@@ -323,3 +323,106 @@ for (const [what, open] of [
 		await expect(page.getByRole('menu')).toHaveCount(0);
 	});
 }
+
+const side = (page: Page) => page.locator('aside.sidebar');
+const fold = (page: Page, name: string) => side(page).getByRole('button', { name, exact: true });
+
+for (const theme of ['light', 'dark'] as const) {
+	test(`foldable sidebar groups pass axe in ${theme} mode, folded around the current page`, async ({ page }) => {
+		await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+		await page.goto('/shell/groups/email');
+		await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+		await audit(page);
+		await fold(page, 'Services').click();
+		await expect(fold(page, 'Services')).toHaveAttribute('aria-current', 'true');
+		await audit(page);
+	});
+}
+
+test('a sidebar group folds, its links leave the tab order, and the server renders it folded', async ({ page, browser, baseURL }) => {
+	await page.goto('/shell/groups');
+	const access = fold(page, 'Access');
+	await expect(access).toHaveAttribute('aria-expanded', 'true');
+	await expect(side(page).getByRole('list', { name: 'Access' })).toBeVisible();
+	// A group without collapsible keeps its plain label.
+	await expect(fold(page, 'Help')).toHaveCount(0);
+	await expect(async () => {
+		await access.press('Enter');
+		await expect(access).toHaveAttribute('aria-expanded', 'false', { timeout: 500 });
+	}).toPass();
+	await expect(side(page).getByRole('link', { name: 'Team' })).toBeHidden();
+	await expect(access).not.toHaveAttribute('aria-current');
+	await access.focus();
+	await page.keyboard.press('Tab');
+	await expect(side(page).getByRole('link', { name: 'Support' })).toBeFocused();
+
+	// The same cookie without JavaScript: what the server sends is folded already.
+	const plain = await browser.newContext({ baseURL, javaScriptEnabled: false, storageState: await page.context().storageState() });
+	const still = await plain.newPage();
+	await still.goto('/shell/groups');
+	await expect(fold(still, 'Access')).toHaveAttribute('aria-expanded', 'false');
+	await expect(side(still).getByRole('link', { name: 'Team' })).toBeHidden();
+	await expect(fold(still, 'Services')).toHaveAttribute('aria-expanded', 'true');
+	// On a page of the folded group, the server opens it.
+	await still.goto('/shell/groups/team');
+	await expect(fold(still, 'Access')).toHaveAttribute('aria-expanded', 'true');
+	await expect(side(still).getByRole('link', { name: 'Team' })).toBeVisible();
+	await plain.close();
+});
+
+test('arriving in a folded sidebar group opens it, and it can be folded around the current page', async ({ page, context, baseURL }) => {
+	await context.addCookies([{ name: 'closed_groups', value: 'services%2Caccess', url: baseURL! }]);
+	await page.goto('/shell/groups');
+	await expect(fold(page, 'Services')).toHaveAttribute('aria-expanded', 'false');
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'false');
+	await page.getByRole('link', { name: 'Go to the team' }).click();
+	await expect(page).toHaveURL(/\/team$/);
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'true');
+	await expect(fold(page, 'Services')).toHaveAttribute('aria-expanded', 'false');
+	// It stays open after leaving it.
+	await side(page).getByRole('link', { name: 'Overview' }).click();
+	await expect(page).toHaveURL(/\/groups$/);
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'true');
+
+	await page.goto('/shell/groups/team');
+	await fold(page, 'Access').click();
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'false');
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-current', 'true');
+	await page.reload();
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('icons only shows the links of folded sidebar groups, and the drawer shares the state', async ({ page, context, baseURL }) => {
+	await context.addCookies([{ name: 'closed_groups', value: 'access', url: baseURL! }]);
+	await page.goto('/shell/groups');
+	await expect(side(page).getByRole('link', { name: 'Team' })).toBeHidden();
+	await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+	await expect(side(page).getByRole('link', { name: 'Team' })).toBeVisible();
+	await expect(fold(page, 'Access')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Expand sidebar' }).click();
+
+	await page.setViewportSize(phone);
+	await bar(page).getByRole('button', { name: 'Open navigation' }).click();
+	const drawer = page.getByRole('dialog', { name: 'Navigation' });
+	const access = drawer.getByRole('button', { name: 'Access' });
+	await expect(access).toHaveAttribute('aria-expanded', 'false');
+	await access.click();
+	await expect(drawer.getByRole('link', { name: 'Team' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(fold(page, 'Access')).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('foldable sidebar groups sit on whole pixels', async ({ page }) => {
+	await page.goto('/shell/groups/email');
+	await fold(page, 'Access').click();
+	await page.waitForTimeout(400);
+	const off = await side(page).evaluate((el) =>
+		[...el.querySelectorAll('.group, .group-label, .group-toggle, .fold, li')].flatMap((e) => {
+			const r = e.getBoundingClientRect();
+			return [r.top, r.height].some((v) => Math.abs(v - Math.round(v)) > 0.01) ? [`${e.className || e.tagName} ${r.top} ${r.height}`] : [];
+		})
+	);
+	expect(off).toEqual([]);
+	expect((await fold(page, 'Access').boundingBox())!.height).toBe(34);
+});

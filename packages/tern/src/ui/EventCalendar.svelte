@@ -388,14 +388,18 @@
 		gap: 0.375rem;
 		min-width: 0;
 	}
+	/* A week across two years is wider than a phone: it takes two lines. */
 	.title {
+		min-width: 0;
 		margin: 0 0 0 0.375rem;
 		font-size: 1rem;
 		font-weight: 600;
-		white-space: nowrap;
+		line-height: 1.25;
+		text-wrap: balance;
 	}
 	.tool {
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		justify-content: center;
 		height: var(--tern-control-height);

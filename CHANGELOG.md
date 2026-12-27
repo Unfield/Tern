@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The compiled renderer is part of a build only with the build tag `tern_native`, which `tern build` sets. `go test`, `go vet`, `tern dev`, a plain `go build` and editors no longer compile it: `go test` on the dashboard example took 4.5 GB for it. They render with the JavaScript engine; `go test -tags tern_native ./...` uses the compiled renderer.
 - Build tags in `GOFLAGS` no longer keep the JavaScript engine in the binary: `tern build` adds its own to them.
 
+### Fixed
+
+- `EventCalendar`'s title no longer makes the page wider than a phone in a week across two years, such as "Dec 27, 2026 – Jan 2, 2027": it wraps.
+
 ## [1.62.1] - 2026-12-26
 
 ### Fixed

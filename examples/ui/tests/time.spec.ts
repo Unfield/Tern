@@ -26,6 +26,21 @@ for (const theme of ['light', 'dark'] as const) {
 	});
 }
 
+test('the title of a week across two years fits a phone', async ({ page }) => {
+	await page.clock.install({ time: new Date('2026-12-29T12:00:00') });
+	await page.setViewportSize({ width: 375, height: 800 });
+	await page.goto('/time');
+	const title = page.locator('.tern-eventcalendar .title');
+	await expect(title).toHaveText(/2026.*2027/);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+	const box = (await title.boundingBox())!;
+	const calendar = (await page.locator('.tern-eventcalendar').boundingBox())!;
+	expect(box.x + box.width).toBeLessThanOrEqual(calendar.x + calendar.width + 1);
+	// Whole buttons beside it.
+	const next = (await page.getByRole('button', { name: 'Next week' }).boundingBox())!;
+	expect(Math.abs(next.width - next.height)).toBeLessThanOrEqual(1);
+});
+
 /** A local date as YYYY-MM-DD, n days from today. */
 const day = (page: Page, n: number) =>
 	page.evaluate((n) => {

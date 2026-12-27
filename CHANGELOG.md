@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.64.2] - 2026-12-27
+
 ### Fixed
 
 - Status colors keep their hue in the browser: the title of a warning `Alert` is amber, no longer green in dark mode and wine-red in light mode. The same goes for the text, borders and backgrounds the other components mix from two colors, such as in `Badge`, `Banner`, `Toaster`, `Stepper` and `EventCalendar`. They mix in OKLab now, as Tern Native already did.
@@ -1684,7 +1686,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.64.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.64.2...HEAD
+[1.64.2]: https://github.com/Unfield/Tern/compare/v1.64.1...v1.64.2
 [1.64.1]: https://github.com/Unfield/Tern/compare/v1.64.0...v1.64.1
 [1.64.0]: https://github.com/Unfield/Tern/compare/v1.63.2...v1.64.0
 [1.63.2]: https://github.com/Unfield/Tern/compare/v1.63.1...v1.63.2

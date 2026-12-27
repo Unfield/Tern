@@ -120,7 +120,7 @@
 		color: var(--tern-code-string);
 	}
 	.minus {
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.none {
 		margin: 0;
@@ -182,7 +182,7 @@
 		background: var(--tern-code-removed);
 	}
 	.del .sign {
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.gap td {
 		background: var(--tern-surface-2);

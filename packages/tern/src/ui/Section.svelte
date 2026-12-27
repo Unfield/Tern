@@ -60,7 +60,7 @@
 		}
 	}
 	.danger {
-		border-color: color-mix(in oklch, var(--tern-danger) 45%, var(--tern-border));
+		border-color: color-mix(in oklab, var(--tern-danger) 45%, var(--tern-border));
 	}
 	.danger .title {
 		color: var(--tern-danger);

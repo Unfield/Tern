@@ -185,7 +185,7 @@
 		background: var(--tern-accent-soft);
 	}
 	li.next.link:hover {
-		background: color-mix(in oklch, var(--tern-accent-soft) 70%, var(--tern-surface-2));
+		background: color-mix(in oklab, var(--tern-accent-soft) 70%, var(--tern-surface-2));
 	}
 	.marker {
 		flex: none;

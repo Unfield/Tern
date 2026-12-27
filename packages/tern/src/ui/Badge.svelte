@@ -41,14 +41,14 @@
 	}
 	.success {
 		background: var(--tern-success-soft);
-		color: color-mix(in oklch, var(--tern-success) 80%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-success) 80%, var(--tern-fg));
 	}
 	.danger {
 		background: var(--tern-danger-soft);
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.warning {
 		background: var(--tern-warning-soft);
-		color: color-mix(in oklch, var(--tern-warning) 55%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-warning) 55%, var(--tern-fg));
 	}
 </style>

@@ -279,7 +279,7 @@
 		pointer-events: none;
 	}
 	.horizontal li.done:not(:last-child)::after {
-		background: color-mix(in oklch, var(--tern-success) 45%, var(--tern-border));
+		background: color-mix(in oklab, var(--tern-success) 45%, var(--tern-border));
 	}
 	.compact {
 		display: none;
@@ -334,7 +334,7 @@
 		background: var(--tern-border);
 	}
 	.vertical li.done:not(:last-child)::after {
-		background: color-mix(in oklch, var(--tern-success) 45%, var(--tern-border));
+		background: color-mix(in oklab, var(--tern-success) 45%, var(--tern-border));
 	}
 	.vertical .item {
 		padding-bottom: 0.75rem;

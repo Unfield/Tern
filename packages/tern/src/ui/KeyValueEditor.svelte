@@ -279,7 +279,7 @@
 	}
 	.err {
 		font-size: 0.75rem;
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.icon {
 		display: grid;
@@ -311,7 +311,7 @@
 		background: var(--tern-surface-2);
 	}
 	.remove:hover:not(:disabled) {
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.icon:focus-visible {
 		outline: 2px solid var(--tern-ring);

@@ -85,7 +85,7 @@
 		background: var(--tern-border);
 	}
 	li.done:not(:last-child)::before {
-		background: color-mix(in oklch, var(--tern-success) 45%, var(--tern-border));
+		background: color-mix(in oklab, var(--tern-success) 45%, var(--tern-border));
 	}
 	.done {
 		--c: var(--tern-success);

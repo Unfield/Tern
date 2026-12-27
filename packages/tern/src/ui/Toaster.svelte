@@ -678,23 +678,23 @@
 	/* Rich colours: the toast tinted in its tone. */
 	.rich.success {
 		--tern-toast-bg: var(--tern-toast-success-bg, var(--tern-success-soft));
-		--tern-toast-border: color-mix(in oklch, var(--tern-success) 35%, var(--tern-success-soft));
-		--tern-toast-fg: var(--tern-toast-success-fg, color-mix(in oklch, var(--tern-success) 70%, var(--tern-fg)));
+		--tern-toast-border: color-mix(in oklab, var(--tern-success) 35%, var(--tern-success-soft));
+		--tern-toast-fg: var(--tern-toast-success-fg, color-mix(in oklab, var(--tern-success) 70%, var(--tern-fg)));
 	}
 	.rich.danger {
 		--tern-toast-bg: var(--tern-toast-danger-bg, var(--tern-danger-soft));
-		--tern-toast-border: color-mix(in oklch, var(--tern-danger) 35%, var(--tern-danger-soft));
-		--tern-toast-fg: var(--tern-toast-danger-fg, color-mix(in oklch, var(--tern-danger) 70%, var(--tern-fg)));
+		--tern-toast-border: color-mix(in oklab, var(--tern-danger) 35%, var(--tern-danger-soft));
+		--tern-toast-fg: var(--tern-toast-danger-fg, color-mix(in oklab, var(--tern-danger) 70%, var(--tern-fg)));
 	}
 	.rich.warning {
 		--tern-toast-bg: var(--tern-toast-warning-bg, var(--tern-warning-soft));
-		--tern-toast-border: color-mix(in oklch, var(--tern-warning) 40%, var(--tern-warning-soft));
-		--tern-toast-fg: var(--tern-toast-warning-fg, color-mix(in oklch, var(--tern-warning) 60%, var(--tern-fg)));
+		--tern-toast-border: color-mix(in oklab, var(--tern-warning) 40%, var(--tern-warning-soft));
+		--tern-toast-fg: var(--tern-toast-warning-fg, color-mix(in oklab, var(--tern-warning) 60%, var(--tern-fg)));
 	}
 	.rich.info {
 		--tern-toast-bg: var(--tern-toast-info-bg, var(--tern-info-soft));
-		--tern-toast-border: color-mix(in oklch, var(--tern-info) 35%, var(--tern-info-soft));
-		--tern-toast-fg: var(--tern-toast-info-fg, color-mix(in oklch, var(--tern-info) 70%, var(--tern-fg)));
+		--tern-toast-border: color-mix(in oklab, var(--tern-info) 35%, var(--tern-info-soft));
+		--tern-toast-fg: var(--tern-toast-info-fg, color-mix(in oklab, var(--tern-info) 70%, var(--tern-fg)));
 	}
 	.rich .description {
 		color: inherit;

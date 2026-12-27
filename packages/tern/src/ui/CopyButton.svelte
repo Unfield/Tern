@@ -112,7 +112,7 @@
 	}
 	.done,
 	.done:hover {
-		color: color-mix(in oklch, var(--tern-success) 80%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-success) 80%, var(--tern-fg));
 	}
 	svg {
 		width: 1rem;

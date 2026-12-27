@@ -24,7 +24,7 @@
 <span
 	class="tern-avatar {klass}"
 	style:--size={size}
-	style:--avatar-bg={color ? `color-mix(in oklch, ${color} 16%, var(--tern-surface))` : `var(--tern-avatar-${tone}-bg)`}
+	style:--avatar-bg={color ? `color-mix(in oklab, ${color} 16%, var(--tern-surface))` : `var(--tern-avatar-${tone}-bg)`}
 	style:--avatar-fg={color ?? `var(--tern-avatar-${tone}-fg)`}
 >
 	{#if src && !failed}

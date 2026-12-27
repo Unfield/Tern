@@ -357,7 +357,7 @@
 		flex: none;
 		align-items: center;
 		gap: 0.2rem;
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 		font-size: 0.75rem;
 		font-weight: 600;
 	}

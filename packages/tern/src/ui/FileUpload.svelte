@@ -272,7 +272,7 @@
 	}
 	.errors {
 		font-size: 0.8125rem;
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.files {
 		display: grid;

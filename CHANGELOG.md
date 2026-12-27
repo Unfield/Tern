@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Status colors keep their hue in the browser: the title of a warning `Alert` is amber, no longer green in dark mode and wine-red in light mode. The same goes for the text, borders and backgrounds the other components mix from two colors, such as in `Badge`, `Banner`, `Toaster`, `Stepper` and `EventCalendar`. They mix in OKLab now, as Tern Native already did.
+
 ## [1.64.1] - 2026-12-27
 
 ### Changed

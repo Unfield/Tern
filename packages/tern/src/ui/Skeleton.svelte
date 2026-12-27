@@ -9,7 +9,7 @@
 <style>
 	.tern-skeleton {
 		display: block;
-		background: linear-gradient(90deg, var(--tern-surface-2) 25%, color-mix(in oklch, var(--tern-surface-2) 60%, var(--tern-border)) 50%, var(--tern-surface-2) 75%);
+		background: linear-gradient(90deg, var(--tern-surface-2) 25%, color-mix(in oklab, var(--tern-surface-2) 60%, var(--tern-border)) 50%, var(--tern-surface-2) 75%);
 		background-size: 200% 100%;
 		animation: shimmer 1.4s ease-in-out infinite;
 	}

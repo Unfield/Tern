@@ -324,7 +324,7 @@
 	}
 	.text :global(.f1),
 	.text :global(.f9) {
-		color: color-mix(in oklch, var(--tern-danger) 85%, var(--tern-fg));
+		color: color-mix(in oklab, var(--tern-danger) 85%, var(--tern-fg));
 	}
 	.text :global(.f2),
 	.text :global(.f10) {

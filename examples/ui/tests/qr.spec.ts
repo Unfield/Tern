@@ -160,7 +160,8 @@ test('a fake camera with BarcodeDetector stops its tracks when scanning stops', 
 
 for (const theme of ['light', 'dark'] as const) {
 	test(`the QR page passes axe in ${theme} mode`, async ({ page }) => {
-		await page.emulateMedia({ colorScheme: theme });
+		// Without motion, so axe doesn't measure contrast while the theme fades.
+		await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 		await page.goto('/qr');
 		if (theme === 'dark') await page.getByTestId('theme').click();
 		await expect(code(page)).toBeVisible();

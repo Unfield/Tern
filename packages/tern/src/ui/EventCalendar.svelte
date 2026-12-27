@@ -538,7 +538,7 @@
 	}
 	.bar.spans {
 		color: var(--tern-fg);
-		background: color-mix(in oklch, var(--event) 18%, var(--tern-surface));
+		background: color-mix(in oklab, var(--event) 18%, var(--tern-surface));
 		border-left: 3px solid var(--event);
 	}
 	.bar.before {
@@ -673,14 +673,14 @@
 		gap: 0;
 		margin: 1px 2px 1px 1px;
 		padding: 0.125rem 0.375rem;
-		background: color-mix(in oklch, var(--event) 18%, var(--tern-surface));
+		background: color-mix(in oklab, var(--event) 18%, var(--tern-surface));
 		border-left: 3px solid var(--event);
 		border-radius: 4px;
 		line-height: 1.25;
 		z-index: 1;
 	}
 	.block:hover {
-		background: color-mix(in oklch, var(--event) 28%, var(--tern-surface));
+		background: color-mix(in oklab, var(--event) 28%, var(--tern-surface));
 	}
 	.block .name,
 	.block .time {

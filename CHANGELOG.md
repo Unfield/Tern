@@ -6,15 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Updated dependencies, among them `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
+
 ## [1.64.0] - 2026-12-27
 
 ### Added
 
 - `Sidebar`: groups with `collapsible` fold, with their label as the button. `bind:closedGroups` has the ids of the folded ones (a group's `id`, or its `label`), so an app can keep them, such as in a cookie that lets the server render them folded. The group with the current page opens as the user arrives; folded again, its label is marked.
-
-### Changed
-
-- Updated dependencies, among them `golang.org/x/net`, `golang.org/x/crypto`, `github.com/coder/websocket`, `@codemirror/view` and `@sveltejs/vite-plugin-svelte`. Tern is tested with Svelte 5.63 and Vite 8.4.6.
 
 ### Fixed
 

@@ -46,10 +46,10 @@ func writeData(b *strings.Builder, n *Node, size *int) bool {
 			return false
 		}
 		raw := n.Raw("value")
-		if raw == nil {
-			raw = []byte("null")
+		if raw == "" {
+			raw = "null"
 		}
-		b.Write(raw)
+		b.WriteString(raw)
 		return true
 	case "UnaryExpression":
 		arg := n.Child("argument")
@@ -98,7 +98,7 @@ func writeData(b *strings.Builder, n *Node, size *int) bool {
 					return false
 				}
 				if _, isStr := v.(string); isStr {
-					b.Write(k.Raw("value"))
+					b.WriteString(k.Raw("value"))
 				} else {
 					key, _ := json.Marshal(js.ToString(v))
 					b.Write(key)

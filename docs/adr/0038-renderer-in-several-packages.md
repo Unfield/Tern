@@ -38,4 +38,5 @@ On the dashboard example (1,149 modules, an M-series Mac with ten cores):
 - **Binary:** 2 % larger.
 - **A plain `go build`** after `tern build` no longer has the compiled renderer. It renders the same pages, slower. Deployments use `tern build`; those that don't need `-tags tern_native`.
 - **A new library module** can move the cuts after it, and then about half the packages compile again.
+- **`tern build` itself** then used the most memory, 2 GB, nearly all of it for syntax trees whose nodes each kept a copy of their JSON. Nodes now point into the one text, and a module's tree goes once the module is compiled: 530 MB, less than Vite needs.
 - **The conformance test** compiles every case twice: with each module in a package of its own, so that each reference between modules crosses one, and as one file.

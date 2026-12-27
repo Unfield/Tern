@@ -27,7 +27,7 @@ func literalValue(n *Node) (js.Value, bool) {
 	if n.Has("regex") || n.Has("bigint") {
 		return nil, false
 	}
-	if string(raw) == "null" || raw == nil {
+	if raw == "null" || raw == "" {
 		// JSON has no Infinity: a number literal too large for a double,
 		// such as 1e400 (how minifiers write Infinity), arrives as null.
 		if r := n.Str("raw"); r != "" && r != "null" {
@@ -37,7 +37,7 @@ func literalValue(n *Node) (js.Value, bool) {
 		}
 		return js.Null, true
 	}
-	v, err := compileRealm.ParseJSON(string(raw))
+	v, err := compileRealm.ParseJSON(raw)
 	if err != nil {
 		return nil, false
 	}
@@ -248,12 +248,12 @@ func (c *Compiler) expr(s *scope, n *Node) string {
 		for _, el := range q.List("quasis") {
 			v := el.Child("value")
 			if v.Has("cooked") {
-				cv, _ := compileRealm.ParseJSON(string(v.Raw("cooked")))
+				cv, _ := compileRealm.ParseJSON(v.Raw("cooked"))
 				cooked = append(cooked, quote(js.ToString(cv)))
 			} else {
 				cooked = append(cooked, "js.Undefined")
 			}
-			rv, _ := compileRealm.ParseJSON(string(v.Raw("raw")))
+			rv, _ := compileRealm.ParseJSON(v.Raw("raw"))
 			raws = append(raws, quote(js.ToString(rv)))
 		}
 		args := []string{fmt.Sprintf("js.TemplateObject(%d, []js.Value{%s}, []string{%s})", c.site(), join(cooked), join(raws))}
@@ -484,7 +484,7 @@ func (c *Compiler) template(s *scope, n *Node) string {
 	exprs := n.List("expressions")
 	var parts []string
 	for i, q := range quasis {
-		cv, _ := compileRealm.ParseJSON(string(q.Child("value").Raw("cooked")))
+		cv, _ := compileRealm.ParseJSON(q.Child("value").Raw("cooked"))
 		if str := js.ToString(cv); str != "" {
 			parts = append(parts, quote(str))
 		}

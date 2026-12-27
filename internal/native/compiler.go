@@ -48,9 +48,13 @@ var nativeModules = map[string]string{
 }
 
 type module struct {
-	id      string
-	index   int
-	ast     *Node
+	id    string
+	index int
+	ast   *Node // nil once compiled
+	// kept is whether the module is compiled: the bundle has it, or it is
+	// a barrel, only imports and exports, which the bundler removes while
+	// keeping what it re-exports.
+	kept    bool
 	imports map[string]*string
 	goVar   string // r.M3, with its index: see link
 	group   *group
@@ -116,7 +120,15 @@ type Options struct {
 func Compile(ir *IR, opts Options) (*Result, error) {
 	c := &Compiler{ir: ir, mods: map[string]*module{}, opts: opts}
 	for i, m := range ir.Modules {
-		c.mods[m.ID] = &module{id: m.ID, index: i, ast: m.AST, imports: m.Imports, goVar: "r.M" + strconv.Itoa(i), cjs: m.Format == "cjs", nodeMode: m.NodeMode}
+		c.mods[m.ID] = &module{id: m.ID, index: i, imports: m.Imports, goVar: "r.M" + strconv.Itoa(i), cjs: m.Format == "cjs", nodeMode: m.NodeMode}
+	}
+	for _, m := range c.mods {
+		if m.ast = parseAST(ir.Modules[m.index].AST); m.ast == nil {
+			return nil, fmt.Errorf("native: %s has no syntax tree in the IR", m.id)
+		}
+		if m.kept = ir.Bundled == nil || ir.Bundled[m.id] || isBarrel(m.ast); !m.kept {
+			m.ast = nil
+		}
 	}
 	entry, ok := c.mods[ir.Entry]
 	if !ok {
@@ -154,6 +166,7 @@ func Compile(ir *IR, opts Options) (*Result, error) {
 			// leaves the others' code, and what Go has cached of it, alone.
 			c.tmp = 0
 			g.body.WriteString(c.compileModule(m))
+			m.ast = nil // nothing needs it from here on
 		}
 	}
 	res := &Result{Problems: c.problems, Modules: len(c.order), Mismatches: c.mismatches}
@@ -220,18 +233,15 @@ func (c *Compiler) resolveModule(m *module, spec string) *module {
 	return c.mods[*id]
 }
 
-// kept reports whether a module is compiled: the bundle has it, or it is
-// a barrel, only imports and exports, which the bundler removes while
-// keeping what it re-exports.
+// kept reports whether a module is compiled: see module.kept.
 func (c *Compiler) kept(id string) bool {
-	if c.ir.Bundled == nil || c.ir.Bundled[id] {
-		return true
-	}
 	m := c.mods[id]
-	if m == nil {
-		return false
-	}
-	for _, n := range m.ast.List("body") {
+	return m == nil && (c.ir.Bundled == nil || c.ir.Bundled[id]) || m != nil && m.kept
+}
+
+// isBarrel reports whether a module is only imports and exports.
+func isBarrel(ast *Node) bool {
+	for _, n := range ast.List("body") {
 		switch n.Type {
 		case "ImportDeclaration", "ExportAllDeclaration":
 		case "ExportNamedDeclaration":

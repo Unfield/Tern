@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Compiling the server renderer to Go takes a quarter of the memory it did and a third of the time: on the dashboard example `tern build`'s own process peaks at 530 MB instead of 2 GB. The Go it writes is the same.
+
 ## [1.63.0] - 2026-12-27
 
 ### Changed

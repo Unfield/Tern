@@ -131,18 +131,8 @@ func walkAST(n *Node, visit func(*Node) bool) {
 	if n == nil || !visit(n) {
 		return
 	}
-	for key, raw := range n.fields {
-		if len(raw) == 0 {
-			continue
-		}
-		switch raw[0] {
-		case '{':
-			walkAST(n.Child(key), visit)
-		case '[':
-			for _, ch := range n.List(key) {
-				walkAST(ch, visit)
-			}
-		}
+	for ch := range n.children {
+		walkAST(ch, visit)
 	}
 }
 

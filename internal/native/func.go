@@ -232,18 +232,8 @@ func usesNewTarget(fn *Node) bool {
 				return
 			}
 		}
-		for key, raw := range n.fields {
-			if len(raw) == 0 {
-				continue
-			}
-			switch raw[0] {
-			case '{':
-				walk(n.Child(key), false)
-			case '[':
-				for _, ch := range n.List(key) {
-					walk(ch, false)
-				}
-			}
+		for ch := range n.children {
+			walk(ch, false)
 		}
 	}
 	walk(fn, true)

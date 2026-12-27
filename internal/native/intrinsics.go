@@ -151,11 +151,11 @@ func fingerprint(n *Node) string {
 		}
 		return v
 	}
-	tree := map[string]any{}
-	for k, raw := range n.fields {
+	tree := map[string]any{"type": n.Type}
+	for _, f := range n.fields {
 		var v any
-		_ = json.Unmarshal(raw, &v)
-		tree[k] = v
+		_ = json.Unmarshal([]byte(f.raw), &v)
+		tree[f.key] = v
 	}
 	b, _ := json.Marshal(strip(tree))
 	sum := sha256.Sum256(b)

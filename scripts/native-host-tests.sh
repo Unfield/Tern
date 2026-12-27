@@ -65,6 +65,31 @@ serve() { # serve example port [env]
 serve shelf 5181 DATABASE="$work/shelf.db"
 serve ui 5182
 
+# An emulator can start without its network, and then every script that needs
+# a server fails: check first, and turn its Wi-Fi off and on if need be.
+online() { # 10.0.2.2 is this machine, from the emulator
+	"$adb" ${serial[@]+"${serial[@]}"} shell 'echo | nc -w 3 10.0.2.2 5181 >/dev/null 2>&1 && echo online' 2>/dev/null | grep -q online
+}
+if [ "$platform" = android ]; then
+	adb="$(command -v adb || echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb")"
+	serial=()
+	for ((i = 0; i + 1 < ${#flags[@]}; i++)); do
+		if [ "${flags[$i]}" = -serial ]; then serial=(-s "${flags[$((i + 1))]}"); fi
+	done
+	for try in $(seq 1 12); do
+		if online; then break; fi
+		if [ "$try" = 12 ]; then
+			echo "the emulator has no network: it can't reach this machine's port 5181"
+			exit 1
+		fi
+		echo "the emulator can't reach this machine yet (try $try)"
+		if [ $((try % 3)) = 0 ]; then
+			"$adb" ${serial[@]+"${serial[@]}"} shell 'svc wifi disable; sleep 2; svc wifi enable' || true
+		fi
+		sleep 5
+	done
+fi
+
 failed=0
 run() { # run example [server [script...]]
 	local ex="$1" server="${2:-}"

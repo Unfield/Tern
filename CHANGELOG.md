@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.65.1] - 2026-12-28
+
 ### Fixed
 
 - `Tabs`: the selected tab no longer sits partly under the fade at the row's end, and stays in view when the row gets narrower or its tabs wider (a font that loads late), unless the user has scrolled the row away.
@@ -1702,7 +1704,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.65.0...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.65.1...HEAD
+[1.65.1]: https://github.com/Unfield/Tern/compare/v1.65.0...v1.65.1
 [1.65.0]: https://github.com/Unfield/Tern/compare/v1.64.2...v1.65.0
 [1.64.2]: https://github.com/Unfield/Tern/compare/v1.64.1...v1.64.2
 [1.64.1]: https://github.com/Unfield/Tern/compare/v1.64.0...v1.64.1

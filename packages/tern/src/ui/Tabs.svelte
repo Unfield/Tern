@@ -22,6 +22,14 @@
 	// Which ends of a scrolling row have tabs out of view, to fade them.
 	let more = $state({ start: false, end: false });
 
+	// Whether the selected tab should stay in view when sizes change: not once
+	// the user has scrolled it away.
+	let follow = true;
+	// Where a scroll of ours is heading, until it gets there.
+	let goal: number | undefined;
+	// The position of the last scroll event.
+	let seen = 0;
+
 	function measure() {
 		if (!list || wrap) return;
 		const x = Math.abs(list.scrollLeft);
@@ -29,35 +37,78 @@
 		if (next.start !== more.start || next.end !== more.end) more = next;
 	}
 
+	// The scroll position that shows the selected tab clear of the fades.
+	function aim(): number | undefined {
+		const el = buttons[tabs.findIndex((t) => t.id === selected)];
+		if (!list || !el || wrap) return;
+		// As wide as the fade in the styles below: 2.5rem.
+		const edge = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+		// Offsets from the row's start edge, whichever way the text runs.
+		const from = rtl() ? list.scrollWidth - (el.offsetLeft + el.offsetWidth) : el.offsetLeft;
+		const at = Math.abs(list.scrollLeft);
+		let to = at;
+		if (from - edge < at) to = from - edge;
+		else if (from + el.offsetWidth + edge > at + list.clientWidth) to = from + el.offsetWidth + edge - list.clientWidth;
+		return Math.max(0, Math.min(to, list.scrollWidth - list.clientWidth));
+	}
+	const rtl = () => getComputedStyle(list!).direction === 'rtl';
+
+	function reveal(smooth: boolean) {
+		const to = aim();
+		if (!list || to === undefined) return;
+		follow = true;
+		seen = Math.abs(list.scrollLeft);
+		if (Math.abs(to - seen) >= 1) {
+			goal = to;
+			list.scrollTo({ left: rtl() ? -to : to, behavior: smooth ? 'smooth' : 'auto' });
+		}
+		measure();
+	}
+
+	function onscroll() {
+		measure();
+		if (!list) return;
+		const at = Math.abs(list.scrollLeft);
+		if (goal !== undefined) {
+			if (Math.abs(goal - at) < 1) goal = undefined;
+			seen = at;
+			return;
+		}
+		// A late event of a scroll already seen says nothing about the user,
+		// and the sizes may have changed since.
+		if (Math.abs(at - seen) < 1) return;
+		seen = at;
+		const to = aim();
+		follow = to !== undefined && Math.abs(to - at) < 1;
+	}
+
 	// Keep the selected tab in view, with a little of its neighbours, when it
 	// changes or the row first shows: a tab picked by the arrow keys or set by
 	// the page shouldn't sit under the fade or past the edge.
 	let shown = false;
 	$effect(() => {
-		const i = tabs.findIndex((t) => t.id === selected);
-		const el = buttons[i];
+		const el = buttons[tabs.findIndex((t) => t.id === selected)];
 		if (!list || !el || wrap) return;
-		const edge = 24;
-		const rtl = getComputedStyle(list).direction === 'rtl';
-		// Offsets from the row's start edge, whichever way the text runs.
-		const from = rtl ? list.scrollWidth - (el.offsetLeft + el.offsetWidth) : el.offsetLeft;
-		const at = Math.abs(list.scrollLeft);
-		let to = at;
-		if (from - edge < at) to = Math.max(0, from - edge);
-		else if (from + el.offsetWidth + edge > at + list.clientWidth) to = from + el.offsetWidth + edge - list.clientWidth;
-		if (to !== at) {
-			const smooth = shown && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-			list.scrollTo({ left: rtl ? -to : to, behavior: smooth ? 'smooth' : 'auto' });
-		}
+		untrack(() => reveal(shown && !matchMedia('(prefers-reduced-motion: reduce)').matches));
 		shown = true;
-		untrack(measure);
 	});
 
+	// The same when the row gets narrower, or the tabs wider as a font loads.
 	$effect(() => {
 		if (!list || wrap || typeof ResizeObserver === 'undefined') return;
-		const ro = new ResizeObserver(measure);
+		const ro = new ResizeObserver(() => (follow ? reveal(false) : measure()));
 		ro.observe(list);
-		return () => ro.disconnect();
+		for (const b of buttons) if (b) ro.observe(b);
+		// The user takes over from a scroll of ours.
+		const row = list;
+		const release = () => (goal = undefined);
+		row.addEventListener('wheel', release, { passive: true });
+		row.addEventListener('pointerdown', release);
+		return () => {
+			ro.disconnect();
+			row.removeEventListener('wheel', release);
+			row.removeEventListener('pointerdown', release);
+		};
 	});
 
 	// The ARIA tabs pattern: arrow keys move and select, Home and End jump.
@@ -78,7 +129,7 @@
 
 <div class={['tern-tabs', klass, { wrap }]}>
 	<div class="bar">
-		<div class={['list', { 'fade-start': more.start, 'fade-end': more.end }]} role="tablist" aria-label={label} bind:this={list} onscroll={measure}>
+		<div class={['list', { 'fade-start': more.start, 'fade-end': more.end }]} role="tablist" aria-label={label} bind:this={list} {onscroll}>
 			{#each tabs as t, i (t.id)}
 				<button
 					bind:this={buttons[i]}

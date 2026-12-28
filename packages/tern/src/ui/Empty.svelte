@@ -71,6 +71,9 @@
 	}
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
 		gap: 0.5rem;
 		margin-top: 0.5rem;
 	}

@@ -44,6 +44,65 @@ test('page actions share the row under the title on phones', async ({ page }) =>
 	expect(Math.abs(visit!.width - more!.width)).toBeLessThan(2);
 });
 
+// How far the selected tab is clear of the row's edges; the fade is 40px wide.
+const clearance = (list: import('@playwright/test').Locator) =>
+	list.evaluate((el) => {
+		const row = el.getBoundingClientRect();
+		const tab = el.querySelector('[aria-selected="true"]')!.getBoundingClientRect();
+		return Math.floor(Math.min(tab.left - row.left, row.right - tab.right));
+	});
+
+test('the selected tab stays clear of the fade, also when the row or its tabs change size', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/');
+	const list = page.locator('.many-tabs').getByRole('tablist');
+	const tabs = list.getByRole('tab');
+	const n = await tabs.count();
+	for (let i = 1; i < n - 1; i++) {
+		await tabs.nth(i - 1).focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
+		// The first and last few tabs can't scroll further than the row does.
+		const free = await list.evaluate((el) => el.scrollLeft > 1 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+		if (free) expect(await clearance(list), `tab ${i}`).toBeGreaterThanOrEqual(39);
+	}
+	// A narrower row, and wider tabs as when a font loads late.
+	const mid = tabs.nth(Math.floor(n / 2));
+	await mid.click();
+	await page.setViewportSize({ width: 300, height: 800 });
+	await expect.poll(() => clearance(list)).toBeGreaterThanOrEqual(39);
+	await list.evaluate((el) => el.querySelectorAll('button').forEach((b) => (b.style.letterSpacing = '3px')));
+	await expect.poll(() => clearance(list)).toBeGreaterThanOrEqual(39);
+	// A row the user scrolled away stays where they left it.
+	await list.hover();
+	await page.mouse.wheel(-2000, 0);
+	await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0);
+	await page.setViewportSize({ width: 280, height: 800 });
+	await page.waitForTimeout(200);
+	expect(await list.evaluate((el) => el.scrollLeft)).toBe(0);
+});
+
+test("a link beside a button in Empty's actions is centred on it", async ({ page }) => {
+	await page.goto('/layout');
+	const actions = page.locator('.tern-empty .actions').first();
+	const mids = await actions.evaluate((el) => {
+		const a = document.createElement('a');
+		a.href = '#';
+		a.textContent = 'Read the docs';
+		el.append(a);
+		return [...el.children].map((c) => {
+			// The text, not the box: a stretched box hides a crooked link.
+			const range = document.createRange();
+			range.selectNodeContents(c);
+			const r = range.getBoundingClientRect();
+			return r.top + r.height / 2;
+		});
+	});
+	expect(mids.length).toBeGreaterThan(1);
+	expect(Math.max(...mids) - Math.min(...mids)).toBeLessThan(2);
+});
+
 test('the selected tab scrolls into view, and the row fades where tabs are hidden', async ({ page }) => {
 	await page.setViewportSize(phone);
 	await page.goto('/');

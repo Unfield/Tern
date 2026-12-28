@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `Tabs`: the selected tab no longer sits partly under the fade at the row's end, and stays in view when the row gets narrower or its tabs wider (a font that loads late), unless the user has scrolled the row away.
+- `Empty`: a text link beside a button in `actions` is centred on it, and actions that don't fit side by side wrap.
+
 ## [1.65.0] - 2026-12-27
 
 ### Added

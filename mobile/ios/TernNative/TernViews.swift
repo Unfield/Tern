@@ -526,7 +526,9 @@ public final class TernTextArea: UITextView, TernView {
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        textContainer?.lineFragmentPadding = 0
+        // self's: the parameter is nil, and the text would start 5 points
+        // beside its placeholder.
+        self.textContainer.lineFragmentPadding = 0
         backgroundColor = nil
         hint.textColor = .placeholderText
         hint.numberOfLines = 0
@@ -547,7 +549,13 @@ public final class TernTextArea: UITextView, TernView {
         didSet { fitLines() }
     }
 
-    private var lineStyle: NSParagraphStyle?
+    /// The caret is as tall as the font, on the text: UIKit's own would
+    /// take in the space between the lines (lineSpacing) too.
+    public override func caretRect(for position: UITextPosition) -> CGRect {
+        var r = super.caretRect(for: position)
+        if let f = font, r.height > f.lineHeight { r.size.height = f.lineHeight }
+        return r
+    }
 
     func fitLines() {
         let f = font ?? .systemFont(ofSize: 16)
@@ -562,8 +570,8 @@ public final class TernTextArea: UITextView, TernView {
             p.lineSpacing = extra
             style = p
         }
-        if style != lineStyle {
-            lineStyle = style
+        // Also after a text Go set, which resets them.
+        if typingAttributes[.paragraphStyle] as? NSParagraphStyle != style {
             var typing = typingAttributes
             typing[.paragraphStyle] = style
             typingAttributes = typing

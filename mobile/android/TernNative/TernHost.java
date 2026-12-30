@@ -1087,7 +1087,9 @@ public final class TernHost {
         return true;
     }
 
-    /** syncStack shows the shown tab's top screen, its title and bar items. */
+    /** When the app last gave a field the keyboard (TapAway). */
+    long focusedAt;
+
     /** leaveFocus closes the keyboard and clears the focus of the field
      * being edited, if it is in from (or anywhere, for null). */
     private void leaveFocus(View from) {
@@ -1103,6 +1105,7 @@ public final class TernHost {
         f.clearFocus();
     }
 
+    /** syncStack shows the shown tab's top screen, its title and bar items. */
     private void syncStack(boolean animated) {
         List<TernScreen> st = stack(shownStack());
         TernScreen top = st.isEmpty() ? null : st.get(st.size() - 1);
@@ -2069,6 +2072,7 @@ public final class TernHost {
                         A11y.focus(v);
                         if (verbose) log.log("focus " + p.k);
                     } else if (v != null && v.requestFocus()) {
+                        focusedAt = SystemClock.uptimeMillis();
                         InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                         if (im != null) im.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT);
                     }
@@ -2226,8 +2230,12 @@ public final class TernHost {
     /**
      * run runs steps, one a second, as a user would: for screenshots,
      * smoke tests and tern native test (the TernScript extra, "step;step").
-     * Steps: fill:N=text types text into the Nth text field of the top
-     * screen, tap:Text taps the button or link that shows Text (tap:Text@1
+     * Steps: fill:N=text puts text into the Nth text field of the top
+     * screen, type:Text types it into the focused one, a letter at a time,
+     * as the keyboard does, and fails if the field loses focus,
+     * touch:Text taps the text Text wherever it is, keyboard:open and
+     * keyboard:closed check whether a field has the keyboard, tap:Text
+     * taps the button or link that shows Text (tap:Text@1
      * the second one), back goes back, tab:N shows tab N, bar:Text taps a
      * bar item or menu item, swipe:Text and lead:Text show the trailing or
      * leading swipe actions of the row that shows Text, refresh pulls to
@@ -2278,6 +2286,24 @@ public final class TernHost {
                 else missing = "no field for " + step;
                 break;
             }
+            case "type": {
+                // type:Text types into the focused field as the keyboard does.
+                View f = null;
+                if (top != null) for (View v : top.ordered("input", "textarea")) if (v.isFocused()) f = v;
+                if (f == null) {
+                    missing = "no field has focus";
+                    break;
+                }
+                type(arg, (EditText) f, lost -> {
+                    if (lost != null) {
+                        scriptFailures++;
+                        log.log("script: FAIL " + step + ": " + lost);
+                    }
+                    List<String> rest = new ArrayList<>(steps.subList(1, steps.size()));
+                    main.postDelayed(() -> step(rest, SystemClock.uptimeMillis()), 1000);
+                });
+                return;
+            }
             case "focus": {
                 // focus:N: the Nth field takes focus and the keyboard.
                 List<View> fields = top == null ? new ArrayList<>() : top.ordered("input", "textarea");
@@ -2294,6 +2320,34 @@ public final class TernHost {
                 } else {
                     missing = "no field for " + step;
                 }
+                break;
+            }
+            case "touch": {
+                // touch:Text: a finger taps the text Text, on a control or not.
+                View l = null;
+                if (top != null) for (View v : top.ordered("text")) if (l == null && ((TernLabel) v).text.trim().equals(arg)) l = v;
+                if (l == null) {
+                    missing = "nothing on screen shows " + arg;
+                    break;
+                }
+                int[] at = new int[2], root = new int[2];
+                View decor = l.getRootView();
+                l.getLocationOnScreen(at);
+                decor.getLocationOnScreen(root);
+                float x = at[0] - root[0] + l.getWidth() / 2f, y = at[1] - root[1] + l.getHeight() / 2f;
+                long now = SystemClock.uptimeMillis();
+                for (int action : new int[] {android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP}) {
+                    android.view.MotionEvent e = android.view.MotionEvent.obtain(now, now + action * 50, action, x, y, 0);
+                    decor.dispatchTouchEvent(e);
+                    e.recycle();
+                }
+                break;
+            }
+            case "keyboard": {
+                // keyboard:open and keyboard:closed: whether a field has it.
+                boolean typing = false;
+                if (top != null) for (View v : top.ordered("input", "textarea")) typing |= v.isFocused();
+                if (typing != arg.equals("open")) missing = typing ? "a field has the keyboard" : "no field has the keyboard";
                 break;
             }
             case "tap": {
@@ -2511,5 +2565,25 @@ public final class TernHost {
         }
         List<String> rest = new ArrayList<>(steps.subList(1, steps.size()));
         main.postDelayed(() -> step(rest, SystemClock.uptimeMillis()), (long) (delay * 1000));
+    }
+
+    /**
+     * type types text into a focused field letter by letter, through the
+     * connection a keyboard types with. done gets what went wrong, if the
+     * field lost focus on the way, else null.
+     */
+    private void type(String text, EditText field, java.util.function.Consumer<String> done) {
+        if (text.isEmpty()) {
+            done.accept(null);
+            return;
+        }
+        int n = text.offsetByCodePoints(0, 1);
+        String c = text.substring(0, n);
+        android.view.inputmethod.InputConnection in = field.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+        if (in != null) in.commitText(c, 1);
+        main.postDelayed(() -> {
+            if (field.isFocused()) type(text.substring(n), field, done);
+            else done.accept("the field lost focus after " + c);
+        }, 150);
     }
 }

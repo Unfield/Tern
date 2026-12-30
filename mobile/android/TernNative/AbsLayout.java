@@ -101,6 +101,16 @@ public class AbsLayout extends ViewGroup implements TernView {
         invalidate();
     }
 
+    /** move puts a child after below (null: first) without taking it off
+     * the screen: a focused field in it keeps focus and the keyboard. */
+    void move(View v, View below) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        detachViewFromParent(v);
+        attachViewToParent(v, below != null && below.getParent() == this ? indexOfChild(below) + 1 : 0, lp);
+        v.invalidate();
+        invalidate();
+    }
+
     @Override
     protected boolean checkLayoutParams(ViewGroup.LayoutParams p) { return p instanceof Frames.Frame; }
 

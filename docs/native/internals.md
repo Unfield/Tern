@@ -216,7 +216,8 @@ Script steps:
 
 | Step | Does |
 |---|---|
-| `fill:N=text` | Types text into the Nth text field of the top screen. |
+| `fill:N=text` | Puts text into the Nth text field of the top screen at once. |
+| `type:Text` | Types Text into the focused field, a letter at a time; fails when the field loses the keyboard. |
 | `tap:Text`, `tap:Text@N` | Taps the button or link that shows Text (the Nth match, from 0). |
 | `back` | Goes back. |
 | `tab:N` | Shows tab N. |

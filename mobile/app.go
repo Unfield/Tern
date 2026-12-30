@@ -650,6 +650,8 @@ func (a *App) Event(id int, typ, detail string) ([]Patch, error) {
 			a.setSelection(id, d.Start, d.End)
 		}
 		return nil, nil
+	case awayEvent:
+		return a.tapAway(id), nil
 	case hoverEvent:
 		return a.hover(t, id, detail)
 	case activeEvent:

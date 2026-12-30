@@ -136,3 +136,46 @@ func (a *App) selectionOf(id int) string {
 	}
 	return strconv.Itoa(s[0]) + " " + strconv.Itoa(s[1])
 }
+
+// awayEvent is the host's event for a tap while a text field has the
+// keyboard, on the element it landed on (0: none, the page itself). Go
+// handles it, and JavaScript never sees it.
+const awayEvent = "tern:away"
+
+// tapAway closes the keyboard after a tap on something that isn't a
+// control, as a tap beside a field does in a browser and in the system's
+// own chat apps. A tap on a button, a link or another field leaves the
+// keyboard to what it does: a composer's send button keeps it open.
+func (a *App) tapAway(id int) []Patch {
+	field := a.nodes[a.focus]
+	if field == nil || a.keepsKeyboard(a.nodes[id]) {
+		return nil
+	}
+	sc := a.screenOf(field)
+	if sc == nil {
+		return nil
+	}
+	// The host's blur, change and focusout events follow.
+	return []Patch{{Op: "blur", S: sc.id, Key: elemKey(a.focus)}}
+}
+
+// keepsKeyboard reports whether n is, or is inside, a control.
+func (a *App) keepsKeyboard(n *html.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		switch n.Data {
+		case "button", "input", "select", "textarea", "label", "summary", "option", "iframe", "video", "audio":
+			return true
+		case "a":
+			if hasAttr(n, "href") {
+				return true
+			}
+		}
+		if interactiveRoles[roleOf(n)] {
+			return true
+		}
+	}
+	return false
+}

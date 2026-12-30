@@ -1,0 +1,36 @@
+# Typing with the keyboard, a letter at a time (type:, not fill:): the
+# field keeps the keyboard while what is around it moves. A room's
+# composer: its send button shows with the first letter and goes once the
+# message is sent, and the row of the field moves with it.
+tab:4
+scroll:400
+tap:Chat room
+focus:0
+type:Te
+type:st
+expect:Test
+activate:Send
+wait:1
+type:Again
+expect:Again
+back
+scroll:400
+tap:Typing
+# The field's box is drawn after its sibling, gets a new parent, or turns
+# into a scroll container.
+focus:0
+type:One
+expect:Order: One
+# A tap on a button keeps the keyboard, one beside the field closes it.
+touch:Tapped 0
+expect:Tapped 1
+keyboard:open
+touch:Order: One
+keyboard:closed
+focus:1
+type:Two
+expect:Parent: Two
+focus:2
+type:Three
+expect:Kind: Three
+back

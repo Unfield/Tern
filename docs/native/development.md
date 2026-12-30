@@ -211,7 +211,10 @@ absent:Host-Test im CI
 | Step | Does |
 |---|---|
 | `tap:Text`, `tap:Text@N` | Taps the button or link that shows Text (the Nth, from 0). On iOS the step fails when a finger on the text would not reach it, such as a view inside the button taking the touch. |
-| `fill:N=text` | Types text into the Nth text field or text area of the screen. |
+| `fill:N=text` | Puts text into the Nth text field or text area of the screen at once, without the keyboard. |
+| `type:Text` | Types Text into the focused field a letter at a time, as the keyboard does (`focus:N` first). Fails when the field loses the keyboard on the way. |
+| `touch:Text` | Taps the text Text where it is on the screen, on a control or not. |
+| `keyboard:open`, `keyboard:closed` | Checks whether a text field has the keyboard. |
 | `focus:N` | Focuses the Nth text field or text area of the screen, which shows the keyboard (the software keyboard: in the Simulator, without I/O > Keyboard > Connect Hardware Keyboard). |
 | `expect:Text` | Waits until something on the screen reads Text: an element's label, value or hint, as VoiceOver or TalkBack read it, contains it. |
 | `absent:Text` | Waits until nothing reads Text. |

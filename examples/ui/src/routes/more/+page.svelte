@@ -20,6 +20,7 @@
 		{ href: '/chat/signin', title: 'Sign in to chats', description: 'A sign-in page that the chat list replaces, with a large title' },
 		{ href: '/chat/room', title: 'Chat room', description: 'A room on the whole screen, with the composer at the bottom' },
 		{ href: '/chat/swap', title: 'Chat that signs out', description: 'Content that changes in place while the composer has the keyboard' },
+		{ href: '/typing', title: 'Typing', description: 'Fields whose surroundings change with the first letter: they keep the keyboard' },
 		{ href: '/chat/account', title: 'Account page', description: 'A 100dvh grid that scrolls inside, under the home indicator; fields with values at the end' },
 		{ href: '/chat/photos', title: 'Chat with photos', description: 'Photos as bubbles, the platform’s message menu with reactions, Save and Share' },
 		{ href: '/chat/big', title: 'Chat with a big photo', description: 'A 2 MB landscape JPEG from a Blob and from its URL, the time over it, saved to Photos from a Blob' },

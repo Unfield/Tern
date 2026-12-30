@@ -129,7 +129,15 @@ final class Layers {
             scroll.addView(box, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             dialog = new Dialog(screen.host.themed());
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            FrameLayout frame = new FrameLayout(c);
+            FrameLayout frame = new FrameLayout(c) {
+                private final TapAway tapAway = new TapAway(screen.host, this);
+
+                @Override
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    tapAway.before(ev);
+                    return super.dispatchTouchEvent(ev);
+                }
+            };
             GradientDrawable shape = new GradientDrawable();
             float r = 16 * screen.d;
             shape.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});

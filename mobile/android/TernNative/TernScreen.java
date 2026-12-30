@@ -420,21 +420,23 @@ public final class TernScreen extends FrameLayout {
                 View nv = make(p.v.t, p.v);
                 setKey(nv, p.k);
                 configure(nv, p.v);
-                AbsLayout from = container(v), to = container(nv);
-                if (from != null && to != null) {
-                    List<View> kids = new ArrayList<>();
-                    for (int i = 0; i < from.getChildCount(); i++) kids.add(from.getChildAt(i));
-                    for (View c : kids) {
-                        from.remove(c);
-                        to.add(c, to.getChildCount());
+                keepFocus(v, () -> {
+                    AbsLayout from = container(v), to = container(nv);
+                    if (from != null && to != null) {
+                        List<View> kids = new ArrayList<>();
+                        for (int i = 0; i < from.getChildCount(); i++) kids.add(from.getChildAt(i));
+                        for (View c : kids) {
+                            from.remove(c);
+                            to.add(c, to.getChildCount());
+                        }
                     }
-                }
-                ViewGroup parent = (ViewGroup) v.getParent();
-                if (parent instanceof AbsLayout) {
-                    int i = parent.indexOfChild(v);
-                    ((AbsLayout) parent).remove(v);
-                    ((AbsLayout) parent).add(nv, i);
-                }
+                    ViewGroup parent = (ViewGroup) v.getParent();
+                    if (parent instanceof AbsLayout) {
+                        int i = parent.indexOfChild(v);
+                        ((AbsLayout) parent).remove(v);
+                        ((AbsLayout) parent).add(nv, i);
+                    }
+                });
                 views.put(p.k, nv);
                 break;
             }
@@ -447,8 +449,16 @@ public final class TernScreen extends FrameLayout {
             case "move": {
                 View v = p.k == null ? null : views.get(p.k);
                 if (v == null) return;
-                detach(v);
-                insert(v, p.p == null ? "" : p.p, p.after);
+                String into = p.p == null ? "" : p.p;
+                AbsLayout parent = containerOf(into);
+                if (v.getParent() == parent && (into.isEmpty() || views.containsKey(into))) {
+                    parent.move(v, p.after == null || p.after.isEmpty() ? null : views.get(p.after));
+                    break;
+                }
+                keepFocus(v, () -> {
+                    detach(v);
+                    insert(v, into, p.after);
+                });
                 break;
             }
             case "shift": {
@@ -494,6 +504,32 @@ public final class TernScreen extends FrameLayout {
     private void discard(View v) {
         if (v.hasFocus()) hideKeyboard(v);
         detach(v);
+    }
+
+    /** Whether keepFocus is moving the focused field: its focus events are no news to the app. */
+    private boolean movingFocus;
+
+    /** keepFocus runs move, which takes v out of its parent and puts it
+     * (or its children) elsewhere. Android takes the focus from a field
+     * that leaves the window: a focused one gets it back, and the app
+     * hears nothing of it. */
+    private void keepFocus(View v, Runnable move) {
+        View f = v.findFocus();
+        if (f == null) {
+            move.run();
+            return;
+        }
+        movingFocus = true;
+        try {
+            move.run();
+            if (f.isAttachedToWindow()) f.requestFocus();
+        } finally {
+            movingFocus = false;
+        }
+        if (f.isFocused()) return;
+        // It is gone from the screen: the keyboard goes too.
+        hideKeyboard(this);
+        if (f.getOnFocusChangeListener() != null) f.getOnFocusChangeListener().onFocusChange(f, false);
     }
 
     private void detach(View v) {
@@ -714,6 +750,7 @@ public final class TernScreen extends FrameLayout {
                     }
                 });
                 f.setOnFocusChangeListener((v, has) -> {
+                    if (movingFocus) return;
                     if (has) {
                         send(f.node, "focus");
                     } else {
@@ -759,6 +796,7 @@ public final class TernScreen extends FrameLayout {
                     }
                 });
                 a.setOnFocusChangeListener((v, has) -> {
+                    if (movingFocus) return;
                     if (has) {
                         send(a.node, "focus");
                     } else {
@@ -1277,8 +1315,12 @@ public final class TernScreen extends FrameLayout {
         return new float[] {(rawX - loc[0]) / d, (rawY - loc[1] - headerShown()) / d};
     }
 
+    private TapAway tapAway;
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (tapAway == null) tapAway = new TapAway(host, this);
+        tapAway.before(ev);
         // A touch elsewhere closes open swipe actions.
         if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && openSwipe != null && !openSwipe.hits(ev.getRawX(), ev.getRawY())) {
             closeSwipes(null);

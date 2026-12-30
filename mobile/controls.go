@@ -73,7 +73,8 @@ func fieldText(in *html.Node) string {
 	if in.Data == "textarea" {
 		// The last line counts, even when it's empty.
 		if s == "" || strings.HasSuffix(s, "\n") {
-			s += " "
+			// No plain space: at a line's end it takes no room.
+			s += "\u00a0"
 		}
 		return s
 	}

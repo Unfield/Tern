@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Tern Native: the test step `type:Text` types into the focused field a letter at a time, as the keyboard does, and fails when the field loses the keyboard; `touch:Text` taps a text that isn't a control, and `keyboard:open` and `keyboard:closed` check whether a field has the keyboard.
+
+### Changed
+
+- Tern Native: a tap beside a focused text field closes the keyboard, as in a browser. A tap on a button, a link or another control works at once and leaves the keyboard open.
+
+### Fixed
+
+- Tern Native: the keyboard no longer closes after the first letter in `Composer` and `ChatThread`. A focused field keeps the keyboard when its view, or one around it, moves to another place on the screen (iOS and Android).
+- Tern Native on iOS: the caret of a `<textarea>` starts where its placeholder does (it sat 5 points beside it, in the first letter, and lines broke 10 points early) and is as tall as the text, also with a larger `line-height` and after a message was sent.
+- Tern Native: an empty `<textarea>`, and an empty last line in one, is as tall as a line with text: the field no longer grows with the first letter.
+
 ## [1.65.2] - 2026-12-30
 
 ### Fixed

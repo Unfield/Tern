@@ -594,7 +594,26 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
 
     open override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if TernMac.isMac { _ = becomeFirstResponder() }
+        if TernMac.isMac { _ = becomeFirstResponder() } else { tapAway.watch(view.window, self) }
+    }
+
+    /// Closes the keyboard on a tap beside the field.
+    let tapAway = TernTapAway()
+
+    /// owner is the node of the element v draws, 0 for the page itself,
+    /// nil for a view that isn't the app's (a bar, an alert).
+    func owner(_ view: UIView?) -> Int? {
+        var v = view, r: UIResponder? = view, node = 0
+        while let c = v {
+            if node == 0, let t = c as? TernView { node = t.node }
+            v = c.superview
+        }
+        if node != 0 { return node }
+        while let c = r {
+            if c is TernScreen || c is TernSheetController { return 0 }
+            r = c.next
+        }
+        return nil
     }
 
     /// typing reports whether a text field or area of the top screen has
@@ -1535,6 +1554,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
                 // anything else, and type a11y, VoiceOver's focus only.
                 guard let id = p.s, let s = screens[id], let k = p.k, let v = s.views[k] else { continue }
                 if p.type != "a11y", v is UITextField || v is UITextView {
+                    tapAway.focused = CACurrentMediaTime()
                     _ = v.becomeFirstResponder()
                 } else {
                     s.accessibilityFocus(v)
@@ -1632,7 +1652,11 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
     /// run runs steps, one a second, as a user would: for screenshots,
     /// smoke tests and tern native test (launch argument -TernScript
     /// "step;step"). Steps:
-    /// fill:N=text types text into the Nth text field of the top screen,
+    /// fill:N=text puts text into the Nth text field of the top screen,
+    /// type:Text types it into the focused one, a letter at a time, as the
+    /// keyboard does, and fails if the field loses the keyboard,
+    /// touch:Text taps the text Text wherever it is, keyboard:open and
+    /// keyboard:closed check whether a field has the keyboard,
     /// tap:Text taps the button or link that shows Text (tap:Text@1 the
     /// second one), back goes back, tab:N shows tab N, bar:Text taps a
     /// bar item or menu item, swipe:Text and lead:Text open the trailing
@@ -1689,6 +1713,21 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 missing = "no field for \(step)"
             }
+        case "type":
+            // type:Text types into the focused field as the keyboard does.
+            if let f = topScreen?.textFields().first(where: { $0.isFirstResponder }) {
+                type(Array(arg), into: f) { [weak self] lost in
+                    if let lost {
+                        self?.scriptFailures += 1
+                        self?.log("script: FAIL \(step): \(lost)")
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        self?.step(Array(steps.dropFirst()), since: Foundation.Date())
+                    }
+                }
+                return
+            }
+            missing = "no field has the keyboard"
         case "focus":
             // focus:N: the Nth field (or text area) takes focus and the keyboard.
             let fields = topScreen?.textFields() ?? []
@@ -1697,6 +1736,18 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             } else {
                 missing = "no field for \(step)"
             }
+        case "touch":
+            // touch:Text: a finger taps the text Text, on a control or not.
+            if let l = topScreen?.ordered(TernLabel.self).first(where: { $0.text?.trimmingCharacters(in: .whitespaces) == arg }),
+               let hit = l.window?.hitTest(l.convert(CGPoint(x: l.bounds.midX, y: l.bounds.midY), to: nil), with: nil) {
+                (hit as? TernButton)?.sendActions(for: .touchUpInside)
+                if typing, let node = owner(hit) { tapAway.tapped(node, at: CACurrentMediaTime()) }
+            } else {
+                missing = "nothing on screen shows \(arg)"
+            }
+        case "keyboard":
+            // keyboard:open and keyboard:closed: whether a field has it.
+            if typing != (arg == "open") { missing = typing ? "a field has the keyboard" : "no field has the keyboard" }
         case "tap":
             // tap:Text@N: the Nth (from 0) of several.
             var text = arg, nth = 0
@@ -1929,6 +1980,18 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.step(Array(steps.dropFirst()), since: Foundation.Date())
+        }
+    }
+
+    /// type types letters into a focused field one by one, through the
+    /// text input system. done gets what went wrong, if the field lost the
+    /// keyboard on the way.
+    private func type(_ letters: [Character], into field: UIView, done: @escaping (String?) -> Void) {
+        guard let c = letters.first else { return done(nil) }
+        (field as? UIKeyInput)?.insertText(String(c))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard field.isFirstResponder else { return done("the field lost the keyboard after \(c)") }
+            self?.type(Array(letters.dropFirst()), into: field, done: done)
         }
     }
 
@@ -3061,8 +3124,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             let nv = make(spec.t)
             (nv as? TernView)?.key = k
             configure(nv, spec)
-            for c in container(v).subviews { container(nv).addSubview(c) }
+            // In the window first: a focused field among the children
+            // keeps the keyboard only if it never leaves the window.
             v.superview?.insertSubview(nv, aboveSubview: v)
+            for c in container(v).subviews { container(nv).addSubview(c) }
             v.removeFromSuperview()
             views[k] = nv
         case "layer":
@@ -3071,8 +3136,10 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
             unlayer(p)
         case "move":
             guard let k = p.k, let v = views[k] else { return }
-            v.removeFromSuperview()
-            insert(v, into: p.p ?? "", after: p.after)
+            // Straight to its new place: taken out first, a view with a
+            // focused field in it would close the keyboard, such as the
+            // composer's row, which moves as its send button shows.
+            if !insert(v, into: p.p ?? "", after: p.after) { v.removeFromSuperview() }
         case "shift":
             guard let pk = p.p, let from = p.from.flatMap({ views[$0] }), let to = p.to.flatMap({ views[$0] }) else { return }
             let parent = container(of: pk)
@@ -3099,17 +3166,19 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
 
     private func container(_ v: UIView) -> UIView { (v as? TernScroll)?.content ?? v }
 
-    private func insert(_ v: UIView, into parentKey: String, after: String?) {
+    @discardableResult
+    private func insert(_ v: UIView, into parentKey: String, after: String?) -> Bool {
         // A parent that is gone (a closed sheet's views, dropped with it)
         // or not made: the view stays out of the screen rather than in the
         // page, where it would show at its place in that parent.
-        guard parentKey.isEmpty || views[parentKey] != nil else { return }
+        guard parentKey.isEmpty || views[parentKey] != nil else { return false }
         let parent = container(of: parentKey)
         if let after, !after.isEmpty, let below = views[after], below.superview === parent {
             parent.insertSubview(v, aboveSubview: below)
         } else {
             parent.insertSubview(v, at: 0)
         }
+        return true
     }
 
     /// drop forgets a removed view and its subtree, and keeps views for reuse.

@@ -92,3 +92,77 @@ func TestFieldKeys(t *testing.T) {
 		t.Errorf("after a value: %v", v)
 	}
 }
+
+// TestTapAway: a tap beside a focused field closes the keyboard; one on
+// a control, or in it, doesn't, and without a focused field nothing
+// happens.
+func TestTapAway(t *testing.T) {
+	tr := newTree()
+	body := tr.el("body")
+	add := func(parent int, tag string, attrs ...string) int {
+		id := tr.el(tag, attrs...)
+		tr.insert(parent, id, 0)
+		return id
+	}
+	thread := add(body, "div")
+	bubble := add(thread, "p")
+	link := add(bubble, "a", "href", "/x")
+	bold := add(link, "b")
+	anchor := add(bubble, "a")
+	field := add(body, "textarea")
+	send := add(body, "button", "disabled", "")
+	icon := add(send, "span")
+	label := add(body, "label")
+	option := add(body, "div", "role", "option")
+	a, _ := buildApp(t, tr, body, false, 0)
+	away := func(id int) string {
+		t.Helper()
+		out, err := a.Event(id, awayEvent, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(out) == 0 {
+			return ""
+		}
+		return out[0].Op + " " + out[0].Key
+	}
+	if got := away(bubble); got != "" {
+		t.Errorf("no field focused: %q", got)
+	}
+	a.focus = field
+	for name, id := range map[string]int{"page": 0, "thread": thread, "bubble": bubble, "a without href": anchor} {
+		if got := away(id); got != "blur "+elemKey(field) {
+			t.Errorf("%s: %q, want the field's blur", name, got)
+		}
+	}
+	for name, id := range map[string]int{"link": link, "in a link": bold, "field": field, "button": send, "in a button": icon, "label": label, "option": option} {
+		if got := away(id); got != "" {
+			t.Errorf("%s: %q, want nothing", name, got)
+		}
+	}
+}
+
+// TestTextAreaEmptyLine: an empty line is as tall as one with text, so a text
+// area doesn't grow with the first letter typed on it.
+func TestTextAreaEmptyLine(t *testing.T) {
+	height := func(value string) float64 {
+		tr := newTree()
+		body := tr.el("body")
+		id := tr.el("textarea", "style", "line-height: 40px", "value", value)
+		tr.insert(body, id, 0)
+		a, _ := buildApp(t, tr, body, false, 0)
+		for _, v := range a.Views() {
+			if v.Node == id {
+				return v.H
+			}
+		}
+		t.Fatal("no text area")
+		return 0
+	}
+	if e, o := height(""), height("T"); e != o {
+		t.Errorf("empty %v, one letter %v", e, o)
+	}
+	if e, o := height("T\n"), height("T\nT"); e != o {
+		t.Errorf("empty second line %v, one letter on it %v", e, o)
+	}
+}

@@ -47,6 +47,10 @@
 	const uid = $props.id();
 	let busy = $state(false);
 	let confirmed = false;
+	// Opened again right after a confirm, the dialog never reported that close.
+	$effect(() => {
+		if (open) confirmed = false;
+	});
 
 	let content = $state<HTMLElement>();
 

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `Dialog`, and `AlertDialog`, `Sheet` and `Drawer`, which build on it, and `Command` as a dialog: opened again right after closing, they no longer close by themselves.
+
 ## [1.65.1] - 2026-12-28
 
 ### Fixed

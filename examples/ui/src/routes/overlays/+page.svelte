@@ -193,6 +193,7 @@
 	confirmLabel="Delete"
 	danger
 	confirmDisabled={typed !== 'acme'}
+	oncancel={() => (last = 'Keep the project')}
 	onconfirm={() => {
 		deleted = true;
 		typed = '';

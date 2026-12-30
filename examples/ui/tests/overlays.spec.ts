@@ -338,3 +338,67 @@ test('an Empty with an illustration shows the drawing at its own width, without 
 	const other = page.locator('.tern-empty').filter({ hasText: 'No members' }).locator('.icon');
 	expect(await other.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('50%');
 });
+
+// Closes the dialog and opens it again before the browser fires the first
+// close event, which it does in a task of its own: only microtasks run between.
+async function reopen(page: Page, dialog: string, close: { button: string } | 'hotkey', opener: string) {
+	await page.getByTestId(opener).click();
+	await expect(page.getByRole('dialog', { name: dialog }).or(page.getByRole('alertdialog', { name: dialog }))).toBeVisible();
+	return async () => {
+		await page.evaluate(
+			async ({ close, opener }) => {
+				const d = document.querySelector<HTMLDialogElement>('dialog:modal')!;
+				const until = async (open: boolean) => {
+					for (let i = 0; i < 1000 && d.open !== open; i++) await Promise.resolve();
+					if (d.open !== open) throw new Error(`the dialog is not ${open ? 'open' : 'closed'}`);
+				};
+				const closed = new Promise((done) => d.addEventListener('close', done, { once: true }));
+				if (close === 'hotkey') document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true }));
+				else [...d.querySelectorAll('button')].find((b) => b.textContent!.trim() === close.button)!.click();
+				await until(false);
+				document.querySelector<HTMLElement>(`[data-testid="${opener}"]`)!.click();
+				await until(true);
+				await closed;
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			},
+			{ close, opener }
+		);
+	};
+}
+
+test('a dialog opened again right after it closed stays open', async ({ page }) => {
+	await page.goto('/overlays');
+	await (await reopen(page, 'Rename the project', { button: 'Cancel' }, 'open-edit'))();
+	const dialog = page.getByRole('dialog', { name: 'Rename the project' });
+	await expect(dialog).toBeVisible();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	// The state followed: it opens again.
+	await page.getByTestId('open-edit').click();
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+});
+
+test('an alert dialog opened again right after it was confirmed still reports Cancel', async ({ page }) => {
+	await page.goto('/overlays');
+	const again = await reopen(page, 'Delete the project acme?', { button: 'Delete' }, 'open-delete');
+	const dialog = page.getByRole('alertdialog', { name: 'Delete the project acme?' });
+	await dialog.getByRole('textbox').fill('acme');
+	await again();
+	await expect(dialog).toBeVisible();
+	await expect(page.getByTestId('last')).toContainText('nothing yet');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByTestId('last')).toContainText('Keep the project');
+});
+
+test('the command palette opened again right after it closed stays open, with an empty search', async ({ page }) => {
+	await page.goto('/inputs');
+	const again = await reopen(page, 'Command palette', 'hotkey', 'open-palette');
+	const palette = page.getByRole('dialog', { name: 'Command palette' });
+	await palette.getByRole('combobox').fill('worker');
+	await again();
+	await expect(palette).toBeVisible();
+	await expect(palette.getByRole('combobox')).toHaveValue('');
+});

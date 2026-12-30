@@ -34,6 +34,7 @@
 		children?: Snippet;
 		/** Buttons at the bottom, such as Cancel and Save. */
 		footer?: Snippet;
+		/** Runs once it has closed, however that happened. Not when the app opened it again right away. */
 		onclose?: () => void;
 	};
 	let {
@@ -120,10 +121,11 @@
 	aria-labelledby="tern-dialog-{uid}-title"
 	aria-describedby={description ? `tern-dialog-${uid}-description` : undefined}
 	onclose={() => {
+		// The event comes a moment after the dialog closed. If the app opened it again meanwhile, it is about the last time.
+		if (dialog?.open) return;
 		open = false;
 		onclose?.();
 	}}
-
 	oninput={() => (dirty = true)}
 	onchange={() => (dirty = true)}
 	onkeydown={(e) => dialog && trapTab(dialog, e)}

@@ -188,8 +188,9 @@
 		class="tern-command-dialog"
 		aria-label={label}
 		onclose={() => {
-			open = false;
 			query = '';
+			// The event comes a moment after it closed; the app may have opened it again meanwhile.
+			if (!modal?.open) open = false;
 		}}
 		onclick={(e) => e.target === modal && (open = false)}
 		onkeydown={(e) => modal && trapTab(modal, e)}

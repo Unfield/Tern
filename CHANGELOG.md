@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-31
+
 ### Added
 
 - Tern Native: the test step `type:Text` types into the focused field a letter at a time, as the keyboard does, and fails when the field loses the keyboard; `touch:Text` taps a text that isn't a control, and `keyboard:open` and `keyboard:closed` check whether a field has the keyboard.
@@ -1724,7 +1726,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.65.2...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.66.0...HEAD
+[1.66.0]: https://github.com/Unfield/Tern/compare/v1.65.2...v1.66.0
 [1.65.2]: https://github.com/Unfield/Tern/compare/v1.65.1...v1.65.2
 [1.65.1]: https://github.com/Unfield/Tern/compare/v1.65.0...v1.65.1
 [1.65.0]: https://github.com/Unfield/Tern/compare/v1.64.2...v1.65.0

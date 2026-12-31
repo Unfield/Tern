@@ -300,7 +300,9 @@ extension TernHostController {
         var out: [UIView] = []
         func walk(_ v: UIView) {
             if v.isHidden || v.alpha < 0.01 || v.accessibilityElementsHidden { return }
-            if v.isAccessibilityElement {
+            // UIKit makes text fields and text areas elements only once its
+            // accessibility bundles are loaded: a script can be earlier.
+            if v.isAccessibilityElement || v is UITextView || v is UITextField {
                 out.append(v)
                 return
             }
@@ -316,6 +318,14 @@ extension TernHostController {
         }
     }
 
+    /// axValue is e's value; for a field its text, which UIKit gives as
+    /// the value only once its accessibility bundles are loaded.
+    static func axValue(_ e: UIView) -> String {
+        if let v = e.accessibilityValue, !v.isEmpty { return v }
+        if let f = e as? UITextField { return f.isSecureTextEntry ? "" : f.text ?? "" }
+        return (e as? UITextView)?.text ?? ""
+    }
+
     /// axDump describes what VoiceOver reads under v, one element a line.
     static func axDump(_ v: UIView) -> String {
         let names: [(UIAccessibilityTraits, String)] = [
@@ -327,7 +337,8 @@ extension TernHostController {
             var line = "\"\(e.accessibilityLabel ?? "")\""
             let t = names.filter { e.accessibilityTraits.contains($0.0) }.map(\.1)
             if !t.isEmpty { line += " [" + t.joined(separator: " ") + "]" }
-            if let val = e.accessibilityValue, !val.isEmpty { line += " value=\(val)" }
+            let val = axValue(e)
+            if !val.isEmpty { line += " value=\(val)" }
             if let h = e.accessibilityHint, !h.isEmpty { line += " hint=\(h)" }
             if #available(iOS 18.0, *), e.accessibilityExpandedStatus != .unsupported {
                 line += e.accessibilityExpandedStatus == .expanded ? " expanded" : " collapsed"
@@ -354,7 +365,7 @@ extension TernHostController {
     /// or value contains it (script steps expect and absent).
     static func axReads(_ v: UIView, _ text: String) -> Bool {
         axElements(v).contains { e in
-            (e.accessibilityLabel ?? "").contains(text) || (e.accessibilityValue ?? "").contains(text)
+            (e.accessibilityLabel ?? "").contains(text) || axValue(e).contains(text)
         }
     }
 

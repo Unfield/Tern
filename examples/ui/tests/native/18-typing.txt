@@ -9,6 +9,8 @@ focus:0
 type:Te
 type:st
 expect:Test
+# The composer is on the keyboard, and its color goes on behind it.
+bottom:Send
 activate:Send
 wait:1
 type:Again

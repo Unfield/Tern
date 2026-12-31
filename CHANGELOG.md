@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Tern Native on iOS: the color of a bar that sits on the keyboard, such as a chat's composer, goes on behind the keyboard. The page's background showed in the gaps at the keyboard's round top corners.
+
 ## [1.66.1] - 2026-12-31
 
 ### Fixed

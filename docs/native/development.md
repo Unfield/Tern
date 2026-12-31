@@ -220,7 +220,7 @@ absent:Host-Test im CI
 | `absent:Text` | Waits until nothing reads Text. |
 | `tab:N`, `back`, `bar:Text` | Shows tab N, goes back, taps a navigation bar item or menu item. |
 | `alert:Text` | Taps the button Text of the system alert the screen shows (an `AlertDialog` without fields), which closes it, as a finger does. |
-| `bottom:Label` | Checks that the element read as Label ends at the bottom of the page's visible area: at most 32 points above it and 8 below it. |
+| `bottom:Label` | Checks that the element read as Label ends at the bottom of the page's visible area (above the keyboard while it is open): at most 32 points above it and 8 below it. On iOS also that the color the host paints below the page starts there. |
 | `edge:Label` | Checks that the scroll container around the element read as Label runs on to the screen's bottom edge, under the home indicator or Android's navigation bar, with its end kept clear of it. |
 | `press:Text` | Scrolls the text Text (or an image whose alt text holds it) into view and long-presses it, as a finger would: the context menu of the box around it (iOS logs its items), or `contextmenu` on the text's element. |
 | `item:Label` | Checks that the context menu the last `press` opened has an item Label (on iOS, where a script can't open a `UIMenu`, the menu the press would open). `item:-` closes the menu on Android. |

@@ -2470,8 +2470,9 @@ public final class TernHost {
             case "bottom": {
                 // bottom:Label: the element read as Label (or with Label as
                 // its hint) ends at most 32 dp above the bottom of the
-                // page's visible area, and at most 8 dp below it, as a composer at
-                // the end of a full-height column does.
+                // page's visible area (above the keyboard while it is
+                // open), and at most 8 dp below it, as a composer at the
+                // end of a full-height column does.
                 View e = top == null ? null : A11y.findLabeled(top, arg);
                 if (e == null) {
                     missing = "nothing reads " + arg;
@@ -2481,7 +2482,7 @@ public final class TernHost {
                 e.getLocationOnScreen(at);
                 top.pageScroll.getLocationOnScreen(page);
                 float d = activity.getResources().getDisplayMetrics().density;
-                float gap = ((page[1] + top.pageScroll.getHeight()) - (at[1] + e.getHeight())) / d;
+                float gap = ((page[1] + top.pageScroll.getHeight() - top.pageScroll.getPaddingBottom()) - (at[1] + e.getHeight())) / d;
                 if (gap < -8 || gap > 32) missing = arg + " ends " + Math.round(gap) + " dp above the viewport's bottom";
                 break;
             }

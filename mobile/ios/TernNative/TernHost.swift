@@ -1879,12 +1879,19 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         case "bottom":
             // bottom:Label: the element read as Label ends at most 32
             // points above the bottom of the page's visible area (the
-            // home indicator's area or the tab bar), and at most 8 below it,
-            // as a composer at the end of a full-height column does.
+            // home indicator's area, the tab bar or the keyboard), and at
+            // most 8 below it, as a composer at the end of a full-height
+            // column does. The fill, if there is one, starts there.
             if let w = axRoot, let e = TernHostController.axElement(w, arg) {
-                let end = view.bounds.height - view.safeAreaInsets.bottom - (tabBar != nil && !tabsHidden ? tabRoom : 0)
+                let keyboard = topScreen?.keyboardOverlap ?? 0
+                let end = view.bounds.height - view.safeAreaInsets.bottom - (tabBar != nil && !tabsHidden ? tabRoom : 0) - keyboard
                 let gap = end - e.convert(e.bounds, to: view).maxY
-                if gap < -8 || gap > 32 { missing = String(format: "%@ ends %.0f points above the viewport's bottom", arg, gap) }
+                if gap < -8 || gap > 32 {
+                    missing = String(format: "%@ ends %.0f points above the viewport's bottom", arg, gap)
+                } else if let f = topScreen?.fill, !f.isHidden {
+                    let off = end - f.convert(f.bounds, to: view).minY
+                    if abs(off) > 1 { missing = String(format: "the page's fill starts %.0f points above the viewport's bottom", off) }
+                }
             } else {
                 missing = "nothing reads \(arg)"
             }
@@ -2102,7 +2109,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         didSet { if navbar != oldValue { applyNavbar() } }
     }
     /// How much of the page the keyboard covers.
-    private var keyboardOverlap: CGFloat = 0
+    fileprivate(set) var keyboardOverlap: CGFloat = 0
     public let scroll: UIScrollView = TernPageScroll()
     public let page = UIView()
     public internal(set) var views: [String: UIView] = [:]
@@ -2289,8 +2296,9 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
     }
 
     /// fill paints the screen below the viewport (the home indicator's
-    /// area) in the color of what is fixed at the viewport's bottom, such
-    /// as a composer: the "fill" patch.
+    /// area, and what is behind the keyboard) in the color of what is
+    /// fixed at the viewport's bottom, such as a composer: the "fill"
+    /// patch.
     let fill = UIView()
     /// Whether the fill patch has a color, and whether a scroll view runs
     /// on under the home indicator itself (fitEdges): then the fill goes
@@ -2322,8 +2330,11 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         return v
     }()
 
+    /// The fill starts where Go's viewport ends: above the keyboard when it
+    /// is open, so that the bar on it shows behind the keyboard's rounded
+    /// top corners.
     private func layoutFill() {
-        let b = view.safeAreaInsets.bottom
+        let b = view.safeAreaInsets.bottom + keyboardOverlap
         fill.frame = CGRect(x: 0, y: view.bounds.height - b, width: view.bounds.width, height: b)
         if fill.superview === scroll {
             fill.frame = view.convert(fill.frame, to: scroll)
@@ -2952,6 +2963,7 @@ open class TernScreen: UIViewController, UITextFieldDelegate, UITextViewDelegate
         if overlap != keyboardOverlap {
             keyboardOverlap = overlap
             insets()
+            layoutFill()
         }
         host?.keyboardChanged(self, overlap)
     }

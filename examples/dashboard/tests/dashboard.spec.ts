@@ -242,6 +242,52 @@ test('layout loads are reused across navigations and invalidate reruns only depe
 	expect(await reusedFor(() => page.getByRole('button', { name: 'Refresh' }).click())).toEqual([0, 1]);
 });
 
+test('invalidate reruns loads when the address has a hash', async ({ page }) => {
+	await signIn(page);
+	await page.goto('/#stats');
+	const refresh = page.getByRole('button', { name: 'Refresh' });
+	await expect(refresh).toBeVisible();
+	const entries = await page.evaluate(() => history.length);
+
+	const response = page.waitForResponse((r) => r.url().includes('__data.json'), { timeout: 5000 });
+	await refresh.click();
+	expect((await response).ok()).toBe(true);
+	await expect(refresh).toBeEnabled();
+	await expect(page).toHaveURL(/\/#stats$/);
+	expect(await page.evaluate(() => history.length)).toBe(entries);
+});
+
+test('a link to a hash on the page loads nothing, and can replace the history entry', async ({ page }) => {
+	await signIn(page);
+	await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
+	await page.evaluate(() => {
+		for (const [text, replace] of [['Adds', false], ['Replaces', true]] as const) {
+			const a = document.createElement('a');
+			a.href = `#${text.toLowerCase()}`;
+			a.textContent = text;
+			if (replace) a.setAttribute('data-tern-replacestate', '');
+			document.querySelector('main')!.prepend(a);
+		}
+	});
+	let loads = 0;
+	page.on('request', (r) => {
+		if (r.url().includes('__data.json')) loads++;
+	});
+	const entries = await page.evaluate(() => history.length);
+
+	await page.getByRole('link', { name: 'Adds' }).click();
+	await expect(page).toHaveURL(/#adds$/);
+	expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+	// The address it already has: no second entry, as in a browser.
+	await page.getByRole('link', { name: 'Adds' }).click();
+	expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+
+	await page.getByRole('link', { name: 'Replaces' }).click();
+	await expect(page).toHaveURL(/#replaces$/);
+	expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+	expect(loads).toBe(0);
+});
+
 test('beforeNavigate can stop navigation with unsaved changes', async ({ page }) => {
 	await signIn(page);
 	await page.goto('/settings');

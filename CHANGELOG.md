@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `invalidate(key)` reruns the loads when the page's address has a `#hash`. It only scrolled to the hash and added a history entry.
+- A link to a `#hash` on the same page with `data-tern-replacestate`, `goto('#hash', { replaceState: true })`, and a link to the address already shown replace the history entry instead of adding one.
+
 ## [1.66.0] - 2026-12-31
 
 ### Added

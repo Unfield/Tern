@@ -341,17 +341,22 @@ async function run(
 ): Promise<void> {
 	const id = ++token;
 
-	// A change of hash alone is a scroll, not a navigation.
-	if (type !== 'popstate' && !opts.invalidateAll && url.hash && samePage(url)) {
+	const reload = opts[RELOAD] === true;
+
+	// A change of hash alone is a scroll, not a navigation. invalidate() and
+	// invalidateAll() go to the current address, which may have a hash.
+	if (type !== 'popstate' && !reload && !opts.invalidateAll && url.hash && samePage(url)) {
 		saveScroll();
-		history.pushState({ ternIndex: (historyIndex = historyIndex + 1), ternState: $state.snapshot(opts.state ?? {}) }, '', url);
+		if (!opts.replaceState) historyIndex = historyIndex + 1;
+		const entry = { ternIndex: historyIndex, ternState: $state.snapshot(opts.state ?? {}) };
+		if (opts.replaceState) history.replaceState(entry, '', url);
+		else history.pushState(entry, '', url);
 		scrollToHash(url.hash);
 		return;
 	}
 
 	const from = current();
 	const nav: Navigation = { from, to: { url, params: null, route: { id: null } }, type };
-	const reload = opts[RELOAD] === true;
 	if (!reload && !runBefore(nav, false)) {
 		if (type === 'popstate' && popIndex != null && fromIndex != null) {
 			// The browser already moved; move back to where we were.

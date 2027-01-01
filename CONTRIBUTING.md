@@ -65,9 +65,9 @@ scripts/native-host-tests-sim.sh            # iOS, on the iPhone 17e simulator C
 scripts/native-host-tests.sh android        # or: android -serial emulator-5554
 ```
 
-`native-host-tests-sim.sh` creates a simulator named "Tern Host Tests" of the model CI boots, the smallest current iPhone, once and reuses it, so a step that passes on your Mac doesn't fail in CI because a button is below the fold of a smaller screen. `scripts/native-host-tests.sh ios -sim <name>` runs on any other simulator.
+`native-host-tests-sim.sh` creates a simulator named "Tern Host Tests" of the model CI boots, the smallest current iPhone, once and reuses it, so a step that passes on your Mac doesn't fail in CI because a button is below the fold of a smaller screen. `scripts/native-host-tests.sh ios -sim <name>` runs on any other simulator. `-only ui` or `-skip ui` right after `ios` or `android` runs one example, or all but one, as CI's two iOS jobs do.
 
-A failed step logs `script: FAIL` with what VoiceOver or TalkBack read on the screen at that moment; the workflow's `native-hosts-ios` and `native-hosts-android` artifacts have each script's log and a screenshot of where it ended. If a change to an example's screens moves text a script looks for, update the script in the same change. See [Host tests](docs/native/development.md#host-tests).
+A failed step logs `script: FAIL` with what VoiceOver or TalkBack read on the screen at that moment; the workflow's `native-hosts-ios-*` and `native-hosts-android` artifacts have each script's log and a screenshot of where it ended. If a change to an example's screens moves text a script looks for, update the script in the same change. See [Host tests](docs/native/development.md#host-tests).
 
 ## Repository layout
 

@@ -237,7 +237,7 @@ A step that finds nothing (no field, nothing that shows the text, no bar item, a
 
 ## Tests
 
-The hosts themselves are tested by the **Native hosts** workflow (`.github/workflows/native-hosts.yml`) on every pull request, on `main` and on pushes to `native-*` branches: `scripts/native-host-tests.sh` builds `examples/shelf` and `examples/ui` and serves them on ports 5181 and 5182 (shelf on an empty database), and runs `tern native test` for `examples/native-todo`, `examples/shelf` and `examples/ui`, with the scripts in their `tests/native`:
+The hosts themselves are tested by the **Native hosts** workflow (`.github/workflows/native-hosts.yml`) on every pull request and every push. On `main` the tests are skipped when they already passed on the same code, `CHANGELOG.md` aside (`scripts/native-hosts-needed.sh`). On iOS `examples/ui` runs on a macOS runner of its own, next to the other examples. In each job `scripts/native-host-tests.sh` builds `examples/shelf` and `examples/ui` and serves them on ports 5181 and 5182 (shelf on an empty database), and runs `tern native test` for `examples/native-todo`, `examples/shelf` and `examples/ui`, with the scripts in their `tests/native`:
 
 - **native-todo**: adds a todo, switches tabs and filters; panics in Go, crashes the host, and checks on the next starts that both crash reports reach `crashes.pending()` and that `crashes.remove()` deletes them.
 - **shelf**: signs up against the server, saves a link, opens it, marks it read, goes back, searches in the second tab.

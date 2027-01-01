@@ -8,7 +8,8 @@ name: Native hosts
 # A workflow of its own, apart from CI: macOS runners are scarce on
 # GitHub and a job can wait a long time for one, so a queued iOS job
 # never holds up the rest of CI. Every branch runs it on push: work is
-# merged into main only once it passed on its branch.
+# merged into main only once it passed on its branch. On main the tests
+# are not repeated for code they passed on (the needed job).
 
 on:
   push:
@@ -26,12 +27,49 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  needed:
+    name: Did this code pass already?
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 50
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          if [ "$MAIN" = true ]; then
+            scripts/native-hosts-needed.sh >> "$GITHUB_OUTPUT"
+          else
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+
   ios:
-    name: iOS Simulator
+    name: iOS Simulator (${{ matrix.name }})
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
     runs-on: macos-latest
-    # About 40 minutes on GitHub's 3-core macOS runner: gomobile bind of
-    # examples/ui's compiled bundle alone takes 9 of them.
-    timeout-minutes: 70
+    # The gallery (examples/ui) takes as long as the other examples together,
+    # so it has a runner of its own. The other job names what it leaves out,
+    # so a new example is tested without a change here.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ui
+            examples: -only ui
+          - name: others
+            examples: -skip ui
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -66,13 +104,13 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid"
       - name: Host tests
-        run: scripts/native-host-tests.sh ios -sim ${{ steps.sim.outputs.udid }}
+        run: scripts/native-host-tests.sh ios ${{ matrix.examples }} -sim ${{ steps.sim.outputs.udid }}
       - uses: actions/upload-artifact@v7
         if: always()
         # The logs only help with debugging: a failed upload must not fail the tests.
         continue-on-error: true
         with:
-          name: native-hosts-ios
+          name: native-hosts-ios-${{ matrix.name }}
           path: |
             examples/*/.tern/native/test/*.log
             examples/*/.tern/native/test/*.png
@@ -84,6 +122,8 @@ jobs:
     # The iOS host built for the Mac with Mac Catalyst (docs/native/macos.md),
     # and native-todo's scripts run on the runner's own macOS.
     name: Mac Catalyst
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -124,6 +164,8 @@ jobs:
 
   android:
     name: Android emulator
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

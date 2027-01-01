@@ -10,6 +10,9 @@
 #   scripts/native-host-tests.sh android [-serial SERIAL]
 #   scripts/native-host-tests.sh mac
 #
+# -only EXAMPLE or -skip EXAMPLE right after the platform runs one example,
+# or all but one.
+#
 # Each example's logs and screenshots go to examples/<name>/.tern/native/test.
 # Off CI (CI unset), on ios and mac, native-todo's crash scripts are
 # skipped: a crash of the app in the Simulator or on the Mac opens macOS's
@@ -19,6 +22,30 @@ set -euo pipefail
 
 platform="${1:?usage: native-host-tests.sh ios|android|mac [flags for tern native test]}"
 shift
+examples=(native-todo native-modules shelf ui)
+case "${1:-}" in
+-only | -skip)
+	pick="$1" name="${2:?$1 needs an example: ${examples[*]}}"
+	shift 2
+	case " ${examples[*]} " in
+	*" $name "*) ;;
+	*)
+		echo "no example $name: ${examples[*]}"
+		exit 2
+		;;
+	esac
+	if [ "$pick" = -only ]; then
+		examples=("$name")
+	else
+		rest=()
+		for ex in "${examples[@]}"; do
+			if [ "$ex" != "$name" ]; then rest+=("$ex"); fi
+		done
+		examples=("${rest[@]}")
+	fi
+	;;
+esac
+picked() { case " ${examples[*]} " in *" $1 "*) ;; *) return 1 ;; esac }
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 flags=()
 case "$platform" in
@@ -62,15 +89,22 @@ serve() { # serve example port [env]
 	return 1
 }
 
-serve shelf 5181 DATABASE="$work/shelf.db"
-serve ui 5182
+port="" # of a server the emulator has to reach
+if picked ui; then
+	serve ui 5182
+	port=5182
+fi
+if picked shelf; then
+	serve shelf 5181 DATABASE="$work/shelf.db"
+	port=5181
+fi
 
 # An emulator can start without its network, and then every script that needs
 # a server fails: check first, and turn its Wi-Fi off and on if need be.
 online() { # 10.0.2.2 is this machine, from the emulator
-	"$adb" ${serial[@]+"${serial[@]}"} shell 'echo | nc -w 3 10.0.2.2 5181 >/dev/null 2>&1 && echo online' 2>/dev/null | grep -q online
+	"$adb" ${serial[@]+"${serial[@]}"} shell 'echo | nc -w 3 10.0.2.2 '"$port"' >/dev/null 2>&1 && echo online' 2>/dev/null | grep -q online
 }
-if [ "$platform" = android ]; then
+if [ "$platform" = android ] && [ -n "$port" ]; then
 	adb="$(command -v adb || echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb")"
 	serial=()
 	for ((i = 0; i + 1 < ${#flags[@]}; i++)); do
@@ -79,7 +113,7 @@ if [ "$platform" = android ]; then
 	for try in $(seq 1 12); do
 		if online; then break; fi
 		if [ "$try" = 12 ]; then
-			echo "the emulator has no network: it can't reach this machine's port 5181"
+			echo "the emulator has no network: it can't reach this machine's port $port"
 			exit 1
 		fi
 		echo "the emulator can't reach this machine yet (try $try)"
@@ -99,19 +133,32 @@ run() { # run example [server [script...]]
 	if [ -n "$server" ]; then args+=(-server "$server"); fi
 	(cd "$repo/examples/$ex" && go tool tern native test ${args[@]+"${args[@]}"} "$@") || failed=1
 }
-if [ -z "${CI:-}" ] && [ "$platform" != android ]; then
+todo() {
+	if [ -n "${CI:-}" ] || [ "$platform" = android ]; then
+		run native-todo
+		return
+	fi
 	# The crash scripts, and the ones that read the reports they leave.
-	todo=()
+	local scripts=()
 	for f in "$repo"/examples/native-todo/tests/native/*.txt; do
-		case "$(basename "$f")" in *crash* | *reports*) ;; *) todo+=("tests/native/$(basename "$f")") ;; esac
+		case "$(basename "$f")" in *crash* | *reports*) ;; *) scripts+=("tests/native/$(basename "$f")") ;; esac
 	done
 	echo "==> native-todo: skipping the crash scripts off CI: a crash in the Simulator or on the Mac opens macOS's crash dialog"
-	run native-todo "" "${todo[@]}"
-else
-	run native-todo
-fi
-# native-modules' prebuilt fixture framework has no Mac Catalyst slice.
-if [ "$platform" != mac ]; then run native-modules; fi
-run shelf http://127.0.0.1:5181
-run ui http://127.0.0.1:5182
+	run native-todo "" "${scripts[@]}"
+}
+for ex in "${examples[@]}"; do
+	case "$ex" in
+	native-todo) todo ;;
+	native-modules)
+		# Its prebuilt fixture framework has no Mac Catalyst slice.
+		if [ "$platform" != mac ]; then run native-modules; fi
+		;;
+	shelf) run shelf http://127.0.0.1:5181 ;;
+	ui) run ui http://127.0.0.1:5182 ;;
+	*)
+		echo "no tests for $ex"
+		exit 2
+		;;
+	esac
+done
 exit "$failed"

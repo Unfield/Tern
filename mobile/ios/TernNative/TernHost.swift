@@ -1686,7 +1686,17 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             return
         }
         scriptFailures = 0
+        scriptAtEnd = false
         step(steps, since: Foundation.Date())
+    }
+
+    /// Whether the script's last step was scroll:end.
+    private var scriptAtEnd = false
+
+    /// scriptScrollEnd scrolls the top screen's page to its end.
+    private func scriptScrollEnd() {
+        guard let sv = topScreen?.scroll, abs(sv.contentOffset.y - sv.endOffset) > 0.5 else { return }
+        sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: sv.endOffset), animated: false)
     }
 
     private func step(_ steps: [String], since: Foundation.Date) {
@@ -1964,11 +1974,10 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         case "scroll":
             // scroll:Y scrolls the top screen's page to Y points from its
             // top, scroll:end to its end.
-            if let s = topScreen {
-                let sv = s.scroll
-                let top = -sv.adjustedContentInset.top
-                let end = max(top, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
-                let y = arg == "end" ? end : min(end, top + (Double(arg) ?? 0))
+            if arg == "end" {
+                scriptScrollEnd()
+            } else if let sv = topScreen?.scroll {
+                let y = min(sv.endOffset, -sv.adjustedContentInset.top + (Double(arg) ?? 0))
                 sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: y), animated: false)
             }
         default:
@@ -1976,6 +1985,9 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
         }
         if let missing {
             if Foundation.Date().timeIntervalSince(since) < 10 {
+                // A page still laid out when scroll:end ran has grown
+                // since: what the step waits for is at its end now.
+                if scriptAtEnd { scriptScrollEnd() }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                     self?.step(steps, since: since)
                 }
@@ -1985,6 +1997,7 @@ open class TernHostController: UIViewController, UINavigationControllerDelegate,
             log("script: FAIL \(step): \(missing)")
             if let w = axRoot { log("ax:\n" + TernHostController.axDump(w)) }
         }
+        scriptAtEnd = step == "scroll:end"
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.step(Array(steps.dropFirst()), since: Foundation.Date())
         }
@@ -3635,4 +3648,11 @@ final class Waker: NSObject, TernnativeWakerProtocol {
     private let onWake: () -> Void
     init(_ onWake: @escaping () -> Void) { self.onWake = onWake }
     func wake() { onWake() }
+}
+
+private extension UIScrollView {
+    /// endOffset is the offset that shows the end of the content.
+    var endOffset: CGFloat {
+        max(-adjustedContentInset.top, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    }
 }

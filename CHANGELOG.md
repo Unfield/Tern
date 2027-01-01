@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.66.2] - 2027-01-01
+
 ### Fixed
 
 - Tern Native on iOS: the color of a bar that sits on the keyboard, such as a chat's composer, goes on behind the keyboard. The page's background showed in the gaps at the keyboard's round top corners.
@@ -1737,7 +1739,8 @@ The first release. It covers the v0.1, v0.2 and v0.3 milestones of the [roadmap]
 - The [guide](docs/guide.md) and the [deployment guide](docs/deployment.md).
 - Server-side rendering with hydration. Pages render in a pool of embedded QuickJS VMs (pure Go, no cgo) with per-render timeouts and memory limits, and fall back to client rendering if a render fails. Development renders through Vite. Opt out per page with `const SSR = false` or app-wide with `kit.WithoutSSR()`; tune with `kit.WithSSRWorkers` and `kit.WithSSRTimeout`.
 
-[Unreleased]: https://github.com/Unfield/Tern/compare/v1.66.1...HEAD
+[Unreleased]: https://github.com/Unfield/Tern/compare/v1.66.2...HEAD
+[1.66.2]: https://github.com/Unfield/Tern/compare/v1.66.1...v1.66.2
 [1.66.1]: https://github.com/Unfield/Tern/compare/v1.66.0...v1.66.1
 [1.66.0]: https://github.com/Unfield/Tern/compare/v1.65.2...v1.66.0
 [1.65.2]: https://github.com/Unfield/Tern/compare/v1.65.1...v1.65.2

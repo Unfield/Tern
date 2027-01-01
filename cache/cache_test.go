@@ -138,26 +138,26 @@ func TestTagsAndTTL(t *testing.T) {
 		if v := fetch(); v != "v1" {
 			t.Fatalf("stale is served at once: %s", v)
 		}
-		deadline := time.Now().Add(2 * time.Second)
-		// Any newer value: with a 40ms TTL, a slow machine may refresh it
-		// more than once before the loop looks.
-		for fetch() == "v1" {
+		// That fetch started the one refresh there is. Wait for it without
+		// reading the entry: a fetch may start another, whose write races
+		// the removal of the disk store's folder, and on Windows an open
+		// file can't be replaced.
+		deadline := time.Now().Add(5 * time.Second)
+		for n.Load() < 2 {
 			if time.Now().After(deadline) {
-				t.Fatal("the background refresh never landed")
+				t.Fatal("the background refresh never started")
 			}
-			time.Sleep(10 * time.Millisecond)
+			time.Sleep(time.Millisecond)
 		}
-		// The last fetch may have started another refresh; wait until the
-		// newest value is stored, so no write races the test's cleanup.
-		for {
-			e, ok, err := c.Lookup(ctx, k2)
-			if err == nil && ok && string(e.Value) == fmt.Sprintf("v%d", n.Load()) {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatal("the background refresh never settled")
-			}
-			time.Sleep(10 * time.Millisecond)
+		// Make joins the refresh while it runs, and stores nothing itself
+		// when it is over.
+		if _, err := c.Make(ctx, k2, o, func(context.Context) ([]byte, []string, error) {
+			return nil, nil, cache.NoStore()
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if e, ok, err := c.Lookup(ctx, k2); err != nil || !ok || string(e.Value) != "v2" {
+			t.Fatalf("after the refresh: %q %v %v", e.Value, ok, err)
 		}
 	})
 }

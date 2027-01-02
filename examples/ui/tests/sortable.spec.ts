@@ -243,10 +243,13 @@ test('a row dragged to the very end is last, from the top and from the middle, a
 	await expect.poll(() => names(list)).toEqual(['Releases', 'Support', 'Ops', 'Design', 'Random']);
 	await expect(page.getByTestId('favourite-moves')).toHaveText('Last move: random from 3 to 5');
 	// And to the top, from above the list.
+	// Measured again: the page scrolled while the row was held near its edge, further on a slow machine.
+	await list.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 	const z = (await rows.nth(4).boundingBox())!;
+	const top = (await list.boundingBox())!.y;
 	await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2);
 	await page.mouse.down();
-	await page.mouse.move(z.x + z.width / 2, l.y - 80, { steps: 12 });
+	await page.mouse.move(z.x + z.width / 2, top - 80, { steps: 12 });
 	await page.mouse.up();
 	await expect.poll(() => names(list)).toEqual(['Random', 'Releases', 'Support', 'Ops', 'Design']);
 });

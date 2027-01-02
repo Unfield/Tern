@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `Command`, `Dialog` and what builds on it (`Sheet`, `Drawer`, `AlertDialog`): opening it again right after Escape works. The browser reports the close some milliseconds later, and until then `open` was still `true`, so the palette's hotkey closed it instead and a button that opens a dialog did nothing.
+- Error pages are styled from the first paint: the HTML of a 404 or a failed `Load` links the stylesheets of the `+error.svelte` it renders, and preloads its code. They came with the JavaScript before, so the page showed unstyled for a moment. In `tern dev` its styles are in the HTML too.
+
 ## [1.66.2] - 2027-01-01
 
 ### Fixed

@@ -478,6 +478,66 @@ func TestNewErrors(t *testing.T) {
 	}
 }
 
+// An error's document links the styles and code of the error page it
+// renders and of the layouts around it, not those of the page that failed.
+func TestErrorPageAssets(t *testing.T) {
+	m := testManifest()
+	root := ErrorDef{Component: "src/routes/+error.svelte", Layouts: 1}
+	blog := ErrorDef{Component: "src/routes/blog/+error.svelte", Layouts: 2}
+	m.Fallback.Errors = []ErrorDef{root}
+	for i := range m.Routes {
+		if m.Routes[i].ID == "/blog/slug.param" {
+			m.Routes[i].Errors = []ErrorDef{root, blog}
+		}
+	}
+	m.Layouts = append(m.Layouts, LayoutDef{Dir: "shop", Component: "src/routes/shop/+layout.svelte",
+		Load: LoadOf(func(*Ctx) (layoutData, error) { return layoutData{}, Error(http.StatusTeapot, "no shop") })})
+	m.Routes = append(m.Routes, RouteDef{ID: "/shop", Layouts: []int{0, 2}, Page: &PageDef{Component: "src/routes/shop/+page.svelte"},
+		Errors: []ErrorDef{root, {Component: "src/routes/shop/+error.svelte", Layouts: 2}}})
+	m.ClientEntry = "client.js"
+	m.Client = fstest.MapFS{".vite/manifest.json": {Data: []byte(`{
+		"client.js": {"file": "entry.js", "isEntry": true},
+		"_icon": {"file": "icon.js", "css": ["icon.css"]},
+		"src/routes/+layout.svelte": {"file": "root-layout.js", "css": ["root-layout.css"]},
+		"src/routes/+error.svelte": {"file": "root-error.js", "imports": ["_icon"], "css": ["root-error.css"]},
+		"src/routes/blog/+layout.svelte": {"file": "blog-layout.js", "css": ["blog-layout.css"]},
+		"src/routes/blog/+error.svelte": {"file": "blog-error.js", "css": ["blog-error.css"]},
+		"src/routes/blog/slug.param/+page.svelte": {"file": "post.js", "css": ["post.css"]},
+		"src/routes/shop/+layout.svelte": {"file": "shop-layout.js", "css": ["shop-layout.css"]},
+		"src/routes/shop/+error.svelte": {"file": "shop-error.js", "css": ["shop-error.css"]},
+		"src/routes/shop/+page.svelte": {"file": "shop.js", "css": ["shop.css"]}
+	}`)}}
+	a, _ := newTestApp(t, m)
+	sheet := regexp.MustCompile(`<link rel="stylesheet" href="/(.*?)\.css">`)
+	preload := regexp.MustCompile(`<link rel="modulepreload" href="/(.*?)\.js">`)
+	for _, tt := range []struct {
+		name, path string
+		status     int
+		want       string
+	}{
+		{"no route", "/nowhere", 404, "root-layout root-error icon"},
+		{"a page's Load", "/blog/missing", 404, "root-layout blog-layout blog-error"},
+		{"a layout's Load: its own error page can't render", "/shop", http.StatusTeapot, "root-layout root-error icon"},
+		{"no error", "/blog/hello", 200, "root-layout blog-layout post"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := do(t, a, "GET", tt.path, nil)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.status)
+			}
+			for what, re := range map[string]*regexp.Regexp{"stylesheets": sheet, "preloads": preload} {
+				var got []string
+				for _, m := range re.FindAllStringSubmatch(rec.Body.String(), -1) {
+					got = append(got, m[1])
+				}
+				if g := strings.Join(got, " "); g != tt.want {
+					t.Errorf("%s = %s, want %s", what, g, tt.want)
+				}
+			}
+		})
+	}
+}
+
 func TestAssets(t *testing.T) {
 	m := testManifest()
 	m.ClientEntry = ".tern/generated/client.js"

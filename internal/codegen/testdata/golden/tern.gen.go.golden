@@ -51,6 +51,7 @@ var ternManifest = &kit.Manifest{
 			ID:         "/news/latest",
 			Layouts:    []int{0},
 			Page:       &kit.PageDef{Component: "src/routes/news/latest/+page.svelte"},
+			Errors:     []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}},
 			Revalidate: route6.Revalidate,
 		},
 		{
@@ -66,6 +67,7 @@ var ternManifest = &kit.Manifest{
 			ID:           "/news",
 			Layouts:      []int{0},
 			Page:         &kit.PageDef{Component: "src/routes/news/+page.svelte", NoCSR: true},
+			Errors:       []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}},
 			Revalidate:   kit.Seconds(route5.Revalidate),
 			CacheControl: route5.CacheControl,
 		},
@@ -73,12 +75,14 @@ var ternManifest = &kit.Manifest{
 			ID:      "/blog/slug.param",
 			Layouts: []int{0, 1},
 			Page:    &kit.PageDef{Component: "src/routes/blog/slug.param/+page.svelte", Load: kit.LoadOf(route3.Load), Actions: route3.Actions},
+			Errors:  []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}, {Component: "src/routes/blog/slug.param/+error.svelte", Layouts: 2}},
 			Access:  route3.Access,
 		},
 		{
 			ID:        "/docs/path.rest",
 			Layouts:   []int{0},
 			Page:      &kit.PageDef{Component: "src/routes/docs/path.rest/+page.svelte"},
+			Errors:    []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}},
 			Access:    route4.Access,
 			Prerender: true,
 			Entries:   func(*kit.Ctx) ([]map[string]string, error) { return route4.Entries() },
@@ -87,15 +91,17 @@ var ternManifest = &kit.Manifest{
 			ID:      "/",
 			Layouts: []int{0},
 			Page:    &kit.PageDef{Component: "src/routes/+page.svelte"},
+			Errors:  []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}},
 			Access:  route0.Access,
 		},
 		{
 			ID:      "/lang.optional/about",
 			Layouts: []int{0},
 			Page:    &kit.PageDef{Component: "src/routes/lang.optional/about/+page.svelte"},
+			Errors:  []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}},
 		},
 	},
-	Fallback: kit.FallbackDef{Layouts: []int{0}},
+	Fallback: kit.FallbackDef{Layouts: []int{0}, Errors: []kit.ErrorDef{{Component: "src/routes/+error.svelte", Layouts: 1}}},
 }
 
 func init() {

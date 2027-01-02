@@ -303,6 +303,9 @@ func (g *generator) goFile() error {
 				b.WriteString(", NoCSR: true")
 			}
 			b.WriteString("},\n")
+			if errs := goErrors(r.ErrorPages, r.Layouts); errs != "" {
+				fmt.Fprintf(&b, "\t\t\tErrors: %s,\n", errs)
+			}
 		}
 		if r.Access != nil {
 			fmt.Fprintf(&b, "\t\t\tAccess: %s.Access,\n", g.pkgs[r.Access.Dir].alias)
@@ -349,8 +352,15 @@ func (g *generator) goFile() error {
 		b.WriteString("\t\t},\n")
 	}
 	b.WriteString("\t},\n")
+	var fallback []string
 	if refs := g.layoutRefs(g.rootLayouts()); len(refs) > 0 {
-		fmt.Fprintf(&b, "\tFallback: kit.FallbackDef{Layouts: %s},\n", goInts(refs))
+		fallback = append(fallback, "Layouts: "+goInts(refs))
+	}
+	if errs := goErrors(g.rootErrorPages(), g.rootLayouts()); errs != "" {
+		fallback = append(fallback, "Errors: "+errs)
+	}
+	if len(fallback) > 0 {
+		fmt.Fprintf(&b, "\tFallback: kit.FallbackDef{%s},\n", strings.Join(fallback, ", "))
 	}
 	b.WriteString("}\n\n")
 
@@ -617,6 +627,18 @@ func (g *generator) templates(dir string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// goErrors is the Go literal of a route's error pages, or "" without any.
+func goErrors(errs []string, ls []routes.Layout) string {
+	if len(errs) == 0 {
+		return ""
+	}
+	parts := make([]string, len(errs))
+	for i, e := range errs {
+		parts[i] = fmt.Sprintf("{Component: %q, Layouts: %d}", routeFile(e), layoutsAbove(e, ls))
+	}
+	return "[]kit.ErrorDef{" + strings.Join(parts, ", ") + "}"
 }
 
 // layoutsAbove counts the layouts that wrap an error page.

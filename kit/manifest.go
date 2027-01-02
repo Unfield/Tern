@@ -119,6 +119,8 @@ type RouteDef struct {
 	Layouts []int
 	// Page is nil for endpoint-only routes.
 	Page *PageDef
+	// Errors are the page's error pages, outermost first.
+	Errors []ErrorDef
 	// Endpoint maps HTTP methods to handlers.
 	Endpoint map[string]HandlerFunc
 	// Access says who may use the route; set by `var Access` in the route's
@@ -153,10 +155,21 @@ type PageDef struct {
 	NoCSR bool
 }
 
+// ErrorDef is an error page that applies to a route.
+type ErrorDef struct {
+	// Component is the +error.svelte path relative to the project root.
+	Component string
+	// Layouts is how many of the route's layouts, outermost first, it
+	// renders in: those above its directory.
+	Layouts int
+}
+
 // FallbackDef renders 404s for URLs that match no route.
 type FallbackDef struct {
 	// Layouts are indices into Manifest.Layouts: the root layout, if any.
 	Layouts []int
+	// Errors holds the root error page, if any.
+	Errors []ErrorDef
 }
 
 // Option configures an [App].

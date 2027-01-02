@@ -132,7 +132,7 @@ type devInfo struct {
 
 // devInfo returns the response's devInfo under tern dev, nil otherwise.
 // def is the route, or nil to find it by the request's route ID.
-func (a *App) devInfo(c *Ctx, def *RouteDef) *devInfo {
+func (a *App) devInfo(c *Ctx, def *RouteDef, p payload) *devInfo {
 	if a.dev == nil {
 		return nil
 	}
@@ -145,5 +145,5 @@ func (a *App) devInfo(c *Ctx, def *RouteDef) *devInfo {
 		}
 	}
 	flags, _ := c.Locals["tern.flags"].(map[string]bool)
-	return &devInfo{RequestID: c.writer.Header().Get(RequestIDHeader), Components: a.components(def), Flags: flags}
+	return &devInfo{RequestID: c.writer.Header().Get(RequestIDHeader), Components: a.components(def, p), Flags: flags}
 }

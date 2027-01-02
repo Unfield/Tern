@@ -72,7 +72,7 @@ type errorBody struct {
 }
 
 func (a *App) writeDataJSON(c *Ctx, status int, p payload) {
-	p.Dev = a.devInfo(c, nil)
+	p.Dev = a.devInfo(c, nil, p)
 	p.Locale = c.rootCtx().locale
 	p.Deferred = len(c.pendingDeferreds()) > 0
 	b, err := jsonenc.Marshal(p)
@@ -226,7 +226,7 @@ func (a *App) writeDocument(c *Ctx, status int, def *RouteDef, p payload) {
 	if len(a.publicEnv) > 0 {
 		p.Env = a.publicEnv // full page loads only; the client keeps it
 	}
-	p.Dev = a.devInfo(c, def)
+	p.Dev = a.devInfo(c, def, p)
 	p.Locale = c.rootCtx().locale
 	p.Deferred = len(c.pendingDeferreds()) > 0
 	p.Errors = a.reporter() != nil
@@ -262,7 +262,7 @@ func (a *App) writeDocument(c *Ctx, status int, def *RouteDef, p payload) {
 			return
 		}
 		sctx, span := tracing.Start(c.Request.Context(), "dev: collect styles")
-		css := a.dev.styles(sctx, a.components(def))
+		css := a.dev.styles(sctx, a.components(def, p))
 		span.End()
 		if css != "" {
 			fmt.Fprintf(&head, "\n\t\t<style data-tern-dev nonce=\"%s\">%s</style>", nonce, css)
@@ -274,7 +274,7 @@ func (a *App) writeDocument(c *Ctx, status int, def *RouteDef, p payload) {
 			fmt.Fprintf(&head, "\n\t\t<script type=\"module\" src=\"%s\" nonce=\"%s\"></script>", html.EscapeString(src), nonce)
 		}
 	} else if a.assets != nil {
-		components := a.components(def)
+		components := a.components(def, p)
 		if l := c.rootCtx().locale; l != "" {
 			// Preload the locale's messages with the page's code.
 			components = append(components, "src/locales/"+l+".json")
@@ -392,11 +392,30 @@ func absoluteURL(r *http.Request, base string) string {
 	return scheme + "://" + r.Host + base + r.URL.RequestURI()
 }
 
-// components returns the Svelte files a page renders, for preloading.
-func (a *App) components(def *RouteDef) []string {
-	layouts := a.m.Fallback.Layouts
+// components returns the Svelte files that render p, for its styles and
+// preloading: the route's layouts and page, or for an error the error page
+// the client picks (plan in packages/tern/src/runtime/select.ts) and the
+// layouts around it.
+func (a *App) components(def *RouteDef, p payload) []string {
+	layouts, errs := a.m.Fallback.Layouts, a.m.Fallback.Errors
 	if def != nil {
-		layouts = def.Layouts
+		layouts, errs = def.Layouts, def.Errors
+	}
+	page := ""
+	if def != nil && def.Page != nil {
+		page = def.Page.Component
+	}
+	if p.Type == "error" {
+		failed := 0
+		if p.Failed != nil {
+			failed = *p.Failed
+		}
+		for _, e := range slices.Backward(errs) {
+			if e.Layouts <= failed && e.Layouts <= len(layouts) {
+				layouts, page = layouts[:e.Layouts], e.Component
+				break
+			}
+		}
 	}
 	var out []string
 	for _, li := range layouts {
@@ -404,8 +423,8 @@ func (a *App) components(def *RouteDef) []string {
 			out = append(out, c)
 		}
 	}
-	if def != nil && def.Page != nil {
-		out = append(out, def.Page.Component)
+	if page != "" {
+		out = append(out, page)
 	}
 	return out
 }

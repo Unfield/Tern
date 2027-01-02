@@ -120,6 +120,11 @@
 	{role}
 	aria-labelledby="tern-dialog-{uid}-title"
 	aria-describedby={description ? `tern-dialog-${uid}-description` : undefined}
+	oncancel={(e) => {
+		// Escape. Its close event comes a moment later, and the app may open it again in between.
+		// A file input's cancel event, for a picker left without a file, bubbles up to here too.
+		if (e.target === dialog && !e.defaultPrevented) open = false;
+	}}
 	onclose={() => {
 		// The event comes a moment after the dialog closed. If the app opened it again meanwhile, it is about the last time.
 		if (dialog?.open) return;

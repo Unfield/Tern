@@ -187,6 +187,10 @@
 		bind:this={modal}
 		class="tern-command-dialog"
 		aria-label={label}
+		oncancel={(e) => {
+			// Escape. Its close event comes a moment later, and the hotkey in between has to open it again.
+			if (e.target === modal && !e.defaultPrevented) open = false;
+		}}
 		onclose={() => {
 			query = '';
 			// The event comes a moment after it closed; the app may have opened it again meanwhile.
